@@ -22,39 +22,45 @@ macro_rules! same_by_eq {
 }
 same_by_eq!(u8, bool, Option<usize>);
 
-/// The values of a series tick by tick, equal neighbours joined
-#[derive(Debug, Clone)]
-pub struct Runs<T> {
-    values: Vec<T>,
-    counts: Vec<u32>,
+/// Keep the duration beside its value so a change grows one buffer.
+/// Copy the fields by value. Packing keeps the same payload per run as
+/// separate arrays, including five bytes for a flag and twelve for a double.
+#[derive(Debug, Clone, Copy)]
+#[repr(C, packed)]
+struct Run<T: Copy> {
+    value: T,
+    count: u32,
 }
 
-impl<T> Default for Runs<T> {
+/// The values of a series tick by tick, equal neighbours joined
+#[derive(Debug, Clone)]
+pub struct Runs<T: Copy> {
+    runs: Vec<Run<T>>,
+}
+
+impl<T: Copy> Default for Runs<T> {
     fn default() -> Runs<T> {
-        Runs { values: Vec::new(), counts: Vec::new() }
+        Runs { runs: Vec::new() }
     }
 }
 
 impl<T: SameValue> Runs<T> {
     /// The value after one more tick
     pub fn push(&mut self, value: T) {
-        match (self.values.last(), self.counts.last_mut()) {
-            (Some(&last), Some(count)) if last.same(value) && *count < u32::MAX => *count += 1,
-            _ => {
-                self.values.push(value);
-                self.counts.push(1);
-            }
+        match self.runs.last_mut() {
+            Some(last) if last.value.same(value) && last.count < u32::MAX => last.count += 1,
+            _ => self.runs.push(Run { value, count: 1 }),
         }
     }
 
     /// The value of the last tick
     pub fn last(&self) -> Option<T> {
-        self.values.last().copied()
+        self.runs.last().map(|run| run.value)
     }
 
     /// Each value with its count of ticks in a row
     pub fn iter(&self) -> impl Iterator<Item = (T, u32)> + '_ {
-        self.values.iter().copied().zip(self.counts.iter().copied())
+        self.runs.iter().map(|run| (run.value, run.count))
     }
 
     /// The value of every tick

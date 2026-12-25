@@ -16,6 +16,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: a session keeps finished warm-ups, 6 MiB at most, and a later run with the same start goes on from one; the loop ledger names the ticks as `warmup_reused`
 - simulation: a run that does not record its output hands moves the output lines that feed each other as one path; records and state keys still name each line
 - simulation: a tick visits the inserters on the update list without a copy of it, and reads all wake-ups in one pass
+- contracts: a request's JSON is read in one pass, and a config that differs from the last one only in its inserters' enable controls takes over the rest of its parsed build
+- contracts: the periodic stock is written into the answer one series at a time, with the same bytes
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
 - planning: balance ingredient transfers across imported splitter routes

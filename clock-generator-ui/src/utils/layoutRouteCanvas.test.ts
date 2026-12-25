@@ -3,7 +3,7 @@ import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingCo
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, undergroundLinksOf, unitExtentsOf, type RouteSceneInput } from './layoutRouteScene';
 import { laneTracksOf, paintRouteScene, pieceTrackOf, routeLocatorOf, routeLodOf, locatorViewportOf } from './layoutRouteCanvas';
-import { frameStretchOf, lanePickable, laneOfPick, nextSubjectOf, panToShow, placeCallouts, routeFitOf, routeSubjectsOf } from './layoutRouteCamera';
+import { clearOfCovers, frameStretchOf, lanePickable, laneOfPick, nextSubjectOf, panToShow, placeCallouts, routeFitOf, routeSubjectsOf } from './layoutRouteCamera';
 
 const VIEW = { width: 800, height: 600 };
 const at = (zoom: number, x = 0, y = 0) => ({ x, y, zoom });
@@ -140,7 +140,7 @@ describe('the marks of boxes and inserters', () => {
         lines: [],
         layout: {
             boxes: [machineBox(1, 1.5, 1.5)], inserters: [],
-            not_clocked: [{ entity_number: 40, name: 'assembling-machine-2', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'no recipe' }],
+            not_clocked: [{ entity_number: 40, number: 40, name: 'assembling-machine-2', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'no recipe' }],
             ground_inserters: [{ entity_number: 41, name: 'inserter', position: { x: 9.5, y: 1.5 }, pickup: { x: 9.5, y: 0.5 }, drop: { x: 9.5, y: 2.5 }, end: 'drop', chained: false }],
         },
         tints: new Map([['machine:1', 2]]),
@@ -192,7 +192,7 @@ describe('the marks of boxes and inserters', () => {
 });
 
 describe('the mark of a drill that is left out', () => {
-    const left_out_drills = [{ entity_number: 40, name: 'electric-mining-drill', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'left out: w' }];
+    const left_out_drills = [{ entity_number: 40, number: 40, name: 'electric-mining-drill', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'left out: w' }];
     const machine = { ...left_out_drills[0], name: 'assembling-machine-2' };
     const sceneWith = (layout: Partial<NonNullable<RouteSceneInput['layout']>>) =>
         routeSceneOf({ lines: [], layout: { boxes: [], inserters: [], not_clocked: [], ...layout }, tints: new Map([['drill:40', 2]]) });
@@ -263,6 +263,37 @@ describe('the camera', () => {
         expect(moved.zoom).toBe(1);
         expect(moved.y).toBe(0);
         expect(41 * LAYOUT_TILE_PX + moved.x).toBeCloseTo(800 - 16);
+    });
+
+    describe('a pan that keeps an entity clear of what lies on the view', () => {
+        const camera = at(1), px = LAYOUT_TILE_PX;
+        const buttons = { left: 8, top: 600 - 8 - 92, width: 32, height: 92 }, map = { left: 800 - 8 - 152, top: 600 - 8 - 102, width: 152, height: 102 };
+        /** A one-tile entity with its left upper corner at a pixel of the view */
+        const tile = (left: number, top: number) => ({ min_x: left / px, min_y: top / px, max_x: left / px + 1, max_y: top / px + 1 });
+        const clears = (moved: typeof camera, rect: ReturnType<typeof tile>, cover: typeof map) => {
+            const left = rect.min_x * px + moved.x, right = rect.max_x * px + moved.x, top = rect.min_y * px + moved.y, bottom = rect.max_y * px + moved.y;
+            return right <= cover.left || left >= cover.left + cover.width || bottom <= cover.top || top >= cover.top + cover.height;
+        };
+
+        it.each([['the zoom buttons', tile(24, 552), buttons], ['the overview map', tile(752, 552), map], ['the edge of the map', tile(620, 552), map]])('moves it the least: %s', (_what, rect, cover) => {
+            const moved = clearOfCovers(camera, rect, VIEW, [cover]);
+            expect(clears(camera, rect, cover)).toBe(false);
+            expect(clears(moved, rect, cover)).toBe(true);
+            expect(moved.zoom).toBe(1);
+            // one way only
+            expect([moved.x, moved.y].filter(shift => shift !== 0)).toHaveLength(1);
+        });
+
+        it('leaves the camera where the entity is clear, and where no place in the view is', () => {
+            expect(clearOfCovers(camera, tile(300, 300), VIEW, [buttons, map])).toBe(camera);
+            expect(clearOfCovers(camera, { min_x: 0, min_y: 0, max_x: 800 / px, max_y: 600 / px }, VIEW, [buttons, map])).toBe(camera);
+        });
+
+        it('goes to a place that is clear of both, in a view so narrow that the way beside one is under the other', () => {
+            const narrow = { width: 200, height: 600 }, wide = { left: 48, top: 490, width: 144, height: 102 };
+            const rect = tile(20, 552), moved = clearOfCovers(camera, rect, narrow, [buttons, wide]);
+            expect(clears(moved, rect, buttons) && clears(moved, rect, wide)).toBe(true);
+        });
     });
 
     it('lets a lane be picked only where its half of the belt is at least 24 pixels across', () => {

@@ -3,7 +3,7 @@ import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import type { PixelRect } from '../utils/layoutBoxHits';
 import { LAYOUT_GROUND } from '../utils/layoutColours';
 import type { RouteAnswer } from '../utils/layoutRouteCanvas';
-import { placeCallouts, visibleTiles, type CalloutObstacle, type CalloutTag, type RouteActive, type RouteCamera, type RouteSubject, type ViewSize } from '../utils/layoutRouteCamera';
+import { placeCallouts, visibleTiles, type CalloutTag, type RouteActive, type RouteCamera, type RouteSubject, type ViewBox, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, stretchOf, undergroundLinksOf, type RouteScene, type TileRect } from '../utils/layoutRouteScene';
 
 /** The theme's amber: the current subject and its active lane */
@@ -41,7 +41,7 @@ interface OverlayProps {
     /** The entity a message links to: its box, or the pieces of its belt */
     marked: { key: string; rects: readonly TileRect[] } | null;
     /** Boxes on the view the tags keep clear of: the locator */
-    obstacles?: readonly CalloutObstacle[];
+    obstacles?: readonly ViewBox[];
 }
 
 /** A unit of the paste: kept (true), repeated (false, faded) or the whole build (null), with its legend name */
@@ -130,7 +130,7 @@ interface CalloutInput {
     mode: 'questions' | 'scope';
     answers: ReadonlyMap<number, RouteAnswer> | undefined;
     at(point: { x: number; y: number }): { x: number; y: number };
-    obstacles: readonly CalloutObstacle[];
+    obstacles: readonly ViewBox[];
 }
 
 /** The few tags of the view: the active belt's, the unpaired output entrances in view and, in scope mode, the sections */
