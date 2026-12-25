@@ -43,8 +43,8 @@ pays first. In a crusher at +50% whose bar fills in the middle of the first craf
 | 43 to 46 | 47 to 50 | waits |
 | 47 | waits | |
 
-**The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A machine that puts its products
-down itself, such as a recycler, is no part of this: there the simulator blocks at a full stack of any product. What the bar
+**The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A recycler
+follows a rule of its own ([when a recycler stops](../recycler-stop/README.md)). What the bar
 gives of a by-product is still spread over the crafts in the simulator, and it asks for the room of that larger amount: there
 it differs from the game.
 
@@ -72,5 +72,5 @@ OUTPUT_BLOCK_CAPTURE_DIR=.scratch/output-block \
 ```
 
 The capture has a folder for each run. Copy `several-products.json.zst` or `by-product-bonus.json.zst` from it into
-`recordings/` to replace the recording. Not recorded: furnaces and
-recyclers (they take ingredients by another rule), fluid products, and a generated clock.
+`recordings/` to replace the recording. Not recorded: furnaces
+(they take ingredients by another rule), fluid products, and a generated clock.
