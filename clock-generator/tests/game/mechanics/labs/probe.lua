@@ -1,0 +1,394 @@
+-- Biolabs with one inserter that brings one kind of science pack, many to a game, read in every tick.
+-- The probe reads at the start of a tick, before the game updates its entities: a row at t is what the update of tick t - 1 left.
+-- What the probe itself changes in tick t, it changes after that row was read.
+--
+-- options.forces: {name, research = {technology, ...}, levels = {technology = level}, unresearched = {technology, ...}, speed, events}
+--   research      the queue the force starts with; a force without it never researches anything
+--   speed         laboratory_speed_modifier (2.5 is every bonus the game has)
+--   events        {t, op, ...}: queue (technologies: the whole queue), add (technology), cancel, clear, progress (value),
+--                   resume (technologies: the queue, set only when nothing is researched). The log says what came of each
+-- options.technologies: the technologies whose units the log describes
+-- options.cells: {name, force, beacons, modules, hand, source, quality, count, bar, others, mode, trials_from, events}
+--   beacons       16 or 14 legendary beacons with two legendary speed modules 3 each; 0 for none
+--   modules       {name, count}: legendary modules in the biolab
+--   hand          the inserter's stack size (a legendary stack inserter with an override)
+--   source        chest (never empty), belt (standing, full), moving (a full belt that runs past), none (no inserter)
+--   quality       the quality of the pack under test, normal without it
+--   count, bar    packs of the tested kind at the start, and what is left of the started one
+--   others        packs of every other kind the research may need, all legendary, put in once
+--   mode          run (the lab uses its packs); arm and set: trials from trials_from on, at each count of options.stocks
+--                   arm: the inserter waits at an empty chest, the count is set and the chest gets one hand
+--                   set: the source is full all the time, the lab holds options.hold packs, then the count is set
+--   events        {t, op = "insert", count, quality} or {t, op = "count", count} or {t, op = "bar", bar}
+local entities, surface = ...
+local PACK = options.pack
+local LEGENDARY = "legendary"
+local base
+for _, entity in pairs(entities) do if entity.valid then base = entity.position end end
+base = {x = math.floor(base.x) + 60, y = math.floor(base.y) + 60}
+
+local info = {forces = {}, cells = {}, status = {}, version = helpers.game_version, pressure = surface.get_property("pressure"), packs = {}}
+for key, value in pairs(defines.entity_status) do info.status[tostring(value)] = key end
+for index, name in ipairs(prototypes.entity["biolab"].lab_inputs) do info.packs[index] = name end
+
+local function number(value) return string.format("%.17g", value) end
+
+-- a log of columns, each a list of values with "xN" behind one that holds for N rows
+local function new_log(names)
+    local log = {names = names, columns = {}}
+    for index = 1, #names do log.columns[index] = {tokens = {}, run = 0} end
+    return log
+end
+local function close_run(column)
+    if column.run > 0 then column.tokens[#column.tokens + 1] = column.run > 1 and (column.last .. "x" .. column.run) or column.last end
+end
+local function add_row(log, row)
+    for index, column in ipairs(log.columns) do
+        local value = tostring(row[index])
+        if column.run > 0 and column.last == value then column.run = column.run + 1
+        else close_run(column); column.last = value; column.run = 1 end
+    end
+end
+local function finish_log(log)
+    local out, seen = {}, {}
+    for index, column in ipairs(log.columns) do
+        close_run(column)
+        local text = table.concat(column.tokens, " ")
+        -- a column equal to an earlier one names it
+        if #text > 40 and seen[text] then out[log.names[index]] = "=" .. seen[text]
+        else seen[text] = log.names[index]; out[log.names[index]] = text end
+    end
+    return out
+end
+
+---------------------------------------------------------------- the forces
+local function queue_text(force)
+    local names = {}
+    for _, technology in pairs(force.research_queue) do names[#names + 1] = technology.name end
+    return #names > 0 and table.concat(names, "+") or "none"
+end
+
+local forces = {}
+for _, spec in ipairs(options.forces) do
+    local force = game.create_force(spec.name)
+    force.research_all_technologies()
+    force.research_queue = {}
+    force.laboratory_speed_modifier = spec.speed or 2.5
+    force.laboratory_productivity_bonus = 0
+    force.inserter_stack_size_bonus = 3
+    force.bulk_inserter_capacity_bonus = 11
+    for name, level in pairs(spec.levels or {}) do force.technologies[name].level = level end
+    for _, name in ipairs(spec.unresearched or {}) do force.technologies[name].researched = false end
+    force.research_queue = {}
+    if spec.research then force.research_queue = spec.research end
+    local units = {}
+    for _, name in ipairs(options.technologies) do
+        local technology = force.technologies[name]
+        units[name] = {seconds = technology.research_unit_energy / 60, count = technology.research_unit_count, level = technology.level,
+            packs = #technology.research_unit_ingredients}
+    end
+    forces[spec.name] = {spec = spec, force = force,
+        log = new_log({"t", "research", "level", "progress", "queue"}), done = {}}
+    info.forces[spec.name] = {speed = force.laboratory_speed_modifier, queue = queue_text(force), technologies = units, applied = {}}
+end
+
+---------------------------------------------------------------- the cells
+local COLUMNS, ROWS = options.columns, math.ceil(#options.cells / options.columns)
+local PITCH_X, PITCH_Y = 17, 21
+do
+    local area = {{base.x - 12, base.y - 14}, {base.x + COLUMNS * PITCH_X + 4, base.y + ROWS * PITCH_Y + 4}}
+    local middle = {(area[1][1] + area[2][1]) / 2, (area[1][2] + area[2][2]) / 2}
+    surface.request_to_generate_chunks(middle, math.ceil(math.max(area[2][1] - area[1][1], area[2][2] - area[1][2]) / 64) + 2)
+    surface.force_generate_chunk_requests()
+    for _, other in pairs(surface.find_entities_filtered({area = area})) do
+        if other.valid and other.type ~= "character" then other.destroy() end
+    end
+    local tiles = {}
+    for x = area[1][1], area[2][1] do for y = area[1][2], area[2][2] do tiles[#tiles + 1] = {name = "refined-concrete", position = {x, y}} end end
+    surface.set_tiles(tiles)
+    for _, other in pairs(surface.find_entities_filtered({area = area})) do
+        if other.valid and other.type ~= "character" then other.destroy() end
+    end
+end
+
+local function place(name, x, y, more)
+    local spec = {name = name, position = {x, y}}
+    for key, value in pairs(more) do spec[key] = value end
+    local entity = surface.create_entity(spec)
+    assert(entity, "could not build " .. name .. " at " .. x .. ", " .. y)
+    return entity
+end
+
+local function slot_of(name)
+    for index, pack in ipairs(info.packs) do if pack == name then return index end end
+end
+local TESTED = slot_of(PACK)
+
+local function set_count(cell, count, quality)
+    if count == 0 then cell.inventory[TESTED].clear()
+    else cell.inventory[TESTED].set_stack({name = PACK, count = count, quality = quality or cell.quality}) end
+end
+local function count_of(cell)
+    local stack = cell.inventory[TESTED]
+    return stack.valid_for_read and stack.count or 0
+end
+local function fill_chest(cell, count)
+    local chest = cell.chest.get_inventory(defines.inventory.chest)
+    chest.clear()
+    if count > 0 then chest.insert({name = PACK, count = count, quality = cell.quality}) end
+end
+
+local function build(spec, index)
+    local ox = base.x + ((index - 1) % COLUMNS) * PITCH_X + 0.5
+    local oy = base.y + math.floor((index - 1) / COLUMNS) * PITCH_Y + 0.5
+    local force = forces[spec.force].force
+    local cell = {spec = spec, force = force, quality = spec.quality or "normal"}
+    cell.lab = place("biolab", ox, oy, {force = force, quality = LEGENDARY})
+    if spec.modules then cell.lab.get_module_inventory().insert({name = spec.modules.name, count = spec.modules.count, quality = LEGENDARY}) end
+    -- sixteen beacons fill the ring two tiles away from the biolab; the last two are left out for fourteen
+    local ring = {}
+    for step = 0, 3 do
+        ring[#ring + 1] = {-6 + 3 * step, -6}
+        ring[#ring + 1] = {6, -6 + 3 * step}
+        ring[#ring + 1] = {6 - 3 * step, 6}
+        ring[#ring + 1] = {-6, 6 - 3 * step}
+    end
+    for beacon = 1, spec.beacons do
+        local entity = place("beacon", ox + ring[beacon][1], oy + ring[beacon][2], {force = force, quality = LEGENDARY})
+        entity.get_module_inventory().insert({name = "speed-module-3", count = 2, quality = LEGENDARY})
+    end
+    local power = place("electric-energy-interface", ox + 3.5, oy + 3.5, {force = force})
+    power.electric_buffer_size = 1e10
+    power.power_production = 1e8
+    power.energy = 1e10
+    place("substation", ox + 3.5, oy - 3.5, {force = force, quality = LEGENDARY})
+
+    if spec.source == "chest" then
+        cell.chest = place("steel-chest", ox - 4, oy, {force = force})
+    elseif spec.source == "belt" then
+        for y = 2, -2, -1 do
+            local belt = place("turbo-transport-belt", ox - 4, oy + y, {force = force, direction = defines.direction.north})
+            if y == 2 then cell.feed = belt end
+            if y == 0 then cell.belt = belt end
+        end
+    elseif spec.source == "moving" then
+        local north = defines.direction.north
+        cell.feed = place("turbo-transport-belt", ox - 4, oy + 9, {force = force, direction = north})
+        place("turbo-underground-belt", ox - 4, oy + 8, {force = force, direction = north, type = "input"})
+        place("turbo-underground-belt", ox - 4, oy + 4, {force = force, direction = north, type = "output"})
+        for y = 3, -3, -1 do
+            local belt = place("turbo-transport-belt", ox - 4, oy + y, {force = force, direction = north})
+            if y == 0 then cell.belt = belt end
+        end
+        place("turbo-underground-belt", ox - 4, oy - 4, {force = force, direction = north, type = "input"})
+        place("turbo-underground-belt", ox - 4, oy - 8, {force = force, direction = north, type = "output"})
+        cell.drain = place("turbo-transport-belt", ox - 4, oy - 9, {force = force, direction = north})
+    end
+    if spec.source ~= "none" then
+        cell.inserter = place("stack-inserter", ox - 3, oy, {force = force, quality = LEGENDARY, direction = defines.direction.west})
+        cell.inserter.inserter_stack_size_override = spec.hand
+    end
+
+    cell.inventory = cell.lab.get_inventory(defines.inventory.lab_input)
+    if spec.others then
+        for slot, name in ipairs(info.packs) do
+            if slot ~= TESTED then
+                assert(cell.inventory[slot].set_stack({name = name, count = spec.others, quality = LEGENDARY}), "no place for " .. name)
+            end
+        end
+    end
+    if spec.count then set_count(cell, spec.count) end
+    if spec.bar then cell.lab.set_stored_durability(PACK, {quality = cell.quality, durability = spec.bar}) end
+    if cell.chest then fill_chest(cell, 4000) end
+
+    local names = {"t", "status", "count", "bar", "bar_quality"}
+    if cell.inserter then for _, name in ipairs({"inserter_status", "hand", "held", "hand_x", "hand_y"}) do names[#names + 1] = name end end
+    if cell.chest then names[#names + 1] = "source" end
+    if cell.belt then names[#names + 1] = "source_left"; names[#names + 1] = "source_right" end
+    if spec.mode ~= "run" then names[#names + 1] = "trial" end
+    if spec.others then
+        for slot, name in ipairs(info.packs) do
+            if slot ~= TESTED then names[#names + 1] = "count:" .. name; names[#names + 1] = "bar:" .. name end
+        end
+    end
+    cell.log = new_log(names)
+    cell.trials = {}
+    cell.x, cell.y = ox, oy
+    info.cells[spec.name] = {force = spec.force, x = ox, y = oy, applied = {}}
+    return cell
+end
+
+local cells = {}
+for index, spec in ipairs(options.cells) do cells[index] = build(spec, index) end
+
+---------------------------------------------------------------- what the game says happened to a research
+local started = game.tick
+local happened = {}
+for _, name in ipairs({"on_research_started", "on_research_finished", "on_research_cancelled", "on_research_queued", "on_research_moved", "on_research_reversed"}) do
+    script.on_event(defines.events[name], function(event)
+        local research = event.research
+        local force = event.force or (type(research) == "userdata" and research.force)
+        happened[#happened + 1] = {t = event.tick - started, event = name, force = force and force.name or "?",
+            research = type(research) == "userdata" and research.name or "?",
+            level = type(research) == "userdata" and research.level or 0, by_script = event.by_script or false}
+    end)
+end
+
+---------------------------------------------------------------- a tick
+local function items_on(line)
+    local count = 0
+    for _, stack in pairs(line.get_contents()) do count = count + stack.count end
+    return count
+end
+
+local function read_cell(cell, t)
+    local lab, inserter, spec = cell.lab, cell.inserter, cell.spec
+    local stored = lab.get_stored_durability(PACK)
+    local quality = stored.quality
+    if type(quality) == "userdata" then quality = quality.name end
+    local row = {t, lab.status or -1, count_of(cell), number(stored.durability), quality or "none"}
+    if inserter then
+        local held, at = inserter.held_stack, inserter.held_stack_position
+        row[#row + 1] = inserter.status or -1
+        row[#row + 1] = held.valid_for_read and held.count or 0
+        row[#row + 1] = held.valid_for_read and (held.name .. ":" .. held.quality.name) or "none"
+        row[#row + 1] = string.format("%.5f", at.x - cell.x)
+        row[#row + 1] = string.format("%.5f", at.y - cell.y)
+    end
+    if cell.chest then
+        row[#row + 1] = cell.chest.get_inventory(defines.inventory.chest).get_item_count({name = PACK, quality = cell.quality})
+    end
+    if cell.belt then
+        row[#row + 1] = items_on(cell.belt.get_transport_line(1))
+        row[#row + 1] = items_on(cell.belt.get_transport_line(2))
+    end
+    if spec.mode ~= "run" then row[#row + 1] = cell.phase == "observe" and cell.trial or 0 end
+    if spec.others then
+        for slot, name in ipairs(info.packs) do
+            if slot ~= TESTED then
+                local stack = cell.inventory[slot]
+                row[#row + 1] = stack.valid_for_read and stack.count or 0
+                row[#row + 1] = number(lab.get_stored_durability(name).durability)
+            end
+        end
+    end
+    add_row(cell.log, row)
+end
+
+local function feed(cell)
+    if cell.feed then
+        for line = 1, 2 do cell.feed.get_transport_line(line).insert_at_back({name = PACK, count = 4, quality = cell.quality}, 4) end
+    end
+    if cell.drain then for line = 1, 2 do cell.drain.get_transport_line(line).clear() end end
+end
+
+local function run_trials(cell, t)
+    local spec = cell.spec
+    if spec.mode == "run" or t < spec.trials_from or cell.trials_done then return end
+    local inserter = cell.inserter
+    local held = inserter.held_stack
+    local hand, count = held.valid_for_read and held.count or 0, count_of(cell)
+    local at = inserter.held_stack_position
+    local still = cell.at ~= nil and cell.at.x == at.x and cell.at.y == at.y
+    cell.at = at
+    if cell.phase == nil then
+        cell.phase = "hold"; cell.trial = 0; cell.since = t
+        if spec.mode == "arm" then fill_chest(cell, 0) end
+        set_count(cell, options.hold)
+        return
+    end
+    if cell.phase == "observe" then
+        if hand > 0 and not cell.took then cell.took = {t = t - cell.since, count = count, hand = hand} end
+        if (cell.took and hand == 0) or t - cell.since >= options.trial_ticks then
+            cell.trials[#cell.trials + 1] = {set = options.stocks[cell.trial], since = cell.since, took = cell.took, after = count, left = hand, ticks = t - cell.since}
+            cell.phase = "hold"; cell.since = t
+            if spec.mode == "arm" then fill_chest(cell, 0); held.clear() end
+            set_count(cell, options.hold)
+        end
+    elseif t - cell.since >= options.rest_ticks and hand == 0 and still then
+        if cell.trial == #options.stocks then cell.trials_done = true; return end
+        cell.trial = cell.trial + 1
+        cell.took = nil
+        cell.phase = "observe"; cell.since = t
+        set_count(cell, options.stocks[cell.trial])
+        if spec.mode == "arm" then fill_chest(cell, spec.hand) end
+    end
+end
+
+local function apply_force(run, event, t)
+    local force, result = run.force, nil
+    if event.op == "queue" then force.research_queue = event.technologies
+    elseif event.op == "resume" then
+        result = force.current_research == nil
+        if result then force.research_queue = event.technologies end
+    elseif event.op == "add" then result = force.add_research(event.technology)
+    elseif event.op == "cancel" then force.cancel_current_research()
+    elseif event.op == "clear" then force.research_queue = {}
+    elseif event.op == "progress" then
+        -- the game refuses it without a research
+        result = force.current_research ~= nil
+        if result then force.research_progress = event.value end
+    else error("unknown op " .. tostring(event.op)) end
+    local applied = info.forces[run.spec.name].applied
+    applied[#applied + 1] = {t = t, op = event.op, result = result, queue = queue_text(force)}
+end
+
+local function apply_cell(cell, event, t)
+    if event.op == "insert" or event.op == "count" then set_count(cell, event.count, event.quality)
+    elseif event.op == "bar" then cell.lab.set_stored_durability(PACK, {quality = event.quality or cell.quality, durability = event.bar})
+    else error("unknown op " .. tostring(event.op)) end
+    local applied = info.cells[cell.spec.name].applied
+    applied[#applied + 1] = {t = t, op = event.op, count = event.count, bar = event.bar}
+end
+
+local function write_log(t, problem)
+    script.on_nth_tick(1, nil)
+    local out = {info = info, happened = happened, forces = {}, cells = {}, trials = {}, ticks = t, problem = problem}
+    for name, run in pairs(forces) do out.forces[name] = finish_log(run.log) end
+    for _, cell in ipairs(cells) do
+        out.cells[cell.spec.name] = finish_log(cell.log)
+        if cell.spec.mode ~= "run" then out.trials[cell.spec.name] = cell.trials; info.cells[cell.spec.name].trials_done = cell.trials_done or false end
+    end
+    helpers.write_file("labs-probe.json", helpers.table_to_json(out), false)
+end
+
+local function run_tick(t)
+    -- 1: read everything
+    for _, run in pairs(forces) do
+        local force = run.force
+        local research = force.current_research
+        add_row(run.log, {t, research and research.name or "none", research and research.level or 0, number(force.research_progress), queue_text(force)})
+    end
+    for _, cell in ipairs(cells) do read_cell(cell, t) end
+    if t == 5 or t == options.ticks then
+        for _, cell in ipairs(cells) do
+            local lab, facts = cell.lab, info.cells[cell.spec.name]
+            local effects = lab.effects or {}
+            facts[t == 5 and "effects" or "effects_at_end"] = {speed = effects.speed, productivity = effects.productivity, consumption = effects.consumption,
+                speed_bonus = lab.speed_bonus, productivity_bonus = lab.productivity_bonus, beacons = lab.beacons_count,
+                base_speed = lab.prototype.get_researching_speed(LEGENDARY), drain = lab.prototype.science_pack_drain_rate_percent}
+            if cell.inserter then
+                facts.pickup = cell.inserter.pickup_target and cell.inserter.pickup_target.name or "none"
+                facts.drop = cell.inserter.drop_target and cell.inserter.drop_target.name or "none"
+                facts.hand = cell.inserter.inserter_target_pickup_count
+            end
+        end
+    end
+    -- 2: change what this tick asks for
+    for _, spec in ipairs(options.forces) do
+        for _, event in ipairs(spec.events or {}) do if event.t == t then apply_force(forces[spec.name], event, t) end end
+    end
+    for _, cell in ipairs(cells) do
+        for _, event in ipairs(cell.spec.events or {}) do if event.t == t then apply_cell(cell, event, t) end end
+        feed(cell)
+        run_trials(cell, t)
+    end
+    if t >= options.ticks then write_log(t) end
+end
+
+-- an error keeps the log up to its tick and does not end the game
+script.on_nth_tick(1, function()
+    local t = game.tick - started
+    local fine, problem = pcall(run_tick, t)
+    if not fine then write_log(t, tostring(problem)) end
+end)
