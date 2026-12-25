@@ -1,4 +1,7 @@
+import type { OutputSwingPass } from "../generate/output-swing-pass";
+import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { costKey, type StableClockOnOffer } from "../search";
+import { stagedCaptureOn } from "./staged-capture";
 
 /**
  * The clock to beat: a stable clock that a search already has on offer. A clock whose long run counts more wake-ups a minute
@@ -6,7 +9,7 @@ import { costKey, type StableClockOnOffer } from "../search";
  * the wake-ups and the stable clock has the best of each. So the checks after that long run are not made and the clock is not
  * listed. Its windows are still a part that Coordinated Sources composes from.
  *
- * The planner names the clock to beat and keeps how few wake-ups a slot's dropped clocks have (`State.beaten`). Where the check of the
+ * Only the searches have a clock to beat (`clockToBeat`). The planner keeps how few wake-ups a slot's dropped clocks have (`State.beaten`). Where the check of the
  * selected clock refuses the clock that beat them, it has them made again with nothing to beat.
  */
 interface Contest {
@@ -16,6 +19,16 @@ interface Contest {
 }
 
 let current: Contest | undefined;
+
+/**
+ * The clock a search has to beat: `on_offer`, the one its confirmations are cut against. That is the stable clock on offer when
+ * the searches start, never one that another search made: the page's workers make them side by side, and so Node and the page
+ * list the same clocks. None with `check_every_clock`, in a pass at an output wait, or where a staged generation keeps every clock.
+ */
+export function clockToBeat(on_offer: StableClockOnOffer | undefined, options: Pick<GenerateClockOptions, "check_every_clock">,
+    output_pass: OutputSwingPass | undefined): StableClockOnOffer | undefined {
+    return options.check_every_clock === true || output_pass !== undefined || stagedCaptureOn() ? undefined : on_offer;
+}
 
 /** Runs `work` with a clock to beat, or with none; `beaten` is the fewest wake-ups a minute of the clocks that were dropped */
 export function withClockToBeat<T>(clock: StableClockOnOffer | undefined, work: () => T): { value: T; beaten?: number } {

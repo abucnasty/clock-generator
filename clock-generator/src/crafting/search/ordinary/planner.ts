@@ -2,7 +2,7 @@
 // issued here. Change admission in ./gates and pass progression in ./stages.
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
-import { combineWithModel, confirmationIncumbentWithModel, costKey, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
+import { combineWithModel, costKey, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
@@ -589,8 +589,6 @@ function allStable(run: Run): boolean {
 export function dispatchInput(s: State, ticket: Ticket): {
     assessed_signatures: string[];
     confirmation_cut?: { incumbent: StableClockOnOffer; stable_signatures: string[] };
-    /** The stable clock that a clock of this task has to beat to be checked to its end and listed */
-    to_beat?: StableClockOnOffer;
     listed_ids?: string[];
     smaller_time_study_allowance?: SmallerTimeStudyAllowanceState;
     find_context?: ReturnType<typeof findContextOf>;
@@ -610,13 +608,7 @@ export function dispatchInput(s: State, ticket: Ticket): {
         : unique(initial === undefined ? realized : [initial, ...realized]);
     const listed_ids_before = !s.request.nested && t.id === "derived" ? unique(before.flatMap(run => run ? listedIds(run) : [])) : [];
     const stable = () => unique(before.flatMap(run => run && run.alternatives.length && allStable(run) ? [run.signature] : []));
-    // Node makes one clock after another, so each has the best one so far to beat. The page's workers make them side by side: there it is
-    // the clock from the start of the searches, so that the list does not depend on which worker is done first.
-    const { nested, exhaustive, output, host } = s.request;
-    const to_beat = nested || exhaustive || output || recursive || t.try > 1 ? undefined
-        : host === "browser" ? t.incumbent : confirmationIncumbentWithModel(modelOf(s), s.runs, ranking(s));
     return { assessed_signatures,
-        ...(to_beat && { to_beat }),
         ...(t.incumbent && { confirmation_cut: { incumbent: t.incumbent, stable_signatures: stable() } }),
         ...(listed_ids_before.length && { listed_ids: listed_ids_before }),
         ...(t.id === "derived" && s.allowance && { smaller_time_study_allowance: s.allowance }),

@@ -32,7 +32,7 @@ import { isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdic
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
 import { confirmationCutApplies, madeUnderConfirmationCut, type TaskConfirmationCut } from '../trial/confirmation-cut';
-import { withClockToBeat } from './incumbent';
+import { clockToBeat, withClockToBeat } from './incumbent';
 import { inFindMaker, publishFindRun } from '../run-log/find-production-preview';
 import { inStagedSlot, noteStagedSlot, stagedCaptureOn } from './staged-capture';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
@@ -590,9 +590,7 @@ function runTask(
         && confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined)
         ? { maker: definition.id, incumbent: cut.incumbent, onCut: options.onConfirmationCut } : undefined;
     let composition_parts: CheckedGroupedPart[] | undefined;
-    // the clock the confirmations are cut against is also the one to beat
-    const to_beat = options.check_every_clock === true || context.output_swing_pass !== undefined ? undefined : cut_context?.incumbent;
-    const { value: run, beaten } = withClockToBeat(to_beat, () => madeUnderConfirmationCut(cut_context, () => {
+    const { value: run, beaten } = withClockToBeat(clockToBeat(cut_context?.incumbent, options, context.output_swing_pass), () => madeUnderConfirmationCut(cut_context, () => {
         const held_not_made: NotMadeClock[] = [];
         const onNotMade = options.onNotMade === undefined ? undefined : (clock: NotMadeClock) => { held_not_made.push(clock); };
         const { value, events } = heldMakerLog(() => runAlternative(definition, config, logger, options.onProgressDetail, assessed, undefined, onNotMade,

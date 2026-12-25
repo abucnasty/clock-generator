@@ -31,7 +31,7 @@ import { buildRegionsOf, withBuildRegions } from '../graph/build-regions';
 import { currentRegionScope, withRegionScope, type RegionScope } from '../candidates/region-lift';
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
 import { confirmationCutApplies, madeUnderConfirmationCut } from '../trial/confirmation-cut';
-import { withClockToBeat } from './incumbent';
+import { clockToBeat, withClockToBeat } from './incumbent';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from '../clock/enable-control-router';
 import { primaryExportBlueprint } from '../installation';
@@ -402,8 +402,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // The planner attaches an incumbent only to non-nested, non-exhaustive search tasks; this host only checks the build/option guard.
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, nested);
     const skipped_searches: string[] = [];
-    const may_drop = may_cut && options.check_every_clock !== true && !stagedCaptureOn();
-    const makeDefinition = (index: number, incumbent?: StableClockOnOffer, to_beat?: StableClockOnOffer) => {
+    const makeDefinition = (index: number, incumbent?: StableClockOnOffer) => {
         const definition = definitions[index - 1];
         current_step = definition.label;
         report();
@@ -411,7 +410,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         const verified_before = new Map(verification_cache);
         let made_runs = 0;
         const cut = incumbent !== undefined && may_cut ? { maker: definition.id, incumbent, onCut: options.onConfirmationCut } : undefined;
-        return withClockToBeat(may_drop ? to_beat : undefined, () => madeUnderConfirmationCut(cut, () => {
+        return withClockToBeat(clockToBeat(cut?.incumbent, options, pass), () => madeUnderConfirmationCut(cut, () => {
             if (made_runs++ > 0) {
                 verification_cache.clear();
                 verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
@@ -462,7 +461,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             const definition = definitions[task.slot - 1];
             const { ticket, input } = dispatch(task.id, task.slot);
             const index = ticket.slot;
-            const { value: run, beaten } = makeDefinition(index, input.confirmation_cut?.incumbent, input.to_beat);
+            const { value: run, beaten } = makeDefinition(index, input.confirmation_cut?.incumbent);
             completed++;
             runs[index] = run;
             ran.add(index);

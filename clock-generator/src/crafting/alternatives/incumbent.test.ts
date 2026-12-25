@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { beatenBy, noteBeaten, withClockToBeat } from "./incumbent";
+import type { OutputSwingPass } from "../generate/output-swing-pass";
+import { beatenBy, clockToBeat, noteBeaten, withClockToBeat } from "./incumbent";
 
 const clock = { id: "best", label: "Best", wake_ups_per_minute: 100 };
 
 describe("the clock to beat", () => {
+    it("is the stable clock on offer, except in a pass at an output wait or where every clock is checked", () => {
+        expect(clockToBeat(clock, {}, undefined)).toBe(clock);
+        expect(clockToBeat(undefined, {}, undefined)).toBeUndefined();
+        expect(clockToBeat(clock, { check_every_clock: true }, undefined)).toBeUndefined();
+        expect(clockToBeat(clock, {}, {} as OutputSwingPass)).toBeUndefined();
+    });
+
     it("beats a clock with more wake-ups, and none with fewer", () => {
         withClockToBeat(clock, () => {
             expect(beatenBy(100.001)).toBe(clock);

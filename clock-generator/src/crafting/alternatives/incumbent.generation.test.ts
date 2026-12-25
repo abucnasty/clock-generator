@@ -4,10 +4,11 @@ import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { quiet } from "../generate-blueprint-test-helpers";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
-import { costKey } from "../search";
+import { confirmationIncumbent, costKey, searchesToRun } from "../search";
 import * as check from "../trial/selected-clock-check";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTaskWithParts } from "./alternatives-plan";
+import type { ClockAlternativeRun } from "./alternatives-types";
 
 let config: Config;
 beforeAll(async () => { config = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_BELT_CHEST); });
@@ -74,5 +75,32 @@ describe("a clock with more wake-ups than a stable clock on offer", () => {
         const every = make({ check_every_clock: true }, cut);
         expect(every.beaten).toBeUndefined();
         expect(every.run!.alternatives).toHaveLength(1);
+    });
+
+    it("is dropped by Node and by the page's workers alike, from the same search", () => {
+        const plan = planClockAlternatives(config, { logger: quiet });
+        const tasks = plan.tasks.filter(it => !it.coordinated_sources && !it.region_layer);
+        const runs: (ClockAlternativeRun | null)[] = [plan.primary, ...tasks.map(() => null)];
+        const beaten: string[] = [];
+        const make = (task: typeof tasks[number], incumbent?: ReturnType<typeof confirmationIncumbent>) => {
+            const index = 1 + tasks.indexOf(task);
+            const known = runs.slice(0, index).flatMap(it => it?.alternatives.length ? [it.signature] : []);
+            const made = runClockAlternativeTaskWithParts(config, plan.context, task.id, { logger: quiet }, known, incumbent && { incumbent, stable_signatures: [] });
+            runs[index] = made.run;
+            if (made.beaten !== undefined) beaten.push(task.id);
+        };
+        tasks.filter(it => !it.only_when_needed).forEach(it => make(it));
+        const incumbent = confirmationIncumbent(runs, it => it.ranking);
+        const searches = tasks.filter(it => it.only_when_needed && !it.fallback && !it.wake_less_fallback && !it.deferred_lower_swings);
+        // every search has the clock from before the first of them to beat
+        searchesToRun(runs, it => it.ranking, searches, plan.context.window_cycle_ticks).forEach(it => make(it, incumbent));
+        expect(beaten.length).toBeGreaterThan(0);
+        const page = runs.flatMap(it => it?.alternatives ?? []).map(it => it.id);
+        const makers = new Set([...plan.primary!.alternatives.map(it => it.maker), ...tasks.map(it => it.id)]);
+        const node = generate();
+        expect(node.alternatives.filter(it => makers.has(it.maker)).map(it => it.id).sort()).toEqual(page.sort());
+        // and Node lists what the page's workers dropped only where every clock is checked
+        const every = generate({ check_every_clock: true }).alternatives.map(it => it.maker);
+        for (const id of beaten) expect([node.alternatives.some(it => it.maker === id), every.includes(id)]).toEqual([false, true]);
     });
 });

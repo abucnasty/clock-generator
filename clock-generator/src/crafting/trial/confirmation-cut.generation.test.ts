@@ -22,7 +22,7 @@ const options = { logger: quiet };
  * A build's search tasks as the site's coordinator sends them: the plan, the tasks that run on every build, then each search
  * with the stable clock on offer when the searches start and the assessed signatures of the runs before it
  */
-function searchStage(config: Config) {
+function searchStage(config: Config, more: { check_every_clock?: true } = {}) {
     let primary = "";
     const plan: ClockAlternativesPlan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature ?? ""; });
     const runs: (ClockAlternativeRun | null)[] = [plan.primary];
@@ -37,7 +37,7 @@ function searchStage(config: Config) {
     const search = (task_id: string, cut: boolean) => {
         const not_made: NotMadeClock[] = [];
         const cuts: ConfirmationCutEvent[] = [];
-        const run = runClockAlternativeTask(config, plan.context, task_id, { ...options, onNotMade: clock => { not_made.push(clock); },
+        const run = runClockAlternativeTask(config, plan.context, task_id, { ...options, ...more, onNotMade: clock => { not_made.push(clock); },
             onConfirmationCut: event => { cuts.push(event); } }, assessed, cut && incumbent !== undefined ? { incumbent, stable_signatures: stable } : undefined);
         return { run, not_made, cuts };
     };
@@ -92,7 +92,8 @@ describe("a search task sent the stable clock on offer when the searches start",
     let stage: ReturnType<typeof searchStage>;
     beforeAll(async () => {
         given = await withHands("ELECTRONIC_CIRCUIT_LONG_HANDED", 6, 12);
-        stage = searchStage(given);
+        // else the search would drop the clocks whose confirmation is cut here
+        stage = searchStage(given, { check_every_clock: true });
     }, 600_000);
     afterEach(() => { vi.restoreAllMocks(); });
     /**
