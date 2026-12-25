@@ -622,7 +622,7 @@ struct Inserter {
     control: Option<EnableControl>,
 }
 
-fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machines: &[(u64, Machine)], chests: &[(u64, Chest)], belts: &[(u64, Belt)]) -> Res<Inserter> {
+fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machines: &[(u64, Machine)], chests: &[(u64, Chest)], belts: &[(u64, Belt)], admit_belt_pickups: bool) -> Res<Inserter> {
     let number = c.id.unwrap_or(index as u64 + 1);
     let id = format!("inserter:{number}");
     match c.filter_mode.as_deref() {
@@ -782,11 +782,11 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         if length != length_for_layout(&layout) {
             return Err(format!("{id}: pickup layout and exposed length disagree (or an underground pickup without its layout)"));
         }
-        if layout == "bend-right-upstream" && b.speed != 60.0 {
+        if admit_belt_pickups && layout == "bend-right-upstream" && b.speed != 60.0 {
             return Err(format!("{id}: Right-bend upstream pickup timing is calibrated for turbo belts only."));
         }
         let physical_lines = physical_pickup_lines(&c.source, &layout, b.lanes.len()).map_err(|problem| format!("{id}: {problem}"))?;
-        if physical_lines.is_some() {
+        if admit_belt_pickups && physical_lines.is_some() {
             belt_pickup_keys::mapped_bend_refusal(prototype, quality, stack_size, b, &items, layout.ends_with("-terminal"))
                 .map_err(|problem| format!("{id}: {problem}"))?;
         }
@@ -1216,8 +1216,9 @@ pub fn build_of_with_every_lane_dead_end(config: &Config, data: &FactorioGameDat
     build_with_lane_ends(config, data, true, None, true)
 }
 
-/// Check the front pickup against the stated belt configuration, before building its pickup stock.
-fn assert_front_end_pickups(config: &Config) -> Res<()> {
+/// Check the front pickup against the stated belt configuration, before building its pickup stock. Without
+/// `admit_belt_pickups` (`build_of_any_belt_pickup`) every inserter, hand, belt and belt stack passes.
+fn assert_front_end_pickups(config: &Config, admit_belt_pickups: bool) -> Res<()> {
     for (index, inserter) in config.inserters.iter().enumerate() {
         let source = &inserter.source;
         if source.kind != "belt" {
@@ -1242,10 +1243,13 @@ fn assert_front_end_pickups(config: &Config) -> Res<()> {
         if source.pickup_length.is_some_and(|length| length != 1.0) {
             return Err(refusal("Pickup layout and exposed length disagree."));
         }
-        let belt = config.belts.iter().find(|belt| belt.id == source.id && belt.kind == "turbo-transport-belt")
+        let belt = config.belts.iter().find(|belt| belt.id == source.id && (!admit_belt_pickups || belt.kind == "turbo-transport-belt"))
             .ok_or_else(|| refusal("This front pickup requires a turbo belt."))?;
         if belt.lanes.len() != 2 || belt.lanes.iter().any(|lane| lane.lane_end.as_ref().is_none_or(|end| end.kind != "dead_end")) {
             return Err(refusal("Both lanes must declare a dead end."));
+        }
+        if !admit_belt_pickups {
+            continue;
         }
         if belt.lanes.iter().any(|lane| lane.stack_size != 4.0) {
             return Err(refusal("This front pickup requires stacks of four on both belt lanes."));
@@ -1283,7 +1287,7 @@ fn either_lane_rules(config: &Config) -> Res<()> {
 
 fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>, admit_belt_pickups: bool) -> Res<Build> {
     crate::contracts::drill_belt::check(config)?;
-    assert_front_end_pickups(config)?;
+    assert_front_end_pickups(config, admit_belt_pickups)?;
     if config.setpoint.copies.is_some_and(|copies| copies > 1.0)
         && config.inserters.iter().any(|inserter| inserter.source.path_position.is_some())
     {
@@ -1385,7 +1389,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             return Err(format!("{}: {} into a rocket silo, an item without a weight in the game data", c.id, item_label_in_error(data, item)));
         }
     }
-    let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts)).collect::<Res<Vec<_>>>()?;
+    let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts, admit_belt_pickups)).collect::<Res<Vec<_>>>()?;
     if admit_belt_pickups {
         assert_steel_chest_blacklists(config, &listed, &belts, &chests, &machines, &drills)?;
     }
@@ -1623,6 +1627,32 @@ mod tests {
         }
     }
 
+    /// The build for the replay of a recording runs a bend and the end of a straight belt with every inserter, belt and stack
+    #[test]
+    fn the_replays_build_refuses_no_bend_and_no_straight_belt_end() {
+        let data = game_data();
+        for (layout, near, refused) in [("bend-left-open-side", 1, "This bend pickup requires"), ("bend-right-upstream", 1, "bend"), ("front-straight-end", 2, "This front pickup requires")] {
+            for (kind, quality, hand, belt, stack) in [
+                ("long-handed-inserter", "normal", 4, "turbo-transport-belt", 4.0), ("stack-inserter", "legendary", 15, "turbo-transport-belt", 4.0),
+                ("stack-inserter", "legendary", 16, "fast-transport-belt", 4.0), ("stack-inserter", "legendary", 16, "turbo-transport-belt", 2.0),
+            ] {
+                let iron = ItemRef::normal("iron-plate");
+                let mut config = quality_pickup_config(&[iron.clone(), iron.clone()], &[iron],
+                    json!({"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "storage_size": 48, "item_filter": {"name": "iron-plate", "quality": "normal"}}),
+                    (kind, quality, hand), layout, "dead_end");
+                config.belts[0].kind = belt.into();
+                config.belts[0].lanes.iter_mut().for_each(|lane| lane.stack_size = stack);
+                let source = &mut config.inserters[0].source;
+                source.near_lane = Some(near);
+                if layout == "front-straight-end" { source.front_end_supply = Some("kept_fed".into()) } else { source.pickup_lane_lines = Some(vec![1, 2]) }
+                let ordinary = build_of(&config, &data).err().expect("the ordinary build refuses it");
+                assert!(ordinary.contains(refused), "{layout} {kind} {hand} {belt} {stack}: {ordinary}");
+                let build = build_of_any_belt_pickup(&config, &data).unwrap_or_else(|why| panic!("{layout} {kind} {hand} {belt} {stack}: {why}"));
+                world_of(&build, &data, &RadiusTable::builtin(), false).unwrap_or_else(|why| panic!("{layout} {kind}: {why}"));
+            }
+        }
+    }
+
     #[test]
     fn recorded_pickup_keeps_distinct_quality_keys() {
         let data = game_data();
@@ -1632,7 +1662,7 @@ mod tests {
         let prepared_items = |config: &Config| -> Res<Vec<ItemRef>> {
             let belt = belt_of(&config.belts[0], false)?;
             let chest = chest_of(&data, &config.chests.as_ref().unwrap()[0])?;
-            Ok(inserter_of(&data, 0, &config.inserters[0], &[], &[(3, chest)], &[(1, belt)])?.items)
+            Ok(inserter_of(&data, 0, &config.inserters[0], &[], &[(3, chest)], &[(1, belt)], true)?.items)
         };
         let recorded = ("long-handed-inserter", "normal", 4);
         let mixed = config(&[], recorded);

@@ -1,5 +1,10 @@
 {
-  "layouts": { "belt": "side-straight", "entrance": "side-entrance", "exit": "side-exit" },
+  "layouts": {
+    "belt": "side-straight", "entrance": "side-entrance", "exit": "side-exit",
+    "front-entrance": "front-entrance", "front-exit": "front-exit", "over-hood-exit": "over-hood-exit", "front-straight-end": "front-straight-end",
+    "bend-right-upstream": "bend-right-upstream", "bend-right-open-side": "bend-right-open-side", "bend-right-terminal": "bend-right-terminal",
+    "bend-left-upstream": "bend-left-upstream", "bend-left-open-side": "bend-left-open-side", "bend-left-terminal": "bend-left-terminal"
+  },
   "sets": [
     {
       "name": "matrix", "recordings": "full", "traces": 1760, "last": 600, "decides_admission": true, "everyday": null,

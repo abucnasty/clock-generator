@@ -110,7 +110,8 @@ Every run sends each key of the table through the generator and the core.
 4. `clears_not_tested_warning` on the place ends the "not tested" warning of the legendary stack inserter there, except
    for a hand that was not recorded and for a known mismatch.
 
-A mapped bend and a pickup in front of a straight belt's last tile need code of their own. For a place with the lane use `two-items` the
+A mapped bend and a pickup in front of a straight belt's last tile need code of their own before the generator admits them for
+another inserter. The replay already builds them (see [the other places](#other-places-to-record)). For a place with the lane use `two-items` the
 recordings of the same place with one item on the far lane decide too (`farLaneAloneDiffers`).
 
 ## Two items on the two lanes
@@ -138,6 +139,39 @@ builds the same machine, writes to it what the script wrote, and also compares t
 contents. `belt-pickup-two-items.test.ts` tests this form with recordings made by hand from the simulator.
 
 A game with one item gets the same script as before, byte for byte.
+
+## Other places to record
+
+No committed recording is of these places yet. `--at` takes the generator's name of the place:
+
+| `--at` | Where the inserter stands | `--supply` |
+|---|---|---|
+| `front-entrance` | In front of an underground entrance, on the far side of its hood | `moving` or `backed` |
+| `front-exit` | In front of an underground exit where the belt ends | `backed` |
+| `over-hood-exit` | Behind an underground exit, and it reaches over the hood | `moving` or `backed` |
+| `front-straight-end` | In front of the last tile of a straight belt | `backed` |
+| `bend-right-upstream`, `bend-left-upstream` | Opposite the side where the bend's belt goes out | `moving` or `backed` |
+| `bend-right-open-side`, `bend-left-open-side` | Opposite the side where the bend's belt comes in | `moving` or `backed` |
+| `bend-right-terminal`, `bend-left-terminal` | In front of a bend where the belt ends | `backed` |
+
+One game for each kind of place:
+
+```
+--at front-entrance --belt turbo --stack 4 --supply moving --lanes both
+--at front-straight-end --belt turbo --stack 4 --supply backed --lanes both --mirror yes
+--at bend-left-terminal --belt turbo --stack 4 --supply backed --lanes both
+```
+
+- **Mirrored inserters.** `--mirror yes` mirrors every inserter of the game. The cut trace then has `mirrored: true` in its
+  settings.
+- **Distance.** The long-handed inserter stands two tiles from the pickup tile, every other inserter one tile.
+- **Preferred lane.** In line with the belt it is lane 1, for a mirrored inserter lane 2. At a bend the generator's
+  configuration always names lane 1, so `near` is lane 1 there. The game does not always start with that lane: in trial
+  games of ten inserters under backpressure every hand took the longer lane at an upstream or open-side pickup and the
+  shorter one where the belt ends. Mirrored inserters gave the same traces at a bend.
+- **Over the hood.** The watched line stops at the tunnel, because the feed puts its stacks on the entrance itself.
+- **Replay.** The replay of a folder builds each of these places for every inserter, also where the generator refuses it.
+  It names the lines of a bend, and it sets the supply of a straight belt's last tile to kept fed.
 
 ## Record again
 

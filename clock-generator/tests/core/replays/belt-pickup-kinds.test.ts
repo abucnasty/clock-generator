@@ -1,6 +1,7 @@
-import { execFileSync } from "child_process";
+import { execFileSync, spawnSync } from "child_process";
 import fs from "fs";
 import { itemRef, type ItemRef } from "../../../src/data/item-ref";
+import { BELT_PICKUP_LAYOUTS } from "../../../src/common/belt-pickup-layout";
 import { python } from "../../scripts/python";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
@@ -147,6 +148,27 @@ describe("the recorder and the cutter", () => {
         expect(layouts).toEqual([[null, "side-straight"], ...Object.entries(RECORDER_LAYOUTS)]);
         expect(RECORDER_LAYOUTS).toMatchObject({ belt: "side-straight", entrance: "side-entrance", exit: "side-exit" });
         expect(places.filter(place => RECORDER_LAYOUTS[place] === undefined)).toEqual([]);
+        expect(Object.values(RECORDER_LAYOUTS).sort(), "a place for every layout of the generator").toEqual([...BELT_PICKUP_LAYOUTS].sort());
+    });
+
+    test("the recorder refuses a moving belt where the belt ends, and a mirror setting it does not know", () => {
+        const refused = (...options: string[]) => {
+            const { status, stderr } = spawnSync(process.execPath, [`${folder}/record-belt-pickups.js`, "/nowhere", "/nowhere/out", "--belt", "turbo", "--stack", "4", ...options], { encoding: "utf8" });
+            return [status, stderr.trim()];
+        };
+        for (const at of ["front-exit", "front-straight-end", "bend-right-terminal", "bend-left-terminal"]) {
+            expect(refused("--supply", "moving", "--at", at)).toEqual([2, `--at ${at} takes --supply backed only: the belt ends there`]);
+        }
+        expect(refused("--supply", "moving", "--at", "front-entrance", "--mirror", "2")).toEqual([2, "bad --mirror"]);
+    });
+
+    test("the replay builds every layout for every inserter, also where the ordinary build refuses it", () => {
+        for (const layout of BELT_PICKUP_LAYOUTS) for (const [kind, hand] of [["inserter", 4], ["long-handed-inserter", 1], ["bulk-inserter", 12], ["stack-inserter", 16]] as const) {
+            const config = configOfKey({ kind, quality: "normal", hand, belt: "fast-transport-belt", stack: 2, supply: "backed", layout, lanes: "both" }, 0);
+            const { build } = askPartsOfConfig(config, [], { any_belt_pickup: true });
+            expect(build.inserters[0].belt_pickup!.lengths, `${kind}, ${layout}`).toHaveLength(2);
+            if (!layout.startsWith("side-")) expect(() => askPartsOfConfig(config, []), `${kind}, ${layout}`).toThrow(/requires a|is not supported yet|for turbo belts only/);
+        }
     });
 });
 

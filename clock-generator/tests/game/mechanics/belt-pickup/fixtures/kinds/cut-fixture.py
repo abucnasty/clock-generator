@@ -18,9 +18,11 @@ down to 0; the lines upstream of the pickup piece follow on.
 A trace:
   id        <set>/<game>/<cell>
   key       kind, quality, hand, belt, stack (the belt stack size of the lanes fed), supply (moving, backed),
-            layout (side-straight, side-entrance, side-exit), lanes (both, near, far, two-items)
-  settings  warmup, feed_every, window ([open ticks, period] or null)
-  near      the lane (0 or 1) on the inserter's side
+            layout (the generator's name of the place: "layouts" in recorded-sets.json), lanes (both, near, far, two-items)
+  settings  warmup, feed_every, window ([open ticks, period] or null), and mirrored (true) where the game mirrored
+            its inserters
+  near      the preferred lane (0 or 1), as the generator's configuration names it. Beside the belt it is the lane on the
+            inserter's side; in line with the belt lane 1, for a mirrored inserter lane 2; at a bend always lane 1
   speed     the belt's step a tick
   own       the length of the pickup piece's lanes
   watched   the length of the watched line of each lane (the pickup piece and the lines upstream the recorder wrote)
@@ -130,6 +132,15 @@ def two_items_of(job, rows):
             "in_hand": in_hand, "in_sink": in_sink, "kept": kept}
 
 
+def preferred_lane(job, cell):
+    """0 or 1: the lane the generator's configuration names as the one the inserter takes from first"""
+    layout = LAYOUT[job.get("at")]
+    if layout.startswith("side-"): return 1 if cell["position"]["y"] > cell["belt_position"]["y"] else 0
+    if cell["mirrored"] != bool(job.get("mirrored")): raise CutError("an inserter mirrored against the plan")
+    if layout.startswith("bend-"): return 0
+    return 1 if cell["mirrored"] else 0
+
+
 def cut_cell(name, game, meta, ticks, index):
     job, cm = meta["job"], meta["cells"][index]
     if meta["base"] != "2.1.24": raise CutError(f"game {meta['base']}")
@@ -142,7 +153,7 @@ def cut_cell(name, game, meta, ticks, index):
     own = [units(x) for x in cm["line_length"]]
     chain = cm.get("chain_length") or [[1], [1]]
     watched = [own[lane] + sum(units(x) for x in chain[lane]) for lane in (0, 1)]
-    near = 1 if cm["position"]["y"] > cm["belt_position"]["y"] else 0
+    near = preferred_lane(job, cm)
     held = [r[0] for r in rows]
     samples = [lines_of(r, own) for r in rows]
     feeds = []
@@ -175,6 +186,7 @@ def cut_cell(name, game, meta, ticks, index):
         "lines": [[[x for s in lane for x in s[:2]] for lane in sample] for sample in samples],
         "feeds": feeds, "hands": hands, "clipped": clipped,
     }
+    if job.get("mirrored"): trace["settings"]["mirrored"] = True
     if cm["target_pickup_count"] != cm["hand"]: raise CutError(f"the hand {cm['target_pickup_count']} is not the hand asked, {cm['hand']}")
     if job.get("window"):
         trace["open"] = [r[8] for r in rows]
@@ -261,6 +273,11 @@ def self_test():
     check("one lane of single items on a transport belt brings a hand of 16 or 15 four times", [needed(16), needed(15), needed(12), needed(4)], [4, 4, 5, 5])
     check("two items: a hand takes one lane's", [needed(16, "two-items"), needed(12, "two-items")], [4, 5])
     check("both lanes, larger stacks, a faster belt and a sparse lane need five", [needed(16, "both"), needed(16, stack=2), needed(16, speed=16), needed(16, feed_every=20)], [5, 5, 5, 5])
+    def preferred(at, y=0.5, mirrored=False): return preferred_lane({"at": at, "mirrored": mirrored}, {"position": {"y": y}, "belt_position": {"y": 0.5}, "mirrored": mirrored})
+    check("beside the belt the preferred lane is on the inserter's side", [preferred(None, 1.5), preferred("exit", 1.5), preferred("belt", -0.5)], [1, 1, 0])
+    in_line = ("front-entrance", "front-exit", "over-hood-exit", "front-straight-end")
+    check("in line with the belt it is lane 1, for a mirrored inserter lane 2", [[preferred(at, mirrored=m) for at in in_line] for m in (False, True)], [[0] * 4, [1] * 4])
+    check("at a bend it is lane 1, mirrored or not", [preferred(f"bend-{turn}-{side}", y, m) for turn in ("right", "left") for side in ("upstream", "open-side", "terminal") for y in (0.5, 1.5) for m in (False, True)], [0] * 24)
     try:
         hands_of([0, 4, 2], [rest, lane, sink]); check("a part drop is refused", False, True)
     except CutError: check("a part drop is refused", True, True)
