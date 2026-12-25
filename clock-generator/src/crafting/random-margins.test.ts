@@ -65,10 +65,10 @@ describe("the room of the windows that carry a result that comes by chance", () 
 describe("the room of an inserter that takes two results that come by chance", () => {
     // a recycler destroys 2 circuits a second into a car: 48 crafts a window cycle give 36 copper cables and 12 iron plates;
     // a bulk inserter with a hand of 12 takes both out, 4 hands
-    function sharedMargins(hands_that_fit: number) {
+    function sharedMargins(hands_that_fit: number, items_per_second = 2, ticks = 1440) {
         const circuit = itemRef("electronic-circuit");
         const config = ConfigSchema.parse({
-            setpoint: { item: circuit, items_per_second: 2, copies: 1, counts: "destroyed" },
+            setpoint: { item: circuit, items_per_second, copies: 1, counts: "destroyed" },
             machines: [{ id: 1, recipe: { name: "electronic-circuit-recycling", quality: "normal" }, productivity: 0, crafting_speed: 0.5, prototype: "recycler",
                 result_target: { type: "chest", id: 14 } }],
             belts: [],
@@ -80,7 +80,6 @@ describe("the room of an inserter that takes two results that come by chance", (
         const registry = createEntityRegistryFromConfig(config);
         const plan = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), registry, config, fraction(1));
         const swing = registry.getAll().filter(Entity.isInserter).find(it => it.entity_id.id === "inserter:7")!.animation.total.ticks;
-        const ticks = 1440;
         return { swing, ...randomAmountMargins(plan, registry, new Map([["inserter:7", [OpenRange.from(0, (hands_that_fit - 1) * swing)]]]), ticks,
             ticks / plan.total_duration_ticks.toDecimal()) };
     }
@@ -93,6 +92,18 @@ describe("the room of an inserter that takes two results that come by chance", (
         expect(margins.map(it => it.room_items)).toEqual([12, 12]);
         expect(windows.get("inserter:7")!.map(it => [it.start_inclusive, it.end_inclusive])).toEqual([[0, 5 * swing]]);
         expect(sharedMargins(6).margins.map(it => it.added_hands)).toEqual([0, 0]);
+    });
+
+    it("keeps the hands the one result needs where the other needs fewer", () => {
+        // 75 crafts take 6.25 hands, so the two results come out at 3 and at 2 hands more on a window of 7
+        const { margins, windows, swing } = sharedMargins(7, 1, 4500);
+        expect(windows.get("inserter:7")!.map(it => [it.start_inclusive, it.end_inclusive])).toEqual([[0, 9 * swing]]);
+        expect(margins.map(it => it.added_hands)).toEqual([3, 3]);
+        // 10 hands less the 6.25 planned are 45 items: the cables leave two hands to the 12.25 plates over the mean, the
+        // plates one hand to the 10.75 cables
+        expect(margins.map(it => it.needed_items)).toEqual([10.75, 12.25]);
+        expect(margins.map(it => it.room_items)).toEqual([45 - 24, 45 - 12]);
+        for (const it of margins) expect(it.room_items).toBeGreaterThanOrEqual(it.needed_items);
     });
 });
 
