@@ -6,12 +6,10 @@ import { expect, it } from "vitest";
 import { exports as declared } from "../../package.json";
 
 const table = {
-    "in no area": ["helpers"],
-    alternatives: { files: ["explore", "tasks"], private: ["explore"], tests: ["odd.test"] },
-    trial: { files: ["trial"] },
+    "loose files": { "helpers.ts": "every area uses it" },
+    "private modules": { alternatives: ["explore"] },
 };
-const loose = ["helpers.ts", "explore.ts", "tasks.ts", "odd.test.ts", "trial.ts"];
-const moved = ["helpers.ts", "alternatives/explore.ts", "alternatives/tasks.ts", "alternatives/odd.test.ts", "trial/trial.ts"];
+const files = ["helpers.ts", "alternatives/explore.ts", "alternatives/tasks.ts", "alternatives/odd.test.ts", "trial/trial.ts"];
 const empty = (names: string[]) => Object.fromEntries(names.map(name => ["src/crafting/" + name, "export {};"]));
 
 /** Runs the script in a made-up engine: the four browser entries, a compiled file for each module, and these files */
@@ -41,55 +39,44 @@ function build(files: Record<string, string>) {
 }
 const passes = { status: 0, errors: [] };
 
-it.each([["loose", loose, ""], ["in the folder of the area", moved, "alternatives/"]])("passes the files of the table %s", (_, files, folder) => {
-    expect(build({
-        ...empty(files),
-        [`src/crafting/${folder}tasks.test.ts`]: "export {};",
-        [`src/crafting/${folder}explore.generation.test.ts`]: "export {};",
-    })).toEqual(passes);
+it("passes files in the folders of their areas, the loose file of the table and a hidden file", () => {
+    expect(build(empty([...files, ".hidden"]))).toEqual(passes);
 });
 
-it("fails a loose file that the table does not know, and tells where it goes", () => {
-    const unknown = ["new.ts", "new.test.ts", "new.generation.test.ts", "tasks.js", "tasks.other.test.ts"];
-    const { status, errors } = build(empty([...loose, ...unknown]));
+it("fails every other loose file, and tells where it goes", () => {
+    const loose = ["new.ts", "new.test.ts", "new.generation.test.ts", "tasks.js", "explore.ts", "clocks.json"];
+    const { status, errors } = build(empty([...files, ...loose]));
     expect(status).toBe(1);
-    expect(errors).toEqual(unknown.map(name =>
-        `src/crafting/${name} is in no area of scripts/engine-areas.json. Put it into the folder of its area: src/crafting/<area>/`).sort());
+    expect(errors).toEqual(loose.map(name =>
+        `src/crafting/${name} lies in no area. Move it into the folder of the area that it belongs to, src/crafting/<area>/. CONTRIBUTING.md names the areas.`).sort());
 });
 
-it("fails a file of the table that is in both places or in neither", () => {
-    const twice = ["tasks.ts", "tasks.test.ts", "odd.test.ts"];
-    const both = build(empty([...loose, "tasks.test.ts", ...twice.map(name => "alternatives/" + name)]));
-    expect(both.status).toBe(1);
-    expect(both.errors).toEqual(twice.map(name =>
-        `scripts/engine-areas.json is out of date: ${name} is both in src/crafting/ and in src/crafting/alternatives/`).sort());
-
+it("fails a file of the table that is not in its place", () => {
     // A folder of another area, or one below the area's own, is not its place.
-    const neither = build(empty(["trial/tasks.ts", "alternatives/deep/explore.ts", "trial.ts"]));
-    expect(neither.status).toBe(1);
-    expect(neither.errors).toEqual([
-        "scripts/engine-areas.json is out of date: explore.ts is neither in src/crafting/ nor in src/crafting/alternatives/",
+    const { status, errors } = build(empty(["trial/helpers.ts", "trial/explore.ts", "alternatives/deep/explore.ts"]));
+    expect(status).toBe(1);
+    expect(errors).toEqual([
+        "scripts/engine-areas.json is out of date: explore.ts is not in src/crafting/alternatives/",
         "scripts/engine-areas.json is out of date: helpers.ts is not in src/crafting/",
-        "scripts/engine-areas.json is out of date: odd.test.ts is neither in src/crafting/ nor in src/crafting/alternatives/",
-        "scripts/engine-areas.json is out of date: tasks.ts is neither in src/crafting/ nor in src/crafting/alternatives/",
     ]);
 });
 
-it.each([["before", loose, "explore"], ["after", moved, "alternatives/explore"]])("keeps a private module in its area %s the move", (_, files, target) => {
-    const trial = files[4];
-    const from = (specifier: string) => ({
+it("keeps a private module in its area", () => {
+    const target = "alternatives/explore";
+    const allowed = {
+        ...empty(files),
         // these may import it
-        ["src/crafting/" + files[2]]: `import "${specifier}";`,
+        "src/crafting/alternatives/tasks.ts": 'import "./explore.js";',
         "src/crafting/alternatives/deep/more.ts": `export type T = import("../../${target}").T;`,
         "src/crafting/plan/plan.test.ts": `import "../${target}";`,
         "tests/crafting/helper.ts": `import "../../src/crafting/${target}";`,
-        "scripts/allowed.js": 'dist("crafting/tasks.js"); // dist("crafting/explore.js")',
-    });
-    const allowed = { ...empty(files), ...from(target === "explore" ? "./explore" : "./explore.js") };
+        "scripts/allowed.js": 'dist("crafting/alternatives/tasks.js"); // dist("crafting/alternatives/explore.js")',
+    };
     expect(build(allowed)).toEqual(passes);
 
     const forbidden = {
-        ["src/crafting/" + trial]: `import { x } from "${trial === "trial.ts" ? "./" : "../"}${target}";`,
+        "src/crafting/helpers.ts": `import { x } from "./${target}";`,
+        "src/crafting/trial/trial.ts": `import { x } from "../${target}";`,
         "src/crafting/plan/type.ts": `import type { T } from "../${target}";`,
         "src/crafting/plan/type-argument.ts": `export type T = import("../${target}").T;`,
         "src/crafting/plan/dynamic.ts": `const quote = /["\`]/; void import("../${target}");`,

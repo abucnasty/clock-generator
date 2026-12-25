@@ -32,7 +32,7 @@ const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSche
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter" },
     ],
 });
-/** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third (src/crafting/burner-fuel.test.ts) */
+/** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third (src/crafting/generate/burner-fuel.test.ts) */
 const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.3, copies: 1 },
     machines: [{ id: machine, recipe: { name: "iron-plate", quality: 'normal' as const }, productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
