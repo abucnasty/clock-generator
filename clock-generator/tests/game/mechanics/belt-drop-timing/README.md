@@ -113,13 +113,13 @@ length of the queue, and the hand drops in the first tick in which the queue's l
 at -64, not after one take but 3 ticks after two at once.
 
 **A bend that side-loads.** `joins-turbo` has 41 cells at belt stack 4 and 1 in which the bend, or one straight belt after it, runs from the side onto another belt. The
-receiving belt is empty for about 50 ticks, then carries stacks with gaps, and 240 ticks after the fill its end shuts and it backs up over the join.
+receiving belt is empty for about 50 ticks, then carries stacks with gaps, and from 240 ticks after the fill its last piece is seldom emptied or is offered more than it takes, so it backs up over the join.
 
 - The drop spots are those of any bend, counted from the start of the bend's lane: 53 of the inner lane's 106 and 148 of the outer lane's 295.
 - The rule for one line gives every drop tick and landing on both lanes and in all three states of the receiving belt (13,420 ticks in which a hand was ready, 3,843 drops).
 - The bend was one line with its neighbours in all those ticks. On the receiving belt the game cut the line once, 33 to 592 ticks after the fill, past the join.
-- On the inner lane a new stack lands 21 from the end. A stack 1 to 10 behind the spot does not stop it, seen 25 times. The two then stand closer than a stack. When the first
-  one leaves the bend, the next one does not move a full step: until the first is at the end it only closes up to 64 behind it, then it moves the rest of the step (36 times).
+- On the inner lane a new stack lands 21 before the join. A stack 1 to 10 behind the spot does not stop it, seen 25 times. The two then stand closer than a stack. When the first
+  one leaves the bend, the next one does not move a full step: until the first is at the join it only closes up to 64 behind it, then it moves the rest of the step (36 times).
 - Two cells drop in line from behind, and two from in front, on a line that stops and starts. Those from in front are the only ones there in which the drop line was cut off for a while.
 
 An inserter one tile away drops on the inner lane, a long-handed one two tiles away on the inner lane or on the outer one, there only over the receiving belt or behind a feed that turns.
