@@ -6,7 +6,7 @@ import { describeSharedItem, type SharedItemDeadlockRisk } from './deadlock-risk
 import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';
 import type { StartDependence } from './start-dependence';
-import type { WakeUpsFromStarts } from './wake-ups-from-starts';
+import type { WakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
 import { notTriedSentence } from './why-not-stable';
 import { OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBeltPickups } from '../config/pickup-calibration';
 import type { Config } from '../config/schema';

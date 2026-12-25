@@ -1,7 +1,7 @@
 import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { Entity, Machine, ReadableEntityRegistry } from "../entities";
-import { StockRecording } from "./machine-stock";
+import { StockRecording } from "./wake-ups/machine-stock";
 import { machineNameOf } from "./names/machine-name";
 import { textWords } from "./names/entity-name";
 

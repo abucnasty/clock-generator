@@ -1,14 +1,14 @@
-import { ItemMap, type ItemRef } from "../data/item-ref";
-import { FactorioBlueprint } from "../blueprints/blueprint";
-import { Config } from "../config";
-import { Entity, EntityId, handSizeFor, Inserter } from "../entities";
-import { laneFactsOfConfig } from "../entities/traits/build-traits";
-import { isDeadEnd } from "../entities/traits/lane-facts";
-import { FactorioInserterState } from "../state/factorio-state-names";
+import { ItemMap, type ItemRef } from "../../data/item-ref";
+import { FactorioBlueprint } from "../../blueprints/blueprint";
+import { Config } from "../../config";
+import { Entity, EntityId, handSizeFor, Inserter } from "../../entities";
+import { laneFactsOfConfig } from "../../entities/traits/build-traits";
+import { isDeadEnd } from "../../entities/traits/lane-facts";
+import { FactorioInserterState } from "../../state/factorio-state-names";
 import { StockRecording } from "./machine-stock";
 import { beltLinesOf } from "./belt-lines";
-import { windowDecidersOf } from "./installation";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { windowDecidersOf } from "../installation";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { InserterEnds, wakeUpsOfStock } from "./wake-ups";
 import { armAwayOf, returnTicksOf, WakeUps, WATCHED_END } from "./wake-ups-types";
 

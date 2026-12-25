@@ -95,11 +95,11 @@ export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "../craft
 /**
  * 12. Wake-ups (GOALS.md "Wake-ups, the measure for goal 2"): a machine wakes the enabled inserters asleep on its
  * lists at most once a tick: those that take from it when it finishes a craft or pays out a productivity bar, those
- * that put into it when it starts a craft (docs/mechanics D7, before which both were woken by finishes). Cases: `crafting/wake-ups.test.ts`; against the game,
+ * that put into it when it starts a craft (docs/mechanics D7, before which both were woken by finishes). Cases: `crafting/wake-ups/wake-ups.test.ts`; against the game,
  * `crafting/clock-from-windows.test.ts` (355 and 395.5 a minute by where the clock starts, 354.6 in the game) and
  * `crafting/belt-near-lane.test.ts` (10.7, 26.8 and 32.1).
  */
-export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups";
+export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
 
 /**
  * 13. Where an item goes in a container of mixed items (docs/simulator.md "Cars, wagons and rocket silos as chests"):

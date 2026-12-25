@@ -10,7 +10,7 @@ import { windowCycleTicks } from '../common/subtick-window-cycle';
 import type { Config } from '../config';
 import { Entity } from '../entities';
 import { withListedCounters } from './search/verification/provenance';
-import { withNetwork } from './inserter-counters';
+import { withNetwork } from './wake-ups/inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { Logger } from '../common/logger';
 import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery } from './disturbance-trial';
@@ -37,7 +37,7 @@ import {
 import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from './trial';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from './trial-core';
 import { disturbanceTrialOf, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, wakeUpsFromStartsOf } from './trial-long-run';
-import type { WakeUpsFromStarts } from './wake-ups-from-starts';
+import type { WakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
 import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from './clock-strategy';
 import { signalsPerMinuteOf } from './clock-signals';
 import { StartDependence, startDependenceNote } from './start-dependence';

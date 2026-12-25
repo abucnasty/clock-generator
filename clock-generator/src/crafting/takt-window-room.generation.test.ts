@@ -12,7 +12,7 @@ import { runAlternativeOf } from "./alternatives-run-one";
 import { type AlternativeDefinition } from "./alternatives-types";
 import { roundRobinPollingClock } from "./candidates/round-robin-polling";
 import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
-import type { StockRecording } from "./machine-stock";
+import type { StockRecording } from "./wake-ups/machine-stock";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import { resultEvents } from "./maker-log-events";
 import { copiesDisturbanceTrial } from "./shared-lane-trial";

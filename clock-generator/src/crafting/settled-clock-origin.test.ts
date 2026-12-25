@@ -8,7 +8,7 @@ import { clockFromWindows } from "./plan/unclocked-run";
 import { type SerializableClockWindows } from "./clock";
 import {quiet} from "./generate-blueprint-test-helpers";
 import {recordSimulationTimeline, type RecordTimelineRequest} from "./record-timeline";
-import type {StockRecording} from "./machine-stock";
+import type {StockRecording} from "./wake-ups/machine-stock";
 import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
 import { runAsBuiltCheck } from "./trial-as-built";
 

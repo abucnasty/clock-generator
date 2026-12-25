@@ -9,7 +9,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { compareItems } from "../data/item-ref";
-import type { StockRecording } from "./machine-stock";
+import type { StockRecording } from "./wake-ups/machine-stock";
 import { runBuild, unclockedRun } from "./plan/unclocked-run-build";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { decodeCorpus } from "./plan/run-corpus";
