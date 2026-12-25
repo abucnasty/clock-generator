@@ -299,6 +299,7 @@ impl Parts {
                 let ins = &mut world.inserters[k];
                 ins.held = if quantity > 0.0 { Some((item, quantity)) } else { None };
                 ins.inventory.set(item, quantity);
+                world.sched.alarm(world.sched.member_of[k]);
                 Ok(Value::Null)
             }
             "drop" => {
@@ -813,6 +814,7 @@ impl Parts {
                     } else {
                         refused.retain(|&i| i != item);
                     }
+                    world.container_changed(c);
                     world.machines_changed();
                     return Ok(Value::Null);
                 }
@@ -839,6 +841,7 @@ impl Parts {
                         container.inventory.set(item, quantity);
                     }
                 }
+                world.container_changed(c);
                 world.machines_changed();
                 Ok(Value::Null)
             }
@@ -904,6 +907,8 @@ impl Parts {
                 control.looks_ahead = flag(args, "looks_ahead")?;
                 control.is_game_clock = flag(args, "game_clock")?;
                 world.inserters[k].control = control;
+                // as a swap of the run does
+                world.sched.alarm(world.sched.member_of[k]);
                 world.controls_changed();
                 Ok(Value::Null)
             }

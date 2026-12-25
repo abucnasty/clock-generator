@@ -5,7 +5,7 @@ import { default_logger } from '../../common/logger';
 import { Entity } from '../../entities';
 import type { AlwaysOnReason } from '../clock/enable-control-router';
 import type { SerializableClockWindows } from '../clock/clock';
-import { sharedItemDeadlockRisks } from '../deadlock-risk';
+import { sharedItemDeadlockRisks } from '../explain/deadlock-risk';
 import { completedClockCheck } from '../plan/unclocked-run';
 import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
 import { disturbanceTrialVerdictOf } from '../trial/trial';

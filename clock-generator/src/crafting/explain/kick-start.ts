@@ -1,6 +1,6 @@
-import { type ItemRef } from "../data/item-ref";
-import { FactorioDataService } from "../data";
-import { directMachineStop } from "../entities/drill/mining-drill-ext";
+import { type ItemRef } from "../../data/item-ref";
+import { FactorioDataService } from "../../data";
+import { directMachineStop } from "../../entities/drill/mining-drill-ext";
 
 /**
  * Items of its own product a machine whose recipe makes its own ingredient (pentapod eggs) is asked to take when a staged

@@ -44,10 +44,19 @@ pub struct Node {
     pub updated_phase: i64,
 }
 
+/// Who an entry of a wake list names
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sleeper {
+    /// A member of the update list, by its index
+    Member(usize),
+    /// A drill, by its index. No drill goes to sleep today: each is ticked in every tick
+    Drill(usize),
+}
+
 /// One waiter on one channel (`WakeLink`)
 #[derive(Debug, Clone)]
 struct Link {
-    member: usize,
+    sleeper: Sleeper,
     channel: usize,
     previous: Option<usize>,
     next: Option<usize>,
@@ -61,6 +70,14 @@ pub struct Channel {
     pub size: usize,
 }
 
+/// The two wake lists of a target that others fill and empty: who sleeps until items come, and who sleeps until there is
+/// room. A take or a drop wakes the whole list, and the one longest in sleep acts first.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Sleepers {
+    pub for_items: Option<usize>,
+    pub for_room: Option<usize>,
+}
+
 /// One inserter of the scheduling (`InserterScheduling`'s Member, with its `WakeEntry`)
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
@@ -69,6 +86,9 @@ pub struct Member {
     pub machine_source: Option<usize>,
     pub machine_sink: Option<usize>,
     pub polling_sink: bool,
+    /// Whether it takes from a container with sleepers, and whether it drops into one (`Scheduling::sleepers`)
+    pub container_source: bool,
+    pub container_sink: bool,
     waits_for_source: Vec<usize>,
     waits_for_both: Vec<usize>,
     waits_for_sink: Vec<usize>,
@@ -85,8 +105,8 @@ pub struct Member {
 impl Member {
     pub fn new(inserter: usize, machine_source: Option<usize>, machine_sink: Option<usize>, polling_sink: bool,
         waits_for_source: Vec<usize>, waits_for_both: Vec<usize>, waits_for_sink: Vec<usize>) -> Member {
-        Member { inserter, machine_source, machine_sink, polling_sink, waits_for_source, waits_for_both, waits_for_sink,
-            leaving: false, list_links: Default::default(), links: Vec::new(), made: Vec::new() }
+        Member { inserter, machine_source, machine_sink, polling_sink, container_source: false, container_sink: false,
+            waits_for_source, waits_for_both, waits_for_sink, leaving: false, list_links: Default::default(), links: Vec::new(), made: Vec::new() }
     }
 
     pub fn waits_on_anything(&self) -> bool {
@@ -105,6 +125,8 @@ pub struct Scheduling {
     /// `woken_in_walk` "same-tick"
     pub same_tick: bool,
     pub channels: Vec<Channel>,
+    /// Per container its sleepers; none at a container that nothing fills or empties
+    pub sleepers: Vec<Sleepers>,
     links: Vec<Link>,
     /// In the order given (built order): the order finishControls delivers in
     pub members: Vec<Member>,
@@ -116,6 +138,8 @@ pub struct Scheduling {
     pub leaves_next_update: bool,
     /// The members a notice wakes, collected here and used again by the next notice (no list made a notice)
     notified: Vec<usize>,
+    /// The drills that notices woke, in the order they act in: of one list the one longest in sleep first
+    pub woken_drills: Vec<usize>,
     /// The events told to an observer, in order, where somebody observes (None: nobody, and no event is kept)
     pub events: Option<Vec<Event>>,
     pub(crate) fluid_timeline: Option<Box<crate::fluid::timeline::Timeline>>,
@@ -145,22 +169,23 @@ pub const LISTED_ASLEEP_FOR_ITEMS: u8 = 2;
 impl Scheduling {
     pub(crate) fn continuation_clone_bytes(&self) -> usize {
         use crate::world::clone_bytes::slice_bytes;
-        slice_bytes(&self.nodes) + slice_bytes(&self.walk) + slice_bytes(&self.channels)
+        slice_bytes(&self.nodes) + slice_bytes(&self.walk) + slice_bytes(&self.channels) + slice_bytes(&self.sleepers)
             + slice_bytes(&self.links) + slice_bytes(&self.members) + slice_bytes(&self.member_of)
-            + slice_bytes(&self.notified) + slice_bytes(&self.held_inputs)
+            + slice_bytes(&self.notified) + slice_bytes(&self.woken_drills) + slice_bytes(&self.held_inputs)
             + slice_bytes(&self.held_outputs)
             + self.events.as_deref().map_or(0, slice_bytes)
             + self.members.iter().map(|m| slice_bytes(&m.waits_for_source) + slice_bytes(&m.waits_for_both)
                 + slice_bytes(&m.waits_for_sink) + m.list_links.iter().map(|links| slice_bytes(links)).sum::<usize>() + slice_bytes(&m.links) + slice_bytes(&m.made)).sum::<usize>()
     }
 
-    /// `InserterScheduling.listingOf`: on the update list, asleep on its source machine's channel, or elsewhere
+    /// `InserterScheduling.listingOf`: on the update list, asleep on the channel of the machine or container it takes from, or
+    /// elsewhere
     pub fn listing_of(&self, inserter: usize) -> u8 {
         let Some(&member) = self.member_of.get(inserter).filter(|&&m| m != usize::MAX) else { return LISTED_ELSEWHERE };
         if self.nodes[member].active {
             return LISTED_UPDATE_LIST;
         }
-        let Some(source) = self.members[member].machine_source else { return LISTED_ELSEWHERE };
+        let Some(&source) = self.members[member].waits_for_source.first() else { return LISTED_ELSEWHERE };
         if self.members[member].links.iter().any(|&l| self.links[l].channel == source) {
             LISTED_ASLEEP_FOR_ITEMS
         } else {
@@ -181,8 +206,8 @@ impl Scheduling {
             .collect();
         let mut scheduling = Scheduling {
             nodes, front: None, walk: Vec::new(), cursor: 0, open: false, phase, same_tick,
-            channels: vec![Channel::default(); channel_count], links: Vec::new(), members, member_of,
-            updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(), events: None,
+            channels: vec![Channel::default(); channel_count], sleepers: Vec::new(), links: Vec::new(), members, member_of,
+            updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(), woken_drills: Vec::new(), events: None,
             fluid_timeline: None, holding: false, visits: 0, held_inputs: Vec::new(), held_outputs: Vec::new(),
         };
         for member in 0..scheduling.members.len() {
@@ -360,26 +385,30 @@ impl Scheduling {
             }
         }
         let link = self.links.len();
-        self.links.push(Link { member, channel, previous: None, next: None });
+        self.links.push(Link { sleeper: Sleeper::Member(member), channel, previous: None, next: None });
         self.members[member].made.push(link);
         link
     }
 
     pub fn clear_entry(&mut self, member: usize) {
         while let Some(link) = self.members[member].links.pop() {
-            let Link { channel, previous, next, .. } = self.links[link];
-            match previous {
-                None => self.channels[channel].first = next,
-                Some(p) => self.links[p].next = next,
-            }
-            match next {
-                None => self.channels[channel].last = previous,
-                Some(n) => self.links[n].previous = previous,
-            }
-            self.links[link].previous = None;
-            self.links[link].next = None;
-            self.channels[channel].size -= 1;
+            self.unlink(link);
         }
+    }
+
+    fn unlink(&mut self, link: usize) {
+        let Link { channel, previous, next, .. } = self.links[link];
+        match previous {
+            None => self.channels[channel].first = next,
+            Some(p) => self.links[p].next = next,
+        }
+        match next {
+            None => self.channels[channel].last = previous,
+            Some(n) => self.links[n].previous = previous,
+        }
+        self.links[link].previous = None;
+        self.links[link].next = None;
+        self.channels[channel].size -= 1;
     }
 
     /// Registers the member on each channel, first in its list; a channel named twice counts once
@@ -396,6 +425,23 @@ impl Scheduling {
 
     /// The member's link put first in its channel's list
     fn wait_on(&mut self, member: usize, link: usize) {
+        self.put_first(link);
+        self.members[member].links.push(link);
+    }
+
+    /// A drill put first in a channel's list. A drill already in it keeps its place
+    pub fn drill_sleeps(&mut self, drill: usize, channel: usize) {
+        let named = self.links.iter().position(|l| l.sleeper == Sleeper::Drill(drill) && l.channel == channel);
+        let link = named.unwrap_or(self.links.len());
+        if named.is_none() {
+            self.links.push(Link { sleeper: Sleeper::Drill(drill), channel, previous: None, next: None });
+        } else if self.sleepers_on(channel).contains(&Sleeper::Drill(drill)) {
+            return;
+        }
+        self.put_first(link);
+    }
+
+    fn put_first(&mut self, link: usize) {
         let channel = &mut self.channels[self.links[link].channel];
         let first = channel.first.replace(link);
         channel.size += 1;
@@ -405,7 +451,6 @@ impl Scheduling {
         }
         self.links[link].previous = None;
         self.links[link].next = first;
-        self.members[member].links.push(link);
     }
 
     /// `register_entry` on one of the member's own channel lists, whose links are known
@@ -432,14 +477,20 @@ impl Scheduling {
     }
 
     /// Who waits on a channel, the first to be told first
-    pub fn waiters(&self, channel: usize) -> Vec<usize> {
+    pub fn sleepers_on(&self, channel: usize) -> Vec<Sleeper> {
         let mut out = Vec::new();
         let mut link = self.channels[channel].first;
         while let Some(l) = link {
-            out.push(self.links[l].member);
+            out.push(self.links[l].sleeper);
             link = self.links[l].next;
         }
         out
+    }
+
+    /// The members of the update list that wait on a channel, the first to be told first. The repeat key and the records
+    /// read these: a drill that goes to sleep needs its own name there
+    pub fn waiters(&self, channel: usize) -> Vec<usize> {
+        self.sleepers_on(channel).into_iter().filter_map(|s| if let Sleeper::Member(member) = s { Some(member) } else { None }).collect()
     }
 
     // ---- InserterScheduling: alarm and notify ----
@@ -501,10 +552,19 @@ impl Scheduling {
         let mut taken = std::mem::take(&mut self.notified);
         taken.clear();
         let mut link = self.channels[channel].first;
+        let drills = self.woken_drills.len();
         while let Some(l) = link {
-            taken.push(self.links[l].member);
             link = self.links[l].next;
+            match self.links[l].sleeper {
+                Sleeper::Member(member) => taken.push(member),
+                Sleeper::Drill(drill) => {
+                    self.unlink(l);
+                    self.woken_drills.push(drill);
+                }
+            }
         }
+        // told from the front, the last one to go to sleep comes first; a woken member joins in front of it, a drill is turned here
+        self.woken_drills[drills..].reverse();
         for &member in &taken {
             self.clear_entry(member);
         }
@@ -563,6 +623,23 @@ impl Scheduling {
         }
         self.held_inputs = held_inputs;
         self.held_outputs = held_outputs;
+    }
+
+    /// Items came into a container: every inserter in sleep for its items is woken, also one that then finds none it takes.
+    /// Told in the machine pass, it is held with the output notices
+    #[inline]
+    pub fn items_came(&mut self, container: usize) {
+        if let Some(channel) = self.sleepers.get(container).and_then(|s| s.for_items) {
+            self.notify_output(channel);
+        }
+    }
+
+    /// Items left a container: every inserter in sleep for its room is woken, also one that then finds none
+    #[inline]
+    pub fn room_came(&mut self, container: usize) {
+        if let Some(channel) = self.sleepers.get(container).and_then(|s| s.for_room) {
+            self.notify_input(channel);
+        }
     }
 
     /// An inserter's Hand moved items (`HandNotifications.transferred`)
@@ -716,6 +793,24 @@ mod tests {
         assert_eq!(s.active_order(), vec![0, 1]);
         assert_eq!(s.waiters(2), vec![2]);
         assert_eq!(s.channels[0].size, 0);
+    }
+
+    #[test]
+    fn a_wake_list_can_name_a_drill_beside_inserters() {
+        let mut s = scheduler(2, &[]);
+        s.drill_sleeps(7, 1);
+        s.register_entry(0, &[1]);
+        s.drill_sleeps(4, 1);
+        s.drill_sleeps(7, 1);
+        s.register_entry(1, &[1]);
+        assert_eq!(s.sleepers_on(1), vec![Sleeper::Member(1), Sleeper::Drill(4), Sleeper::Member(0), Sleeper::Drill(7)]);
+        s.notify(1);
+        // of each kind the one longest in sleep is first
+        assert_eq!(s.active_order(), vec![0, 1]);
+        assert_eq!(s.woken_drills, vec![7, 4]);
+        assert_eq!(s.channels[1].size, 0);
+        s.drill_sleeps(4, 1);
+        assert_eq!(s.sleepers_on(1), vec![Sleeper::Drill(4)]);
     }
 
     #[test]

@@ -16,7 +16,7 @@ import { runClockOnBuild } from '../trial/trial-core';
 import { dropTieBreak, type DropTieBreak } from '../../config/drop-spacing';
 import type { TurnGroup } from '../installation';
 import type { AlwaysOnReason } from '../clock/enable-control-router';
-import { sharedItemDeadlockRisks } from '../deadlock-risk';
+import { sharedItemDeadlockRisks } from '../explain/deadlock-risk';
 import { rankingWindowCount } from '../search';
 import { targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import { offerCheckedGroupedPart, offerPart, partsWanted, wayEvent } from './coordinated-sources-parts';

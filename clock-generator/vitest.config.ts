@@ -4,6 +4,7 @@ import path from 'node:path';
 import { configDefaults, defineConfig, type Plugin } from 'vitest/config'
 import DurationSequencer from './ci/duration-sequencer';
 import { builtFileOf } from './ci/fresh-build';
+import shared_tests from './ci/shared-tests.json';
 import { source_tests } from './ci/source-tests';
 
 const exclude = [
@@ -72,8 +73,8 @@ const on_core = {
 };
 
 /**
- * The projects: `npm test` runs the unit tests, which take under a minute (`unit`, and `unit-source` for the few that
- * cannot run the build); `npm run test:generation` the generation
+ * The projects: `npm test` runs the unit tests, which take under a minute (`unit`, `unit-shared` for those that share
+ * their processes, and `unit-source` for the few that cannot run the build); `npm run test:generation` the generation
  * tests, which generate the clock alternatives of whole samples and take as long as the slowest of them (a few minutes,
  * most of it one test); `npm run test:all` runs both. The generation tests are the files named `*.generation.test.ts`.
  * Pull requests run the unit tests; pull requests to master (unless they change documentation only) and releases run
@@ -114,10 +115,28 @@ export default defineConfig({
                 test: {
                     name: 'unit',
                     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
-                    exclude: [...exclude, '**/*.generation.test.ts', 'tests/core/**', ...on_source],
+                    exclude: [...exclude, '**/*.generation.test.ts', 'tests/core/**', ...on_source, ...shared_tests],
                     setupFiles: setup_files,
                     ...on_build,
                     // a few tests simulate a build for seconds, longer on the GitHub runner with every core busy
+                    testTimeout: 60_000,
+                    hookTimeout: 60_000,
+                },
+            },
+            {
+                // unit tests that share their processes, so that the engine is loaded once for each process and not for each file: the files
+                // of ci/shared-tests.json. A file that is not there has a process of its own
+                plugins: [engineFromBuild()],
+                test: {
+                    name: 'unit-shared',
+                    include: shared_tests,
+                    exclude,
+                    isolate: false,
+                    // first the state of the process, then what a unit test has: its hook has to run after all others
+                    setupFiles: ['tests/shared-process.setup.ts', ...setup_files],
+                    // Node refuses a written file, a process and a thread, which another file could notice
+                    execArgv: ['--disable-warning=PERM0001', '--permission', '--allow-fs-read=*', '--allow-addons', `--allow-fs-write=${compile_cache}`],
+                    ...on_build,
                     testTimeout: 60_000,
                     hookTimeout: 60_000,
                 },

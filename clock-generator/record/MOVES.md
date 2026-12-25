@@ -15,6 +15,24 @@ than a hand, it came back only when that room was used up, and the by-product pi
 
 - config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: `euclidean_swings`, not selected and unstable before and after, makes 240.99 packs a second instead of 149.95. The window of inserter 9, which takes the advanced circuits off the recycler (stack of 200, hand of 16), comes back every 55 ticks instead of every 605.
 
+## fix: count the missed wakeups at containers that machines fill
+
+An inserter that goes to sleep at a chest or a car is woken when a machine places a result there later in the same tick, and one that took a part of a hand there is woken by the machine it puts into. Neither was counted. The clocks are the same: no selection, window, verdict, rate or hold moved, and only the counts of these two jobs did. The figures are from the single start of the record. The app shows the average over 12 start points, 775 for the selected clock of the overbeaconed build and 1,050 for that of the exact speed build.
+
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: worse by the count, not by the clock. `time_division_windows`, selected, counts 700 wakeups a minute instead of 100. Accepted: it is the same clock, and the game has these wakeups (672.9 a minute on its recording). `takt_batches_observed`, not selected, counts 1,575 instead of 300.
+- config-IRON_ORE_VOIDER_400_EXACT_SPEED: worse by the count, not by the clock. `time_division_windows`, selected, counts 1,050 wakeups a minute instead of 0. Accepted for the same reason; this build has no game recording of its own. `takt_batches_observed`, not selected, counts 2,450 instead of 50.
+
+## fix: wake inserters at a container a tick after the change
+
+An inserter that waits at a full or empty chest, car, tank, wagon or rocket silo now acts a tick after the take or drop it waits for, as recorded in the game.
+Before, it acted in that same tick when it was built first. While it sleeps it is shown waiting, as in the game, and its wakeups are counted from that state. No verdict of a selected clock, rate of one or hold moved. Only these 16 jobs moved.
+
+- config-LITHIUM_PLATE_80_SILO_CHEST: worse. The selection moved from `coordinated_sources` (2,160 ticks, 3.333 wakeups a minute) to `euclidean_swings` (1,080 ticks, 6.667). Accepted: `euclidean_swings` was on 72 ticks with 620 wakeups and is now the recommended clock, and Coordinated Sources composes on no window cycle longer than the recommended clock's. That limit was 4,320 ticks and is now 1,080, so the earlier clock on 2,160 ticks is no longer composed. That clock still holds in the simulator, with the same wakeups. Six other listed clocks moved.
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: worse by the count, not by the clock. The selection moved from `takt_batches_observed` (0 wakeups a minute in this record) to `time_division_windows` (100), both on 144 ticks. Accepted: an inserter that waited at the car with a part of a hand was shown working, so its wakeups were not counted. Counted now, the earlier clock has 300. It is still listed.
+- containers-container-wagon-normal, containers-container-wagon-legendary, containers-container-wagon-filtered: the selection moved from `takt_batches_observed` to `time_division_windows`, both with no wakeups on 192 ticks, with one decider combinator fewer.
+- config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-LDS_240, containers-container-car-mixed, containers-container-tank-mixed, containers-container-wagon-legendary-mixed: windows of the selected clock moved. Its strategy, wakeups, rate and window cycle are the same. Four other clocks of config-LDS_240 have more counted wakeups.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-IRON_PLATE_80_CAR_CHEST, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN, config-STEEL_PLATE_26_WAGON_CHEST, variants-STEEL_HUB_26_CONTAINER_OUTPUT: the selected clock and its wakeups are the same. Other listed clocks, their wakeups or results hashes moved.
+
 ## fix: land a side load at an underground entrance after a run of belts (#1442)
 
 A side load onto an underground entrance that ends a longer line of the output belt lands at the entrance, as in the game. Before, it landed at

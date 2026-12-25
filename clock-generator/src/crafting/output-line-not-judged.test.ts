@@ -3,7 +3,7 @@ import { automationRow } from "../test-data/automation-row";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { outputLineNotJudgedInsights } from "./insights";
+import { outputLineNotJudgedInsights } from "./explain/insights";
 
 const ids = (config: Config) => outputLineNotJudgedInsights(config).map(insight => insight.id);
 

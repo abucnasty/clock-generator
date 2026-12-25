@@ -19,12 +19,12 @@ import {PickupClockScenario} from "./pickup-clock-capture";
  * belt that side-loads downstream (the sample's README): the game does not hold it, and since the output belt runs in the run of
  * one copy the simulator does not either. The config marks
  * the two drops (`drop_capture`), and the result names them as that limit. `lithium-silo-selected-staged` is the clock the record
- * selects (Coordinated Sources, 2,160 ticks), recorded from the backpressure start under the same probe and protocol.
+ * selects (Euclidean Swings, 1,080 ticks), recorded from the backpressure start under the same probe and protocol.
  */
 export interface LithiumSiloCase {
     name: string;
     /** The alternative recorded */
-    alternative: "takt_batches_observed_swings_7" | "takt_batches_observed_swings_1" | "coordinated_sources";
+    alternative: "takt_batches_observed_swings_7" | "takt_batches_observed_swings_1" | "euclidean_swings";
     /** Set where the game does not hold this clock though the simulator does: the limit of the drops the config marks */
     known_limit?: "side-loaded-drop";
     /** Recorded from the harness's staged start, not from a warm-up and a settle */
@@ -38,7 +38,7 @@ export function lithiumSiloCases(): LithiumSiloCase[] {
         {name: "lithium-silo-swings-1", alternative: "takt_batches_observed_swings_1"},
         {name: "lithium-silo-swings-7", alternative: "takt_batches_observed_swings_7",
             known_limit: "side-loaded-drop"},
-        {name: "lithium-silo-selected-staged", alternative: "coordinated_sources", staged: true, backpressure: true},
+        {name: "lithium-silo-selected-staged", alternative: "euclidean_swings", staged: true, backpressure: true},
     ];
 }
 

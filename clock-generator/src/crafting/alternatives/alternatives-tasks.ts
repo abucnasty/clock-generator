@@ -28,7 +28,7 @@ import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './t
 import { madeCompositionEvent, notMadeEvent } from '../run-log/maker-log-events';
 import { hasStockTheClockDoesNotSet } from '../wake-ups/wake-ups-from-starts';
 import { startDependenceNotChecked } from '../trial/start-dependence';
-import { NotMadeClock, WhyNotStable, whyNotStable, whyNotStableClockOf } from '../why-not-stable';
+import { NotMadeClock, WhyNotStable, whyNotStable, whyNotStableClockOf } from '../explain/why-not-stable';
 import { withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from '../graph/build-regions';

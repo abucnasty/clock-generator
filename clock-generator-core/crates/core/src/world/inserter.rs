@@ -3,7 +3,7 @@ use crate::belts::{Lane, Stock};
 use crate::shared_lane::SharedLane;
 use crate::belts::{Arm, Belts};
 use crate::world::belts::{TurningArm, PART_HAND_WAIT};
-use crate::scheduling::Scheduling;
+use crate::scheduling::{Scheduling, WaitList};
 use crate::states::Reason;
 
 // ---- status-codes.ts ----
@@ -242,6 +242,7 @@ pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) -> Result<(), String>
                 if amount > 0.0 {
                     env.containers[container].insert(item, amount)?;
                     drop_from_hand(ins, env, amount);
+                    env.sched.items_came(container);
                 }
             }
             ins.drop_ticks += 1;
@@ -560,6 +561,21 @@ pub(super) fn pickup_waits_for_items(ins: &Inserter, env: &Env) -> Option<bool> 
     }
 }
 
+/// What a hand over a container waits for, where it can take nothing there now: more items (`Source`), or also that its
+/// sink takes an item it refuses, which the container has (`Both`). None where it can take something
+pub(super) fn container_wait(ins: &Inserter, env: &Env) -> Option<WaitList> {
+    let Pickup::Container { container, .. } = &ins.pickup else { return None };
+    let c = &env.containers[*container];
+    let mut wait = WaitList::Source;
+    for (index, &item) in ins.items.iter().enumerate() {
+        if c.has(item) && ins.held.is_none_or(|(held, _)| held == item) {
+            if drop_takes_at(ins, env, index) { return None; }
+            wait = WaitList::Both;
+        }
+    }
+    Some(wait)
+}
+
 pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
     if let Pickup::Belt { belt, sink_is_chest, .. } = ins.pickup {
         // BeltHandPickup.pickup
@@ -652,6 +668,7 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), Str
             ins.pickup_ticks += 1;
             take_into_hand(ins, env, item, quantity);
             env.containers[container].take(item, quantity)?;
+            env.sched.room_came(container);
         }
         &Pickup::Machine { machine, ref offered } => {
             ins.ticks_in_pickup += 1;
@@ -1000,6 +1017,11 @@ pub fn shown_state(ins: &Inserter, machines: &[Machine], containers: &[Container
     if listing == Some(LISTED_UPDATE_LIST) && ins.held.is_some() && (ins.status == InserterPhase::Idle || ins.status == InserterPhase::Disabled) {
         return GAME_WORKING;
     }
+    // over a container it waits asleep: one that a take has woken is at work until its next update
+    let over_container = matches!(ins.drop, Drop::Container { .. }) && (ins.status == InserterPhase::Drop || ins.status == InserterPhase::TargetFull);
+    if listing == Some(LISTED_UPDATE_LIST) && ins.held.is_some() && over_container {
+        return GAME_WORKING;
+    }
     let shown = shown_while_enabled(ins, machines, containers);
     if listing == Some(LISTED_ASLEEP_FOR_ITEMS) && shown == GAME_WORKING {
         return if ins.held.is_none() { GAME_WAITING_FOR_SOURCE_ITEMS } else { GAME_WAITING_FOR_MORE_ITEMS };
@@ -1029,7 +1051,10 @@ fn shown_while_enabled(ins: &Inserter, machines: &[Machine], containers: &[Conta
         }
         Some((item, quantity)) => {
             let dropped_part = ins.status == InserterPhase::Drop && quantity < ins.hand_size_of[item];
-            if dropped_part || ins.status == InserterPhase::TargetFull {
+            // it came to a full container in this update and sleeps there: its rule names the full target only when it is woken
+            let came_to_full = ins.status == InserterPhase::Drop
+                && matches!(ins.drop, Drop::Container { container } if containers[container].is_full_for(item));
+            if dropped_part || came_to_full || ins.status == InserterPhase::TargetFull {
                 GAME_WAITING_FOR_SPACE
             } else {
                 GAME_WORKING
@@ -1054,11 +1079,12 @@ pub fn phase_step(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
 /// read of the sink still holds; it is asked again in the next update
 #[inline]
 pub fn sleep_reason(ins: &mut Inserter, env: &Env, stayed: bool) -> Option<SleepReason> {
-    if ins.phase == InserterPhase::Swing || ins.phase == InserterPhase::Drop {
+    if ins.phase == InserterPhase::Swing {
         return None;
     }
-    if ins.phase == InserterPhase::TargetFull {
-        return Some(SleepReason::DestinationFull);
+    // A hand sleeps from the very update in which it finds the container full, also with what is left after a part fitted
+    if ins.phase == InserterPhase::Drop || ins.phase == InserterPhase::TargetFull {
+        return (ins.held.is_some() && drop_full_for(ins, env)).then_some(SleepReason::DestinationFull);
     }
     if ins.phase == InserterPhase::Disabled || (ins.phase == InserterPhase::Idle && !asked(ins, env)) {
         return Some(SleepReason::ControlDisabled);
@@ -1084,7 +1110,7 @@ pub fn sleep_reason(ins: &mut Inserter, env: &Env, stayed: bool) -> Option<Sleep
     if blocked || ins.held.is_some_and(|(item, _)| !drop_takes(ins, env, item)) {
         return Some(SleepReason::DestinationRefused);
     }
-    if pickup_waits_for_items(ins, env) == Some(true) {
+    if pickup_waits_for_items(ins, env) == Some(true) || container_wait(ins, env).is_some() {
         Some(SleepReason::SourceEmpty)
     } else {
         None
