@@ -70,6 +70,7 @@ test.each<[keyof typeof config_paths, string, StockDetail, { proven: boolean; ha
     ['AUTOMATION_SCIENCE_240', 'a repeat that starts and ends with a held hand', 'full', { proven: true, hands: [HELD_THROUGH], shared_line: false }],
     ['INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK', 'pickups from a line with several takers', 'loop-windows', { proven: true, hands: [HELD_THROUGH], shared_line: true }],
     ['IRON_ORE_VOIDER_400_EXACT_SPEED', 'machines that place their results themselves', 'wake-ups', { proven: true, hands: [], shared_line: false }],
+    ['IRON_ORE_VOIDER_400_OVERBEACONED', 'inserters asleep at the container a machine places into', 'wake-ups', { proven: true, hands: [], shared_line: false }],
     ['STONE_BRICK_HALF_DRILL_BELT', 'no repeat, and a held hand that ends empty', 'wake-ups', { proven: false, hands: [HELD_AT_START], shared_line: false }],
     ['AGRICULTURAL_SCIENCE_250', 'no repeat, machines that feed each other and burn fuel', 'wake-ups', { proven: false, hands: [HELD_THROUGH, HELD_AT_END], shared_line: true }],
 ])('the core counts a long run as it is counted here: %s, %s', async (name, _what, detail, { proven, hands, shared_line }) => {

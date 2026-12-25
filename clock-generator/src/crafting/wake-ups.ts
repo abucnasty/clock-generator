@@ -239,6 +239,8 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         return items;
     };
     const placedAfter = (tick: number) => {
+        // what a machine places into the container it takes from comes after the updates of the tick, and any item wakes it
+        if (source === null) return true;
         const item = held_item?.[tick];
         return item == null ? source_items.some(series => series[tick] > 0) : (stockSeriesOf(source_output, item)?.[tick] ?? 0) > 0;
     };
@@ -298,9 +300,9 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         return 0;
     };
-    /** The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine (or 0) */
+    /** The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or from the container it places into (or 0) */
     const takerSleep = (tick: number): number =>
-        source === null || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
+        source === null && !inserter.source_placer_id || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
     /** The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick */
     let woke_in = JOIN_MACHINES;
     const alarmedAfter = (slept: number, tick: number): WatchedEnd | null => {

@@ -361,6 +361,26 @@ describe("the rule \"kept-lists\"", () => {
         expect(wakeUps([no_room], [plant_again], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
     });
 
+    it("counts one that went to sleep at the container a machine places into and was woken by a placing later in that tick", () => {
+        const at_container = { source_machine_id: null, source_placer_id: "machine:1" };
+        const placer = (results_placed: number[]): WatchedMachine => ({ ...machine("machine:1", 4, [2]), results_placed });
+        // its hand rises to a part in tick 2 and the container is empty then; the placing of that tick wakes it
+        const [taker] = partHand(at_container, 0);
+        expect(wakeUps([taker], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(3600 / 3);
+        // a craft that gives none does not, nor does a container no machine places into
+        expect(wakeUps([taker], [placer([0, 0, 0, 0])], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
+        const [elsewhere] = partHand({ source_machine_id: null }, 0);
+        expect(wakeUps([elsewhere], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
+        // switched off in that tick, it was still updated in it; an empty hand that finds nothing there sleeps too
+        const [off] = partHand({ ...at_container, states: [WORKING, WORKING, OFF, OFF] }, 0);
+        expect(wakeUps([off], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(3600 / 3);
+        const empty = withHand([WORKING, WORKING, SOURCE, WORKING], [4, 0, 0, 1], at_container);
+        expect(wakeUps([empty], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(3600 / 3);
+        // a full hand is on its way
+        const [full] = partHand({ ...at_container, held: [4, 4, 16, 16] }, 0);
+        expect(wakeUps([full], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
+    });
+
     it("keeps an inserter switched off asleep on the list there until the machine's next alarm, and on none after it", () => {
         const states = [SOURCE, OFF, OFF, OFF, OFF, OFF];
         const plant = machine("machine:1", 6, [3, 5]);

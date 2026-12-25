@@ -738,6 +738,10 @@ impl<'r, 'a> Pass<'r, 'a> {
     }
 
     fn placed_after(&mut self, tick: usize) -> bool {
+        // what a machine places into the container it takes from comes after the updates of the tick, and any item wakes it
+        if !self.from_machine() {
+            return true;
+        }
         let Some(alarms) = self.alarms(self.hand.source) else { return false };
         match self.item.pair(tick).1 {
             None => alarms.outputs.iter().any(|(_, series)| series.at(tick) > 0.0),
@@ -778,9 +782,10 @@ impl<'r, 'a> Pass<'r, 'a> {
         }
     }
 
-    /// The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine
+    /// The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or from the container
+    /// it places into
     fn taker_sleep(&mut self, now: Now) -> u8 {
-        if !self.from_machine() || now.held < now.held_before || now.full
+        if self.giver().is_none() || now.held < now.held_before || now.full
             || self.hand.drop_room.as_ref().is_some_and(|room| !room.at(now.tick)) || self.arm_away(now.tick) {
             return 0;
         }
