@@ -11,7 +11,7 @@ const sink = (id: number) => ({ id, type: "infinity-chest", item_filter: [], rem
 
 /**
  * The electronic circuit sample with a chest at its front (`ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END`), its output inserter with a hand of
- * 8 items. Tightening takes the selected clock to no wake-up a minute.
+ * 8 items. The windows with no wake-up do not recover from a stop between two hands of cable, so tightening keeps 7.5 a minute.
  */
 export async function circuitWithSmallOutputHand(): Promise<Config> {
     const config = structuredClone(await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END));
