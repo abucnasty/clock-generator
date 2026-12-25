@@ -16,6 +16,7 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "./tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock-proposals";
 import type { AsBuiltRun } from "../trial/trial-as-built";
+import { disturbanceTrialOf } from "../trial/trial-long-run";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
@@ -116,11 +117,17 @@ describe("tightening of a selected Coordinated Sources clock", () => {
     });
 });
 
-it("matches stateless worker inputs to the CLI on a clock tightened to no wake-ups", async () => {
-    const { untightened, after } = expectWorkerParity("no wake-ups", await circuitWithSmallOutputHand());
+// The windows with no wake-ups (circuits 1 to 8 and 241 to 248) do not recover: after a stop between two hands of cable the build stays at 8 of
+// its 16 circuits in a window cycle. So the tightening keeps 7.5
+it("matches stateless worker inputs to the CLI on a clock whose windows with no wake-ups do not recover", async () => {
+    const config = await circuitWithSmallOutputHand();
+    const { untightened, after } = expectWorkerParity("no recovery without wake-ups", config);
     const selected = after.alternatives[after.selected_index];
     expectNarrowed(untightened, selected);
-    expect(selected.assessment.wake_ups_per_minute).toBe(0);
+    expect(selected.assessment.wake_ups_per_minute).toBe(7.5);
+    const no_wake_ups = { ...selected.result.clock_windows, "inserter:4": [{ start: 1, end: 8 }, { start: 241, end: 248 }] };
+    const cable = disturbanceTrialOf(config, no_wake_ups, 480, 16, quiet).losses.find(it => it.loss.kind === "supply" && it.loss.item.name === "copper-cable")!;
+    expect(cable.trials.filter(it => !it.recovers).map(it => it.ends_in.slice(-2))).toEqual([[8, 8]]);
     expect(selected.description).toBe(untightened.description);
 }, 60_000);
 

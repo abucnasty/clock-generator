@@ -74,7 +74,7 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   windows shaped against ghost wakeups. `time-study-smaller`, `decide-ghost-retry`, `staged` and `staged-exhaustive` (all
   `src/crafting/*.generation.test.ts`) take it.
 - `small-builds.ts` (`circuitWithSmallOutputHand`, `advancedCircuitLine`, `oneUtilityScienceCopy`, `withCopies`): samples cut down so that one
-  step of the generation shows in seconds. On the first the tightening of the selected clock reaches zero wakeups, on the second late openings
+  step of the generation shows in seconds. On the first the tightening of the selected clock stops at the last windows that recover, on the second late openings
   find the clock with fewer wakeups, and on the third one swing count is start-dependent
   (`src/crafting/generate/tighten-verified-clock.generation.test.ts`, `src/crafting/tighten-worker-parity.generation.test.ts`,
   `src/crafting/trial/start-dependence.generation.test.ts`). The hands and rates are chosen for that, not taken from a build in the game.
