@@ -318,6 +318,8 @@ function mark(s: State, slot: number, offset: number, longer_run: LongerRunResul
 /**
  * Whether the clock at `index` of a listing can be selected. A clock is first confirmed in full where its confirmation was cut
  * against a clock that no longer ranks before it, then checked over a longer run. `listed-anew`: it did not pass, and the listing has changed.
+ * A clock that is not stable and does not meet the target, such as one that does not recover from a loss, is not checked: the
+ * list already says what it lacks, and it is selected only where no clock is better.
  */
 function checkClock(s: State, { alternatives, occurrences }: Listing, index: number | null): "selectable" | "waits" | "listed-anew" {
     const row = index === null ? undefined : alternatives[index];

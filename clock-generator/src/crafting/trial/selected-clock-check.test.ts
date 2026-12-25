@@ -4,9 +4,12 @@ import zlib from "zlib";
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
+import { withoutOutsideSupply } from "../../config/outside-supply";
 import { itemRef } from "../../data/item-ref";
+import { ChestType } from "../../common/entity-types";
 import { OpenRange } from "../../data-types";
 import { quiet } from "../generate-blueprint-test-helpers";
+import type { ClockTrialOptions } from "./trial-core";
 import { longRunOfFreeRunningBuild } from "./trial-long-run";
 import { checkFinishedClock, checkSelectedClock, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock } from "./selected-clock-check";
 
@@ -60,6 +63,49 @@ describe("the check of the selected clock over a longer run", () => {
         expect(lossFrom(clock, { build: "full", place: 24 }, { ...quiet, log: message => seen.push(String(message)) })).toBeNull();
         // the run itself fell short, and only the second look keeps the clock
         expect(seen.filter(message => message.includes("does not go on"))).toHaveLength(1);
+    });
+});
+
+describe("the check of a clock on a build that repeats its state", () => {
+    const longRunFrom = ({ config, windows, window_cycle_ticks, expected_output_items }: CheckedClock, start: ClockTrialOptions) =>
+        longRunOfFreeRunningBuild(config, windows, window_cycle_ticks, expected_output_items, quiet, 108_000, start, "hands")!;
+
+    it("keeps a clock that makes all its items over the repeat, however uneven its window cycles are", async () => {
+        // automation science with one output swing a window cycle: 32, 40, 36, ... packs in the 26 window cycles that repeat
+        const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
+        const clock: CheckedClock = {
+            config: { ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } },
+            windows: new Map([["inserter:1", [OpenRange.from(1, 20)]], ["inserter:2", [OpenRange.from(2, 21), OpenRange.from(38, 56)]]]),
+            window_cycle_ticks: 72, expected_output_items: 32, counter: { ticks: 72, scale: 1 }, swings: {},
+        };
+        expect(longRunFrom(clock, { keep_output_buffers: true, cold_start: false, main_clock_shift: 45 })).toMatchObject({ keeps_up: false, proven: true, span_items: 0, cycle_window_cycles: 26, off_bins: 1 });
+        expect(lossFrom(clock, { build: "full", place: 27 }, quiet)).toBeNull();
+        expect(checkSelectedClock(clock, quiet)).toEqual({ answer: "holds" });
+    });
+
+    it("refuses a clock that is one item short over the repeat, which is less than a hand", async () => {
+        const gear = itemRef("iron-gear-wheel"), plate = itemRef("iron-plate");
+        const config = await parseConfig(JSON.stringify({
+            format: 2,
+            setpoint: { item: gear, items_per_second: 3, copies: 1 },
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 2, productivity: 0 }],
+            belts: [],
+            chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] }, { type: "buffer-chest", id: 2, storage_size: 10, item_filter: gear }],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 4, filters: [plate] },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 2 },
+            ],
+        }));
+        const clock: CheckedClock = {
+            config: { ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } },
+            windows: new Map([["inserter:1", [OpenRange.from(12, 17)]], ["inserter:2", [OpenRange.from(1, 8)]]]),
+            window_cycle_ticks: 60, expected_output_items: 3, counter: { ticks: 60, scale: 1 }, swings: {},
+        };
+        // room for the output, as the check gives it
+        const roomy = { ...clock, config: { ...clock.config, chests: clock.config.chests!.map(chest => chest.id === 1 ? chest
+            : { type: ChestType.INFINITY_CHEST, id: 2, item_filter: [], remove_unfiltered_items: true } as typeof chest) } };
+        expect(longRunFrom(roomy, {})).toMatchObject({ keeps_up: false, proven: true, span_items: -1, off_bins: 0 });
+        expect(checkSelectedClock(clock, quiet)).toMatchObject({ answer: "falls_short", loss: { start: "judged", expected_output_items: 3, output_items_per_window_cycle: 2 } });
     });
 });
 

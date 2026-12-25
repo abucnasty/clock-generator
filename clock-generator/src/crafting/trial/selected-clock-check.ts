@@ -36,6 +36,9 @@ const JUDGED_START_TICKS = FREE_RUNNING_CHECK_TICKS + 1;
 /** Half an hour of game time: a loss from a full build can begin a hundred window cycles after the start */
 const FULL_START_TICKS = 3 * FREE_RUNNING_CHECK_TICKS;
 
+/** What the sums of a fractional clock or of a fluid can be off, in items */
+const FLOAT_ERROR = 1e-6;
+
 /** Places in the window cycle that the clock starts at on a full build */
 const FULL_START_PLACES = 16;
 
@@ -180,8 +183,15 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         if (run.keeps_up) return null;
         const clock_tick = start.place / counter.scale;
         const at = `from the ${start.build} start with the clock at tick ${clock_tick}`;
-        // a run that repeats does for good what it did
-        if (run.proven) return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: run.output_items_per_window_cycle };
+        // a run that repeats does for good what it did: one item short over the repeat adds up without end, and window cycles
+        // that are only uneven lose nothing
+        if (run.proven) {
+            if (run.span_items >= -FLOAT_ERROR) {
+                logger.log(`Longer run ${at}: nothing is missing over the ${run.cycle_window_cycles} window cycles that repeat`);
+                return null;
+            }
+            return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: run.output_items_per_window_cycle };
+        }
         // counted again over whole counters, after as many window cycles as the run had
         const cycles = Math.ceil(check_ticks / window_cycle_ticks / counter.scale) * counter.scale;
         const missingIn = (window_cycles: number) => expected_output_items * window_cycles - runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
