@@ -364,6 +364,23 @@ const lithium: JobCheck[] = [
             }
         },
     },
+    // a bound and not a pin: a later clock with fewer wakeups passes
+    {
+        name: 'the selected clock is stable at the target rate with at most 6.67 wakeups a minute',
+        run: ({ generated }) => {
+            const { verdict, ranking } = selectedOf(generated);
+            expect({ verdict, meets_target_rate: ranking.meets_target_rate }).toEqual({ verdict: 'stable', meets_target_rate: true });
+            expect(ranking.wake_ups_per_minute).toBeLessThanOrEqual(6.67);
+        },
+    },
+    // the composition is never on a longer window cycle than the recommended clock's: with that clock on 1,080 ticks none is made on 2,160
+    {
+        name: 'Coordinated Sources is offered, or the result says why it is not',
+        run: ({ generated }) => {
+            if (generated.alternatives.some(alternative => alternative.id === 'coordinated_sources')) return;
+            expect(generated.not_made.find(it => it.label === 'Coordinated Sources')?.reason).toMatch(/./);
+        },
+    },
 ];
 
 // The logistic science build with direct insertion (LOGISTIC_SCIENCE_240_DIRECT_INSERT)
