@@ -30,7 +30,7 @@
 -- `onto` = {way, gap?, entity?, puts?}: the bend's line ends after the bend (and `gap` straight belts) and runs from the side onto a belt that runs
 -- `along` with the line's first belts or `against` them: three belts before the join and three after it, or with `entity` an underground entrance or
 -- exit at the join. Its pieces come after the line's own, in the order of its travel, and the sink is its last one. Its lane next to the bend is the near one.
--- `puts` = {{tick, ahead, lane}, ...}: copper stacks put on the start of the line, and with `onto.puts` = {{tick, ahead}, ...} on the near lane, at ticks
+-- `puts` = {{tick, ahead, lane, slot?}, ...}: copper stacks put on the start of the line (or of its piece in `slot`), and with `onto.puts` = {{tick, ahead}, ...} on the near lane, at ticks
 -- after `go`. Those that found no room are in `refused`. `drain` = {free, ticks}: the sink is emptied every tick before tick `free` after `go`, then only at `ticks`.
 -- `belt_stack`: the belt stack size of this scenario alone, whose entities belong to a force of their own with the same bonuses otherwise.
 -- The chest is filled at tick `go`; the inserter picks up in the tick after. A line that flows ends in a sink: the last
@@ -496,8 +496,10 @@ script.on_nth_tick(1, function()
                 end
             end
         end
-        local function put_on(list, piece, lane_of)
+        local function put_on(list, first, lane_of)
             for _, put in ipairs(list or {}) do if put[1] == since then
+                local piece = first
+                if put[4] then for _, other in ipairs(run.pieces) do if other.u == put[4] and not other.side and not other.onto then piece = other end end end
                 local line = piece.entity.get_transport_line(lane_of or put[3])
                 if not line.insert_at(line.line_length - (1 + put[2]) / 256, {name = "copper-plate", count = run.stack}, run.stack) then
                     table.insert(run.refused, {since, lane_of and "onto" or "line", put[2], lane_of or put[3]})
@@ -510,7 +512,7 @@ script.on_nth_tick(1, function()
         end
         if spec.take and since == run.take_at and spec.take.counts[run.take_index] then take_stacks(run, t) end
         if spec.consumer and since == spec.consumer.from then run.consumer.disabled_by_script = false end
-        if t == go then
+        if t == go and spec.items ~= 0 then
             local source = spec.source and run.chest.get_output_inventory() or run.chest
             assert(source.insert({name = spec.item or "iron-plate", count = spec.items or 64}) == (spec.items or 64), "chest of " .. spec.name)
         end

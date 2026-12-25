@@ -53,9 +53,11 @@ const status = (t: number, game: Status, simulator: Status) => differs("status",
 /** Before its first tick the simulator's machine has not looked at its ingredients */
 const START = status(0, "working", "item_ingredient_shortage");
 
-/** The craft whose last tick is paid by what rounding leaves in the buffer: the game finishes it, the simulator stays short of it */
-const lastCraft = (from: number, to: number, [game, simulator]: [string, string], finished: [number, number]) =>
-    [differs("progress", from, to, game, simulator), differs("finished", from, to, ...finished)];
+/**
+ * The last tick on fuel that pays for a whole number of ticks. Rounding leaves 7e-9 to 2e-8 J, and both work with them: the
+ * buffer goes to 0 and the bar moves by a few 1e-15 of a craft
+ */
+const onTheRest = (t: number) => status(t, "no_fuel", "working");
 /** The finished craft that the full output holds back: the game keeps the bar at 1, the simulator counts the craft at once */
 const heldCraft = (from: number, to: number, finished: [number, number]) =>
     [differs("progress", from, to, 1, 0), differs("finished", from, to, ...finished)];
@@ -78,14 +80,15 @@ const DIFFERENCES: Record<string, string[]> = {
     ...Object.fromEntries(["modules-feed-hand-1", "modules-feed-hand-4"].flatMap(name => DETAIL_RUNS.find(run => run.name === name)!.scenarios
         .map(spec => [`${name} ${spec.name}`, [status(0, "no_fuel", "item_ingredient_shortage")]]))),
 
-    "spoiling biochamber-fresh": [START],
-    "spoiling biochamber-half": [START],
-    "spoiling biochamber-nearly": [START],
-    "spoiling biochamber-while-burning": [START],
-    "spoiling biochamber-slot-working": [...lastCraft(982, 1300, ["6e-15", "1 - 3e-15"], [6, 5]), START, status(500, "working", "no_fuel")],
-    "spoiling biochamber-slot-idle": [status(400, "working", "item_ingredient_shortage"), status(521, "no_fuel", "working"), status(700, "working", "no_fuel")],
+    "spoiling biochamber-fresh": [START, onTheRest(482)],
+    "spoiling biochamber-half": [START, onTheRest(482)],
+    "spoiling biochamber-nearly": [START, onTheRest(482)],
+    "spoiling biochamber-while-burning": [START, onTheRest(242)],
+    "spoiling biochamber-slot-working": [START, onTheRest(242), status(500, "working", "no_fuel"), onTheRest(982)],
+    "spoiling biochamber-slot-idle": [status(400, "working", "item_ingredient_shortage"), status(521, "no_fuel", "working"), status(700, "working", "no_fuel"),
+        onTheRest(1182)],
     "spoiling biochamber-slot-run-out": [status(0, "no_fuel", "item_ingredient_shortage"), status(50, "item_ingredient_shortage", "no_fuel"),
-        status(111, "no_fuel", "item_ingredient_shortage"), status(700, "working", "no_fuel")],
+        status(111, "no_fuel", "item_ingredient_shortage"), status(700, "working", "no_fuel"), onTheRest(1182)],
     "spoiling biochamber-fresh-on-old": [START],
     "spoiling biochamber-feed-on-old": [START],
     "spoiling spawner-half": [START],
@@ -93,13 +96,13 @@ const DIFFERENCES: Record<string, string[]> = {
     "spoiling spawner-slot-working": [START, status(301, "no_fuel", "working"), status(500, "working", "no_fuel")],
     "spoiling spawner-fresh-on-old": [START],
 
-    "exact biochamber-two-crafts": [...lastCraft(242, 900, ["5e-15", "1 - 2e-15"], [3, 2]), START],
-    "exact biochamber-two-crafts-refuelled": [...lastCraft(242, 400, ["5e-15", "1 - 2e-15"], [3, 2]), START, status(400, "working", "no_fuel")],
-    "exact biochamber-four-crafts": [...lastCraft(722, 900, ["7e-15", "1 - 7e-15"], [6, 5]), START],
+    "exact biochamber-two-crafts": [START, onTheRest(242)],
+    "exact biochamber-two-crafts-refuelled": [START, onTheRest(242), status(400, "working", "no_fuel"), onTheRest(642)],
+    "exact biochamber-four-crafts": [START, onTheRest(722)],
     "exact stone-three-crafts": [status(577, "no_fuel", "working")],
     "exact steel-three-crafts": [status(289, "no_fuel", "working")],
     "exact stone-one-craft-refuelled": [status(193, "no_fuel", "working"), status(400, "working", "no_fuel")],
-    "exact spawner-one-craft": [START],
+    "exact spawner-one-craft": [START, onTheRest(602)],
     "exact drill-two-ores": [differs("heat", 480, 480, 2500, 2666.667)],
     "exact stone-restart-ingredients": [status(386, "item_ingredient_shortage", "working")],
     "exact steel-restart-ingredients": [status(386, "item_ingredient_shortage", "working")],
@@ -110,8 +113,8 @@ const DIFFERENCES: Record<string, string[]> = {
     "exact biochamber-restart-output": [...heldCraft(362, 600, [3, 4]), START, status(362, "full_output", "working"), status(600, "working", "full_output")],
     "exact biochamber-fraction-restart-output": [START],
 
-    "fuels-and-circuits biochamber-legendary": [...lastCraft(722, 1200, ["7e-15", "1 - 7e-15"], [6, 5]), START],
-    "fuels-and-circuits biochamber-uncommon": [...lastCraft(722, 1200, ["7e-15", "1 - 7e-15"], [6, 5]), START],
+    "fuels-and-circuits biochamber-legendary": [START, onTheRest(722)],
+    "fuels-and-circuits biochamber-uncommon": [START, onTheRest(722)],
     "fuels-and-circuits spawner-legendary": [START],
 };
 
