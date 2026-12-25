@@ -117,7 +117,7 @@ offline.
 
 - The takes show in rows 68 and 77, its drops in rows 69 and 78. A loader that looks in every tick would drop in the tick of the take,
   because the takers were set free after it and act first.
-- The status stays "disabled by control behavior" from the switch to the end, also in the rows after the takes. The two loaders that
+- The status stays "disabled by control behavior" from the switch to the last row, also in the rows after the takes. The two loaders that
   are never switched off are "working" there.
 - The first take was planned for tick 60. The plain inserter was set free then, and its hand needed 7 more ticks to reach the
   container.

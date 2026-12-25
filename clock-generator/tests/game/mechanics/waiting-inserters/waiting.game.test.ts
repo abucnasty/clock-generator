@@ -12,7 +12,7 @@ import {parseRecording, probeOptions, setupFaults} from "./recording";
 
 /**
  * Inserters that wait at a belt or a container, each beside a rival, many cells to a game run, read every tick (probe.lua).
- * The setup run has no rivals: it shows when each waiting inserter comes to the place of its contest. Each run's recording
+ * The run `setup` has no rivals: it shows when each waiting inserter comes to the place of its contest. Each run's recording
  * is written to WAITING_INSERTERS_CAPTURE_DIR/<run>/<run>.json.zst when it is named.
  */
 for (const run of [SETUP, GAME]) test(`waiting inserters: ${run.name}`, async context => {

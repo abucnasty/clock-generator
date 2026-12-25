@@ -118,7 +118,7 @@ describe("an inserter that waits for room on a lane that stands still is woken b
         ["the take from its lane", first, []],
         ["it does not sleep", () => 0, ["full-s0 W", "drop-part-s0 W", "other-lane-first W"]],
         ["the first step of its lane", cell => movesFrom(cell, [cell.name.startsWith("drop-part") ? 2 : 1]), ["full-s1 W"]],
-        ["the first step of either lane, and it stays awake", cell => movesFrom(cell, [1, 2]), ["full-s1 W", "other-lane-first W"]],
+        ["the first step of either lane, and it stays on the update list", cell => movesFrom(cell, [1, 2]), ["full-s1 W", "other-lane-first W"]],
         ["room under its hand", leaves, ["full-s1 W", "full-s2 W", "full-s4 W", "drop-part-s4 W"]],
     ])("%s: the contests that say otherwise", (_, rule, names) => expect(wrong("pickup", rule)).toEqual(names));
 
@@ -146,9 +146,9 @@ describe("who is woken by a take that brings no room, and by a drop that brings 
     });
 });
 
-/** The setup run was played before the times of the game were set: in these cells A comes 3 ticks earlier, or the queue has another length and W another quality */
+/** The run without rivals was played before the times of the game were set: in these cells A comes 3 ticks earlier, or the queue has another length and W another quality */
 const OTHER_BUILD: Record<string, number> = {"drop-starts-s0": 481, "drop-starts-mid": 485, "full-s0": 462, "full-s1": 463, "full-s2": 464, "full-s4": 466,
     "drop-part-s0": 462, "drop-part-s4": 466, "other-lane-first": 480};
-test.each(contests)("$name: alone it comes in the same tick, where the setup run has the same build", ({cell, contest}) => {
+test.each(contests)("$name: alone it comes in the same tick, where the run without rivals has the same build", ({cell, contest}) => {
     expect(aloneAt(setup, cell, contest)).toBe(OTHER_BUILD[cell.name] ?? contest.meet);
 });

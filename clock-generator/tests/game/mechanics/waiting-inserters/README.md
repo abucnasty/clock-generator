@@ -14,11 +14,11 @@ A row is read before the game updates the tick's entities. What the update of ti
 
 - `W` waits. `V`, its rival, is held still by the script until a chosen tick `u` and then never waits.
 - Both come to one last item, or to room for one item, in the same tick. Only one of them gets it.
-- An inserter that is woken or set free acts before those that were awake already, and it keeps that place:
+- An inserter that is woken or set free acts before those that were on the update list already, and it keeps that place:
   [several inserters at one container](../waiting-loaders/README.md#several-inserters-at-one-container).
-- So `W` is first when it was woken in tick `u` or later. `V` is first when `W` was woken before `u`, or never slept.
-- Two builds with another `u` narrow down the tick. A `V` alone does not tell a wakeup before `u` from an inserter that never slept, which
-  the builds with a `W` rule out.
+- So `W` is first when it was woken in tick `u` or later. `V` is first when `W` was woken before `u`, or never went to sleep.
+- Two builds with another `u` narrow down the tick. A `V` alone does not tell a wakeup before `u` from an inserter that never
+  went to sleep, which the builds with a `W` rule out.
 
 In every build both came in the tick that was set for it. Six builds are controls, in which the winner was known before: `chest-before`,
 `chest-after`, `chest-take`, `car-no-take`, `chest-other-drop` and `moving-belt`. All six came out right.
@@ -38,9 +38,10 @@ tick 451.
 | How many wake? | Both of two that wait at one belt | `two-waiting` V and V |
 | Does a drop that starts an empty belt wake it? | Yes, in one of the ticks 450 to 453. The drop is in tick 450, and the item is put on in tick 462 or 466 | `drop-starts-s0` W (1), `drop-starts-mid` V (1) |
 
-(1) The times of these four builds were set after the setup run and before the game. The setup run showed that `W` comes 2 or 3 ticks
-earlier than calculated, so the rival or the item was moved by as much. That run holds no contest, and the times were chosen from the
-tick `W` comes in. The answers on a take further up the belt and on a start by a drop rest on three of these builds alone.
+(1) The times of these four builds were set after the run without rivals and before the game. The run without rivals showed
+that `W` comes 2 or 3 ticks earlier than calculated, so the rival or the item was moved by as much. That run holds no contest, and the
+times were chosen from the tick `W` comes in. The answers on a take further up the belt and on a start by a drop rest on three of
+these builds alone.
 
 `near-after` says nothing. Its rival was set free after the item had come, as a cross-check. The game had split its lane between the
 taker and `W` before the first take, and such a build is not counted.
@@ -53,12 +54,12 @@ taker and `W` before the first take, and such a build is not counted.
 | --- | --- | --- |
 | When does a full hand wake? | In tick 450, with the take | `full-s0` W, `full-s1` V, `full-s2` V, `full-s4` V |
 | Also when it has dropped a part of its hand? | Yes, in one of the ticks 450 to 453 | `drop-part-s0` W, `drop-part-s4` V |
-| Does it stay awake when only the lane it does not drop on moves? | No | `other-lane-first` W |
+| Does it stay on the update list when only the lane it does not drop on moves? | No | `other-lane-first` W |
 
 - **The status does not show this wakeup.** The hand is "waiting for space in destination" in every row until it drops. So a status that
   does not change says nothing about a wakeup at a belt.
-- **Open: the other lane.** `other-lane-first` shows only that a start of the other lane does not keep a full hand awake. It may wake
-  and fall asleep again at once.
+- **Open: the other lane.** `other-lane-first` shows only that a start of the other lane does not keep a full hand on the update list.
+  It may wake and go back to sleep at once.
 
 ## At a container
 
@@ -81,7 +82,7 @@ not (`chest-take`).
   176. The first take comes long after that, in tick 450.
 - The probe reads in every tick which tiles are one line. A contest is not counted when a lane that moves is split between the taker and
   `W` before `W` leaves the belt, or when another line is joined to the one `W` stands at before the contest.
-- The setup run has no rivals and shows when each `W` comes. The times of the game were set by it, so nine builds differ
+- The run without rivals (`setup`) shows when each `W` comes. The times of the game were set by it, so nine builds differ
   between the two recordings. The test names them.
 
 ## Not recorded
