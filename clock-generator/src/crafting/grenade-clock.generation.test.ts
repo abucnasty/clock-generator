@@ -7,7 +7,7 @@ import {timeStudyWindowsClock} from "./candidates/time-study-windows";
 import {verificationPlanningConfigOf} from "./candidates/round-robin-polling-primitive-policy";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { fractionalSwingsOf } from "./plan/unclocked-run-types";
-import {clockInsights} from "./insights";
+import {clockInsights} from "./explain/insights";
 
 // the grenade build (GRENADE_240_FILLS_BELT_EXACTLY) with a change: the build as it is, its clock pinned beside the in-game recording of it, and the
 // checks of its result are a job of the record (tests/game/builds/job-checks/samples.ts); here the copies a tile closer, and the hand-made clock

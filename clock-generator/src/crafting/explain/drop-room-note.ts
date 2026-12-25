@@ -1,15 +1,15 @@
-import { planningPeriodOf } from "../config/planning-period";
-import { sameItem } from "../data/item-ref";
-import { Config } from "../config";
-import { crowdedText, dropRoom, dropSpacing, type DropRoom } from "../config/drop-spacing";
-import { DROP_SPACING_COPIES_ALIKE, DROP_SPACING_UNCHECKED, dropLines, partUncheckedText, uncheckedDrops, uncheckedPartDrops } from "../config/drop-spacing-lines";
-import { Entity, handSizeFor } from "../entities";
-import { computeMachineTargetRates } from "./generate/machine-target-rates";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { buildOutputInsertersOf } from "./sequence/cycle/swing-counts";
-import { TargetProductionRate } from "./generate/target-production-rate";
-import { buildToNameOf } from "./names/build-names";
-import { beltNameInText, theName } from "./names/entity-name";
+import { planningPeriodOf } from "../../config/planning-period";
+import { sameItem } from "../../data/item-ref";
+import { Config } from "../../config";
+import { crowdedText, dropRoom, dropSpacing, type DropRoom } from "../../config/drop-spacing";
+import { DROP_SPACING_COPIES_ALIKE, DROP_SPACING_UNCHECKED, dropLines, partUncheckedText, uncheckedDrops, uncheckedPartDrops } from "../../config/drop-spacing-lines";
+import { Entity, handSizeFor } from "../../entities";
+import { computeMachineTargetRates } from "../generate/machine-target-rates";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { buildOutputInsertersOf } from "../sequence/cycle/swing-counts";
+import { TargetProductionRate } from "../generate/target-production-rate";
+import { buildToNameOf } from "../names/build-names";
+import { beltNameInText, theName } from "../names/entity-name";
 
 // ============================================================================
 // Whether the drops of the copies fit, before Generate

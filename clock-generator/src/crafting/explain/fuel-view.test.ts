@@ -2,16 +2,16 @@ import { once } from "node:events";
 import { resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 import { beforeAll, describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import type { Config } from "../config/schema";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import type { Config } from "../../config/schema";
 import { fuelPlan, type FuelPlan } from "./fuel-view";
-import { generateClockForConfig } from "./generate/generate-clock";
-import { type BlueprintGenerationResult, type FuelConsumptionView } from "./plan/unclocked-run-types";
-import { quiet } from "./generate-blueprint-test-helpers";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { expandStateTransitionHistory, type CompactStateTransitionHistory, type SerializableStateTransitionHistory } from "./sequence/compact-history";
-import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
+import { generateClockForConfig } from "../generate/generate-clock";
+import { type BlueprintGenerationResult, type FuelConsumptionView } from "../plan/unclocked-run-types";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { expandStateTransitionHistory, type CompactStateTransitionHistory, type SerializableStateTransitionHistory } from "../sequence/compact-history";
+import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 
 // The rocket fuel biochambers (ROCKET_FUEL_60), generated once for the describes below. The fuel consumption view of
 // every clock alternative of the sample is checked on its recorded job (tests/game/builds/job-checks/samples.ts), with the alternatives; that no
@@ -156,8 +156,8 @@ async function readElsewhere(history: CompactStateTransitionHistory): Promise<Se
         eval: true,
         workerData: {
             history,
-            reason_table: resolve(__dirname, "../../dist/state/reason-table.js"),
-            compact_history: resolve(__dirname, "../../dist/crafting/sequence/compact-history.js"),
+            reason_table: resolve(__dirname, "../../../dist/state/reason-table.js"),
+            compact_history: resolve(__dirname, "../../../dist/crafting/sequence/compact-history.js"),
         },
     });
     try {

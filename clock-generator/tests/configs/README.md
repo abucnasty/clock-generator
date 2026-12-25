@@ -7,7 +7,7 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   [issue #100](https://github.com/abucnasty/clock-generator/issues/100) as
   `clock-config-electromagnetic-science-pack-1791649778665.json`, unchanged but for its `overrides.ignored_lcm_ingredients`,
   removed when that setting was retired. Its output goes into a buffer chest that
-  nothing empties, which fills up: no clock holds. `src/crafting/why-not-stable.generation.test.ts` checks that the
+  nothing empties, which fills up: no clock holds. `src/crafting/explain/why-not-stable.generation.test.ts` checks that the
   result names the chest.
 - `accumulator-bad-config.json` (`BAD_ACCUMULATOR_CONFIG`): the coverage check's deliberately invalid config (PR #53): an
   accumulator machine with no inserters. Generating from it fails with "Missing inserter coverage"

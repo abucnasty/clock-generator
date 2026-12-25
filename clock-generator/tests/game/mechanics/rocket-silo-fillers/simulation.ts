@@ -36,7 +36,7 @@ export function configOfCell(cell: FillerCell): unknown {
 /** A cell with a container built full, in the simulator from the tick it is built in to row `to` */
 export function simulateCell(cell: FillerCell, to: number): SimulatedRow[] {
     const inserters = partsOf(cell, "filler", "taker"), drills = partsOf(cell, "drill");
-    const gate = (k: number, enabled: boolean): PartStep => ({control: {inserter: `inserter:${k + 1}`, enabled, looks_ahead: false, game_clock: false}});
+    const gate = (k: number, enabled: boolean): PartStep => ({control: {inserter: `inserter:${k + 1}`, enabled, looks_ahead: true, game_clock: false}});
     const steps: PartStep[] = (cell.contents ?? []).map(([item, quantity]) => ({container_add: {container: CONTAINER, item: itemRef(item), quantity}}));
     inserters.forEach(({hand, item, held}, k) => {
         steps.push(gate(k, held === undefined));

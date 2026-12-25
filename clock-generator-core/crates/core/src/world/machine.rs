@@ -157,7 +157,7 @@ pub struct Machine {
     pub ingredients_blocked_at: f64,
     /// What a craft yields of the main product on average where it comes by chance (its fraction carried in slot 0)
     pub output_by_chance: Option<f64>,
-    /// A machine that places its results itself: no stack size caps its output, a stack waiting stops it
+    /// A machine that places its results itself (a recycler)
     pub places_results: bool,
     /// A recipe of no ingredient: what does not fit under the stack size is lost
     pub discards_overflow: bool,
@@ -346,16 +346,14 @@ impl Machine {
     // ---- Yield ----
     #[inline]
     fn has_output_space_for(&self, amount: f64) -> bool {
-        // a machine that places its results takes any number of stacks; one that discards never waits for room
-        if self.places_results || self.discards_overflow {
+        // a machine that discards never waits for room
+        if self.discards_overflow {
             return true;
         }
-        self.output_item.is_none_or(|item| self.inventory.get_near(item, self.output_near) + amount <= self.output_stack_size)
-    }
-
-    /// Yield.resultStackWaits: a stack of one of its results waits in its output
-    fn result_stack_waits(&self) -> bool {
-        self.results.iter().any(|&(item, stack)| self.inventory.get(item) >= stack)
+        // an amount above the stack asks for an empty output: a rocket silo recycles into 250 steel
+        self.output_item.is_none_or(|item| {
+            self.inventory.get_near(item, self.output_near) + amount.min(self.output_stack_size) <= self.output_stack_size
+        })
     }
 
     /// A carried fraction; 0 for a slot not written yet
@@ -369,10 +367,10 @@ impl Machine {
     }
 
     /// A machine with by-products pays a craft whole: its products come out together, once each has room for its full
-    /// amount. A machine that places its results asks for no room (`result_stack_waits` stops it).
+    /// amount. So does a recycler, also with one result, which comes by chance (tests/game/mechanics/recycler-stop/).
     #[inline]
     fn pays_whole_crafts(&self) -> bool {
-        !self.by_products.is_empty() && !self.places_results
+        !self.by_products.is_empty() || self.places_results
     }
 
     /// Room for the by-product's full amount, also where a craft gives none of it. An amount above the stack asks for an
@@ -467,17 +465,11 @@ impl Machine {
 
     /// A craft starts whatever the output holds: one without room waits when it is finished
     fn room_for_next_craft(&self) -> bool {
-        if self.places_results && self.result_stack_waits() {
-            return false;
-        }
         !self.holds_products()
     }
 
     /// Yield.outputFullCode() === NONE, its asks in its order
     fn output_full_code_is_none(&self) -> bool {
-        if self.places_results && self.result_stack_waits() {
-            return false;
-        }
         if self.holds_products() {
             return false;
         }
@@ -924,9 +916,9 @@ impl Machine {
             MachineStatus::Working => Reason::HasInputs,
             // Yield.outputFullText(outputFullCode()): its asks in its order
             MachineStatus::FullOutput => {
-                if self.places_results && self.result_stack_waits() {
-                    let item = self.results.iter().find(|&&(item, stack)| self.inventory.get(item) >= stack).expect("a waiting result").0;
-                    return Reason::ResultStackWaits { item, target };
+                if self.places_results {
+                    let full = self.output_views.iter().find(|v| self.inventory.get_near(v.item, v.near) >= v.blocked_at);
+                    return Reason::ResultStackWaits { item: full.expect("a result without room").item, target };
                 }
                 let full_by_product = self.by_products.iter().find(|b| self.pays_whole_crafts() && !self.by_product_has_space(b));
                 let main = self.output_item.expect("a blocked item output");
@@ -1468,18 +1460,46 @@ mod tests {
         assert_eq!((m.products_finished, m.inventory.get(2)), (2, 3.0));
     }
 
-    /// "names the result a stack of which waits in a placer's output": a recycler holds no products, a stack stops it
+    /// A recycler starts a craft whose result might not fit and holds it finished, also where the craft gives none of it
     #[test]
-    fn ts_a_stack_waiting_in_a_placers_output_stops_it() {
+    fn a_recycler_holds_a_craft_until_every_result_has_room() {
         let mut m = gear_machine(1.0, 0.0);
         m.inventory = Inventory { records: vec![(0, 0.0), (1, 0.0), (2, 0.0)], constant: false, writes: 0 };
         m.places_results = true;
         m.results = vec![(1, 200.0), (2, 200.0)];
         m.by_products = vec![ByProduct { item: 2, max_stack_size: 200.0, full_amount: 1.0, amount_per_craft: 0.5, carry_slot: 1, near: 2 }];
+        m.output_views = vec![OutputView { item: 1, blocked_at: 200.0, near: 1 }, OutputView { item: 2, blocked_at: 200.0, near: 2 }];
+        m.output_stack_size = 200.0;
         m.carry = vec![-1.0, -1.0];
         assert!(m.output_full_code_is_none());
         m.inventory.add(2, 200.0);
-        assert!(!m.holds_products() && !m.output_full_code_is_none() && !m.room_for_next_craft());
+        assert!(!m.output_full_code_is_none() && m.room_for_next_craft());
+        let mut s = no_scheduling();
+        m.finish_craft(&mut s);
+        assert!(m.holds_products() && !m.room_for_next_craft());
+        assert_eq!((m.products_finished, m.inventory.get(1)), (0, 0.0));
+        assert!(matches!(m.reason_of(MachineStatus::Working, MachineStatus::FullOutput, None), Reason::ResultStackWaits { item: 2, target: None }));
+        m.take_output(2, 1.0, &mut s);
+        m.release(&mut s);
+        assert_eq!((m.products_finished, m.inventory.get(1), m.inventory.get(2)), (1, 1.0, 199.0));
+    }
+
+    /// Of 250 steel in a stack of 100 (a recycled rocket silo) a craft comes out of an empty output only
+    #[test]
+    fn a_result_of_more_than_a_stack_waits_for_an_empty_output() {
+        let mut m = gear_machine(1.0, 0.0);
+        m.places_results = true;
+        (m.output_amount, m.output_stack_size) = (250.0, 100.0);
+        let mut s = no_scheduling();
+        m.finish_craft(&mut s);
+        assert_eq!((m.products_finished, m.inventory.get(1)), (1, 250.0));
+        m.finish_craft(&mut s);
+        m.take_output(1, 249.0, &mut s);
+        m.release(&mut s);
+        assert!(m.holds_products());
+        m.take_output(1, 1.0, &mut s);
+        m.release(&mut s);
+        assert_eq!((m.products_finished, m.inventory.get(1)), (2, 250.0));
     }
 
     /// yield.test.ts, "keeps the eggs up to the stack of 100 and loses the rest, holding nothing"

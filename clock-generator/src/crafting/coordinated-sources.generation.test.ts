@@ -9,7 +9,7 @@ import { runCoordinatedSourcesTask } from "./alternatives/alternatives-tasks";
 import { type ClockAlternativeRun } from "./alternatives/alternatives-types";
 import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
-import type { NotMadeClock } from "./why-not-stable";
+import type { NotMadeClock } from "./explain/why-not-stable";
 import { once } from "../../tests/crafting/once";
 import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { withCopies } from "../../tests/configs/small-builds";
