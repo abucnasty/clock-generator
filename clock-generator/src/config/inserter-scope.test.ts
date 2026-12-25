@@ -192,8 +192,8 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             ["layout", expect.stringContaining('(no pickup layout "front-straight-end" for this inserter). take from this belt with a legendary stack inserter')]);
         const front_exit = { id: 1, type: "belt", pickup_layout: "front-exit", pickup_length: 0.5 };
         for (const prototype of ["bulk-inserter", "long-handed-inserter"]) {
-            expect(told(fed({ prototype, source: front_exit }))).toEqual(
-                ["not recorded", expect.stringContaining("is not supported yet: not supported in front of an underground exit when the belt goes on. take from this belt with a legendary stack inserter")]);
+            expect(told(fed({ prototype, source: front_exit }))).toEqual(["not recorded",
+                expect.stringMatching(/^picking up from a belt with a \S+ \S+ \(hand \d+, belt stack 4, turbo-transport-belt\) is not supported in front of an underground exit when the belt goes on\.$/)]);
             // a belt that ends there, and a lane that states no end
             for (const end of ["dead_end", null] as const) expect(told(fed({ prototype, source: front_exit }, [lane("iron-plate", 4, end), lane("iron-plate", 4, end)]))).toEqual(["admitted"]);
         }
@@ -553,7 +553,7 @@ describe("the live check of what is out of scope", () => {
         expect(insertersScopeProblem(withInserter(2, { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" })))
             .toMatch(/^Inserter 2: `filter_mode` "blacklist" is refused/);
         expect(insertersScopeProblem(withInserter(1, { prototype: "fast-inserter", quality: "epic", stack_size: 4, source: { type: "belt", id: 1, pickup_layout: "front-exit", pickup_length: 0.5 } })))
-            .toMatch(/^Inserter 1: picking up from a belt with an epic fast-inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/);
+            .toMatch(/^Inserter 1: picking up from a belt with an epic fast-inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported in front of an underground exit when the belt goes on\.$/);
         expect(insertersScopeProblem(withInserter(1, { prototype: "assembling-machine-3" }))).toMatch(/^Inserter 1: .*not an inserter of the game data/);
         expect(insertersScopeProblem(withInserter(2, { prototype: "fast-inserter", filters: [itemRef("iron-gear-wheel")] }))).toBeNull();
         expect(insertersScopeProblem(base() as unknown as Config)).toBeNull();

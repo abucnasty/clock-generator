@@ -198,7 +198,8 @@ which physical lines the configured lanes use. See [pickup capture](belt-pickup/
 
 On the arcs of a moving bend the stacks of the game do not stand on the steps of 8/256 tile that a trial's lane phase gives:
 they stand 7/256 tile past a step on the outer lane and 2/256 tile past one on the inner lane. With the recorded position the simulator gives the
-recorded hands. A trial starts at a step, so there its hands can differ from the game's.
+recorded hands. A trial starts at a step, so there its hands can differ from the game's. A clock that takes from a moving bend can deliver less
+in the game than the generator says, above all near the most that the inserter can take.
 
 A moving front exit cannot be built: the inserter on the exit's output tile blocks the belt. A config that says
 moving supply gets a clock for moving belts there anyway; on the backed-up exit the game holds it, with recovery

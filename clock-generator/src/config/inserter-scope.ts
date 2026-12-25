@@ -198,10 +198,10 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const items = [...new ItemSet(carried.flatMap(lane => lane.item === null ? [] : [lane.item]))];
     const stacks = [...new Set(carried.map(lane => lane.stack))].sort((a, b) => a - b);
     const hands = items.length === 0 ? [facts.hand] : [...new Set(items.map(item => pickupHandOf(facts.hand, item)))];
+    const pickup = (of_hand: number) => `picking up from a belt with ${withArticle(kind)} (hand ${of_hand}, belt stack ${stacks.join(" and ") || "none"}, `
+        + `${facts.belt ?? "a belt of no stated prototype"})`;
     const refused = (reason: BeltPickupRefusal, why: string, advice: string = LEGENDARY_STACK_INSERTER_ADVICE, of_hand: number = hands[0]): BeltPickupCell => ({
-        outcome: "refused", reason,
-        problem: `picking up from a belt with ${withArticle(kind)} (hand ${of_hand}, belt stack ${stacks.join(" and ") || "none"}, `
-            + `${facts.belt ?? "a belt of no stated prototype"}) is not supported yet: ${why}. ${advice}`,
+        outcome: "refused", reason, problem: `${pickup(of_hand)} is not supported yet: ${why}. ${advice}`,
     });
     const notRecorded = (what: string) => `this combination is not in the game recordings (${what})`;
     const hands_of_kind = beltPickupHandsOfKind(facts.prototype, places);
@@ -232,7 +232,8 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         const keys = keysAt(hand);
         if (keys.every(key => beltPickupKeyRecorded(key, places))) return refused("not matched", "this combination does not match the game recordings", nearestText(keys), hand);
         if (place !== undefined && facts.layout === "front-exit" && supplies.includes("moving")) {
-            return refused("not recorded", "not supported in front of an underground exit when the belt goes on", nearestText(keys), hand);
+            // no advice: another inserter in its place would not reach this belt, or would stop it
+            return { outcome: "refused", reason: "not recorded", problem: `${pickup(hand)} is not supported in front of an underground exit when the belt goes on.` };
         }
         if (place === undefined || !supplies.every(supply => place.supplies.includes(supply))) return refused("not recorded", no_layout, nearestText(keys), hand);
         return refused("not recorded", notRecorded(place.limits
