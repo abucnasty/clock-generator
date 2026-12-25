@@ -8,8 +8,9 @@ import { OpenRange } from '../data-types';
 import { Entity } from '../entities';
 import { Logger, default_logger } from '../common/logger';
 import type { StockDetail, StockRecording } from './machine-stock';
-import { wakeUpsOfStock } from './wake-ups';
-import { inserterEnds } from './inserter-counters';
+import { wakeUpsOfCounts, wakeUpsOfStock } from './wake-ups';
+import { countedInserters, inserterEnds, type CountedInserter } from './inserter-counters';
+import { wakeCountOver, wakeCountRequestOf, type WakeCount } from './wake-count';
 import {
     LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, SINGLE_COPY_SCOPE, assessTargetProduction,
     attachRowWitness, judgeLongRun, judgeProvenCycle, longRunWindowCycles, outputReasonOf,
@@ -112,15 +113,19 @@ export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]
     const [built, clock_options] = clockBuildInputs(config, windows, window_cycle_ticks, logger, start);
     const orbit = enabled ? orbitHorizon(built, window_cycle_ticks, repeat, start.exact_window_cycle) : undefined;
     if (orbit !== undefined && orbit.bin.ticks > orbit.end) return null;
+    // counted in the core where the span counted is the one of `rateObservationOf` without a trailing span
+    const counted = orbit === undefined && stock_detail !== "hands" ? countedInserters(config) : undefined;
+    const wake_count = counted && wakeCountRequestOf(counted);
     const optionsOf = (simulate_window_cycles: number, observation_ticks?: number, detect_repeat = observation_ticks === undefined): RunOptions =>
         ({ ...clock_options, simulate_window_cycles, machine_stock: true, factorio_states: false, detect_repeat,
             // the wake-ups are counted over the repeat after the one that ends the run (`rateObservationOf`); "hands" counts none
             ...(detect_repeat && stock_detail !== "hands" && { record_next_repeat: true }),
+            ...(detect_repeat && wake_count !== undefined && { wake_count }),
             ...(observation_ticks !== undefined && { observation_ticks }),
             stock_detail, record_histories: false, without_output_lines: true,
             // the one-copy log's timetable (`keepTimetable`): the core counts the run as the same run without it
             ...(record_timetable && { record_timetable: true, log_timetable: true }) });
-    return { built, repeat, orbit, optionsOf,
+    return { built, repeat, orbit, optionsOf, counted,
         first: optionsOf(orbit === undefined ? window_cycles : orbit.end / window_cycle_ticks, orbit?.end, orbit?.seek_repeat) };
 }
 
@@ -213,6 +218,8 @@ export function longRunOfFreeRunningBuild(
     stock: StockRecording;
     /** The stock and bounds to read for per-minute counters, independently of the output judgment. */
     rateObservation: (sample_bin_ticks?: number | null) => RateObservation;
+    /** The core's own count of the wake-ups, over the span `rateObservation` gives without a bin */
+    wake_count?: { count: WakeCount; counted: readonly CountedInserter[] };
     /** The judged bins have a repeat, with the safety horizon recorded when a drift check was requested. */
     proven: boolean;
     proof: ClockRunProof;
@@ -239,7 +246,7 @@ export function longRunOfFreeRunningBuild(
     const registry = createEntityRegistryFromConfig(config);
     const inputs = longRunInputsOf(config, decider_windows, window_cycle_ticks, logger, check_ticks, start, stock_detail, keepTimetable !== undefined);
     if (inputs === null) return null;
-    const { built, repeat, orbit, optionsOf, first } = inputs;
+    const { built, repeat, orbit, optionsOf, first, counted } = inputs;
     // only its stock is read, which names the state of every inserter itself
     const runOf = (options: RunOptions) => {
         const observe = observe_proof && options.detect_repeat;
@@ -351,6 +358,7 @@ export function longRunOfFreeRunningBuild(
         rateObservation: sample_bin_ticks => rateObservationOf(stock, run.state_repeat,
             ticks => run.next_repeat_stock ?? runOf(optionsOf(simulated_window_cycles, ticks)).run.machine_stock!, sample_bin_ticks,
             orbit === undefined ? undefined : verdict.first_judged_tick),
+        ...(run.wake_count !== undefined && counted !== undefined && { wake_count: { count: run.wake_count, counted } }),
         proven,
         proof: row,
         limit: proven || orbit === undefined ? undefined : build_run.orbit_fill_failed ? "failed_fill" : orbit.limit,
@@ -602,9 +610,12 @@ export function wakeUpsFromStartsOf(
         if (long_run === null) {
             return null;
         }
-        const { stock, from_tick, to_tick } = long_run.rateObservation(bin);
-        return to_tick > Math.max(1, from_tick)
-            ? wakeUpsOfStock({ ...stock, ticks: to_tick }, ends, from_tick).wake_ups_per_minute : null;
+        const span = long_run.rateObservation(bin);
+        const { stock, from_tick, to_tick } = span;
+        const ticks = to_tick - Math.max(1, from_tick);
+        const counted = wakeCountOver(long_run.wake_count?.count, span);
+        return ticks <= 0 ? null : (counted !== undefined ? wakeUpsOfCounts(ticks, counted.inserters, [])
+            : wakeUpsOfStock({ ...stock, ticks: to_tick }, ends, from_tick)).wake_ups_per_minute;
     };
     return wakeUpsFromStarts(window_cycle_ticks, figureAt);
 }

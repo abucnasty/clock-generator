@@ -29,7 +29,7 @@ import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from '../../entities/traits
 import { beltPickupCalibrationOf } from '../../entities/inserter/metadata/inserter-spec';
 import { SerializableClockWindows, fuelHandRoomTicks } from '../clock';
 import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
-import { fractional_starts } from './unclocked-run-types';
+import { fractional_starts } from './fractional-starts';
 import type { EntityEnableControlOverrideMap } from './unclocked-run-types';
 
 /**

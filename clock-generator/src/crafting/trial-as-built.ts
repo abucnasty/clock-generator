@@ -3,7 +3,7 @@ import type { Config } from '../config';
 import { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
 import type { StockDetail, StockRecording } from './machine-stock';
-import { wakeUpsAndCountersOfStock } from './inserter-counters';
+import { longRunCounts } from './wake-count';
 import { carryFindPreview, observeFindProduction, withdrawFindCheck } from './find-production-preview';
 import { currentReusableShortStarts } from './plan/run-memo';
 import { canonicalKey } from './plan/canonical-key';
@@ -202,7 +202,7 @@ function executeAsBuiltCheck(
             stock = stock_detail === "hands" ? undefined : long_run?.stock;
             if (long_run && stock) {
                 const rates = long_run.rateObservation();
-                const counted = wakeUpsAndCountersOfStock(rates.stock, config, rates.from_tick, rates.to_tick);
+                const counted = longRunCounts(rates, config, long_run.wake_count);
                 for_log?.keep(counted.wake_ups, rates.stock, rates.from_tick, rates.to_tick);
                 if (trace) trace.interval = rateInterval(rates.from_tick, rates.to_tick, rates.stock.ticks);
                 check.wake_ups = counted.wake_ups;
