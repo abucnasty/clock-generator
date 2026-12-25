@@ -1,8 +1,8 @@
 # Belt drop timing
 
 When each stack of a hand lands on a turbo belt, on which lane and where on it, from each side and end of a straight line and from each
-end of an underground pair, with the receiving lane empty, moving with stacks on it, full, or at the end of a line, and for every inserter
-kind the engine runs. Recorded in the game at Factorio 2.1.24. The write-up, the tables and what differs from the simulator are in
+end of an underground pair, on a bend and around a side-loaded tile, with the receiving lane empty, moving with stacks on it, full, backed up,
+or at the end of a line, and for every inserter kind the engine runs. Recorded in the game at Factorio 2.1.24. The write-up, the tables and what differs from the simulator are in
 [docs/belt-drop/](../../../../docs/belt-drop/README.md). The older single-case calibration is in [belt-drop](../belt-drop/README.md)
 and the lane choice of a basic and a stack inserter in [belt-drop-lane](../belt-drop-lane/README.md).
 
@@ -15,26 +15,34 @@ the transport lines of the pieces around the drop (position, count, item, a numb
 | `validation-1` to `-4` | 1 to 4 | legendary stack inserter, hand 16: the calibrated case alone | 1 each |
 | `stack-1` to `-4` | 1 to 4 | legendary stack inserter, hand 16: 12 approaches, lane states, directions | 240 each |
 | `kinds-1`, `-3`, `-4` | 1, 3, 4 | the five electric prototypes at normal and legendary quality, the save's research | 160 each |
+| `landing-turbo` | 1 | legendary stack inserter, hand 16: streams that test where a stack lands | 227 |
+| `age-turbo` | 1 | legendary stack inserter, hand 16: underground ends on lines of different age | 257, of which 249 kept |
+| `ends-turbo` | 1 | legendary stack inserter, hand 16: streams onto underground ends | 366 |
+| `bends-turbo` | 1 | legendary stack inserter, hand 16: bends and side-loaded tiles | 568 |
+| `lanes-turbo` | 1 | ten arms (below), the save's research: occupied and backed-up lanes, a bend's outer lane | 502, of which 498 kept |
 
-A scenario is an inserter and a chest on a line of eight slots (turbo belts, or an entrance, two tunnel slots, an exit and belts for the
+In the validation, stack and kind runs a scenario is an inserter and a chest on a line of eight slots (turbo belts, or an entrance, two tunnel slots, an exit and belts for the
 underground approaches), a pole and a power source. The chest is empty until tick 40; a scripted stream of copper stacks may run on the
 line from tick 1 (25%, 50% and 75% of the lane's room, in every phase it has, or a full lane that stops at tick 60) or a queue may stand at
 the end of a dead-end line. Then 64 iron plates go into the chest and the inserter picks up in the next tick. A line that flows ends in a
 sink: its last piece is emptied after every sample. Only the belt stack size, a force setting of the run, differs between runs; the
-research is checked unchanged.
+research is checked unchanged. The other five runs are described [below](#the-runs-that-keep-the-lane).
 
 `recordings/` keeps, per run, only what the offline checks read, as zstd (`<run>.json.zst`): for every scenario the number of ticks logged and each hand with the
 stacks it put down (tick, slot, line, position, count), and the few facts of the run (game version, belt stack bonus, research unchanged, the
 pickup and drop target of each scenario). `trim-recordings.ts` makes them from the full logs the probe writes (every stack of every line, every
 tick, up to 2 MB each as gzip); the full recordings are kept outside the repository. `recordings.test.ts` reads the kept ones without Factorio: it checks the probe against the calibrated case first
-(`Belt.amountToDropAtTick` and `belt-drop/fixtures/turbo-stacks/speed-expectations.json.zst`), then asserts the tables of the write-up and sets the
-simulator's lane rule (`LaneTraffic`) against the game, case by case. A game run compares its figures with the kept recording
-(`npm run test:game` makes every run; the harness reuses a recording whose probe, build and game are unchanged):
+(`Belt.amountToDropAtTick` and `belt-drop/fixtures/turbo-stacks/speed-expectations.json.zst`), then asserts the tables of the write-up. `tests/core/replays/belt-drop-timing.test.ts` sets the
+simulator's lane rule against the game, case by case. A game run compares its figures with the kept recording
+(`npm run test:game` makes the validation, stack and kind runs; the harness reuses a recording whose probe, build and game are unchanged):
 
 ```bash
 npm run test:game -- tests/game/mechanics/belt-drop-timing/timing.game.test.ts
 # one run, with the full log kept in <dir>/<run>/<run>.json.zst (an empty directory)
 DROP_TIMING_RUNS=stack-4 DROP_TIMING_CAPTURE_DIR=.scratch/drop-run \
+  npm run test:game -- tests/game/mechanics/belt-drop-timing/timing.game.test.ts
+# the five runs that keep the lane are made only when they are named
+DROP_TIMING_RUNS=landing-turbo,age-turbo,ends-turbo,bends-turbo,lanes-turbo \
   npm run test:game -- tests/game/mechanics/belt-drop-timing/timing.game.test.ts
 # make the kept recordings from a directory holding full <run>.json.zst files (copy each one out of its <run>/ folder first)
 npx esbuild tests/game/mechanics/belt-drop-timing/trim-recordings.ts --bundle --platform=node --format=cjs --outfile=.scratch/trim-recordings.cjs
@@ -50,6 +58,71 @@ npx esbuild tests/game/mechanics/belt-drop-timing/cut-side-drops.ts --bundle --p
 node .scratch/cut-side-drops.cjs <run directory>... --out "$PWD/tests/game/mechanics/belt-drop-timing/recordings/side-drops.json.zst"
 ```
 
+## The runs that keep the lane
+
+`landing-turbo`, `age-turbo`, `ends-turbo`, `bends-turbo` and `lanes-turbo` ask how a stack finds its place among the stacks that are already on
+the lane. They are not part of a game test pass: a run takes 15 to 75 seconds, and is made only
+when `DROP_TIMING_RUNS` names it. Their recordings also hold, for each scenario ([lane.ts](lane.ts)):
+
+- every stack of the drop lane within half a tile of the drop spot, tick by tick, written as its first place and its moves;
+- all but `landing-turbo`: which neighbouring pieces of the lane the game held as one transport line (`line_equals`), with the tick of each change;
+- the stacks a script took from a backed-up lane, with their ticks;
+- for a scenario watched for 5,000 ticks no stacks, only the ticks in which the hand emptied.
+
+`landing.test.ts` reads them without Factorio and without the simulator, whose landing rule is another one. Places are in 1/256 tile, 64 to a stack,
+32 to a tick of the turbo belt; 0 is the drop spot, minus is behind it.
+
+**One transport line.** A new line starts as one part a piece. In these runs the game joined the parts within about 320 ticks; it may split a lane again near an
+inserter that drops on it. Where the drop spot's piece is one line with its neighbours, a single rule gives every recorded drop tick and landing (152,587 ticks in
+which a hand was ready, 52,680 drops): the stack lands at 32, or 64 behind every stack that stands at or past the spot, or at or past the landing found so
+far, whichever is furthest back. The hand waits when that is 64 or more behind the spot. The stacks count where they stand after their move in that tick.
+
+- A stack exactly on the spot holds the hand up. One tick later the new stack lands at -32. With a lone stack at -1 the new one lands at 32 at once, with one at 1
+  it lands at -63.
+- `landing-turbo` does not log the lines. The rule gives all its 12,261 drop ticks, and all landings but 30. Those are drops from behind with a
+  stack just over the start of the next belt: the new stack lands as if that one were not there. `age-turbo` repeats such a drop: of 30 cells, the 11 that were two lines
+  there ignored the stack, the 19 that were one line did not.
+
+**Underground ends.** The drop ticks depend on whether the end and its tunnel are one line or two. First four stacks on an empty lane, ticks after the first:
+
+| Drop onto | One line | Two lines |
+| --- | --- | --- |
+| an entrance from beside or from upstream | `0,1,2,4` | `0,1,3,5` |
+| an entrance from downstream | `0,1,2,4` | `0,1,2,4`, the second stack lands 32 further on |
+| an exit from beside or from upstream | `0,1,2,4` | `0,1,3,5` |
+| an exit from downstream that ends the line | `0,1,2`, then full; one stack behind a queue | `0,1`, then no more |
+
+The drop spot is the end of the entrance's own half tile from beside and from upstream, and 1/256 into the exit's half tile from beside and from downstream. The stack runs
+fill the chest 40 ticks after the line was built and do not log the lines; the first hands at underground ends show the figures of two lines there, some later hands those of one. In 28 cells an inserter dropped for
+5,000 ticks at a tunnel of two tiles: all 12 entrances from beside or from upstream ended as two lines, all 12 exits as one.
+
+**Bends.** The drop spot is the middle of the lane: 53 of the inner lane's 106, 148 of the outer lane's 295. A bend that is one line with both neighbours takes
+`0,1,2,4`, one that is a line of its own `0,1,3,5`. All 166 cells at a bend that flows on, on lines built 600 ticks before, were one line. A stack inserter
+beside such a bend drops on its inner lane; the outer lane was reached by a long-handed one, where the line turns again right before or after the bend.
+
+**Side-loaded tiles.** A tile that a side belt runs onto, and the one before and after it, take a hand like any straight tile, on the loaded lane and on the other.
+
+**Other kinds.** Ten arms met the same streams from beside and from behind, each timed to its own first try: inserter normal and epic, long-handed uncommon and
+legendary, fast normal and rare, bulk uncommon and epic, stack rare and legendary. The first four stacks of all ten came at the same ticks after the first try and
+landed at the same places.
+
+**Backed-up lane.** The lane stands full up to the spot and moves on only when a stack is taken downstream. It starts in the tick after, whatever the
+length of the queue, and the hand drops in the first tick in which the queue's last stack stands past the spot: 1 tick after the take when it stood on the spot; with that stack
+at -64, not after one take but 3 ticks after two at once.
+
+**Left out.** Twelve scenarios are built, so that every other line stands where it was recorded, but are neither kept nor compared (`left_out` in cases.ts): eight
+`standing*-late` of `age-turbo`, whose lines had run empty before the hand started, and four `bend-*-empty-young` of `lanes-turbo`, whose inserter was built one tick
+before the chest was filled and picked up a tick late. In twelve scenarios of `ends-turbo` (entrance from downstream) and four of `bends-turbo` one or more stream stacks found
+no room at the start of the line, and side belts that stood full took fewer stacks than they were offered; the recording holds the lane as it was.
+
+**Not known.** What makes the game join or split a line, and where. The rule for two lines: there the game also waits in ticks in which the rule above would drop, never the other
+way round. After a stop, a line that is split can start a tick later than one that is not; why is open. Which state
+the lines of a real build are in.
+
+**Not covered by these five runs.** Belt stack sizes 2 to 4: `stack-1` to `stack-4` hold all four for the legendary stack inserter, but without the lane and the state of its
+lines. The burner inserter. The other 15 pairs of the five electric kinds and five qualities on an occupied lane; `kinds-1`, `-3` and `-4` hold normal and legendary quality of each
+kind there with an even stream and a full lane, without the state of the lines. The outer lane of a flowing bend with any inserter but the legendary long-handed one.
+
 A full log kept as gzip by an older run is converted to one zstd frame before the trimmer reads it, so `run.json.gz`
 becomes `run.json.zst`:
 
@@ -57,6 +130,6 @@ becomes `run.json.zst`:
 gunzip -c "$gzip_path" | zstd -19 -o "${gzip_path%.gz}.zst"
 ```
 
-The second argument is the directory to write; give it as an absolute path. Not recorded: side-loading, splitters, bends, other belt speeds
+The second argument is the directory to write; give it as an absolute path. Not recorded: splitters, other belt speeds
 (game tests keep the turbo tier), a belt with traffic from outside the line other than the scripted stream, and inserters with a named drop
 position (none of these inserters allows one).

@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import {ALL_RUNS, NAMED_RUNS} from "./cases";
 import {loadFullRecording, RECORDINGS_DIR} from "./recording";
 import {trimRecording} from "./summary";
 import {writeCommitted} from "../../../committed-data.cjs";
@@ -13,7 +14,9 @@ const [from, to = RECORDINGS_DIR] = process.argv.slice(2);
 if (!from) throw new Error("Usage: trim-recordings <directory of full recordings> [output directory]");
 fs.mkdirSync(to, {recursive: true});
 for (const file of fs.readdirSync(from).filter(name => name.endsWith(".json.zst")).sort()) {
-    const trimmed = JSON.stringify(trimRecording(loadFullRecording(path.join(from, file))));
+    const run = [...ALL_RUNS, ...NAMED_RUNS].find(it => `${it.name}.json.zst` === file);
+    if (!run) throw new Error(`${file}: no run of cases.ts`);
+    const trimmed = JSON.stringify(trimRecording(loadFullRecording(path.join(from, file)), run));
     writeCommitted(path.join(to, file), trimmed);
     console.log(file, trimmed.length);
 }
