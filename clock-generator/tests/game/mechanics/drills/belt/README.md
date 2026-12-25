@@ -21,6 +21,7 @@ always has more ready than it can place.
 | `both-bars` | electric and big drills with level 3 modules and mining research that fill both bars in one update now and then, at belt stack capacity 1, and one at 4 |
 | `next-belt` | a burner drill right of the belt behind single items that pass 1/256 to 6/256 beyond the start of the next tile, with a log of which belts the game holds as one transport line |
 | `capacity` | the big drill at belt stack capacity 1, 2 and 3, plain and with plenty |
+| `same-update` | on a one-tile belt an electric or a big drill with plenty across from a legendary stack inserter, the drill built first and last: `inserter-drops`, both waiting for one place on the lane, and `inserter-takes`, the inserter taking the stack that stands at the drill's spot, with two stacks of iron plates ahead of it or on a belt held by a circuit. `on-top`, two drills at one place that wait again and again, for one or two places at a time. With the `control` build |
 
 What the recordings show, in Factorio 2.1.24:
 
@@ -50,8 +51,13 @@ What the recordings show, in Factorio 2.1.24:
   Then it shows `no_minable_resources`.
 - **Switched off.** The drill reads its circuit condition two updates late, both ways, and shows `disabled_by_control_behavior` one update before it
   stops. While off it neither mines nor drops, also with full drops held and room on the belt. It keeps its bars and what it holds.
+- **A drill and an inserter in one update.** The inserter acts first, whether the drill was built first or last. Where both waited for one place, the
+  inserter got it each time: 12 places 60 updates apart and 66 without a pause in each of four builds. The drill gets the places that open while
+  the hand is away. When the inserter takes the stack at the drill's spot, the drill's next stack is there after the same update, in all 1,708
+  takes of six builds, also after the drill had waited.
 - **Two drills onto one tile.** Where both want the same place, the drill built last drops first. Of two at one place that both waited on a shut
-  belt the order can be the other one after that.
+  belt, the one that has waited longer drops first, so they take turns. Only a script can build two at one place. For two drills
+  that fit beside one tile, whose spots differ, no recorded build shows this.
 - **No belt yet.** The drill drops one item on the ground, also a big one, then waits with the next drop. The item is on the belt after the
   first update of the new belt. A belt built right after its drill, before the first update, changes nothing.
 
