@@ -1,10 +1,9 @@
 import { GAP, SPLITTER_LANE_LENGTH, STEP } from "../../../../src/entities/belt/join/join-rules";
-import { JoinModel } from "../../../../src/entities/belt/join/join-model";
 import { streamTicks } from "../belt-join/cases";
 import { OTHER, Side, SIDES, SplitterCopy } from "./cases";
 import { Choice, choicesOf, linesBefore } from "./judge";
-import { endsOf, sorted, SplitterRecording, StackRow, streamsOf } from "./recording";
-import { RULE, SplitterReference } from "./reference";
+import type { SplitterRecording } from "./recording";
+import { RULE } from "./reference";
 
 /**
  * Two orders in one tick for an output whose stacks stood and move again: "output-first", the order of the reference (the
@@ -13,7 +12,7 @@ import { RULE, SplitterReference } from "./reference";
  * the crossed feeds; the rule (reference.ts) has the first order and does not change. See README.md.
  */
 export type Order = "output-first" | "input-first";
-export const ORDERS: Order[] = ["output-first", "input-first"];
+const ORDERS: Order[] = ["output-first", "input-first"];
 
 type Recorded = Pick<SplitterRecording, "lines" | "rows">;
 type To = { output: Side; position: number } | null;
@@ -122,74 +121,4 @@ export function restartChoices(copy: SplitterCopy, recording: Recorded): Restart
 export function followed({ orders, game }: RestartChoice): Order | "both" | "neither" {
     const same = ORDERS.filter(order => orders[order]?.output === game?.output && orders[order]?.position === game?.position);
     return same.length === 2 ? "both" : same[0] ?? "neither";
-}
-
-/**
- * The rows of a crossed copy before any game run, in one order: the join model moves the lines behind the splitters, with
- * the landings from the side, and a SplitterReference for each splitter moves its inputs and hands over. The first landing on each
- * empty lane is known to be a step off in this model (README.md), so the rows are a prediction of the choice, not of every tick.
- */
-export function predictCrossed(copy: SplitterCopy, order: Order): Pick<SplitterRecording, "lines" | "put_ons" | "rows"> {
-    const before = linesBefore(copy);
-    const { lines, splitters, side_loads } = copy.layout;
-    const behind = new JoinModel({ lines: lines.filter(({ id }) => !before.has(id)), side_loads });
-    const references = splitters!.map(splitter => {
-        const own = new Set([...Object.values(splitter.inputs), ...Object.values(splitter.outputs)].flat());
-        for (let size = 0; size !== own.size;) {
-            size = own.size;
-            for (const { id, feeds } of lines) if (feeds !== undefined && (own.has(id) || own.has(feeds))) own.add(id).add(feeds);
-        }
-        return new SplitterReference({ lines: lines.filter(({ id }) => own.has(id)), splitters: [splitter] }, RULE);
-    });
-    const index = new Map(lines.map(({ id }, i) => [id, i]));
-    const put_ons: SplitterRecording["put_ons"] = [];
-    const rows: StackRow[][] = [];
-    const streams = streamsOf(copy);
-    const ends = endsOf(copy);
-    const path = (reference: SplitterReference, output: string): Stacks => {
-        const stacks: Stacks = [];
-        let offset = 0;
-        for (let line = reference["line"](output), first = true; line; line = line.feeds!, first = false) {
-            if (!first) offset -= line.length;
-            stacks.push(...line.stacks.map(({ id, position }) => ({ id, at: position + offset })));
-        }
-        return stacks;
-    };
-    const history: Map<string, Stacks>[] = [new Map(), new Map()];
-    for (let t = 0; t <= copy.ticks!; t++) {
-        const now = new Map<string, Stacks>();
-        behind.tick({ end_changes: ends.filter(end => end[0] === t).map(([, line, end]) => ({ line, end })) });
-        for (const [i, reference] of references.entries()) {
-            const { inputs, outputs } = splitters![i];
-            for (const line of reference["lines"].values()) if (!before.has(line.id)) line.stacks = behind["line"](line.id).stacks;
-            for (const { line, position, ticks } of streams) if (reference["lines"].has(line) && ticks.has(t) && reference.hasRoom(line, position)) {
-                put_ons.push([t, line, position, 0]);
-                reference["insert"](reference["line"](line), { id: put_ons.length, position });
-            }
-            for (const lane of [0, 1] as const) {
-                const first = reference["memory"][lane].input;
-                for (const side of [first, OTHER[first]]) {
-                    for (let line: ReturnType<SplitterReference["line"]> | undefined = reference["line"](inputs[side][lane]); line; line = line.before) {
-                        // in the guessed order an output that starts again and had no room a tick before is as good as full
-                        const full = line.input && line.stacks.length && line.stacks[0].position < STEP && order === "input-first" ? SIDES.filter(output => {
-                            const id = outputs[output][lane];
-                            const moved = path(reference, id);
-                            const was = history[1].get(id) ?? [];
-                            return startsAgain(history[0].get(id) ?? [], was, moved)
-                                && spotOn(reference["line"](id).length, line!.length, line!.stacks[0].position, nearest(moved), nearest(was)) === null;
-                        }).map(output => reference["line"](outputs[output][lane])) : [];
-                        for (const output of full) output.stacks.push({ id: 0, position: output.length - 1 });
-                        reference["move"](line, side === first);
-                        for (const output of full) output.stacks.splice(output.stacks.findIndex(({ id }) => id === 0), 1);
-                    }
-                }
-            }
-            for (const id of Object.values(outputs).flat()) now.set(id, path(reference, id));
-        }
-        history.shift();
-        history.push(now);
-        const all = new Map(references.flatMap(reference => [...reference["lines"].values()]).filter(({ id }) => before.has(id)).map(line => [line.id, line.stacks]));
-        rows.push(sorted(lines.flatMap(({ id }) => (all.get(id) ?? behind["line"](id).stacks).map((stack): StackRow => [index.get(id)!, stack.position, stack.id]))));
-    }
-    return { lines: lines.map(({ id, length }) => [id, length]), put_ons, rows };
 }

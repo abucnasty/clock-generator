@@ -95,11 +95,17 @@ export function strangeMoves(copy: SplitterCopy, recording: Recorded): string[] 
     for (const { inputs, outputs } of splitters!) for (const lane of [0, 1]) for (const a of SIDES) for (const b of SIDES) allowed.add(`${inputs[a][lane]}>${outputs[b][lane]}`);
     for (const { sender, receiver } of side_loads ?? []) allowed.add(`${sender}>${receiver}`);
     const strange = new Set<string>();
-    const places = placesOf(recording);
-    for (let t = 1; t < places.length; t++) for (const [id, { line }] of places[t]) {
-        const from = places[t - 1].get(id)?.line;
-        if (from !== undefined && from !== line && !allowed.has(`${from}>${line}`)) strange.add(`${from}>${line} (tick ${t})`);
-    }
+    const name = (line: number) => recording.lines[line][0];
+    // each stack's line in the tick before; a stack that is gone does not come back
+    const last: (number | undefined)[] = [];
+    recording.rows.forEach((stacks, t) => {
+        for (const [line, , id] of stacks) {
+            const from = last[id];
+            if (from === line) continue;
+            if (from !== undefined && !allowed.has(`${name(from)}>${name(line)}`)) strange.add(`${name(from)}>${name(line)} (tick ${t})`);
+            last[id] = line;
+        }
+    });
     return [...strange];
 }
 

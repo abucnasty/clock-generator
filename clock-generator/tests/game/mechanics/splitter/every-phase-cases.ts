@@ -5,8 +5,8 @@ import { crossed, facing } from "./shapes";
 /**
  * The copies of the third run, made with the rule unchanged: heads that come to the splitter in other phases while an output
  * is shut. In the second run the belts filled and stood, and on a full belt that stands the game puts a stack at 255 whatever
- * the spot asked. Here the streams are so thin that the open output takes everything and no belt before the splitter stands
- * (every-phase.test.ts shows it on the predicted rows). No copy here has an entry in EXTRA_STEPS. See README.md.
+ * the spot asked. Here the streams are so thin that the open output takes everything and no belt before the splitter stands.
+ * No copy here has an entry in EXTRA_STEPS. See README.md.
  */
 
 /** The shut output needs about 350 ticks to fill at this density; it opens at 1000 */
@@ -14,9 +14,6 @@ const THIN_TICKS = 1400;
 const thin = (name: string, about: string, feeds: Feed[], side: Side): SplitterCopy => ({
     ...copy(name, `${about}; the ${side} output shut from the build and opened at 1000`, facing("east", [8], 16), feeds, [{ side, from: 0, to: 1000 }]), ticks: THIN_TICKS,
 });
-
-/** A head's phase (its position on the splitter's input line modulo 32) for an insert spot: the input line is 179 long */
-export const phaseOf = (spot: number) => (spot + 179) % 32;
 
 export const THIN: SplitterCopy[] = [
     ...[247, 239, 231].flatMap(spot => SIDES.map(side => thin(`thin-${spot}-shut-${side}`, `the ${OTHER[side]} input half-full, put on at ${spot}`,

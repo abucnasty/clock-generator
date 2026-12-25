@@ -78,7 +78,7 @@ export const CROSSED: SplitterCopy[] = ([["full", FULL], ["half-full", HALF_FULL
 ]);
 
 /** The two copies of the first run with a step more than the rule before the splitter, as they were (120) and later (300): not held out */
-export const STEP_AGAIN: SplitterCopy[] = [120, 300].flatMap(first => [
+const STEP_AGAIN: SplitterCopy[] = [120, 300].flatMap(first => [
     copy(`two-into-two-half-full-from-${first}`, `both inputs half-full from ${first}, both outputs free`, east(), halfFull(first, 100)),
     copy(`two-into-left-full-from-${first}`, `both inputs full from ${first + 1}; no belt behind the right output`, east("right"),
         SIDES.map(side => ({ side, first: first + 1, count: 200 }))),

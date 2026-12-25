@@ -54,16 +54,14 @@ not changed for them.
 
 ## Run it again
 
-The offline tests run in `npm test`. The game tests are outside CI: run them again only when the Factorio version changes.
-They need Factorio and the harness save ([game guide](../../README.md)). From `clock-generator/`:
+The offline tests run in `npm test`: [recordings.test.ts](recordings.test.ts) replays each recording once against the rule and
+names every difference. For the crossed feeds it compares each splitter's choices. The game tests are outside CI: run them
+again only when the Factorio version changes. They need Factorio and the harness save ([game guide](../../README.md)). From
+`clock-generator/`:
 
 ```bash
 # offline: the rule against the recordings
 npm test -- tests/game/mechanics/splitter
-# before a game run: store the rule and its rows, each in a new folder
-SPLITTER_PREDICTIONS_DIR=.scratch/splitter/predictions npm test -- tests/game/mechanics/splitter/reference.test.ts
-SPLITTER_HELD_OUT_PREDICTIONS_DIR=.scratch/splitter/held-out npm test -- tests/game/mechanics/splitter/held-out.test.ts
-SPLITTER_EVERY_PHASE_PREDICTIONS_DIR=.scratch/splitter/every-phase npm test -- tests/game/mechanics/splitter/every-phase.test.ts
 # record the first, the second and the third run
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-01 npm run test:game -- tests/game/mechanics/splitter/splitter.game.test.ts
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-02 npm run test:game -- tests/game/mechanics/splitter/held-out.game.test.ts
@@ -74,6 +72,10 @@ A game run writes its recordings and comparison.json, with every difference from
 the first run, 32 of the 38 of the second and 14 of the 16 of the third ([second-run.ts](second-run.ts) and
 [third-run.ts](third-run.ts) name those left out). [recording.ts](recording.ts) reads a file and replays the rule on it,
 and [judge.ts](judge.ts) gives a copy its verdict.
+
+The counts below were made with the recordings on the day of each run. The offline tests check the differences from the rule and
+one recording against each other rule. The game tests of the second and third runs write the choices, landings and verdicts to
+comparison.json again, and the third also the refusals by phase and the two orders.
 
 ## The three runs
 
