@@ -278,7 +278,6 @@
  "src/import/stored-blueprint.test.ts",
  "src/import/throttles.test.ts",
  "src/import/two-items.test.ts",
- "src/import/underground-one-lane.test.ts",
  "src/import/unknown-recipe.test.ts",
  "src/import/untouched-chest.test.ts",
  "src/import/wagon-red-bar.test.ts",
