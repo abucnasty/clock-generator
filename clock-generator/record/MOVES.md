@@ -8,6 +8,14 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: stop a supply between hands that belong together
+
+A supply also stops between the hands of an item that a machine needs for one hand of its product, on one copy of the build. The proofs of these
+trials are part of the results hash. The text on a clock that does not go back to its rate names the new stop. No clock, selection, verdict, rate,
+window cycle, wakeup count or window changed.
+
+- 43 jobs, 132 clocks, 38 of them selected: only the results hash. blocked-blocked-output-turbo-stack-1, blocked-blocked-output-turbo-stack-2, blocked-blocked-output-turbo-stack-3, blocked-blocked-output-turbo-stack-4, config-AUTOMATION_SCIENCE_240, config-ELECTRIC_FURNACE_20, config-ELECTROMAGNETIC_SCIENCE_480, config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END, config-ELECTRONIC_CIRCUIT_LONG_HANDED, config-FLYING_ROBOT_FRAME_80, config-IRON_GEAR_WHEEL_BULK, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-METALLURGIC_SCIENCE_45, config-MILITARY_SCIENCE_240, config-PROCESSING_UNIT_15_CHEST_FED, config-UTILITY_SCIENCE_120, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-mirrored-backed-same-item, front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-same-item, front-front-entrance-turbo-unmirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-same-item, overhood-over-hood-turbo-mirrored-backed-different-items, overhood-over-hood-turbo-mirrored-backed-same-item, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-mirrored-moving-same-item, overhood-over-hood-turbo-unmirrored-backed-different-items, overhood-over-hood-turbo-unmirrored-backed-same-item, overhood-over-hood-turbo-unmirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-same-item, pickup-same-item-turbo-straight-belt-backed, pickup-same-item-turbo-straight-belt-moving, pickup-same-item-turbo-underground-entrance-backed, pickup-same-item-turbo-underground-entrance-moving, pickup-same-item-turbo-underground-exit-backed, pickup-same-item-turbo-underground-exit-moving, variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING, variants-IRON_GEAR_WHEEL_BULK_TWO_PLATE_HANDS, variants-SUPERCAPACITOR_960_11_WITNESS
+
 ## fix: give every product of a machine its own output block
 
 Each product of a machine has its own limit in the output, as in the game. Before, 10 jellynut seeds (one stack) in the output kept jellynuts out
