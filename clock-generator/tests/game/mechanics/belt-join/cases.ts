@@ -270,7 +270,18 @@ const BACK_END: JoinCopy[] = ([["left", "left"], ["right", "left"], ["left", "ri
         };
     }))));
 
-export const COPIES: JoinCopy[] = [...KEPT, ...SPLITTER, ...BOUNDARY, ...SHUT_OUTPUT, ...PATH, ...BACK_END];
+/**
+ * A thin belt at a splitter whose output with the priority is shut: a stack every 4 or every 8 ticks on both lanes of one
+ * input, the other input empty. The next stack is 128 or 256 behind the head, so it never stands close behind it: does
+ * the head go onto the other output at once, or only when the next stack has closed up?
+ */
+const THIN: JoinCopy[] = (["priority", "other"] as const).flatMap(fed => ([[4, 100], [8, 60]] as const).map(([every, count]): JoinCopy => ({
+    name: `splitter-thin-left-right-${fed}-input-every-${every}`, shape: "splitter", kept: false, priority: ["left", "right"],
+    about: `the right output (with the priority) shut from the build; the ${fed === "priority" ? "left" : "right"} input fed a stack every ${every} ticks`,
+    streams: lanes(fed === "priority" ? "0,0" : "0,1", 121, every, count), ends: [{ t: 0, action: "block", chests: [[19, 1]] }],
+})));
+
+export const COPIES: JoinCopy[] = [...KEPT, ...SPLITTER, ...BOUNDARY, ...SHUT_OUTPUT, ...PATH, ...BACK_END, ...THIN];
 
 /** The ticks of a stream's inserts */
 export const streamTicks = (s: Stream): number[] => Array.from({ length: s.count }, (_, i) => s.first + i * s.every);
