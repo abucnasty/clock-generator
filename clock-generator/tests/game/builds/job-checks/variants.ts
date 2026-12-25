@@ -351,8 +351,8 @@ const super_capacitor_witness: JobCheck[] = [{
         expect(result.schedule?.counted_ticks).toBe(oracle.period);
         expect(result.schedule?.inserter_combinators.flatMap(gate => gate.inserter_ids)).toEqual(oracle.masks.map(mask => Number(mask.arm.split(':')[1])));
         expect(result).not.toHaveProperty('subtick');
-        const wakes = 28066 * 3600 / (2 * oracle.period);
-        expect(result.output_witness?.feed_gates).toEqual({ wake_ups_per_minute: wakes, reference_wake_ups_per_minute: 50374 * 3600 / (2 * oracle.period) });
+        const wakes = 28010 * 3600 / (2 * oracle.period);
+        expect(result.output_witness?.feed_gates).toEqual({ wake_ups_per_minute: wakes, reference_wake_ups_per_minute: 50056 * 3600 / (2 * oracle.period) });
         expect(selected.assessment.wake_ups_per_minute).toBe(wakes);
         expect(selected.description).toContain('verified supply inserters together');
 

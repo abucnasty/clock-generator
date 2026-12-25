@@ -8,6 +8,17 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: count a finished craft when its products have room
+
+A finished craft that waits for room now keeps its bar full and counts when its products come out, as recorded in the game. Before, it counted at once and its bar went back to 0. The results hash of 110 clocks in these 29 jobs moved, because it covers the bar of a waiting craft and how often each inserter is woken. The total wakeup count of eight of these clocks moved too. No selection, window, verdict, rate or hold moved, and no selected clock got worse.
+
+- config-AGRICULTURAL_SCIENCE_250: `coordinated_sources`, selected, 2,374.05 -> 2,373.6 wakeups a minute. Not selected: `takt_batches_observed` 2,689.65 -> 2,689.275, `euclidean_swings` 2,843.625 -> 2,843.25, `time_study_windows` 2,693.85 -> 2,693.25, `takt_batches_observed_swings_2` 1,891.65 -> 1,890.6.
+- variants-SUPERCAPACITOR_960_11_WITNESS: `takt_batches_observed_witness`, selected, 4,705.166 -> 4,697.559 wakeups a minute.
+- config-ACCUMULATOR_320: `time_study_windows`, not selected, 2,898.519 -> 2,899.259 wakeups a minute. Of the selected `coordinated_sources` and three other clocks, only the results hash moved.
+- config-GRENADE_240_FILLS_BELT_EXACTLY: `time_study_windows`, not selected, 1,915.312 -> 1,912.5 wakeups a minute. Of the selected `coordinated_sources` and two other clocks, only the results hash moved.
+- Only the results hash, the selected clock among them: config-ADVANCED_CIRCUIT_230, config-ADVANCED_CIRCUIT_240, config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, config-ELECTRIC_FURNACE_20, config-IRON_PLATE_80_CAR_CHEST, config-MILITARY_SCIENCE_240, config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, config-PRODUCTION_SCIENCE_120_TWO_BELTS, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN, variants-ADVANCED_CIRCUIT_240_BACKED_UP, variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP and variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP.
+- Only the results hash, of clocks that are not selected: config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-IRON_BACTERIA_380_CULTIVATION, config-LDS_240, config-LITHIUM_PLATE_80_SILO_CHEST, config-METALLURGIC_SCIENCE_45, config-STONE_BRICK_120_DRILL_DIRECT_INSERT, overhood-over-hood-turbo-mirrored-backed-same-item, overhood-over-hood-turbo-mirrored-moving-same-item, overhood-over-hood-turbo-unmirrored-backed-same-item, overhood-over-hood-turbo-unmirrored-moving-same-item and variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP.
+
 ## fix: show an empty hand returning from a full car, wagon or silo
 
 An inserter on its way back from a full car, tank, wagon or rocket silo is shown working and then waiting for source items, as recorded in the game. Before, it was shown waiting for space. Only the results hash of 34 clocks in these nine jobs moved, because it covers the shown states. The selected clock of each job is among them and stays selected. No selection, window, verdict, rate, hold or wakeup count moved.

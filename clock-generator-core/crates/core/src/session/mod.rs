@@ -111,7 +111,7 @@ pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &Radius
             return Err(crate::fluid::pacing::issue(crate::fluid::Issue::InfeasibleQuota));
         }
         let prepared_counts = prepared.planned.as_ref().zip(prepared.ticks).map(|((world, labels), ticks)| {
-            let crafts = labels.machines.iter().cloned().zip(world.machines.iter().map(|machine| machine.craft_count)).collect();
+            let crafts = labels.machines.iter().cloned().zip(world.machines.iter().map(|machine| machine.crafts_done())).collect();
             (ticks, crafts)
         });
         let mut facts = facts_of(plan)?;

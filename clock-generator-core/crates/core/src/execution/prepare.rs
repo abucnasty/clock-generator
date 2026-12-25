@@ -75,7 +75,7 @@ pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut 
     tell("prepare_start", &planned);
     let ticks = prepare_ticks(&mut planned, |_| {})?;
     tell("prepare_end", &planned);
-    let crafts: Vec<i64> = planned.machines.iter().map(|m| m.craft_count).collect();
+    let crafts: Vec<i64> = planned.machines.iter().map(|m| m.crafts_done()).collect();
     let fractional_swings = input.options.fractional_swings == Some(true);
     let mut backpressure_ticks = None;
     let mut backpressure = || {
@@ -111,7 +111,7 @@ fn backpressure_prepare(config: &Config, data: &config::FactorioGameData, radius
     tell("prepare_start", &world);
     let ticks = prepare_ticks(&mut world, |_| {})?;
     tell("prepare_end", &world);
-    Ok((ticks, world.machines.iter().map(|m| m.craft_count).collect()))
+    Ok((ticks, world.machines.iter().map(|m| m.crafts_done()).collect()))
 }
 
 /// The prepare step alone on the build of the config (`SimulationContext.fromConfig`, no run option, then
@@ -123,7 +123,7 @@ pub fn prepare_only(config: &Config, data: &config::FactorioGameData, radius: &R
     let (mut world, labels) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
     prepare_controls(&mut world)?;
     let ticks = prepare_ticks(&mut world, |_| {})?;
-    Ok((ticks, labels.machines.iter().cloned().zip(world.machines.iter().map(|m| m.craft_count)).collect()))
+    Ok((ticks, labels.machines.iter().cloned().zip(world.machines.iter().map(|m| m.crafts_done())).collect()))
 }
 
 /// The planned build's preparation of a run's config, to be kept for every run of the same world
@@ -306,6 +306,7 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
                 }
             }
             let machine = &mut world.machines[m];
+            machine.drop_held_craft();
             if let Some(progress) = start.crafting_progress {
                 // `craftingProgress.progress`'s setter: the recipe seconds times the fraction
                 machine.seconds = progress * machine.recipe_seconds;
@@ -313,7 +314,6 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
             if let Some(progress) = start.bonus_progress {
                 machine.bonus_progress = progress;
             }
-            machine.pending_output = 0.0;
         }
         for inserter in world.inserters.iter_mut() {
             if let Some((item, quantity)) = inserter.held.take() {

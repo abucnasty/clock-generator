@@ -23,7 +23,7 @@ export function refusesItem(info: CellInfo, output: Record<string, number>): boo
     return askCorePart(recyclerConfig(info), [...outputSteps(output), {blocked: {machine, item}}]).answers.at(-1) as boolean;
 }
 
-export interface RecyclerRead {status: number; progress: number; started: number; finished: number; output: Record<string, number>}
+export interface RecyclerRead {status: number; progress: number; started: number; crafts: number; finished: number; output: Record<string, number>}
 
 /**
  * The simulator's recycler from the same input and output as a recorded cell, read after each of its first `ticks` ticks.
@@ -39,7 +39,7 @@ export function recyclerThrough(info: CellInfo, input: number, output: Record<st
         steps.push({machine_tick: {machine}}, read);
     }
     return askCorePart(recyclerConfig(info), steps).answers.filter((_, k) => steps[k] === read).map(answer => {
-        const {status, progress, started, finished, inventory} = answer as PartMachine & {started: number; inventory: {quantity: number}[]};
-        return {status, progress, started, finished, output: Object.fromEntries(info.products.map((it, k) => [it.name, inventory[k].quantity]))};
+        const {status, progress, started, crafts, finished, inventory} = answer as PartMachine & {started: number; crafts: number; inventory: {quantity: number}[]};
+        return {status, progress, started, crafts, finished, output: Object.fromEntries(info.products.map((it, k) => [it.name, inventory[k].quantity]))};
     });
 }
