@@ -180,7 +180,7 @@ What the lanes of this run show:
   begin does not change the end: 1 or 2 tiles apart with the nearer one first, its split went in the tick in which the other's came.
 - A third touch between two drops 4 tiles apart, or right behind two drops, changed nothing.
 - A drop with exactly two belts behind it: split before a splitter's input, not before a loader and not at a dead end. The same for a side load with one belt behind it.
-- 53 and 18 belts behind a split and 35 before a drop stayed one line.
+- 53 and 18 belts behind a split and 36 before a drop stayed one line.
 - All splits of a lane came in the same tick, 14 to 593 ticks after the latest touch. A lane waited as long after its second touch as after its first.
 
 Nothing is known here of other belt speeds, of touches that end, or of lanes watched for more than about 1,760 ticks after their first touch.
