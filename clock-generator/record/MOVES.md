@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: take by-products before more than one hand builds up
+
+The window of an inserter that clears a by-product comes back before more than one hand of it is made. Before, where the stack had room for more
+than a hand, it came back only when that room was used up, and the by-product piled up. No selected clock and no verdict moved.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: `euclidean_swings`, not selected and unstable before and after, makes 240.99 packs a second instead of 149.95. The window of inserter 9, which takes the advanced circuits off the recycler (stack of 200, hand of 16), comes back every 55 ticks instead of every 605.
+
 ## fix: land a side load at an underground entrance after a run of belts (#1442)
 
 A side load onto an underground entrance that ends a longer line of the output belt lands at the entrance, as in the game. Before, it landed at
