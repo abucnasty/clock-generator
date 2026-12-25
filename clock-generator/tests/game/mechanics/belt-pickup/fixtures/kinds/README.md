@@ -3,7 +3,7 @@
 Factorio 2.1.24 (Space Age), recorder mod `clock-generator-recorder` 0.12.0, recorded headless on the harness save on
 2026-12-09 and 2026-12-10; the sets straight one lane, underground both lanes and underground one lane, the start phases
 beside an underground belt and with the item on one lane, and the recordings of two items with recorder 0.12.3 on 2026-12-24; the sets in line and their start phases with
-recorder 0.12.3 on 2026-12-25. 49,242 traces of one inserter that takes from a belt beside
+recorder 0.12.3 on 2026-12-25. 50,617 traces of one inserter that takes from a belt beside
 it or in line with it: iron plates into a chest, or [two items](#two-items-on-the-two-lanes) into a machine, emptied every tick. The replay (`tests/core/replays/belt-pickup-kinds*.test.ts`) runs each one on the core's tick. It builds
 every key with no belt pickup refused (the part option `any_belt_pickup`), so a key that the simulator does not run yet
 is still held against its recording; the table of the keys that run is `inserter-spec.ts` (`BELT_PICKUP_PLACES` and
@@ -19,9 +19,9 @@ is still held against its recording; the table of the keys that run is `inserter
 | underground one lane | `underground-one-lane/` | 7,040 | 0 to 600 | the pickup tile is an underground belt's entrance or exit, and the item is on the near lane only, or on the far lane only; the kinds, qualities, hands, belt tiers, belt stacks and supplies of the matrix |
 | two items | `two-items/` | 5,280 | 0 to 600 | an item of its own on each lane, and a machine that always takes both; a straight belt, and an underground belt's entrance and exit; the kinds, qualities, hands, belt tiers, belt stacks and supplies of the matrix |
 | two items, one kept | `two-items-keep/` | 5,280 | 0 to 600 | the same, with a machine that takes no more of the near lane's item for 240 of every 480 ticks |
-| in line, one item | `in-line-one-item/` | 12,375 | 0 to 600 | the inserter stands in front of an underground belt's entrance or exit, or behind an exit and reaches over its hood; the item is on both lanes, on the near lane only, or on the far lane only; the kinds, qualities, hands, belt tiers and belt stacks of the matrix, but no express belt with stacks of 3; moving and under backpressure, in front of an exit under backpressure only |
-| in line, two items | `in-line-two-items/` | 4,125 | 0 to 600 | the same places, with an item of its own on each lane and a machine that always takes both |
-| in line, two items, one kept | `in-line-two-items-keep/` | 4,290 | 0 to 600 | the same, with a machine that takes no more of the near lane's item for 240 of every 480 ticks; with a mirrored game of each place |
+| in line, one item | `in-line-one-item/` | 13,200 | 0 to 600 | the inserter stands in front of an underground belt's entrance or exit, or behind an exit and reaches over its hood; the item is on both lanes, on the near lane only, or on the far lane only; the kinds, qualities, hands, belt tiers and belt stacks of the matrix; moving and under backpressure, in front of an exit under backpressure only |
+| in line, two items | `in-line-two-items/` | 4,400 | 0 to 600 | the same places, with an item of its own on each lane and a machine that always takes both |
+| in line, two items, one kept | `in-line-two-items-keep/` | 4,565 | 0 to 600 | the same, with a machine that takes no more of the near lane's item for 240 of every 480 ticks; with a mirrored game of each place |
 | window | `window/` | 12 | 0 to 600 | a circuit condition open 2 or 3 ticks in every 6; turbo under backpressure, belt stacks 1 and 4; legendary and normal bulk inserter, legendary stack inserter |
 | start phase | `start-phase/` | 1,840 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts, belt stack 4: a straight belt of each of the four tiers with the item on both lanes, and a turbo belt with the item on one lane and with two items, straight, entrance and exit, and with the item on both lanes, entrance and exit; and in front of an entrance and over the hood of an exit, each with the item on both lanes, on one lane and with two items |
 | sparse | `sparse/` | 120 | 0 to 3,000 | one stack on each lane every 20 to 60 ticks (a lane that is not saturated); moving turbo belt, belt stacks 1 and 4 |
@@ -43,11 +43,11 @@ transport belt with single items. At sample 27 the game's hand holds 3 and the s
 differs in 15 traces of this set, all at the exit: 14 on a transport belt and one on a fast belt. It is never refused, so they stand in
 `BELT_PICKUP_KNOWN_MISMATCHES`. The everyday tests replay 220 traces of each of these two sets, turbo belts with stacks of 4.
 
-102 keys are of the sets in line: 7 in front of an entrance and 95 over the hood of an exit. None is in front of an exit. In front of
+103 keys are of the sets in line: 7 in front of an entrance and 96 over the hood of an exit. None is in front of an exit. In front of
 an entrance they have single items on both lanes: on a transport belt the epic basic inserter with a hand of 4 (moving), and the uncommon
 bulk inserter and stack inserter with hands of 10, 12, 15 and 16 (backpressure); on a moving fast belt the normal fast inserter and the
 epic long-handed one with a hand of 4. Over the hood every one is on a moving belt: 28 with the item on both lanes, 14 on
-the near lane, 14 on the far lane and 39 of two items. Most are the rare and the epic basic and long-handed inserters with a hand of 4 on a fast
+the near lane, 14 on the far lane and 40 of two items. Most are the rare and the epic basic and long-handed inserters with a hand of 4 on a fast
 belt with stacks of 1 to 3. In most of them the simulator's hand takes a stack that the game's hand does not get.
 The keys of two items that differ only in their recording with one item kept differ about sample 241, where the item is
 no longer kept. The mirrored games differ in the same samples as the others. The everyday tests replay 825, 275 and 440 traces of
@@ -58,8 +58,8 @@ with every belt stack and hand, and on a turbo belt with stacks of 4 at every se
 (sample 1), and the game's hand takes it later. In these recordings it takes as many items as in the game, up to two ticks earlier.
 They stand in `BELT_PICKUP_KNOWN_MISMATCHES`.
 
-The 25 games of the sets in line on a transport belt with stacks of 2 were recorded on another machine than the other games, with the
-same recorder and game. The express belt with stacks of 3 was not recorded there: `without` in the table.
+The 50 games of the sets in line on a transport belt with stacks of 2 and on an express belt with stacks of 3 were recorded on another
+machine than the other games, with the same recorder and game.
 
 The other 41 keys of the list are of two items beside the belt. In the set two items no hand takes the far lane's item; in the set with
 one item kept every inserter does. A key of two items is admitted only when both of its recordings match and the recording
@@ -219,4 +219,4 @@ the matrix's `turbo-s4-moving-lboth`, it gave the same 55 traces. Then `python3 
 (`--check` counts only; `--set <name>` cuts one set and needs only its recordings; `--games` cuts the games of a folder
 that belong to no set yet, for the replay of a folder; `--self-test` runs the hand-made checks of the departure marker).
 The cutter stops before it writes anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to
-13,291,869.
+13,755,706.

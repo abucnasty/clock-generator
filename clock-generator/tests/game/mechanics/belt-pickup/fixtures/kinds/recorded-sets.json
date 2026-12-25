@@ -48,7 +48,7 @@
       "everyday": { "files": "turbo-s4-", "traces": 330 }, "places": []
     },
     {
-      "name": "in-line-one-item", "recordings": "in-line", "traces": 12375, "last": 600, "decides_admission": true,
+      "name": "in-line-one-item", "recordings": "in-line", "traces": 13200, "last": 600, "decides_admission": true,
       "everyday": { "files": "turbo-s4-", "traces": 825 },
       "places": [
         { "layout": "front-entrance", "lanes": "both" }, { "layout": "front-exit", "lanes": "both" }, { "layout": "over-hood-exit", "lanes": "both" },
@@ -57,14 +57,14 @@
       ]
     },
     {
-      "name": "in-line-two-items", "recordings": "in-line-two-items", "traces": 4125, "last": 600, "decides_admission": true,
+      "name": "in-line-two-items", "recordings": "in-line-two-items", "traces": 4400, "last": 600, "decides_admission": true,
       "everyday": { "files": "turbo-s4-", "traces": 275 },
       "places": [
         { "layout": "front-entrance", "lanes": "two-items" }, { "layout": "front-exit", "lanes": "two-items" }, { "layout": "over-hood-exit", "lanes": "two-items" }
       ]
     },
     {
-      "name": "in-line-two-items-keep", "recordings": "in-line-two-items-keep", "traces": 4290, "last": 600, "decides_admission": true,
+      "name": "in-line-two-items-keep", "recordings": "in-line-two-items-keep", "traces": 4565, "last": 600, "decides_admission": true,
       "everyday": { "files": "turbo-s4-", "traces": 440 }, "places": []
     },
     { "name": "window", "recordings": "window", "traces": 12, "last": 600, "decides_admission": true, "everyday": null, "places": [] },

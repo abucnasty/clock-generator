@@ -95,7 +95,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         }
         expect(at("over-hood-exit", 2, 16, "transport-belt", "infinite")).toEqual([]);
         expect(at("front-entrance", 3, 16, "turbo-transport-belt", "infinite")).toEqual([]);
-        expect(at("front-entrance", 3, 16, "express-transport-belt", "dead_end"), "a belt stack not recorded on this belt").toHaveLength(1);
+        expect(at("front-entrance", 3, 16, "express-transport-belt", "infinite")).toEqual([]);
         expect(at("over-hood-exit", 4, 12, "turbo-transport-belt", "dead_end"), "a hand not recorded").toHaveLength(1);
         // a hand of 16 on belt stacks of 4 too, where the recording differs
         for (const belt of ["transport-belt", "fast-transport-belt", "turbo-transport-belt"]) {

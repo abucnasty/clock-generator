@@ -22,7 +22,7 @@ import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
- * Belt pickup by every inserter kind, against the game: each trace of the fixture (49,242 recordings of Factorio:
+ * Belt pickup by every inserter kind, against the game: each trace of the fixture (50,617 recordings of Factorio:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
  * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
@@ -527,8 +527,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ["in front of an underground exit, where the belt ends", config({ supply: "backed", layout: "front-exit" }), true, "admitted"],
             ["the same with a long-handed inserter and a belt that goes on", config({ kind: "long-handed-inserter", hand: 4, layout: "front-exit" }), false, "refused"],
             ["the same with two unknown lane ends", config({ supply: "backed", layout: "front-exit" }, made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), false, "refused"],
-            ["a belt and belt stack that were not recorded in front of an underground belt", config({ belt: "express-transport-belt", stack: 3, layout: "front-entrance" }), false, "refused"],
-            ["the legendary stack inserter there", config({ kind: "stack-inserter", quality: "legendary", hand: 16, belt: "express-transport-belt", stack: 3, layout: "front-entrance" }), true, "legacy"],
+            ["in front of an underground entrance", config({ belt: "express-transport-belt", stack: 3, layout: "front-entrance" }), true, "admitted"],
             ["over the hood of an underground exit, where the recording differs", config({ kind: "inserter", quality: "rare", hand: 4, belt: "fast-transport-belt", stack: 1, layout: "over-hood-exit" }), false, "refused"],
             ["an underground side with a rare inserter", config({ quality: "rare", layout: "side-exit" }), true, "admitted"],
             ["rare long-handed with mixed lane ends", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },

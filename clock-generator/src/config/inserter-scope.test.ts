@@ -197,11 +197,6 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             // a belt that ends there, and a lane that states no end
             for (const end of ["dead_end", null] as const) expect(told(fed({ prototype, source: front_exit }, [lane("iron-plate", 4, end), lane("iron-plate", 4, end)]))).toEqual(["admitted"]);
         }
-        // a belt with a belt stack that was not recorded in front of an underground belt
-        const entrance = { layout: "front-entrance", belt: "express-transport-belt" };
-        const plates = (stack: number) => ({ lanes: [1, 2].map(() => ({ item: itemRef("iron-plate"), stack, end: "infinite" as const })) });
-        expect(refusedAs(cellOfFacts(facts({ ...entrance, ...plates(3) })))).toEqual(["not recorded", expect.stringContaining("(no belt stack of 3). The nearest supported combination: ")]);
-        expect(refusedAs(cellOfFacts(facts({ ...entrance, ...plates(2) })))).toEqual(["admitted"]);
         // mixed lanes: two belt stack sizes
         expect(told(fed({ prototype: "fast-inserter" }, [lane("iron-plate", 2), lane("iron-plate", 4)]))).toEqual(["mixed lanes", expect.stringContaining("(hand 4, belt stack 2 and 4, turbo-transport-belt)")]);
         // kind, belt tier, and a build that does not say which belt it is

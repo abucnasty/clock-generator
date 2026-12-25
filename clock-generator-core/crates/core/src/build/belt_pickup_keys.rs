@@ -6,7 +6,7 @@ use super::Belt;
 use crate::ItemRef;
 
 /// One recorded place: where the inserter takes from the belt, on which lanes the item lies, and what was recorded
-/// there. The recordings of a place hold every combination of its values, but for the belts and belt stacks in `without`.
+/// there. The recordings of a place hold every combination of its values.
 struct Place {
     layout: &'static str,
     /// both, near or far; two-items where each lane has an item of its own
@@ -18,8 +18,6 @@ struct Place {
     stacks: &'static [f64],
     /// The recorded supplies: true a backed-up lane, false a moving one
     backed: &'static [bool],
-    /// The belts with a belt stack that was not recorded here
-    without: &'static [(&'static str, f64)],
 }
 
 /// Every kind with each of its hands
@@ -41,14 +39,10 @@ const EVERY_COMBINATION: Place = Place {
     belts: &["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"],
     stacks: &[1.0, 2.0, 3.0, 4.0],
     backed: &[false, true],
-    without: &[],
 };
 
-/// In line with an underground belt: in front of its entrance, and behind its exit, over the hood
-const IN_LINE: Place = Place { without: &[("express-transport-belt", 3.0)], ..EVERY_COMBINATION };
-
 /// In front of an underground belt's exit the belt ends, so its lanes are backed up
-const FRONT_EXIT: Place = Place { layout: "front-exit", backed: &[true], ..IN_LINE };
+const FRONT_EXIT: Place = Place { layout: "front-exit", backed: &[true], ..EVERY_COMBINATION };
 
 /// The recorded places, one entry for each layout and lane use
 const PLACES: &[Place] = &[
@@ -64,18 +58,18 @@ const PLACES: &[Place] = &[
     Place { layout: "side-straight", lanes: "two-items", ..EVERY_COMBINATION },
     Place { layout: "side-entrance", lanes: "two-items", ..EVERY_COMBINATION },
     Place { layout: "side-exit", lanes: "two-items", ..EVERY_COMBINATION },
-    Place { layout: "front-entrance", lanes: "both", ..IN_LINE },
-    Place { layout: "front-entrance", lanes: "near", ..IN_LINE },
-    Place { layout: "front-entrance", lanes: "far", ..IN_LINE },
-    Place { layout: "front-entrance", lanes: "two-items", ..IN_LINE },
+    Place { layout: "front-entrance", lanes: "both", ..EVERY_COMBINATION },
+    Place { layout: "front-entrance", lanes: "near", ..EVERY_COMBINATION },
+    Place { layout: "front-entrance", lanes: "far", ..EVERY_COMBINATION },
+    Place { layout: "front-entrance", lanes: "two-items", ..EVERY_COMBINATION },
     Place { lanes: "both", ..FRONT_EXIT },
     Place { lanes: "near", ..FRONT_EXIT },
     Place { lanes: "far", ..FRONT_EXIT },
     Place { lanes: "two-items", ..FRONT_EXIT },
-    Place { layout: "over-hood-exit", lanes: "both", ..IN_LINE },
-    Place { layout: "over-hood-exit", lanes: "near", ..IN_LINE },
-    Place { layout: "over-hood-exit", lanes: "far", ..IN_LINE },
-    Place { layout: "over-hood-exit", lanes: "two-items", ..IN_LINE },
+    Place { layout: "over-hood-exit", lanes: "both", ..EVERY_COMBINATION },
+    Place { layout: "over-hood-exit", lanes: "near", ..EVERY_COMBINATION },
+    Place { layout: "over-hood-exit", lanes: "far", ..EVERY_COMBINATION },
+    Place { layout: "over-hood-exit", lanes: "two-items", ..EVERY_COMBINATION },
 ];
 
 /// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted. One of two
@@ -238,6 +232,7 @@ const NOT_ADMITTED: &[&str] = &[
     "uncommon inserter hand 1, fast-transport-belt stack 4, moving, over-hood-exit, two-items",
     "uncommon inserter hand 4, fast-transport-belt stack 4, moving, over-hood-exit, two-items",
     "uncommon inserter hand 4, express-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 4, express-transport-belt stack 3, moving, over-hood-exit, two-items",
     "uncommon inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
     "epic inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
     "normal long-handed-inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
@@ -294,7 +289,7 @@ fn recorded_hands(kind: &str, layout: &str, lanes: &str) -> Vec<f64> {
 fn admitted(kind: &str, quality: &str, hand: f64, belt: &str, stack: f64, backed: bool, layout: &str, lanes: &str) -> bool {
     let recorded = PLACES.iter().any(|place| {
         place.layout == layout && place.lanes == lanes && place.hands_of(kind).is_some_and(|hands| hands.contains(&hand))
-            && place.qualities.contains(&quality) && place.belts.contains(&belt) && place.stacks.contains(&stack) && place.backed.contains(&backed) && !place.without.contains(&(belt, stack))
+            && place.qualities.contains(&quality) && place.belts.contains(&belt) && place.stacks.contains(&stack) && place.backed.contains(&backed)
     });
     let text = format!("{quality} {kind} hand {hand}, {belt} stack {stack}, {}, {layout}, {lanes}", if backed { "backed" } else { "moving" });
     recorded && !NOT_ADMITTED.contains(&text.as_str())
@@ -567,8 +562,6 @@ mod tests {
                 p.items.push((&COPPER_PLATE, hand));
                 assert_eq!(refusal(&p), None, "{kind} {layout}, two items");
             }
-            // an express belt with stacks of 3 was not recorded there
-            assert!(refusal(&at("bulk-inserter", "rare", 12.0, layout, 45.0, 3.0, Some(true))).is_some(), "{layout}");
         }
         // in front of an exit the belt ends: a lane that states no end is backed up, one that goes on or whose end is unknown is refused
         let front_exit = |end| at("long-handed-inserter", "normal", 4.0, "front-exit", 60.0, 4.0, end);

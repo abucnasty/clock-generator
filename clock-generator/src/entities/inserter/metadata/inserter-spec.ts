@@ -172,7 +172,7 @@ export interface BeltPickupKey {
 
 /**
  * One recorded place: where the inserter takes from the belt, on which lanes the item lies, and what was recorded there.
- * The recordings of a place hold every combination of its values, but for the belts and belt stacks in `without`.
+ * The recordings of a place hold every combination of its values.
  */
 export interface BeltPickupPlace {
     readonly layout: string;
@@ -183,8 +183,6 @@ export interface BeltPickupPlace {
     readonly belts: readonly string[];
     readonly stacks: readonly number[];
     readonly supplies: readonly BeltPickupSupply[];
-    /** The belts with a belt stack that was not recorded here */
-    readonly without?: readonly { readonly belt: string; readonly stack: number }[];
     /** What a refusal says was recorded, for a place with fewer qualities, belts or belt stacks than the straight belt with both lanes */
     readonly limits?: string;
     /**
@@ -210,11 +208,8 @@ const EVERY_COMBINATION = {
     hands: EVERY_HAND, qualities: ["normal", "uncommon", "rare", "epic", "legendary"], belts: BELT_PICKUP_BELTS, stacks: [1, 2, 3, 4], supplies: ["moving", "backed"],
 } as const;
 
-/** In line with an underground belt: in front of its entrance, and behind its exit, over the hood */
-const IN_LINE = { ...EVERY_COMBINATION, without: [{ belt: "express-transport-belt", stack: 3 }], clears_not_tested_warning: true } as const;
-
 /** In front of an underground belt's exit the belt ends, so its lanes are backed up */
-const FRONT_EXIT = { ...IN_LINE, supplies: ["backed"] } as const;
+const FRONT_EXIT = { ...EVERY_COMBINATION, supplies: ["backed"] } as const;
 
 /**
  * The belt pickups recorded in the game for every inserter, one entry for each layout and lane use. The recordings and
@@ -236,18 +231,18 @@ export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
     { layout: "side-straight", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-entrance", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-exit", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
-    { layout: "front-entrance", lanes: "both", ...IN_LINE },
-    { layout: "front-entrance", lanes: "near", ...IN_LINE },
-    { layout: "front-entrance", lanes: "far", ...IN_LINE },
-    { layout: "front-entrance", lanes: "two-items", ...IN_LINE },
-    { layout: "front-exit", lanes: "both", ...FRONT_EXIT },
-    { layout: "front-exit", lanes: "near", ...FRONT_EXIT },
-    { layout: "front-exit", lanes: "far", ...FRONT_EXIT },
-    { layout: "front-exit", lanes: "two-items", ...FRONT_EXIT },
-    { layout: "over-hood-exit", lanes: "both", ...IN_LINE },
-    { layout: "over-hood-exit", lanes: "near", ...IN_LINE },
-    { layout: "over-hood-exit", lanes: "far", ...IN_LINE },
-    { layout: "over-hood-exit", lanes: "two-items", ...IN_LINE },
+    { layout: "front-entrance", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-entrance", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-entrance", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-entrance", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-exit", lanes: "both", ...FRONT_EXIT, clears_not_tested_warning: true },
+    { layout: "front-exit", lanes: "near", ...FRONT_EXIT, clears_not_tested_warning: true },
+    { layout: "front-exit", lanes: "far", ...FRONT_EXIT, clears_not_tested_warning: true },
+    { layout: "front-exit", lanes: "two-items", ...FRONT_EXIT, clears_not_tested_warning: true },
+    { layout: "over-hood-exit", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "over-hood-exit", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "over-hood-exit", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "over-hood-exit", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
 ];
 
 export function beltPickupKeyText(key: BeltPickupKey): string {
@@ -417,6 +412,7 @@ export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "uncommon inserter hand 1, fast-transport-belt stack 4, moving, over-hood-exit, two-items",
     "uncommon inserter hand 4, fast-transport-belt stack 4, moving, over-hood-exit, two-items",
     "uncommon inserter hand 4, express-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 4, express-transport-belt stack 3, moving, over-hood-exit, two-items",
     "uncommon inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
     "epic inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
     "normal long-handed-inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
@@ -624,8 +620,7 @@ export function beltPickupRecordedHands(kind: string, layout: string, lanes: Bel
 /** Whether the recordings of a place hold this pickup */
 export function beltPickupPlaceHolds(place: BeltPickupPlace, key: BeltPickupKey): boolean {
     return place.layout === key.layout && place.lanes === key.lanes && (place.hands[key.kind] ?? []).includes(key.hand)
-        && place.qualities.includes(key.quality) && place.belts.includes(key.belt) && place.stacks.includes(key.stack) && place.supplies.includes(key.supply)
-        && !place.without?.some(({ belt, stack }) => belt === key.belt && stack === key.stack);
+        && place.qualities.includes(key.quality) && place.belts.includes(key.belt) && place.stacks.includes(key.stack) && place.supplies.includes(key.supply);
 }
 
 /** Whether the game recordings hold this pickup */
@@ -640,10 +635,9 @@ export function beltPickupKeyAdmitted(key: BeltPickupKey, not_admitted: readonly
 
 /** Every recorded pickup, each once */
 export function beltPickupRecordedKeys(places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupKey[] {
-    return places.flatMap(place => Object.entries(place.hands).flatMap(([kind, of_kind]) =>
-        place.qualities.flatMap(quality => of_kind.flatMap(hand => place.belts.flatMap(belt => place.stacks.flatMap(stack =>
-            place.supplies.map((supply): BeltPickupKey => ({ kind, quality, hand, belt, stack, supply, layout: place.layout, lanes: place.lanes }))))))
-            .filter(key => beltPickupPlaceHolds(place, key))));
+    return places.flatMap(({ layout, lanes, hands, qualities, belts, stacks, supplies }) => Object.entries(hands).flatMap(([kind, of_kind]) =>
+        qualities.flatMap(quality => of_kind.flatMap(hand => belts.flatMap(belt => stacks.flatMap(stack =>
+            supplies.map(supply => ({ kind, quality, hand, belt, stack, supply, layout, lanes }))))))));
 }
 
 /**

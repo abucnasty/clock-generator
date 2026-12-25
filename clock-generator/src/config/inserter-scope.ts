@@ -207,9 +207,8 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         const keys = keysAt(hand);
         if (keys.every(key => beltPickupKeyRecorded(key, places))) return refused("not matched", "this combination does not match the game recordings", nearestText(keys), hand);
         if (place === undefined || !supplies.every(supply => place.supplies.includes(supply))) return refused("not recorded", no_layout, nearestText(keys), hand);
-        const has_stack = place.stacks.includes(stacks[0]) && !place.without?.some(({ belt, stack }) => belt === facts.belt && stack === stacks[0]);
         return refused("not recorded", notRecorded(place.limits
-            ?? (has_stack ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`)), nearestText(keys), hand);
+            ?? (place.stacks.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`)), nearestText(keys), hand);
     }
     // a hand outside the recorded hands of the kind runs with one item where a recorded hand does; one of them runs only as recorded
     const only_as_recorded = lanes === "two-items" || hands_of_kind.includes(hand);
