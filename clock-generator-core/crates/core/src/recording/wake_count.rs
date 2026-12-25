@@ -31,6 +31,9 @@ pub struct Counted {
     pub sink_machine_id: Option<String>,
     /// The machine that places its results into the chest it takes from
     pub source_placer_id: Option<String>,
+    /// Whether it takes from a container that can run empty
+    #[serde(default)]
+    pub takes_from_container: bool,
     /// The ticks its arm is away after a drop that empties its hand
     pub return_ticks: f64,
     /// The largest hand of the items it carries
@@ -763,7 +766,9 @@ impl<'r, 'a> Pass<'r, 'a> {
             return if self.line_moving(now.tick) { 0 } else { ON_SINK | ON_OTHER };
         }
         let mut lists = if from_machine || self.hand.counted.source_placer_id.as_deref().is_some_and(|id| !id.is_empty()) { ON_SOURCE } else { 0 };
-        if into_machine && from_machine && (if now.held == 0.0 { self.source_had_items(now.tick) } else { now.held > now.held_before }) {
+        let picked = now.held > now.held_before;
+        let at_both = if !from_machine { self.hand.counted.takes_from_container && picked } else if now.held == 0.0 { self.source_had_items(now.tick) } else { picked };
+        if into_machine && at_both {
             lists |= ON_SINK;
         }
         if lists == 0 { ON_OTHER } else { lists }
@@ -782,10 +787,9 @@ impl<'r, 'a> Pass<'r, 'a> {
         }
     }
 
-    /// The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or from the container
-    /// it places into
+    /// The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or a container
     fn taker_sleep(&mut self, now: Now) -> u8 {
-        if self.giver().is_none() || now.held < now.held_before || now.full
+        if self.giver().is_none() && !self.hand.counted.takes_from_container || now.held < now.held_before || now.full
             || self.hand.drop_room.as_ref().is_some_and(|room| !room.at(now.tick)) || self.arm_away(now.tick) {
             return 0;
         }
@@ -837,7 +841,9 @@ impl<'r, 'a> Pass<'r, 'a> {
             } else {
                 None
             };
-            if woke.is_some() || now.held != now.held_before {
+            // shown working with a part hand: a drop into the container it takes from woke it, which is not counted
+            let woken_by_drop = self.hand.counted.takes_from_container && now.held > 0.0 && !off && !now.shown.waits();
+            if woke.is_some() || now.held != now.held_before || woken_by_drop {
                 self.lists = 0;
                 self.awake = true;
             }

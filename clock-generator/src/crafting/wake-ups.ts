@@ -157,8 +157,9 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
  * the third all of them and 7 more in ten window cycles, `wake-ups.test.ts`):
  * - **A sleep.** An inserter on the update list goes to sleep in its own update when it finds nothing to do: waiting
  * for room in a machine, on that machine's input list; waiting for items, on the list of the machine it takes from,
- * and, from a machine into a machine, also on the input list of the one it puts into when its hand took part of a
- * hand in that update, or is empty while there were items to take (the machine it puts into refused them). What it waits for is read off the state
+ * and, into a machine, also on the input list of that one when its hand took part of a hand in that update from a
+ * machine or a container, or, from a machine, is empty while there were items to take (the machine it puts into
+ * refused them). What it waits for is read off the state
  * it shows after the tick before, where that was a wait and its hand has not changed, else after the tick (that is
  * read after the machines' part of the tick). A taker that shows working read off its hand (on the update list when
  * the tick began, its arm at home, its hand not fallen and not full, room at a belt it drops on: `drop_room`). An
@@ -274,8 +275,10 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         const picked = held[tick] > held[tick - 1];
         let lists = source !== null || inserter.source_placer_id ? ON_SOURCE : 0;
-        // with a machine at both ends (agricultural science); from a belt or a chest the rule cannot tell what is there
-        if (sink !== null && source !== null && (held[tick] === 0 ? sourceHadItems(tick) : picked)) {
+        // read with a machine at both ends (agricultural science), and with a part hand from a container (the ore voider);
+        // from a belt or a container the rule cannot tell what is there for an empty hand
+        const at_both = source === null ? inserter.takes_from_container === true && picked : held[tick] === 0 ? sourceHadItems(tick) : picked;
+        if (sink !== null && at_both) {
             lists |= ON_SINK;
         }
         return lists === 0 ? ON_OTHER : lists;
@@ -300,9 +303,9 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         return 0;
     };
-    /** The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or from the container it places into (or 0) */
+    /** The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or a container (or 0) */
     const takerSleep = (tick: number): number =>
-        source === null && !inserter.source_placer_id || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
+        source === null && !inserter.source_placer_id && !inserter.takes_from_container || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
     /** The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick */
     let woke_in = JOIN_MACHINES;
     const alarmedAfter = (slept: number, tick: number): WatchedEnd | null => {
@@ -346,8 +349,10 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
                     woke = "source";
                 }
             }
-            if (woke !== null || held[tick] !== held[tick - 1]) {
-                // woken, or its hand moved: on the update list again (a list nothing here reads, a belt's, woke it)
+            const woken_by_drop = inserter.takes_from_container === true && held[tick] > 0 && off[tick] !== 1 && watched[tick] === WATCHED_NONE;
+            if (woke !== null || held[tick] !== held[tick - 1] || woken_by_drop) {
+                // woken, or its hand moved: on the update list again (a list nothing here reads, a belt's, woke it), or
+                // shown working with a part hand: a drop into the container it takes from woke it, which is not counted
                 lists = 0;
                 awake = true;
             }
@@ -506,6 +511,8 @@ export interface InserterEnds {
     sink_machine_id: string | null;
     /** The machine whose result target the inserter takes from (see WatchingInserter) */
     source_placer_id?: string | null;
+    /** Whether it takes from a container that can run empty (see WatchingInserter) */
+    takes_from_container?: boolean;
     /** The ticks its arm is away after a drop that empties its hand (see WatchingInserter, returnTicksOf) */
     return_ticks?: number;
     /** The most its hand holds of an item (see WatchingInserter) */

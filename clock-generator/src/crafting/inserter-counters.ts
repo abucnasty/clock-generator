@@ -163,6 +163,7 @@ export function countedInserters(config: Config): CountedInserter[] {
         machine.result_target === undefined ? [] : [[machine.result_target.id, machine.entity_id.id] as const]));
     // a hand of the largest size of the items it carries: the stock does not record which item is in the hand
     const belt_lines = beltLinesOf(registry);
+    const infinity_chests = new Set((config.chests ?? []).flatMap(chest => chest.type === "infinity-chest" ? [EntityId.forChest(chest.id).id] : []));
     const lane_facts = laneFactsOfConfig(config);
     const handSize = (inserter: Inserter) => inserter.filtered_items.size === 0 ? inserter.metadata.stack_size
         : Math.max(...Array.from(inserter.filtered_items, item_name => handSizeFor(inserter, item_name)));
@@ -171,6 +172,7 @@ export function countedInserters(config: Config): CountedInserter[] {
         source_machine_id: machineId(inserter.source.entity_id),
         sink_machine_id: machineId(inserter.sink.entity_id),
         ...(placers.has(inserter.source.entity_id.id) && { source_placer_id: placers.get(inserter.source.entity_id.id)! }),
+        ...(EntityId.isChest(inserter.source.entity_id) && !infinity_chests.has(inserter.source.entity_id.id) && { takes_from_container: true }),
         return_ticks: returnTicksOf(inserter.animation.rotation.ticks),
         handSizeOf: (item_name: ItemRef) => handSizeFor(inserter, item_name),
         ...(belt_lines.has(inserter.entity_id.id) && { belt_lines: belt_lines.get(inserter.entity_id.id)! }),

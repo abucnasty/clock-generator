@@ -19,6 +19,7 @@ export interface WakeCountRequest {
         source_machine_id: string | null;
         sink_machine_id: string | null;
         source_placer_id: string | null;
+        takes_from_container: boolean;
         return_ticks: number;
         hand_size: number;
         stack_size: number;
@@ -31,7 +32,7 @@ export function wakeCountRequestOf(counted: readonly CountedInserter[]): WakeCou
     return {
         inserters: counted.map(it => ({
             inserter_id: it.inserter_id, source_machine_id: it.source_machine_id, sink_machine_id: it.sink_machine_id,
-            source_placer_id: it.source_placer_id ?? null, return_ticks: it.return_ticks ?? 0, hand_size: it.hand_size,
+            source_placer_id: it.source_placer_id ?? null, takes_from_container: it.takes_from_container ?? false, return_ticks: it.return_ticks ?? 0, hand_size: it.hand_size,
             stack_size: it.stack_size, hand_sizes: [...it.hand_sizes],
             belt_lines: (it.belt_lines ?? []).map(line => ({ line_id: line.line_id, speed: line.speed, stack_size: line.stack_size, takers: [...line.takers] })),
         })),

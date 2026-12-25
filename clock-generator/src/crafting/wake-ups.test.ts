@@ -381,6 +381,31 @@ describe("the rule \"kept-lists\"", () => {
         expect(wakeUps([full], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
     });
 
+    it("counts one that took a part from a container and was woken by a craft start of the machine it puts into", () => {
+        const from_container = { source_machine_id: null, takes_from_container: true, sink_machine_id: "machine:2" };
+        const wakes = (taker: WatchingInserter, crafts: number[], rest: WatchingInserter[] = [], more: Partial<WatchedMachine> = {}) =>
+            wakeUps([taker, ...rest], [{ ...machine("machine:2", 6, crafts), ...more }], 0, 6).inserters[0].input_wake_ups_per_minute / (3600 / 5);
+        const taker = (states: string[], held: number[], ends: Partial<WatchingInserter> = {}) => withHand(states, held, { ...from_container, handSizeOf: () => 16, ...ends });
+        const waiting = [WORKING, WORKING, MORE, MORE, MORE, MORE], part = [0, 0, 5, 5, 5, 5];
+        // its hand rises to a part in tick 2: the first craft start after it wakes it, and it then waits for items alone
+        expect(wakes(taker(waiting, part), [4])).toBe(1);
+        expect(wakes(taker(waiting, part), [3, 5])).toBe(1);
+        // later in the tick it went to sleep in: the game shows it working then
+        expect(wakes(taker([WORKING, WORKING, WORKING, MORE, MORE, MORE], part), [2])).toBe(1);
+        // the other alarms of that list: a fuel item taken, products taken
+        expect(wakes(taker(waiting, part), [], [], { fuel_taken: [false, false, false, true, false, false] })).toBe(1);
+        const other = { ...inserter(waiting, { source_machine_id: "machine:2", sink_machine_id: null, held: [0, 0, 0, 0, 3, 3] }), inserter_id: "inserter:2" };
+        expect(wakes(taker(waiting, part), [], [other])).toBe(1);
+        // woken by a drop it took nothing of (shown working), it waits for items alone from its next update on
+        expect(wakes(taker([WORKING, WORKING, MORE, WORKING, MORE, MORE], part), [5])).toBe(0);
+        // switched off asleep it keeps the list
+        expect(wakes(taker([WORKING, WORKING, MORE, OFF, OFF, OFF], part), [4])).toBe(1);
+        // not where it took nothing in that update, with a full hand, or from a chest that never runs out or a belt
+        expect(wakes(taker(waiting, [5, 5, 5, 5, 5, 5]), [4])).toBe(0);
+        expect(wakes(taker([WORKING, WORKING, WORKING, WORKING, WORKING, WORKING], [0, 0, 16, 16, 16, 16]), [4])).toBe(0);
+        expect(wakes(taker(waiting, part, { takes_from_container: undefined }), [4])).toBe(0);
+    });
+
     it("keeps an inserter switched off asleep on the list there until the machine's next alarm, and on none after it", () => {
         const states = [SOURCE, OFF, OFF, OFF, OFF, OFF];
         const plant = machine("machine:1", 6, [3, 5]);
