@@ -33,6 +33,82 @@ function checkAssessment(from, to) {
     }
 }
 
+// Each file is parsed once, for the area check, the package walk and the export check.
+const parsed = new Map();
+function parse(file) {
+    if (!parsed.has(file)) parsed.set(file, ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true));
+    return parsed.get(file);
+}
+
+// engine-areas.json lists the files of each area that may still be loose in src/crafting/, by name without .ts. A file passes
+// loose or in its area's folder, so a move changes neither the table nor this check. The files that stay loose have a list of
+// their own. Only the area imports its private modules, wherever they are.
+function checkAreas() {
+    const { "in no area": staying, ...areas } = require("./engine-areas.json");
+    const crafting = path.join(root, "src/crafting");
+    const codeIn = folder => new Set(fs.existsSync(folder) ? fs.readdirSync(folder).filter(name => /\.[cm]?[jt]sx?$/.test(name)) : []);
+    const loose = codeIn(crafting);
+    const known = new Set(staying.map(name => name + ".ts"));
+    const areaOf = new Map();
+    const privateModules = new Map();
+    const report = message => {
+        console.error(message);
+        process.exitCode = 1;
+    };
+    const outdated = message => report("scripts/engine-areas.json is out of date: " + message);
+
+    for (const name of known) if (!loose.has(name)) outdated(name + " is not in src/crafting/");
+    for (const [area, { files: modules = [], private: hidden = [], tests = [] }] of Object.entries(areas)) {
+        const moved = codeIn(path.join(crafting, area));
+        const listed = [...modules, ...tests].map(name => name + ".ts");
+        const named = modules.flatMap(name => [name + ".test.ts", name + ".generation.test.ts"]);
+        for (const name of [...listed, ...named]) {
+            known.add(name);
+            if (loose.has(name) && moved.has(name)) outdated(name + " is both in src/crafting/ and in src/crafting/" + area + "/");
+        }
+        for (const name of listed) {
+            if (!loose.has(name) && !moved.has(name)) outdated(name + " is neither in src/crafting/ nor in src/crafting/" + area + "/");
+        }
+        for (const name of modules) areaOf.set(name, area);
+        for (const name of hidden) {
+            if (!modules.includes(name)) outdated("the private module " + name + " is not in the files of " + area);
+            privateModules.set(area + "/" + name, { area, name });
+        }
+    }
+    for (const name of loose) {
+        if (!known.has(name)) report("src/crafting/" + name + " is in no area of scripts/engine-areas.json. Put it into the folder of its area: src/crafting/<area>/");
+    }
+
+    // Where a module is in crafting/ once its area has moved, without its extension. Scripts leave out src/ and dist/.
+    function placeOf(file) {
+        const name = /^(?:(?:\.\.\/)*(?:src|dist)\/)?crafting\/(.+?)(?:\.[cm]?[jt]sx?)?$/.exec(path.posix.normalize(file))?.[1];
+        return areaOf.has(name) ? areaOf.get(name) + "/" + name : name;
+    }
+    // Read every literal path, since preProcessFile misses some forms (`export * as`, and all that follows some regular expressions).
+    const sources = fileNames.filter(file => !/\.test\.tsx?$/.test(file));
+    const scripts = ts.sys.readDirectory(path.join(root, "scripts"), [".js", ".mjs", ".cjs", ".ts"]);
+    const names = [...privateModules.values()].map(({ name }) => name);
+    for (const file of [...sources, ...scripts]) {
+        // Few files name a private module, and walking all of them would slow the build.
+        const text = fs.readFileSync(file, "utf8");
+        if (!names.some(name => text.includes(name))) continue;
+        const source = parse(file);
+        const place = placeOf(relative(file));
+        ts.forEachChild(source, function visit(node) {
+            if (ts.isStringLiteralLike(node) && /^(?:\.|crafting\/)/.test(node.text)) {
+                const target = node.text.startsWith(".") ? relative(path.resolve(path.dirname(file), node.text)) : node.text;
+                const found = privateModules.get(placeOf(target));
+                if (found && !place?.startsWith(found.area + "/")) {
+                    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+                    report(relative(file) + ":" + line + " Only src/crafting/" + found.area + "/ may import its private module " + found.name);
+                }
+            }
+            ts.forEachChild(node, visit);
+        });
+    }
+}
+if (path.dirname(project) === root) checkAreas();
+
 // Resolve aliases and type-only imports before TypeScript erases them. Check intermediaries too.
 const cache = ts.createModuleResolutionCache(path.dirname(project), file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), options);
 const resolveImport = (specifier, file) => ts.resolveModuleName(specifier, file, options, ts.sys, cache).resolvedModule;
@@ -89,13 +165,6 @@ if (path.dirname(project) === root) {
         const route = reachesNode.get(start);
         if (route) throw Error("The " + entry + " entry reaches the Node host: " + route);
     }
-}
-
-// Each file is parsed once, for the package walk and the export check.
-const parsed = new Map();
-function parse(file) {
-    if (!parsed.has(file)) parsed.set(file, ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true));
-    return parsed.get(file);
 }
 
 // A package linted through its own tsconfig keeps every module path inside its folder:
