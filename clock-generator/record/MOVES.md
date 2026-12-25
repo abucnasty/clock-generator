@@ -8,6 +8,16 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: show an empty hand returning from a full car, wagon or silo
+
+An inserter on its way back from a full car, tank, wagon or rocket silo is shown working and then waiting for source items, as recorded in the game. Before, it was shown waiting for space. Only the results hash of 34 clocks in these nine jobs moved, because it covers the shown states. The selected clock of each job is among them and stays selected. No selection, window, verdict, rate, hold or wakeup count moved.
+
+- config-LITHIUM_PLATE_80_SILO_CHEST: eight clocks, with `euclidean_swings`, selected.
+- config-STEEL_PLATE_26_WAGON_CHEST and variants-STEEL_HUB_26_CONTAINER_OUTPUT: two clocks each, with `takt_batches_observed_swings_1_subtick`, selected.
+- containers-container-car-mixed and containers-container-tank-mixed: four clocks each, with `takt_batches_observed`, selected.
+- containers-container-wagon-legendary-mixed: five clocks, with `takt_batches_observed`, selected.
+- containers-container-wagon-filtered, containers-container-wagon-legendary and containers-container-wagon-normal: three clocks each, with `time_division_windows`, selected.
+
 ## perf: stop a loss trial once the build has held its output
 
 A loss trial whose state has not repeated yet now stops once the build has been at its expected output for 48,000 ticks, or 80,000 where its items spoil, in 8 to 40 window cycles. Before, it ran until its state repeated, or else for at least 40 window cycles. A build with an export belt keeps the whole trials. Only the results hash of five clocks in these three jobs moved. No selection, window, verdict, rate, hold or wakeup count moved. Each of the 292 shorter trials has the same verdict when it runs to its full length.
