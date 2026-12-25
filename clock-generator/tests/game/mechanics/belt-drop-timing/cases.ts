@@ -58,8 +58,8 @@ export interface DropCase {
     /** The stream runs on `lane` only */
     one_lane?: boolean;
     /** The bend's line, after `gap` straight belts, runs from the side onto a belt (or an underground end) that runs along the line's first belts or against them */
-    onto?: {way: "along" | "against"; gap?: 1; entity?: "entrance" | "exit"; /** Copper stacks put on the start of its lane next to the bend: [tick after the fill, 1/256 tile along] */ puts?: [number, number][]};
-    /** Copper stacks put on the start of the line: [tick after the fill, 1/256 tile along, lane] */
+    onto?: {way: "along" | "against"; gap?: 1; entity?: "entrance" | "exit"; /** Copper stacks put on the start of its lane next to the bend: [tick on the clock of `puts`, 1/256 tile along] */ puts?: [number, number][]};
+    /** Copper stacks put on the start of the line: [tick, 1/256 tile along, lane]; tick 1 of this clock is 39 ticks before the fill, as for every stream */
     puts?: [number, number, 1 | 2][];
     /** The sink is emptied every tick before tick `free` after the fill, then only at `ticks` */
     drain?: {free: number; ticks: number[]};
@@ -565,7 +565,11 @@ const LANE_RUN: DropRun = {name: "lanes-turbo", go: GO, ticks: TICKS, force: {be
     // the inserter was built one tick before its chest was filled and picked up a tick late, so all its drops are a tick late
     left_out: kindLaneCases().map(it => it.name).filter(name => /^bend-.*-empty-young$/.test(name))};
 
-/** The parts of a scenario at a join, as ticks after the fill: the receiving lane empty, then with gaps, then backed up to the join and past it, to `end` */
+/**
+ * The parts of a scenario at a join: the receiving lane empty, then with gaps, then backed up to the join and past it, to `end`. The stacks a script puts on
+ * (`puts`, `gaps`) run on the probe's clock for streams, which starts GO ticks before the fill: what is listed for tick 90 stands on the lane 50 ticks after
+ * the fill. The sink (`drain`, `full`) and `end` count from the fill.
+ */
 export const JOIN_PARTS = {gaps: 90, full: 240, end: 550} as const;
 const JOINS_SEED = 6101;
 /**
