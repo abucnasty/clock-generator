@@ -273,6 +273,147 @@ describe("a splitter", () => {
     });
 });
 
+/**
+ * What a front stack does that the output with the priority has no room for. The numbers are the recorded ones
+ * (tests/game/mechanics/splitter/README.md), but for the cases whose names say "not measured" or "not in the recordings here".
+ */
+describe("a stack that the output with the priority has no room for", () => {
+    const FULL = standing("out-right1", [0, 64, 127]);
+    /** The left input's front stack stands at 0 with the right output shut and full; the stacks behind it by their distance to it */
+    const refused = (behind: number[], input_priority: "left" | "right" = "left", others: ReturnType<typeof after>[] = []) => {
+        const model = new JoinModel(splitterLayout(input_priority, "right", { right: true }));
+        const at = (position: number) => position < SPLITTER_INPUT_LINE_LENGTH ? after("in-left1", position) : after("in-belt-left1", position - SPLITTER_INPUT_LINE_LENGTH);
+        return run(model, 3, { 0: { put_ons: [...FULL, ...[0, ...behind].map(at), ...others] } }).map(row => row.filter(([line]) => !line.startsWith("out-right")));
+    };
+
+    test("goes to the other output at once when no other stack is behind it", () => {
+        expect(refused([])[1]).toEqual([["out-left1", 45]]);
+    });
+
+    test("goes when the stack behind it is 64 behind, also with a wide gap after that one", () => {
+        expect(refused([64, 400])[1]).toEqual([["in-belt-left1", 400 - 32 - 179], ["in-left1", 32], ["out-left1", 45]]);
+    });
+
+    test("goes from a distance of 95 with what is left of the step, and the stack behind goes on by as much", () => {
+        expect(refused([95])[1]).toEqual([["in-left1", 63], ["out-left1", 76]]);
+    });
+
+    test("waits one tick more from a distance of 96, and the stack behind closes up to 64", () => {
+        const rows = refused([96]);
+        expect(rows[1]).toEqual([["in-left1", 0], ["in-left1", 64]]);
+        expect(rows[2]).toEqual([["in-left1", 32], ["out-left1", 45]]);
+    });
+
+    test("waits until every gap behind it has closed up, across the lines", () => {
+        // 16 and 15 past 64 leave 1 of the step; 16 and 16 leave none
+        expect(refused([80, 159])[1]).toEqual([["in-left1", 63], ["in-left1", 127], ["out-left1", 76]]);
+        expect(refused([80, 160])[1]).toEqual([["in-left1", 0], ["in-left1", 64], ["in-left1", 128]]);
+        expect(refused([80, 300])[1]).toEqual([["in-belt-left1", 300 - 32 - 179], ["in-left1", 0], ["in-left1", 64]]);
+    });
+
+    test("goes at once when the other input's front stack and the room behind the output's last stack are together at most 96", () => {
+        // the last stack at 127 of 128 leaves 1; both inputs, the one with the priority and the other one
+        for (const priority of ["left", "right"] as const) {
+            expect(refused([150], priority, [after("in-right1", 95 + (priority === "right" ? 32 : 0))])[1]).toContainEqual(["out-left1", 45]);
+            expect(refused([150], priority, [after("in-right1", 96 + (priority === "right" ? 32 : 0))])[1]).toContainEqual(["in-left1", 0]);
+        }
+    });
+
+    /** The right output drains, its last two stacks `gap` apart; the head is the left input's, which has no priority */
+    const moving = (gap: number, others: ReturnType<typeof after>[] = []) => run(new JoinModel(splitterLayout("right", "right")), 1,
+        { 0: { put_ons: [after("out-right1", 120 - 64), after("out-right1", 120), after("in-left1", 0), ...others].filter(put => gap === 64 || put.position !== 56) } })[1];
+    test("without the priority, waits while the last two stacks of an output that still moves are more than 64 apart", () => {
+        expect(moving(64)).toContainEqual(["out-left1", 45]);
+        expect(moving(500)).toContainEqual(["in-left1", 0]);
+    });
+
+    test("waits there also with a near stack on the other input (not measured)", () => {
+        expect(moving(500, [after("in-right1", 32)])).toContainEqual(["in-left1", 0]);
+        expect(moving(64, [after("in-right1", 32)])).toContainEqual(["out-left1", 45]);
+    });
+
+    test("in the tick in which the output starts to move again, it moves first and takes the stack (both orders were recorded)", () => {
+        const model = new JoinModel(splitterLayout("right", "right", { right: true }));
+        const rows = run(model, 4, { 0: { put_ons: [...standing("out-right1", [0, 64]), after("in-left1", 0), after("in-left1", 150)] }, 1: { end_changes: [{ line: "out-right1", end: "loader" }] } });
+        expect(rows[2]).toContainEqual(["in-left1", 0]);
+        expect(rows[3].filter(([line]) => line === "out-right1")).toEqual([["out-right1", 32], ["out-right1", 96]]);
+    });
+});
+
+describe("where the stacks before a splitter stop to count", () => {
+    /** Lane 1 of the left input comes over `lengths`, the line next to the splitter first */
+    function way(lengths: number[]): JoinLayout {
+        const layout = splitterLayout("left", "right", { right: true });
+        layout.lines = layout.lines.filter(({ id }) => id !== "in-belt-left1");
+        lengths.forEach((length, i) => layout.lines.push({ id: `way${i}`, length, feeds: i ? `way${i - 1}` : "in-left1" }));
+        return layout;
+    }
+    const BELTS = Array<number>(6).fill(STRAIGHT_LINE_LENGTH);
+    /** `between` lines lie between the tile and the splitter's input line */
+    const withDrop = (between: number, lengths = BELTS): JoinLayout => ({ ...way(lengths), drops: [{ line: `way${between}`, spot: 128 }] });
+    const withSideLoads = (between: number[], lengths = BELTS): JoinLayout => {
+        const layout = way(lengths);
+        for (const at of between) layout.lines.push({ id: `side${at}`, length: STRAIGHT_LINE_LENGTH });
+        return { ...layout, side_loads: between.map(at => ({ sender: `side${at}`, receiver: `way${at}`, lane: "downstream", entity: "belt" })) };
+    };
+    /** Whether the front stack at 0 goes to the other output with stacks `behind` it */
+    const goes = (layout: JoinLayout, behind: number[]) => {
+        const lines = ["in-left1", ...layout.lines.flatMap(({ id }) => (id.startsWith("way") ? [id] : []))].map(id => layout.lines.find(line => line.id === id)!);
+        const put_ons = [0, ...behind].map(position => {
+            let at = 0;
+            for (; position >= lines[at].length; at++) position -= lines[at].length;
+            return after(lines[at].id, position);
+        });
+        const rows = run(new JoinModel(layout), 1, { 0: { put_ons: [...standing("out-right1", [0, 64, 127]), ...put_ons] } });
+        return rows[1].some(([line]) => line === "out-left1");
+    };
+    /** The nearest place at which a third stack does not hold the front stack back; null when it does everywhere */
+    const cutOf = (layout: JoinLayout): number | null => {
+        const length = SPLITTER_INPUT_LINE_LENGTH + layout.lines.reduce((sum, line) => sum + (line.id.startsWith("way") ? line.length : 0), 0);
+        for (let place = 176; place < length; place++) if (goes(layout, [80, place])) return place;
+        return null;
+    };
+
+    test("all lines count without a side load or a drop, turns and underground belts too", () => {
+        expect(cutOf(way(BELTS))).toBeNull();
+        expect(cutOf(way([256, 106, 295, 128, 512, 128, 256]))).toBeNull();
+        expect(goes(way(BELTS), [])).toBe(true);
+    });
+
+    test.each([[0, null], [1, 179], [2, 435], [3, 691], [5, 1203]])("a side load with %i belts between: %s", (between, cut) => {
+        expect(cutOf(withSideLoads([between]))).toBe(cut);
+        expect(goes(withSideLoads([between]), [])).toBe(cut === null);
+    });
+
+    test("a side load is cut one belt nearer beside the inner lane of a turn, and not beside the outer one", () => {
+        expect(cutOf(withSideLoads([2], [256, 106, 256]))).toBe(179);
+        expect(cutOf(withSideLoads([2], [256, 295, 256]))).toBe(435);
+        expect(cutOf(withSideLoads([3], [256, 256, 106, 256]))).toBe(435);
+    });
+
+    test("the side load nearest to the splitter holds", () => {
+        expect(cutOf(withSideLoads([5, 2]))).toBe(435);
+    });
+
+    test.each([[1, null], [3, 435], [4, 691]])("an inserter's drop with %i belts between: %s", (between, cut) => {
+        expect(cutOf(withDrop(between))).toBe(cut);
+        expect(goes(withDrop(between), [])).toBe(cut === null);
+    });
+
+    test.each([[0, null], [2, 179]])("an inserter's drop with %i belts between: %s (not in the recordings here)", (between, cut) => {
+        expect(cutOf(withDrop(between))).toBe(cut);
+        expect(goes(withDrop(between), [])).toBe(cut === null);
+    });
+
+    test("with no stack up to the cut, the front stack waits until the next one is 64 behind it; one up to the cut frees it from 95", () => {
+        const layout = withSideLoads([2]);
+        expect(goes(layout, [435])).toBe(false);
+        expect(goes(layout, [96])).toBe(false);
+        expect(goes(layout, [95])).toBe(true);
+        expect(goes(layout, [64])).toBe(true);
+    });
+});
+
 describe("the layout and the input", () => {
     test("a line with no way on (no line it feeds, no end, not a sender, not a splitter's input) is refused", () => {
         expect(() => new JoinModel({ lines: [{ id: "a", length: 256 }] })).toThrow(/a.*no way on/);
