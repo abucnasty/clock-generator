@@ -10,7 +10,7 @@ pub(crate) const NO_CUT: i64 = i64::MAX;
 /// join-model.ts `cutBefore`: where the stacks before a splitter's input line stop to count for its head, in that line's
 /// positions. One line nearer than the tile of a side load (two beside the inner lane of a turn), two lines nearer than the
 /// tile of an inserter's drop; the nearest one holds. The game makes a cut some time after the first stack comes onto the
-/// tile, the model has it from the start. Drops with 0 and with 2 lines between are not measured.
+/// tile, the model has it from the start. The recordings here show no drop with 0 or with 2 lines between.
 /// In three forms the game cuts at another line than this: a drop on the outer lane of a turn right before the inner lane of the
 /// next turn, and a drop on the tile of a side load or on the next one
 /// (clock-generator/tests/game/mechanics/splitter/cut-places.test.ts).
@@ -218,7 +218,7 @@ mod tests {
     }
 
     /// Recorded in clock-generator/tests/game/mechanics/splitter (README.md, "The cut"), by the belts between the tile and the
-    /// splitter's input line; a drop with 0 or 2 belts between is not measured
+    /// splitter's input line; the recordings here show no drop with 0 or with 2 belts between
     #[test]
     fn a_side_load_or_a_drop_cuts_the_lane_before_a_splitter_where_belts_lie_between() {
         const BELTS: [i64; 6] = [256; 6];

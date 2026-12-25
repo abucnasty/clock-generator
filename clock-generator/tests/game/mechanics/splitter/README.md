@@ -237,7 +237,7 @@ What is not measured, or not the same as in the game:
 - The simulator has the cut from the start. The game makes it later, within 948 ticks of the build in these copies. Eight copies
   differ before that.
 - A drop with two belts between its tile and the splitter's input line cuts at 179, the upstream edge of that line. A drop with no
-  belt between makes no cut. Neither is recorded.
+  belt between makes no cut. The recordings here show neither.
 - An output that starts to move again always moves before the splitter chooses. The game also has the other order.
   `moving-slow-both-inputs-drawn-2` differs for this reason.
 - At an output that still moves, a front stack of the input without the priority waits also when a stack on the other input is

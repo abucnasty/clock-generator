@@ -275,7 +275,7 @@ describe("a splitter", () => {
 
 /**
  * What a front stack does that the output with the priority has no room for. The numbers are the recorded ones
- * (tests/game/mechanics/splitter/README.md), but for the cases whose names say "not measured".
+ * (tests/game/mechanics/splitter/README.md), but for the cases whose names say "not measured" or "not in the recordings here".
  */
 describe("a stack that the output with the priority has no room for", () => {
     const FULL = standing("out-right1", [0, 64, 127]);
@@ -400,7 +400,7 @@ describe("where the stacks before a splitter stop to count", () => {
         expect(goes(withDrop(between), [])).toBe(cut === null);
     });
 
-    test.each([[0, null], [2, 179]])("an inserter's drop with %i belts between: %s (not measured)", (between, cut) => {
+    test.each([[0, null], [2, 179]])("an inserter's drop with %i belts between: %s (not in the recordings here)", (between, cut) => {
         expect(cutOf(withDrop(between))).toBe(cut);
         expect(goes(withDrop(between), [])).toBe(cut === null);
     });
