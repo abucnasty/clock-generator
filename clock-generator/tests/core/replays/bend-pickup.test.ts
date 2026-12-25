@@ -64,6 +64,13 @@ type Row69Clip = {
 };
 const row69 = readCommittedJson(path.join(BEND, "row69-first-grabs.json.zst")) as { version: string; trials: Row69Clip[] };
 
+/**
+ * The game works out which line an inserter searches first when the inserter finds its belt itself. In the row69 recordings a
+ * script gave the inserter its belt, so its first grab searched line 1, and only the later ones the bend's own first line.
+ * A simulated inserter always finds its belt itself. For these recordings line 2 is therefore empty until the first grab.
+ */
+const line1Only = (stock: number[][][], line: number) => line === 1 || !stock[0].length ? stock[line - 1] : [];
+
 test.each(row69.trials)("replays the first grab in $case", clip => {
     const positioned = clip.case.includes("positioned");
     // both lines are configured lanes; a line the trial leaves without stock is an empty lane
@@ -83,7 +90,7 @@ test.each(row69.trials)("replays the first grab in $case", clip => {
         chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } }],
     };
     const steps: PartStep[] = physical.map((line, lane) => ({
-        seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end: false },
+        seed_fed: { inserter: INSERTER, lane, stacks: line1Only(clip.stock, line), dead_end: false },
     }));
     const parts = clip.grab.tick;
     const wanted = physical.indexOf(clip.grab.line);
@@ -127,7 +134,13 @@ type BendTrial = {
 };
 const full = readCommittedJson(path.join(BEND, "row69-grabs.json.zst")) as { version: string; ticks: number; trials: BendTrial[] };
 
-test.each(full.trials)("replays all grabs in $case", clip => {
+/** The inserter finds its belt itself: legendary stack inserters released on the stock of the moving-matched trials */
+const found = readCommittedJson(path.join(BEND, "found-target-grabs.json.zst")) as typeof full;
+
+/** How far a stack moves on a turbo belt in a tick, in 1/256 tile */
+const TURBO_STEP = 32;
+
+function replayGrabs(clip: BendTrial, ticks: number, script_gave_target: boolean) {
     const positioned = clip.case.includes("positioned");
     const dead_end = clip.case.includes("backed") || clip.case.includes("-south-");
     // both lines are configured lanes; a line the trial leaves without stock is an empty lane
@@ -146,13 +159,14 @@ test.each(full.trials)("replays all grabs in $case", clip => {
         }],
         chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } }],
     };
-    const seeds: PartStep[] = physical.map((line, lane) => ({
-        seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end },
-    }));
-    const steps = [...seeds];
+    const seedsOf = (stocks: number[][][]): PartStep[] => stocks.map((stacks, lane) => ({ seed_fed: { inserter: INSERTER, lane, stacks, dead_end } }));
+    const seeds = seedsOf(clip.stock);
+    const waits = script_gave_target && !positioned && clip.stock.every(stacks => stacks.length > 0);
+    const first_grab = clip.grabs[0][0];
+    const steps = waits ? seedsOf([clip.stock[0], []]) : [...seeds];
     const reads: number[] = [];
     const lines = physical.map((_, lane) => ({ line: { inserter: INSERTER, lane } }));
-    for (let tick = 1; tick <= full.ticks; tick++) {
+    for (let tick = 1; tick <= ticks; tick++) {
         if (positioned && tick > 1) steps.push(...seeds);
         steps.push({ probe_tick: { tick, inserters: false } });
         for (const [line, position, count] of clip.feed[tick] ?? []) {
@@ -161,6 +175,10 @@ test.each(full.trials)("replays all grabs in $case", clip => {
         }
         reads.push(steps.length);
         steps.push(...lines, { update: { inserter: INSERTER } }, ...lines);
+        if (waits && tick === first_grab) {
+            const moved = clip.stock[1].map(([position, count]) => [position - TURBO_STEP * tick, count]);
+            steps.push({ seed_fed: { inserter: INSERTER, lane: 1, stacks: moved, dead_end } });
+        }
     }
     const { answers, build } = askCorePart(config, steps);
     expect(pickupOf(build).lengths).toEqual(physical.map(line => clip.lengths[line - 1]));
@@ -181,7 +199,11 @@ test.each(full.trials)("replays all grabs in $case", clip => {
         expect(observed.position, at).toBeLessThanOrEqual(high);
     }
     expect(grabs).toHaveLength(clip.grabs.length);
-});
+}
+
+test.each(full.trials)("replays all grabs in $case", clip => replayGrabs(clip, full.ticks, true));
+
+test.each(found.trials)("replays the first grabs of an inserter that finds its belt itself in $case", clip => replayGrabs(clip, found.ticks, false));
 
 test("the core's right-bend lane lengths and arm radius match the two recorded native arcs", () => {
     const { build } = askCorePart(config("superconductor"), []);

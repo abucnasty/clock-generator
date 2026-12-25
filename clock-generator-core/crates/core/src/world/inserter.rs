@@ -410,7 +410,6 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     let Belts { belts, lanes, stocks: all_stocks, shared_lanes, .. } = &mut *env.belts;
     let belt_lanes = &belts[*belt].lanes;
     let arm = ins.turning.as_mut().expect("a turning arm");
-    let first_update = arm.at.is_none();
     arm.catch_up(tick, ins.held.is_none());
     arm.at = Some(tick);
     if arm.shut > 0 {
@@ -444,7 +443,7 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
             lost = true;
         }
     }
-    let search_lane = if first_update { None } else { radius.bend_search_lane() };
+    let search_lane = radius.bend_search_lane();
     let mut furthest = |lanes: &[Lane], all_stocks: &mut [Stock], shared_lanes: &mut [SharedLane]| -> Option<(usize, f64, f64)> {
         let order = search_lane.into_iter().chain(lane_order.iter().copied().filter(|&index| Some(index) != search_lane));
         for index in order {

@@ -317,8 +317,8 @@ impl PickupRadius {
 
     pub(crate) fn is_mapped_bend(&self) -> bool { matches!(self.geometry, Geometry::Bend(_)) }
 
-    /// Which path is searched first once the arm is moving. The first search at the release pose instead follows
-    /// the lane order. Through and terminal bends reach the two arcs from different sides.
+    /// Which path is searched first, from an inserter's first search on: the outer one, and the inner one where the belt
+    /// ends. The game works it out when an inserter takes the belt as its pickup target.
     pub(crate) fn bend_search_lane(&self) -> Option<usize> {
         let Geometry::Bend(bend) = &self.geometry else { return None };
         let outer = bend.approach != BendApproach::Terminal;
