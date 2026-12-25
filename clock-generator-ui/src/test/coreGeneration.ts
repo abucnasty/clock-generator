@@ -161,11 +161,14 @@ export async function planCoreRequests(config: Config, core: CoreAssets): Promis
  */
 export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void,
     onTask?: (request: Extract<WorkerRequest, { type: 'task' }>) => void,
-    worker?: (data: WorkerRequest) => Promise<WorkerResponse[]>) {
+    worker?: (data: WorkerRequest) => Promise<WorkerResponse[]>,
+    /** Whether the plan and the tasks leave out the loss trials of the clocks not selected, as the page has them do */
+    leave_losses = false) {
     const send = worker ?? await startWorker(given, onRequest);
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
     const listed: string[][] = [];
+    const untried: string[][] = [];
     const runGeneration = async (run_id: number) => {
         // the results without their generation's number, so that two generations can be compared
         const made: unknown[] = [];
@@ -181,7 +184,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                 }
             }
         };
-        const planning = await send({ type: 'plan', runId: run_id, config, streamLogs: false });
+        const planning = await send({ type: 'plan', runId: run_id, config, streamLogs: false, ...(leave_losses && { leaveLosses: true as const }) });
         take(planning);
         const planned = planning.find(it => it.type === 'planned');
         if (!planned || planned.runId !== run_id) throw new Error('Missing or unexpected plan');
@@ -190,9 +193,15 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             const responses = await send(request);
             take(responses);
             return responses;
-        });
+        }, leave_losses ? async request => {
+            const responses = await send(request);
+            take(responses);
+            return responses;
+        } : undefined);
         for (let ticket; (ticket = search.pending[0]);) {
-            const answer = await send(ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
+            if (ticket.every_loss) throw new Error(`${ticket.id} is made again after the first tasks`);
+            const answer = await send(ticket.untried ? { type: 'try-selected', runId: run_id, config, streamLogs: false, clock: ticket.untried }
+                : ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
                 : ticket.input
                 ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input }
                 : { type: 'takt-witness', runId: run_id, config, streamLogs: false,
@@ -216,6 +225,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         results.push(made);
         counts.push(counted);
         listed.push(alternatives.map(it => it.id));
+        untried.push(alternatives.filter(it => it.untried_losses).map(it => it.id));
     };
     for (let run_id = 1; run_id <= generations; run_id++) {
         try {
@@ -225,5 +235,5 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             expect(await send({ type: 'core-end' })).toEqual([]);
         }
     }
-    return { results, counts, listed };
+    return { results, counts, listed, untried };
 }
