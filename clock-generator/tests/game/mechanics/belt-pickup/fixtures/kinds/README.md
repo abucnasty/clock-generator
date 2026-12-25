@@ -18,8 +18,8 @@ is still held against its recording; the table of the keys that run is `inserter
 | sparse | `sparse/` | 120 | 0 to 3,000 | one stack on each lane every 20 to 60 ticks (a lane that is not saturated); moving turbo belt, belt stacks 1 and 4 |
 
 The 11 keys of `BELT_PICKUP_NOT_ADMITTED` are all of the set underground one lane: the normal basic inserter that takes from
-the far lane on transport and express belts. In each the first difference is a delivery that the game makes one tick
-before the simulator. The everyday tests replay 220 traces of this set, its turbo belts with stacks of 4.
+the far lane on transport and express belts. In each the first difference is a delivery: the game has made it on a tick
+on which the simulator still holds the hand. The everyday tests replay 220 traces of this set, its turbo belts with stacks of 4.
 
 **Complete traces.** A trace of 600 ticks holds at least five deliveries. It needs fewer where full lanes bring less than
 five hands: one lane of single items on a transport belt brings 75 items, so a stack inserter with a hand of 16 or 15

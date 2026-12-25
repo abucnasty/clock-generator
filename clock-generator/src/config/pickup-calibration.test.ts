@@ -66,6 +66,23 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         expect(uncalibratedBeltPickups(both(2, 16)), "no place clears it").toHaveLength(1);
     });
 
+    it("are none beside an underground entrance with the item on one lane, whichever lane, belt and recorded hand", () => {
+        const beside = (layout: string, lanes: (string | null)[], stack_size: number, hand: number, type = "turbo-transport-belt") => {
+            const made = gears({ lanes: lanes.map(item => ({ ingredient: item === null ? null : fixtureItem(item), stack_size })),
+                feeder: { source: { type: "belt", id: 1, near_lane: 1, pickup_layout: layout, pickup_length: 0.5 }, stack_size: hand } });
+            return uncalibratedBeltPickups(ConfigSchema.parse({ ...made, belts: [{ ...made.belts[0], type }] })).length;
+        };
+        const one_lane = [["iron-plate", null], [null, "iron-plate"]];
+        for (const lanes of one_lane) for (const type of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) {
+            for (const stack_size of [1, 2, 3, 4]) for (const hand of [4, 15, 16]) expect(beside("side-entrance", lanes, stack_size, hand, type)).toBe(0);
+        }
+        for (const lanes of one_lane) {
+            expect(beside("side-entrance", lanes, 4, 12), "a hand not recorded").toBe(1);
+            expect(beside("side-exit", lanes, 2, 16), "the exit").toBe(1);
+        }
+        expect(beside("side-entrance", ["iron-plate", "iron-plate"], 2, 16), "both lanes").toBe(1);
+    });
+
     it("read the hand the simulator picks up with: an item that stacks to less than 16 cuts it", () => {
         const barrels = ConfigSchema.parse({
             ...gears(),
