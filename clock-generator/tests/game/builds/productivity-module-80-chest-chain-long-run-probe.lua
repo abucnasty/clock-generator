@@ -1,5 +1,7 @@
 -- The productivity module chain (PRODUCTIVITY_MODULE_80_CHEST_CHAIN) on a clock from the staged start, read in every tick from the first.
 -- It changes nothing in the build but the belt stack size, as the other probes of this build do. No warm-up, no steady state, no loss.
+-- The four foundries take only fluid, so they fill to their output block while the coal belt fills, before the clock exists. They are left
+-- so: the simulator's start has them full too, and every other machine empty.
 -- options: item, period, last_tick, stack_size, inserters / machines / chests ({id, dx, dy} from the machine that makes the item)
 -- Tick 0 is the tick the inserters and the clock are built in. Row t is the state the update of tick t starts from.
 -- The output is JSON lines: the header, then the rows of one window cycle at a time, so a run that stops early keeps what it read.
@@ -73,7 +75,20 @@ for i, e in ipairs(chests) do
     local inventory = e.get_inventory(defines.inventory.chest)
     column("chest_" .. options.chests[i].id, function() return inventory.get_item_count() end)
 end
+-- what a machine holds in tick 0
+local function state_of(e)
+    local fluids = {}
+    for name, amount in pairs(e.get_fluid_contents()) do fluids[name] = amount end
+    return {status = e.status, finished = e.products_finished, input = e.get_inventory(defines.inventory.crafter_input).get_item_count(),
+        output = e.get_output_inventory().get_item_count(), progress = e.crafting_progress, bonus = e.bonus_progress, fluids = fluids}
+end
 local info = {}
+for i, e in ipairs(machines) do
+    local only_fluid = true
+    for _, ingredient in ipairs(e.get_recipe().ingredients) do only_fluid = only_fluid and ingredient.type == "fluid" end
+    info[i] = {id = options.machines[i].id, unit = e.unit_number, recipe = e.get_recipe().name, speed = e.crafting_speed,
+        productivity = e.productivity_bonus, only_fluid = only_fluid, at_start = state_of(e)}
+end
 for i, e in ipairs(machines) do
     local prefix, recipe = "machine_" .. options.machines[i].id .. "_", assert(e.get_recipe(), "machine without a recipe")
     local input, output = e.get_inventory(defines.inventory.crafter_input), e.get_output_inventory()
@@ -85,11 +100,7 @@ for i, e in ipairs(machines) do
             column(prefix .. "input_" .. ingredient.name, function() return input.get_item_count(ingredient.name) end)
         else
             column(prefix .. "fluid_" .. ingredient.name, function()
-                for index = 1, 4 do
-                    local ok, fluid = pcall(e.get_fluid, index)
-                    if ok and fluid and fluid.name == ingredient.name then return string.format("%.1f", fluid.amount) end
-                end
-                return 0
+                return string.format("%.1f", e.get_fluid_count(ingredient.name))
             end)
         end
     end
@@ -97,7 +108,6 @@ for i, e in ipairs(machines) do
         column(prefix .. "progress", function() return string.format("%.6f", e.crafting_progress) end)
         column(prefix .. "bonus", function() return string.format("%.6f", e.bonus_progress) end)
     end
-    table.insert(info, {id = options.machines[i].id, unit = e.unit_number, recipe = recipe.name, speed = e.crafting_speed, productivity = e.productivity_bonus})
 end
 
 local status_names = {}
@@ -108,9 +118,6 @@ for i, e in ipairs(inserters) do
     stock = stock + hand(e)()
 end
 for _, e in ipairs(chests) do stock = stock + e.get_inventory(defines.inventory.chest).get_item_count() end
-for _, e in ipairs(machines) do
-    stock = stock + e.get_inventory(defines.inventory.crafter_input).get_item_count() + e.get_output_inventory().get_item_count() + e.products_finished
-end
 helpers.write_file(OUTPUT, helpers.table_to_json{
     columns = columns, period = options.period, last_tick = options.last_tick, started = started, clock_at_start = capture.clock_value(clock),
     stock_at_start = stock, game_version = helpers.game_version, machines = info, inserters = hands, powered = #powered,

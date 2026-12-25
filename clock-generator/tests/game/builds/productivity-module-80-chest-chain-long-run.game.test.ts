@@ -16,6 +16,18 @@ import {LONG_RUNS, MODULE_MACHINE, PERIOD, cyclesOf, enableDelay, missesOf, pars
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 /** Ticks of the trial build that tells which inserter is which. The harness stops the run when it cannot tell */
 const TRIAL_TICKS = 150;
+/** The most ticks the coal belt may take to fill (141 in an earlier run); the harness stops the run there */
+const BELT_CAP_TICKS = 250;
+/** Ticks from the last row to the pause of the game (the probe's `ended` + 6) */
+const END_TICKS = 6;
+/** What the runs in one folder may take together, every tick a build stood included */
+const TICK_CAP = 54_000;
+
+/** The ticks each earlier run in the folder took. A run that left no count is taken at the most it could have */
+function ticksUsed(root: string): number {
+    return cases.map(({name}) => path.join(root, name.replaceAll(" ", "-"), "ticks.json")).filter(file => fs.existsSync(file))
+        .reduce((sum, file) => sum + (JSON.parse(fs.readFileSync(file, "utf8")) as {total: number}).total, 0);
+}
 
 const cases = [
     // one window cycle of the selected clock: power, supply, wiring and the start, before a long run
@@ -25,7 +37,7 @@ const cases = [
 ];
 
 /**
- * Two long runs (29,520 and 23,400 ticks) of one clock each, from the empty staged start. They take the game every time (no recording
+ * Two long runs (29,520 and 23,040 ticks) of one clock each, from the empty staged start. They take the game every time (no recording
  * cache), so they run only when CHEST_CHAIN_LONG_RUN_DIR names the folder for them. The test judges the setup and writes what the
  * clock made; it does not say what the clock should make (productivity-module-80-chest-chain-long-run.test.ts reads the recording).
  */
@@ -59,13 +71,18 @@ test.each(cases)("Productivity module chain long run: $name", async ({name, alte
     if (process.env.CHEST_CHAIN_LONG_RUN_PREPARE_ONLY === "1") return;
     if (!factorio || !save || !fs.existsSync(save)) throw new Error("Factorio harness is not configured");
 
+    // counted at the most it can take before it starts, so a run that fails is counted too, and at what it took once it is over
+    const most = TRIAL_TICKS + BELT_CAP_TICKS + last_tick + END_TICKS, used = ticksUsed(root), ledger = path.join(directory, "ticks.json");
+    if (fs.existsSync(ledger)) throw new Error(`${name} was run in ${root} already: no run is repeated`);
+    if (used + most >= TICK_CAP) throw new Error(`${used} ticks used and up to ${most} for ${name} would reach the cap of ${TICK_CAP}`);
+    fs.writeFileSync(ledger, JSON.stringify({total: most, basis: "the most it can take"}) + "\n");
     const log: string[] = [];
     const recorded = await recordInFactorio({
         factorio, save, config, lua,
         clock: {blueprint: encodeBlueprintFile({blueprint: exported.blueprint}), schedule: exported.schedule},
         blueprint: fs.readFileSync(path.join(path.dirname(config_paths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN), "productivity-module-80-chest-chain.scaffold"), "utf8").trim(),
         // the probe is the recording: the recorder adds two samples at its end, which name the machines and inserters
-        staged_start: {trial_build_ticks: TRIAL_TICKS}, warmup_ticks: 0, settle_ticks: last_tick + 100, ticks: 2,
+        staged_start: {trial_build_ticks: TRIAL_TICKS, saturation_cap_ticks: BELT_CAP_TICKS}, warmup_ticks: 0, settle_ticks: last_tick + 100, ticks: 2,
         seed: [], unclocked: false, game_speed: 1000, watch: false, cache: false, timeout_seconds: 1800,
         out: path.join(directory, "recording.json"), work_dir: path.join(directory, "game"), log: message => {log.push(message);},
     }).finally(() => fs.writeFileSync(path.join(directory, "harness.log"), log.join("\n") + "\n"));
@@ -75,8 +92,12 @@ test.each(cases)("Productivity module chain long run: $name", async ({name, alte
     writeCommitted(path.join(directory, "run.jsonl.zst"), text);
 
     const run = parseLongRun(text), per_cycle = cyclesOf(run);
+    const {started_tick, saturated_tick} = recorded.build.saturation as {started_tick: number; saturated_tick: number};
+    // every tick is read off the game: the trial build was placed TRIAL_TICKS before the first stage, and the save ran on until then
+    fs.writeFileSync(ledger, JSON.stringify({total: TRIAL_TICKS + run.header.started - started_tick + run.paused!, basis: "read in the game",
+        trial: TRIAL_TICKS, trial_build_placed_at: started_tick - TRIAL_TICKS, belt: saturated_tick - started_tick, run: run.paused, used_before: used}) + "\n");
     fs.writeFileSync(path.join(directory, "result.json"), JSON.stringify({clock_at_start: run.header.clock_at_start, first_clock: run.rows[0]?.[1],
-        enable_delay: enableDelay(run, windows), problems: setupProblems(run, ticks), misses: missesOf(per_cycle), cycles: per_cycle}, null, 1) + "\n");
+        enable_delay: enableDelay(run, windows), problems: setupProblems(run, ticks), ...missesOf(per_cycle), cycles: per_cycle}, null, 1) + "\n");
     assertProductivityChainHardware(recorded.recording, config);
     expect(setupProblems(run, ticks), directory).toEqual([]);
     expect(enableDelay(run, windows), "the circuit lets every inserter work in its windows and in no other tick").toBeDefined();

@@ -13,10 +13,12 @@ export const FIRST_JUDGED_CYCLE = 11;
 /** The two clocks of the long run, by the id of their alternative, each with its hash and the window cycles it is recorded for */
 export const LONG_RUNS = {
     selected: {alternative: "coordinated_sources", clock_sha256: "92a73336dee8ab123406715cfb580d2ad4df0971f01267ae76392401894edf1d", cycles: 410},
-    control: {alternative: "round_robin_polling", clock_sha256: "8c68f363b8f074687f01c8ac5461f1ab72062d757b80c981ba5e61d067413c11", cycles: 325},
+    control: {alternative: "round_robin_polling", clock_sha256: "8c68f363b8f074687f01c8ac5461f1ab72062d757b80c981ba5e61d067413c11", cycles: 320},
 } as const;
 
 export const long_run_fixture = path.join(__dirname, "fixtures", "chest-chain-long-run");
+
+interface MachineState {status: number; finished: number; input: number; output: number; progress: number; bonus: number; fluids: Record<string, number>}
 
 export interface LongRunHeader {
     columns: string[];
@@ -24,9 +26,12 @@ export interface LongRunHeader {
     last_tick: number;
     started: number;
     clock_at_start: number;
+    /** Items in the hands and the chests in tick 0 */
     stock_at_start: number;
     game_version: string;
-    machines: {id: number; unit: number; recipe: string; speed: number; productivity: number}[];
+    machines: {id: number; unit: number; recipe: string; speed: number; productivity: number;
+        /** The machine takes only fluid, so it ran before the clock was there and stands at its output block */
+        only_fluid: boolean; at_start: MachineState}[];
     inserters: {id: number; unit: number; capacity: number}[];
     powered: number;
     stack_size_before: number;
@@ -90,49 +95,71 @@ export function cyclesOf(run: LongRun): LongRunCycle[] {
     });
 }
 
-/** The missing hands of the judged cycles. A hand put down over two neighbouring cycles is no miss as long as the two make 32 */
-export function missesOf(cycles: readonly LongRunCycle[], from = FIRST_JUDGED_CYCLE): number[] {
-    const output = (cycle: number) => cycles[cycle - 1]?.output ?? HAND;
+/**
+ * The missing hands of the judged cycles: each cycle from which on the output stays one more hand behind. A hand put down over two
+ * neighbouring cycles, in either order, makes up for itself and is no miss. `short` is what the output is behind at the end:
+ * anything but 16 for each miss is a loss that is no whole hand, or a hand cut by the last cycle, and says so.
+ */
+export function missesOf(cycles: readonly Pick<LongRunCycle, "cycle" | "output">[], from = FIRST_JUDGED_CYCLE): {misses: number[]; short: number} {
+    let short = 0;
+    const behind = cycles.filter(({cycle}) => cycle >= from).map(({cycle, output}) => ({cycle, short: short += HAND - output}));
     const misses: number[] = [];
-    for (let cycle = from; cycle <= cycles.length; cycle++) {
-        const short = HAND - output(cycle);
-        if (short <= 0) continue;
-        if (short === HAND) {misses.push(cycle); continue;}
-        // a part of a hand: whole with the cycle after it, or one missing hand shared by both
-        if (cycle < cycles.length) {
-            const pair = output(cycle) + output(cycle + 1);
-            if (pair < 2 * HAND) misses.push(cycle);
-            cycle++;
-        } else misses.push(cycle);
+    // from the end: the first cycle after which the output was never again less than this far behind
+    for (let hand = 1; hand <= Math.floor(short / HAND); hand++) {
+        let first = behind.length - 1;
+        while (first > 0 && behind[first - 1].short > (hand - 1) * HAND) first--;
+        misses.push(behind[first].cycle);
     }
-    return misses;
+    return {misses, short};
 }
 
-/** The clock ticks each inserter's windows hold, by config id, in the clock's own count of 0 to period - 1 */
+/** The ticks of the window cycle each inserter's windows hold, by config id, counted from 0 to period - 1 as a clock's windows are */
 export type WindowTicks = Map<number, Set<number>>;
 
-/**
- * How many ticks after the clock reads a value the inserters are let work by it, for every inserter in every tick: the wiring and
- * the windows of the build are the clock's. Undefined when no one offset fits.
- */
-export function enableDelay(run: LongRun, windows: WindowTicks, from = 1): number | undefined {
-    const {period, inserters} = run.header;
-    const clock = columnOf(run, "clock"), enabled = columnOf(run, "enabled");
-    return [0, 1, 2, 3, 4].find(delay => enabled.every((mask, i) => i < from + delay
-        || inserters.every(({id}, bit) => Boolean(mask & (1 << bit)) === windows.get(id)!.has(clock[i - delay] % period))));
+/** The most ticks between a value of the clock and the inserters it lets work that are tried. A recorded clock has 3 */
+const MOST_DELAY = 5;
+
+/** The tick of the window cycle a value of the clock is: the clock counts from 1 to the period. None while it has not started to count */
+export function windowTickOf(clock: number): number | undefined {
+    return clock === 0 ? undefined : clock - 1;
 }
 
-/** What of the setup is wrong, one line each: a build without power, coal, fluid or the staged start's empty machines says nothing about the clock */
+/**
+ * How many ticks after the clock reads a value the inserters are let work by it, the same for every inserter in every tick. Undefined
+ * when no one delay fits: the windows or the wires of the build are then not the clock's.
+ */
+export function delayOf(clock: readonly number[], inserters: readonly {works: (row: number) => boolean; window: ReadonlySet<number>}[]): number | undefined {
+    const opens = (window: ReadonlySet<number>, value: number) => {const at = windowTickOf(value); return at !== undefined && window.has(at);};
+    return Array.from({length: MOST_DELAY + 1}, (_, delay) => delay).find(delay => clock.every((_, row) => row < delay
+        || inserters.every(({works, window}) => works(row) === opens(window, clock[row - delay]))));
+}
+
+export function enableDelay(run: LongRun, windows: WindowTicks): number | undefined {
+    const enabled = columnOf(run, "enabled");
+    return delayOf(columnOf(run, "clock"), run.header.inserters.map(({id}, bit) =>
+        ({works: row => Boolean(enabled[row] & (1 << bit)), window: windows.get(id)!})));
+}
+
+/** What the foundries hold at their output block, where the simulator's start has them */
+const FULL_OUTPUT: Record<string, number> = {"casting-copper-cable": 200, "casting-iron": 100};
+
+/** What of the setup is wrong, one line each: a build without power, coal, fluid or the start the simulator has says nothing about the clock */
 export function setupProblems(run: LongRun, ticks: number): string[] {
     const {header} = run, problems: string[] = [];
     const check = (ok: boolean, what: string) => {if (!ok) problems.push(what);};
     check(run.reason === "complete", `the run ended at tick ${run.ended}: ${run.reason}`);
     check(run.rows.length === ticks + 1, `${run.rows.length} rows of ${ticks + 1}`);
     check(run.rows.every((row, i) => row[0] === i + 1), "a tick is missing");
-    check(header.stock_at_start === 0, `the build held or had made ${header.stock_at_start} items at the start`);
+    check(header.stock_at_start === 0, `the hands and chests held ${header.stock_at_start} items at the start`);
+    for (const {id, recipe, only_fluid, at_start} of header.machines) {
+        // the start the simulator has: the foundries at their output block, everything a clocked inserter feeds as it was built
+        if (only_fluid) check(at_start.output >= FULL_OUTPUT[recipe], `machine ${id} held ${at_start.output} at the start, not the ${FULL_OUTPUT[recipe]} of its output block`);
+        else check(at_start.input === 0 && at_start.output === 0 && at_start.progress === 0 && at_start.bonus === 0 && at_start.finished === 0, `machine ${id} was not empty at the start`);
+    }
     check(header.inserters.every(({capacity}) => capacity === HAND), "an inserter's hand is not 16");
     const clock = columnOf(run, "clock");
-    check(clock.every((value, i) => i === 0 || (value - clock[i - 1] + header.period) % header.period === 1 || (i < 5 && value === clock[i - 1])), "the clock did not count by one each tick");
+    // it may stand still in its first ticks, then it counts 1 to the period without a gap
+    check(clock.every((value, i) => i === 0 || value === clock[i - 1] % header.period + 1 || (i <= MOST_DELAY && value === clock[i - 1])), "the clock did not count by one each tick");
     const without_power = columnOf(run, "without_power").slice(2).filter(count => count > 0).length;
     check(without_power === 0, `${without_power} ticks with an entity without power`);
     const no_coal = columnOf(run, "coal_on_belt").filter(count => count === 0).length;
