@@ -6,7 +6,7 @@
 // The simulator against the game for one build, to judge the inserter dispatch (simulation/dispatch.ts, the update list): a
 // stored recording of the game running a clock is laid against the simulator's run of the same clock, per inserter and per
 // window cycle, one kind at a time:
-//   wake-ups  the wake-up rule "kept-lists" (crafting/wake-ups.ts) on the game's recording and on each simulated one;
+//   wake-ups  the wake-up rule "kept-lists" (crafting/wake-ups/wake-ups.ts) on the game's recording and on each simulated one;
 //             pass: within WAKE_UPS_TOLERANCE of the game in every window cycle, for every inserter. Where the states of the game's
 //             recording or of a simulated one repeat only after more than one window cycle (the repeat cycle: the fewest whole window cycles
 //             after which every inserter's status and hand repeat at every tick, else all of them), the window cycles of the two are cut
@@ -67,7 +67,7 @@ const WAKE_UPS_TOLERANCE = 1; // wake-ups per inserter per window cycle
 const WAKE_UPS_CYCLE_TOLERANCE = 0.02; // mean wake-ups a window cycle over whole cycles, share of the game's (at least 1 a window cycle as the base)
 const BINS_TOLERANCE = 0.005; // share of the game's items in a window cycle
 const HANDS_AGREEMENT = 1; // share of positions at which an inserter's hand equals the game's (builds whose cycle is one window cycle): every position
-const RULE = "kept-lists"; // the wake-up rule (crafting/wake-ups.ts), named in the result files
+const RULE = "kept-lists"; // the wake-up rule (crafting/wake-ups/wake-ups.ts), named in the result files
 // measured on the staged agricultural recording: with 3 every one of its 745 enable edges of every inserter sits 1 tick before the game's
 const STAGED_SIM_OFFSET = 4;
 const TRUE_COUNT = { // clock hash prefix: what checked the rule against the game's own wake-ups

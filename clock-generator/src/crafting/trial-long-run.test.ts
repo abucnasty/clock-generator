@@ -5,7 +5,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import type { StockDetail } from "./machine-stock";
+import type { StockDetail } from "./wake-ups/machine-stock";
 import { runOfOneCopyOf, withMakerLog } from "./maker-log";
 import { runBuild } from "./plan/unclocked-run-build";
 import { currentRunBackend } from "./plan/run-backend";
@@ -13,8 +13,8 @@ import type { RunOptions } from "./plan/unclocked-run-types";
 import { runAsBuiltCheck, verifiedCheck } from "./trial-as-built";
 import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, stopOffOutputOf, withLongRunsEndedWhereTheyFail } from "./trial-long-run";
 import type { InserterTimetableRecord } from "./timetable";
-import { wakeUpsAndCountersOfStock } from "./inserter-counters";
-import { longRunCounts, wakeCountOver } from "./wake-count";
+import { wakeUpsAndCountersOfStock } from "./wake-ups/inserter-counters";
+import { longRunCounts, wakeCountOver } from "./wake-ups/wake-count";
 
 interface JobRecord { selected: string; selected_windows: Record<string, string>; alternatives: { id: string; window_cycle_ticks: number }[] }
 

@@ -5,8 +5,8 @@ import { isFluidSetpoint } from '../config/setpoint-check';
 import { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
 import { laneHandRoomTicks, rotateRanges, type SerializableClockWindows } from './clock';
-import type { InserterCounters } from './inserter-counters';
-import type { StockRecording } from './machine-stock';
+import type { InserterCounters } from './wake-ups/inserter-counters';
+import type { StockRecording } from './wake-ups/machine-stock';
 import { clockOfPlan, exportClock } from './plan/unclocked-run';
 import { unclockedRun } from './plan/unclocked-run-build';
 import { type BlueprintGenerationResult, type FractionalSwings, type GenerateClockOptions, withTrialWiring } from './plan/unclocked-run-types';
@@ -20,7 +20,7 @@ import { FREE_RUNNING_CHECK_TICKS } from './trial-long-run';
 import { EntityRouteError } from './enable-control-router';
 import { deciderGroupsOf, keepsDeciderGroups, windowMap } from './installation';
 import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
-import { hasStockTheClockDoesNotSet } from './wake-ups-from-starts';
+import { hasStockTheClockDoesNotSet } from './wake-ups/wake-ups-from-starts';
 import { ordinaryTightening, screenTightening, tighteningScreen, type KeepTightening } from './search/ordinary/tightening';
 
 

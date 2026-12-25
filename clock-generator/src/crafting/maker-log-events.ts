@@ -9,7 +9,7 @@ import type { Logger } from "../common/logger";
 import { clockLanesOf, clockRunOf, MAKER_LOG_FORMAT, reasonOf, reasonOfError, repeatCheckOn, runOfOneCopyOf, taktStepOf, timedCheck, type MakerLogEvent, type MakerReason } from "./maker-log";
 import { repeatCheckOf } from "./repeat-check";
 import { jobLaneLoadsOf } from "./shared-lane-log";
-import { wakeUpsCountOf } from "./wake-ledger";
+import { wakeUpsCountOf } from "./wake-ups/wake-ledger";
 
 /**
  * The events of a finished generation that are read from its result (`job`, `clock`, `windows`, `not_made`): the clocks it

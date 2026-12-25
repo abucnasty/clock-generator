@@ -11,8 +11,8 @@ import { PlannedClock, checkedClock, clockOfPlan, clockOfWindows, handRoomInside
 import { BlueprintGenerationResult, GenerateClockOptions, SwingAttemptResult, SwingBackoffReport } from "./plan/unclocked-run-types";
 import { UnclockedRun, DEFAULT_WARMUP_WINDOW_CYCLES, unclockedRun } from "./plan/unclocked-run-build";
 import { type GhostWindow, windowsWithoutGhostWakeUps } from "./plan/ghost-windows";
-import { ghostWakeUpsOfStock } from "./wake-ups";
-import { inserterEnds } from "./inserter-counters";
+import { ghostWakeUpsOfStock } from "./wake-ups/wake-ups";
+import { inserterEnds } from "./wake-ups/inserter-counters";
 import { LONG_RUN_SETTLE_SHARE } from "./assessment";
 import type { AsBuiltRun } from "./trial-as-built";
 import { ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "./plan/batched-arithmetic";

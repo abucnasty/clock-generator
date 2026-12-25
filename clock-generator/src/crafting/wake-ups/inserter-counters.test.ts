@@ -1,12 +1,12 @@
-import { ItemMap, itemRef } from "../data/item-ref";
+import { ItemMap, itemRef } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import path from "path";
-import { loadConfigFromFile } from "../config/loader";
-import { withEveryLaneEnd } from "../entities/traits/lane-ends";
-import { game_fixture_paths } from "../../tests/game/helpers/fixture-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
+import { game_fixture_paths } from "../../../tests/game/helpers/fixture-paths";
 import { CountedInserter, countedInserters, countersOfStock, withNetwork } from "./inserter-counters";
 import { StockRecording } from "./machine-stock";
-import { FactorioBlueprint } from "../blueprints/blueprint";
+import { FactorioBlueprint } from "../../blueprints/blueprint";
 
 const WORKING = "working";
 const SOURCE = "waiting_for_source_items";

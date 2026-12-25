@@ -1,17 +1,17 @@
 import { itemRef, type ItemRef } from "../data/item-ref";
 import type { Config } from "../config";
-import { WakeListener, wakeUps } from "../crafting/wake-ups";
-import { returnTicksOf, WakeUps, WatchedMachine, WatchingInserter } from "../crafting/wake-ups-types";
+import { WakeListener, wakeUps } from "../crafting/wake-ups/wake-ups";
+import { returnTicksOf, WakeUps, WatchedMachine, WatchingInserter } from "../crafting/wake-ups/wake-ups-types";
 import { TrueStartStanding, trueStartStandingOf } from "../crafting/rule-calls/true-start-standing";
 import { Entity, EntityId, handSizeFor } from "../entities";
-import { beltLinesOf } from "../crafting/belt-lines";
+import { beltLinesOf } from "../crafting/wake-ups/belt-lines";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { EntityMatch, recordedMachineId } from "./entity-matching";
 import { expandChangeList, Recording } from "./recording";
 import { fuelEventsOfRecordedMachine, ingredientStartsOfRecordedMachine, trueStartsOfRecordedMachine } from "./recording-true-starts";
 
 /**
- * Wake-ups in a recording (see crafting/wake-ups.ts), over the samples `from_sample` (inclusive) to `to_sample`
+ * Wake-ups in a recording (see crafting/wake-ups/wake-ups.ts), over the samples `from_sample` (inclusive) to `to_sample`
  * (exclusive). With a match, only the inserters and machines of the config are counted and they carry the config's
  * ids (`inserter:3`), so the result lays against the same count of a simulated run; without one, every recorded
  * inserter is counted under its recorded id.
@@ -21,7 +21,7 @@ import { fuelEventsOfRecordedMachine, ingredientStartsOfRecordedMachine, trueSta
  * and how far the method is checked on that machine (true-start-standing.ts). A machine whose starts cannot be read
  * alarms its sink list with its finishes and payouts, as every machine did. A recording of the game's
  * starts are read off the machine's ingredients instead ("ingredients"), and its burner's fuel takes and the fuel put
- * in are read too, as the rule "kept-lists" reads them (crafting/wake-ups.ts, `countKeptLists`).
+ * in are read too, as the rule "kept-lists" reads them (crafting/wake-ups/wake-ups.ts, `countKeptLists`).
  *
  * With the config and a match, an inserter is not on a list while its arm swings back from a drop that emptied its hand
  * (`returnTicksOf` of the config's inserter, read off the recorded hand), as in the simulator's own count. The recorded

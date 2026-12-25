@@ -40,7 +40,7 @@
    "tests": 2,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
   },
-  "src/crafting/wake-ups.test.ts": {
+  "src/crafting/wake-ups/wake-ups.test.ts": {
    "tests": 28,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
   },

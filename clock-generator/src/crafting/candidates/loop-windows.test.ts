@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { OpenRange } from "../../data-types";
-import type { StockRecording } from "../machine-stock";
+import type { StockRecording } from "../wake-ups/machine-stock";
 import { inLoopInserterWindows } from "./loop-windows";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
