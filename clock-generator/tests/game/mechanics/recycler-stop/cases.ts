@@ -13,6 +13,7 @@ export interface Cell {
     feed?: {inserter: string};
     taker?: {item: string; inserter: string; from: number};
     target?: boolean;
+    bare?: boolean;
     clear_at?: number;
 }
 
@@ -94,4 +95,12 @@ export const CRAFTS: CraftCell[] = [
         clear_at: RELEASED_AT, predicted: {product: "electronic-circuit", crafts: 39, stops_with: 198}},
 ];
 
-export const CELLS: Cell[] = [...TRIALS, ...CRAFTS.map(({predicted: _, ...cell}) => cell)];
+/**
+ * Bare ground at the result spot, cleared once at RELEASED_AT. Seen in a first run and written down before this one: one item
+ * of the first product goes to the ground, and one more after the ground is cleared. The first run had no item at the result
+ * spot of any cell, so each craft cell lost one of its product there, and its counts were one off the predictions above
+ */
+export const BARE: Cell = {name: "bare-ground", item: "processing-unit", input: 40, output: {"electronic-circuit": 200, "advanced-circuit": 50},
+    ...speed3, bare: true, clear_at: RELEASED_AT};
+
+export const CELLS: Cell[] = [...TRIALS, BARE, ...CRAFTS.map(({predicted: _, ...cell}) => cell)];

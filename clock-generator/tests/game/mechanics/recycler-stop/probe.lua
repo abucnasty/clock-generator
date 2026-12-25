@@ -7,7 +7,9 @@
 --   feed      an inserter that brings `item` from an infinity chest
 --   taker     {item, inserter, from}: a filtered inserter out of the recycler into a voiding chest, kept still until tick `from`
 --   target    a steel chest at the result spot, its slots filled with wood
---   clear_at  the tick in which the script empties the output, or the chest at the result spot where there is one
+--   bare      nothing lies at the result spot. Else, without a target, an item lies there: a recycler puts one item on bare
+--             ground, and none while something lies there
+--   clear_at  the tick in which the script empties the output, the chest at the result spot, or the bare ground there
 -- The log has a row for every tick in which anything but the progress changed.
 local entities, surface = ...
 local base
@@ -52,6 +54,11 @@ for index, spec in ipairs(options.cells) do
         cell.chest = chest.get_inventory(defines.inventory.chest)
         cell.chest.insert({name = "wood", count = 100 * #cell.chest})
         for _, name in ipairs(cell.products) do table.insert(columns, "chest:" .. name) end
+    else
+        local spot = machine.drop_position
+        cell.spot = {{spot.x - 0.5, spot.y - 0.5}, {spot.x + 0.5, spot.y + 0.5}}
+        if not spec.bare then build({name = "item-on-ground", position = spot, stack = {name = "wood", count = 1}}) end
+        for _, name in ipairs(cell.products) do table.insert(columns, "ground:" .. name) end
     end
     local function arm(kind, it, side)
         local inserter = build({name = it.inserter, position = {x + side * 1.5, y + 0.5}, direction = defines.direction.west})
@@ -75,6 +82,14 @@ for index, spec in ipairs(options.cells) do
         ingredients = recipe.ingredients, products = recipe.products, crafting_speed = machine.crafting_speed}
 end
 
+local function on_ground(cell, name)
+    local count = 0
+    for _, it in pairs(surface.find_entities_filtered({type = "item-entity", area = cell.spot})) do
+        if it.stack.name == name then count = count + it.stack.count end
+    end
+    return count
+end
+
 local function step(cell, t)
     for _, it in ipairs(cell.arms) do if it.from == t then it.entity.disabled_by_script = false end end
     local machine = cell.machine
@@ -85,7 +100,8 @@ local function step(cell, t)
         assert(not stack.valid_for_read or stack.name == name, "slot " .. slot .. " of " .. cell.spec.name)
         table.insert(row, stack.valid_for_read and stack.count or 0)
     end
-    if cell.chest then for _, name in ipairs(cell.products) do table.insert(row, cell.chest.get_item_count(name)) end end
+    if cell.chest then for _, name in ipairs(cell.products) do table.insert(row, cell.chest.get_item_count(name)) end
+    else for _, name in ipairs(cell.products) do table.insert(row, on_ground(cell, name)) end end
     for _, it in ipairs(cell.arms) do
         local held = it.entity.held_stack
         table.insert(row, held.valid_for_read and held.count or 0)
@@ -97,7 +113,13 @@ local function step(cell, t)
     if changed then table.insert(cell.log, row) end
     cell.last = row
     -- after the reading, so the next row shows what the machine did with it
-    if cell.spec.clear_at == t then (cell.chest or cell.output).clear() end
+    if cell.spec.clear_at == t then
+        if cell.spec.bare then
+            for _, it in pairs(surface.find_entities_filtered({type = "item-entity", area = cell.spot})) do it.destroy() end
+        else
+            (cell.chest or cell.output).clear()
+        end
+    end
 end
 
 local started = game.tick
