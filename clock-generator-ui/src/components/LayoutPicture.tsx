@@ -199,12 +199,12 @@ function Footprint({ box, tint, selected }: { box: LayoutBox; tint: number | und
 }
 
 /**
- * A machine of the paste that is not clocked, or a drill that is left out: a grey hatched box with its paste entity number and status.
+ * A machine of the paste that is not clocked, or a drill that is left out: a grey hatched box with its number and status.
  * Its accessible name and hover text also give the reason. It is no entity of the lists, so it cannot be picked.
  */
 function NotClockedBox({ box, entity = 'machine' }: { box: LayoutNotClocked; entity?: keyof typeof NO_ROW_STATUS }) {
     const hatch = useId();
-    const name = entityLabel(entity, box.entity_number);
+    const name = entityLabel(entity, box.number);
     const label = `${name}, ${box.words}`;
     const font_size = Math.min(box.width, box.height) >= 3 ? 10 : 7;
     return (

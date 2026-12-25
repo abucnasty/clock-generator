@@ -512,6 +512,11 @@ describe('the machines that are not clocked', () => {
         expect(view(container)).not.toBeNull();
     });
 
+    it('gives a machine without a row no number that another machine has', () => {
+        const { container } = draw(workerAnswerOfEntities([{ ...MIXED_UNIT[0], entity_number: 3 }, { ...MIXED_UNIT[2], entity_number: 1 }, { ...MIXED_UNIT[3] }]));
+        expect(notClocked(container)).toEqual(['Machine 3, not clocked: it has no recipe.']);
+    });
+
     it('draws a standalone machine without a row without giving it a selectable section', () => {
         const onSelectUnits = vi.fn();
         const pasted = workerAnswerOfEntities([MIXED_UNIT[0], MIXED_UNIT[3],

@@ -35,6 +35,8 @@ export interface LayoutLists {
 /** A machine or drill of a pasted blueprint that gets no row: as the blueprint places it, with the words of its reason */
 export interface NotClockedRow {
     entity_number: number;
+    /** The number it is called by; absent, its entity number */
+    number?: number;
     /** The prototype */
     name: string;
     position: Point;
@@ -47,6 +49,8 @@ export interface NotClockedRow {
 /** The box of a machine that is not clocked or a drill that is left out: no entity of the lists, so nothing selects or counts it */
 export interface LayoutNotClocked {
     entity_number: number;
+    /** The number it is called by */
+    number: number;
     name: string;
     /** The centre */
     x: number;
@@ -235,7 +239,7 @@ export function layoutOf(lists: LayoutLists, sizeOf: SizeOf): Layout {
         const size = sizeOf(row.name);
         const turned = row.direction === 4 || row.direction === 12;
         const [width, height] = size === null ? [1, 1] : turned ? [size[1], size[0]] : [size[0], size[1]];
-        return { entity_number: row.entity_number, name: row.name, x: row.position.x, y: row.position.y, width, height, unsized: size === null, words: row.words };
+        return { entity_number: row.entity_number, number: row.number ?? row.entity_number, name: row.name, x: row.position.x, y: row.position.y, width, height, unsized: size === null, words: row.words };
     };
     const not_clocked = (lists.not_clocked ?? []).map(noRowBox);
     const left_out_drills = (lists.left_out_drills ?? []).map(noRowBox);
