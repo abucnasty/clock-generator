@@ -48,14 +48,15 @@ export interface LabRecording {
     info: {
         cells: Record<string, CellInfo>;
         forces: Record<string, {speed: number; queue: string; technologies: Record<string, {seconds: number; count: number; level: number; packs: number}>;
-            applied: {t: number; op: string; before: {research: string; level: number; progress: string}; result?: boolean; queue: string}[] | Record<string, never>}>;
+            /** What the probe changed, after it read tick t; events say what was researched before */
+            applied: {t: number; op: string; before?: {research: string; level: number; progress: string}; result?: boolean; queue?: string}[] | Record<string, never>}>;
         status: Record<string, string>;
         packs: string[];
         pressure: number;
         version: string;
     };
     happened: ResearchEvent[];
-    /** A row a tick for each force: t, research, level, progress, queue */
+    /** A row a tick for each force: t, research, level, progress, queue; read and set are the two signals of a circuit with a combinator */
     forces: Record<string, Record<string, Column>>;
     /** A row a tick for each cell: t, status, count, bar, the inserter, its source and the other packs */
     cells: Record<string, Record<string, Column>>;

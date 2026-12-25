@@ -24,6 +24,7 @@ targeted commands and screenshot regeneration. Screenshots are layout references
 - [Belt join](belt-join/README.md): side loads and splitters of turbo belts, every stack's line and position in every tick, against the engine's join model.
 - [Splitter without priority](splitter/README.md): turbo splitters with no priority set, an output shut or both inputs full, every stack's line and position in every tick: which output and which input goes first, against a written rule that the engine does not have yet. Also with priorities, when the front stack passes a shut output.
 - [Input lane gap](input-lane-gap/README.md): rows of assemblers on one dead-end belt of iron plate, and the second assembler that finds the gap the first one's hand made: the crafts it loses in the game, against the engine's lane check from the inserters' places.
+- [Labs](labs/README.md): biolabs with beacons and their inserters: the count at which a hand starts, how long a science pack lasts, and what happens when a level ends or the research changes. Recorded only, the simulator has no labs.
 
 The mechanics game tests are run again only when the Factorio version changes; their offline replays run in `npm test`.
 
