@@ -40,6 +40,8 @@ export interface CellInfo {
     drop?: string;
     hand?: number;
     trials_done?: boolean;
+    /** The phase the probe set at tick 10 */
+    clock?: {t: number; before: number; phase: number};
 }
 
 export type Column = (string | number)[];
