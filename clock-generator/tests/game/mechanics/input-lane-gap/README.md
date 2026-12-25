@@ -85,7 +85,7 @@ window, counted along the belt; the test pins them at two phases for each row.
 ## The engine
 
 The engine's lane check makes the same finding from the config alone: the unit test in
-`src/crafting/lane-check-from-positions.test.ts`, "the input-lane check on a row of one copy", gives `euclidean_swings` the
+`src/crafting/shared-lanes/lane-check-from-positions.test.ts`, "the input-lane check on a row of one copy", gives `euclidean_swings` the
 config of each row and finds the second assembler's input inserter (inserter 7) keeping 305 of 366 swings at 3 tiles for 2
 assemblers and at 6 for 3, and losing none at 6 and at 9. 61 lost of 366 is 1 in 6: the game's 880 of 1,056. The clock is
 unstable for it where it is flagged. The unit test fails if the check is skipped for a build of one copy.

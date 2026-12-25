@@ -52,6 +52,8 @@ export function outputBeltJoinOf(geometry: OutputBeltGeometry): OutputBeltJoin {
         if (found === undefined) throw new Error(`the output belt has no line ${id}`);
         return found;
     };
+    /** The line of one lane of a stretch, and the other lane's line on the same belts */
+    const bothLanes = (id: string) => [line(id), line(id.replace(/ (left|right) lane:/, (_, lane) => ` ${lane === "left" ? "right" : "left"} lane:`))];
 
     const side_loads: SideLoad[] = [];
     for (const load of geometry.side_loads) {
@@ -59,13 +61,13 @@ export function outputBeltJoinOf(geometry: OutputBeltGeometry): OutputBeltJoin {
         const receiver = line(load.receiver_line);
         if (entity === "underground-entrance") {
             // the downstream half of the entrance's tile, the last of its line, is the tunnel's, on each lane
-            const other = load.receiver_line!.replace(`${load.lane} lane:`, `${load.lane === "left" ? "right" : "left"} lane:`);
-            for (const tile of [receiver, line(other)]) {
+            for (const tile of bothLanes(receiver.id)) {
                 const half = { id: `${tile.id} (its tunnel half)`, length: UNDERGROUND_END_LINE_LENGTH, lane: tile.lane,
                     ...(tile.feeds !== undefined && { feeds: tile.feeds }) };
                 lines.set(half.id, half);
                 tile.length -= UNDERGROUND_END_LINE_LENGTH;
                 tile.feeds = half.id;
+                tile.entrance = "own half";
             }
         }
         for (const sender_lane of LANES) {
@@ -110,6 +112,7 @@ export function outputBeltJoinOf(geometry: OutputBeltGeometry): OutputBeltJoin {
     // a drop onto a straight belt from beside it lands about the tile's middle; onto an underground end, about its drop spot there
     for (const drop of geometry.drops) {
         drops.set(drop.copy, { line: line(drop.line).id, spot: drop.drop_tile === undefined ? TILE_MIDDLE : dropSpotOn(drop.drop_tile) });
+        if (drop.drop_tile?.underground === "entrance") for (const tile of bothLanes(drop.line!)) tile.entrance ??= "whole tile";
     }
 
     return {

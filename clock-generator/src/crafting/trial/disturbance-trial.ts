@@ -12,11 +12,13 @@ import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
  * limits. Then the item comes back, at a place in the window cycle the trial names, and what the output inserters drop
  * is counted window cycle by window cycle from that tick on.
  *
- * The trials of a loss are the same for every build and every clock (LOSS_PLACES and LOSS_SHARES of the core's
+ * These trials of a loss are the same for every build and every clock (LOSS_PLACES and LOSS_SHARES of the core's
  * execution/loss.rs): the loss is cut at four places in the window cycle, and at each it lasts a quarter, a half, three quarters and all of the time
  * the build takes to stop. A loss that runs its course is restored at the place in the window cycle it was cut at. Where
  * the clock stands when the item comes back decides which window sees a machine first, and a loss that ends before
  * the build has stopped leaves the machines part empty or part full, which one that runs its course never does.
+ * On one copy, a supply also stops between the hands of an item that a machine needs together for one hand of its product:
+ * these stops are read off the clock's own window cycle (execution/loss_kit_stops.rs).
  * One run makes the trials of a loss one after the other.
  *
  * A run of a loss stops at the first trial that the clock does not recover from. For such a loss, the trials after it are
@@ -260,7 +262,7 @@ export interface DisturbanceTrialOptions {
     window_cycle_ticks: number;
     /** Items the output inserters are expected to drop in a window cycle */
     expected_output_items: number;
-    /** Places in the window cycle to cut at, in place of LOSS_PLACES (execution/loss.rs): fewer make the run shorter */
+    /** Places in the window cycle to cut at, in place of LOSS_PLACES (execution/loss.rs): fewer make the run shorter. With these or `shares`, no supply stops between hands that belong together */
     places?: readonly number[];
     /** Shares of the time the build takes to stop, in place of LOSS_SHARES (execution/loss.rs) */
     shares?: readonly number[];

@@ -25,6 +25,45 @@ No selected clock, verdict, rate, window cycle, wakeup count or window changed.
 - front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items: the listed clock takt_batches_observed; in the mirrored job also takt_batches_observed_swings_1.
 - front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-moving-same-item: the listed clocks takt_batches_observed_swings_1, takt_batches_observed_swings_2 and takt_batches_observed_swings_4.
 
+## fix: stop a supply between hands that belong together
+
+A supply also stops between the hands of an item that a machine needs for one hand of its product, on one copy of the build. The proofs of these
+trials are part of the results hash. The text on a clock that does not go back to its rate names the new stop. No clock, selection, verdict, rate,
+window cycle, wakeup count or window changed.
+
+- 43 jobs, 132 clocks, 39 of them selected: only the results hash. blocked-blocked-output-turbo-stack-1, blocked-blocked-output-turbo-stack-2, blocked-blocked-output-turbo-stack-3, blocked-blocked-output-turbo-stack-4, config-AUTOMATION_SCIENCE_240, config-ELECTRIC_FURNACE_20, config-ELECTROMAGNETIC_SCIENCE_480, config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END, config-ELECTRONIC_CIRCUIT_LONG_HANDED, config-FLYING_ROBOT_FRAME_80, config-IRON_GEAR_WHEEL_BULK, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-METALLURGIC_SCIENCE_45, config-MILITARY_SCIENCE_240, config-PROCESSING_UNIT_15_CHEST_FED, config-UTILITY_SCIENCE_120, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-mirrored-backed-same-item, front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-same-item, front-front-entrance-turbo-unmirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-same-item, overhood-over-hood-turbo-mirrored-backed-different-items, overhood-over-hood-turbo-mirrored-backed-same-item, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-mirrored-moving-same-item, overhood-over-hood-turbo-unmirrored-backed-different-items, overhood-over-hood-turbo-unmirrored-backed-same-item, overhood-over-hood-turbo-unmirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-same-item, pickup-same-item-turbo-straight-belt-backed, pickup-same-item-turbo-straight-belt-moving, pickup-same-item-turbo-underground-entrance-backed, pickup-same-item-turbo-underground-entrance-moving, pickup-same-item-turbo-underground-exit-backed, pickup-same-item-turbo-underground-exit-moving, variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING, variants-IRON_GEAR_WHEEL_BULK_TWO_PLATE_HANDS, variants-SUPERCAPACITOR_960_11_WITNESS
+
+## perf: stop a loss trial once the build has held its output
+
+A loss trial whose state has not repeated yet now stops once the build has been at its expected output for 48,000 ticks, or 80,000 where its items spoil, in 8 to 40 window cycles. Before, it ran until its state repeated, or else for at least 40 window cycles. A build with an export belt keeps the whole trials. Only the results hash of five clocks in these three jobs moved. No selection, window, verdict, rate, hold or wakeup count moved. Each of the 292 shorter trials has the same verdict when it runs to its full length.
+
+- variants-SUPERCAPACITOR_960_11_WITNESS: `takt_batches_observed_witness`, selected, has 235 trials of 8 to 14 window cycles instead of 40 to 56. Later trials start from another state, so its slowest loss trial on the copies recovers after 6 window cycles instead of 4, and 5 of its recoveries are proved to repeat instead of 8.
+- config-ADVANCED_CIRCUIT_230: 16 trials of `pitch_pickups_subtick`, selected, have 46 window cycles instead of 69.
+- config-STONE_BRICK_HALF_DRILL_BELT: 41 trials of `takt_batches_observed_swings_6`, `takt_batches_observed_swings_12` and `takt_batches_observed_swings_16`, not selected, have 17 or 25 window cycles instead of 23 to 40.
+
+## fix: check the selected clock over a longer run and from a full build
+
+The clock about to be selected is also checked over 36,001 ticks from its usual start and over 108,000 ticks from 16 places of its window cycle on a full
+build. One that falls short there is not selected. Only these three jobs moved. The new clocks make the target from every start tick, from an empty and from a full build.
+
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN: worse. `coordinated_sources` stays selected, with its windows from before they were tightened: 308.75 -> 620 wakeups a minute, one decider combinator more. Accepted: the tightened clock loses a hand of 16 modules about every hundred window cycles (1% over 501 window cycles), as recorded in the game.
+- config-AGRICULTURAL_SCIENCE_250: worse. The selection moved from `takt_batches_observed_swings_2` (960 ticks, 1,891.65 wakeups a minute) to `coordinated_sources` (480 ticks, 2,374.05). Accepted: from a full build with the clock at tick 900 the earlier clock makes 230.5 packs a second of 250. It is still listed, as unstable.
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN: worse. `euclidean_swings` stays selected, with its windows from before they were tightened: 2,538.223 -> 4,938.843 wakeups a minute. Accepted: from a full build with the clock at tick 484 the earlier clock makes 232.5 advanced circuits a second of 240.
+
+## fix: stop a recycler when its next result might not fit
+
+A recycler and its inserters stop from the first count at which a result's next full amount could go over its stack, as recorded in the game, and the
+craft it has begun waits until every result has room. Before, they stopped at a whole stack. Only this job moved. No verdict, rate, window cycle or hold moved.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: worse, selected `coordinated_sources` f8d32766 -> 032c06b9, both stable at 240 a second on 40 ticks, 1,407.375 -> 1,478.25 wakeups a minute, windows inserter:6 38-38 -> 0-2,39-39, inserter:7 19-19 -> 18-21, inserter:11 4-31 -> 34-39,0-21. The recyclers now hold at most 200 of a result instead of 204, and their inserters are let in at other ticks. So the windows of `round_robin_polling` moved (1,924.875 -> 2,029.5 wakeups), and Coordinated Sources takes the windows of these three inserters from it. Accepted: the earlier clock rests on a recycler that takes items where the game's does not. The new clock holds in the game on one copy and on five copies, there also after losses and blocked output. Of `euclidean_swings`, not selected and unstable before and after, only the results hash moved.
+
+## fix: count the missed wakeups at containers that machines fill
+
+An inserter that goes to sleep at a chest or a car is woken when a machine places a result there later in the same tick, and one that took a part of a hand there is woken by the machine it puts into. Neither was counted. The clocks are the same: no selection, window, verdict, rate or hold moved, and only the counts of these two jobs did. The figures are from the single start of the record. The app shows the average over 12 start points, 775 for the selected clock of the overbeaconed build and 1,050 for that of the exact speed build.
+
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: worse by the count, not by the clock. `time_division_windows`, selected, counts 700 wakeups a minute instead of 100. Accepted: it is the same clock, and the game has these wakeups (672.9 a minute on its recording). `takt_batches_observed`, not selected, counts 1,575 instead of 300.
+- config-IRON_ORE_VOIDER_400_EXACT_SPEED: worse by the count, not by the clock. `time_division_windows`, selected, counts 1,050 wakeups a minute instead of 0. Accepted for the same reason; this build has no game recording of its own. `takt_batches_observed`, not selected, counts 2,450 instead of 50.
+
 ## fix: wake inserters at a container a tick after the change
 
 An inserter that waits at a full or empty chest, car, tank, wagon or rocket silo now acts a tick after the take or drop it waits for, as recorded in the game.

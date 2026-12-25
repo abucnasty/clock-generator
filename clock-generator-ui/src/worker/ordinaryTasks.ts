@@ -29,6 +29,7 @@ function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []
         assessment: { holds: clock.assessment.holds }, verdict: clock.verdict, judged_output_wait: clock.judged_output_wait,
         origin: JSON.stringify(clock.strategy ?? clock.id), lineage: parent,
         proof: clock.proofIdentity && JSON.stringify(clock.proofIdentity),
+        finished: clock.finished, confirmation_cut: clock.asBuilt?.confirmation_cut !== undefined,
         tightenInput: clock.tightenInput, blueprintString: clock.blueprintString, window_merge_cost: clock.windowMergeCost, outputSwingQualified: clock.outputSwingQualified,
     });
     return {
@@ -40,10 +41,12 @@ function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []
 }
 
 export function settleSlot(search: OrdinaryState, id: string, run: ClockAlternativeRunView | null,
-    counts?: CoreTaskCounts, smaller?: TaskCompletedResponse['smallerTimeStudy'], reused = false, allowance?: SmallerTimeStudyAllowanceState): boolean {
+    counts?: CoreTaskCounts, smaller?: TaskCompletedResponse['smallerTimeStudy'], reused = false, allowance?: SmallerTimeStudyAllowanceState,
+    check?: TaskCompletedResponse['check']): boolean {
     const ticket = search.pending.find(item => item.id === id);
     if (!ticket) return false;
     const work = reused ? 0 : counts?.ticks === undefined ? null : totalTicks(counts.ticks);
+    if (ticket.finished) return check !== undefined && advanceOrdinary(search, { kind: 'checked', ticket, work, check });
     return advanceOrdinary(search, { kind: 'reply', ticket, work,
         run: ordinaryRun(run), allowance, smaller: smaller && ordinaryRun(smaller.run) });
 }

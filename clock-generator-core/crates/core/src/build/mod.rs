@@ -39,8 +39,8 @@ struct Machine {
     target: Option<u64>,
     /// The chest it places its results into (a `result_target` of type chest: a slot chest or matching single-item buffer)
     chest_target: Option<u64>,
-    /// Each by-product's amount a craft (`amountPerCraftOf`)
-    by_product_amounts: Vec<f64>,
+    /// What a craft and a full productivity bar give of each by-product
+    by_product_amounts: Vec<(f64, f64)>,
     /// The fuel a burner machine burns (machineEnergy); None on any other energy source
     burner: Option<BurnerOf>,
     /// recipeLoopOf: the ingredients the recipe also makes, and those it makes at least a craft's worth of
@@ -168,13 +168,19 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
     let block_of = |o: &crate::game_data::Output| o.stack.map_or(0.0, |stack| if furnace || recipe.ingredients.is_empty() { stack } else { overload * o.amount });
     let blocked_at = block_of(main);
     let by_products_blocked_at = recipe.outputs[1..].iter().map(block_of).collect();
-    // byProductOf: amountPerCraftOf, the expected amount, which productivity multiplies but for the ignored part (Fraction
-    // arithmetic), as the tick reads it (`amount_per_craft.toDecimal()`, yield.ts 191)
+    // A craft gives a by-product's fixed amount, and a full bar gives it once more but for the ignored part
+    // (tests/game/mechanics/output-block/). A by-product by chance has its bonus spread over the crafts instead, since no
+    // recording shows a bar that pays one, and so has a machine that places its results: amountPerCraftOf, the expected
+    // amount, which productivity multiplies but for the ignored part (Fraction arithmetic)
     let by_product_amounts = recipe.outputs[1..]
         .iter()
         .map(|o| {
             let p = Fraction::parse;
-            Ok(p(o.expected - o.ignored)?.mul(&p(1.0)?.add(&p(m.productivity)?.div(&p(100.0)?)?)?)?.add(&p(o.ignored)?)?.to_decimal())
+            if o.expected == o.amount && !places_results {
+                return Ok((o.amount, p(o.expected - o.ignored)?.to_decimal()));
+            }
+            let spread = p(o.expected - o.ignored)?.mul(&p(1.0)?.add(&p(m.productivity)?.div(&p(100.0)?)?)?)?.add(&p(o.ignored)?)?.to_decimal();
+            Ok((spread, 0.0))
         })
         .collect::<Res<Vec<_>>>()?;
     // recipeLoopOf over the outputs, the main product first, with amountPerCraftOf's Fraction arithmetic
