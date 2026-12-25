@@ -90,6 +90,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- planning: an inserter that does not wait for a full hand may take several results of a machine out of its result target
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
 - simulation: a front stack waits for a splitter's full priority output by the rule recorded in the game; side loads and drops cut the lane it counts
 - simulation: a drill that still holds a full drop does not mine

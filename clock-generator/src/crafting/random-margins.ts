@@ -163,7 +163,10 @@ export interface RandomAmountMargin {
      * binomial's own quantile less the mean; the room the windows need
      */
     needed_items: number;
-    /** Items the windows can move beyond the expected in a window cycle, in the whole hands that fit in them */
+    /**
+     * Items the windows can move beyond the expected in a window cycle, in the whole hands that fit in them, less the
+     * whole hands that other results by chance need of the same inserters
+     */
     room_items: number;
     /** `room_items` in standard deviations */
     sigmas: number;
@@ -306,6 +309,9 @@ export function randomAmountMargins(
     if (plan.production_rate.counts !== "destroyed") {
         return { margins, crafting, windows: lengthened };
     }
+    // each inserter gets the most hands any result it takes is short of, so the rooms are read once all are known
+    const added_hands = new Map<string, number>();
+    const results: { margin: Omit<RandomAmountMargin, "room_items" | "sigmas" | "added_hands">; takers: Inserter[]; for_others: number }[] = [];
     const target = { item: plan.production_rate.machine_production_rate.item, counts: plan.production_rate.counts };
     for (const machine of targetMachinesOf(target, registry)) {
         const crafts = craftsPerWindowCycle(plan, machine, registry, cycles);
@@ -328,24 +334,21 @@ export function randomAmountMargins(
             }
             const sigma = Math.sqrt(variance);
             const needed = excessAtLevel(output.ingredient, rolls, level);
-            const before = roomOf(takers, output.item_name, windows, plan, cycles);
-            let added = 0;
-            if (before < needed) {
-                // the hands that are missing, shared by the takers: a swing more on that many of each one's windows
-                const hand = takers[0].metadata.stack_size;
-                added = Math.ceil((needed - before) / hand / takers.length);
-                for (const taker of takers) {
-                    const ranges = windows.get(taker.entity_id.id);
-                    if (ranges !== undefined) {
-                        lengthened.set(taker.entity_id.id, lengthenedWindows(ranges, added, taker.animation.total.ticks, window_cycle_ticks));
-                    }
-                }
+            // an inserter that takes other results that come by chance too needs whole hands of its room for their excess
+            const hand = takers[0].metadata.stack_size;
+            const for_others = machine.outputs
+                .filter(other => other !== output && takers.some(taker => taker.filtered_items.has(other.item_name)))
+                .reduce((sum, other) => sum + Math.ceil(excessAtLevel(other.ingredient, rolls, level) / hand) * hand, 0);
+            const before = roomOf(takers, output.item_name, windows, plan, cycles) - for_others;
+            // the hands that are missing, shared by the takers: a swing more on that many of each one's windows
+            const added = before < needed ? Math.ceil((needed - before) / hand / takers.length) : 0;
+            for (const taker of takers) {
+                added_hands.set(taker.entity_id.id, Math.max(added, added_hands.get(taker.entity_id.id) ?? 0));
             }
-            const room = added === 0 ? before : roomOf(takers, output.item_name, lengthened, plan, cycles);
-            margins.push({
+            results.push({ takers, for_others, margin: {
                 machine_id: machine.entity_id.number, item: output.item_name, inserter_ids: takers.map(it => it.entity_id.id),
-                crafts, expected_items: expected, sigma_items: sigma, needed_items: needed, room_items: room, sigmas: room / sigma, added_hands: added,
-            });
+                crafts, expected_items: expected, sigma_items: sigma, needed_items: needed,
+            } });
         }
         const capacity = machine.crafting_rate.crafts_per_tick * window_cycle_ticks;
         const sigma_crafts = Math.sqrt(variance_back);
@@ -358,6 +361,18 @@ export function randomAmountMargins(
             ticks_to_cover: ticksToCover(back, rolls / window_cycle_ticks, spare_per_tick, level),
             backlog: waiting === null ? [] : [...back_per_craft].map(([item, per_craft]) => ({ item, items: Math.ceil(waiting * per_craft / back_total - 1e-9) })),
         });
+    }
+    for (const taker of new Set(results.flatMap(it => it.takers))) {
+        const added = added_hands.get(taker.entity_id.id)!;
+        const ranges = windows.get(taker.entity_id.id);
+        if (added > 0 && ranges !== undefined) {
+            lengthened.set(taker.entity_id.id, lengthenedWindows(ranges, added, taker.animation.total.ticks, window_cycle_ticks));
+        }
+    }
+    for (const { margin, takers, for_others } of results) {
+        const room = roomOf(takers, margin.item, lengthened, plan, cycles) - for_others;
+        margins.push({ ...margin, room_items: room, sigmas: room / margin.sigma_items,
+            added_hands: Math.max(...margin.inserter_ids.map(id => added_hands.get(id)!)) });
     }
     return { margins, crafting, windows: lengthened };
 }

@@ -42,6 +42,8 @@ export interface CellInfo {
     trials_done?: boolean;
     /** The phase the probe set at tick 10 */
     clock?: {t: number; before: number; phase: number};
+    /** What the probe changed after it read tick t */
+    applied: {t: number; op: string; count?: number; spoils?: number}[] | Record<string, never>;
 }
 
 export type Column = (string | number)[];
@@ -54,6 +56,8 @@ export interface LabRecording {
             applied: {t: number; op: string; before?: {research: string; level: number; progress: string}; result?: boolean; queue?: string}[] | Record<string, never>}>;
         status: Record<string, string>;
         packs: string[];
+        /** The pack under test, when it spoils */
+        spoiling?: {spoil_ticks: number; result: string; lab_ignores: boolean; time_modifier: number; control: string};
         pressure: number;
         version: string;
     };
