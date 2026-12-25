@@ -18,6 +18,9 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a tick visits the inserters on the update list without a copy of it, and reads all wake-ups in one pass
 - contracts: a request's JSON is read in one pass, and a config that differs from the last one only in its inserters' enable controls takes over the rest of its parsed build
 - contracts: the periodic stock is written into the answer one series at a time, with the same bytes
+- contracts: the member `line_events` gives the output lines of a run as one row of numbers a hand, in place of `output_lines`
+- contracts: the members `flat_copies` and `flat_drops` give what the copies made, stopped at, took and dropped as flat rows of numbers, and `copies_belt` gives only the output belt of the copies at the ends of a run that goes on
+- contracts: a session counts a compact answer toward its bounds as the same answer in the ordinary form
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
 - planning: balance ingredient transfers across imported splitter routes

@@ -139,8 +139,8 @@ test.each([
     });
     expect([...new Set(asked.flatMap(({ request }) => COMPACT.filter(name => request.members[name])))].sort()).toEqual([...members].sort());
     asked.forEach(expectSameValues);
-    // the runs hold what the forms differ in: hands taken from the shared lane, ticks stopped, and with the lines hands held at a merge and hands
-    // still in their queue at the end
+    // the runs hold what the forms differ in: hands taken from the shared lane, ticks stopped, and with the lines
+    // hands held at a merge and hands still in their queue at the end
     const read = asked.filter(it => it.request.members.flat_copies).map(it => it.whole);
     expect(read.some(answer => answer.copies.taker_hands.some(([, hands]: [string, unknown[]]) => hands.length > 0))).toBe(true);
     expect(read.some(answer => answer.copies.stops.some((stop: any) => stop.stopped.length > 0))).toBe(true);
