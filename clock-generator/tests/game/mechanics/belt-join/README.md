@@ -215,7 +215,7 @@ head always first, and the line always first.
 | Copy | Receiving lane | Landings | Rows in which another rule differs from the game, of 721 |
 | --- | --- | --- | --- |
 | `entrance-line-at-point` | a stack every 128, one exactly at 60 at the first contest | 24 | side first 99, line first 100 |
-| `entrance-line-behind-point` | the same, one unit further back, at 61 | 24 | side first 0, line first 115 |
+| `entrance-line-behind-point` | the same, each stack 1 further back, at 61 | 24 | side first 0, line first 115 |
 | `entrance-behind-stack-ahead` | a stack every 80 | 24 | side first 225, line first 340 |
 
 - **The model gives the game's rows in every tick of all three copies.** A line stack at 60 goes first, and the side head
@@ -237,7 +237,7 @@ lands 64 behind the last of them. In `entrance-landing-123` the line stack ahead
   which is S + 63 (rule 2), as onto a straight belt.
 - **No free room is asked for behind the spot:** at 123, heads land with the next line stack 1, 13 and 128 behind them.
 - **A line stack exactly at the spot goes first:** with one at 123, the head waits and lands two ticks later.
-- Heads that arrive moving (7 before their line's end) and heads that stand at it both land at 123.
+- Heads that arrive moving and heads that had waited both land at 123.
 - **Kept:** all four copies. The TypeScript model replays them.
 
 ## Limits
