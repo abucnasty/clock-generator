@@ -8,7 +8,7 @@ import { DEFAULT_KICK_START_ITEMS } from './kick-start';
 import type { StartDependence } from './start-dependence';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
 import { notTriedSentence } from './why-not-stable';
-import { BELT_PICKUP_CALIBRATION, OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBeltPickups } from '../config/pickup-calibration';
+import { OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBeltPickups } from '../config/pickup-calibration';
 import type { Config } from '../config/schema';
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from '../config/side-loaded-drop';
 import { chestName } from '../common/entity-types';
@@ -164,8 +164,7 @@ export function beltPickupNotTestedInsights(config: Config): ClockInsight[] {
             scope: "build",
             title: "Not tested: belt pickup outside 16-item hands on 4-item belt stacks",
             what: described(calibrated_kind),
-            why: `${BELT_PICKUP_CALIBRATION}. At other belt stack sizes and hand sizes the simulator's pickup timing has not been `
-                + "compared with the game.",
+            why: "The timing of this belt pickup is not tested in the game.",
             explanation,
         });
     }

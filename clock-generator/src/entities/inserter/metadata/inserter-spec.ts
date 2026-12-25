@@ -210,7 +210,7 @@ const EVERY_COMBINATION = {
 } as const;
 const NORMAL_AND_LEGENDARY_ON_TURBO = {
     hands: RESEARCH_HAND, qualities: ["normal", "legendary"], belts: ["turbo-transport-belt"], stacks: [4], supplies: ["moving", "backed"],
-    limits: "beside an underground belt, and with the item on one lane, only normal and legendary inserters on a turbo belt with belt stacks of 4",
+    limits: "in this place, only normal and legendary inserters on a turbo belt with belt stacks of 4",
 } as const;
 
 /**

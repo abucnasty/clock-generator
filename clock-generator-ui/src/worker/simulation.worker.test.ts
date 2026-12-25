@@ -1575,9 +1575,7 @@ if (part === 'main') describe('live advice on a gear assembler, which does not b
     });
 
     /** The engine's warning for gears({ stack_size: 2 }) in the generation log */
-    const pickup_not_tested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks. Belt pickup timing is calibrated '
-        + 'with 16-item hands on 4-item belt stacks only; at other belt stack sizes and hand sizes it has not been compared with the '
-        + 'game, so the clock may not match the game.';
+    const pickup_not_tested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks. The clock may not match the game.';
 
     it('warns live of a belt pickup of untested timing with the engine\'s data, which the site words, and Check goes on', async () => {
         const config = gears({ stack_size: 2 });

@@ -155,9 +155,6 @@ export function describeUncalibratedPickup(pickup: UncalibratedBeltPickup, names
     return `${inserter} picks up ${textWords().item(pickup.item)} from ${theName(beltNameInText(pickup.belt_id, names.build, options))}${stacks}${hand}${lane}.`;
 }
 
-/** What belt pickup timing was calibrated on, and what that means elsewhere */
-export const BELT_PICKUP_CALIBRATION = "Belt pickup timing is calibrated with 16-item hands on 4-item belt stacks only";
-
 /** What the belt pickup of the other inserters was compared with the game on */
 export const OTHER_INSERTER_BELT_PICKUP = "Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter "
     + "on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16)";
@@ -176,8 +173,7 @@ export function beltPickupNotTestedNote(pickups: readonly UncalibratedBeltPickup
     const other = pickups.filter(pickup => pickup.recorded_hands !== undefined);
     const parts: string[] = [];
     if (calibrated_kind.length > 0) {
-        parts.push(`${described(calibrated_kind)} ${BELT_PICKUP_CALIBRATION}; at other belt stack `
-            + "sizes and hand sizes it has not been compared with the game, so the clock may not match the game.");
+        parts.push(`${described(calibrated_kind)} The clock may not match the game.`);
     }
     if (other.length > 0) parts.push(`${described(other)} ${OTHER_INSERTER_BELT_PICKUP}. In other builds the clock may not match the game.`);
     return `Not tested: ${parts.join(" ")}`;

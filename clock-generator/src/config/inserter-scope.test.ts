@@ -231,7 +231,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
 
         it("keeps the words of its neighbours: both lanes there, and one lane of a straight belt", () => {
             expect(insertersScopeProblem(beside("side-exit", 1, { prototype: "bulk-inserter", quality: "rare" }, [lane("iron-plate"), lane("iron-plate")])))
-                .toMatch(/^Inserter 1: picking up from a belt with a rare bulk-inserter .*The nearest supported combination: /);
+                .toMatch(/^Inserter 1: picking up from a belt with a rare bulk-inserter .*this combination is not in the game recordings \(in this place, only normal and legendary inserters on a turbo belt with belt stacks of 4\)\. The nearest supported combination: /);
             expect(insertersScopeProblem(beside("side-straight", 1, { prototype: "bulk-inserter", quality: "rare" })))
                 .toMatch(/^Inserter 1: picking up from a belt with a rare bulk-inserter .*The nearest supported combination: /);
         });

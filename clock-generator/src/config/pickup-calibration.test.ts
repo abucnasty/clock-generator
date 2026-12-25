@@ -205,8 +205,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         });
         config.inserters.push({ ...config.inserters[0], id: 3, prototype: "bulk-inserter", stack_size: 11 });
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(config))).toBe(
-            "Not tested: Inserter 1 picks up iron plate from belt 1 with a 12-item hand. Belt pickup timing is calibrated with 16-item hands on 4-item belt "
-            + "stacks only; at other belt stack sizes and hand sizes it has not been compared with the game, so the clock may not match the game. "
+            "Not tested: Inserter 1 picks up iron plate from belt 1 with a 12-item hand. The clock may not match the game. "
             + "Inserter 3 picks up iron plate from belt 1 with an 11-item hand. Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16). In other builds the clock may not match the game.");
     });
 
@@ -219,11 +218,9 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         expect(uncalibratedBeltPickups(missing_belt)).toEqual([]);
     });
 
-    it("are told in one note: what is not tested, what is calibrated, and that the clock may not match the game", () => {
+    it("are told in one note: what is not tested, and that the clock may not match the game", () => {
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }], feeder: { stack_size: 12 } })))).toBe(
-            "Not tested: Inserter 1 picks up iron plate from belt 1 in 2-item belt stacks with a 12-item hand. Belt pickup timing is "
-            + "calibrated with 16-item hands on 4-item belt stacks only; at other belt stack sizes and hand sizes it has not been "
-            + "compared with the game, so the clock may not match the game.");
+            "Not tested: Inserter 1 picks up iron plate from belt 1 in 2-item belt stacks with a 12-item hand. The clock may not match the game.");
     });
 });
 
@@ -238,8 +235,7 @@ describe("a generation with a belt pickup outside the calibration", () => {
                 scope: "build",
                 title: "Not tested: belt pickup outside 16-item hands on 4-item belt stacks",
                 what: "The inserter that takes iron plate picks up iron plate from the iron plate belt in 2-item belt stacks.",
-                why: "Belt pickup timing is calibrated with 16-item hands on 4-item belt stacks only. At other belt stack sizes and "
-                    + "hand sizes the simulator's pickup timing has not been compared with the game.",
+                why: "The timing of this belt pickup is not tested in the game.",
                 explanation: "The clock may not match the game: its rate, stability and wakeups are worked out from pickup timing "
                     + "never checked there.",
             }]);
