@@ -27,7 +27,7 @@ when it has `environment: cloudflare`. To set a value, use `gh secret set <name>
 The check names are the `name` values in `test.yml`.
 
 On each push to `master`, Test checks the pushed commit. It runs the tests for each push,
-also when the push changes only documentation. All checks below run except the record checks and the pull request step
+also when the push changes only documentation. All checks below run except `Rec 1/2`, `Rec 2/2`, `Rec summary` and the pull request step
 that checks Avoid words. The names of `Unit tests`, `Code checks`, `Docs checks`, `Rust core`, `Gen summary`, `UI build`, `UI browser`, `UI samples` and the skipped
 `Rec summary` start with `Master push / ` in this run. The table shows the names and conditions for pull requests,
 manual runs and Release calls.
@@ -41,8 +41,9 @@ manual runs and Release calls.
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |
 | Gen 1/2 and Gen 2/2 | The generation tests, in two shards | Pull requests to `master` or `prod`, and runs with `generation` set to `true` |
 | Gen summary | The result of the Gen shards | Pull requests to `master` or `prod`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
-| Rec 1/2 and Rec 2/2 | The samples and fixtures of the blast, in two shards | Pull requests to `master` or `prod` only |
+| Rec 1/2 and Rec 2/2 | The samples and fixtures of the blast, in two shards. A pull request into `master` leaves out the builds of `clock-generator/ci/after-merge-builds.json`, unless it changes the record of one of them. | Pull requests to `master` or `prod` only |
 | Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` or `prod` only. Correct when the changes are only documentation. |
+| Master push / Rec after merge | Generates the builds that a pull request into `master` leaves out, and compares them with their record | Each push to `master` |
 | `UI unit 1/2` and `UI unit 2/2` | Fast tests of the UI (`npm run test:fast`), in two shards. The first shard also runs knip. The second saves the Rust core module when it compiled the module. | Each run |
 | UI build | The result of the `UI unit` shards | Each run |
 | UI samples 1/2 and UI samples 2/2 | The UI tests that make the clock of each sample, in two shards | Each run |
