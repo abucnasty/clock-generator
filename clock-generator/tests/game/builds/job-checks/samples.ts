@@ -25,7 +25,6 @@ import { isNotChecked } from '../../../../src/crafting/assessment';
 import { runOnSharedLanes } from '../../../../src/crafting/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
-import { lithiumSiloCases } from '../lithium-plate-80-silo-chest-clock-fixtures';
 import type { ProofLedgerRow } from '../../../../src/crafting/assessment';
 import { agricultural_backed_up } from './variants';
 import { assertWitnesses } from './return-witnesses';
@@ -358,25 +357,11 @@ const lithium: JobCheck[] = [
     {
         name: 'every clock of the build says the two drops side-load onto another belt',
         run: ({ generated }) => {
-            for (const variant of lithiumSiloCases()) {
-                const chosen = generated.alternatives.find(alternative => alternative.id === variant.alternative)!;
-                expect(chosen.insights.filter(insight => insight.id === 'side-loaded-drop').map(insight => insight.what), variant.name).toEqual([
+            for (const clock of generated.alternatives) {
+                expect(clock.insights.filter(insight => insight.id === 'side-loaded-drop').map(insight => insight.what), clock.id).toEqual([
                     'The inserter (inserter 15) that drops lithium plate drops onto a 3 tile belt buffer that side-loads onto another belt. '
                     + 'The inserter (inserter 16) that drops lithium plate drops onto a 3 tile belt buffer that side-loads onto another belt.']);
             }
-        },
-    },
-    // from src/crafting/coordinated-sources.generation.test.ts: the recommended clock is on 4,320 ticks; the clock of 3⅓ wakeups a minute that the
-    // game held is composed on 2,160 ticks, the window cycle of the time-division windows, the best-ranked stable clock on another window cycle
-    {
-        name: "the per-branch clock is composed on the window cycle of the next best clock where that gives fewer wakeups than the recommended clock's",
-        run: ({ generated }) => {
-            const recommended = generated.alternatives.filter(it => it.id !== "coordinated_sources")
-                .reduce((best, it) => (it.verdict === "stable" && it.ranking.wake_ups_per_minute! < best.ranking.wake_ups_per_minute! ? it : best));
-            expect([recommended.id, recommended.result.simulation_duration.ticks]).toEqual(["takt_batches_observed_swings_4", 4320]);
-            const selected = selectedOf(generated);
-            expect([selected.id, selected.verdict, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", "stable", 2160]);
-            expect(selected.ranking.wake_ups_per_minute).toBeCloseTo(3.3333333333333335, 3);
         },
     },
 ];

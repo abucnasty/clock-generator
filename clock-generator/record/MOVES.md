@@ -8,6 +8,17 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: wake inserters at a container a tick after the change
+
+An inserter that waits at a full or empty chest, car, tank, wagon or rocket silo now acts a tick after the take or drop it waits for, as recorded in the game.
+Before, it acted in that same tick when it was built first. No verdict of a selected clock, rate of one or hold moved. Only these 16 jobs moved.
+
+- config-LITHIUM_PLATE_80_SILO_CHEST: worse. The selection moved from `coordinated_sources` (2,160 ticks, 3.333 wakeups a minute) to `euclidean_swings` (1,080 ticks, 6.667). Accepted: `euclidean_swings` was on 72 ticks with 620 wakeups and is now the recommended clock, and Coordinated Sources takes no windows from a clock whose window cycle does not divide the recommended one, so the earlier clock is no longer composed. That clock still holds in the simulator, with the same wakeups. Seven other clocks moved.
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: the selection moved from `takt_batches_observed` to `time_division_windows`, both with no wakeups on 144 ticks. The earlier clock still holds, but one of its inserters now waits at the empty car twice a window cycle, 50 wakeups a minute.
+- containers-container-wagon-normal, containers-container-wagon-legendary, containers-container-wagon-filtered: the selection moved from `takt_batches_observed` to `time_division_windows`, both with no wakeups on 192 ticks, with one decider combinator fewer.
+- config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-LDS_240, containers-container-car-mixed, containers-container-tank-mixed, containers-container-wagon-legendary-mixed: windows of the selected clock moved. Its strategy, wakeups, rate and window cycle are the same.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-IRON_PLATE_80_CAR_CHEST, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN, config-STEEL_PLATE_26_WAGON_CHEST, variants-STEEL_HUB_26_CONTAINER_OUTPUT: the selected clock is the same. Other listed clocks or results hashes moved.
+
 ## fix: land drops on occupied belts where the game does
 
 A stack lands on an occupied belt by the rule recorded in the game. Only the results hash of one listed clock in each of these four jobs moved.
