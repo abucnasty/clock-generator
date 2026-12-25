@@ -1844,6 +1844,27 @@ mod tests {
         assert_eq!(targets_of(&setpoint, Some(&period)).unwrap().1.lcm, Some(3.0));
     }
 
+    /// About 0.047 jellynut seeds a tick into a stack of 10: a window takes one hand, so it comes back before more than a hand
+    /// builds up, and with a hand of 8 before the 2 the stack has room for over it (unplanned-inserter-clock.test.ts)
+    #[test]
+    fn a_by_product_clock_comes_back_within_a_hand() {
+        let item = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        for (hand, modulus) in [(1, 21.0), (4, 84.0), (8, 42.0)] {
+            let config = crate::config::config_of_value(serde_json::json!({
+                "setpoint": {"item": item("jelly"), "items_per_second": 1, "copies": 1}, "belts": [],
+                "machines": [{"id": 1, "recipe": item("jellynut-processing"), "crafting_speed": 56.122, "productivity": 150}],
+                "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}],
+                "inserters": [{"id": 1, "prototype": "stack-inserter", "quality": "legendary", "stack_size": hand,
+                    "filters": [item("jellynut-seed")], "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}}],
+            }))
+            .unwrap();
+            let b = crate::config::build_for_run(&config, &data).unwrap().plan_build();
+            let clocks = unplanned_inserter_clocks(&b, 2688.0, None).unwrap();
+            assert_eq!(clocks.iter().map(|c| (c.kind, c.modulus)).collect::<Vec<_>>(), [("by-product", modulus)], "a hand of {hand}");
+        }
+    }
+
     /// setpoint-rate.test.ts and output-cycle.test.ts 39-52 (master 2ed8519f): the exact arithmetic of a rate pair
     #[test]
     fn ts_exact_rate_arithmetic() {
@@ -2170,9 +2191,9 @@ fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, 
     for o in by_products {
         let hand = a.hand_for(&o.item);
         let rate = per_craft(o, m.productivity)?.mul(&parse(crafts_per_tick)?)?.to_decimal();
-        // roomForByProduct: under its output block where that is less than its stack, else over a hand in the stack
+        // roomForByProduct: at most a hand; under its output block where that is less than its stack, else over a hand in the stack
         let stack = o.stack.expect("a by-product has an item stack");
-        let room = if o.blocked_at < stack { hand.min(o.blocked_at - o.amount) } else { stack - hand }.max(1.0);
+        let room = hand.min(if o.blocked_at < stack { o.blocked_at - o.amount } else { stack - hand }).max(1.0);
         limits.push(((hand / rate).floor(), (room / rate).floor()));
     }
     // the first of the soonest, as a strict `<` scan keeps it

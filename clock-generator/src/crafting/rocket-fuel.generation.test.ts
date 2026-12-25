@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { config_paths } from "../config/config-paths";
+import { loadConfigFromFile } from "../config/loader";
 import { entityRouteProblemsOf, rocketFuelSample, type RocketFuelSample } from "./generate-blueprint-test-helpers";
 
 // The two builds of this suite (the sample, and the same with the jelly inserters at a hand of 15) are in files of their own
@@ -79,5 +80,14 @@ describe("generateClockForConfig", () => {
                 view.fuel_levels.forEach(levels => expect(Number.isFinite(levels.min_level), alternative.id).toBe(true));
             }
         });
+    });
+
+    // a window takes one hand of seeds: were more to come between two windows, they would fill the output and stop the machine
+    it.each([1, 4])("rocket fuel is stable with a seed inserter that takes a hand of %i", async (hand) => {
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
+        config.inserters.find(it => it.id === 11)!.stack_size = hand;
+        const { alternative } = await rocketFuelSample(config, []);
+        expect(alternative("planned-belt-slack").verdict).toBe("stable");
+        expect(alternative("planned-belt-slack").assessment.items_per_second).toBe(60);
     });
 });
