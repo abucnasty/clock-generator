@@ -112,7 +112,7 @@ export function outputBeltJoinOf(geometry: OutputBeltGeometry): OutputBeltJoin {
     // a drop onto a straight belt from beside it lands about the tile's middle; onto an underground end, about its drop spot there
     for (const drop of geometry.drops) {
         drops.set(drop.copy, { line: line(drop.line).id, spot: drop.drop_tile === undefined ? TILE_MIDDLE : dropSpotOn(drop.drop_tile) });
-        if (drop.drop_tile?.underground === "entrance") for (const tile of bothLanes(drop.line!)) tile.entrance = "whole tile";
+        if (drop.drop_tile?.underground === "entrance") for (const tile of bothLanes(drop.line!)) tile.entrance ??= "whole tile";
     }
 
     return {
