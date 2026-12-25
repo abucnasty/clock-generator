@@ -3,7 +3,7 @@ import type { GroundInserterNote, InserterFormData, MachineFormData } from '@/ut
 import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
-import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, outputDropFact, pickupFact, pickupNotTestedWhy, type Advisory } from '../utils/advisory';
+import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, outputDropFact, pickupFact, pickupNotTestedWhy, sharedDrillSlotsRows, type Advisory } from '../utils/advisory';
 import { groundInserterLine } from '../utils/blueprintPaste';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { WithQuality } from '@/controls/QualityBadge';
@@ -116,6 +116,8 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
                     </Box>;
                 })}
             </Box>;
+        case 'shared-drill-slots':
+            return <Facts rows={sharedDrillSlotsRows(advisory.shared, itemLabel)} />;
         case 'machine-prototype':
             return <Box sx={{ display: 'grid', gap: 1 }}>
                 {advisory.machines.map(machine => <Typography variant="body2" key={machine.machine_id}>{machine.message}</Typography>)}

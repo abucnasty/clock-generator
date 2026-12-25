@@ -367,7 +367,7 @@ and quality's turn). A dead-ended lane starts as its feeders fill it from empty,
 arm. On the nine copies of automation science 240 with the scaffold's four feeders stated, the run equals the game's
 lane, feeders and takers on every tick from the start of the clock to the copper stop (7,473 ticks), and a run from the
 game's state at the stop follows every copy through the stop and the restart for 2,829 ticks (#737). The generation
-does not see the feeders yet: it judges the clock on the config without its outside supply.
+clocks the config without its outside supply. It keeps the feeders for the checks of each clock on the shared lanes.
 
 A shared lane of `lane_end` `dead_end` that states its `underground_entrances` (the middle of each entrance with an exit after
 it, in tiles from the middle of copy 1's pickup tile, upstream negative) runs as the game's lines: the game cuts a lane at

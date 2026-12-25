@@ -413,6 +413,14 @@ describe('the causes that keep Import off', () => {
             { name: 'Machine 3', entity: { entity_number: 73 } }, { name: 'Belt 4, lane 2', entity: { entity_number: 74 } }]);
     });
 
+    it('names a rocket silo set to automatic requests, in the words of the setting', () => {
+        const [cause, ...others] = pasteBlockers(state({ blueprint: { questions: 0, failed: false, asking: false, pictureNumber: number => number - 70,
+            silo_blockers: [{ entity_number: 72, inserters: [1, 2], drills: [1] }] } }));
+        expect(others).toEqual([]);
+        expect(cause).toEqual({ code: 'silo', progress: false, names: [{ name: 'Rocket silo 2', entity: { entity_number: 72 } }],
+            text: 'Rocket silo 2 is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Switch the setting off in Factorio, then copy the blueprint again.' });
+    });
+
     it('lists every condition in order, the ask still out as progress', () => {
         const all = state({ preview: { counts: [{ replacing: false, incoming: 1 }], crossings: [crossing], geometry_problem: 'Inserter 1 has an imported drop position.' },
             blueprint: { questions: 2, failed: true, asking: true } });

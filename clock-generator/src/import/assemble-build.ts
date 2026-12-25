@@ -23,6 +23,7 @@ import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type Ins
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
 import { placesOf, questionLayoutOf } from './question-layout';
+import { siloBlockersOf } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
 import { beltBaseOf, laneStackAt, singleItemFeedersOf, singleItemLanesOf, type SingleItemFeeders } from './single-item-lanes';
 import { speedsOf, type SpeedData, type SpeedResult } from './speeds';
@@ -737,6 +738,7 @@ export function assemble(
         ] : [],
         ...(missing_circuit_recipes.length > 0 && { missing_circuit_recipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
+        ...siloBlockersOf({ ...listed, drills: listed.drills?.configs ?? [], chests: listed.chests ?? [] }, kept_chests, entity_of, data, flows_data),
         machines: fluid_machine_layout.size > 0
             ? listed.machines.map(machine => ({ ...machine, ...fluid_machine_layout.get(machine.id) })) : listed.machines,
         drills: listed.drills?.configs ?? [],
