@@ -63,8 +63,8 @@ the values that were changed by hand since. The words of the path are in
 The research numbers of the user's game are kept as named research profiles in this browser.
 [src/utils/researchProfiles.ts](src/utils/researchProfiles.ts) owns the profile store on the storage adapter passed
 from the shell (`page_local` in `localStorage` under `PROFILES_KEY`, `clock-generator-research-profiles`, with a backup
-copy beside it). A share link and a configuration file carry the numbers and the name of the profile, as a label, in
-the build's `research` block, not the profile itself: another browser has its own profiles.
+copy beside it). A configuration file carries the numbers and the name of the profile, as a label, in the build's
+`research` block, not the profile itself: another browser has its own profiles.
 
 ## Maintaining the UI
 
