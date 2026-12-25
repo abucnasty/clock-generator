@@ -50,6 +50,9 @@ export interface CellInfo {
 /** What the game reports of a row of labs, read at tick 5 and in the last tick */
 export interface RowInfo {
     force: string;
+    /** The middle of lab 1 */
+    x: number;
+    y: number;
     /** All labs at tick 5, then all of them in the last tick */
     labs: {t: number; speed: number; speed_bonus: number; beacons: number; base_speed: number; drain: number}[];
     /** Inserter `name` fills that lab; pickup and drop are "lab n" or the name of the entity */
