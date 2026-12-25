@@ -324,8 +324,10 @@ fn copies_witnesses_match_the_live_world(fixture: &[u8]) -> Vec<(Value, ReturnWi
     let published: Vec<Value> = answer["fields"]["disturbance_trial"]["trials"].as_array().unwrap().iter()
         .flat_map(|trial| [trial.get("return_witness"), trial.get("priced_repeat").and_then(|p| p.get("return_witness"))])
         .flatten().cloned().collect();
-    assert_eq!(published.len(), checked.len());
-    published.into_iter().zip(checked).collect()
+    // With `wakecheck` the session makes the run again, so each run's witnesses are held against the published ones
+    let runs = if cfg!(feature = "wakecheck") { 2 } else { 1 };
+    assert_eq!(checked.len(), runs * published.len());
+    std::iter::repeat_n(published, runs).flatten().zip(checked).collect()
 }
 
 #[test]
