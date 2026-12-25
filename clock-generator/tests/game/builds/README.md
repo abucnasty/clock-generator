@@ -761,7 +761,7 @@ drill is no supply that stops in the generator's checks; here it is stopped as t
 recordings window cycle for window cycle with the 2-window-cycle families.
 
 [steel-plate-26-wagon-chest-clock-controls.json](steel-plate-26-wagon-chest-clock-controls.json) holds the 2 native summaries, recorded on Factorio
-2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **Both meet their target over a baseline of one whole period (11,520 ticks, 4,992 of 4,992), fall in every
+2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **Both meet their target over a baseline of one whole window cycle (11,520 ticks, 4,992 of 4,992), fall in every
 disturbance and recover from each; the two build orders give the same summary.** A
 full plate or steel filter stops a furnace a few ticks a window cycle in some states, with no steel lost (the sample's README).
 `clock-controls.test.ts` pins each clock against the record and checks it against its native summary.
@@ -1360,7 +1360,8 @@ clock in [missing-recordings-clock-controls.json](missing-recordings-clock-contr
 
 ## The clocks that a wait at a container moved
 
-A machine wakes an inserter that waits at a container with a part of a hand. With this wake repaired in the simulator, sixteen recorded cases got another clock.
+An inserter that waits at a container is in sleep, and a take or a drop there wakes it for the next tick. A machine also wakes one that holds a part of a hand for it.
+With this repaired in the simulator, sixteen recorded cases got another clock.
 Each clock was recorded once on Factorio 2.1.24, with `CLOCK_RECORDING_CACHE=off`. The start and the losses are those of the case.
 Fifteen hold. The lithium clock with 7 output swings reaches no steady state within 36,000 ticks, as before, and the simulator does not hold it either.
 
@@ -1380,7 +1381,7 @@ Fifteen hold. The lithium clock with 7 output swings reaches no steady state wit
 The cases of a row give the same summary. A recovery is a whole minute at the target, so 3,600 ticks is the least after an output of zero.
 A loss that ends before the minute's output has fallen far takes less.
 
-**Wakeups a minute.** The game's are counted over whole window cycles at the end of the recording. The simulator's are those of the record.
+**Wakeups a minute.** The game's are counted over the last whole window cycles of the recording. The simulator's are those of the record.
 
 | Case | Game | Simulator |
 | --- | ---: | ---: |
@@ -1395,7 +1396,7 @@ A loss that ends before the minute's output has fallen far takes less.
 
 - **Lithium with 1 output swing, and `lds-240`:** the wakeups that the simulator does not have are at inserters that take from a machine and drop on a belt, not at the container. The cause is not found.
 - **Ore voider:** the simulator gives the returned ore back evenly, at its expected amount. The game rolls for each craft, so the wakeups of the two inserters at the car vary from cycle to cycle.
-  The clock before it has 314 a minute in the game and 300 in the simulator. Both game figures come from an extra reading of the car's contents, which the recording does not hold. The count leaves out an inserter that falls asleep and is woken in the same tick.
+  The clock before it has 314 a minute in the game and 300 in the simulator. Both game figures come from an extra reading of the car's contents, which the recording does not hold. The count leaves out an inserter that goes to sleep and is woken in the same tick.
 - The steel wagon and the lithium clock with 7 output swings are not in the table: their cycles are longer than the recording.
 
 The summaries of the clocks before are in the `*-clock-history-controls.json` file of each family.
