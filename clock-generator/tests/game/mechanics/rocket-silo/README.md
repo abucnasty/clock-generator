@@ -56,4 +56,4 @@ ROCKET_SILO_CAPTURE_DIR=.scratch/rocket-silo-run \
   npm run test:game -- tests/game/mechanics/rocket-silo/rocket-silo.game.test.ts -t 'launch'
 ```
 
-`audit` in place of `launch` stops 20 ticks after the first order and only checks that every cell stands as it should.
+`audit` in place of `launch` stops 20 ticks after the first order and only checks that every silo stands as it should.
