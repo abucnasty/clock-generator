@@ -827,6 +827,12 @@ impl<'r, 'a> Pass<'r, 'a> {
         let updated_off = now.shown_before == Shown::Off;
         let off = now.shown == Shown::Off;
         let mut woke = None;
+        if self.lists != 0 && self.hand.counted.takes_from_container && now.held > now.held_before {
+            // it takes in this tick's update, so a drop into the container woke it in an earlier tick, which is not counted:
+            // an empty hand is shown waiting until then. This update can end in a sleep of its own
+            self.lists = 0;
+            self.awake = true;
+        }
         if self.lists != 0 {
             // asleep when the tick began: the first alarm on one of its lists wakes it, an inserter's before a machine's
             let (at_sink, at_source) = (self.lists & ON_SINK != 0, self.lists & ON_SOURCE != 0);

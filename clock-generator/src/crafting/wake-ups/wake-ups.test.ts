@@ -398,6 +398,13 @@ describe("the rule \"kept-lists\"", () => {
         expect(wakes(taker(waiting, part), [], [other])).toBe(1);
         // woken by a drop it took nothing of (shown working), it waits for items alone from its next update on
         expect(wakes(taker([WORKING, WORKING, MORE, WORKING, MORE, MORE], part), [5])).toBe(0);
+        // asleep there with an empty hand and woken by a drop, which is not counted: it takes a part a tick later and goes to
+        // sleep in that update, whatever it is shown as while its hand is empty and in the tick of the take
+        for (const woken of [SOURCE, WORKING]) for (const took of [MORE, WORKING]) {
+            const late = taker([WORKING, SOURCE, woken, took, MORE, MORE], [0, 0, 0, 5, 5, 5]);
+            expect(wakes(late, [4])).toBe(took === MORE ? 1 : 0);
+            expect(wakes(late, [3])).toBe(1);
+        }
         // switched off asleep it keeps the list
         expect(wakes(taker([WORKING, WORKING, MORE, OFF, OFF, OFF], part), [4])).toBe(1);
         // not where it took nothing in that update, with a full hand, or from a chest that never runs out or a belt

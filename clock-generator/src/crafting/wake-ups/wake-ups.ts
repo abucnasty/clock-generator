@@ -334,6 +334,12 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         const counting = tick >= first;
         const updated_off = off[tick - 1] === 1;
         let woke: WatchedEnd | null = null;
+        if (lists !== 0 && inserter.takes_from_container === true && held[tick] > held[tick - 1]) {
+            // it takes in this tick's update, so a drop into the container woke it in an earlier tick, which is not counted:
+            // an empty hand is shown waiting until then. This update can end in a sleep of its own
+            lists = 0;
+            awake = true;
+        }
         if (lists !== 0) {
             // asleep when the tick began: the first alarm on one of its lists wakes it, an inserter's before a machine's
             woke_in = JOIN_INSERTERS;
