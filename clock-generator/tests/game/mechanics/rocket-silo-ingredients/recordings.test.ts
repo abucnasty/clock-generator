@@ -1,6 +1,6 @@
 import {describe, expect, test} from "vitest";
 import {OverloadMultiplier} from "../../../../src/entities/machine/traits/overload-multiplier";
-import {CASES, FOUR_SPEEDS, HAND, type Ingredient, INGREDIENTS, NINE_SPEEDS, PREDICTED_LIMITS, SOURCE_ON, SPEEDS, STACKS} from "./cases";
+import {CASES, DONE_CASES, EMPTY_AT, FOUR_SPEEDS, HAND, type Ingredient, INGREDIENTS, NINE_SPEEDS, PREDICTED_LIMITS, SOURCE_ON, SPEEDS, STACKS, WAKE_AT} from "./cases";
 import {type Changes, type InserterLog, loadRecording, type SiloRecording, valueAt} from "./recording";
 
 /**
@@ -8,6 +8,7 @@ import {type Changes, type InserterLog, loadRecording, type SiloRecording, value
  * rocket silos, and what they do when a silo has made both rockets. See README.md.
  */
 const crafting = loadRecording("ingredients");
+const done = loadRecording("done-silos");
 
 const caseOf = (recording: SiloRecording, name: string) => {
     const info = recording.info.cases.find(it => it.name === name)!, log = recording.logs[name];
@@ -39,10 +40,12 @@ const FED: {name: string; limit: number; inserters: number}[] = [
 const NINES = FED.filter(it => it.inserters === 9);
 
 test("the game version, the hand and the crafting speeds", () => {
-    expect(crafting.info.version).toBe("2.1.24");
-    expect(5 + crafting.info.force.bulk_inserter_capacity_bonus).toBe(HAND);
-    expect(crafting.finished).toBe(true);
-    expect(crafting.info.cases.map(it => it.name)).toEqual(CASES.map(it => it.name));
+    for (const [recording, cases] of [[crafting, CASES], [done, DONE_CASES]] as const) {
+        expect(recording.info.version).toBe("2.1.24");
+        expect(5 + recording.info.force.bulk_inserter_capacity_bonus).toBe(HAND);
+        expect(recording.finished).toBe(true);
+        expect(recording.info.cases.map(it => it.name)).toEqual(cases.map(it => it.name));
+    }
     // two beacons give 2.1213 of their modules' speed, which the game does not cut to whole percents
     for (const {name, speed} of CASES) expect.soft(caseOf(crafting, name).info.crafting_speed, name).toBeCloseTo(speed === 7.8 ? 7.80325 : speed, 9);
 });
@@ -144,5 +147,60 @@ describe("a silo that has made both rockets", () => {
         expect(it.inserters.map(({log}) => valueAt(log.hand, full))).toEqual([8, 3, 14, 0]);
         expect(it.inserters.map(({log}) => valueAt(log.hand, it.end))).toEqual([8, 3, 14, 0]);
         for (const {log} of it.inserters) expect.soft(log.hand.at(-1)![0]).toBeLessThanOrEqual(full);
+    });
+});
+
+describe("the last part closes the ingredient slots", () => {
+    const made = caseOf(done, "both-made"), missing = caseOf(done, "one-part-missing");
+
+    test("the two silos differ only in the last part when their chests are filled", () => {
+        expectBothDone(made, SOURCE_ON);
+        expect(missing.silo_status(SOURCE_ON)).toBe("rocket_ready");
+        expect(valueAt(missing.log.parts, SOURCE_ON)).toBe(49);
+        for (const it of [made, missing]) for (const item of INGREDIENTS) expect.soft(valueAt(it.log[item], SOURCE_ON), `${it.info.name}: ${item}`).toBe(0);
+    });
+
+    test("with 49 parts every inserter starts in the next tick, with 50 none does", () => {
+        for (const {item, log} of missing.inserters) expect.soft(log.hand, item).toEqual([[0, 0], [SOURCE_ON + 1, HAND], [SOURCE_ON + 5, 0]]);
+        for (const {item, log} of made.inserters) expect.soft(log.hand, item).toEqual([[0, 0]]);
+        // it says that it waits for items, beside a full chest
+        for (const {item, log} of made.inserters) expect.soft(made.status(log.status, EMPTY_AT), item).toBe("waiting_for_source_items");
+    });
+
+    test("once the last part is made that silo takes nothing either, also from an inserter that cannot have slept", () => {
+        expect(missing.log.parts.at(-1)).toEqual([SOURCE_ON + 22, 50]);
+        for (const it of [made, missing]) {
+            for (const item of INGREDIENTS) expect.soft(valueAt(it.log[item], EMPTY_AT), item).toBe(0);
+            for (const {item, log} of it.inserters) {
+                expect.soft(starts(log).filter(tick => tick > EMPTY_AT), `${it.info.name}: ${item}`).toEqual([]);
+                expect.soft(it.status(log.status, it.end), `${it.info.name}: ${item}`).toBe("waiting_for_source_items");
+            }
+            // switched off for one tick, and built anew
+            const [first, second] = it.inserters;
+            expect(it.status(first.log.status, WAKE_AT)).toBe("disabled_by_script");
+            expect(it.status(first.log.status, WAKE_AT + 1)).toBe("waiting_for_source_items");
+            expect(it.status(second.log.status, WAKE_AT + 1)).toBe("working");
+            expect(it.end - WAKE_AT).toBe(600);
+        }
+    });
+
+    test("a hand that is already full still goes in, whole", () => {
+        const it = caseOf(done, "both-made-full-hands");
+        expectBothDone(it, SOURCE_ON);
+        for (const {item, log} of it.inserters) {
+            expect.soft(log.hand, item).toEqual([[0, 0], [SOURCE_ON, HAND], [SOURCE_ON + 4, 0]]);
+            expect.soft(valueAt(it.log[item as Ingredient], it.end), item).toBe(HAND);
+        }
+    });
+
+    test.each(["full-cargo-moving-belt", "full-cargo-standing-belt", "full-cargo-no-rocket"])("%s: hands of 16 iron plates stay as they are", name => {
+        const it = caseOf(done, name);
+        expect(it.log.cargo).toEqual([[0, 0], [SOURCE_ON + 1, 1000]]);
+        expect(valueAt(it.log.belt_moved!, it.end)).toBe(name === "full-cargo-standing-belt" ? 0 : 1);
+        for (const {log} of it.inserters) {
+            expect.soft(log.hand).toEqual([[0, 0], [SOURCE_ON, HAND]]);
+            expect.soft(it.status(log.status, it.end)).toBe("waiting_for_space_in_destination");
+        }
+        expect(it.end - SOURCE_ON).toBe(1400);
     });
 });
