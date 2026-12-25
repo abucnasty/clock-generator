@@ -228,6 +228,8 @@ export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
     { layout: "side-straight", lanes: "far", ...NORMAL_AND_LEGENDARY_ON_TURBO },
     { layout: "side-entrance", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-entrance", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-exit", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-exit", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
 ];
 
 export function beltPickupKeyText(key: BeltPickupKey): string {
@@ -250,6 +252,15 @@ export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far",
     "normal inserter hand 4, express-transport-belt stack 4, moving, side-entrance, far",
     "normal inserter hand 4, transport-belt stack 4, moving, side-entrance, far",
+    "normal inserter hand 1, fast-transport-belt stack 1, moving, side-exit, far",
+    "normal inserter hand 1, fast-transport-belt stack 2, moving, side-exit, far",
+    "normal inserter hand 1, fast-transport-belt stack 3, moving, side-exit, far",
+    "normal inserter hand 1, fast-transport-belt stack 4, moving, side-exit, far",
+    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-exit, far",
+    "normal inserter hand 4, fast-transport-belt stack 4, moving, side-exit, far",
+    "normal inserter hand 4, express-transport-belt stack 1, moving, side-exit, far",
+    "normal inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
+    "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
 ];
 
 /** A recording of the legendary stack inserter in which the simulator differs from the game */

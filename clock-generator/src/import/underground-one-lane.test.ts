@@ -21,21 +21,13 @@ function pasted(build: UndergroundOneLane) {
 }
 
 const kinds = Object.entries(HANDS).flatMap(([prototype, hand]) => ["normal", "legendary"].flatMap(quality =>
-    (["near", "far"] as const).map(lane => ({ prototype, hand, quality, lane }))));
+    (["near", "far"] as const).flatMap(lane => (["entrance", "exit"] as const).map(end => ({ prototype, hand, quality, lane, end })))));
 
-it.each(kinds)("a pasted $quality $prototype beside an underground entrance takes the $lane lane and runs", ({ prototype, hand, quality, lane }) => {
-    const { questions, taker, source, belt, problem } = pasted({ prototype, quality, end: "entrance", lane });
+it.each(kinds)("a pasted $quality $prototype beside an underground $end takes the $lane lane and runs", ({ prototype, hand, quality, lane, end }) => {
+    const { questions, taker, source, belt, problem } = pasted({ prototype, quality, end, lane });
     expect(questions).toEqual([]);
     expect(taker).toMatchObject({ prototype, quality, stack_size: hand });
-    expect(source).toMatchObject({ pickup_layout: "side-entrance", pickup_length: 0.5, near_lane: 1 });
+    expect(source).toMatchObject({ pickup_layout: `side-${end}`, pickup_length: 0.5, near_lane: 1 });
     expect(belt?.lanes.map(it => it.ingredient?.name ?? null)).toEqual(lane === "near" ? ["iron-plate", null] : [null, "iron-plate"]);
     expect(problem).toBeNull();
-});
-
-it.each(kinds)("a pasted $quality $prototype beside an underground exit is read on the $lane lane", ({ prototype, quality, lane }) => {
-    const { questions, source, problem } = pasted({ prototype, quality, end: "exit", lane });
-    expect(questions).toEqual([]);
-    expect(source).toMatchObject({ pickup_layout: "side-exit", pickup_length: 0.5, near_lane: 1 });
-    if (prototype === "stack-inserter" && quality === "legendary") expect(problem).toBeNull();
-    else expect(problem).toContain("beside an underground belt, with its item on one lane only, is not supported yet");
 });

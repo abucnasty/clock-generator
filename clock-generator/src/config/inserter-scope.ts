@@ -110,12 +110,6 @@ function nearestAdmitted(wanted: readonly BeltPickupKey[], not_admitted: readonl
     return best?.key ?? null;
 }
 
-/** The inserters of the recorded pickups, as the game names them in a sentence */
-const INSERTER_WORDS: Readonly<Record<string, string>> = {
-    "inserter": "inserter", "fast-inserter": "fast inserter", "long-handed-inserter": "long-handed inserter",
-    "bulk-inserter": "bulk inserter", "stack-inserter": "stack inserter",
-};
-
 const LEGENDARY_STACK_INSERTER_ADVICE = "take from this belt with a legendary stack inserter";
 
 type FactLane = BeltPickupFacts["lanes"][number];
@@ -177,14 +171,6 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         problem: `picking up from a belt with ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} (hand ${hand}, belt stack ${stacks.join(" and ") || "none"}, `
             + `${facts.belt ?? "a belt of no stated prototype"}) is not supported yet: ${why}. ${advice}`,
     });
-    /**
-     * The refusal of a pickup whose combination is at fault. Beside an underground belt, with the item on one lane, no
-     * other advice helps as long as nothing was recorded there.
-     */
-    const combinationRefused = (reason: BeltPickupRefusal, why: string, advice: string): BeltPickupCell =>
-        place === undefined && carried.length === 1 && (facts.layout === "side-entrance" || facts.layout === "side-exit") ? { outcome: "refused", reason,
-            problem: `${/^[aeiou]/.test(facts.quality) ? "an" : "a"} ${facts.quality} ${INSERTER_WORDS[facts.prototype]} beside an underground belt, `
-                + "with its item on one lane only, is not supported yet. Use a legendary stack inserter here." } : refused(reason, why, advice);
     const notRecorded = (what: string) => `this combination is not in the game recordings (${what})`;
     const hands_of_kind = beltPickupHandsOfKind(facts.prototype, places);
     if (hands_of_kind.length === 0) return refused("kind", notRecorded(`no ${facts.prototype}`));
@@ -210,15 +196,15 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     if (recorded_hands.includes(hand)) {
         const keys = keysAt(hand);
         if (admittedAt(hand)) return { outcome: "admitted", keys };
-        if (keys.every(key => beltPickupKeyRecorded(key, places))) return combinationRefused("not matched", "this combination does not match the game recordings", nearestText(keys));
-        if (place === undefined) return combinationRefused("not recorded", no_layout, nearestText(keys));
-        return combinationRefused("not recorded", notRecorded(place.limits
+        if (keys.every(key => beltPickupKeyRecorded(key, places))) return refused("not matched", "this combination does not match the game recordings", nearestText(keys));
+        if (place === undefined) return refused("not recorded", no_layout, nearestText(keys));
+        return refused("not recorded", notRecorded(place.limits
             ?? (place.stacks.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`)), nearestText(keys));
     }
     // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
     const of_the_kind = hands_of_kind.includes(hand);
     if (!of_the_kind && recorded_hands.some(admittedAt)) return { outcome: "hand not recorded", item: items[0], hand, recorded_hands };
-    return combinationRefused("hand", notRecorded(of_the_kind ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
+    return refused("hand", notRecorded(of_the_kind ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
         recorded_hands.length === 0 ? LEGENDARY_STACK_INSERTER_ADVICE : nearestText(keysAt(recorded_hands[recorded_hands.length - 1])));
 }
 

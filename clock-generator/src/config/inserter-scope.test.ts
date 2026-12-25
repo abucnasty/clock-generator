@@ -205,45 +205,25 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
     describe("beside an underground belt, with its item on one lane only", () => {
         const beside = (pickup_layout: string, near_lane: number, feeder: object, lanes = [lane("iron-plate"), lane("", 4, null)]) =>
             fed({ quality: "normal", source: { type: "belt", id: 1, pickup_layout, pickup_length: pickup_layout === "side-straight" ? 1 : 0.5, near_lane }, ...feeder }, lanes);
-        const says = (article: string, inserter: string) => `Inserter 1: ${article} ${inserter} beside an underground belt, with its item on one lane only, `
-            + "is not supported yet. Use a legendary stack inserter here.";
 
-        it.each([
-            { feeder: { prototype: "inserter" }, layout: "side-exit", near: 1, text: says("a", "normal inserter") },
-            { feeder: { prototype: "fast-inserter", quality: "uncommon" }, layout: "side-exit", near: 1, text: says("an", "uncommon fast inserter") },
-            { feeder: { prototype: "long-handed-inserter", quality: "epic" }, layout: "side-exit", near: 2, text: says("an", "epic long-handed inserter") },
-            { feeder: { prototype: "bulk-inserter", quality: "legendary" }, layout: "side-exit", near: 2, text: says("a", "legendary bulk inserter") },
-            { feeder: { prototype: "stack-inserter", quality: "rare" }, layout: "side-exit", near: 1, text: says("a", "rare stack inserter") },
-            // the hand and the belt stack do not matter
-            { feeder: { prototype: "bulk-inserter", stack_size: 7 }, layout: "side-exit", near: 1, text: says("a", "normal bulk inserter") },
-            { feeder: { prototype: "bulk-inserter" }, layout: "side-exit", near: 1, stack: 2, text: says("a", "normal bulk inserter") },
-        ])("names the inserter and what to use instead: $text ($layout, near lane $near)", ({ feeder, layout, near, stack = 4, text }) => {
-            const config = beside(layout, near, feeder, [lane("iron-plate", stack), lane("", 4, null)]);
-            expect(insertersScopeProblem(config)).toBe(text);
-            expect(() => validateConfig(config)).toThrow(new Error(text));
-            expect(pasteRefusals(config)).toEqual([{ inserter_ids: [1], text, kind: "scope" }]);
-        });
-
-        it("runs at the entrance for every inserter, hand and belt stack of the recordings, with no text", () => {
+        it.each(["side-entrance", "side-exit"])("runs at the %s for every inserter, hand and belt stack of the recordings, with no text", layout => {
             for (const feeder of [{ prototype: "inserter" }, { prototype: "long-handed-inserter", quality: "epic" }, { prototype: "fast-inserter", stack_size: 1 },
                 { prototype: "bulk-inserter", quality: "legendary" }, { prototype: "stack-inserter", quality: "rare", stack_size: 15 }]) for (const near of [1, 2]) for (const stack of [1, 4]) {
-                const config = beside("side-entrance", near, feeder, [lane("iron-plate", stack), lane("", 4, null)]);
+                const config = beside(layout, near, feeder, [lane("iron-plate", stack), lane("", 4, null)]);
                 expect(insertersScopeProblem(config), `${feeder.prototype}, near lane ${near}, belt stack ${stack}`).toBeNull();
                 expect(() => validateConfig(config)).not.toThrow();
             }
         });
 
-        it("names the nearest one that runs where the entrance's recording does not match", () => {
-            const made = beside("side-entrance", 2, { prototype: "inserter" }, [lane("iron-plate", 4, "infinite"), lane("", 4, null)]);
-            const on_transport = ConfigSchema.parse({ ...made, belts: made.belts.map(belt => ({ ...belt, type: "transport-belt" })) });
-            expect(insertersScopeProblem(on_transport)).toBe("Inserter 1: picking up from a belt with a normal inserter (hand 4, belt stack 4, transport-belt) is not supported yet: "
-                + "this combination does not match the game recordings. The nearest supported combination: a normal inserter with hand 4 on belt stack 3 of a transport-belt");
-        });
-
-        it("keeps the reason of each refusal", () => {
-            const one_lane = { layout: "side-exit", lanes: [facts().lanes[0], { item: null, stack: 4, end: null }] };
-            expect(refusedAs(cellOfFacts(facts(one_lane)))[0]).toBe("not recorded");
-            expect(refusedAs(cellOfFacts(facts({ ...one_lane, hand: 10 })))[0]).toBe("hand");
+        it.each([
+            { layout: "side-entrance", belt: "transport-belt", quality: "normal", stack: 4, end: "infinite", nearest: "a normal inserter with hand 4 on belt stack 3 of a transport-belt" },
+            { layout: "side-exit", belt: "fast-transport-belt", quality: "normal", stack: 1, end: "infinite", nearest: "a normal inserter with hand 4 on belt stack 2 of a fast-transport-belt" },
+            { layout: "side-exit", belt: "fast-transport-belt", quality: "epic", stack: 1, end: "dead_end", nearest: "an epic inserter with hand 1 on belt stack 1 of a fast-transport-belt" },
+        ] as const)("names the nearest one that runs where a recording does not match: $quality, $layout, $belt", ({ layout, belt: type, quality, stack, end, nearest }) => {
+            const made = beside(layout, 2, { prototype: "inserter", quality }, [lane("iron-plate", stack, end), lane("", 4, null)]);
+            expect(insertersScopeProblem(ConfigSchema.parse({ ...made, belts: made.belts.map(belt => ({ ...belt, type })) })))
+                .toBe(`Inserter 1: picking up from a belt with ${quality === "epic" ? "an" : "a"} ${quality} inserter (hand 4, belt stack ${stack}, ${type}) is not supported yet: `
+                    + `this combination does not match the game recordings. The nearest supported combination: ${nearest}`);
         });
 
         it("keeps the words of its neighbours: both lanes there, and one lane of a straight belt", () => {
@@ -281,7 +261,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             expect(refused.outcome).toBe("refused");
         }
         // the far lane there has no entry
-        expect(refusedAs(cell({ near_lane: 2 }))).toEqual(["not recorded", expect.stringContaining("beside an underground belt, with its item on one lane only")]);
+        expect(refusedAs(cell({ near_lane: 2 }))).toEqual(["not recorded", expect.stringContaining('(no pickup layout "side-exit" for this inserter)')]);
     });
 
     it("is judged on the hand it takes the item with: an item that stacks lower cuts the hand", () => {

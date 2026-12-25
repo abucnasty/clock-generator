@@ -21,7 +21,7 @@ import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
- * Belt pickup by every inserter kind, against the game: each trace of the fixture (5,812 recordings of Factorio:
+ * Belt pickup by every inserter kind, against the game: each trace of the fixture (9,652 recordings of Factorio:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
  * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
@@ -263,10 +263,12 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const ids = new Set([...read_in_full].flatMap(set => kindTraces(set).map(trace => trace.id)));
         expect(BELT_PICKUP_KNOWN_MISMATCHES.filter(({ trace }) => !ids.has(trace) && (REPLAY_ALL || read_in_full.has(trace.split("/")[0])))).toEqual([]);
         // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up. In the
-        // one exception the simulator delivers a hand one tick later than the game when the lane is backed up
+        // two exceptions the simulator's hand differs from the game's only when the lane is backed up
         const only_moving = beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))
             .map(key => ({ ...key, supply: "backed" as const })).filter(key => !beltPickupKeyAdmitted(key));
-        expect(only_moving.map(beltPickupKeyText)).toEqual(["normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far"]);
+        expect(only_moving.map(beltPickupKeyText)).toEqual([
+            "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far", "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
+        ]);
     });
 
     test("all recorded keys run in the generator and the core's ordinary build", () => {

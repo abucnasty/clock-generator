@@ -111,9 +111,16 @@ export function readKindTraces(file: string): KindTrace[] {
     return (readCommittedJson(file) as { traces: KindTrace[] }).traces;
 }
 
+const files = new Map<string, KindTrace[]>();
+/** The traces of one committed file. They are held once, however a test asks for them: all of them twice do not fit in a worker's memory */
+export function committedTraces(file: string): KindTrace[] {
+    if (!files.has(file)) files.set(file, readKindTraces(file));
+    return files.get(file)!;
+}
+
 const loaded = new Map<string, KindTrace[]>();
 export function kindTraces(set: string): KindTrace[] {
-    if (!loaded.has(set)) loaded.set(set, kindFiles(set).flatMap(readKindTraces));
+    if (!loaded.has(set)) loaded.set(set, kindFiles(set).flatMap(committedTraces));
     return loaded.get(set)!;
 }
 

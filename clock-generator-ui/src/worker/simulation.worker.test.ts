@@ -427,16 +427,14 @@ if (part === 'main') describe('a machine and a drill that drop straight into a r
     });
 });
 
-if (part === 'main') it('names an inserter beside an underground belt in lower case, live and at Build check', async () => {
+if (part === 'main') it('refuses no inserter beside an underground belt with its item on one lane', async () => {
     const base = gearAssembler();
     const config = ConfigSchema.parse({ ...base,
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         inserters: [{ id: 10, source: { type: 'belt', id: 1, pickup_length: 0.5, near_lane: 1, pickup_layout: 'side-exit' }, sink: { type: 'machine', id: 1 }, prototype: 'bulk-inserter', quality: 'legendary' },
             { id: 11, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }] });
-    const says = 'Inserter 10: a legendary bulk inserter beside an underground belt, with its item on one lane only, is not supported yet. Use a legendary stack inserter here.';
-    expect(await coverageOf(config)).toMatchObject({ refusal: says });
-    expect((await refusalOf(338, config)).message).toBe(says);
+    expect((await coverageOf(config))?.refusal ?? null).toBeNull();
 });
 
 async function rowFuelFacts(config: Config) {

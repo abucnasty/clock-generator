@@ -4,11 +4,11 @@
 import path from "path";
 import { describe, expect, test } from "vitest";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted } from "../../../src/entities/inserter/metadata/inserter-spec";
-import { kindFiles, keyText, kindTraces, productLaneDifference, readKindTraces, RECORDED_SETS, replayKindTrace, type KindKey, type KindTrace, type Replayed } from "./belt-pickup-kinds";
+import { committedTraces, kindFiles, keyText, kindTraces, productLaneDifference, RECORDED_SETS, replayKindTrace, type KindKey, type KindTrace, type Replayed } from "./belt-pickup-kinds";
 
-const replays = new Map<string, Replayed>();
-export function replayed(trace: KindTrace): Replayed {
-    if (!replays.has(trace.id)) replays.set(trace.id, replayKindTrace(trace));
+const replays = new Map<string, Pick<Replayed, "first">>();
+export function replayed(trace: KindTrace): Pick<Replayed, "first"> {
+    if (!replays.has(trace.id)) replays.set(trace.id, { first: replayKindTrace(trace).first });
     return replays.get(trace.id)!;
 }
 
@@ -52,7 +52,7 @@ const loaded = new Map<string, KindTrace[]>();
 /** The traces of a set on one belt, read from the files of that belt alone */
 export function tracesOnBelt(set: string, belt: KindBelt): KindTrace[] {
     const id = `${set}/${BELT_TIERS[belt]}-`;
-    if (!loaded.has(id)) loaded.set(id, kindFiles(set).filter(file => path.basename(file).startsWith(`${BELT_TIERS[belt]}-`)).flatMap(readKindTraces));
+    if (!loaded.has(id)) loaded.set(id, kindFiles(set).filter(file => path.basename(file).startsWith(`${BELT_TIERS[belt]}-`)).flatMap(committedTraces));
     return loaded.get(id)!;
 }
 
