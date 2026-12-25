@@ -1,8 +1,8 @@
 import type { BuildRun, RunOptions, SimulationStabilityCheck } from "./unclocked-run-types";
 import type { Config } from "../../config";
 import type { DisturbanceTrialAssessment } from "../trial/trial";
-import type { CopiesTrialVerdict } from "../shared-lane-trial";
-import type { SharedLaneJudgement } from "../shared-lane-verdict-types";
+import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
+import type { SharedLaneJudgement } from "../shared-lanes/shared-lane-verdict-types";
 import { SampledStartMemo } from "./sampled-start-memo";
 import { ShortStartMemo } from "./short-start-memo";
 import { canonicalKey } from "./canonical-key";

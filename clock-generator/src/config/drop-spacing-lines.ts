@@ -2,7 +2,7 @@ import { sameItem } from '../data/item-ref';
 import { Belt } from '../entities/belt';
 import { beltDropSize, Entity, EntityId, handSizeFor, inserterKindOf } from '../entities';
 import { createEntityRegistryFromConfig } from '../crafting/sequence/config-registry';
-import { sharedLaneRunsOf } from '../crafting/shared-lane-verdict';
+import { sharedLaneRunsOf } from '../crafting/shared-lanes/shared-lane-verdict';
 import { copySpacingOf, outputBeltGeometry, STRAIGHT_TILE } from './output-belt';
 import type { Config } from './schema';
 import { beltNameInText, inserterNameInText, insertersInSentence, NO_BUILD, theName, type BuildToName } from '../crafting/names/entity-name';

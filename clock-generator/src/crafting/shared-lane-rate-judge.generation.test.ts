@@ -5,8 +5,8 @@ import { Config } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { SerializableClockWindows } from "./clock/clock";
-import { judgeSharedLanes, ladderInputsOf, sharedLaneRunsOf } from "./shared-lane-verdict";
-import { copiesSpanOf, CopiesSpan, ladderRunOf, runAlone, shortfallsSpanOf } from "./shared-lane-verdict-runs";
+import { judgeSharedLanes, ladderInputsOf, sharedLaneRunsOf } from "./shared-lanes/shared-lane-verdict";
+import { copiesSpanOf, CopiesSpan, ladderRunOf, runAlone, shortfallsSpanOf } from "./shared-lanes/shared-lane-verdict-runs";
 import { withTickLedger } from "./run-log/tick-ledger";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };

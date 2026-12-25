@@ -11,7 +11,7 @@ import { runAlternativeOf } from "./alternatives/alternatives-run-one";
 import { type AlternativeDefinition, type ClockAlternativeRun, type ClockAlternativesPlan } from "./alternatives/alternatives-types";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutEvent } from "./trial/confirmation-cut";
-import { withBuildFeeders } from "./copies-verdict";
+import { withBuildFeeders } from "./shared-lanes/copies-verdict";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { stableClockOnOffer } from "./search";
 import type { NotMadeClock } from "./why-not-stable";
@@ -96,8 +96,8 @@ describe("a search task sent the stable clock on offer when the searches start",
     }, 600_000);
     afterEach(() => { vi.restoreAllMocks(); });
     /**
-     * Every clock that gets back from its losses counts as one that did so on sampled counter bins. The record job of rocket fuel 60 has the
-     * clock that really does (tests/game/builds/job-checks/samples.ts).
+     * Every clock that gets back from its losses counts as one that did so on sampled counter bins. Rocket fuel 60 with
+     * input hands of 12 has the clock that really does (below).
      */
     const sampleEveryRecovery = () => vi.spyOn(verdict, "needsSampledCounterRecovery").mockImplementation(it => it != null);
 
@@ -134,8 +134,9 @@ describe("a search task sent the stable clock on offer when the searches start",
     }, 600_000);
 });
 
-it("redoes them on rocket fuel 60, whose clock really needs sampled recovery", async () => {
-    const given = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
+// with the sample's own hands of 16, its output is back at the same count every window cycle, and nothing is sampled
+it("redoes them on rocket fuel 60 with input hands of 12, whose clock really needs sampled recovery", async () => {
+    const given = await withHands("ROCKET_FUEL_60", 16, 12);
     const { primary } = planClockAlternatives(given, options);
     const incumbent = stableClockOnOffer([primary], it => it.ranking);
     expect(incumbent).toMatchObject({ id: "takt_batches_observed" });

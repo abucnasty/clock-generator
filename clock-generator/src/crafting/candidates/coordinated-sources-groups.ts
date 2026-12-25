@@ -12,7 +12,7 @@ import type { MarginFailure } from './round-robin-polling';
 import type { CoordinatedSourcesPart } from './coordinated-sources-parts';
 import type { EnableControl, SourceControl } from '../clock/strategy-catalog';
 import { CodedError, reasonOf, type MakerReason } from '../run-log/maker-log';
-import type { VerdictWithCopies } from '../copies-verdict';
+import type { VerdictWithCopies } from '../shared-lanes/copies-verdict';
 
 /**
  * The per-branch clock: each part of the build gets the windows of the clock that fits it, all on one shared

@@ -12,7 +12,7 @@ import type { StockDetail } from '../../src/crafting/wake-ups/machine-stock';
 import { verifiedStockOf } from '../../src/crafting/plan/core-result-stock';
 import { currentRunBackend } from '../../src/crafting/plan/run-backend';
 import { runBuild } from '../../src/crafting/plan/unclocked-run-build';
-import { judgeSharedLanes } from '../../src/crafting/shared-lane-verdict';
+import { judgeSharedLanes } from '../../src/crafting/shared-lanes/shared-lane-verdict';
 import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild } from '../../src/crafting/trial/trial-long-run';
 import { longRunCounts, wakeCountOf, wakeCountOver, wakeCountRequestOf } from '../../src/crafting/wake-ups/wake-count';
 import { loadCore, openCoreJob } from '../../src/node';

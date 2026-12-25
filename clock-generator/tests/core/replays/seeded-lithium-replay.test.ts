@@ -11,7 +11,7 @@ import { runClockOnBuild, type ClockTrialOptions } from "../../../src/crafting/t
 import { OpenRange } from "../../../src/data-types";
 
 /**
- * The seeded replay of src/crafting/output-belt-run.test.ts ("lays the seeded run on the game's audit minute"): the audit
+ * The seeded replay of src/crafting/shared-lanes/output-belt-run.test.ts ("lays the seeded run on the game's audit minute"): the audit
  * minute of the game's recording of the lithium plate build under the pick 660fda31, the run seeded from
  * its first sample. Run here with `factorio_states: false`: the test reads no game state, and the core does not give the game
  * states of a run that starts from a named start with no warm-up tick (its trackers would remember the prepare). The run is

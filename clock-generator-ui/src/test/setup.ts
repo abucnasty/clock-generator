@@ -12,6 +12,7 @@ declare module 'vitest' {
 // update outside act()
 if (typeof document !== 'undefined') {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const { default: react } = await import('react');
     const { cleanup } = await import('@testing-library/react');
     const { stopAnnouncer } = await import('@/utils/announcer');
     afterEach(() => {
@@ -19,12 +20,20 @@ if (typeof document !== 'undefined') {
         // its timers would still run when the file's DOM is gone, and fail the run with "document is not defined"
         stopAnnouncer();
     });
+    // after the cleanup above, so that its own check runs before it, on the page as the test left it
+    await import('./fastPage');
+
+    // React keeps a stack trace with each element it makes, up to 10,000 a second, for the "owner stack" of its warnings.
+    // Counted as over that limit from the start, an element gets React's shared trace; a warning still names its components.
+    const internals = (react as unknown as Record<string, object | undefined>).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+    if (internals && 'recentlyCreatedOwnerStacks' in internals) Object.defineProperty(internals, 'recentlyCreatedOwnerStacks', { get: () => Infinity, set: () => {} });
 
     // Built for happy-dom 21.0 internals: cache parsed MediaQueryItem lists (which read live window dimensions on
     // .matches()) and skip single-rule stylesheets whose required top-level subject class is absent from the element
     // and its ancestors. Happy-dom's own parseCSSRules() and QuerySelector still match every kept rule. If a later
     // happy-dom release moves or changes these internals, fall back cleanly to unpatched happy-dom.
     try {
+        const { classesForSheet, installOwnStyle } = await import('./ownStyle');
         const [{ default: media_query_parser }, { default: css_computed_style }] = await Promise.all([
             import('happy-dom/lib/match-media/MediaQueryParser.js'),
             import('happy-dom/lib/css/declaration/computed-style/CSSComputedStyle.js'),
@@ -42,37 +51,6 @@ if (typeof document !== 'undefined') {
                 return items;
             };
 
-            const requiredClassesOf = (selector: string): readonly string[] | null => {
-                let flat = '', depth = 0, quote = '';
-                for (let i = 0; i < selector.length; i++) {
-                    const ch = selector[i];
-                    if (ch === '\\') return null;
-                    if (quote) { if (ch === quote) quote = ''; continue; }
-                    if (ch === '"' || ch === "'") { quote = ch; continue; }
-                    if (ch === '(' || ch === '[') { depth++; continue; }
-                    if (ch === ')' || ch === ']') { if (--depth < 0) return null; continue; }
-                    if (depth === 0) flat += ch;
-                }
-                if (depth !== 0 || quote) return null;
-                const classes: string[] = [];
-                for (const branch of flat.split(',')) {
-                    const match = /\.([A-Za-z_-][A-Za-z0-9_-]*)/.exec(branch.trim().split(/[\s>+~]+/).pop() ?? '');
-                    if (!match) return null;
-                    classes.push(match[1]);
-                }
-                return classes;
-            };
-            const sheet_classes = new WeakMap<CSSStyleSheet, { inner: CSSRule; classes: readonly string[] | null }>();
-            const classesForSheet = (sheet: CSSStyleSheet): readonly string[] | null => {
-                if (sheet.cssRules.length !== 1) return null;
-                const top = sheet.cssRules[0];
-                const inner = top.type === 4 && (top as CSSMediaRule).cssRules.length === 1 ? (top as CSSMediaRule).cssRules[0] : top;
-                const cached = sheet_classes.get(sheet);
-                if (cached && cached.inner === inner) return cached.classes;
-                const classes = inner.type === 1 && (inner as CSSStyleRule).selectorText ? requiredClassesOf((inner as CSSStyleRule).selectorText) : null;
-                sheet_classes.set(sheet, { inner, classes });
-                return classes;
-            };
             const getStyleSheets = proto.getStyleSheets;
             proto.getStyleSheets = function (root: Node) {
                 const sheets = getStyleSheets.call(this, root);
@@ -85,6 +63,7 @@ if (typeof document !== 'undefined') {
                 return sheets.filter(sheet => { const needed = classesForSheet(sheet); return needed === null || needed.some(name => present.has(name)); });
             };
         }
+        installOwnStyle();
     } catch {
         // Fall back to unpatched happy-dom when private internals move in a future upgrade.
     }

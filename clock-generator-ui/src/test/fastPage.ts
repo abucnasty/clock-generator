@@ -1,6 +1,6 @@
 /**
- * Import this in a test that shows the whole page or a large dialog. It answers what React's libraries ask the DOM on every
- * render as a browser does, but without happy-dom's walk over the whole page:
+ * Loaded by src/test/setup.ts for each test with a DOM. It answers what React's libraries ask the DOM on every render as a
+ * browser does, but without happy-dom's walk over the whole page:
  * - Emotion puts every style into the head. MUI looks for styles again for each multi-line field and each computed style.
  * - Popper reads `element.toString()`, for which happy-dom writes out the element's HTML instead of `[object HTMLElement]`.
  */

@@ -98,7 +98,7 @@ describe("the landing rule on a lane that the game holds as one line", () => {
             ticks++;
             expect(tick.landed, `${it.scenario.name} tick ${tick.tick}`).toBeNull();
         }
-        expect(ticks).toBe(55_712);
+        expect(ticks).toBe(68_832);
     });
 
     test.each(["left", "right", "back"] as const)("%s: a lone stack 1/256 behind the spot is no hindrance, on it the hand waits a tick, 1/256 past it the new stack lands behind it", side => {
@@ -180,6 +180,77 @@ describe("an underground end and its tunnel, held as one line or as two", () => 
             seen[key] = (seen[key] ?? 0) + 1;
         }
         expect(seen).toEqual({"one: 193": 19, "two: 211": 11});
+    });
+});
+
+describe("where a lane is split at an underground entrance, by the length of the tunnel and with a second inserter upstream", () => {
+    // the boundaries of the lane by what lies on either side, counted from the drop line
+    const BOUNDARIES: Record<number, string> = {[-2]: "between the second and the first belt before the entrance", [0]: "entrance | tunnel", [1]: "tunnel | exit", [2]: "exit | belt", [3]: "behind the first belt after the exit"};
+    /** The boundaries at which the lane is split when the log ends */
+    const splits = (it: Cell) => [...it.lane.joins!.at(-1)![1]].flatMap((digit, index) => digit === "0" ? [BOUNDARIES[index - it.lane.before!] ?? `boundary ${index}`] : []);
+    /** The hands of four stacks that met no other hand's stack within half a tile of the drop spot, while the lanes kept their last state or, with `before`, the joined one */
+    const hands = (it: Cell, before = false) => {
+        const split = it.lane.joins!.at(-1)![0], rows = laneByTick(recording("tunnels-turbo"), it.scenario.name), seen = new Set<string>();
+        let count = 0;
+        it.kept.hands.forEach((hand, index) => {
+            const ticks = offsets(it, index), first = hand.drops[0]?.[0], last = hand.drops.at(-1)?.[0];
+            if (ticks.length < 4 || first === undefined || last === undefined || (before ? last >= split : first < split)) return;
+            for (let tick = first; tick <= last; tick++) if (rows.get(tick)?.some(stack => !stack.iron)) return;
+            seen.add(ticks.slice(0, 4).join());
+            count++;
+        });
+        return {seen: [...seen], count};
+    };
+    const named = (tunnel: number, state: string) => cells("tunnels-turbo").filter(it => it.scenario.name.includes(`-tunnel${tunnel}-${state}`));
+
+    test("every lane was one line when the first hand came, took it at 0,1,2,4, and was split 71 to 577 ticks after the first drop", () => {
+        const unseen: string[] = [];
+        const after = cells("tunnels-turbo").map(it => {
+            const [[, joined], [split]] = it.lane.joins!.slice(-2);
+            expect(joined, it.scenario.name).toMatch(/^1+$/);
+            const {seen, count} = hands(it, true);
+            if (count) expect(seen, it.scenario.name).toEqual(["0,1,2,4"]); else unseen.push(it.scenario.name);
+            return split - it.kept.hands[0].drops[0][0];
+        });
+        // this lane was split at tick 716, and each hand before that met a stack of the second inserter
+        expect(unseen).toEqual(["entrance-left-east-legendary-stack-tunnel1-second3"]);
+        expect([after.length, Math.min(...after), Math.max(...after)]).toEqual([28, 71, 577]);
+    });
+
+    test.each([
+        [0, "behind the first belt after the exit", "0,1,2,4"],
+        [1, "exit | belt", "0,1,2,4"],
+        [2, "entrance | tunnel", "0,1,3,5"],
+        [3, "entrance | tunnel", "0,1,3,5"],
+        [4, "entrance | tunnel", "0,1,3,5"],
+    ])("a tunnel of %i, one inserter, from either side and from upstream: split at %s, hands at %s", (tunnel, place, ticks) => {
+        const list = named(tunnel, "alone");
+        expect(list.map(it => it.approach)).toEqual(["entrance-left", "entrance-right", "entrance-from-upstream", "entrance-from-upstream"]);
+        for (const it of list) {
+            expect(splits(it), it.scenario.name).toEqual([place]);
+            expect(hands(it).seen, it.scenario.name).toEqual([ticks]);
+        }
+    });
+
+    test.each([
+        [1, ["tunnel | exit"], "0,1,2,4"],
+        [2, ["entrance | tunnel"], "0,1,3,5"],
+        [3, ["entrance | tunnel"], "0,1,3,5"],
+        [4, ["between the second and the first belt before the entrance", "exit | belt"], "0,1,2,4"],
+    ])("a tunnel of 1 and a second inserter on belt %i before the entrance: split at %j, hands at the entrance at %s", (before, places, ticks) => {
+        const list = named(1, `second${before}`);
+        expect(list.map(it => it.approach)).toEqual(["entrance-left", "entrance-right"]);
+        for (const it of list) {
+            expect(it.scenario.second!.slot).toBe(-before);
+            expect(splits(it), it.scenario.name).toEqual(places);
+            expect(hands(it).seen, it.scenario.name).toEqual([ticks]);
+        }
+    });
+
+    test("while the entrance and its tunnel are one line, the rule for one line gives every drop tick and landing, also with the second inserter's stacks on the lane", () => {
+        const result = compare(inState(cells("tunnels-turbo"), "one"));
+        expect(result).toMatchObject({early: 0, late: 0, elsewhere: []});
+        expect({ticks: result.ticks, drops: result.drops}).toEqual({ticks: 16_761, drops: 8_823});
     });
 });
 
@@ -457,5 +528,88 @@ describe("stacks closer than a stack's room, on the inner lane of a bend that ru
         const old = cell("joins-turbo", "front-line-stops-2"), older = cell("close-turbo", "front-line-stops-old-line"), by = older.from - old.from;
         const later = old.kept.hands.map(hand => ({...hand, pickup: hand.pickup + by, drops: hand.drops.map(([tick, ...rest]) => [tick + by, ...rest])}));
         expect(older.kept.hands).toEqual(later);
+    });
+});
+
+describe("where and when the game splits a lane that takes drops or a side load", () => {
+    const LOGGED = [...STATED, "joins-turbo", "close-turbo"];
+    /** Belts after the drop tile's belt at which a state of the lines is split, counted from the drop tile: 0 is right behind it, 2 behind the second belt after it */
+    const splitsAt = ({before}: KeptLane, joins: string) => [...joins].flatMap((joined, at) => joined === "0" ? [at - before!] : []);
+    const beltsAfter = ({before, joins}: KeptLane) => joins![0][1].length - before!;
+    const isLoaded = ({side, side_traffic, lane}: DropCase) => side_traffic !== undefined && (side === "both" || side === (lane === 1 ? "left" : "right"));
+    const slotOf = ({approach, drop_slot}: DropCase) => approach === "back" ? 0 : drop_slot ?? 3;
+    /** The place the timing page names for a scenario, with the words it has for it */
+    function placeOf(scenario: DropCase): [string, number] {
+        if (isLoaded(scenario)) {
+            const tile = (scenario.side_slot ?? 3) - slotOf(scenario);
+            return [tile === 0 ? "side load and drop on one tile" : tile < 0 ? "side load just before the drop tile" : "side load just after the drop tile", tile + 1];
+        }
+        if (scenario.approach.startsWith("entrance")) return ["entrance", 0];
+        return /^bend-.*-over$/.test(scenario.approach) ? ["drop, then a turn's inner lane", 3] : ["drop", 2];
+    }
+    const lanes = LOGGED.flatMap(name => keptScenarios(run(name)).map(scenario => ({name, scenario, kept: recording(name).scenarios[scenario.name]})))
+        // an entrance is measured with a tunnel of two tiles, the default of cases.ts
+        .filter(({scenario}) => !scenario.approach.startsWith("entrance") || (scenario.tunnel ?? 2) === 2);
+
+    test("every split is at the place that the timing page names", () => {
+        const seen: Record<string, number> = {};
+        for (const {name, scenario, kept} of lanes) {
+            const last = kept.lane!.joins!.filter(([, joins]) => joins.includes("0") && joins.includes("1")).at(-1);
+            if (!last) continue;
+            const [words, place] = placeOf(scenario);
+            expect(splitsAt(kept.lane!, last[1]), `${name} ${scenario.name}`).toEqual([place]);
+            seen[words] = (seen[words] ?? 0) + 1;
+        }
+        expect(seen).toEqual({
+            "drop": 681, "drop, then a turn's inner lane": 22, "entrance": 246,
+            "side load and drop on one tile": 114, "side load just before the drop tile": 33, "side load just after the drop tile": 33,
+        });
+    });
+
+    test("with one belt or none after the drop tile no lane was split; one belt was there in 5 lanes", () => {
+        const short = lanes.filter(({kept}) => kept.hands.some(hand => hand.drops.length) && beltsAfter(kept.lane!) < 2);
+        let joined_lanes = 0;
+        for (const {scenario, kept} of short) {
+            const states = kept.lane!.joins!.map(([, joins]) => joins), joined = states.findIndex(joins => !joins.includes("0"));
+            for (const joins of states) expect(new Set(joins).size, scenario.name).toBe(1);
+            // a lane that is one line stays one: with a single joint the check above cannot tell a split from a new belt
+            if (joined < 0) continue;
+            joined_lanes++;
+            expect(states.slice(joined).join(""), scenario.name).not.toContain("0");
+        }
+        expect(joined_lanes).toBe(156);
+        expect(short.filter(({kept}) => beltsAfter(kept.lane!) === 1).map(({name}) => name)).toEqual([...Array<string>(4).fill("joins-turbo"), "close-turbo"]);
+        // the probe logs every lane's lines until the longest scenario of the run ends, the hands only for their own scenario's ticks
+        const watched = lineCells(["joins-turbo", "close-turbo"]).filter(({kept, lane}) => kept.hands.length && beltsAfter(lane) === 1)
+            .map(it => Math.max(...it.run.scenarios.map(({go, ticks}) => (go ?? it.run.go) + (ticks ?? it.run.ticks))) - it.ready[0].tick);
+        expect(watched).toEqual([1_195, 1_195, 1_190, 1_190, 545]);
+    });
+
+    test("a joined lane without a side load was split 1 to 595 ticks after the hand was first ready, in 9 cells before its first drop", () => {
+        const from_ready: number[] = [], from_drop: number[] = [];
+        for (const it of lineCells(LOGGED)) {
+            const joins = it.lane.joins!, split = joins.findIndex(([, now], at) => now.includes("0") && at > 0 && !joins[at - 1][1].includes("0"));
+            if (split < 0 || isLoaded(it.scenario)) continue;
+            from_ready.push(joins[split][0] - it.ready[0].tick);
+            from_drop.push(joins[split][0] - it.ready.find(tick => tick.landed !== null)!.tick);
+        }
+        expect([from_ready.length, Math.min(...from_ready), Math.max(...from_ready)]).toEqual([600, 1, 595]);
+        expect([from_drop.filter(ticks => ticks < 0).length, Math.min(...from_drop), Math.max(...from_drop)]).toEqual([9, -61, 595]);
+    });
+
+    // the 33 cells and the 3,002 ticks after the last drop are held by ../splitter/cut-places.test.ts
+    test("the split stays while drops go on", () => {
+        for (const {scenario, kept} of lanes) {
+            const joins = kept.lane!.joins!, drops = kept.hands.flatMap(hand => hand.drops.map(([tick]) => tick));
+            const end = joins.findIndex(([, now], at) => !now.includes("0") && joins.slice(0, at).some(([, earlier]) => earlier.includes("0") && earlier.includes("1")));
+            if (scenario.brief) {
+                // hands go on for 5,000 ticks and the lines do not change after the split
+                expect(splitsAt(kept.lane!, joins.at(-1)![1]), scenario.name).toEqual([placeOf(scenario)[1]]);
+                expect(joins.at(-1)![0], scenario.name).toBeLessThanOrEqual(602);
+                expect(kept.repeated!.at(-1)!.pickup, scenario.name).toBeGreaterThan(5_000);
+            }
+            if (end >= 0) expect(joins[end][0], scenario.name).toBeGreaterThan(drops.at(-1)!);
+        }
+        expect(lanes.filter(({scenario}) => scenario.brief).length).toBe(46);
     });
 });

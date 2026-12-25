@@ -5,7 +5,7 @@ import { strictObject } from "./zod-issues";
 /**
  * The output belt of a build: the belts from the copies' output inserters to the infinite end, stated in tiles. A config states
  * it in `output_belt`; this file holds its schema, the checks that refuse what the generator does not model, and the
- * geometry derived from it. The run of the copies moves the output on it (crafting/output-belt-run.ts), on the lines that
+ * geometry derived from it. The run of the copies moves the output on it (crafting/shared-lanes/output-belt-run.ts), on the lines that
  * entities/belt/join/output-belt-join.ts makes from this geometry.
  *
  * The section, in its words:

@@ -245,9 +245,12 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
 #### What stays different in a drop onto a belt
 
 - The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line, and
-  the simulator always uses it. On a new belt the tiles are not joined yet, and some stay apart: a hand that drops
-  onto an underground entrance from beside it or from upstream can then drop at `0,1,3,5` where the simulator's drops
-  at `0,1,2,4`. What makes the game join or split a line is not known.
+  the simulator always uses it. On a new belt the tiles are not joined yet. Later the game splits a lane again near a
+  tile that takes drops or a side load. An underground entrance with a tunnel of two to four tiles ends up apart
+  from its tunnel when an inserter keeps dropping onto it from beside or from upstream. With a tunnel of one tile this
+  happens when a second inserter drops onto the same lane, on the second or third belt before the entrance (recorded
+  from beside). A hand at the entrance then drops at `0,1,3,5` where the simulator's drops at `0,1,2,4`. The recordings
+  do not show what sets the tick in which the game joins or splits a lane.
 - When a belt with stacks closer than a quarter tile backs up, the game moves the rear stack back. The simulator never
   moves a stack back, so it can fit one stack more on the belt.
 
@@ -329,7 +332,7 @@ The result also lists the spacings of the copies (from the width of a copy for o
 
 A clock is made on one copy of the build. Where the copies take from the same lane (a lane's `sharing`, default
 `shared`), each clock that holds is run once more with every copy built, each with its own machines, chests,
-drills and inserters on the clock of the config's own (`src/crafting/shared-lane-model.ts`). So is a lane that two or
+drills and inserters on the clock of the config's own (`src/crafting/shared-lanes/shared-lane-model.ts`). So is a lane that two or
 more inserters of a build of one copy take from: it runs with all of them on it, each where its position puts it. Where
 one of them has no position, the distance between them is not known: the lane does not run with them together, and its
 row gives the code `taker_spacing_unknown`. The copies stand in a row,
@@ -340,7 +343,7 @@ lane's `supply_rate`, move at the belt's speed and leave at its end (`lane_end`:
 end takes them at the lane's capacity; an unknown end is run both ways). A
 partial copy holds its share of each shared lane's takers, rounded up for each, the ones furthest upstream, with what their
 machines need. The belt of a lane flows in one direction (`flow_direction`). Without it, the check runs
-the items in each direction along the copies. The verdict has two checks (`src/crafting/shared-lane-verdict.ts`). First,
+the items in each direction along the copies. The verdict has two checks (`src/crafting/shared-lanes/shared-lane-verdict.ts`). First,
 a taker that puts down fewer of the lane's items over the whole window cycles of the second half of the run than in a
 run of one copy alone is short. Second, a shortfall makes the clock unstable only where a machine or an output inserter
 of a copy is behind its target over the same window cycles; a machine of a partial copy is held to its share of a full
@@ -364,7 +367,7 @@ and quality's turn). A dead-ended lane starts as its feeders fill it from empty,
 arm. On the nine copies of automation science 240 with the scaffold's four feeders stated, the run equals the game's
 lane, feeders and takers on every tick from the start of the clock to the copper stop (7,473 ticks), and a run from the
 game's state at the stop follows every copy through the stop and the restart for 2,829 ticks (#737). The generation
-does not see the feeders yet: it judges the clock on the config without its outside supply.
+clocks the config without its outside supply. It keeps the feeders for the checks of each clock on the shared lanes.
 
 A shared lane of `lane_end` `dead_end` that states its `underground_entrances` (the middle of each entrance with an exit after
 it, in tiles from the middle of copy 1's pickup tile, upstream negative) runs as the game's lines: the game cuts a lane at
@@ -390,7 +393,7 @@ machines two copies share in the game are not.
 ### The output belt of the copies
 
 Where a config states its output belt (`output_belt`), the run of the copies moves every stack on it in each tick
-(`src/crafting/output-belt-run.ts`). The stacks go from the output inserters of the copies to the infinite end. The config
+(`src/crafting/shared-lanes/output-belt-run.ts`). The stacks go from the output inserters of the copies to the infinite end. The config
 states tiles. The engine makes the lines of each lane from them (`src/config/output-belt.ts`,
 `src/entities/belt/join/output-belt-join.ts`). The join model moves the stacks on the lines in each tick
 ([belt join](../tests/game/mechanics/belt-join/README.md)). It has each side belt and its join, and the joins of the
@@ -411,7 +414,7 @@ Without the line, the run had no assembler short.
 
 A section can state several lines. Each group of `stretch_groups` ends in an infinite end of its own, with a loader on
 each lane. An output inserter that `side_belts` names drops on its own side belt. The lithium plate sample's scaffold
-shows it (`tests/configs/lithium-rows.ts`, the test in `src/crafting/output-belt-run.test.ts`): two rows of three
+shows it (`tests/configs/lithium-rows.ts`, the test in `src/crafting/shared-lanes/output-belt-run.test.ts`): two rows of three
 furnaces, each row's plates on a line of its own. In the game (Factorio 2.1.24), one clock made 5,120 to 5,680 of its
 5,760 plates a window cycle. With furnaces 7 and 8 off the lines, it made 5,152, then 5,728. With one furnace a row on
 the lines, it made 5,760 in every window cycle. The run gives the same: short, short, full. Another clock made its plates
@@ -466,9 +469,11 @@ the runs of this build reach it:
   has that shape.
 - In the ticks after a build, the game can put a stack one step (32) off at a cut between two of its lines. The run of the
   copies starts with no build. So this is a limit of the recordings, not of the run.
-- Not measured: a stack of the receiving lane at 68 to 70 at a join onto an underground exit. Not measured: a contest
-  onto an underground entrance. The generation of this build makes 968,144 landings onto an exit and 230,539 onto the
-  entrance, the trials included. No landing onto an exit has a stack at 68 to 70, in the generation or in the blockage.
+- Not measured: a stack of the receiving lane at 68 to 70 at a join onto an underground exit. A contest onto an
+  underground entrance agrees with the game in every tick of the seven recorded copies. Not measured there: a side head
+  that lands at its first try from position 0 of its line. The generation of this build makes 968,144 landings onto an
+  exit and 230,539 onto the entrance, the trials included. No landing onto an exit has a stack at 68 to 70, in the
+  generation or in the blockage.
 - The runs reach a contest onto the entrance: 6,756 landings in the generation, and 806 in the blockage, have a stack of
   the receiving lane behind the side head's own spot. The layout has no line that feeds the entrance's lane from
   upstream. So each such stack is an earlier stack of the same lane change, in a lane that is full.

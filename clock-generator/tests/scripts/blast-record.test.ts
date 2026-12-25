@@ -487,6 +487,20 @@ describe('record.py worse (the never-worse rule)', () => {
     });
 });
 
+describe('the never-worse rule on the builds that are checked after the merge', () => {
+    it.each(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../ci/after-merge-builds.json'), 'utf8')) as string[])('compares the committed record of %s, which a pull request does not generate', key => {
+        const change = folder();
+        fs.cpSync(record_dir, change, { recursive: true });
+        expect(run('worse', '--base', record_dir, '--dir', change).status).toBe(0);
+        const body = read(change, key);
+        body.alternatives.find((a: { id: string }) => a.id === body.selected).wake_ups += 1;
+        fs.writeFileSync(path.join(change, `${key}.json`), JSON.stringify(body));
+        const done = run('worse', '--base', record_dir, '--dir', change);
+        expect(done.status).toBe(1);
+        expect(done.stdout.split('\n').find(line => line.startsWith(key))).toMatch(/wake_ups .* NO$/);
+    });
+});
+
 describe('the committed record', () => {
     const files = fs.existsSync(record_dir) ? fs.readdirSync(record_dir).filter(f => f.endsWith('.json')) : [];
     it('has a CI duration for every job and for no other (ci/record-durations.json deals the jobs out to the shards)', () => {

@@ -13,7 +13,7 @@ import { page_results } from './pageResults';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { core_assets } from '@/test/coreWasm';
-import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
+import { belt, build, containerChest, drill, infinityChest, inserter, machine } from '@/test/fixtures';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
@@ -24,7 +24,6 @@ import { encodeShareLink } from '@/utils/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
-import '@/test/fastPage';
 import { partOf } from '@/test/testPart';
 
 const part = partOf('App', 'edits');
@@ -42,7 +41,7 @@ let answerQuery: ((query: EngineQuery) => Promise<unknown>) | undefined;
 let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
 let planned_view: ClockAlternativeView | undefined;
 const saveClock = vi.hoisted(() => vi.fn());
-let failPlan: (() => void) | undefined;
+let failPlan: ((message?: string) => void) | undefined;
 let finishProof: (() => void) | undefined;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
 const validateBuild = vi.fn((request: Validate) => worker(request));
@@ -83,7 +82,7 @@ vi.mock('@/worker/engineClient', () => ({
                 }
                 if (message.type === 'plan') {
                     planBuild(message);
-                    failPlan = () => send({ type: 'error', runId: message.runId, message: 'Held plan failed' });
+                    failPlan = (text = 'Held plan failed') => send({ type: 'error', runId: message.runId, message: text });
                     if (planned_view) {
                         send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
                             context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
@@ -210,6 +209,41 @@ async function generated(view: ClockAlternativeView) {
     await generate();
     expect(clockName()).not.toBeNull();
 }
+
+if (part === 'main') describe('a build whose two drills drop different ores into the free slots of one car', () => {
+    const TITLE = 'Two ores share the free slots of one container';
+    /** The advisory's line in a view, once for each time it is there */
+    const linesIn = (view: string) => within(document.querySelector<HTMLElement>(`[data-build-view="${view}"]`)!).queryAllByText(TITLE);
+    const open = async () => {
+        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
+            machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1), containerChest(2, 'car')],
+            inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+            drills: { configs: ['iron-ore', 'coal'].map((ore, index) =>
+                drill(index + 1, { mined_item_name: fixtureItem(ore), target: { type: 'chest', id: 2 } })) },
+        })));
+        await mountApp();
+    };
+
+    it('warns when it is loaded, and lets it generate', async () => {
+        await open();
+        expect(linesIn('configure')).toHaveLength(1);
+        await generate();
+        expect(planBuild).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        { error: 'Simulation exceeded 1,000,000 ticks without reaching ready state', beside: 1 },
+        { error: 'Held plan failed', beside: 0 },
+    ])('in Results, shows the warning $beside times beside "$error"', async ({ error, beside }) => {
+        await open();
+        await generate();
+        await act(async () => failPlan!(error));
+        await showResults();
+        expect(document.querySelector('[data-build-view="results"]')!.textContent).toContain(error);
+        expect(linesIn('results')).toHaveLength(beside);
+        expect(linesIn('configure')).toHaveLength(1);
+    });
+});
 
 const installGuide = () => screen.queryByRole('button', { name: 'Install guide' });
 const copyAction = () => Array.from(document.querySelectorAll('button, [role="button"]'))

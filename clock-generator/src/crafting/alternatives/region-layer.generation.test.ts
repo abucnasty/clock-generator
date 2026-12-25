@@ -11,9 +11,9 @@ import { quiet, withSearches } from "../generate-blueprint-test-helpers";
 import { decidersOf } from "../candidates/region-copies";
 import type { BuildRegions } from "../graph/build-regions";
 import type { RegionOrbit } from "../graph/regions";
-import type { LaneCheckEvent } from "../lane-check-observer";
-import type { JudgedConfigHash } from "../judged-config-hash";
-import type { ClockOnCopies } from "../copies-verdict";
+import type { LaneCheckEvent } from "../shared-lanes/lane-check-observer";
+import type { JudgedConfigHash } from "../shared-lanes/judged-config-hash";
+import type { ClockOnCopies } from "../shared-lanes/copies-verdict";
 import type { TightenSelectedInput } from "../generate/tighten-selected-task";
 import { twoFoundries } from "../../../tests/configs/foundry-takers";
 import { once } from "../../../tests/crafting/once";
@@ -28,8 +28,8 @@ const firstOrbitOf = (regions: BuildRegions | undefined): RegionOrbit | undefine
 const regions = createRequire(__filename)(path.join(__dirname, "..", "..", "..", "dist", "crafting", "graph", "regions.js"));
 // and the checks of the lanes the copies share, on the modules that make them
 const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "..", "dist", "crafting", ...file));
-const copies = crafting("copies-verdict.js");
-const hashing = crafting("judged-config-hash.js");
+const copies = crafting("shared-lanes", "copies-verdict.js");
+const hashing = crafting("shared-lanes", "judged-config-hash.js");
 const { windowKey } = crafting("installation", "index.js");
 const { RunMemo } = crafting("plan", "run-memo.js");
 
