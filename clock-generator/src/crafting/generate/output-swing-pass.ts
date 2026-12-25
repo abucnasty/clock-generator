@@ -143,6 +143,11 @@ export function activeOutputSwingPass(config: Config): OutputSwingPass | undefin
     return scope?.section === config.output_lines && !userForcedTerminalSwingCount(config) ? scope?.pass : undefined;
 }
 
+/** The pass a run plans by: none from a cold start or with fractional swings, whose request to the core names no wait */
+export function outputSwingPassOfRun(config: Config, options: { cold_start?: boolean; fractional_swings?: boolean }): OutputSwingPass | undefined {
+    return options.cold_start || options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
+}
+
 export function swingCountAllowed(pass: OutputSwingPass | undefined, count: number): boolean {
     return pass === undefined || !Number.isInteger(count) || count < 1 || count > pass.limit.through_count || pass.wait >= pass.limit.wait;
 }

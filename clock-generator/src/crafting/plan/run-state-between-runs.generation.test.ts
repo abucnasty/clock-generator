@@ -168,6 +168,18 @@ describe("one run after another in one session", () => {
         const session = open();
         for (const name of names) expect(make(session, works[name]), name).toEqual(await alone(works[name]));
     });
+
+    it("an open memo gives each output wait pass its own run, planned by its own wait", async () => {
+        open();
+        const build = await isolatedPair();
+        const limit = outputSwingLimitOf(build)!;
+        const waitsOf = () => [limit.wait, limit.swing_ticks].map(wait => withOutputSwingPass(build, { limit, wait }, () => {
+            expect(activeOutputSwingPass(build)!.wait).toBe(wait);
+            return runBuild(build, { logger: quiet }).output_cycle_plan.output_swing_pruning!.wait;
+        }));
+        expect(waitsOf()).toEqual([limit.wait, limit.swing_ticks]);
+        expect(withRunMemo(waitsOf, 0)).toEqual([limit.wait, limit.swing_ticks]);
+    });
 });
 
 /** Calls `work` once: before the first clock of a generation (`after` 0), or between two clocks after it */
@@ -369,17 +381,5 @@ describe("leaks", () => {
         const made = make(session, works.staged_gears, hook);
         expect(made.clocks).toEqual(clocks);
         expect(made.pool).toBeGreaterThanOrEqual(pool! + inside!.clocks.length);
-    });
-
-    it("the memo gives a run of one output wait pass to the next pass, which plans by another wait", async () => {
-        open();
-        const build = await isolatedPair();
-        const limit = outputSwingLimitOf(build)!;
-        const waitsOf = () => [limit.wait, limit.swing_ticks].map(wait => withOutputSwingPass(build, { limit, wait }, () => {
-            expect(activeOutputSwingPass(build)!.wait).toBe(wait);
-            return runBuild(build, { logger: quiet }).output_cycle_plan.output_swing_pruning!.wait;
-        }));
-        expect(waitsOf()).toEqual([limit.wait, limit.swing_ticks]);
-        expect(withRunMemo(waitsOf, 0)).toEqual([limit.wait, limit.wait]);
     });
 });
