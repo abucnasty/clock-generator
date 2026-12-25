@@ -10,7 +10,7 @@ request adds to this file.
 
 ## fix: count the missed wakeups at containers that machines fill
 
-An inserter that goes to sleep at a chest or a car is woken when a machine places a result there later in the same tick, and one that took a part of a hand there is woken by the machine it puts into. Neither was counted. The clocks are the same: no selection, window, verdict, rate or hold moved, and only the counts of these two jobs did.
+An inserter that goes to sleep at a chest or a car is woken when a machine places a result there later in the same tick, and one that took a part of a hand there is woken by the machine it puts into. Neither was counted. The clocks are the same: no selection, window, verdict, rate or hold moved, and only the counts of these two jobs did. The figures are from the single start of the record. The app shows the average over 12 start points, 775 for the selected clock of the overbeaconed build and 1,050 for that of the exact speed build.
 
 - config-IRON_ORE_VOIDER_400_OVERBEACONED: worse by the count, not by the clock. `time_division_windows`, selected, counts 700 wakeups a minute instead of 100. Accepted: it is the same clock, and the game has these wakeups (672.9 a minute on its recording). `takt_batches_observed`, not selected, counts 1,575 instead of 300.
 - config-IRON_ORE_VOIDER_400_EXACT_SPEED: worse by the count, not by the clock. `time_division_windows`, selected, counts 1,050 wakeups a minute instead of 0. Accepted for the same reason; this build has no game recording of its own. `takt_batches_observed`, not selected, counts 2,450 instead of 50.
