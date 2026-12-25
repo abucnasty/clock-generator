@@ -6,8 +6,8 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Duration, OpenRange } from "../data-types";
 import { automationRow } from "../test-data/automation-row";
-import { runAlternativeOf } from "./alternatives-run-one";
-import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
+import { runAlternativeOf } from "./alternatives/alternatives-run-one";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives/alternatives-tasks";
 import * as copies from "./copies-verdict";
 import { confirmationCutOf, madeUnderConfirmationCut, type ConfirmationCutEvent } from "./trial/confirmation-cut";
 import { recoveryProofRows, type LossOutcome } from "./trial/disturbance-trial";

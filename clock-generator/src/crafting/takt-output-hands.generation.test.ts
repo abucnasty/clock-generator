@@ -7,7 +7,7 @@ import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import * as exportWindows from "./generate/chest-drill-windows";
 import { generateClockForConfig } from "./generate/generate-clock";
 import type { AsBuiltStabilityCheck } from "./assessment";

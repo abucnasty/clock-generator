@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config";
-import { planClockAlternatives } from "./alternatives-plan";
+import { planClockAlternatives } from "./alternatives/alternatives-plan";
 import * as generation from "./generate/generate-clock";
 import * as trial from "./trial/trial";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";

@@ -2,18 +2,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import type { Config } from "../config";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import type { Config } from "../../config";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternativesResult } from "./alternatives-types";
-import { quiet } from "./generate-blueprint-test-helpers";
-import { type MakerLogEvent } from "./run-log/maker-log";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { type MakerLogEvent } from "../run-log/maker-log";
 import { generateStaged, resumeStaged } from "./staged";
-import type { GenerateClockOptions } from "./plan/unclocked-run-types";
-import { generatedWithMakerLog, type JobLoopLedger } from "../../tests/game/builds/blast-log";
-import { once } from "../../tests/crafting/once";
-import { inOwnSession, POLICY, deeper, ticksOf, deeperRun, stagedRun, expectStagedParts } from "../../tests/crafting/staged-runs";
+import type { GenerateClockOptions } from "../plan/unclocked-run-types";
+import { generatedWithMakerLog, type JobLoopLedger } from "../../../tests/game/builds/blast-log";
+import { once } from "../../../tests/crafting/once";
+import { inOwnSession, POLICY, deeper, ticksOf, deeperRun, stagedRun, expectStagedParts } from "../../../tests/crafting/staged-runs";
 
 // read by the deeper-as-today test of that build and by the job ledger's, which makes its own runs to compare with it
 const longHandedAlone = once(async () => stagedRun(await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_LONG_HANDED)));

@@ -9,7 +9,7 @@ import { expectWorkerParity, type WorkerParity } from "../../tests/crafting/tigh
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives/alternatives-tasks";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The built engine calls this module through the CommonJS exports that Node caches.

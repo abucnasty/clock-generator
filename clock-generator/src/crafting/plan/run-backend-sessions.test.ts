@@ -6,7 +6,7 @@ import { CollectingLogger } from "../../common/logger";
 import { readFileSync } from "node:fs";
 import { parseBundledData } from "../../data/bundled-data";
 import { DATA_FILE, openNativeSession, useNativeSimulator, openNativeAttempt } from "../../node";
-import { generateClockAlternatives } from "../alternatives";
+import { generateClockAlternatives } from "../alternatives/alternatives";
 import { assessKepler } from "../kepler/isolated";
 import { proposeChest } from "../kepler/propose";
 import { completeProof } from "../kepler/verify";

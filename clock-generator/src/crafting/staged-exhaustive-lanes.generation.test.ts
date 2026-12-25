@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { generateStaged, type StagedResult } from "./staged";
+import { generateStaged, type StagedResult } from "./alternatives/staged";
 import { openNativeSession } from "../node";
 import { gearsOfThree } from "../../tests/configs/gears-of-three";
 import { once } from "../../tests/crafting/once";

@@ -7,7 +7,7 @@ import { assessKepler } from "./isolated";
 import { wire } from "../../blueprints/components";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
-import type { ClockAlternative } from "../alternatives-types";
+import type { ClockAlternative } from "../alternatives/alternatives-types";
 import { aggregateRecoveryCoverage } from "../assessment";
 import { CircuitReplay } from "../clock/circuit-replay";
 import type { Config } from "../../config";

@@ -6,7 +6,7 @@ import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { FluidModelError } from "../../config/fluid-topology";
 import { parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
-import { generateClockAlternatives } from "../../crafting/alternatives";
+import { generateClockAlternatives } from "../../crafting/alternatives/alternatives";
 import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { validateConfig } from "../../crafting/plan/validate-config";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";

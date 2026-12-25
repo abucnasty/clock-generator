@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { automationRow } from "../../../test-data/automation-row";
 import { OpenRange } from "../../../data-types";
-import type { ClockAlternative } from "../../alternatives-types";
+import type { ClockAlternative } from "../../alternatives/alternatives-types";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { recommendationOf } from "../rank";
 import { rankingOf, findQualification, selectableAsStable } from "./eligibility";

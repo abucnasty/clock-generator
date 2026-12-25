@@ -20,7 +20,7 @@
 // BLAST_LEDGER (a file: the process appends `<job> <pid>` for each job it claims; blast.sh's claims check reads it),
 // BLAST_ORDER (a file of seconds by job that orders the jobs before ci/record-durations.json does; see measuredSeconds),
 // CLOCK_STAGES, CLOCK_COVERAGE and CLOCK_STAGED_POLICY (set by blast.sh --stages and --coverage, never by the caller: the staged generation,
-// `generateStaged` in src/crafting/staged.ts, with every per-job option; the job file keeps the legacy fields under their keys and adds `staged`,
+// `generateStaged` in src/crafting/alternatives/staged.ts, with every per-job option; the job file keeps the legacy fields under their keys and adds `staged`,
 // the manifest and the tick ledger by layer and pass, and with exhaustive the waits and the comparison of picks; with BLAST_LOG the maker log also holds the staged events, the pool among them. key.py keys
 // all three, so a staged run never resumes the folder of a default one),
 // CLOCK_EXPLORE (1: generate with `explore_strategies`, the explore mode; every job file then also holds `explored`, see below; key.py
@@ -42,7 +42,7 @@ import fs from 'fs'; import path from 'path';
 import { createHash } from 'crypto';
 import { zstdCompressSync } from 'node:zlib';
 import { test } from 'vitest';
-import { generateClockAlternatives } from '../../../../src/crafting/alternatives';
+import { generateClockAlternatives } from '../../../../src/crafting/alternatives/alternatives';
 import type { GenerateClockOptions } from '../../../../src/crafting/plan/unclocked-run-types';
 import { clockHash } from '../../../../src/crafting/clock/clock-identity';
 import * as playerDescription from '../../../../src/blueprints/components/player-description';
@@ -286,12 +286,12 @@ async function makerLogModule(): Promise<typeof import('../blast-log') | undefin
     return fs.existsSync(file) ? import(file) : undefined;
 }
 
-/** The staged generation (src/crafting/staged.ts), where CLOCK_STAGES asks for it; a worktree without it refuses the run. A path, as below */
+/** The staged generation (src/crafting/alternatives/staged.ts), where CLOCK_STAGES asks for it; a worktree without it refuses the run. A path, as below */
 async function stagedModule(): Promise<{ generateStaged: (config: any, options: any) => any; resumeStaged: (config: any, to: string, options: any) => any;
     valueKeyOf: (value: unknown) => string } | undefined> {
     if (STAGED === undefined) return undefined;
-    const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'staged.ts');
-    if (!fs.existsSync(file)) throw new Error('CLOCK_STAGES is set, but this worktree has no staged generation (src/crafting/staged.ts)');
+    const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'alternatives', 'staged.ts');
+    if (!fs.existsSync(file)) throw new Error('CLOCK_STAGES is set, but this worktree has no staged generation (src/crafting/alternatives/staged.ts)');
     return import(file);
 }
 

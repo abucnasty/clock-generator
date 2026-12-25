@@ -1,10 +1,10 @@
 import { expect } from "vitest";
 import type { Config } from "../../src/config";
-import { generateClockAlternatives } from "../../src/crafting/alternatives";
-import { type ClockAlternativesResult } from "../../src/crafting/alternatives-types";
+import { generateClockAlternatives } from "../../src/crafting/alternatives/alternatives";
+import { type ClockAlternativesResult } from "../../src/crafting/alternatives/alternatives-types";
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
 import { type MakerLogEvent } from "../../src/crafting/run-log/maker-log";
-import { generateStaged, valueKeyOf, type StagedResult } from "../../src/crafting/staged";
+import { generateStaged, valueKeyOf, type StagedResult } from "../../src/crafting/alternatives/staged";
 import type { GenerateClockOptions } from "../../src/crafting/plan/unclocked-run-types";
 import { openNativeSession } from "../../src/node";
 

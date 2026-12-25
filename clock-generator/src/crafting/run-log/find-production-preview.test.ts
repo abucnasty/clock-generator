@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { automationRow } from "../../test-data/automation-row";
 import type { Config } from "../../config";
 import { OpenRange } from "../../data-types";
-import type { ClockAlternative } from "../alternatives-types";
+import type { ClockAlternative } from "../alternatives/alternatives-types";
 import { FindPreviewTracker, type FindPreviewEvent, type FindPreviewId, type FindWithdrawal } from "./find-preview-events";
 import { inFindMaker, noteFindJudgement, observeFindProduction, publishFindRun, withFindPreview, withFindProductionTrial, withdrawFindMaker } from "./find-production-preview";
 import type { AsBuiltStabilityCheck } from "../assessment";

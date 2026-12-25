@@ -5,7 +5,7 @@ import zlib from "zlib";
 import {createHash} from "crypto";
 import {expect, test} from "vitest";
 import {Config} from "../../../src/config";
-import { generateClockAlternatives } from "../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../src/crafting/alternatives/alternatives";
 import { clockFromWindows } from "../../../src/crafting/plan/unclocked-run";
 import {physicalColdClockOf, type ColdStartClock} from "./pickup-clock-cold-start-runs";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";

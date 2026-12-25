@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { openNativeSession } from "../node";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateQuietClockAlternatives } from "./alternatives";
+import { generateQuietClockAlternatives } from "./alternatives/alternatives";
 import { RunMemo } from "./plan/run-memo";
 import { SampledStartMemo } from "./plan/sampled-start-memo";
 import { canonicalKey } from "./plan/canonical-key";

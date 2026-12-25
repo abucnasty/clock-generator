@@ -5,7 +5,7 @@ import { InserterConfigSchema } from "./schema-entities";
 import { Config } from "./index";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { validateConfig } from "../crafting/plan/validate-config";
-import { generateClockAlternatives } from "../crafting/alternatives";
+import { generateClockAlternatives } from "../crafting/alternatives/alternatives";
 import { computeMachineTargetRates } from "../crafting/generate/machine-target-rates";
 
 const base = () => ({

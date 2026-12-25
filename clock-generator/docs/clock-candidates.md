@@ -91,7 +91,7 @@ clock, the entry in `not_made` is that of the recommended clock's window cycle.
 
 ## Shipped and explored strategies
 
-`STRATEGY_STATUS` in `src/crafting/explore.ts` lists every strategy the alternatives can run, each as `shipped` or `explored`. A shipped
+`STRATEGY_STATUS` in `src/crafting/alternatives/explore.ts` lists every strategy the alternatives can run, each as `shipped` or `explored`. A shipped
 strategy runs in every generation and can make the selected clock. An explored strategy is a strategy that is not proven yet. It does not
 run, and it never makes the selected clock. The option `explore_strategies` of the generator (an argument of the engine API; it is not in
 the configuration, not in a share link and not on the site) makes the explored strategies run after the shipped ones. The result then has

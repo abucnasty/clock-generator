@@ -2,7 +2,7 @@ import "../data/factorio-data-file";
 import { describe, expect, it } from "vitest";
 import { ConfigSchema, type Config } from "../config";
 import { gearsOfTwoPlateHands } from "../../tests/configs/gears-of-two-plate-hands";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 

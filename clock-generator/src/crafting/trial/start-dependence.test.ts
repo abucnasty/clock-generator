@@ -4,7 +4,7 @@ import {
     type StartDependence, type StartOutcome,
 } from "./start-dependence";
 import { clockVerdictOf, type ClockAssessment } from "../assessment";
-import { startDependenceSummary } from "../alternatives-tasks";
+import { startDependenceSummary } from "../alternatives/alternatives-tasks";
 import { startDependenceInsight } from "../insights";
 import type { Config } from "../../config";
 

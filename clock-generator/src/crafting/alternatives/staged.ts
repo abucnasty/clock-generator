@@ -1,6 +1,6 @@
-import { invokeNode } from "./search/node-entry";
-import { preparedInvocation } from "./search/node-host";
-import { ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking, type PreferenceModel } from "./search";
+import { invokeNode } from "../search/node-entry";
+import { preparedInvocation } from "../search/node-host";
+import { ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking, type PreferenceModel } from "../search";
 /**
  * The staged generation (Node only): one headless entry for tests, blasts, the record, pricing and experiments.
  *
@@ -15,19 +15,19 @@ import { ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking
  *
  * No result is labelled globally optimal: the selection is the legacy selection.
  */
-import { toPortable, type CompactStateTransitionHistory } from "./sequence/compact-history";
-import { freshRunBackend } from "./plan/run-backend";
+import { toPortable, type CompactStateTransitionHistory } from "../sequence/compact-history";
+import { freshRunBackend } from "../plan/run-backend";
 import { createHash } from "crypto";
-import type { Config } from "../config/schema";
+import type { Config } from "../../config/schema";
 import { generateStageAlternatives } from "./alternatives";
 import { type ClockAlternative, type ClockAlternativesResult } from "./alternatives-types";
-import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./run-log/maker-log";
-import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
-import { clockProofOf, type ClockProof } from "./assessment";
-import type { JudgedOutputWait } from "./generate/output-swing-pass";
+import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "../run-log/maker-log";
+import type { BlueprintGenerationResult, GenerateClockOptions } from "../plan/unclocked-run-types";
+import { clockProofOf, type ClockProof } from "../assessment";
+import type { JudgedOutputWait } from "../generate/output-swing-pass";
 import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedExhaustive } from "./staged-exhaustive";
-import { tickLedgerMark, tickLedgerSince } from "./run-log/tick-ledger";
+import { tickLedgerMark, tickLedgerSince } from "../run-log/tick-ledger";
 
 /** How much a staged generation runs: today's fresh deeper run (the default and the comparison anchor), or that run and layer 2 after it */
 export type StagedCoverage = "deeper-as-today" | "exhaustive";

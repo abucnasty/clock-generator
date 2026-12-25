@@ -1,6 +1,6 @@
 import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import type { Config } from "../../config";
-import type { ClockAlternative } from "../alternatives-types";
+import type { ClockAlternative } from "../alternatives/alternatives-types";
 import { EntityRouteError } from "../clock/enable-control-router";
 import { currentRunBackend } from "../plan/run-backend";
 import { byRank } from "../search";

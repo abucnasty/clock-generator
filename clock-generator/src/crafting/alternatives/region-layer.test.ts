@@ -1,23 +1,23 @@
-import { type PlanningOverrides } from "../config/planning-period";
+import { type PlanningOverrides } from "../../config/planning-period";
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
-import { withoutOutsideSupply } from "../config/outside-supply";
-import { withBuildFeeders } from "./copies-verdict";
-import { ConfigSchema, type Config } from "../config/schema";
-import type { SerializableClockWindows } from "./clock/clock";
-import { quiet } from "./generate-blueprint-test-helpers";
-import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run-build";
-import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
-import { cutRegionConfig } from "./graph/region-config";
-import { assertFeasible } from "./plan/feasibility/assert-feasible";
-import type { RegionOrbit } from "./graph/regions";
-import { offsetsOf, regionLiftOf } from "./candidates/region-lift";
-import type { InputWindowJudge } from "./candidates/metered-input-windows";
-import type { OutputWindowDecision } from "./candidates/metered-output-windows";
-import { chooseStaggeredWindows, ownOutputRelation, repeatedRun, staggeredInputWindows, type StaggerProposal } from "./candidates/staggered-input-windows";
-import { Entity } from "../entities";
+import { loadConfigFromFile } from "../../config/loader";
+import { config_paths } from "../../config/config-paths";
+import { withoutOutsideSupply } from "../../config/outside-supply";
+import { withBuildFeeders } from "../copies-verdict";
+import { ConfigSchema, type Config } from "../../config/schema";
+import type { SerializableClockWindows } from "../clock/clock";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
+import { buildRegionsOf, firstOrbitOf } from "../graph/build-regions";
+import { cutRegionConfig } from "../graph/region-config";
+import { assertFeasible } from "../plan/feasibility/assert-feasible";
+import type { RegionOrbit } from "../graph/regions";
+import { offsetsOf, regionLiftOf } from "../candidates/region-lift";
+import type { InputWindowJudge } from "../candidates/metered-input-windows";
+import type { OutputWindowDecision } from "../candidates/metered-output-windows";
+import { chooseStaggeredWindows, ownOutputRelation, repeatedRun, staggeredInputWindows, type StaggerProposal } from "../candidates/staggered-input-windows";
+import { Entity } from "../../entities";
 
 const PERIOD = 324;
 const SERVICE = 108;
@@ -61,7 +61,7 @@ describe("the cut of the first repeated group of machines", () => {
 // It holds the scaffold's feeders: the build is read as the generation reads it, without its outside supply.
 describe("the cut of a group that drops onto lanes the groups share", () => {
     it("keeps the group's own arms on each shared lane, and each shared belt whole as the build states it", async () => {
-        const written = await loadConfigFromFile(path.join(__dirname, "graph", "fixtures", "utility-320-paste.json"));
+        const written = await loadConfigFromFile(path.join(__dirname, "..", "graph", "fixtures", "utility-320-paste.json"));
         const paste = withBuildFeeders(written, () => withoutOutsideSupply(written));
         const orbit = withBuildFeeders(written, () => firstOrbitOf(buildRegionsOf(paste)));
         expect(orbit).not.toBeNull();
@@ -248,7 +248,7 @@ describe("the stagger step inside a repeated group's generation", () => {
     let config: Config;
     let plan: UnclockedRun;
     beforeAll(async () => {
-        config = await loadConfigFromFile(path.join(__dirname, "fixtures", "utility-science-320-metered-takers.json"));
+        config = await loadConfigFromFile(path.join(__dirname, "..", "fixtures", "utility-science-320-metered-takers.json"));
         plan = unclockedRun({ ...config, overrides: { terminal_swing_count: 6, lcm: 1, derive_clock_windows: false } as PlanningOverrides }, { logger: quiet });
     });
     const TURNS: Record<number, number> = { 5: 0, 6: 36, 9: 72, 14: 18, 16: 54, 17: 90 };

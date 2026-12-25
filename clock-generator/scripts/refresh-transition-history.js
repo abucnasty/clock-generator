@@ -221,7 +221,7 @@ async function main() {
     const { config_paths } = dist('config/config-paths.js');
     const { loadConfigFromFile } = dist('config/loader.js');
     const { withUnstatedLaneEnds } = dist('entities/traits/lane-ends.js');
-    const { generateClockAlternatives } = dist('crafting/alternatives.js');
+    const { generateClockAlternatives } = dist('crafting/alternatives/alternatives.js');
     const { runBuild } = dist('crafting/plan/unclocked-run-build.js');
     const { expandStateTransitionHistory } = dist('crafting/sequence/compact-history.js');
     const coreResult = dist('crafting/plan/core-result-stock.js');

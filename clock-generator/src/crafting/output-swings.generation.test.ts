@@ -2,7 +2,7 @@ import { rateDecimal } from "../config/setpoint-rate";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig } from "./generate/generate-clock";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
-import { type ClockAlternative } from "./alternatives-types";
+import { type ClockAlternative } from "./alternatives/alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { EntityId } from "../entities";

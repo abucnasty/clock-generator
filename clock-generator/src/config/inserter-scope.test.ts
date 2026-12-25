@@ -6,7 +6,7 @@ import { ItemMap, ItemSet, itemRef, type ItemQuality, type ItemRef } from "../da
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { toPlannerFacts } from "../crafting/facts/to-planner-facts";
 import { validateConfig } from "../crafting/plan/validate-config";
-import { generateClockAlternatives, generateQuietClockAlternatives } from "../crafting/alternatives";
+import { generateClockAlternatives, generateQuietClockAlternatives } from "../crafting/alternatives/alternatives";
 import { generateClockForConfig } from "../crafting/generate/generate-clock";
 import { computeMachineTargetRates } from "../crafting/generate/machine-target-rates";
 import { Entity } from "../entities/entity";

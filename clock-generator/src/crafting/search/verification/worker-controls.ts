@@ -1,5 +1,5 @@
 import type { Config } from "../../../config";
-import type { ClockAlternative } from "../../alternatives-types";
+import type { ClockAlternative } from "../../alternatives/alternatives-types";
 import type { EntityRoute, EntityRoutes } from "../../clock/enable-control-router";
 import { wholeCounterOf } from "../../plan/clock-window-cycle-limit";
 import { fractionalSwingsOf } from "../../plan/unclocked-run-types";

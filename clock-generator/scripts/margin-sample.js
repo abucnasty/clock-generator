@@ -9,7 +9,7 @@ const path = require("path"), fs = require("fs");
 const out = path.resolve(process.argv[2]);
 const key = process.argv[3];
 const { dist, quiet, loadSample } = require("./lib");
-const { generateClockAlternatives } = dist("crafting/alternatives.js");
+const { generateClockAlternatives } = dist("crafting/alternatives/alternatives.js");
 const { clockFromWindows } = dist("crafting/plan/unclocked-run.js");
 
 /** The windows of a clock with a tick taken off each: "start" its first tick, "end" its last */

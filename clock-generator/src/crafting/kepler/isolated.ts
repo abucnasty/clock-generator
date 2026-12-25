@@ -1,14 +1,14 @@
 import { releaseReturnWitnessInterning } from "../assessment";
 import type { Logger } from "../../common/logger";
 import type { Config } from "../../config";
-import { runAlternativeOf } from "../alternatives-run-one";
+import { runAlternativeOf } from "../alternatives/alternatives-run-one";
 import { withoutFindPreview } from "../run-log/find-production-preview";
 import { laneCheckObserved } from "../lane-check-observer";
 import { makerLogOn } from "../run-log/maker-log";
 import { currentRunMemo } from "../plan/run-backend";
-import { stagedCaptureOn } from "../staged-capture";
+import { stagedCaptureOn } from "../alternatives/staged-capture";
 import { withTickMaker } from "../run-log/tick-ledger";
-import type { AlternativeDefinition } from "../alternatives-types";
+import type { AlternativeDefinition } from "../alternatives/alternatives-types";
 import { KEPLER_RULE } from "../clock/clock-strategy";
 import { catalogRowOf } from "../clock/strategy-catalog";
 

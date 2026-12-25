@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockAlternatives } from "./alternatives";
-import { planClockAlternatives } from "./alternatives-plan";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { planClockAlternatives } from "./alternatives/alternatives-plan";
 import { switchesNothing } from "./clock/enable-control-router";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
 

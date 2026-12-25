@@ -7,7 +7,7 @@ import {createHash} from 'crypto';
 import zlib from 'zlib';
 import {expect, test} from 'vitest';
 import {loadConfigFromFile} from '../../../src/config/loader';
-import { generateClockAlternatives } from '../../../src/crafting/alternatives';
+import { generateClockAlternatives } from '../../../src/crafting/alternatives/alternatives';
 import {encodeBlueprintFile} from '../../../src/blueprints/serde';
 import { recordInFactorio } from '../../../src/harness/factorio-harness';
 import { matchBuiltCopies, scheduledInserterIds } from "../../../src/harness/factorio-harness-blueprint";
