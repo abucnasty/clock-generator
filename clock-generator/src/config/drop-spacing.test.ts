@@ -547,6 +547,33 @@ describe("the test of whether hands fit", () => {
         expect(describeDropSpacing(await at(2, 66)).what).toContain("the longest 2 ticks.");
     });
 
+    // the check takes this for granted where it only asks whether hands fit (SURE_WAIT_TILES)
+    it("finds a hand that waits in every line with hands that overlap by half a tile or more, on every belt", async () => {
+        let seed = 11;
+        const random = (below: number) => { seed = (seed * 1664525 + 1013904223) % 4294967296; return Math.floor(seed / 4294967296 * below); };
+        const belts = [["transport-belt", 1 / 32], ["fast-transport-belt", 1 / 16], ["express-transport-belt", 3 / 32], ["turbo-transport-belt", 1 / 8]] as const;
+        let near = 0;
+        for (let trial = 0; trial < 1200; trial++) {
+            const [type, tiles_per_tick] = belts[trial % 4];
+            const stacks = 2 + random(3), gap = 1 + random(24) * 0.5, copies = 2 + random(2), delay = random(112);
+            const config = await grenade(it => {
+                it.belts[0].type = type;
+                it.setpoint.copies = copies;
+                it.setpoint.copy_offset = { x: gap, y: 0 };
+                it.inserters.forEach(inserter => { inserter.stack_size = 4 * stacks; });
+            });
+            const loop = tiles_per_tick * 112;
+            // the belt runs west: places grow toward smaller x
+            const at = Array.from({ length: copies }, (_, copy) => [0, delay].map((tick, index) => -(config.inserters[index].position!.x + copy * gap) - tiles_per_tick * tick)).flat();
+            const overlap = Math.max(...at.flatMap((one, i) => at.filter((_, j) => j !== i).map(other => stacks / 4 - (((one - other) % loop) + loop) % loop)));
+            if (overlap < 0.5) continue;
+            if (overlap < 0.75) near++;
+            const line = dropSpacing(config, starts({ 1: 0, 2: delay }), 112)!.lines[0];
+            expect(line.fits, JSON.stringify({ type, stacks, gap, copies, delay, overlap })).toBe(false);
+        }
+        expect(near).toBeGreaterThan(50);
+    });
+
     it("gives the same answer for the start delays that fit as for a clock with that delay, for hands of one to four stacks", async () => {
         let near = 0;
         for (const hand of [4, 8, 12, 16]) for (let gap = 1; gap <= 7; gap += 1.5) {
