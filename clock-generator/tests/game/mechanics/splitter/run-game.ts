@@ -6,7 +6,7 @@ import { FactorioBlueprintFile } from "../../../../src/blueprints/blueprint";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { composeProbeSource } from "../../helpers/probe-source";
-import { streamTicks, TICKS } from "../belt-join/cases";
+import { JoinCopy, streamTicks, TICKS } from "../belt-join/cases";
 import { CopyRows, JoinInfo, keptCopy, loadKept, parseInfo, parseLog } from "../belt-join/recording";
 import { CONTROLS, SplitterCopy } from "./cases";
 import { strangeMoves } from "./judge";
@@ -43,7 +43,7 @@ export async function withScratch(run: (scratch: string) => Promise<void>): Prom
 type Controls = Record<string, { equal: boolean; first_other_tick: number }>;
 
 /** Records the copies, the controls among them, in one game, and sets the controls against their committed recordings */
-export async function recordCopies(all: SplitterCopy[], scratch: string): Promise<{ info: JoinInfo; rowsOf: (name: string) => CopyRows; controls: Controls }> {
+export async function recordCopies(all: SplitterCopy[], scratch: string, join_controls: JoinCopy[] = CONTROLS): Promise<{ info: JoinInfo; rowsOf: (name: string) => CopyRows; controls: Controls }> {
     const ticks = Math.max(...all.map(copy => copy.ticks ?? TICKS));
     // The recorder starts only with a machine or an inserter in the build. Place an idle assembler away from the copies.
     const blueprint = encodeBlueprintFile({ blueprint: { item: "blueprint", label: "Splitter", version: 562949955649536,
@@ -66,7 +66,7 @@ export async function recordCopies(all: SplitterCopy[], scratch: string): Promis
         if (own.length !== count || own.filter(Boolean).length !== count) throw new Error(`${name}: rows are missing`);
         return own;
     };
-    const controls = Object.fromEntries(CONTROLS.map(copy => {
+    const controls = Object.fromEntries(join_controls.map(copy => {
         const committed = loadKept(copy.name);
         const now = keptCopy(copy, info, rowsOf(copy.name));
         const first = now.rows.findIndex((row, t) => JSON.stringify(row) !== JSON.stringify(committed.rows[t]));
