@@ -1,11 +1,7 @@
 import { compareItems, ItemMap, ItemSet, type ItemRef } from "clock-generator/light";
 import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
 
-/** Browser rendering of belt-charts/src/charts/constants.ts and styles.ts (belt-charts 1.24). */
-export const BELT_CHART = {
-    background: '#000000', row: '#0b0b0b', grid: '#303030', edge: '#585858', text: '#ffffff', muted: '#bcbcbc',
-    entity: { machine: colors.blue, inserter: colors.yellow, drill: colors.reddishPurple },
-} as const;
+// Browser rendering of belt-charts/src/charts/constants.ts and styles.ts (belt-charts 1.24).
 
 export type ChartPattern = 'solid' | 'diagonal' | 'dots' | 'horizontal';
 export interface ItemChartStyle { color: string; pattern: ChartPattern }

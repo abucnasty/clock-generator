@@ -227,9 +227,6 @@ export function lanesCountText(rows: readonly CheckedLaneRow[], one_copy = false
     return [lanes, ...[...counts].map(([word, count]) => `${count} ${word}`)].join(' · ');
 }
 
-/** Whether a clock was made by an engine that gives the build's lanes, so that what it says of them is read from them */
-export const givesLanes = (clock: Pick<ClockAlternativeView, 'assumptions'>) => clock.assumptions?.lanes !== undefined;
-
 /**
  * The clocks of a generation with each cause's "what changes it" naming another clock of them that holds with all the
  * copies, as the engine's own result does (`withOtherClocks`): the page puts the clocks of a generation together itself.

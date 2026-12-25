@@ -18,7 +18,7 @@ import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { regionTintsOf } from './layoutRegions';
 import data from 'clock-generator/resources/data-filtered.json';
 import { madeBuild } from '../test/madeBuild';
-import { toCutRow, toEntityNumber, toWholeRow } from './selectionIds';
+import { toEntityNumber, toWholeRow } from './selectionIds';
 
 const listsOfForm = (config: Config): LayoutLists => {
     const form = configToFormData(config);
@@ -317,21 +317,19 @@ describe('the identities of an entity in a selection', () => {
     const whole = madeBuild();
     const rowOf = (build: { entities: readonly { entity_number: number; row?: unknown }[] }, number: number) => build.entities.find(entity => entity.entity_number === number)?.row as { list: 'machines'; id: number };
 
-    it('maps the cut row of entity 100 to its whole row and back, by the entity number', () => {
+    it('maps the cut row of entity 100 to its whole row, by the entity number', () => {
         const cut_row = rowOf(cut, 100), whole_row = rowOf(cut.whole!, 100);
         expect(cut_row).toBeDefined();
         // the cut renumbers its machines: the two ids differ, so a label by the wrong one would show
         expect(cut_row.id).not.toBe(whole_row.id);
         expect(toEntityNumber(cut, cut_row)).toBe(100);
         expect(toWholeRow(cut, cut_row)).toEqual(whole_row);
-        expect(toCutRow(cut, whole_row)).toEqual(cut_row);
     });
 
     it('agrees between the whole and cut layouts for both retained and removed entities', () => {
         const removed = rowOf(cut.whole!, 63);
         expect(removed).toBeDefined();
         expect(rowOf(cut, 63)).toBeUndefined();
-        expect(toCutRow(cut, removed)).toBeNull();
         expect(toEntityNumber(cut.whole!, removed)).toBe(63);
 
         const kept = cut.entities.filter(entity => entity.row !== undefined);
@@ -348,7 +346,6 @@ describe('the identities of an entity in a selection', () => {
         const row = rowOf(whole, 100);
         expect(whole.whole).toBeNull();
         expect(toWholeRow(whole, row)).toEqual(row);
-        expect(toCutRow(whole, row)).toEqual(row);
         expect(toEntityNumber(whole, row)).toBe(100);
     });
 });

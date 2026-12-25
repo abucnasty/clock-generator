@@ -1,8 +1,8 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { CheckedLaneRow, CheckedLanes, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
-import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, STATES, viewOf, viewsOf } from '../test/checkedLanesFixtures';
-import { CHECKED_LANES_COPY, endText, givesLanes, insightsShown, laneOf, lanesCountText, laneText, roleText, rowSentenceShown, stateLabelOf, stateSentence, stateTone, supplyText, togetherText, withOtherClocksOf } from './checkedLanes';
+import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, STATES, viewsOf } from '../test/checkedLanesFixtures';
+import { CHECKED_LANES_COPY, endText, insightsShown, laneOf, lanesCountText, laneText, roleText, rowSentenceShown, stateLabelOf, stateSentence, stateTone, supplyText, togetherText, withOtherClocksOf } from './checkedLanes';
 
 const lanes = AUTOMATION_240.lanes;
 
@@ -73,12 +73,6 @@ describe('the other clock a cause names', () => {
         const views = viewsOf(MILITARY_240);
         expect(withOtherClocksOf(views, MILITARY_240.selected_index)).toBe(views);
     });
-});
-
-it('tells a clock of an engine that gives the lanes from one kept before', () => {
-    const view = viewOf(AUTOMATION_240, 'time_study_windows');
-    expect(givesLanes(view)).toBe(true);
-    expect(givesLanes({ ...view, assumptions: { ...view.assumptions, lanes: undefined } })).toBe(false);
 });
 
 describe('what is said once', () => {
