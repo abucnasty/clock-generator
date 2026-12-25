@@ -5,10 +5,10 @@ import {expect, test} from "vitest";
 import {LuaFactory} from "wasmoon";
 import {readCommittedJson} from "../../committed-data.cjs";
 import {composeProbeSource} from "../helpers/probe-source";
-import {HAND, PERIOD, cyclesOf, delayOf, enableDelay, missesOf, parseLongRun, setupProblems, type WindowTicks} from "./productivity-module-80-chest-chain-long-run";
+import {HAND, PERIOD, cyclesOf, delayOf, enableDelay, missesOf, parseLongRun, setupProblems, ticksWithoutCoal, type WindowTicks} from "./productivity-module-80-chest-chain-long-run";
 
 /**
- * The composed probe on a stub of the game: two inserters (2 puts out the modules, 8 is let work at clock ticks 5 to 9), the module
+ * The composed probe on a stub of the game: three inserters (2 puts out the modules, 8 is let work at clock ticks 5 to 9, 1 never), the module
  * machine among the build's nine, one chest. The four foundries run and hold plates or cables before the clock is there, as they do in the
  * game, where they need only fluid. The clock stands still for `late` ticks, then counts from 1, and works the inserters 3 ticks later. Inserter 2 takes its hand at tick 3 of a cycle and puts it down at tick 12, but for the cycles in `missed`.
  */
@@ -19,7 +19,7 @@ async function probed({cycles, missed = [], unpowered = false, late = 0}: {cycle
     const lua = await factory.createEngine();
     try {
         lua.global.set("host_options", {item: "productivity-module", period: PERIOD, last_tick: cycles * PERIOD + 1, stack_size: 4, watched: 3,
-            inserters: [place(2, 2), place(8, -2)], machines: Array.from({length: 9}, (_, i) => place(i + 1, 10 * (i - 2))), chests: [place(3, -3)]});
+            inserters: [place(2, 2), place(8, -2), place(1, 5)], machines: Array.from({length: 9}, (_, i) => place(i + 1, 10 * (i - 2))), chests: [place(3, -3)]});
         lua.global.set("missed_cycles", Object.fromEntries(missed.map(cycle => [String(cycle), true])));
         return lua.doStringSync(`
             local text, handler, settled = {}, nil, nil
@@ -91,6 +91,7 @@ async function probed({cycles, missed = [], unpowered = false, late = 0}: {cycle
             end end
             arm(2, held, window(0, 0))
             arm(-2, function() return 0 end, window(5, 9))
+            arm(5, function() return 0 end, function() return false end)
             for id = 1, 9 do
                 local foundry = id == 4 or id >= 7
                 local made = foundry and (id == 4 or id == 8) and 200 or foundry and 100 or 0
@@ -127,7 +128,7 @@ async function probed({cycles, missed = [], unpowered = false, late = 0}: {cycle
     }
 }
 
-const windows: WindowTicks = new Map([[2, new Set([0])], [8, new Set([5, 6, 7, 8, 9])]]);
+const windows: WindowTicks = new Map([[2, new Set([0])], [8, new Set([5, 6, 7, 8, 9])], [1, new Set()]]);
 
 test("the probe reads every tick and the judgement counts the hands put down", async () => {
     const run = parseLongRun(await probed({cycles: 14}));
@@ -140,7 +141,7 @@ test("the probe reads every tick and the judgement counts the hands put down", a
     expect(setupProblems({...run, header: {...run.header, machines}}, 14 * PERIOD)).toHaveLength(9);
     const cycles = cyclesOf(run);
     expect(cycles.map(({output}) => output)).toEqual(Array.from({length: 14}, () => HAND));
-    expect(cycles[0].taken).toEqual({2: HAND, 8: 0});
+    expect(cycles[0].taken).toEqual({1: 0, 2: HAND, 8: 0});
     expect(missesOf(cycles)).toEqual({misses: [], short: 0});
 });
 
@@ -149,7 +150,7 @@ test("a clock that stands still in its first ticks is read all the same", async 
     expect(setupProblems(run, 12 * PERIOD)).toEqual([]);
     expect(enableDelay(run, windows)).toBe(3);
     // the windows a tick to the side are not this clock's at any delay a circuit has, or not at the same one
-    expect(enableDelay(run, new Map([[2, new Set([1])], [8, windows.get(8)!]]))).toBeUndefined();
+    expect(enableDelay(run, new Map([[2, new Set([1])], [8, windows.get(8)!], [1, new Set()]]))).toBeUndefined();
 });
 
 test("the count of the clock and the delay are those of a recorded game", () => {
@@ -184,6 +185,19 @@ test("a hand over two window cycles is no miss, and one missing hand shared by t
     // no whole hand: named by what is short, not as a miss
     expect(of([16, 15, 16])).toEqual({misses: [], short: 1});
     expect(of([16, 16, 12])).toEqual({misses: [], short: 4});
+});
+
+test("a belt the hand has just emptied is no lack of coal, a hand that waits for more is", () => {
+    // the first turn of the coal inserter in the game: the last coal fills the hand
+    expect(ticksWithoutCoal([8, 4, 4, 0, 0, 0, 4, 8], [0, 4, 8, 12, 16, 16, 16, 0])).toEqual([]);
+    expect(ticksWithoutCoal([8, 4, 0, 0, 0, 4, 4, 0], [0, 4, 8, 8, 8, 8, 12, 16])).toEqual([3, 4, 5]);
+    expect(ticksWithoutCoal([0, 0, 4, 4], [0, 0, 0, 4])).toEqual([1, 2]);
+});
+
+test("a build without coal is a setup problem", async () => {
+    const run = parseLongRun(await probed({cycles: 12})), coal = run.header.columns.indexOf("coal_on_belt");
+    const rows = run.rows.map((row, i) => row.map((value, column) => column === coal && i >= 100 && i < 105 ? 0 : value));
+    expect(setupProblems({...run, rows}, 12 * PERIOD)).toEqual(["5 ticks in which the coal inserter had no coal to take"]);
 });
 
 test("a build without power ends the run in its third tick", async () => {

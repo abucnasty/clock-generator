@@ -140,6 +140,17 @@ export function enableDelay(run: LongRun, windows: WindowTicks): number | undefi
         ({works: row => Boolean(enabled[row] & (1 << bit)), window: windows.get(id)!})));
 }
 
+/** The inserter that takes the coal from its belt */
+const COAL_INSERTER = 1;
+
+/**
+ * The ticks in which the build lacks coal: none on the belt under the pickup, and a hand that is not full and does not grow in the next
+ * tick. An empty belt alone is no lack: the hand empties it with the last coal it takes.
+ */
+export function ticksWithoutCoal(coal: readonly number[], hand: readonly number[]): number[] {
+    return coal.flatMap((count, i) => count === 0 && hand[i] < HAND && i + 1 < hand.length && hand[i + 1] <= hand[i] ? [i + 1] : []);
+}
+
 /** What the foundries hold at their output block, where the simulator's start has them */
 const FULL_OUTPUT: Record<string, number> = {"casting-copper-cable": 200, "casting-iron": 100};
 
@@ -162,8 +173,8 @@ export function setupProblems(run: LongRun, ticks: number): string[] {
     check(clock.every((value, i) => i === 0 || value === clock[i - 1] % header.period + 1 || (i <= MOST_DELAY && value === clock[i - 1])), "the clock did not count by one each tick");
     const without_power = columnOf(run, "without_power").slice(2).filter(count => count > 0).length;
     check(without_power === 0, `${without_power} ticks with an entity without power`);
-    const no_coal = columnOf(run, "coal_on_belt").filter(count => count === 0).length;
-    check(no_coal === 0, `${no_coal} ticks with no coal under the pickup`);
+    const no_coal = ticksWithoutCoal(columnOf(run, "coal_on_belt"), columnOf(run, `hand_${COAL_INSERTER}`)).length;
+    check(no_coal === 0, `${no_coal} ticks in which the coal inserter had no coal to take`);
     for (const name of header.columns.filter(it => it.includes("_fluid_"))) {
         const lowest = columnOf(run, name).reduce((a, b) => Math.min(a, b));
         check(lowest > 0, `${name} ran out`);
