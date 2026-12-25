@@ -6,8 +6,10 @@ import { stagedCaptureOn } from "./staged-capture";
 /**
  * The clock to beat: a stable clock that a search already has on offer. A clock whose long run counts more wake-ups a minute
  * ranks below it whatever its other checks find, since the tier, the distance from the setpoint and holding the output come before
- * the wake-ups and the stable clock has the best of each. So the checks after that long run are not made and the clock is not
- * listed. Its windows are still a part that Coordinated Sources composes from.
+ * the wake-ups and the stable clock has the best of each. Once such a clock has passed its shortened confirmation
+ * (confirmation-cut.ts) and recovers on one copy, it is dropped: the checks with copies, the merge of close windows and the variants
+ * are not made, and it is not listed. Its windows are still a part that Coordinated Sources composes from. A clock that fails one of
+ * the two is not dropped: its maker then makes another, which can have fewer wake-ups than the clock to beat.
  *
  * Only the searches have a clock to beat (`clockToBeat`). The planner keeps how few wake-ups a slot's dropped clocks have (`State.beaten`). Where the check of the
  * selected clock refuses the clock that beat them, it has them made again with nothing to beat.
@@ -47,6 +49,11 @@ export function withClockToBeat<T>(clock: StableClockOnOffer | undefined, work: 
 export function beatenBy(wake_ups_per_minute: number | undefined): StableClockOnOffer | undefined {
     if (current === undefined || wake_ups_per_minute === undefined || !Number.isFinite(wake_ups_per_minute)) return undefined;
     return costKey({ wake_ups_per_minute }) > costKey(current.clock) ? current.clock : undefined;
+}
+
+/** Whether a clock of the work that is running was dropped */
+export function clockWasBeaten(): boolean {
+    return current?.beaten !== undefined;
 }
 
 /** Notes that a maker's clock was dropped */

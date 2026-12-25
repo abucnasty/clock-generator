@@ -103,4 +103,13 @@ describe("a clock with more wake-ups than a stable clock on offer", () => {
         const every = generate({ check_every_clock: true }).alternatives.map(it => it.maker);
         for (const id of beaten) expect([node.alternatives.some(it => it.maker === id), every.includes(id)]).toEqual([false, true]);
     });
+
+    it("is not dropped where it does not recover, so its maker can make one with fewer wake-ups", async () => {
+        // the first clock of Time-Study Windows has 675 wake-ups a minute and does not recover; made again without the confirmation cut it
+        // has 32 and is stable, and Coordinated Sources takes its windows for one with 11. Euclidean Swings, made before, has 54
+        const drills = await loadConfigFromFile(config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS);
+        const { alternatives, selected_index } = generateClockAlternatives(drills, { logger: quiet });
+        expect(alternatives.find(it => it.maker === "derived")?.verdict).toBe("stable");
+        expect(alternatives[selected_index]).toMatchObject({ id: "coordinated_sources", verdict: "stable" });
+    });
 });

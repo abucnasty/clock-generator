@@ -33,6 +33,7 @@ import {
     clockRunProofOf, clockVerdictOf, isNotChecked, materializeReturnWitnesses, recoveryFailuresOf,
     recoveredOnSampledCounter, recoveryTrialPasses, sharedLaneCheckRead, withSampledCounterRecovery,
     type ClockAssessment, type ClockSharedLaneLoss, type ProofLedgerRow, type RecoveryProof, type SharedLaneCheck,
+    needsSampledCounterRecovery,
 } from '../assessment';
 import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from '../trial/trial';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from '../trial/trial-core';
@@ -252,16 +253,6 @@ export function runAlternativeOfWithModel(
         if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, refusal.reason));
         return null;
     }
-    const wake_ups = result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-    const better = holds(result) ? beatenBy(wake_ups) : undefined;
-    if (better !== undefined && wake_ups !== undefined) {
-        withdrawFindMaker(definition.id, "dropped");
-        logger.log(`Clock "${definition.label}" not checked further: ${better.label} is stable with fewer wake-ups`);
-        noteBeaten(wake_ups);
-        if (comparison?.assessMerged(result)) comparison.beaten = true;
-        offerPart(beatenPart(definition, config, result, wake_ups));
-        return null;
-    }
     const { id } = definition;
     const signature = clockVerificationSignature(definition.planned_on ?? config, result);
     const merged = assessed?.has(signature) === true;
@@ -300,6 +291,17 @@ export function runAlternativeOfWithModel(
         : !held ? { disturbance_trial: null } : result.output_witness?.feed_gates
             ? witnessDisturbanceVerdict(definition.planned_on ?? config, result, logger, report)
             : disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report);
+    const wake_ups = result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+    // only a clock that recovers: one that does not is made another way, below or by the run without the cut, and can get fewer wake-ups
+    const better = held && loss.disturbance_trial?.survives === true && !needsSampledCounterRecovery(loss.disturbance_trial) ? beatenBy(wake_ups) : undefined;
+    if (better !== undefined && wake_ups !== undefined) {
+        withdrawFindMaker(definition.id, "dropped");
+        logger.log(`Clock "${definition.label}" not checked further: ${better.label} is stable with fewer wake-ups`);
+        noteBeaten(wake_ups);
+        if (comparison?.assessMerged(result)) comparison.beaten = true;
+        offerPart(beatenPart(definition, config, result, wake_ups));
+        return null;
+    }
     let used = definition;
     // the inserters of a loop on windows: a clock that does not meet goal 1 with them is made again with the loop's own
     // inserters always enabled, then with those out of the loop always enabled too, as every clock was before they had

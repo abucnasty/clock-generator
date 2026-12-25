@@ -460,8 +460,8 @@ export interface GenerateClockOptions {
      */
     confirmation_cut?: false;
     /**
-     * Check and list every clock. By default a search drops a clock once its long run has counted more wake-ups than the stable clock
-     * has that was on offer when the searches started (alternatives/incumbent.ts). A generation without the confirmation cut drops none either.
+     * Check and list every clock. By default a search drops a clock that recovers but has more wake-ups than the stable clock that was
+     * on offer when the searches started (alternatives/incumbent.ts). A generation without the confirmation cut drops none either.
      */
     check_every_clock?: true;
     /** Where the cut is on: called with each cut, for the cut log, and for a site task asked for its cuts (the worker's `reportCuts`) */

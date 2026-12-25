@@ -1,4 +1,5 @@
 import type { Config } from "../../config";
+import { clockWasBeaten } from "../alternatives/incumbent";
 import { needsSampledCounterRecovery } from "../assessment";
 import { costKey, type StableClockOnOffer } from "../search";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
@@ -114,7 +115,8 @@ interface ListedRun {
  * and judges it by its own check and the verdicts it shares by signature.
  */
 function needsConfirmationRedo(run: ListedRun | null, stable_signatures: ReadonlySet<string>): boolean {
-    if (run === null) return true;
+    // a clock that was dropped recovers: the stable clock beats it in full too
+    if (run === null) return !clockWasBeaten();
     const listed_elsewhere = run.merged_away?.holds === true && run.signature !== undefined && stable_signatures.has(run.signature);
     return (run.alternatives.length === 0 && !listed_elsewhere)
         || (run.merged_away !== undefined && merged_clocks_needing_full_confirmation.has(run.merged_away))
