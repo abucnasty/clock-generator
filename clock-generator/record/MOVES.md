@@ -13,7 +13,7 @@ request adds to this file.
 The build of this job names the physical lines of its bend, so its inserter there has the arm that turns and extends, whose recordings match the
 game. No selected clock, verdict, rate, window cycle, wakeup count or window changed.
 
-- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: the config hash, and the results hash of the listed clock round_robin_polling_shorter_window_cycle.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: only the config hash.
 
 ## fix: turn the legendary stack inserter's arm in front of an underground entrance
 
@@ -21,7 +21,7 @@ In front of an underground entrance the arm of the legendary stack inserter now 
 recordings there match the game. Its pickups start up to 2 ticks later, so only the results hash of some listed clocks moved.
 No selected clock, verdict, rate, window cycle, wakeup count or window changed.
 
-- front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-different-items: the listed clock takt_batches_observed_swings_2.
+- front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-different-items: the listed clock takt_batches_observed_swings_2; in the mirrored job also takt_batches_observed_swings_1.
 - front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items: the listed clock takt_batches_observed; in the mirrored job also takt_batches_observed_swings_1.
 - front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-moving-same-item: the listed clocks takt_batches_observed_swings_1, takt_batches_observed_swings_2 and takt_batches_observed_swings_4.
 
