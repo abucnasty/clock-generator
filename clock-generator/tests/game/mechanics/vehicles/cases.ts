@@ -73,7 +73,6 @@ const one_of_each: VehicleRun = {
         {name: "loader-fills", parts: [wagon(), ...loaderIn("turbo-")]},
         {name: "loader-empties", parts: [wagon({contents: slotsOf("iron-plate", 100, 1, 40)}), ...loaderOut("turbo-")]},
         // the inserters' drop and pickup places lie on the belt
-        // the inserters' drop and pickup places lie on the belt
         {name: "car-past-belt-side", parts: [northBelt("turbo-"), vehicle("car", {x: -0.5, y: 16, contents: COPPER_LOAD}),
             ...fill([["iron-plate", 2000]], STACK, 4.5), ...empty(STACK, -6.5, 0.5)]},
         // one empty tile between the belt and each inserter: they reach the vehicle's edge and never the belt

@@ -42,7 +42,7 @@ inserters with a hand of 16.
 **Loaders**
 
 - A loader fills and empties a standing wagon at the speed of its belt: 15, 30, 45 and 60 items a second. From a belt with
-  stacks of 4, a turbo loader puts in 240. What it takes out lies unstacked.
+  stacks of 4, a turbo loader puts in 240 items a second. What it takes out lies unstacked.
 - It works 2.5 tiles from the wagon's middle and finds no wagon at 3.5.
 - It does nothing at a parked car, at the one place tried: it has no container there.
 
