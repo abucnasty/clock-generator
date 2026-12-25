@@ -155,8 +155,8 @@ splitter stop to count on that lane:
   it is two belts nearer than the tile.
 - **No cut** came with a side load onto the last belt before the splitter, nor with a drop one belt before it. All belts
   keep counting there.
-- **The tick** is another one in each copy: from at most 30 to at least 571 ticks after the first side load or drop. More
-  side loads on the same tile do not change it. There is no rule for it here: the ticks are measured, copy by copy.
+- **The tick** is another one in each copy: at most 78 ticks after the first side load or drop in one, at least 567 in
+  another. More side loads on the same tile do not change it. There is no rule for it here: the ticks are measured, copy by copy.
 - A later side load nearer to the splitter brings a second cut, nearer too.
 - No lane was seen to go back to the longer count. `side-load-drawn-2` has one side load, at tick 312, and its cut by
   tick 405. All belts do not count again there up to tick 1169.
