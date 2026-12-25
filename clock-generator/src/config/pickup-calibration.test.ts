@@ -172,9 +172,10 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
     });
 
     it("leave out a belt pickup by another inserter that is refused, and one that the game recordings hold", () => {
-        const refused = gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 3 }], feeder: { ...FRONT, prototype: "bulk-inserter", quality: "rare" }, belt: "express-transport-belt" });
+        const refused = gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 3 }], belt: "fast-transport-belt",
+            feeder: { source: { type: "belt", id: 1, pickup_layout: "over-hood-exit", pickup_length: 0.5 }, prototype: "inserter", quality: "rare" } });
         expect(uncalibratedBeltPickups(refused)).toEqual([]);
-        expect(insertersScopeProblem(refused)).toContain("Inserter 1: picking up from a belt with a rare bulk-inserter (hand 12, belt stack 3, express-transport-belt) is not supported yet");
+        expect(insertersScopeProblem(refused)).toContain("Inserter 1: picking up from a belt with a rare inserter (hand 4, belt stack 3, fast-transport-belt) is not supported yet");
         // a recorded hand on recorded belt stacks: no warning, whatever the belt stack size
         const both = (stack_size: number) => [{ ingredient: fixtureItem('iron-plate'), stack_size }, { ingredient: fixtureItem('iron-plate'), stack_size }];
         for (const feeder of [{ prototype: "bulk-inserter" }, { prototype: "bulk-inserter", quality: "normal", stack_size: 10 }, { prototype: "inserter", quality: "uncommon", stack_size: 1 }]) {
