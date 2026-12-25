@@ -530,7 +530,7 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         counted.answered.seam++;
         return lined.output_lines;
     };
-    const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer, lines_left_out ? linesAnswer : undefined));
+    const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer, readAnswer, lines_left_out ? linesAnswer : undefined));
     if (result.repeat_proof !== undefined && currentRunMemo()?.record_proof !== false) rememberProofRequest(result.repeat_proof, answered_request);
     if (result.disturbance_trial !== undefined) rememberLossProofRequests(result.disturbance_trial, answered_request);
     if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {

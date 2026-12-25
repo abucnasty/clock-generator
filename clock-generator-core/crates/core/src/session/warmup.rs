@@ -63,7 +63,7 @@ const _: fn(Members) = |Members {
     // `Observers`
     transitions: _, shadow: _, output_lines: _,
     // read after the warm-up
-    transfers: _, final_history: _, stock: _, stock_runs: _, timetable_runs: _, stock_periods: _, fuel_levels: _,
+    transfers: _, final_history: _, stock: _, stock_runs: _, timetable_runs: _, stock_periods: _, stock_texts: _, fuel_levels: _,
     timeline_recording: _, transfer_plan: _, output_cycle_plan: _, plan_marks: _, wake_activations: _,
     line_events: _, flat_copies: _, copies_belt: _, flat_drops: _,
     // a run that asks for them neither takes nor keeps a warm-up (`Session::run`)

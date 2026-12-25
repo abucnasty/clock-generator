@@ -22,6 +22,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: the members `flat_copies` and `flat_drops` give what the copies made, stopped at, took and dropped as flat rows of numbers, and `copies_belt` gives only the output belt of the copies at the ends of a run that goes on
 - contracts: a session counts a compact answer toward its bounds as the same answer in the ordinary form
 - contracts: the run option `wake_count` counts the wake-ups and working times of the inserters in the recorded stock, given in the answer member `wake_count`; a session counts such a run toward its bounds as the same run without it
+- contracts: the member `stock_texts` gives each series of the periodic stock as its JSON text, for a host that reads few of them; a session counts them toward its bounds as the series themselves
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
 - planning: balance ingredient transfers across imported splitter routes

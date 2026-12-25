@@ -12,6 +12,7 @@ use crate::serialization::json_numbers::{codec_number, number, Number};
 use crate::serialization::{undefined, written::list};
 use serde::{Serialize, Serializer};
 use serde_json::{json, value::RawValue, Value};
+use std::cell::Cell;
 
 // A missing before-run member shortens the tuple. An explicit missing tick occupies the fifth slot.
 impl Serialize for history::Window {
@@ -168,10 +169,13 @@ pub(crate) struct Beside<'a> {
     pub loss_feeds: Option<&'a Value>,
     /// recording/wake_count.rs
     pub wake_count: Option<&'a RawValue>,
+    /// Told the bytes that writing the series of the stock as texts adds (the member `stock_texts`)
+    pub quoting: Option<&'a Cell<usize>>,
 }
 
 /// `outcome_text` with the members of `beside`
 pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, beside: Beside) -> String {
+    let not_asked = Cell::new(0);
     let answer = Answer {
         ok: true,
         fields: fields_as_codec(&o.fields),
@@ -184,7 +188,7 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, besi
         transitions: selected(&o.transitions, Transitions::from),
         stock: selected(&o.stock, |s| {
             if members.stock_periods {
-                StockEncoding::Periods(Periods::from(s))
+                StockEncoding::Periods(Periods::of(s, members.stock_texts.then_some(beside.quoting.unwrap_or(&not_asked))))
             } else if members.stock_runs {
                 StockEncoding::Runs(Stock::from(s))
             } else {

@@ -415,15 +415,18 @@ impl Session {
                 if let Some(counts) = &counts {
                     outcome.answer_size.leave_out_wake_count(counts);
                 }
-                let beside = response::Beside { wake_count: counts.as_deref(), ..Default::default() };
+                let quoting = std::cell::Cell::new(0);
+                let beside = response::Beside { wake_count: counts.as_deref(), quoting: Some(&quoting), ..Default::default() };
                 let text = response::outcome_text_with(&outcome, admitted.members, beside);
-                if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
-                    let bytes = response::outcome_text_with(&outcome, admitted.members, beside).len();
-                    (text, outcome.answer_size.bytes(bytes))
+                let sent = if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
+                    // written again, and counted for this text alone
+                    quoting.set(0);
+                    response::outcome_text_with(&outcome, admitted.members, beside).len()
                 } else {
-                    let bytes = outcome.answer_size.bytes(text.len());
-                    (text, bytes)
-                }
+                    text.len()
+                };
+                outcome.answer_size.leave_out_quoting(quoting.get());
+                (text, outcome.answer_size.bytes(sent))
             }
             run::ClockResult::PhaseCrossings(rows) => counted(response::phase_crossings_text(rows)),
         })

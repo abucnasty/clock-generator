@@ -116,6 +116,8 @@ pub struct Members {
     /// The stock in its periodic form (`codec::stock_as_periods`) in place of the old one; read only with `stock`; not
     /// with `stock_runs`
     pub stock_periods: bool,
+    /// Each series of the periodic form as its JSON text, for a caller that reads few of them; only with `stock_periods`
+    pub stock_texts: bool,
     /// `fuel_levels`: each burner machine's fuel over the span (recording/fuel.rs), in a run with the option `fuel_levels`
     pub fuel_levels: bool,
     /// `timeline_recording`: each entity's signals and events over the span (recording/timeline.rs), in a run with the option
@@ -176,6 +178,7 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "stock_runs" => &mut m.stock_runs,
             "timetable_runs" => &mut m.timetable_runs,
             "stock_periods" => &mut m.stock_periods,
+            "stock_texts" => &mut m.stock_texts,
             "fuel_levels" => &mut m.fuel_levels,
             "timeline_recording" => &mut m.timeline_recording,
             "shadow" => &mut m.shadow,
@@ -200,6 +203,9 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
     }
     if m.stock_runs && m.stock_periods {
         return Err("members.stock_periods: with stock_runs (one stock form at a time)".into());
+    }
+    if m.stock_texts && !m.stock_periods {
+        return Err("members.stock_texts: without stock_periods (only that form has texts)".into());
     }
     Ok(m)
 }

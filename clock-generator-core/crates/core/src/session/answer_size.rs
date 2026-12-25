@@ -1,6 +1,7 @@
 //! The bytes a session counts for an answer with compact members: those of the same answer in its ordinary form. So a
 //! session keeps and drops the same answers whichever form the caller asks for, and the same calls run again. The counts a
-//! caller asks for beside a recording (`wake_count`) are left out, in the request and in the answer.
+//! caller asks for beside a recording (`wake_count`) are left out, in the request and in the answer, and so is what writing a
+//! series as a text adds to it (`stock_texts`).
 use super::ANSWER_KEPT_MAX;
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -28,6 +29,11 @@ impl AnswerSize {
     /// Leaves out the member `wake_count` of this text, with its name and its comma
     pub(super) fn leave_out_wake_count(&mut self, counts: &RawValue) {
         self.compact += WAKE_COUNT.len() + counts.get().len() + 1;
+    }
+
+    /// Leaves out the bytes that writing series as texts adds to them
+    pub(super) fn leave_out_quoting(&mut self, bytes: usize) {
+        self.compact += bytes;
     }
 
     /// What an answer of `sent` bytes counts

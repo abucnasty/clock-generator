@@ -108,7 +108,7 @@ export function membersAsked(options: RunOptions, unread = false, periodic_stock
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, ...(options.without_transitions !== true && { transitions: true }) }), shadow: true, transfer_plan: true,
         output_cycle_plan: true, plan_marks: true,
-        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true } : { stock_runs: true }) }),
+        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true, stock_texts: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }),
         ...(options.record_timetable === true && options.timetable_span_only === true && { timetable_runs: true }),
@@ -370,15 +370,45 @@ const CODED_MEMBERS: Record<"machines" | "inserters", Set<string>> = {
 };
 
 
+/** Makes a read that comes after the answer was taken over, and gives its refusal the form of one at that time */
+export type ReadLater = <T>(read: () => T) => T;
+
+const asItIs: ReadLater = read => read();
+
+
+/** The members of an entity that are texts themselves. Any other text is a series (`stock_texts`). */
+const TEXT_MEMBERS = new Set(["machine_id", "recipe", "inserter_id"]);
+
+
+function seriesOfText(text: string, at: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        throw new Error(`the core's stock: ${at} is not a series`);
+    }
+}
+
+
+/**
+ * `seriesOfPeriods` of a series or of its JSON text (`stock_texts`). A text is parsed and checked at the series' first read,
+ * since the readers of a run need only some of its series.
+ */
+function periodicSeriesOf(series: unknown, at: string, names: readonly unknown[] | null, through: number | undefined, readLater: ReadLater): () => unknown[] {
+    if (typeof series !== "string") return seriesOfPeriods(series, at, names, through);
+    return () => readLater(() => seriesOfPeriods(seriesOfText(series, at), at, names, through))();
+}
+
+
 /** An entity of the periodic stock (a machine or an inserter), its members in their order, as `stockEntityOf` reads the runs form */
-function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>, through?: number): Record<string, unknown> {
+function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>,
+    through: number | undefined, readLater: ReadLater): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
         if (key === "inputs" || key === "outputs") {
-            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => seriesOfPeriods(series, where, null, through));
-        } else if (Array.isArray(member)) {
+            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => periodicSeriesOf(series, where, null, through, readLater));
+        } else if (Array.isArray(member) || typeof member === "string" && !TEXT_MEMBERS.has(key)) {
             const table = key === "held_item" ? items : coded.has(key) ? names : null;
-            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, table, through));
+            madeAtFirstRead(out, key, periodicSeriesOf(member, `${at}.${key}`, table, through, readLater));
         } else if (member === null) {
             // as `stockEntityOf`: a member TypeScript holds undefined
             out[key] = undefined;
@@ -391,7 +421,7 @@ function periodicEntityOf(entity: unknown, at: string, names: readonly string[],
 
 
 /** The periodic form (`stock_periods`) read into the object `stockOf` gives for the runs form: `form` and `names` left out */
-function stockOfPeriods(stock: Record<string, unknown>, through?: number): unknown {
+function stockOfPeriods(stock: Record<string, unknown>, through: number | undefined, readLater: ReadLater): unknown {
     const { names, items } = stock;
     if (!Array.isArray(names) || !names.every((name: unknown): name is string => typeof name === "string")) {
         throw new Error("the core's stock: names is not a list of texts");
@@ -403,7 +433,7 @@ function stockOfPeriods(stock: Record<string, unknown>, through?: number): unkno
         if (key === "form" || key === "names" || key === "items") continue;
         if (key === "machines" || key === "inserters") {
             if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, item_table, CODED_MEMBERS[key], through));
+            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, item_table, CODED_MEMBERS[key], through, readLater));
         } else {
             out[key] = decoded(member);
         }
@@ -417,9 +447,9 @@ function stockOfPeriods(stock: Record<string, unknown>, through?: number): unkno
  * form (`stock_periods`): the old form's object with
  * `form` (and `names`) left out, each series filled straight from its compact form (never expanded to the old text first)
  */
-export function stockOf(value: unknown, through?: number): unknown {
+export function stockOf(value: unknown, through?: number, readLater = asItIs): unknown {
     const stock = stockRecordOf(value, "stock");
-    if (stock.form === "periods") return stockOfPeriods(stock, through);
+    if (stock.form === "periods") return stockOfPeriods(stock, through, readLater);
     if (stock.form !== "runs") throw new Error("the core's stock is not in the runs or the periods form");
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stock)) {
@@ -444,11 +474,11 @@ function memoizeStockGetters<T extends object>(target: T, keys: readonly (keyof 
 
 
 /** Read only each series the trial asks for, including for the narrower stock details. `through`: only the first ticks, as a run that ended there gives them. */
-export function verifiedStockOf(value: unknown, through?: number): StockRecording {
+export function verifiedStockOf(value: unknown, through?: number, readLater = asItIs): StockRecording {
     const { ticks, detail, machines, inserters } = z.object({
         ticks: z.number(), detail: z.enum(["full", "loop-windows", "wake-ups", "hands", "hand-items", "hand-inputs"]).optional(),
         machines: z.array(z.unknown()), inserters: z.array(z.unknown()),
-    }).parse(stockOf(value, through));
+    }).parse(stockOf(value, through, readLater));
     const machineOf = (value: unknown): MachineStockSeries => {
         const row = stockRecordOf(value, "machine");
         const inventory = (value: unknown, at: string): ItemStockSeries[] => {
@@ -511,14 +541,14 @@ export function verifiedStockOf(value: unknown, through?: number): StockRecordin
  * The stock of the run's span, and with `record_next_repeat` the recording that goes on past it. The span ends where the repeat
  * closes, a whole tick: the recorded duration can be just under it, a fractional window cycle times a count.
  */
-export function stocksOf(options: RunOptions, stock: unknown, repeat: BuildRun["state_repeat"]): Pick<BuildRun, "machine_stock" | "next_repeat_stock"> {
+export function stocksOf(options: RunOptions, stock: unknown, repeat: BuildRun["state_repeat"], readLater: ReadLater): Pick<BuildRun, "machine_stock" | "next_repeat_stock"> {
     if (options.machine_stock !== true) return { machine_stock: undefined };
-    const recorded = verifiedStockOf(stock);
+    const recorded = verifiedStockOf(stock, undefined, readLater);
     if (options.record_next_repeat !== true || repeat === undefined) return { machine_stock: recorded };
     const closing_tick = (repeat.from_bin + repeat.cycle_bins) * repeat.bin_ticks;
     // a run that prices its repeat records its span alone
     // each has series of its own, so the kept stock of a clock does not hold those of the longer one
-    return recorded.ticks > closing_tick ? { machine_stock: verifiedStockOf(stock, closing_tick), next_repeat_stock: recorded } : { machine_stock: recorded };
+    return recorded.ticks > closing_tick ? { machine_stock: verifiedStockOf(stock, closing_tick, readLater), next_repeat_stock: recorded } : { machine_stock: recorded };
 }
 
 

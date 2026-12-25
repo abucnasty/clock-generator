@@ -31,7 +31,7 @@ import { copiesOfWire, dropsOfWire } from './core-copies-wire';
 import { handsAt, lastTerminalOf } from './core-line-hands';
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
-import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, stocksOf, transitionsOf } from './core-result-stock';
+import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, stocksOf, transitionsOf, type ReadLater } from './core-result-stock';
 import { wakeCountOf } from '../wake-count';
 import { rememberWireWitness } from '../assessment';
 import type { RunDerivations } from './core-result-stock';
@@ -454,7 +454,7 @@ function parseRunFields(value: unknown) {
 }
 
 /** Rebuild the plan with registry-owned entity IDs and retain the native start and duration of this run. */
-export function builtRunOf(config: Config, options: RunOptions, value: unknown, derive: RunDerivations, historyAnswer: () => unknown,
+export function builtRunOf(config: Config, options: RunOptions, value: unknown, derive: RunDerivations, historyAnswer: () => unknown, readLater: ReadLater,
     /** The `output_lines` member, from the same run made with it: given where the config states lines and this run left them out */
     linesAnswer?: () => unknown): BuildRun {
     const answer = recordOf(value);
@@ -600,7 +600,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         get state_transition_history() { return transitions ??= transitionsOf(registry, recordOf(historyAnswer()).transitions); },
         fuel_levels: options.fuel_levels === true ? wire_fuel.parse(decoded(answer.fuel_levels)) : undefined,
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
-        ...stocksOf(options, answer.stock, fields.state_repeat),
+        ...stocksOf(options, answer.stock, fields.state_repeat, readLater),
         ...(options.wake_count !== undefined && answer.wake_count !== undefined && { wake_count: wakeCountOf(answer.wake_count) }),
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         ...(options.raw_transfers === true && { raw_transfers: rawTransfersOf(answer.transfers) }),

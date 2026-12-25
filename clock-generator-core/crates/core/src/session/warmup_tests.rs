@@ -338,3 +338,24 @@ fn a_count_of_the_wake_ups_changes_no_warm_up_and_no_kept_answer() {
         }
     }
 }
+
+/// Series sent as texts weigh among the kept answers as the series themselves, so that a session drops the same ones
+#[test]
+fn series_as_texts_change_no_warm_up_and_no_kept_answer() {
+    let recorded = json!({"cold_start": true, "fill_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 2, "simulate_window_cycles": 9,
+        "machine_stock": true, "detect_repeat": true, "record_next_repeat": true, "record_histories": false});
+    let log = json!({"record_timetable": true, "log_timetable": true});
+    let count = json!({"wake_count": {"inserters": []}});
+    for more in [json!({}), log.clone(), count.clone(), with(&log, count)] {
+        let [texts, series] = [true, false].map(|stock_texts| {
+            let mut session = session(WARM_UPS_KEPT_BYTES);
+            let asked = Asked { config: gears().to_string(), options: with(&recorded, more.clone()).to_string(), copies: None,
+                members: Members { stock: true, stock_periods: true, stock_texts, ..Default::default() } };
+            let sent = session.run(&asked.config, &asked.options, None, asked.members).unwrap().len();
+            (sent, session.answers_kept(), session.warm_ups_kept())
+        });
+        assert!(texts.0 > series.0, "{} bytes of texts, {} of series", texts.0, series.0);
+        assert_eq!((texts.1, texts.2), (series.1, series.2));
+        assert_eq!(texts.1.1, 1, "the answer is kept");
+    }
+}
