@@ -559,6 +559,54 @@ fn an_inserter_asleep_at_a_container_is_shown_waiting() {
     assert_eq!(shown(&world, arms[0]), status_name(GAME_WORKING));
 }
 
+/// A hand that has filled its container shows its own work: on its way back it works, and at rest it waits for source items
+/// (for more, with a part of a hand), whether its source has items or not. A full steel chest shows it waiting for space all the way.
+/// Recorded in tests/game/mechanics/waiting-loaders and, for the part of a hand, rocket-silo-ingredients
+#[test]
+fn a_hand_that_leaves_a_full_container_is_shown_by_the_containers_kind() {
+    use crate::states::{GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WAITING_FOR_SPACE, GAME_WORKING};
+    let plate = item("iron-plate");
+    let slots = [GAME_WORKING, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WAITING_FOR_MORE_ITEMS];
+    for (sink, states) in [
+        (json!({"id": 1, "type": "buffer-chest", "storage_size": 1, "item_filter": plate}), [GAME_WAITING_FOR_SPACE; 3]),
+        (json!({"id": 1, "type": "car"}), slots),
+        (json!({"id": 1, "type": "cargo-wagon"}), slots),
+    ] {
+        for left_at_source in [0.0, 24.0] {
+            let (mut world, labels) = world_of_config(json!({
+                "setpoint": {"item": item("iron-gear-wheel"), "items_per_second": 1, "copies": 1},
+                "machines": [{"id": 1, "recipe": item("iron-gear-wheel"), "crafting_speed": 1, "productivity": 0}],
+                "chests": [sink, {"id": 2, "type": "buffer-chest", "storage_size": 1, "item_filter": plate}],
+                "inserters": [{"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "chest", "id": 1}, "stack_size": 12, "filters": [plate]}],
+                "belts": []
+            }));
+            let (arm, plates) = (inserter(&labels, "1"), item_by_name(&world, "iron-plate"));
+            let shown = |world: &World| status_name(shown_state(&world.inserters[arm], &world.machines, &world.containers, Some(world.sched.listing_of(arm))));
+            let (container, Pickup::Container { container: source, .. }) = (chest_of(&world, arm), &world.inserters[arm].pickup) else { panic!("it takes from a chest") };
+            let source = *source;
+            world.inserters[arm].control = Control::always();
+            let but_a_hand = world.containers[container].space_for(plates) - 12.0;
+            world.containers[container].insert(plates, but_a_hand).unwrap();
+            world.containers[source].insert(plates, 12.0 + left_at_source).unwrap();
+            while world.containers[container].space_for(plates) > 0.0 { world.run_tick().unwrap(); }
+            let case = format!("{sink} with {left_at_source} at the source");
+            let mut way_back = 0;
+            while world.inserters[arm].phase != InserterPhase::Idle {
+                assert_eq!((held(&world, arm), shown(&world)), (0.0, status_name(states[0])), "on its way back from {case}");
+                world.run_tick().unwrap();
+                way_back += 1;
+            }
+            assert!(way_back > 1, "{case}");
+            for _ in 0..20 {
+                assert_eq!((held(&world, arm), shown(&world)), (0.0, status_name(states[1])), "at rest, {case}");
+                world.run_tick().unwrap();
+            }
+            world.inserters[arm].held = Some((plates, 4.0));
+            assert_eq!(shown(&world), status_name(states[2]), "a part of a hand at rest, {case}");
+        }
+    }
+}
+
 /// Two takers asleep at one empty chest: the first, into a machine, with 2 of its 4 plates and the longer asleep, the
 /// second, into a chest, with an empty hand
 fn a_part_hand_and_an_empty_one_asleep() -> (World, [usize; 3]) {

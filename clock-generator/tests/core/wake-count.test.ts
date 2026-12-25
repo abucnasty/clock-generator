@@ -4,7 +4,8 @@
 import { expect, test } from 'vitest';
 import { config_paths } from '../../src/config/config-paths';
 import { loadConfigFromFile } from '../../src/config/loader';
-import type { Config } from '../../src/config/schema';
+import { ConfigSchema, type Config } from '../../src/config/schema';
+import { itemRef } from '../../src/data/item-ref';
 import { windowMap } from '../../src/crafting/installation';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { countedInserters, countersOfStock } from '../../src/crafting/wake-ups/inserter-counters';
@@ -123,6 +124,34 @@ test('a run of copies is counted alike, among the recorded inserters of the othe
     expect(stock.inserters.map(it => it.inserter_id)).toEqual(expect.arrayContaining([...counted, 'inserter:100001']));
     // the run is the one asked for without the count
     expect(answer.copies).toEqual(plain.copies);
+});
+
+test('an inserter that takes from a machine and comes back from a full wagon waits on the list of its machine, and is counted alike', () => {
+    const gear = itemRef('iron-gear-wheel'), plate = itemRef('iron-plate'), ALWAYS = { enable_control: { mode: 'ALWAYS' } };
+    const config = ConfigSchema.parse({
+        setpoint: { item: gear, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: gear, crafting_speed: 2, productivity: 0 }],
+        chests: [
+            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: plate, request_count: 200 }] },
+            // one slot is open: the machine has filled it again long before the taker's next window
+            { id: 2, type: 'cargo-wagon', slot_filters: Array.from({ length: 39 }, (_, slot) => ({ slot: slot + 2, blocked: true })) },
+            { id: 3, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+        ],
+        inserters: [
+            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 12, overrides: ALWAYS },
+            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 4, overrides: ALWAYS },
+            { id: 3, source: { type: 'chest', id: 2 }, sink: { type: 'chest', id: 3 }, stack_size: 16, filters: [gear] },
+        ],
+        belts: [],
+    });
+    const long_run = longRunOf({ config, windows: windowMap({ 'inserter:3': [{ start: 0, end: 3 }] }), period: 600 }, 'full');
+    const span = long_run.rateObservation(), counts = longRunCounts(span, config, long_run.wake_count);
+    expect(wakeCountOver(long_run.wake_count?.count, span)).toBeDefined();
+    expect(counts).toStrictEqual(longRunCounts(span, config, undefined));
+    // it takes from the machine and waits for its output between the takes: no tick of it is a wait for the wagon
+    const inserter = counts.counters.inserters.find(it => it.inserter_id === 'inserter:2')!;
+    expect(inserter.waiting_for_space.ticks_per_minute).toBe(0);
+    expect(inserter.output_wake_ups_per_minute).toBe(96);
 });
 
 test('a run from a kept warm-up is counted alike, whichever of the two asked for the count', async () => {
