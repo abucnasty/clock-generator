@@ -35,6 +35,9 @@ export interface ScenarioInfo {
     fuel_slots: number;
     crafting_speed?: number;
     mining_speed?: number;
+    /** The effects of modules and beacons as the entity reports them, 1 for +100%; in a run with `detail` */
+    effects?: {consumption?: number; speed?: number; productivity?: number};
+    productivity_bonus?: number;
     /** Items lying on the ground within 6 tiles of the machine at the end of the run, by name; absent when there are none */
     ground_items?: Record<string, number>;
 }

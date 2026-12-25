@@ -1,10 +1,15 @@
 # Burner fuel
 
 This page holds how the game's burner machines and drills use fuel, as recorded, and how the simulator models it. The
-recordings are `clock-generator/tests/game/mechanics/fuel/` (the probe, five game runs, their retained logs, the offline checks
-that assert every figure below, and `simulation.test.ts`, which runs the simulator against them tick by tick). Measured in
-Factorio 2.1.21 on the stone furnace, the steel furnace, the burner mining drill and the captive biter spawner, with the
-biochamber beside them as the control.
+recordings are in `clock-generator/tests/game/mechanics/fuel/`: twelve game runs of the stone furnace, the steel furnace, the
+burner mining drill, the captive biter spawner and the biochamber, with every tick logged. The offline checks beside them
+assert the figures below. `detail-simulation.test.ts` there and the two `fuel-*.test.ts` in `clock-generator/tests/core/replays/`
+hold the simulator to the recordings tick by tick.
+
+Five runs were made in Factorio 2.1.21 (steady work, stops, run-outs, inserters and mining productivity) and seven in 2.1.24
+(modules and beacons, spoiling, fuel for an exact number of crafts, other fuels and qualities, and circuits). The first five
+recorded again in 2.1.24 gave the same values. Only the drill's status differs, in single ticks at the start of a run and when
+its full chest is emptied.
 
 ## The energy a burner holds
 
@@ -13,6 +18,12 @@ A burner works from a buffer of energy that holds 16/15 of a tick of its energy 
 energy usage is the prototype's `energy_usage` a tick (90 kW is 1,500 J) at an effectivity of 1, and it does not depend on
 crafting speed, productivity or what is made: a steel furnace at speed 2 burns the same 1,500 J a tick as a stone furnace,
 so a plate costs it half.
+
+Modules and beacons change the energy usage of a biochamber by the effect that the game reports: a tick of work burns the
+usage times 1 plus the effect, and the buffer is 16/15 of that. This was recorded from the floor of -80% up to +1,309.8%, also
+with numbers of beacons that give a fraction of a percent. Quality modules alone change nothing. The other burners have no
+module slots. Beacons do not reach the furnaces: this comes from the game data (`uses_beacon_effects` is false) and was not
+tried in the game.
 
 A machine that has never worked holds nothing. In its first tick of work the buffer is filled from the fuel (the first item
 is taken from the slot) and the machine does no work; its progress starts in the next tick. In each tick of work it draws one
@@ -26,6 +37,10 @@ The leftover is used first and the rest of the top-up comes from the new item: a
 (1,500 - 900) = 3,999,400 J. An item lasts its fuel value over the usage: coal 2,667 ticks in a furnace and 1,600 in the
 drill, wood half of that, solid fuel (12 MJ) three times, bioflux 3,600 ticks in the spawner, nutrients 240 in the biochamber.
 
+The fuel in the slot can be another one than the fuel that burns, or the same fuel at another quality. The burning item is used
+up first, and the slot's fuel pays the rest of that top-up. A higher quality gives the same energy. None of the fuels that
+these burners take leaves an item when it is burned: only `uranium-fuel-cell` does.
+
 A burner that has nothing to work on burns nothing and takes no item: a stone furnace with coal in the slot and no
 ingredients held its buffer, its burning item and its slot unchanged for 3,000 ticks.
 
@@ -37,8 +52,13 @@ tick makes a fifteenth of a tick of progress and burns a full buffer, the next a
 costs a furnace 100 J more than the work: a stone furnace fed an ore every 240 ticks by a burner drill burned 288,100 J a
 plate (192 x 1,500 + 100).
 
-A machine or drill switched off by a script (only a script was recorded, not a circuit) keeps its
-full buffer, burns nothing and keeps its bars; its first tick back is a whole tick. A drill whose chest is full does the same:
+The game keeps the bar of a craft that its full output holds back at 1, and counts the craft when there is room. A machine with
+a productivity bonus can also stop in the middle of a craft: when its bonus bar is full while the output is full, it waits
+with a full buffer, and its first tick back is a whole tick.
+
+A machine or drill switched off by a script or by a circuit keeps its full buffer, burns nothing and keeps its bars; its first
+tick back is a whole tick. A circuit acts two ticks after the signal of a constant combinator changes. The spawner takes no
+circuit wire in the game; its recorded circuit was connected by a script. A drill whose chest is full does the same:
 the tick its bar wraps it still mines and is topped up, then it waits (`waiting_for_space_in_destination`) with a full
 buffer and burns nothing until there is room, and works a whole tick again at once.
 
@@ -50,13 +70,37 @@ of the craft or the mining bar is kept for as long as it lasts. One item put in 
 fills the buffer and makes no progress, and the work goes on in the tick after. A machine with no fuel and no ingredients
 reports `no_fuel` ahead of `no_ingredients` (or `item_ingredient_shortage`).
 
+Fuel that holds exactly the energy of a number of crafts ends in one of two ways, by rounding. A biochamber on one nutrient has
+6.7e-9 J left in its buffer after 240 ticks of work, and the game finishes the second craft of 120 ticks with it. A furnace or
+a drill has nothing left, and its last craft or ore waits for fuel a few 1e-15 short of done.
+
 ## Inserters and the fuel slot
 
-The fuel slot is one slot. An inserter drops its whole hand into it whenever it holds fewer than 5 items, so the slot ends at
-4 plus the hand: 5 with a hand of 1, 7 on a working machine and 8 on an idle one with a hand of 4 (one item is in the burner
-while it works), 15 with a stack inserter's 16. An idle machine is filled the same. Every burner and fuel here has a limit of
-5, because the biochamber's formula (the items that hold 180 buffers, at least 5) gives 5 for them: a stone furnace on tree
-seed (0.1 MJ) needs 3, the drill 5, the spawner 1.
+The fuel slot is one slot. An inserter drops its whole hand into it whenever it holds fewer items than its limit. The
+limit is the number of items that hold the energy of 180 buffers, and at least 5. At a limit of 5 the slot ends at 4 plus the
+hand: 5 with a hand of 1, 15 with a stack inserter's 16, and with a hand of 4 it is 7 on a working machine (one item is in the
+burner while it works) and 8 on a machine with no work.
+
+Every burner here has a limit of 5 without modules: 180 buffers are 3 items for a stone furnace on tree seed (0.1 MJ), 5 for
+the drill and 1 for the spawner. On a biochamber the limit grows with the energy usage: it is 7 nutrients at +683.7%, 8 at
++834.33%, 9 at +913.88% and 12 at +1,309.8%.
+
+An inserter neither picks up nor drops a fuel while another fuel, or another quality of it, lies in the slot. A full hand waits
+at the slot until the slot is empty.
+
+## Fuel that spoils
+
+Nutrients and bioflux spoil. A partly spoiled item gives its full energy, and an item that burns goes on burning when its time
+is over. Fresh items put on old ones make one stack with the mean of their spoiled shares.
+
+Fuel that spoils in the slot goes to the machine's trash slot. The burning item is not touched, the slot is empty, and an
+inserter fills it again.
+
+Fuel that spoils in an inserter's hand is dropped in the machine's output. The biochamber then could not put
+out its first craft: it stood on `full_output` with its bar at 1 until the recording ended, more than 1,000 ticks later. The
+spawner went on working. This is one recorded case for each machine: one fast inserter with a hand of 4 at a machine without fuel, with nothing that
+takes the spoilage out of the output. Other hands and inserters, a machine at work, and an output that is emptied were not
+recorded.
 
 ## Burner mining drill
 
@@ -77,13 +121,15 @@ Every burner is fuelled from its energy source in the game data (the prototype's
 
 A machine burns the fuel named in its config. When the config leaves the fuel out, the simulator picks the first fuel in game-data order that an input inserter can bring. It checks the inserter's filters and its source. A finite chest can supply items from its starting stock or from deliveries. In the simulator, a drill or a machine that places items directly into a crafting machine delivers recipe ingredients. A delivery into a chest can supply an inserter that fills the fuel slot.
 
-A stone furnace fed iron ore and coal from one chest burns coal. If the inserter can bring both wood and coal, the simulator picks wood because the data lists it first. With no fuel supplied, the default is still wood and the generator reports a missing input inserter for wood. The recordings below cover one fuel at a time.
+A stone furnace fed iron ore and coal from one chest burns coal. If the inserter can bring both wood and coal, the simulator picks wood because the data lists it first. With no fuel supplied, the default is still wood and the generator reports a missing input inserter for wood. A machine in the simulator burns this one fuel only.
 
-For a crafting machine the model is the biochamber's, whose parts are the buffer of 16/15 ticks, the top-up after a tick that keeps working, the next item for the shortfall, and a craft in progress spending the buffer before the machine reports `no_fuel`. An inserter that fills it follows the slot's limit of 5 (the 3 second rule of the section above gives 5 for every burner here). `simulation.test.ts` holds the simulator to the recordings in every tick of the buffer, the burning item's energy, the items in the slot and the bar, for each burner and fuel of the steady run, the idle, run-out and spawner runs, and the drill runs.
+For a crafting machine the model is the biochamber's, whose parts are the buffer of 16/15 ticks, the top-up after a tick that keeps working, the next item for the shortfall, and a craft in progress spending the buffer before the machine reports `no_fuel`. An inserter that fills it follows the slot's limit of the section above.
+
+Two tests hold the simulator to the recordings in every tick of the buffer, the burning item's energy, the items in the slot and the bar. `fuel-machine.test.ts` does so for the steady run and for the machines with no work, stops, run-outs and drills of the first runs. `detail-simulation.test.ts` does so for 90 of the 106 machines of the later runs, and compares the crafts and the status too. Modules, beacons, the slot's limit from 5 to 12, partly spoiled fuel and the first ticks of a restart are the same as in the game, but for what [the list below](#where-the-simulator-differs-from-the-game) names.
 
 The simulator holds a crafting machine's energies in joules and works out the energy of a tick as the game does, in doubles: the usage of a tick times `1 + n / 10000`, where n is the bonus on energy usage in hundredths of a percent. It burns and lights without a tolerance. Only the question whether a machine is fuelled, for its status and for the start of a craft, has one: 0.001 J or less counts as none.
 
-The effectivity is applied as the fuel burned for a tick of work: the usage over it. It is unrecorded (1 on every burner of 2.1.21).
+The effectivity is applied as the fuel burned for a tick of work: the usage over it. It is unrecorded, since it is 1 on every burner here.
 
 A craft's progress is kept as the game keeps it, in recipe seconds summed tick by tick as a double ([simulator](simulator.md), "When a craft finishes"). A plate in a stone furnace (192 steps of 1/60 s on 3.2 s) and a steel furnace's plate fall just short of the recipe time by rounding: the game and the simulator finish them a tick after the bar shows 1, that tick tops the buffer up and the next draws a tick's energy with no top-up. An egg (600 steps on 10 s) reaches its recipe time on time and finishes in the tick its bar reaches 1, in 2.1.21 and 2.1.24.
 
@@ -99,8 +145,15 @@ Nothing in a build feeds a drill, so its fuel is assumed supplied without limit 
 
 ### Where the simulator differs from the game
 
-- A burner whose fuel pays for exactly the ticks of its crafts, each craft a tick late by rounding (the biochamber on one nutrient: two crafts of 120 ticks), runs out with its last craft a few 1e-15 of a craft short, and that craft waits for fuel. How the game spends that last part was not recorded.
-- The progress of a restart's tick (1/15 of a tick's work) is the crafting speed times 1/15, over 60; the game's arithmetic for it was not recorded.
-- A crafting machine switched off by a script has no counterpart in the simulator; a drill's enable control does.
-- The statuses `no_fuel` begin and end a tick apart from the game's.
-- Modules or beacons on a burner, fuels with a burnt result, two fuels in one slot, spoiling fuel and a burner switched off by a circuit were not recorded.
+`detail-simulation.test.ts` names each of these with its case and its ticks, so a change on either side fails it.
+
+- **The last craft on exactly spent fuel.** The game finishes it with what rounding leaves in the buffer. In the simulator the craft stays a few 1e-15 short and waits for fuel, so one craft is missing until the machine is refuelled. It shows on the biochamber when its fuel pays for exactly its crafts. The furnaces wait in the game too.
+- **A finished craft that a full output holds back.** The game keeps the bar at 1 and counts the craft when there is room. The simulator counts it at once and sets the bar to 0. The fuel burned and the restart are the same.
+- **The status.** `no_fuel`, `full_output` and a shortage of ingredients start and stop a tick apart from the game's, and a machine's status before its first tick differs.
+- **A drill without fuel.** The game's drill stops and the simulator's mines on.
+
+The simulator has no counterpart for the following:
+
+- A crafting machine switched off by a script or a circuit. A drill can be switched.
+- Fuel that spoils, in the slot or in an inserter's hand. For fuel that spoiled in the slot, the test takes it out in the tick in which the game does.
+- Another fuel, or another quality of it, in the slot or the hand than the one the machine burns.

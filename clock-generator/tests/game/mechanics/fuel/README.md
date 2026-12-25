@@ -23,7 +23,8 @@ A run builds up to 20 machines in rows of ten, nine tiles apart; a furnace that 
 drill drops (`at_drop_of`).
 
 `recordings/` keeps these runs' logs as zstd (`<run>.json.zst`, about 0.6 MB in all). `recordings.test.ts` reads them
-without Factorio and asserts what they show (`simulation.test.ts` runs the simulator on the same scenarios and holds it to them tick by tick): the usage and buffer of each prototype, the buffer-and-top-up
+without Factorio and asserts what they show (`tests/core/replays/fuel-machine.test.ts` and `fuel-slot.test.ts` hold the
+simulator to them tick by tick, with the replay of [simulation.ts](simulation.ts)): the usage and buffer of each prototype, the buffer-and-top-up
 rule in every tick of every machine, the swap of the burning item, stops and restarts, running out of fuel, and the
 inserter's fill. A game run writes a new log with `FUEL_CAPTURE_DIR`, an empty directory:
 
@@ -45,6 +46,8 @@ two versions, so statuses are compared by the names that each log keeps.
 The runs of [detail-cases.ts](detail-cases.ts), recorded in Factorio 2.1.24 (build 87808), set `detail`: the probe writes
 the energies and bars as full doubles and adds the buffer size, the effect on energy usage, the stacks in the slot and the
 hand with their spoiled shares, and what every inventory holds. `detail-recordings.test.ts` asserts what they show.
+`detail-simulation.test.ts` holds the simulator to them in every tick. It names each difference with its case and ticks, and
+the 16 cases for which the simulator has no counterpart.
 
 | Run | Ticks | What it records |
 | --- | --- | --- |
@@ -73,5 +76,5 @@ What they show:
   a constant combinator is changed. The spawner takes no wire (`get_max_circuit_wire_distance` is 0); the probe connects one
   by script.
 
-Not recorded: a burnt result, which no fuel of these burners has (only the uranium fuel cell does), modules or beacons on the
+Not recorded: a burnt result, which no fuel of these burners has (only the `uranium-fuel-cell` does), modules or beacons on the
 furnaces, the drill and the spawner (no module slots), and two kinds of fuel in one slot (there is one slot).
