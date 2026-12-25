@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { primaryDefinition } from "./alternatives-definitions";
+import { primaryDefinition } from "./alternatives/alternatives-definitions";
 import { withoutOutsideSupply } from "../config/outside-supply";
 
 it("tries the grouped option when primary planning first hits the cycle limit", async () => {

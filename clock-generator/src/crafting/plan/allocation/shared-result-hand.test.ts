@@ -4,13 +4,13 @@ import { FeasibilityError } from "../../../config";
 import { laneCapacityIssues } from "../../../config/lane-capacity-validator";
 import { ConfigSchema, type Config } from "../../../config/schema";
 import { itemRef } from "../../../data/item-ref";
-import { generateQuietClockAlternatives } from "../../alternatives";
-import { planClockAlternatives } from "../../alternatives-plan";
-import { generateClockForConfig } from "../../generate-clock";
-import { computeMachineTargetRates } from "../../machine-target-rates";
+import { generateQuietClockAlternatives } from "../../alternatives/alternatives";
+import { planClockAlternatives } from "../../alternatives/alternatives-plan";
+import { generateClockForConfig } from "../../generate/generate-clock";
+import { computeMachineTargetRates } from "../../generate/machine-target-rates";
 import { assertBuildChecks } from "../unclocked-run-build";
 import { validateConfig } from "../validate-config";
-import { sharedHandRefusal } from "../../exhaust";
+import { sharedHandRefusal } from "../../candidates/exhaust";
 import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
 import { Entity } from "../../../entities";
 

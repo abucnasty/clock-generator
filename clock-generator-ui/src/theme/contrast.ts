@@ -47,11 +47,6 @@ function blend(top: Rgba, bottom: Rgba): Rgba {
 }
 
 /** The relative luminance of a colour, 0 for black to 1 for white; its alpha is ignored */
-export function relativeLuminance(color: string): number {
-    const { r, g, b } = parseColor(color);
-    return luminanceOf({ r, g, b, a: 1 });
-}
-
 function luminanceOf({ r, g, b }: Rgba): number {
     const linear = (channel: number) => {
         const c = channel / 255;
@@ -62,7 +57,7 @@ function luminanceOf({ r, g, b }: Rgba): number {
 
 /**
  * The contrast of `fg` on `bg`, 1 to 21. A translucent `fg` is blended over `bg`, as the browser draws it. A translucent
- * `bg` is blended over black, the darkest thing that could be under it: the table in `tokens.ts` gives every surface
+ * `bg` is blended over black, the darkest thing that could be under it: the table in `tokens.test.ts` gives every surface
  * opaque, so this only matters to a caller that measures a tint on its own.
  */
 export function contrastRatio(fg: string, bg: string): number {

@@ -3,7 +3,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { FlowAcrossCopySpacingError } from "../config/errors";
 import type { Config } from "../config/schema";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { validateConfig } from "./plan/validate-config";
 import { verdictWithCopies } from "./copies-verdict";
 import { recordedClockOf } from "../../tests/configs/recorded-clock";

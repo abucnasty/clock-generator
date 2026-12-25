@@ -24,6 +24,7 @@ uses it. Setup, selective execution and artifact retention are in the [game veri
 - `processing-unit-80-circuit-export-clock.game.test.ts`: the circuit export build (processing units from two circuit machines and two advanced circuit machines, an export belt) on its throttled scaffold with the generated clock, as it is and with the belts backed up.
 - `utility-science-480-lds-foundry-chain-clock.game.test.ts`: the utility science 480 build (a chain of machines with a coal inserter that moves 15/8 hands a cycle) with the generated clock.
 - `productivity-module-80-chest-chain-clock.game.test.ts`: the productivity module chain (nine machines and three chests, 80 a second over 6 copies) with the generated clock.
+- [`productivity-module-80-chest-chain-long-run.game.test.ts`](productivity-module-80-chest-chain-long-run.game.test.ts): the same build over 410 window cycles of the selected clock and 320 of the Round-Robin Polling clock, recorded tick by tick. [What the recordings show](#the-productivity-module-chain-over-400-window-cycles).
 - `electromagnetic-science-240-recycler-belt-fed-clock.game.test.ts`: the whole 211-entity blueprint of #100, both cells, under the clock the generator selects for the sample's automatic config (240/s over five copies): 3,600 window cycles at 96 science/s, nine losses with recovery, and two cold starts, with the science of each plant and its buffer closed at every window cycle.
 - `iron-ore-voider-400-clock.game.test.ts`: the ore voider's recycler build, at exact speed and overbeaconed, 400 iron ore a second destroyed, an hour on the generated clock: what comes back is random, so the hour's mean is judged against the binomial's range, with the car never full, the target back after the ore is cut and after a backlog in the car, and the recycler's input watched while a stack of its result waits.
 - `electromagnetic-science-330-drained-end-clock.game.test.ts`: the electromagnetic science build (330 a second over 11 copies) on abucnasty's drained-end scaffold of one plant (`electromagnetic-science-330-drained-end.scaffold`, #458): the input line of accumulators and supercapacitors runs past the plant into a loader and a void chest, so it moves. The generated clock for the config as it is (Takt Batches with 3 output swings, 2,112 ticks, made for the dead-ended lanes the config states), steady state and a baseline, with no disturbance.
@@ -879,7 +880,8 @@ BELT_SPEED_CAPTURE_DIR=.scratch/utility-science-480-lds-foundry-chain-new BELT_C
 modules a second over 6 copies; the scaffold is one copy, 13.33 a second, 16 modules in a window cycle of 72 ticks) on the sample's scaffold.
 The clock is the one the generator selected before Coordinated Sources: the windows of `src/crafting/candidates/round-robin-polling.ts` (hands rounded up where they are fractional,
 the order of the chain of machines), made without a search. The record now selects `coordinated_sources` for this build (72
-ticks, 620 wakeups a minute); a recording of that clock is owed ([#702](https://github.com/abucnasty/clock-generator/issues/702), open). The harness wires it to the 14 inserters of the build. The protocol is the
+ticks, 308.75 wakeups a minute). [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) holds 50 window cycles of that clock before its
+losses and 50 after, and [the long run](#the-productivity-module-chain-over-400-window-cycles) holds 410. The harness wires it to the 14 inserters of the build. The protocol is the
 family's with the losses the build has, each long enough to be felt, since the build holds stock: 63 whole window cycles, then the coal
 cut for 40 window cycles (the inserter that puts the coal on the belt is switched off and the belt emptied; the output first falls short
 about 33 window cycles in), the output loader taken away for 24 (the output belt takes about 11 window cycles of modules before it is full) and
@@ -897,6 +899,37 @@ had 858.5 in the game and 843.8 in the simulator.
 BELT_SPEED_CAPTURE_DIR=.scratch/productivity-module-80-chest-chain-clock-new BELT_CLOCK_CALIBRATE=1 \
   npm run test:game -- tests/game/builds/productivity-module-80-chest-chain-clock.game.test.ts
 ```
+
+## The productivity module chain over 400 window cycles
+
+[productivity-module-80-chest-chain-long-run.game.test.ts](productivity-module-80-chest-chain-long-run.game.test.ts) records two clocks for
+`PRODUCTIVITY_MODULE_80_CHEST_CHAIN` on the sample's scaffold of one copy, each in one run without a loss: the selected clock (`coordinated_sources`) over 410 window
+cycles and, as the control, `round_robin_polling` over 320. Both runs begin at the staged start: the four foundries that need only fluid are full, and all other machines,
+the chests and the hands are empty. The clock starts at its first tick. The first ten window cycles, in which the build fills, are not judged.
+Recorded at Factorio 2.1.24, with 16 modules a window cycle as the target:
+
+| Clock | Judged window cycles | Modules, of the target | Window cycles without output |
+| --- | --- | --- | --- |
+| `coordinated_sources` | 11 to 410 | 6,352 of 6,400 | 176, 279 and 382 |
+| `round_robin_polling` | 11 to 320 | 4,960 of 4,960 | none |
+
+The selected clock puts out 16 modules in each of the other 397 window cycles, so the three hands are not made up for. In this run that is 0.75% of the target.
+From this start the simulator gives the same output in every recorded window cycle of both clocks.
+The recording of the selected clock over 50 window cycles is right for what it covers. It is shorter than the 103 window cycles between two of these hands.
+
+What the recordings do not show: any other start, another tick of the clock at the start, the build after a loss, or more than one copy.
+
+[fixtures/chest-chain-long-run](fixtures/chest-chain-long-run) keeps for each clock its windows and every tick of its run: the clock, the inserters it lets work, all hands,
+the chests, and the state, crafts and contents of each machine. [productivity-module-80-chest-chain-long-run.test.ts](productivity-module-80-chest-chain-long-run.test.ts)
+reads them without the game. To record again, run the case of one window cycle first, then one clock at a time. The three runs take 53,526 ticks together.
+The test refuses a second run of a case in the same folder. The game runs uncached, and only when the folder is named:
+
+```bash
+CHEST_CHAIN_LONG_RUN_DIR=.scratch/chest-chain-long-run \
+  npm run test:game -- tests/game/builds/productivity-module-80-chest-chain-long-run.game.test.ts -t 'setup check'   # then 'selected clock', then 'control clock'
+```
+
+Each run folder then has `run.jsonl.zst` and `clock.json`, which the fixtures hold as `<clock>-clock.jsonl.zst` and `<clock>-clock.json.zst`.
 
 ## Utility science 120: the selected clock from the staged start
 

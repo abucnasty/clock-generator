@@ -23,7 +23,7 @@ pub use inserter::{
     WAITING_FOR_SINK,
 };
 pub use machine::{
-    Burner, ByProduct, CraftNeed, FluidByproduct, InputView, InvKind, Machine, MachineStatus, Slot, FULL_OUTPUT, ITEM_INGREDIENT_SHORTAGE,
+    Burner, ByProduct, CraftNeed, FluidByproduct, InputView, InvKind, Machine, MachineStatus, OutputView, Slot, FULL_OUTPUT, ITEM_INGREDIENT_SHORTAGE,
     NO_FUEL, WORKING,
 };
 
@@ -114,6 +114,51 @@ pub(crate) mod tests {
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
         let radius = RadiusTable::builtin();
         world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap().0
+    }
+
+    /// A machine whose seeds fill their stack holds a finished craft and sleeps until the seed arm's window. With the feature
+    /// `wakecheck` every tick compares the sleeping machine with a whole visit
+    #[test]
+    fn a_held_by_product_craft_sleeps_until_its_hand_comes() {
+        let ref_of = |item: &str| serde_json::json!({"name": item, "quality": "normal"});
+        let void = |id: u32| serde_json::json!({"id": id, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true});
+        let source = serde_json::json!({"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": ref_of("jellynut"), "request_count": 200}]});
+        let arm = |id: u32, from: &serde_json::Value, to: &serde_json::Value, item: &str| {
+            serde_json::json!({"id": id, "source": from, "sink": to, "stack_size": 16, "filters": [ref_of(item)]})
+        };
+        let (machine, at) = (serde_json::json!({"type": "machine", "id": 1}), |id: u32| serde_json::json!({"type": "chest", "id": id}));
+        let mut world = fixture_world(serde_json::json!({
+            "setpoint": {"item": {"name": "jelly", "quality": "normal"}, "items_per_second": 1, "copies": 1},
+            "machines": [{"id": 1, "recipe": {"name": "jellynut-processing", "quality": "normal"}, "crafting_speed": 12, "productivity": 50}],
+            "chests": [source, void(2), void(3)], "belts": [],
+            "inserters": [arm(1, &at(1), &machine, "jellynut"), arm(2, &machine, &at(2), "jelly"), arm(3, &machine, &at(3), "jellynut-seed")],
+        }));
+        let seed = world.items.iter().position(|i| i.name == "jellynut-seed").unwrap();
+        for arm in &mut world.inserters {
+            let takes_seeds = matches!(&arm.pickup, Pickup::Machine { offered, .. } if offered.contains(&seed));
+            let control = if takes_seeds { game_clock(20_000, vec![15_000], vec![15_050], 0) } else { Control::always() };
+            crate::run::use_control(arm, control, false);
+        }
+        let (mut held_ticks, mut held_before) = (0, false);
+        for tick in 1..=20_000 {
+            world.run_tick().unwrap();
+            let m = &world.machines[0];
+            assert!(m.inventory.get(seed) <= 10.0);
+            if m.holds_products() {
+                assert_eq!(m.pending_output, 4.0, "tick {tick}");
+                // the visit that finished the craft began as a working one
+                assert!(!held_before || m.status == MachineStatus::FullOutput, "tick {tick}");
+                held_ticks += 1;
+            }
+            held_before = m.holds_products();
+            if tick == 14_900 {
+                assert!(m.holds_products() && m.inventory.get(seed) == 10.0);
+            }
+            if tick == 15_200 {
+                assert!(!m.holds_products() && m.inventory.get(seed) < 10.0, "the hand let the craft out");
+            }
+        }
+        assert!(held_ticks > 3000, "{held_ticks}");
     }
 
     #[test]
@@ -355,7 +400,7 @@ pub(crate) mod tests {
             output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![], fluid_byproduct: None, casting_input: None,
             target: None, counts_own_output: false,
             inputs: vec![InputView { item: 1, limit: 240.0, self_kept: false, near: 0 }, InputView { item: 0, limit: 24.0, self_kept: false, near: 0 }],
-            output_views: vec![(2, 12.0)], slots: vec![Slot::Ingredient(0), Slot::Ingredient(1)], slot_of: vec![(1, 0), (0, 1)], self_ingredients: vec![],
+            output_views: vec![OutputView { item: 2, blocked_at: 12.0, near: 2 }], slots: vec![Slot::Ingredient(0), Slot::Ingredient(1)], slot_of: vec![(1, 0), (0, 1)], self_ingredients: vec![],
             output_blocked_after_last_tick: false, finished_craft_in_last_tick: false, started_craft_in_last_tick: false,
             window_opening_take_decider: None, crafts_seen: 0, starts_seen: 0, results_placed: 0.0,
             input_subscribers: vec![], output_subscribers: vec![],
@@ -397,7 +442,7 @@ pub(crate) mod tests {
         m.output_item = Some(1);
         m.bonus_per_craft = productivity / 100.0;
         m.inputs = vec![InputView { item: 0, limit: 4.0, self_kept: false, near: 0 }];
-        m.output_views = vec![(1, 6.0)];
+        m.output_views = vec![OutputView { item: 1, blocked_at: 6.0, near: 1 }];
         m.slots = vec![Slot::Ingredient(0)];
         m.slot_of = vec![(0, 0)];
         m

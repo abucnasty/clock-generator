@@ -1,4 +1,4 @@
-import { nextOutputSwingPass, qualifiesAtOutputWait, type OutputSwingPass, type OutputSwingReport } from "../../output-swing-pass";
+import { nextOutputSwingPass, qualifiesAtOutputWait, type OutputSwingPass, type OutputSwingReport } from "../../generate/output-swing-pass";
 
 export type Stage = "default" | "find" | "improve" | "optimize" | "full";
 

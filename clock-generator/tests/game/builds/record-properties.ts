@@ -12,11 +12,11 @@ import type { Config } from '../../../src/config/schema';
 import { OpenRange } from '../../../src/data-types';
 import { EntityId } from '../../../src/entities';
 import { deciderBuildOrder, witnessDeciderBuildOrder } from '../../../src/crafting/installation';
-import type { ClockAlternativesResult } from '../../../src/crafting/alternatives-types';
+import type { ClockAlternativesResult } from '../../../src/crafting/alternatives/alternatives-types';
 import { entityRouteProblems } from '../../../src/crafting/generate-blueprint-test-helpers';
 import { withoutOutsideSupply } from '../../../src/config/outside-supply';
 import { createEntityRegistryFromConfig } from '../../../src/crafting/sequence/config-registry';
-import { planningRunMovedNothing } from '../../../src/crafting/enable-control-router';
+import { planningRunMovedNothing } from '../../../src/crafting/clock/enable-control-router';
 
 export const PROPERTIES = [
     'entity-routes-total',

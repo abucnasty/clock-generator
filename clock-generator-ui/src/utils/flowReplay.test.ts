@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TimelineRecording } from 'clock-generator/browser';
 import { adjacentTransfer, flowEventSummary, flowReplayCycles, flowReplayEvents, flowReplayFrame, flowReplayIndex, flowReplaySnapshot, flowTransferAmounts, flowTransferTicks } from './flowReplay';
 import { validInspection } from './timelineInspection';
-import { outputCycles, outputCycleAt, outputCycleIndex, outputCycleRange } from './outputCycles';
+import { outputCycles, outputCycleAt, outputCycleIndex } from './outputCycles';
 
 const recording = { entities: [{ id: 'inserter:1', type: 'inserter', source: 'belt:1', sink: 'machine:1', items: [{ name: "iron-plate", quality: "normal" }], signals: [
     { id: 'hand', ticks: [0, 3, 5, 8], values: [0, 16, 10, 0], group: 'hand', unit: 'items' },
@@ -138,7 +138,6 @@ it('uses the Swing Plan definition: five 96-tick output cycles in a 480-tick clo
     expect(outputCycleIndex(cycles, 95)).toBe(0);
     expect(outputCycleIndex(cycles, 96)).toBe(1);
     expect(outputCycleIndex(cycles, 480)).toBe(4);
-    expect(outputCycleRange(outputCycleAt(cycles, 1)!, 480)).toEqual({ start: 96, end: 192 });
 });
 
 it('retains fractional planned boundaries without rounding or allocating an array per cycle', () => {

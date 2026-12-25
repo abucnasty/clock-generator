@@ -2,16 +2,16 @@ import { planningPeriodOf, type PlanningOverrides } from '../../config/planning-
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
 import type { OpenRange } from '../../data-types';
-import { EntityRouteError, type AlwaysOnReason, type AlwaysOnReasons } from '../enable-control-router';
-import type { SerializableClockWindows } from '../clock';
+import { EntityRouteError, type AlwaysOnReason, type AlwaysOnReasons } from '../clock/enable-control-router';
+import type { SerializableClockWindows } from '../clock/clock';
 import { BlueprintGenerationResult } from '../plan/unclocked-run-types';
 import { UnclockedRun, unclockedRun } from '../plan/unclocked-run-build';
-import type { AsBuiltRun } from '../trial-as-built';
-import type { DisturbanceTrialVerdict } from '../disturbance-trial';
+import type { AsBuiltRun } from '../trial/trial-as-built';
+import type { DisturbanceTrialVerdict } from '../trial/disturbance-trial';
 import type { MarginFailure } from './round-robin-polling';
 import type { CoordinatedSourcesPart } from './coordinated-sources-parts';
-import type { EnableControl, SourceControl } from '../strategy-catalog';
-import { CodedError, reasonOf, type MakerReason } from '../maker-log';
+import type { EnableControl, SourceControl } from '../clock/strategy-catalog';
+import { CodedError, reasonOf, type MakerReason } from '../run-log/maker-log';
 import type { VerdictWithCopies } from '../copies-verdict';
 
 /**

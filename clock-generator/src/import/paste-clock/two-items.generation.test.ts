@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { pastedTwoItems, TAKER } from "../../../tests/import/paste-clock/two-items";
 import { ConfigSchema } from "../../config/schema";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { itemRef } from "../../data/item-ref";
 
 it.each((["straight", "entrance", "exit"] as const).flatMap(place => (["nutrients", "bioflux"] as const).map(near => [place, near] as const)))(

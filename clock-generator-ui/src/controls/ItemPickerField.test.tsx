@@ -5,7 +5,6 @@ import { names, show } from '@/test/fixtures';
 import type { ItemRef } from 'clock-generator/light';
 import { FilterItemPicker } from './FilterItemPicker';
 import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
-import { suggestionPriority } from '@/utils/itemSuggestions';
 
 const game_names = names({ 'iron-ore': 'Iron ore', 'copper-cable': 'Copper cable', 'molten-iron': 'Molten iron', 'no-item': 'No item',
     'iron-plate': 'Iron plate', 'automation-science-pack': 'Automation science pack' });
@@ -186,8 +185,7 @@ describe('the labelled suggestions', () => {
 
     it('offers the whole priority group in Another item where the suggestions overflow', async () => {
         const { user } = show(<ItemPickerField label="Lane 1" input_aria_label="Ingredient, Belt 1, lane 1" value={null} options={['iron-ore', 'iron-plate', 'coal']}
-            priority={suggestionPriority(many)} onChange={vi.fn()} />, { names: labelled_names });
-        expect(suggestionPriority(many.slice(0, 8))).toBeUndefined();
+            priority={{ label: 'Suggested items', items: many }} onChange={vi.fn()} />, { names: labelled_names });
         await user.click(screen.getByRole('button', { name: 'Ingredient, Belt 1, lane 1' }));
         expect(within(screen.getByRole('dialog')).getByRole('tab', { name: 'Suggested items' })).toBeDefined();
     });

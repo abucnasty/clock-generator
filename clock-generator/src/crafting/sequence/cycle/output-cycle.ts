@@ -6,7 +6,7 @@ import { assertMachineResultTargetsSupported } from "../../../config/output-tran
 import assert from "../../../common/assert";
 import Fraction, { fraction } from "../../../data-types/fraction";
 import { Duration } from "../../../data-types/duration";
-import { TargetProductionRate } from "../../target-production-rate";
+import { TargetProductionRate } from "../../generate/target-production-rate";
 import { buildOutputInsertersOf, destroyedTargetCrafts, EntityTransferCountMap } from "./swing-counts";
 import { Entity, handSizeFor, Machine, ReadableEntityRegistry } from "../../../entities";
 import { ConfigOverrides } from "../../../config";
@@ -14,10 +14,10 @@ import type { Config } from "../../../config/schema";
 import { destroyedTargetBalance, fluidTargetBalance, madeTargetBalance, transfersOfBalance } from "./cycle-transfers";
 import { FractionalSwingsRefusedError, SwingDistribution, SwingDistributionMap } from "./swing-distribution";
 import { returnedTargetRefusal } from "./target-ends";
-import type { ExhaustPlan } from "../../exhaust";
+import type { ExhaustPlan } from "../../candidates/exhaust";
 import type { ExhaustDecision } from "../../../data-types/build-plan";
 import { destroyedTargetBasisOf, exhaustDecisionOf } from "../../plan/allocation/exhaust";
-import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount, swingCountAllowed } from "../../output-swing-pass";
+import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount, swingCountAllowed } from "../../generate/output-swing-pass";
 import { allocateOutputTransfers, checkEqualOutputTransfers, rateSharesOf, recipeSharesOf } from "./output-shares";
 
 export interface OutputCyclePlan {

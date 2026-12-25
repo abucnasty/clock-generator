@@ -3,7 +3,7 @@ import { withoutOutsideSupply } from "../../config/outside-supply";
 import type {Config} from "../../config";
 import {config_paths} from "../../config/config-paths";
 import {loadConfigFromFile} from "../../config/loader";
-import {generateClockForConfig} from "../generate-clock";
+import {generateClockForConfig} from "../generate/generate-clock";
 import { unclockedRun } from "./unclocked-run-build";
 
 /** The windows the planning run reads off a build, every run of it made under `dispatch` */

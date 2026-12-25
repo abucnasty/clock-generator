@@ -25,39 +25,32 @@ export interface OutputBlock {
  * The OutputBlock trait (entities/traits/output-block.ts) picks this rule or forMachine by the machine's RecipeSelection
  * trait, from its prototype's class.
  */
-function forFurnace(recipe: RecipeMetadata): OutputBlock {
-    return itemStackSize(recipe);
+function forFurnace(recipe: RecipeMetadata, output: EnrichedIngredient = recipe.outputs[0]): OutputBlock {
+    return itemStackSize(output);
 }
 
-/** A machine set to its recipe: overload multiplier times a craft's amount, the stack for a recipe with no item ingredients */
-function forMachine(recipe: RecipeMetadata, overload_multiplier: OverloadMultiplier): OutputBlock {
-    const stack_size = recipe.outputs[0].item.stack_size
-    const overload_quantity = overload_multiplier.overload_multiplier * recipe.outputs[0].amount
+/**
+ * A product (the main one unless given) of a machine set to its recipe: overload multiplier times a craft's amount, the stack
+ * for a recipe with no item ingredients. Every product keeps ingredients out at its own block, whatever its chance: recorded
+ * in the game on recipes with several products (tests/game/mechanics/output-block/).
+ */
+function forMachine(recipe: RecipeMetadata, overload_multiplier: OverloadMultiplier, output: EnrichedIngredient = recipe.outputs[0]): OutputBlock {
+    const stack_size = output.item.stack_size
+    const overload_quantity = overload_multiplier.overload_multiplier * output.amount
     if (recipe.inputs_per_craft.size === 0) {
         // no output block condition since no item inputs
-        return itemStackSize(recipe);
+        return itemStackSize(output);
     }
     return {
-        item_name: recipe.outputs[0].name,
+        item_name: output.name,
         held_limit: Math.min(stack_size, overload_quantity),
         max_stack_size: stack_size,
         ingredients_blocked_at: overload_quantity,
     };
 }
 
-function itemStackSize(recipe: RecipeMetadata): OutputBlock {
-    const stack_size = recipe.outputs[0].item.stack_size
-    return {
-        item_name: recipe.outputs[0].name,
-        held_limit: stack_size,
-        max_stack_size: stack_size,
-        ingredients_blocked_at: stack_size,
-    };
-}
-
-/** A by-product only blocks the machine once its stack is full. */
-function forByProduct(output: EnrichedIngredient): OutputBlock {
-    const stack_size = output.item.stack_size;
+function itemStackSize(output: EnrichedIngredient): OutputBlock {
+    const stack_size = output.item.stack_size
     return {
         item_name: output.name,
         held_limit: stack_size,
@@ -69,5 +62,4 @@ function forByProduct(output: EnrichedIngredient): OutputBlock {
 export const OutputBlock = {
     forFurnace,
     forMachine,
-    forByProduct,
 };

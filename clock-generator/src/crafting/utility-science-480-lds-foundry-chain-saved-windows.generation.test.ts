@@ -5,9 +5,9 @@ import { withPlanningPeriod, type PlanningConfig } from "../config/planning-peri
 import { clockFromWindows } from "./plan/unclocked-run";
 import { clockVerdictOf } from "./assessment";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
-import { type SerializableClockWindows } from "./clock";
-import { disturbanceTrialOf } from "./trial-long-run";
-import { verdictOf } from "./disturbance-trial";
+import { type SerializableClockWindows } from "./clock/clock";
+import { disturbanceTrialOf } from "./trial/trial-long-run";
+import { verdictOf } from "./trial/disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // the utility science 480 build has a coal inserter that moves 15/8 hands a cycle, which stretches the window cycle of every clock made from

@@ -239,15 +239,15 @@ const meanOverCycles = (list, cycle) => { const length = Math.floor(list.length 
  * fractional window cycle too); else it is cold, as the scaffold tests start it.
  */
 function simulateRun(config, clock, { periods: window_cycles, seed, offset, staged = false }) {
-    const { simulateClockOnly } = dist("crafting/trial-long-run.js");
+    const { simulateClockOnly } = dist("crafting/trial/trial-long-run.js");
     const { recordingOfStock } = dist("verification/simulated-recording.js");
     const shift = seed === undefined ? 0 : (((offset - (seed.position + 1)) % clock.period) + clock.period) % clock.period;
     const start = seed !== undefined ? { keep_output_buffers: true, warmup_window_cycles: 0, start_stock: seed.start_stock, start_hands: seed.start_hands, main_clock_shift: shift } : staged ? { warmup_window_cycles: 0 } : {};
     const stock = simulateClockOnly(config, clock.windows, clock.period, window_cycles, quiet, start);
     const recording = recordingOfStock(stock, config, clock.clock_ticks);
     // the rule on the simulator's own states, read from its stock (a recording of it leaves out what the rule reads of a belt's room and a machine's placed results)
-    const { wakeUpsOfStock } = dist("crafting/wake-ups.js");
-    const { inserterEnds } = dist("crafting/inserter-counters.js");
+    const { wakeUpsOfStock } = dist("crafting/wake-ups/wake-ups.js");
+    const { inserterEnds } = dist("crafting/wake-ups/inserter-counters.js");
     const wake_ticks = {};
     wakeUpsOfStock(stock, inserterEnds(config), 0, (inserter_id, tick) => (wake_ticks[inserter_id] ??= []).push(tick));
     recording.wake_ticks = wake_ticks;

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Config } from "../../src/config";
 import { feasibilityOf, graphOf } from "../../src/crafting/plan/feasibility/assert-feasible";
-import { generateClockWithSwingBackoff } from "../../src/crafting/generate-clock";
+import { generateClockWithSwingBackoff } from "../../src/crafting/generate/generate-clock";
 import { ClockWindowCycleLimitError } from "../../src/crafting/plan/clock-window-cycle-limit";
 import { corePrepare } from "../../src/crafting/plan/core-check";
 import { plannedOutputCycleOf, transferPlanOf } from "../../src/crafting/plan/unclocked-run-helpers";
@@ -10,7 +10,7 @@ import { validateConfig } from "../../src/crafting/plan/validate-config";
 import { planBuild } from "../../src/crafting/plan/allocation";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
 import { OutputCyclePlan } from "../../src/crafting/sequence/cycle/output-cycle";
-import { wholeSwingWindowCyclesBelow } from "../../src/crafting/whole-swing-window-cycles";
+import { wholeSwingWindowCyclesBelow } from "../../src/crafting/generate/whole-swing-window-cycles";
 import { fraction } from "../../src/data-types/fraction";
 import { gearSetpoint } from "../configs/fractional-setpoint";
 

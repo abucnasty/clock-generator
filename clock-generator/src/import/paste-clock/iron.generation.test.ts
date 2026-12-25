@@ -8,7 +8,7 @@ import { askCorePart, type PartStep } from "../../../tests/core/core-part";
 import { tierSuite } from "../../../tests/paste-suites";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { ConfigSchema, type Config } from "../../config/schema";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { unclockedRun } from "../../crafting/plan/unclocked-run-build";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { importBlueprint, type ImportInputs } from "../index";

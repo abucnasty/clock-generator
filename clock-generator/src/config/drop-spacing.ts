@@ -1,7 +1,7 @@
 import { Belt, BeltSpeed } from '../entities/belt';
 import { freeLaneTicks, LaneTraffic } from './lane-traffic';
 import type { Config } from './schema';
-import { buildToNameOf } from '../crafting/build-names';
+import { buildToNameOf } from '../crafting/names/build-names';
 import { DROP_SPACING_COPIES_ALIKE, DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, EPSILON, MAX_REPLAY_WINDOW_CYCLES, NO_NAMES, QUARTER_TILE, SETTLE_WINDOW_CYCLES, beltWords, capital, copyStepOf, dropLines, holds, inserterWord, inserterWords, listed, pair, partCopiesOfConfig, partUncheckedOf, partUncheckedText, partsFor, tiles, uncheckedDrops } from './drop-spacing-lines';
 import type { Cardinal, CopyStep, DropLine, DropNames } from './drop-spacing-lines';
 

@@ -1,5 +1,5 @@
 // node scripts/staged-run.js <config json path or sample key> --out=<dir> [--coverage=deeper-as-today|exhaustive] [--stage=find|find+improve|full|improve]
-// The staged generation of one config (generateStaged, src/crafting/staged.ts), as `blast.sh run --stages` runs a job, for a build that is no
+// The staged generation of one config (generateStaged, src/crafting/alternatives/staged.ts), as `blast.sh run --stages` runs a job, for a build that is no
 // blast job. The config's path is only an argument: nothing is read from or written beside it. The generator is the built one (`npm run compile`
 // first), or the checkout CLOCK_GENERATOR_ROOT names. --stage=improve runs resumeStaged's fresh Improve (deeper-as-today, no --coverage).
 //
@@ -24,7 +24,7 @@ if (input === undefined || out === undefined || !["find", "find+improve", "full"
 }
 
 (async () => {
-    const { generateStaged, resumeStaged, STAGED_POLICY_VERSION } = dist("crafting/staged.js");
+    const { generateStaged, resumeStaged, STAGED_POLICY_VERSION } = dist("crafting/alternatives/staged.js");
     const config = await loadSample(input);
     fs.mkdirSync(out, { recursive: true });
     const log = fs.openSync(path.join(out, "maker-log.jsonl"), "w");

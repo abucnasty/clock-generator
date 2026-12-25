@@ -24,7 +24,6 @@ import { encodeShareLink } from '@/utils/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
-import '@/test/fastPage';
 import { partOf } from '@/test/testPart';
 
 const part = partOf('App', 'edits');

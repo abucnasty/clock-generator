@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DisturbanceTrialVerdict } from "../disturbance-trial";
+import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
 import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import { copiesRecoveryCoverage, aggregateRecoveryCoverage, recoveryTrialPasses } from "./verdict";
 

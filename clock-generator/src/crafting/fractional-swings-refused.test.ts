@@ -3,7 +3,7 @@ import type { Config } from '../config';
 import { config_paths } from '../config/config-paths';
 import { loadConfigFromFile } from '../config/loader';
 import { fraction } from '../data-types/fraction';
-import { generateClockWithSwingBackoff } from './generate-clock';
+import { generateClockWithSwingBackoff } from './generate/generate-clock';
 import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { planOfConfig, planOfSample } from '../../tests/crafting/plan/plan-test-helpers';
 import { FractionalSwingsRefusedError } from './sequence/cycle/swing-distribution';

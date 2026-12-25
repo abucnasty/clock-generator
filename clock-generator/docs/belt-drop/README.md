@@ -27,8 +27,8 @@ hood, open half) are used here.
 - **An underground end** gives ticks that depend on whether the game holds the entrance or exit and its tunnel as [one transport line or as
   two](glossary.md#one-transport-line-or-two). From beside, and from upstream, one line takes `0,1,2,4,…` and two lines take `0,1,3,5,…`. A drop from
   downstream of an entrance takes `0,1,2,4,…` in both states, but its second stack lands further on when the lines are two. At an exit that ends
-  the line, a drop from downstream puts down three stacks on one line and two stacks on two lines. What makes the game join or split a line is not known
-  ([timing](timing.md#an-underground-end-as-one-line-or-as-two)).
+  the line, a drop from downstream puts down three stacks on one line and two stacks on two lines. [Where the game splits a lane](timing.md#where-a-lane-is-split) is
+  measured; the tick is different in each case ([timing](timing.md#an-underground-end-as-one-line-or-as-two)).
 - **A line that ends at the inserter** takes a hand until its last tile is full: four stacks (a tile of a lane), fewer with a queue
   at its end, none with four queued.
 - **A moving lane** with stacks on it delays and spreads the hand: a stream that fills a quarter of the lane makes a hand of four stacks

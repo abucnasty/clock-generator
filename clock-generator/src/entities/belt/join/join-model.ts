@@ -1,4 +1,7 @@
-import { GAP, LOADER_TAKE_POSITION, ReceivingEntity, SIDE_LOAD_POINT, SideLoadLane, SPLITTER_LANE_LENGTH, STEP } from "./join-rules";
+import {
+    CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, GAP, LOADER_TAKE_POSITION, ReceivingEntity, SIDE_LOAD_POINT, SideLoadLane, SPLITTER_LANE_LENGTH, STEP,
+    STRAIGHT_LINE_LENGTH,
+} from "./join-rules";
 
 /**
  * A per-tick model of the belt lines at a join: belt lanes that go onto another belt by a side load or by a splitter.
@@ -48,6 +51,8 @@ export interface JoinLayout {
     lines: JoinLine[];
     side_loads?: SideLoad[];
     splitters?: JoinSplitter[];
+    /** Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutBefore`) */
+    drops?: { line: string; spot: number }[];
 }
 
 /**
@@ -86,6 +91,8 @@ interface Stack {
 interface SplitterInput {
     splitter: Splitter;
     lane: 0 | 1;
+    /** Only stacks nearer to this line's end than this count for its head (`cutBefore`); Infinity where all do */
+    cut: number;
 }
 
 interface Splitter {
@@ -134,6 +141,8 @@ export class JoinModel {
     private readonly order: Line[];
     private pending: EndChange[] = [];
     private next_id = 1;
+    /** How far a stack goes in this tick, by its id: those that closed up behind a splitter's head and go on with it */
+    private readonly closing = new Map<number, number>();
 
     constructor(layout: JoinLayout) {
         for (const spec of layout.lines) {
@@ -170,6 +179,7 @@ export class JoinModel {
             if (line.side) line.side.receiver.senders.push(line);
         }
         this.order = this.movementOrder(splitters);
+        for (const splitter of splitters) for (const line of Object.values(splitter.inputs).flat()) line.splitter_input!.cut = this.cutBefore(line, layout.drops ?? []);
     }
 
     /**
@@ -187,6 +197,7 @@ export class JoinModel {
         }
         const changes = input.end_changes ?? [];
         if (changes.length > 0 || this.pending.length > 0) this.pending = changes.map(change => this.endChange(change));
+        this.closing.clear();
         const put_ons = input.put_ons ?? [];
         for (const put_on of put_ons) {
             const line = this.line(put_on.line);
@@ -276,7 +287,7 @@ export class JoinModel {
         };
         for (const side of ["left", "right"] as const) splitter.inputs[side].forEach((line, lane) => {
             if (line.feeds || line.end || line.side) throw new Error(`line ${line.id} is a splitter's input and has a way on of its own`);
-            line.splitter_input = { splitter, lane: lane as 0 | 1 };
+            line.splitter_input = { splitter, lane: lane as 0 | 1, cut: Infinity };
         });
         return splitter;
     }
@@ -329,7 +340,7 @@ export class JoinModel {
             const stack = stacks[at];
             if (kept === 0 && stack.position - STEP < 0 && (line.side || line.splitter_input)) {
                 // a side head lands or a splitter's head goes onto an output; else it stands at its line's end
-                if (line.side ? this.land(line, stack) : this.handOver(line, stack)) continue;
+                if (line.side ? this.land(line, stack) : this.handOver(line, stack, stacks.slice(at + 1))) continue;
                 stack.position = 0;
                 stacks[kept++] = stack;
                 continue;
@@ -337,6 +348,8 @@ export class JoinModel {
             const ahead = kept > 0 ? stacks[kept - 1].position : this.aheadOnPath(line);
             let position = stack.position - STEP;
             if (ahead !== null) position = Math.min(stack.position, Math.max(position, ahead + GAP));
+            const closing = this.closing.get(stack.id);
+            if (closing !== undefined) position = stack.position - closing;
             if (line.end === "loader" && position < LOADER_TAKE_POSITION) continue;
             if (position < 0) {
                 if (line.feeds) {
@@ -412,28 +425,114 @@ export class JoinModel {
 
     /**
      * A splitter's head whose step would take it past its input line's end goes onto the output with the output priority,
-     * else onto the other, on its own lane, at SPLITTER_LANE_LENGTH - input length less the rest of its step (its natural
-     * spot). An output takes it GAP behind the stack ahead on its path (the output's last stack, or one on the lines after
-     * the output line) when its natural spot is nearer than that, if that is on the
+     * else, when it does not wait (`leftForOther`), onto the other, on its own lane, at SPLITTER_LANE_LENGTH - input length
+     * less the rest of its step (its natural spot). An output takes it GAP behind the stack ahead on its path (the output's
+     * last stack, or one on the lines after the output line) when its natural spot is nearer than that, if that is on the
      * output line; past the output's back end, at the back end only for the head of the input with the input priority,
      * and only when the back end is behind that stack.
      */
-    private handOver(input: Line, stack: Stack): boolean {
+    private handOver(input: Line, stack: Stack, behind: Stack[]): boolean {
         const { splitter, lane } = input.splitter_input!;
         const priority = splitter.inputs[splitter.input_priority][lane] === input;
-        const natural = SPLITTER_LANE_LENGTH - input.length + stack.position - STEP;
-        for (const side of [splitter.output_priority, OTHER[splitter.output_priority]]) {
-            const output = splitter.outputs[side][lane];
+        const goesOnto = (output: Line, left: number): boolean => {
+            const natural = SPLITTER_LANE_LENGTH - input.length - left;
             const back = output.length - 1;
             // the stack ahead on the head's path: the output's last stack, or one on the lines after it (rule 1)
-            const last = output.stacks.length ? output.stacks[output.stacks.length - 1].position : this.aheadOnPath(output);
+            const last = this.lastTwo(output)[0] ?? null;
             let spot: number | null = last === null ? natural : Math.max(natural, last + GAP);
             if (spot > back) spot = priority && last! < back ? back : null;
-            if (spot !== null) {
-                insert(output, { id: stack.id, position: spot });
-                return true;
-            }
+            if (spot === null) return false;
+            insert(output, { id: stack.id, position: spot });
+            return true;
+        };
+        const first = splitter.outputs[splitter.output_priority][lane];
+        if (goesOnto(first, STEP - stack.position)) return true;
+        const other_input = splitter.inputs[priority ? OTHER[splitter.input_priority] : splitter.input_priority][lane];
+        const going = this.leftForOther(input, stack.position, behind, first, priority, other_input);
+        if (going === null || !goesOnto(splitter.outputs[OTHER[splitter.output_priority]][lane], going.left)) return false;
+        for (const [id, way] of going.closing) this.closing.set(id, way);
+        return true;
+    }
+
+    /**
+     * What is left of the step at 0 for a head at `from` that the output with the priority, `full`, has no room for: with it
+     * the head goes onto the other output. Null when it waits at 0 (tests/game/mechanics/splitter/README.md):
+     * - The head of the input without the priority waits while the last two stacks on `full` are more than GAP apart. That it
+     *   does so with a near stack on the other input too is not measured.
+     * - The front stack of the other input lets the head go when its way to its line's end and the room behind the last stack
+     *   on `full` are together at most STEP + GAP.
+     * - Else the stacks behind the head up to the cut (`cutBefore`) count. With the nearest one GAP behind, the head goes. If
+     *   not, they first close up to GAP, the nearest gap first, and that takes from the head's step; those that closed up go
+     *   on with the head by what is left (`closing`: how far each goes, by its id). With none up to a cut the head waits; with none and no cut it goes.
+     */
+    private leftForOther(input: Line, from: number, behind: Stack[], full: Line, priority: boolean, other_input: Line): { left: number; closing: [number, number][] } | null {
+        const whole = { left: STEP - from, closing: [] };
+        const [last, ahead_of_last] = this.lastTwo(full);
+        if (!priority && !(last - ahead_of_last <= GAP)) return null;
+        const front = other_input.stacks[0] ?? this.stacksBefore(other_input)[0];
+        if (front && front.position + full.length - last <= STEP + GAP) return whole;
+        const all = [...behind, ...this.stacksBefore(input)], { cut } = input.splitter_input!;
+        if (all.length ? all[0].position - from <= GAP : cut === Infinity) return whole;
+        const counted = all.filter(({ position }) => position < cut);
+        if (!counted.length) return null;
+        let { left } = whole, ahead = from, place = 0;
+        const places = counted.map(({ position }) => {
+            // a stack nearer than GAP keeps its distance
+            const gap = Math.min(position - ahead, GAP);
+            left -= position - ahead - gap;
+            ahead = position;
+            return (place += gap);
+        });
+        return left <= 0 ? null : { left, closing: counted.map(({ id, position }, i) => [id, position - places[i] + left]) };
+    }
+
+    /** The positions of the last two stacks on an output and the lines after it, the last one first, in the output's positions */
+    private lastTwo(output: Line): number[] {
+        const last: number[] = [];
+        let offset = 0;
+        for (let line: Line | null = output; line && last.length < 2; line = line.feeds) {
+            for (const { position } of line.stacks.slice(-2).reverse()) last.push(position + offset);
+            offset -= line.feeds?.length ?? 0;
         }
-        return false;
+        return last;
+    }
+
+    /** The stacks on the lines before `line`, front first, in its positions */
+    private stacksBefore(line: Line): Stack[] {
+        const all: Stack[] = [];
+        let offset = line.length;
+        for (let up = line.ups[0]; up; up = up.ups[0]) {
+            for (const { id, position } of up.stacks) all.push({ id, position: position + offset });
+            offset += up.length;
+        }
+        return all;
+    }
+
+    /**
+     * Where the stacks before a splitter's input line stop to count for its head, in that line's positions: one line nearer
+     * than the tile of a side load (two beside the inner lane of a turn), two lines nearer than the tile of an inserter's
+     * drop. The nearest cut holds; there is none where no line is left between. The game makes a cut some time after the first
+     * stack comes onto that tile (within 948 ticks of the build in the recordings), the model has it from the start.
+     * The game can make a lane whole again long after its last drop, the model keeps the cut.
+     * The recordings here show no drop with 0 or with 2 lines between.
+     * In three forms the game cuts at another line than this: a drop on the outer lane of a turn
+     * right before the inner lane of the next turn, and a drop on the tile of a side load or on the next one
+     * (tests/game/mechanics/splitter/cut-places.test.ts).
+     * A line longer than a tile counts as straight belts.
+     */
+    private cutBefore(input: Line, drops: NonNullable<JoinLayout["drops"]>): number {
+        /** The downstream edges of the tiles from the input line back */
+        const edges: number[] = [];
+        /** The edge `lines` tiles nearer than the tile that starts at `tile` */
+        const nearer = (tile: number, lines: number) => edges.filter(edge => edge < tile).at(-lines) ?? Infinity;
+        let cut = Infinity, offset = input.length;
+        for (let next = input, line = input.ups[0]; line; next = line, line = line.ups[0]) {
+            const tiles = line.length > CURVE_OUTER_LINE_LENGTH ? Math.ceil(line.length / STRAIGHT_LINE_LENGTH) : 1;
+            for (let tile = 0; tile < tiles; tile++) edges.push(offset + tile * STRAIGHT_LINE_LENGTH);
+            if (line.senders.length) cut = Math.min(cut, nearer(offset, next.length === CURVE_INNER_LINE_LENGTH ? 2 : 1));
+            for (const drop of drops) if (drop.line === line.id) cut = Math.min(cut, nearer(offset + Math.floor(drop.spot / STRAIGHT_LINE_LENGTH) * STRAIGHT_LINE_LENGTH, 2));
+            offset += line.length;
+        }
+        return cut;
     }
 }

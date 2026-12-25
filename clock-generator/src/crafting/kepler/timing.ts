@@ -1,5 +1,5 @@
 import { TICKS_PER_SECOND } from "../../data-types/constants";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { ChestFacts } from "./resolve";
 
 export function deriveTiming({ rate, speed, seconds, amounts, hands, stack, turn, pickup, drop, overload }: ChestFacts) {

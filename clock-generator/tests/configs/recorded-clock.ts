@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import type { SerializableClockWindows } from "../../src/crafting/clock";
+import type { SerializableClockWindows } from "../../src/crafting/clock/clock";
 
 const RECORD = path.resolve(__dirname, "..", "..", "record");
 

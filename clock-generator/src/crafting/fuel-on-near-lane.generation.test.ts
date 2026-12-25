@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { generateClockForConfig } from "./generate-clock";
-import { planClockAlternatives } from "./alternatives-plan";
+import { generateClockForConfig } from "./generate/generate-clock";
+import { planClockAlternatives } from "./alternatives/alternatives-plan";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";

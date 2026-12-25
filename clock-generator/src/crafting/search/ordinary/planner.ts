@@ -1,12 +1,12 @@
 // Source of truth for ordinary search order and outstanding tickets. Both hosts execute the work
 // issued here. Change admission in ./gates and pass progression in ./stages.
 import type { PreferenceModel } from "../models/ordinary";
-import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
+import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
 import { combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
-import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../output-swing-pass";
+import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
-    type TightenSelectedInput, type WindowMergeCost } from "../../tighten-selected-task";
-import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
+    type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
+import { TAKT_WITNESS_MAKER } from "../../alternatives/takt-witness-task";
 import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 

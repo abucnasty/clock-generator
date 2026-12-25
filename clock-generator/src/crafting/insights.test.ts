@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { clockInsights } from "./insights";

@@ -15,7 +15,7 @@ import { type ItemRef } from "../data/item-ref";
  */
 import type { FactsRatio } from "./planner-facts";
 import type { PlannerGraph } from "./planner-graph";
-import type { ExhaustPlan } from "../crafting/exhaust";
+import type { ExhaustPlan } from "../crafting/candidates/exhaust";
 
 /** Why a source vertex is no part of any group: it brings what the build takes from outside, with no bound known */
 export type UnboundedSourceKind = "nothing-drops-on" | "infinity-supply";

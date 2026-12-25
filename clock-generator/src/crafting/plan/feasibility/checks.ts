@@ -27,7 +27,7 @@ import type { GraphEdge } from "../../../data-types/planner-graph";
 import { laneItemsPerSecond } from "../../../entities/belt/belt-speed";
 import { above, BuildView, Demand, DemandResult, exact, laneBrings, less, lowest, nodeKeyOf, ProducerGroup, ProducerNode, resultMustLeaveByEdge, spoilsInto, sumOf, takesPerCraft, ZERO } from "./demand";
 import { leaks, numberOf, trappedResultIssue, trappedResultsOf } from "./traps";
-import { textWords } from "../../entity-name";
+import { textWords } from "../../names/entity-name";
 
 /** A cut: what it must carry against the most it carries */
 export interface Cut {

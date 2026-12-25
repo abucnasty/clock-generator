@@ -1,0 +1,287 @@
+import type { ItemMap, ItemRef } from '../../data/item-ref';
+import { FactorioInserterState } from '../../state/factorio-state-names';
+import type { ItemStockSeries } from './machine-stock';
+
+/**
+ * The wake-up lists of the game, and what they cost a build (GOALS.md, goal 2).
+ *
+ * An inserter with nothing to move goes to sleep on the wake-up list of the machine it waits on. A machine wakes the
+ * inserters that put into it when it starts a craft, and the inserters that take from it when it finishes a craft or
+ * pays out a productivity bar (`wakeUps` below). A woken inserter looks for something to move, finds nothing or a
+ * little, and goes back to sleep: with the debug option `show-wakeup-lists` the yellow line from the
+ * inserter to the machine flickers. An inserter that the game updates while the clock has switched it off goes on no
+ * list (once a full hand is dropped and its arm is back), and no alarm reaches it until the clock switches it on. But a
+ * switch-off sends no alarm: an inserter that the clock switches off while it is in sleep stays on its wakeup list, and
+ * the next alarm still gives it a wakeup, in which it finds that it is disabled (a ghost wakeup, which the rule
+ * "kept-lists" counts: `countKeptLists`). A wake-up
+ * is one such waking, and what a clock is there to spare a build.
+ *
+ * The game does not let a mod read its wake-up lists, so they are worked out here from what it does show: the state
+ * of each inserter, which names what it waits for, and the products each machine has finished. The same working out
+ * serves a simulated run and a recording of the game.
+ */
+
+/** The end of an inserter whose machine wakes it */
+export type WatchedEnd = "source" | "sink";
+
+
+/**
+ * The list an inserter sleeps on, by the state the game shows for it while it waits: on the machine it takes from
+ * while it waits for items, on the machine it puts into while it waits for space. Any other state is on no list.
+ *
+ * The rule "kept-lists" (`countKeptLists`) also counts the input list of a machine an inserter waiting for items puts
+ * into, which wakes it in the game (agricultural science).
+ */
+export const WATCHED_END: Readonly<Record<string, WatchedEnd | undefined>> = {
+    [FactorioInserterState.WAITING_FOR_SOURCE_ITEMS]: "source",
+    [FactorioInserterState.WAITING_FOR_MORE_ITEMS]: "source",
+    [FactorioInserterState.WAITING_FOR_SPACE_IN_DESTINATION]: "sink",
+};
+
+
+/** An inserter of a run, with the machines at its ends */
+export interface WatchingInserter {
+    inserter_id: string;
+    /** The machine it takes from; null when it takes from a belt or a chest */
+    source_machine_id: string | null;
+    /** The machine it puts into; null when it puts onto a belt or into a chest */
+    sink_machine_id: string | null;
+    /**
+     * The machine that places its results itself into the chest it takes from (that chest is the machine's result
+     * target): its placings wake it while it waits there for items. Null or absent for any other source.
+     */
+    source_placer_id?: string | null;
+    /** Whether it takes from a container that can run empty (a chest, a vehicle, a wagon or a silo, no infinity chest) */
+    takes_from_container?: boolean;
+    /** The state the game shows for it after each tick (`defines.entity_status`) */
+    states: readonly string[];
+    /**
+ * Items in its hand after each tick, and the ticks its arm is away swinging back after a drop that empties the hand
+ * (`returnTicksOf`): with both, it is not on a list in those ticks, whatever state the game shows (see `armAway`).
+ * Without them every waiting state counts, as.
+ */
+    held?: readonly number[];
+    return_ticks?: number;
+    /**
+     * The item in its hand after each tick, "" while empty, and the most its hand holds of an item: with `held` and the
+     * outputs of the machine it takes from (`WatchedMachine.outputs`), what the rule "kept-lists" reads a sleep inside a
+     * tick from (`countKeptLists`).
+     */
+    held_item?: readonly (ItemRef | null)[];
+    handSizeOf?: (item_name: ItemRef) => number;
+    /**
+ * For an inserter that drops on a belt: per tick, whether the lane had room for a stack at its drop spot when it was
+ * updated in the tick. A part hand goes to sleep only with room there, and stays on the update list without (Factorio
+ * 80 of 80 such takes of a stack inserter with room, none of 50 without). Absent: room.
+ */
+    drop_room?: readonly boolean[];
+    /**
+     * For an inserter that takes from the side of a straight belt: the belt lines it takes from, with the inserters whose
+     * takes move each (`BeltLineTakers`). Under the rule "kept-lists" an empty hand shown waiting for items that its
+     * machine refuses goes to sleep only while every one of them is still. Absent: as before, on a list nothing wakes.
+     */
+    belt_lines?: readonly BeltLineTakers[];
+}
+
+
+/**
+ * A belt line an inserter takes from, and the inserters whose takes move it. A take that empties a stack leaves a gap of
+ * one stack (64 units of 1/256 tile) that the line closes at its speed: the line is moving from the take on, and stops in
+ * the first tick after the gap is closed (simulation `BeltLineMotion`; 9,658 of 9,658 ticks of line movement on a
+ * backed-up turbo belt in Factorio). Worked out from the takers' recorded hands: a rise of the hand by a whole
+ * stack or more in a tick is that many stacks emptied (a rise of less than a stack is taken as none).
+ */
+export interface BeltLineTakers {
+    line_id: string;
+    /** Units of 1/256 tile the line moves a tick: 8, 16, 24 or 32 */
+    speed: number;
+    /** Items in a stack on the line */
+    stack_size: number;
+    /** The inserters that take from this line */
+    takers: readonly string[];
+}
+
+
+export interface WatchedMachine {
+    machine_id: string;
+    /** Crafts finished and productivity bars paid out so far, after each tick: what alarms the inserters that take from it */
+    products_finished: readonly number[];
+    /**
+ * The machine truly started a craft in the tick (consumed its ingredients), per tick: what alarms the inserters that
+ * put into it (docs/mechanics D7 a1: a payout wakes no input). From the simulator's own count, or worked out from a
+ * recording. Absent when it cannot be known: the rises of `products_finished` then stand in,
+ * and the machine is named in `true_starts_unknown`.
+ */
+    true_starts?: readonly boolean[];
+    /**
+     * Results placed so far where inserters take them, after each tick, for a machine that places its results itself
+     * (rule 18): into its result target, else into its own output. What alarms the inserters that take them, in place of
+     * `products_finished`: a craft that gives no result wakes none of them (recorded on a recycler on scrap). Absent for
+     * any other machine.
+     */
+    results_placed?: readonly number[];
+    /** Items of each result in its output after each tick: read by the rule "kept-lists" (see `countKeptLists`) */
+    outputs?: readonly ItemStockSeries[];
+    /**
+     * Per tick, whether its burner took a fuel item from its fuel slot: alarms the inserters that put into it, under the
+     * rule "kept-lists" (`countKeptLists`). Absent for a machine that burns no fuel, or where it is not known.
+     */
+    fuel_taken?: readonly boolean[];
+    /**
+     * Per tick, whether an inserter put fuel into its fuel slot: alarms the inserters that take from it, under the rule
+     * "kept-lists". Absent where it is not known.
+     */
+    fuel_put_in?: readonly boolean[];
+}
+
+
+/**
+ * Why a machine's alarm, in a tick the game shows the inserter waiting on its list, is not counted as a wake-up: the
+ * arm is still swinging back from a drop that emptied its hand ("arm away"), so it is not asleep on the list
+ */
+export type UncountedWake = "arm away";
+
+
+export interface InserterWakeUps {
+    inserter_id: string;
+    /** Times a machine it slept on woke it, a minute: `input_wake_ups_per_minute` and `output_wake_ups_per_minute` */
+    wake_ups_per_minute: number;
+    /** The wake-ups from the list of the machine it puts into (it was woken as an input of that machine), a minute */
+    input_wake_ups_per_minute: number;
+    /** The wake-ups from the list of the machine it takes from, or of the machine that places into the chest it takes from, a minute */
+    output_wake_ups_per_minute: number;
+    /** Alarms in ticks it showed a waiting state that are not counted as wake-ups, a minute, by why (see UncountedWake) */
+    uncounted_per_minute: Record<UncountedWake, number>;
+    /** Times the machines at its ends woke their lists, a minute: the most it could be woken */
+    alarms_per_minute: number;
+    /** Share of the ticks the game shows it as enabled */
+    enabled_share: number;
+    /** Share of the ticks it was enabled and asleep on a list */
+    waiting_share: number;
+}
+
+
+export interface WakeUps {
+    /** Ticks the count covers */
+    ticks: number;
+    /** Sum over the inserters, a minute */
+    wake_ups_per_minute: number;
+    /** Sum over the inserters of the alarms not counted, a minute, by why */
+    uncounted_per_minute: Record<UncountedWake, number>;
+    inserters: InserterWakeUps[];
+    /** Machines without `true_starts`, whose finishes and payouts alarmed their sink lists instead */
+    true_starts_unknown: string[];
+}
+
+
+export const TICKS_PER_MINUTE = 3600;
+
+
+/**
+ * The ticks, from the one in which a drop empties its hand, after which an inserter's arm is still away: the drop tick
+ * and the turn back, `rotation_ticks` (the simulator's ticks a turn, inserter-spec.ts) and one, which is
+ * ceil(0.5 / rotation speed) - 1 of the game data: 4 for the legendary stack inserter, which drops in tick d, turns
+ * back in d + 1 to d + 3 and picks up again from d + 4. The game shows "waiting for space" on such an arm when the
+ * machine it dropped into is full, and it is on no list (the circuit export build's takers in the game read W W W W F F F W).
+ */
+export function returnTicksOf(rotation_ticks: number): number {
+    return rotation_ticks + 1;
+}
+
+
+/**
+ * Whether the arm is away after `tick`: within `return_ticks` of the latest tick at or before it in which the hand fell
+ * to empty. A hand that falls but stays above empty (a part hand dropped) waits where it is, and is not away.
+ */
+export function armAwayOf(held: readonly number[] | undefined, return_ticks: number | undefined): (tick: number) => boolean {
+    if (held === undefined || held.length === 0 || return_ticks === undefined || return_ticks <= 0) {
+        return () => false;
+    }
+    let emptied = -Infinity;
+    let scanned = 0;
+    // called with ticks in rising order
+    return tick => {
+        for (; scanned <= tick && scanned < held.length; scanned++) {
+            if (scanned > 0 && held[scanned] === 0 && held[scanned - 1] > 0) {
+                emptied = scanned;
+            }
+        }
+        return tick - emptied < return_ticks;
+    };
+}
+
+
+/** The lists an inserter sleeps on under the rule "kept-lists", as bits */
+export const ON_SOURCE = 1;
+
+export const ON_SINK = 2;
+
+/** A list nothing here alarms: a belt's or a chest's (the inserter is asleep, and no machine wakes it) */
+export const ON_OTHER = 4;
+
+
+/** What `WATCHED_END` names for a state, as a class: no list, the source's, the sink's, or another value it holds */
+export const WATCHED_NONE = 0;
+
+export const WATCHED_SOURCE = 1;
+
+export const WATCHED_SINK = 2;
+
+const WATCHED_OTHER = 3;
+
+
+export function watchedClassOf(state: string): number {
+    const end = WATCHED_END[state];
+    return end === undefined ? WATCHED_NONE : end === "source" ? WATCHED_SOURCE : end === "sink" ? WATCHED_SINK : WATCHED_OTHER;
+}
+
+
+/**
+ * What the rule "kept-lists" reads of one inserter tick by tick, worked out once a call (`preparedOf`) for both passes:
+ * each tick from 0 to the end of the count
+ */
+export interface PreparedInserter {
+    /** 1 where its state is the clock's switch-off */
+    readonly off: Uint8Array;
+    /** The class of its state (`watchedClassOf`) */
+    readonly watched: Uint8Array;
+    /** 1 where another inserter that takes from the machine it puts into took (that one's hand rose) */
+    readonly taken_by: Uint8Array;
+    /**
+     * Each tick of its hand: the latest tick at or before it in which the hand fell to empty, -1 where none (what
+     * `armAwayOf` reads); null where its arm is never away (no hand or no turn back)
+     */
+    readonly emptied: Int32Array | null;
+    /** The most its hand holds of each item, as `hand_size_of` gave it */
+    readonly hand_sizes: ItemMap<number>;
+}
+
+
+/** What alarms each machine's two lists in a tick, under the rule "kept-lists" (`keptListsAlarms`) */
+export interface KeptListsAlarms {
+    /** The ticks the alarms below are worked out for: 0 to this one, less one */
+    readonly to_tick: number;
+    /** Alarms of the machine's input list in the machine's part of the tick, 1 a tick: a craft start, a fuel item taken */
+    readonly input: ReadonlyMap<string, Uint8Array>;
+    /** Alarms of the machine's input list by an inserter's take from its output, the inserter that took it apart */
+    readonly taken: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
+    /** Alarms of the machine's output list in the machine's part of the tick, 1 a tick: a result placed (a finish or a payout) */
+    readonly output: ReadonlyMap<string, Uint8Array>;
+    /** Alarms of the machine's output list by an inserter putting fuel in */
+    readonly fuel_put_in: ReadonlyMap<string, readonly boolean[]>;
+    /** The inserters that put into each machine: a fall of a hand in a tick fuel was put in is the one that put it */
+    readonly feeders: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
+    /** Items in each machine's output after each tick */
+    readonly outputs: ReadonlyMap<string, readonly ItemStockSeries[]>;
+    /**
+     * Per inserter, the tick it last joined the update list, after each tick (a first pass of the rule): the game updates
+     * the latest joined first, so a take by an inserter that joined before another is made after that one's update
+     */
+    joined?: ReadonlyMap<string, Int32Array>;
+    /** Every inserter's hand after each tick: the takes that move the belt lines (`BeltLineTakers`) */
+    readonly hands: ReadonlyMap<string, readonly number[]>;
+    /** Per belt line, whether it is moving in each tick after the belt's part of it (`lineMovingOf`), worked out once */
+    readonly line_moving: Map<string, Uint8Array>;
+    /** Per inserter, what the rule reads of it (`preparedOf`), worked out once */
+    readonly prepared: Map<WatchingInserter, PreparedInserter>;
+}

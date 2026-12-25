@@ -4,9 +4,9 @@ import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as planning from "./plan/unclocked-run-build";
-import { AS_BUILT_START_PHASES } from "./trial-core";
-import { completedAsBuiltCheck, runAsBuiltCheck } from "./trial-as-built";
-import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
+import { AS_BUILT_START_PHASES } from "./trial/trial-core";
+import { completedAsBuiltCheck, runAsBuiltCheck } from "./trial/trial-as-built";
+import { FREE_RUNNING_CHECK_TICKS } from "./trial/trial-long-run";
 
 // Clocks the per-branch clock composed on the processing unit sample (24 ticks; inserter: windows "start-end"), whose takers of one
 // product compete: one that holds from every start, two that hold up to their long run and fail at a start phase

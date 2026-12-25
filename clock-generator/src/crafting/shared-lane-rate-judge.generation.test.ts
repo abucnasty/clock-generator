@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { Config } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { SerializableClockWindows } from "./clock";
+import { SerializableClockWindows } from "./clock/clock";
 import { judgeSharedLanes, ladderInputsOf, sharedLaneRunsOf } from "./shared-lane-verdict";
 import { copiesSpanOf, CopiesSpan, ladderRunOf, runAlone, shortfallsSpanOf } from "./shared-lane-verdict-runs";
-import { withTickLedger } from "./tick-ledger";
+import { withTickLedger } from "./run-log/tick-ledger";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
 const FIXTURES = path.join(__dirname, "fixtures");

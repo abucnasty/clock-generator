@@ -19,7 +19,7 @@ import { plannerGraphOf } from "../../graph/build-graph";
 import { Cut, cutsOf, refuses } from "./checks";
 import { demandOf } from "./demand";
 import { utilizationsOf, GroupUtilization } from "./utilization";
-import type { BuildToName } from "../../entity-name";
+import type { BuildToName } from "../../names/entity-name";
 import { loopTrapIssues, numberOf, sharedHandIssues } from "./traps";
 
 const RULE_ORDER: readonly FeasibilityRule[] = ["S1", "S2", "S3", "C1", "C2", "C3", "C4", "C5", "C6", "C7"];

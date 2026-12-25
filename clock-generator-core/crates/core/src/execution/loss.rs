@@ -1,4 +1,4 @@
-//! The loss trials of a run (crafting/disturbance-trial.ts `runLossTrials` 808-1127 and the verdict 630-765,
+//! The loss trials of a run (crafting/trial/disturbance-trial.ts `runLossTrials` 808-1127 and the verdict 630-765,
 //! crafting/terminal-rate.ts, plan/unclocked-run.ts `disturbanceTrialOf`).
 //! A disturbance is data: a switch of gate entries the cut sets and the restore clears, or placements of an
 //! excess. The verdict reads the engine's counters. What is not ported is refused by name.

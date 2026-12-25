@@ -1,7 +1,7 @@
 import type { Config } from "../../config";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import type { RepeatCertificate } from "../plan/unclocked-run-build";
-import type { SpanProofInputs } from "../trial-long-run";
+import type { SpanProofInputs } from "../trial/trial-long-run";
 
 export type SampleReason = "exact_key_failed" | "fork_failed" | "cap" | "no_stride" | "judgment_failed";
 

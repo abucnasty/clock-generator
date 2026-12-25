@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockAlternatives, generateQuietClockAlternatives } from "./alternatives";
+import { generateClockAlternatives, generateQuietClockAlternatives } from "./alternatives/alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { generateStaged, resumeStaged, STAGED_POLICY_VERSION } from "./staged";
-import type { MakerLogEvent } from "./maker-log";
+import { generateStaged, resumeStaged, STAGED_POLICY_VERSION } from "./alternatives/staged";
+import type { MakerLogEvent } from "./run-log/maker-log";
 import { withFindEvents } from "../../tests/crafting/find-events";
 import { once } from "../../tests/crafting/once";
 
@@ -117,12 +117,12 @@ it("confirms only on the unrestricted retry after the wait pass rejects a qualif
 }, 600000);
 
 it("stops at eight swings before the earlier display slot for sixteen", async () => {
-    const plan = await import("./alternatives-plan");
+    const plan = await import("./alternatives/alternatives-plan");
     const { findQualification } = await import("./search");
     const config = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
     const original = plan.planClockAlternativesWithModel;
     let preference: Parameters<typeof original>[0];
-    let clock: import("./alternatives-types").ClockAlternative;
+    let clock: import("./alternatives/alternatives-types").ClockAlternative;
     vi.spyOn(plan, "planClockAlternativesWithModel").mockImplementation((...args) => {
         preference = args[0];
         expect(Object.isFrozen(preference)).toBe(true);

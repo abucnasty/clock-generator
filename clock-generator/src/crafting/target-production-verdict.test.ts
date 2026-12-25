@@ -4,8 +4,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
 import * as planning from "./plan/unclocked-run-build";
-import * as moving from "./moving-pickup-phase-starts";
-import { runAsBuiltCheck } from "./trial-as-built";
+import * as moving from "./trial/moving-pickup-phase-starts";
+import { runAsBuiltCheck } from "./trial/trial-as-built";
 import { judgeLongRun, wholeOutputRepeats } from "./assessment";
 import { quiet } from "./generate-blueprint-test-helpers";
 

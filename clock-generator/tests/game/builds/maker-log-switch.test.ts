@@ -1,17 +1,17 @@
 import { itemRef as fixtureItem, type ItemRef } from '../../../src/data/item-ref';
-import { timetable_recorders } from '../../../src/crafting/timetable';
+import { timetable_recorders } from '../../../src/crafting/run-log/timetable';
 import fs from 'fs'; import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadConfigFromFile, parseConfig } from '../../../src/config/loader';
 import { config_paths } from '../../../src/config/config-paths';
 import { withPlanningPeriod } from '../../../src/config/planning-period';
-import { timedMaker, withMakerLog, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
+import { timedMaker, withMakerLog, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/run-log/maker-log';
 import { generatedWithMakerLog, makerLogFolder, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
 import { generatedConfig, quiet, readLog, scratchFolder } from './maker-log-jobs';
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
-import { windowsHashOf } from '../../../src/crafting/maker-log-events';
-import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn, withTickPurpose } from '../../../src/crafting/tick-ledger';
-import { generateClockAlternatives } from '../../../src/crafting/alternatives';
+import { windowsHashOf } from '../../../src/crafting/run-log/maker-log-events';
+import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn, withTickPurpose } from '../../../src/crafting/run-log/tick-ledger';
+import { generateClockAlternatives } from '../../../src/crafting/alternatives/alternatives';
 
 // The tests of the maker log that need no generation of the job in maker-log.test.ts, the longest one: they run beside it.
 

@@ -95,6 +95,12 @@ pub(super) fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, 
     Ok(())
 }
 
+/// Where a hand that waits for more items sleeps, at a machine and at a container alike: on the list of what it takes from,
+/// and, where it took a part in this very update, on the list of what it puts into too
+fn list_for_items(took_a_part: bool) -> WaitList {
+    if took_a_part { WaitList::Both } else { WaitList::Source }
+}
+
 impl World {
     /// Every control and status may have changed outside the tick (a swap, a reset of the clocks): every inserter is due
     /// at the next tick. Called wherever the run writes a control.
@@ -245,6 +251,8 @@ impl World {
                 env.sched.members[member].leaving = true;
                 return;
             }
+            // only a machine it puts into has a list that can wake it there
+            let list = if list == WaitList::Source && env.sched.members[member].machine_sink.is_some() { list_for_items(picked) } else { list };
             env.sched.members[member].leaving = false;
             env.sched.register_entry_of(member, list);
             env.sched.deactivate_node(member);
@@ -287,8 +295,7 @@ impl World {
         let sink = env.sched.members[member].machine_sink;
         if reason == SleepReason::SourceEmpty && source.is_some() {
             // a partial take into a polled sink sleeps only with room for a stack at its drop (asked above)
-            let list = if picked { WaitList::Both } else { WaitList::Source };
-            env.sched.register_entry_of(member, list);
+            env.sched.register_entry_of(member, list_for_items(picked));
             env.sched.deactivate_node(member);
         } else if reason == SleepReason::DestinationRefused && sink.is_some() {
             let mut list = WaitList::Sink;
