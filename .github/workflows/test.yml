@@ -2,7 +2,9 @@ name: Test
 
 # Pull requests run the unit tests, build the UI and generate a clock in it in a browser. Pull requests to master and
 # to prod, the branch that releases, run the generation tests as well: they generate the clock alternatives of whole samples and
-# take minutes. Pull requests also generate every blast job, in shards, and compare it with the committed record (clock-generator/record/).
+# take minutes. Pull requests also generate the blast jobs, in shards, and compare them with the committed record (clock-generator/record/).
+# A pull request into master leaves out the builds of clock-generator/ci/after-merge-builds.json, which `record-after-merge` checks on each push
+# to master, unless it changes the record of one of them (.github/scripts/record-builds.sh). A pull request into prod generates every job.
 # When those pull requests change documentation only, each test job says so itself and ends with success after its first steps
 # (.github/scripts/job-due.sh), except the docs checks, which run on every pull request (the `docs` job). "Run workflow" (or
 # `gh workflow run test.yml --ref <branch>`) runs them all on any branch (the record check runs on pull requests only).
@@ -10,7 +12,8 @@ name: Test
 # call when this workflow already passed on the same tree with the Rust core compiled the way it ships
 # (.github/scripts/tested-tree.sh): for a push to master in the run of that push, for a push to prod in the pull request into prod, whose tree
 # the `docs` job records. A pull request into master never counts: it may have tested a quick build of the core.
-# A standalone Test run on each push to master tests the pushed SHA, including generation, without the PR record check.
+# A standalone Test run on each push to master tests the pushed SHA, including generation. Of the recorded
+# builds it generates only those that a pull request into master leaves out.
 # Prefix the nine names that would otherwise match required checks.
 #
 # No job waits for another before it tests, so all start at once, and runs that share GitHub's 20 machines cannot block each
@@ -595,7 +598,8 @@ jobs:
   # are generated the way `blast.sh run` does (a process for each job, four at a time on a runner's 4 vCPUs), in shards: the
   # jobs are dealt out by the seconds each took on a runner (ci/record-durations.json, longest first onto the shard that is then
   # estimated to finish first; scripts/blast/shard.py), so that the shards finish together, and the pull request waits for the
-  # slowest, which is never faster than its slowest job. Refresh the durations with
+  # slowest, which is never faster than its slowest job. A pull request into master deals out the jobs without those of
+  # ci/after-merge-builds.json (record-builds.sh, below). Refresh the durations with
   # clock-generator/scripts/ci/update-record-durations.js from the `record-jobs-<n>` artifacts of a run. The check named
   # "Rec summary" is the job after the shards.
   record-shards:
@@ -609,10 +613,10 @@ jobs:
       # every shard finishes, so that a pull request shows all its failures at once
       fail-fast: false
       matrix:
-        # the smallest count whose estimated slowest shard is the slowest job. The estimate is that of the dealing, four jobs at a
-        # time (`python3 scripts/blast/shard.py plan <_jobs.json> ci/record-durations.json <count>`, the last line); with the durations
-        # of 2026-12-23 (2,420.0 job-s across 105 jobs) one shard gives 605.2 s, and two and three both give 313.6 s, the slowest job
-        # (variants-SUPERCAPACITOR_960_11_WITNESS).
+        # two machines at most for the record of a pull request. The estimate is that of the dealing, four jobs at a time
+        # (`python3 scripts/blast/shard.py plan <_jobs.json> ci/record-durations.json <count> --builds pull-request`). With the 105 jobs of a
+        # pull request into master (2,107.1 job-s) one shard gives 526.9 s, two give 263.7 s, and three would give 200.3 s, the slowest
+        # job. With all 106 jobs (2,420.7 job-s) two give 313.6 s, the slowest job (variants-SUPERCAPACITOR_960_11_WITNESS).
         # `update-record-durations.js` prints a larger count because it adds the seconds of a shard one after another
         shard: [1, 2]
     defaults:
@@ -683,10 +687,16 @@ jobs:
         if: steps.due.outputs.due != 'false'
         run: '"$GITHUB_WORKSPACE/.github/scripts/rust-core.sh" ready addon'
 
+      # `pull-request` leaves out the builds that master checks after the merge, `all` leaves out none. The same answer in each job of the run
+      - name: Which builds to generate
+        id: builds
+        if: steps.due.outputs.due != 'false'
+        run: '"$GITHUB_WORKSPACE/.github/scripts/record-builds.sh"'
+
       # generates this shard's jobs into a folder (not cached: the runner starts empty)
       - name: Generate the jobs of the shard
         if: steps.due.outputs.due != 'false'
-        run: bash scripts/blast/blast.sh run .. "$RUNNER_TEMP/blast-jobs" --no-store --no-build --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: bash scripts/blast/blast.sh run .. "$RUNNER_TEMP/blast-jobs" --no-store --no-build --shard ${{ matrix.shard }}/${{ strategy.job-total }} --builds "${{ steps.builds.outputs.builds }}"
 
       # the job files (and the shard's list of jobs): the Rec summary joins them, and each holds the seconds its job took
       - name: Job files
@@ -705,7 +715,8 @@ jobs:
 
   # The check "Rec summary": one name for the shards, whatever their number. It joins the shards' job files and compares them with
   # the committed record (field by field; a difference fails with a table of job, field, before and after, in the job summary too),
-  # then checks the properties of the jobs and that no selected clock got worse (below). It reports success when the pull request
+  # then checks the properties of the jobs and that no selected clock got worse (below). A job that is missing fails it, except one that
+  # record-builds.sh left to the check of master, which the summary names. It reports success when the pull request
   # changes documentation only (job-due.sh), and fails unless every shard ended with success.
   # It runs on pull requests to master and prod, as the shards do, and not on a release (which calls this workflow
   # and does nothing unless it passes). Its name is stable, so that it can be a required check.
@@ -741,6 +752,12 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
+      # `pull-request` leaves out the builds that master checks after the merge, `all` leaves out none. As in the shards
+      - name: Which builds to generate
+        id: builds
+        if: steps.due.outputs.due != 'false'
+        run: '"$GITHUB_WORKSPACE/.github/scripts/record-builds.sh"'
+
       - name: Job files of the shards
         if: steps.due.outputs.due != 'false'
         uses: actions/download-artifact@v8
@@ -750,13 +767,16 @@ jobs:
 
       - name: Join the shards
         if: steps.due.outputs.due != 'false'
-        run: python3 scripts/blast/shard.py merge "$RUNNER_TEMP/blast-jobs" "$RUNNER_TEMP"/shards/record-jobs-* | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          python3 scripts/blast/shard.py merge --builds "${{ steps.builds.outputs.builds }}" "$RUNNER_TEMP/blast-jobs" "$RUNNER_TEMP"/shards/record-jobs-* | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Check the record
         if: steps.due.outputs.due != 'false'
-        run: bash scripts/blast/blast.sh record check --summary "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/blast-jobs"
+        run: bash scripts/blast/blast.sh record check --builds "${{ steps.builds.outputs.builds }}" --summary "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/blast-jobs"
 
-      # a selected clock that got worse than in the base fails unless record/MOVES.md names its job in the lines the pull request adds.
+      # compares two committed records, so it covers the builds that this run left out too.
+      # A selected clock that got worse than in the base fails unless record/MOVES.md names its job in the lines the pull request adds.
       # Also after a record that does not match, but not when a step before `due` failed
       - name: Never worse
         if: steps.due.outputs.due == 'true' && !cancelled()
@@ -772,6 +792,94 @@ jobs:
           git -C "$root" archive HEAD^1 clock-generator/record | tar -x -C "$base"
           git -C "$root" diff -U0 HEAD^1 HEAD -- clock-generator/record/MOVES.md | sed -n 's/^+\([^+].*\)$/\1/p' > "$RUNNER_TEMP/moves-added.txt"
           python3 scripts/blast/record.py worse --base "$base/clock-generator/record" --moves "$RUNNER_TEMP/moves-added.txt" --summary "$GITHUB_STEP_SUMMARY"
+
+  # The recorded builds that a pull request into master leaves out, because the slowest of them decided how long it waited
+  # (clock-generator/ci/after-merge-builds.json). Each push to master generates them here, compiled the shipping way, and fails when a field
+  # differs from the committed record. Nothing waits for this job, and it is no required check: a failure is fixed in a follow-up pull
+  # request. A release does not depend on it, because the pull request into prod generates every build again.
+  record-after-merge:
+    name: Master push / Rec after merge
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' }}
+    runs-on: ubuntu-latest
+    # the slowest build took 314 s by the durations, and the compile of the Rust core comes before it when the cache has none
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: clock-generator
+    env:
+      BLAST_GROUPS: config,pickup,overhood,front,blocked,containers,variants,fluid
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # from the cache, or compiled beside the next steps (see .github/actions/rust-core)
+      - name: Rust core
+        id: rust-core
+        uses: ./.github/actions/rust-core
+        with:
+          load: addon
+
+      # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
+      # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+
+      - name: Install
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Save node_modules
+        if: steps.modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+
+      # beside the compile of the Rust core; blast.sh does not build again
+      - name: Build
+        run: npm run build
+
+      # waits for the compile, and fails when there is no build
+      - name: Rust core is ready
+        id: ready
+        run: '"$GITHUB_WORKSPACE/.github/scripts/rust-core.sh" ready addon'
+
+      - name: Generate the builds
+        run: bash scripts/blast/blast.sh run .. "$RUNNER_TEMP/blast-jobs" --no-store --no-build --builds after-merge
+
+      # not named record-jobs-*: the Rec summary of a pull request joins those. update-record-durations.js reads the seconds from here
+      - name: Job files
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: after-merge-jobs
+          path: |
+            ${{ runner.temp }}/blast-jobs/*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # the check of the Rec summary on these builds alone: every field of the record, the properties and the job checks
+      - name: Check the record
+        run: bash scripts/blast/blast.sh record check --builds after-merge --summary "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/blast-jobs"
+
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
 
   # The page's unit tests, in shards: the page's Vitest deals its files out as the engine's does (clock-generator/ci/shards.cjs), by the
   # seconds in clock-generator-ui/scripts/test-durations.json. Refresh them with
