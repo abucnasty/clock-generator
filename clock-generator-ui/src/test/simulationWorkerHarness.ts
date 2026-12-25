@@ -10,6 +10,7 @@ import type { ClockAlternativeRunView, ClockAlternativeView } from '../worker/re
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { useSimulationWorker } from '@/features/generation';
+import type { ResultsStorage } from '@/features/results/storage/keptResults';
 
 const { createWorker, loadData } = vi.hoisted(() => ({ createWorker: vi.fn<() => Worker>(), loadData: vi.fn<() => Promise<string>>() }));
 vi.mock('../worker/coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
@@ -17,7 +18,7 @@ vi.mock('../worker/engineClient', () => ({
     createSimulationWorker: createWorker, loadFactorioData: loadData,
     askEngine: async () => ({ recipeNames: [], hiddenRecipes: [], itemNames: [], resourceNames: [], names: {}, recipes: new Map() }),
 }));
-export const storage = {
+export const storage: ResultsStorage = {
     open: async () => createMemoryResultsStore(),
     readShownMarker: () => null, writeShownMarker: () => {},
 };
