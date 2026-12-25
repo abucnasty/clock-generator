@@ -13,7 +13,7 @@ import type { DisturbanceTrialVerdict } from '../disturbance-trial';
 import { finishedClock, marginFailureOf, marginReasonOf, marginText, type MarginFailure } from './round-robin-polling';
 import { partEvent, partKey, sourceObservations, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from './coordinated-sources-parts';
 import { localChoiceStarts, localChoiceWithCopies, type LocalChoiceJudge } from '../search/ordinary/coordinated-sources';
-import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from '../maker-log';
+import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from '../run-log/maker-log';
 import { noteMakerCopiesVerdict, verdictWithCopies, type VerdictWithCopies } from '../copies-verdict';
 import { copiesFailureCause } from '../assessment';
 import { withLaneCheckScope } from '../lane-check-observer';

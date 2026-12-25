@@ -5,7 +5,7 @@ import type { Config } from '../config';
 import { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
 import type { StockRecording } from './wake-ups/machine-stock';
-import { withFindProductionTrial } from './find-production-preview';
+import { withFindProductionTrial } from './run-log/find-production-preview';
 import { canonicalKey } from './plan/canonical-key';
 import { currentRunMemo } from './plan/run-backend';
 import { type TrialRun } from './plan/unclocked-run-build';

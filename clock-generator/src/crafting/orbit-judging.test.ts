@@ -3,7 +3,7 @@ import { containerClockCases, containerClockConfig } from "../../tests/game/buil
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { seamOptionsOf } from "./plan/unclocked-run-build";
-import { withTickPurpose } from "./tick-ledger";
+import { withTickPurpose } from "./run-log/tick-ledger";
 import { runAsBuiltCheck } from "./trial-as-built";
 
 afterEach(() => vi.unstubAllEnvs());

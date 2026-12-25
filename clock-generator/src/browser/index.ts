@@ -265,9 +265,9 @@ export {
 // Transfer History (for visualization)
 // ============================================================================
 
-export { recordSimulationTimeline } from '../crafting/record-timeline';
-export type { RecordTimelineRequest } from '../crafting/record-timeline';
-export type { TimelineRecording, TimelineEntity, TimelineEvent, TimelineSeries, TimelineValue } from '../crafting/timeline-recording';
+export { recordSimulationTimeline } from '../crafting/run-log/record-timeline';
+export type { RecordTimelineRequest } from '../crafting/run-log/record-timeline';
+export type { TimelineRecording, TimelineEntity, TimelineEvent, TimelineSeries, TimelineValue } from '../crafting/run-log/timeline-recording';
 
 export {
     SerializableTransferHistory,
@@ -386,10 +386,10 @@ export { registerOutputLinesPreflight, plannedOutputLinesOf, outputLinesEligibil
 export type { DropEligibility, OutputLinesPreflight, PlannedOutputLines } from "../config/output-lines-plan";
 export type { CoreCall, RunBackend, RunCounts } from "../crafting/plan/run-backend";
 // the ticks a request simulated, which the site shows under "Stats for nerds"
-export { withTickLedger } from "../crafting/tick-ledger";
-export { publishFindRun, withFindPreview } from "../crafting/find-production-preview";
-export type { FindConfirmation, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from "../crafting/find-preview-events";
-export type { TickLedgerRow, TickStage } from "../crafting/tick-ledger";
+export { withTickLedger } from "../crafting/run-log/tick-ledger";
+export { publishFindRun, withFindPreview } from "../crafting/run-log/find-production-preview";
+export type { FindConfirmation, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from "../crafting/run-log/find-preview-events";
+export type { TickLedgerRow, TickStage } from "../crafting/run-log/tick-ledger";
 
 export { outputSwingLimitOf } from "../crafting/plan/output-swing-limit";
 export { outputArmsOf } from "../crafting/sequence/cycle/target-ends";

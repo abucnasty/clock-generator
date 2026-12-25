@@ -13,7 +13,7 @@ import { cyclicUnion } from "../plan/takt-window-room";
 import type { AsBuiltStabilityCheck } from "../assessment";
 import { AsBuiltRun } from "../trial-as-built";
 import { runClockOnBuild as runClockOnWindows } from "../trial-core";
-import { withTickPurpose } from "../tick-ledger";
+import { withTickPurpose } from "../run-log/tick-ledger";
 
 /** A run of the build on windows the full-hand search tries: its ticks are the search's */
 const runClockOnBuild: typeof runClockOnWindows = (...args) => withTickPurpose("pitch_pickups", () => runClockOnWindows(...args), { claim: true });

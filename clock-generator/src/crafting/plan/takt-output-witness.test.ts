@@ -7,7 +7,7 @@ import { Duration, OpenRange } from "../../data-types";
 import { runTaktWitnessTask } from "../alternatives-tasks";
 import { quiet } from "../generate-blueprint-test-helpers";
 import * as trial from "../trial";
-import { timetableRecordsOf } from "../timetable";
+import { timetableRecordsOf } from "../run-log/timetable";
 import { membersAsked } from "./core-result-stock";
 import * as plan from "./unclocked-run";
 import * as witness from "./takt-output-witness";
@@ -20,7 +20,7 @@ import * as unclockedRunBuild from "./unclocked-run-build";
 import * as taktOutputWitnessHelpers from "./takt-output-witness-helpers";
 import { fractionalSwingsOf } from "./unclocked-run-types";
 import { markMachineOutputShares, markPlannedWithFractionalSwings } from "../sequence/cycle/output-cycle";
-import { withMakerLog, type MakerLogEvent } from "../maker-log";
+import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 
 const period = 240;
 const config = ConfigSchema.parse({

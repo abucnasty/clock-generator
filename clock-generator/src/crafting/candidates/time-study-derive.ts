@@ -17,7 +17,7 @@ import { alwaysEnabledByConfig, windowsFromHistory } from "../plan/unclocked-run
 import type { AsBuiltStabilityCheck } from "../assessment";
 import { AsBuiltRun } from "../trial-as-built";
 import { runClockOnBuild } from "../trial-core";
-import { withTickPurpose } from "../tick-ledger";
+import { withTickPurpose } from "../run-log/tick-ledger";
 import { Confirmed, QuickTrial, SearchReport, confirm, quickTrial, search } from "./search";
 import { busyDeciderRanges, evenlySpacedOutputWindows, outputSwingCountsOf, paddedWindows, wholeTickWindowsOf, withOutputWindowMoved } from "./transforms";
 import { transitionsOf } from "../sequence/compact-history";

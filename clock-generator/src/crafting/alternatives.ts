@@ -15,10 +15,10 @@ import { coordinatedSourcesInputOfWithModel, type CheckedGroupedPart } from './c
 import { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { freshRunBackend, currentRunMemo } from './plan/run-backend';
 import { withQuietSampledStarts, withRunMemo } from './plan/run-memo';
-import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './maker-log';
+import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './run-log/maker-log';
 import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from './tighten-selected-task';
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
-import { resultEvents } from './maker-log-events';
+import { resultEvents } from './run-log/maker-log-events';
 import { withStartPhaseProof } from './trial-core';
 import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from './assessment';
 import { priceClockLedger } from './priced-proof';
@@ -36,7 +36,7 @@ import { EntityRouteError } from './enable-control-router';
 import { primaryExportBlueprint } from './installation';
 import { buildLanesOf } from './checked-lanes-types';
 import { withOtherClocks } from './other-clocks';
-import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './find-production-preview';
+import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './run-log/find-production-preview';
 import { fillsAreObserved } from './fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
@@ -203,7 +203,7 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     return withQuietSampledStarts(generate, proofRequested(configuration, options));
 }
 
-import { ticksSoFar } from "./tick-ledger";
+import { ticksSoFar } from "./run-log/tick-ledger";
 let next_find_log_run = 0;
 
 // Staged callers keep the original build separate from the effective deeper build.

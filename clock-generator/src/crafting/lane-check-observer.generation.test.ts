@@ -7,7 +7,7 @@ import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { readFileSync } from "fs";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import type { MakerLogEvent } from "./maker-log";
+import type { MakerLogEvent } from "./run-log/maker-log";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { JudgedConfigHash, JudgedConfigInput } from "./judged-config-hash";
 import type { ClockOnCopies } from "./copies-verdict";

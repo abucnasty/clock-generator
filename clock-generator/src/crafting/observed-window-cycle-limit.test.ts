@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { generateClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import type { MakerLogEvent } from "./maker-log";
+import type { MakerLogEvent } from "./run-log/maker-log";
 import type { NotMadeClock } from "./why-not-stable";
 
 // One gear assembler at 1/41 items a second has a 2,460-tick primary window cycle, just over the 2,400-tick limit, so the two

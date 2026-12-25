@@ -26,8 +26,8 @@ import { withConfirmationCut } from './confirmation-cut';
 import { clockOnlyRunOf, rebuildWindowBlueprints } from './plan/unclocked-run';
 import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run-types';
 import { clockedByConfig } from './plan/unclocked-run-helpers';
-import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
-import { notMadeEvent } from './maker-log-events';
+import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './run-log/maker-log';
+import { notMadeEvent } from './run-log/maker-log-events';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
 import {
     clockRunProofOf, clockVerdictOf, isNotChecked, materializeReturnWitnesses, recoveryFailuresOf,
@@ -48,7 +48,7 @@ import { buildFeeders, type ClockOnCopies, isInternalError, verdictWithCopies, V
 import { judgedConfigHashOf, type JudgedConfigHash } from './judged-config-hash';
 import { emitLaneCheck, laneCheckObserved } from './lane-check-observer';
 import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from './shared-lane-model';
-import { withTickPurpose } from './tick-ledger';
+import { withTickPurpose } from './run-log/tick-ledger';
 import { captureStaged, stagedCaptureOn, type StagedCapture } from './staged-capture';
 import { currentBuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
@@ -57,7 +57,7 @@ import { checkedLanesOf } from './checked-lanes';
 import { CheckedLanes } from './checked-lanes-types';
 import { buildToNameOf } from './names/build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
-import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
+import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './run-log/find-production-preview';
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';
 import { acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../test-data/automation-row";
-import type { Config } from "../config";
-import { OpenRange } from "../data-types";
-import type { ClockAlternative } from "./alternatives-types";
+import { automationRow } from "../../test-data/automation-row";
+import type { Config } from "../../config";
+import { OpenRange } from "../../data-types";
+import type { ClockAlternative } from "../alternatives-types";
 import { FindPreviewTracker, type FindPreviewEvent, type FindPreviewId, type FindWithdrawal } from "./find-preview-events";
 import { inFindMaker, noteFindJudgement, observeFindProduction, publishFindRun, withFindPreview, withFindProductionTrial, withdrawFindMaker } from "./find-production-preview";
-import type { AsBuiltStabilityCheck } from "./assessment";
+import type { AsBuiltStabilityCheck } from "../assessment";
 
 const candidate = (task: string, attempt: number, windows = "drill:1@0-4"): FindPreviewId => ({ run: "a", pass: 0, task, attempt, windows });
 const issue = (id: FindPreviewId): FindPreviewEvent => ({ type: "issued", id, copies: 1, items_per_second: 2, ticks: 500 });

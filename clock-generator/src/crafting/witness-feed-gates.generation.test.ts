@@ -13,7 +13,7 @@ import { intermediateStarvation } from "./plan/takt-output-witness";
 import { phaseOf, witnessWindows } from "./plan/witness-feed-gates";
 import { cyclicUnion } from "./plan/takt-window-room";
 import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
-import { withTickPurpose } from "./tick-ledger";
+import { withTickPurpose } from "./run-log/tick-ledger";
 
 // The selected witness clock of this build is checked against the saved masks on its job of the record (SUPERCAPACITOR_960_11_WITNESS in
 // tests/game/builds/job-checks/variants.ts); the widening of peer groups after a shortage in plan/takt-output-witness.test.ts

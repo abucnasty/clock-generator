@@ -8,11 +8,11 @@ import { openNativeSession } from "../node";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternative } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import type { MakerLogEvent, MakerLogSink } from "./maker-log";
+import type { MakerLogEvent, MakerLogSink } from "./run-log/maker-log";
 import { currentRunBackend, runBackendCounts } from "./plan/run-backend";
 import { withRunMemo } from "./plan/run-memo";
 import { clockProofReplayOf, type PricedProofSummary, type ProofLedgerRow } from "./assessment";
-import type { TickLedgerRow } from "./tick-ledger";
+import type { TickLedgerRow } from "./run-log/tick-ledger";
 
 const budget = 64 * 1024 * 1024;
 

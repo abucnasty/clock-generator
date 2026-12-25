@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { ItemMap, isItemRef, type ItemRef } from "../../data/item-ref";
 import { Chest, Entity, handSizeFor, type EntityRegistry } from "../../entities";
-import type { TimelineEntity, TimelineEvent, TimelineRecording, TimelineRecordingOptions, TimelineSeries } from "../timeline-recording";
+import type { TimelineEntity, TimelineEvent, TimelineRecording, TimelineRecordingOptions, TimelineSeries } from "../run-log/timeline-recording";
 
 type Details = Omit<TimelineSeries, "ticks" | "values">;
 

@@ -6,7 +6,7 @@ import { withPlanningPeriod } from "../config/planning-period";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { MAKER_REASON_CODES, type MakerLogEvent, withMakerLog } from "./maker-log";
+import { MAKER_REASON_CODES, type MakerLogEvent, withMakerLog } from "./run-log/maker-log";
 
 /**
  * The circuit sample with long-handed inserters at 2.4 circuits a second, with input hands of 16 and an output hand of 2. A window cycle of

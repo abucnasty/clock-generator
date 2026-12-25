@@ -1,6 +1,6 @@
 import { sameItem, sameRecipe } from "../../data/item-ref";
 import assert from "../../common/assert";
-import { CodedError, reasonOf } from "../maker-log";
+import { CodedError, reasonOf } from "../run-log/maker-log";
 import { Config } from "../../config";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";

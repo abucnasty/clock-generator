@@ -1,5 +1,5 @@
 import type { TaskCounts } from "../plan/run-backend";
-import { withTickLedger, type TickLedgerCount } from "../tick-ledger";
+import { withTickLedger, type TickLedgerCount } from "../run-log/tick-ledger";
 import { checkedWork, type Outcome, type Owner, type Ticket, type Work } from "./lifetime";
 
 interface Session {

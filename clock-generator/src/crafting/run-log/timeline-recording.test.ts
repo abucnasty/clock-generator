@@ -1,15 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { itemRef, sameItem } from '../data/item-ref';
-import { loadConfigFromFile } from '../config/loader';
-import { config_paths } from '../config/config-paths';
-import { test_config_paths } from '../../tests/configs/paths';
-import type { Config } from '../config';
-import { SIMULATION_BUDGET_TICKS } from './plan/clock-window-cycle-limit';
-import { runBuild, trialRunOf } from './plan/unclocked-run-build';
+import { itemRef, sameItem } from '../../data/item-ref';
+import { loadConfigFromFile } from '../../config/loader';
+import { config_paths } from '../../config/config-paths';
+import { test_config_paths } from '../../../tests/configs/paths';
+import type { Config } from '../../config';
+import { SIMULATION_BUDGET_TICKS } from '../plan/clock-window-cycle-limit';
+import { runBuild, trialRunOf } from '../plan/unclocked-run-build';
 import { recordSimulationTimeline } from './record-timeline';
-import { runClockOnBuild } from './trial-core';
-import { quiet } from './generate-blueprint-test-helpers';
-import { expandStateTransitionHistory } from './sequence/compact-history';
+import { runClockOnBuild } from '../trial-core';
+import { quiet } from '../generate-blueprint-test-helpers';
+import { expandStateTransitionHistory } from '../sequence/compact-history';
 
 let config: Config;
 beforeAll(async () => { config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330); });
