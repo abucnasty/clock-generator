@@ -137,7 +137,7 @@ describe('startup', () => {
         expect(left()).toMatchObject({ clocks: [], marker: keys.A });
     });
 
-    it('removes the error of a failed start when a held read brings clocks back after it', async () => {
+    it('keeps the error of a failed start when a held read brings clocks back after it', async () => {
         await initialize();
         await keep('A');
         const saved = await store.get(keys.A);
@@ -153,14 +153,26 @@ describe('startup', () => {
             workers[old].onerror?.({ message: 'module script failed to load' } as ErrorEvent);
             await initializing;
         });
-        expect(latest().error).toContain('while starting the simulator workers');
+        const { error } = latest();
+        expect(error).toContain('while starting the simulator workers');
         read.release(saved);
         expect(await act(() => pending)).toBe(true);
-        expect(latest()).toMatchObject({ is_initialized: false, error: null });
+        expect(shown()).toEqual(['A']);
+        expect(latest()).toMatchObject({ is_initialized: false, error });
     });
 });
 
 describe('later reads', () => {
+    it('removes the error of a run when it brings clocks back', async () => {
+        await initialize();
+        await keep('A');
+        const run_id = startRun('B', 'one');
+        workerOf(run_id, 'one').send({ type: 'error', runId: run_id, message: 'engine failure' });
+        expect(latest().error).toBe('engine failure');
+        expect(await restore('A', 'replace')).toBe(true);
+        expect(left()).toMatchObject({ clocks: ['A'], error: null });
+    });
+
     it('does not follow the marker to the clocks of another build', async () => {
         await initialize();
         await keep('A');
