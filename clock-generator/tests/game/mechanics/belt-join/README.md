@@ -205,7 +205,7 @@ from tick 262. 91 copies, 720 ticks after the build: the smoke (2 read-from queu
 - **Kept from this run: 34 copies, 104,239 bytes** as `.json.zst`: the 33 above and `splitter-back-end-right-left-priority-input-lane-2-spot-243`
   (an own spot 51 to the back end). The offline replay of all of them takes about a third of a second.
 
-## The run of 2026-12-25: the contest onto an underground entrance
+## The runs of 2026-12-25: the contest onto an underground entrance
 
 The free landings onto an entrance meet an empty lane, so they do not say who goes first. Factorio 2.1.24, 3 copies, 720
 ticks after the build, one run. In each copy the lane of each side belt that the hood leaves open goes onto the entrance
@@ -222,11 +222,23 @@ head always first, and the line always first.
   lands a tick later at 92. A line stack at 61 yields, and the head lands at 35. So the boundary is the side-load point, as
   onto a straight belt.
 - **Behind a stack ahead** the head lands 64 behind it, also with the next line stack only 16 behind the landing spot.
-- **Not decided by these copies:** the last spot at which a head can land. The furthest landing is at 108, and a head whose
-  spot would be 124 stands, so any last spot from 108 to 123 gives the same rows (rule 2 has 123). Two other rules
-  also give the same rows: one that asks for up to 16 free behind the spot, and one that looks only at the line stacks up
-  to the point.
 - **Kept:** all three copies. The TypeScript model replays them.
+
+These copies left the last spot at which a head can land open: one landed at 108, and one that would have needed 124 stood.
+A second run asked for it.
+
+### The last landing spot
+
+4 copies, 720 ticks after the build, one run. The model's rows, and the landings for each other last spot from 100
+on, were stored before it. In `entrance-landing-109`, `-113` and `-118` a head stands while three closed-up line stacks pass, and
+lands 64 behind the last of them. In `entrance-landing-123` the line stack ahead is at 59 at the first landing.
+
+- **The model gives the game's rows in every tick of all four copies**, with 24 landings in each. A head can land up to 123,
+  which is S + 63 (rule 2), as onto a straight belt.
+- **No free room is asked for behind the spot:** at 123, heads land with the next line stack 1, 13 and 128 behind them.
+- **A line stack exactly at the spot goes first:** with one at 123, the head waits and lands two ticks later.
+- Heads that arrive moving (7 before their line's end) and heads that stand at it both land at 123.
+- **Kept:** all four copies. The TypeScript model replays them.
 
 ## Limits
 
@@ -239,8 +251,8 @@ head always first, and the line always first.
   At the cut onto a splitter's input it was seen later: 64 and 137 ticks after the build (`loop-shut-end`). So the
   bound of about 90 ticks is not established.
 - **The boundary run** measured the straight belt from both sides (67 and 68; 188 and 189) and the exit from one side
-  (67 and below). Not measured: a line stack from 68 to 70 onto an exit. The contest onto an entrance is in the run of
-  2026-12-25.
+  (67 and below). Not measured: a line stack from 68 to 70 onto an exit. The contest onto an entrance is in the runs
+  of 2026-12-25.
 - **The splitter** is recorded with a turbo belt or a turned belt after its outputs, and with ends shut and opened
   behind them. The model refuses a splitter with "none" for a priority.
 - **A thin belt at a splitter whose output with the priority is shut** differs from the model. The four `splitter-thin-*`
@@ -266,7 +278,7 @@ JOIN_CAPTURE_DIR=.scratch/belt-join/run-01 npm run test:game -- tests/game/mecha
 The game test fails when a kept copy differs from the model. When the game still agrees, copy the files of the kept
 copies (`kept: true` in cases.ts) from the directory into recordings/.
 
-The Rust core replays the kept turbo copies, except the three of the run of 2026-12-25 (`cargo test`, `output_belt_join_replay.rs` in clock-generator-core) from
+The Rust core replays the kept turbo copies, except the seven of the runs of 2026-12-25 (`cargo test`, `output_belt_join_replay.rs` in clock-generator-core) from
 the fixtures in core-fixtures/: each copy's layout, put-ons, loaders shut and opened, and rows, as
 [core-fixtures.ts](core-fixtures.ts) writes them, one `.json.zst` file per copy (zstd level 19, as recordings/).
 [core-fixtures.test.ts](core-fixtures.test.ts), in `npm test`, fails when their decompressed text is not what the

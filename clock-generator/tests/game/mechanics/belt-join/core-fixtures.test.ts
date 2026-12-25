@@ -17,7 +17,8 @@ import { compressed, decompressed, KeptCopy, loadKept } from "./recording";
  * zstd's bytes do not fail it.
  */
 /** Kept copies that only the TypeScript model replays */
-const WITHOUT_FIXTURE = ["entrance-line-at-point", "entrance-line-behind-point", "entrance-behind-stack-ahead"];
+const WITHOUT_FIXTURE = ["entrance-line-at-point", "entrance-line-behind-point", "entrance-behind-stack-ahead",
+    "entrance-landing-109", "entrance-landing-113", "entrance-landing-118", "entrance-landing-123"];
 const legacy = COPIES.filter(copy => copy.kept && !WITHOUT_FIXTURE.includes(copy.name));
 const kept = [...legacy, ...PROMOTED_PCK_COPIES.filter(copy => copy.tier === "turbo")];
 const write = process.env.JOIN_CORE_FIXTURES_WRITE === "1";
