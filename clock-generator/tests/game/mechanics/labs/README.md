@@ -71,7 +71,8 @@ To find the steps, the bonus of a force gives a lab and a legendary biolab besid
 | 120 s | 514.6 | 5, 6 | 2,573 | 25, 26 |
 | none | 154.4 | 6, 7 | 771.9 | 30, 31 |
 
-- With the step at 98 below, these pairs put the factor between 1.16588 and 1.16612, which rules out 7/6. The speed alone counts: a lab uses twice as many packs as a biolab of the same speed and has the same limit.
+- With the step at 98 below, these pairs put the factor between 1.16588 and 1.16612, which rules out 7/6. The speed alone counts: a lab uses twice
+  as many packs as a biolab of the same speed, and both follow the same formula.
 - At 15 seconds and speeds of 1,260.6, 1,260.8 and 1,273.7 a hand starts at 98, 99 and 99, and at a speed for which the formula gives 150 it starts at 99 as well, at a lab and
   a biolab. So the limit stops at 100, and a hand starts below it.
 - A value of the formula that is exactly a whole number was not recorded.

@@ -914,9 +914,11 @@ describe("normal-labs: the limit at a lab and at every research time, and packs 
             expect([effects.beacons, effects.drain], name).toEqual([cell.beacons, cell.lab ? 100 : 50]);
             expect(recording.info.cells[name].hand, name).toBe(cell.hand);
             if (seconds === undefined) continue;
-            // the started pack falls by speed x drain / time in a tick
-            const bar = byTick(recording.cells[name], "bar");
-            expect((Number(bar(20)) - Number(bar(21))) / (speedOf(name) * effects.drain / 100 / (seconds * 60)), name).toBeCloseTo(1, 6);
+            // the started pack falls by speed x drain / time in every tick in which the lab takes no new one
+            const bar = byTick(recording.cells[name], "bar"), count = byTick(recording.cells[name], "count"), use = speedOf(name) * effects.drain / 100 / (seconds * 60);
+            const falls = Array.from({length: 54}, (_, index) => index + 5).filter(t => count(t) === count(t + 1)).map(t => (Number(bar(t)) - Number(bar(t + 1))) / use);
+            expect(falls.length, name).toBeGreaterThan(30);
+            expect(Math.max(...falls.map(fall => Math.abs(fall - 1))), name).toBeLessThan(1e-6);
         }
     });
 
