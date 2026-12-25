@@ -3,7 +3,7 @@ use super::controls::{always, control_of};
 use super::{Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
 use crate::config::{FactorioGameData, RadiusTable};
-use crate::scheduling::{Member, Scheduling};
+use crate::scheduling::{Member, Scheduling, Sleepers};
 use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, OutputView, Pickup, Slot, SlotCell, SlotFilter, Target, World};
 use crate::serialization::OrderedJsonValue;
 use serde_json::Value;
@@ -480,6 +480,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         channels.len() - 1
     };
     let mut members = Vec::new();
+    let keeps_sleepers = |c: &super::Chest| c.buffer.is_some() || c.slots.is_some();
     let full_id = |e: &(String, u64)| format!("{}:{}", e.0, e.1);
     for &k in &channel_order {
         channel(format!("{}:output", full_id(&inserters[k].source)));
@@ -500,15 +501,24 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             _ => false,
         };
         let machine_sink = (a.sink.0 == "machine" && !polling_sink).then_some(sink_channel);
-        members.push(Member::new(
+        // A container has wake lists too, unless its stock never changes (an infinity chest). In the game's captures a
+        // chest's list did not wake an inserter that waits for more items (docs/wake-ups.md), so a hand that sleeps for
+        // both does not name a container it drops into
+        let sleeps_at = |e: &(String, u64)| !matches!(e.0.as_str(), "machine" | "belt") && keeps_sleepers(&chests[chest_index(e.1)].1);
+        let (container_source, container_sink) = (sleeps_at(&a.source), sleeps_at(&a.sink));
+        let source_list = machine_source.or(container_source.then_some(source_channel));
+        let sink_list = machine_sink.or(container_sink.then_some(sink_channel));
+        let mut member = Member::new(
             k,
             machine_source,
             machine_sink,
             polling_sink,
-            machine_source.into_iter().collect(),
-            std::iter::once(sink_channel).chain(machine_source).collect(),
-            machine_sink.into_iter().collect(),
-        ));
+            source_list.into_iter().collect(),
+            (!container_sink).then_some(sink_channel).into_iter().chain(source_list).collect(),
+            sink_list.into_iter().collect(),
+        );
+        (member.container_source, member.container_sink) = (container_source, container_sink);
+        members.push(member);
     }
     let subscribers = |name: String| -> Vec<usize> { channels.iter().position(|c| *c == name).into_iter().collect() };
 
@@ -924,6 +934,11 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         });
     }
     let n = inserters.len();
+    let mut sched = Scheduling::new(members, channels.len(), n, &(0..n).collect::<Vec<_>>(), 0, false, false);
+    let list = |name: String| channels.iter().position(|c| *c == name);
+    sched.sleepers = chests.iter().map(|(_, c)| if keeps_sleepers(c) {
+        Sleepers { for_items: list(format!("{}:output", c.id)), for_room: list(format!("{}:input", c.id)) }
+    } else { Sleepers::default() }).collect();
     let world = World {
         casting: None,
         tick: 0,
@@ -933,7 +948,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         inserters: inserter_states,
         world_inserter_order,
         drills: drill_states,
-        sched: Scheduling::new(members, channels.len(), n, &(0..n).collect::<Vec<_>>(), 0, false, false),
+        sched,
         belts: Belts {
             belts: belt_states,
             lanes,

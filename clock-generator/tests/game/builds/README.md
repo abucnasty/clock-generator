@@ -626,8 +626,8 @@ lasts 4 window cycles (the disposal chest is filled), and recovery is judged ove
 6 after the release left out. Do not compare these recordings window cycle for window cycle with the 2-window-cycle families.
 
 [container-clock-controls.json](container-clock-controls.json) holds the 6 native summaries, recorded on Factorio 2.1.24 from
-the backpressure start (see "The container outputs and the steel wagon builds, from the backpressure start" below). **All 6 recommended clocks are stable, meet exact baseline output (63 window cycles), drop to 0 in every
-disturbance and are exact in all 33 judged window cycles after each.** `container-clock-mechanics.test.ts` checks all 6 without
+the backpressure start ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **All 6 recommended clocks are stable, meet their target over the baseline, fall in every
+disturbance and recover from each.** The summaries they replace are in [container-clock-history-controls.json](container-clock-history-controls.json). `container-clock-mechanics.test.ts` checks all 6 without
 generating: each container's slots and stock in the simulator, the cut lengths against the stock, the window cycles the game
 took to run dry under each cut, and the controls against the fixture configs. `clock-controls.test.ts` checks
 the selection and exported clock of the 2 cases in [container-clock-cases.ts](container-clock-cases.ts) (one a recipe: the
@@ -644,16 +644,16 @@ BELT_SPEED_CAPTURE_DIR=.scratch/container-new BELT_CLOCK_CALIBRATE=1 \
 on the lithium plate build (`LITHIUM_PLATE_80_SILO_CHEST`, its README in the sample's folder): two cryogenic plants put
 lithium into a rocket silo, six furnaces take it out, 80 plates a second. The clock with 1 output swing
 is one check, and the clock with 7 output swings (7560 ticks) is the known limit below. The clock the record selects for this
-build, Coordinated Sources (2160 ticks), is recorded from the backpressure start. The
+build, Euclidean Swings (1080 ticks), is recorded from the backpressure start. The
 probe ([lithium-plate-80-silo-chest-clock-probe.lua](lithium-plate-80-silo-chest-clock-probe.lua)) counts the drops of the six output inserters per
 window cycle. The protocol is the standard one: the holmium plates cut for 2 window cycles, the output blocked for 4, the holmium plates
 cut again. The silo holds at most 250 lithium, so each cut empties it. The warm-up of 3600 ticks without a clock fills the
 silo before the clock starts, though the config exports it empty.
 
 [lithium-plate-80-silo-chest-clock-controls.json](lithium-plate-80-silo-chest-clock-controls.json) holds the 3 native summaries: the staged run and two
-trailing-minute runs recorded on Factorio 2.1.24. **The clock with 1 output swing holds its target over the baseline and recovers after each
+trailing-minute runs recorded on Factorio 2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **The clock with 1 output swing holds its target over the baseline and recovers after each
 disturbance, and the output stock guard holds.** The clock
-with 7 output swings (recorded again on #837, as the generation moved it) reaches no steady state within 36,000 ticks in the game, and the simulator, which runs the output belt in the run of one copy, does not hold it either:
+with 7 output swings reaches no steady state within 36,000 ticks in the game, and the simulator, which runs the output belt in the run of one copy, does not hold it either:
 the output inserters of two furnaces drop onto underground entrances whose exits
 side-load onto the shared output belt, which the config describes as one belt with room for every drop
 ([scope](../../../docs/game-data-and-scope.md)). `clock-controls.test.ts` pins each clock against the record and `game-runs-hold.test.ts` checks it
@@ -690,7 +690,7 @@ afterwards is not what the run showed at the tick of the recovery: it falls firs
 **The 4 controls of the clocks of 288 and 144 ticks hold the guard**: the stock falls to 0 (288 ticks) or 50 (144 ticks) at its lowest tick after the
 recovery, and settles at 128 and at 194 (122 and 152 at the lowest tick) after about 9,200 and 7,900 ticks, against baseline lowest stocks of 88 and 90.
 The half of the tail the guard reads can start before the stock has settled (the 288-tick clock is still climbing at its start, and its lowest tick
-there is 100): the guard asks only that the stock is never below the baseline's lowest and does not fall. **The control of the clock of 72 ticks keeps it as a
+there is 96): the guard asks only that the stock is never below the baseline's lowest and does not fall. **The control of the clock of 72 ticks keeps it as a
 `known_differences` entry**: the stock is at 48 (43 at its lowest tick) at every whole window cycle from the recovery on, for the 14,400 ticks of the
 tail, against 80 (70 at its lowest tick) in the baseline. It is a lower, steady level, not a drain; why the level is lower is not found.
 `iron-plate-80-car-chest-clock.generation.test.ts` pins each clock and checks it against its native summary.
@@ -712,6 +712,8 @@ after it, and at each whole window cycle from steady state on both furnaces' pro
 without the option.
 
 ## Drill-fed builds, the ore voider and the blocked output, from the backpressure start
+
+This section describes the runs of eight record jobs as they were recorded then. The clocks of the silo job and the overbeaconed ore voider have moved since, and the controls hold [the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved).
 
 Eight record jobs record the clock the record selects from the backpressure start (`staged: true, backpressure: true` in the case, as `pickup-clock-capture.ts` reads
 them; the ore voider's own capture asks for `staged_start: {backpressure: {}}` and keeps the game's report of the opening in `opening.json`), on Factorio 2.1.24. Each run was repeated once with
@@ -759,8 +761,8 @@ drill is no supply that stops in the generator's checks; here it is stopped as t
 recordings window cycle for window cycle with the 2-window-cycle families.
 
 [steel-plate-26-wagon-chest-clock-controls.json](steel-plate-26-wagon-chest-clock-controls.json) holds the 2 native summaries, recorded on Factorio
-2.1.21 at commit `1571a1be`. **Both meet exact baseline output (63 window cycles), drop in every disturbance (to 0 with the
-drill stopped) and are exact in all 33 judged window cycles after each; the two build orders are equal in every window cycle.** A
+2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **Both meet their target over a baseline of one whole clock cycle (11,520 ticks, 4,992 of 4,992), fall in every
+disturbance and recover from each; the two build orders give the same summary.** A
 full plate or steel filter stops a furnace a few ticks a window cycle in some states, with no steel lost (the sample's README).
 `clock-controls.test.ts` pins each clock against the record and checks it against its native summary.
 
@@ -1069,7 +1071,7 @@ before the circuit disabled it, and in no later tick. The harness counted that t
 constant (`FILL_CHECKS_FROM_TICKS` in `factorio-harness.ts`, passed to the game in the job): the game reports the first and the last tick of each hand and the host judges them from that tick. A hand in the
 build tick is no move; a hand in any tick from the third on is still refused (`factorio-harness.test.ts`).
 
-Each case was run twice and gives the same summary, tick for tick (the tick the lock opens at differs by up to 5, as elsewhere). Every job holds, and the controls carry these runs:
+Each case was run twice and gives the same summary, tick for tick (the tick the lock opens at differs by up to 5, as elsewhere). Every job holds. The clocks have moved since: these runs are in [container-clock-history-controls.json](container-clock-history-controls.json), and the controls hold [the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved):
 
 | Job (case) | Clock (window cycle) | Steady state | Baseline (net, whole window cycle) | Losses recovered at |
 | --- | --- | --- | --- | --- |
@@ -1322,9 +1324,10 @@ BELT_SPEED_CAPTURE_DIR=.scratch/judged-start-10 npm run test:game -- tests/game/
 ## The belt to steel chest to machine sample, from the backpressure start
 
 The sample `ELECTRONIC_CIRCUIT_2_BELT_CHEST` (one assembling machine 3 makes 2 electronic circuits a second; a turbo belt of iron plates, both lanes in stacks of 4, passes an inserter that drops into a steel chest of 4 slots,
-and a second inserter takes the plates from the chest into the machine; every inserter a legendary stack inserter) records the clock its record job selects, `coordinated_sources` (window cycle 480, `bcbbac7e`, stable, 82.5 wake-ups a minute),
+and a second inserter takes the plates from the chest into the machine; every inserter a legendary stack inserter) recorded the clock its record job then selected, `coordinated_sources` (window cycle 480, `bcbbac7e`, stable, 82.5 wake-ups a minute),
 with `missing-recordings-clock.game.test.ts` and `start: "backpressure"` in its case, on Factorio 2.1.24, with `CLOCK_RECORDING_CACHE=off`. The first run (with `BELT_CLOCK_CALIBRATE=1`) wrote the entry in
 [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json); the second run, with no change, gave the same summary. The clock windows all four inserters, the belt inserter among them, and the recorder lists all four.
+The record selects another clock now, and the controls hold [the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved).
 
 | Job | Clock (window cycle) | Opening: machines at the lock | Clock cycles before / after the losses | Steady state | Losses fell at | Losses recovered at |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1354,3 +1357,48 @@ from the backpressure start each took 31,106 ticks and gave the same summary. Th
 The output block left five fewer bricks in the furnace's output stock. The lowest stock after the block was one brick, down from six
 in the baseline. The stock settled and stayed above zero. The run holds with this known stock difference, which is tied to the recorded
 clock in [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json).
+
+## The clocks that a wait at a container moved
+
+An inserter that waits at a container is in sleep, and a take or a drop there wakes it for the next tick. A machine also wakes one that holds a part of a hand for it.
+With this repaired in the simulator, sixteen recorded cases got another clock.
+Each clock was recorded once on Factorio 2.1.24, with `CLOCK_RECORDING_CACHE=off`. The start and the losses are those of the case.
+Fifteen hold. The lithium clock with 7 output swings reaches no steady state within 36,000 ticks, as before, and the simulator does not hold it either.
+
+| Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
+| --- | --- | ---: | --- | --- |
+| `container-wagon-normal`, `-legendary`, `-filtered` | Time Division Windows (192, `e5bfb612`) | 7,056 | 288 of 288 | 4,061, 3,773, 4,157 |
+| `container-car-mixed`, `-tank-mixed`, `-wagon-legendary-mixed` | Takt Batches Observed (384, `ef6a5269`) | 7,144 | 288 of 288 | 3,754, 114, 3,808 |
+| `lithium-silo-selected-staged` | Euclidean Swings (1,080, `659169f8`) | 6,840 | 4,320 of 4,320 | 4,065, 3,656, 3,963 |
+| `lithium-silo-swings-1` | Takt Batches Observed, 1 swing (1,080, `2f8979b0`) | 6,891 | 4,320 of 4,320 | 4,228, 3,635, 3,942 |
+| `lithium-silo-swings-7` | Takt Batches Observed, 7 swings (7,560, `bc481b6f`) | none | none | none |
+| `ore-voider-overbeaconed` | Time Division Windows (144, `5bc790d2`) | 7,200 | 24,000 of 24,000 | 6, 4 |
+| `car-derived`, `car-derived-takers-last` | Time Study Windows (288, `59769a84`) | 7,056 | 4,608 of 4,608 | 4,066, 1, 1 |
+| `steel-wagon-belt-slack`, `-fill-last` | Takt Batches Observed Subtick (11,520, `7a3b0da6`) | 15,120 | 4,992 of 4,992 | 4,824, 4,024, 4,597 |
+| `lds-240` | Coordinated Sources (96, `b321abac`) | 7,152 | 14,208 of 14,208 | 3,889, 3,792 |
+| `electronic-circuit-2-belt-chest` | Takt Batches Observed (480, `5b36ff37`) | 6,960 | 112 of 112 | 4,488, 4,008, 4,584 |
+
+The cases of a row give the same summary. A recovery is a whole minute at the target, so 3,600 ticks is the least after an output of zero.
+A loss that ends before the minute's output has fallen far takes less.
+
+**Wakeups a minute.** The game's are counted over the last whole window cycles of the recording. The simulator's are those of the record.
+
+| Case | Game | Simulator |
+| --- | ---: | ---: |
+| `container-wagon-normal`, `-legendary`, `-filtered` | 0 | 0 |
+| `container-car-mixed`, `-tank-mixed`, `-wagon-legendary-mixed` | 18.75 | 18.7 |
+| `lithium-silo-selected-staged` | 6.67 | 6.67 |
+| `lithium-silo-swings-1` | 346.67 | 266.67 |
+| `ore-voider-overbeaconed` | 121 | 100 |
+| `car-derived`, `car-derived-takers-last` | 200 | 200 |
+| `lds-240` | 225 | 187.5 |
+| `electronic-circuit-2-belt-chest` | 67.5 | 67.5 |
+
+- **Lithium with 1 output swing, and `lds-240`:** the wakeups that the simulator does not have are at inserters that take from a machine, not at the container. The simulator counts from a start without a loss, the game after the losses. After a loss a machine can keep another amount of its product, so an inserter finds only a part of its hand there and is woken again. Before the first loss of `lds-240` the game and the simulator agree. The output is the same in both states.
+- **Ore voider:** the simulator gives the returned ore back evenly, at its expected amount. The game rolls for each craft, so the wakeups of the two inserters at the car vary from cycle to cycle.
+  The clock before it has 314 a minute in the game and 300 in the simulator. Both game figures come from an extra reading of the car's contents, which the recording does not hold. The count leaves out an inserter that goes to sleep and is woken in the same tick.
+- The steel wagon and the lithium clock with 7 output swings are not in the table: their cycles are longer than the recording.
+
+The summaries of the clocks before are in the `*-clock-history-controls.json` file of each family.
+
+What the recordings do not show: a second run of a case, another start, or a loss that comes less often than the window cycles recorded.
