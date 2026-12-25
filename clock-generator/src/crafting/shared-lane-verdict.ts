@@ -10,7 +10,7 @@ import { laneFactsOfConfig } from '../entities/traits/build-traits';
 import { fractionOf } from '../entities/traits/ratio';
 import type { SerializableClockWindows } from './clock';
 import { windowMap } from './installation';
-import { buildToNameOf } from './build-names';
+import { buildToNameOf } from './names/build-names';
 import { modelLanesOf } from './shared-lane-lanes';
 import { LaneFeeders, LaneRow, type LaneRowLayout, rowMembersOf, SharedLaneLayout, sharedLaneLayoutOf } from './shared-lane-model';
 import type { SharedLanesForLog } from './shared-lane-log';

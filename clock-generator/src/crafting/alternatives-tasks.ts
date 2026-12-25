@@ -34,7 +34,7 @@ import { withLaneCheckObserver, withLaneCheckScope } from './lane-check-observer
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { EntityRouteError } from './enable-control-router';
-import { entityNamesInSentence } from './build-names';
+import { entityNamesInSentence } from './names/build-names';
 import { beltBufferChestIdsOf } from '../config/belt-buffer';
 import { modelLanesOf } from './shared-lane-lanes';
 import { inFindMaker, withdrawFindMaker } from './find-production-preview';
