@@ -7,16 +7,29 @@ import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {writeCommitted} from "../../../committed-data.cjs";
-import {LOADERS, SETUP} from "./cases";
-import {parseRecording, rowsOf, setupFaults} from "./recording";
+import {LOADERS, SETUP, type LoaderRun} from "./cases";
+import {ORDER, ORDER_SETUP, orderCell, withoutTakes, type OrderRun} from "./order-cases";
+import {orderSetupFaults} from "./order-recording";
+import {parseRecording, rowsOf, setupFaults, type LoaderRecording} from "./recording";
+
+interface ProbeRun extends OrderRun {faults(recording: LoaderRecording): string[]}
+
+/** The cells of cases.ts as the probe takes them */
+const pairRun = (run: LoaderRun): ProbeRun => {
+    const cells = run.cells.map(orderCell);
+    return {name: run.name, end: run.end, earlier: run.earlier, cells: run.no_takes ? cells.map(withoutTakes) : cells,
+        faults: recording => run.cells.flatMap(cell => setupFaults(rowsOf(recording, cell.name), cell, run))};
+};
+const orderRun = (run: OrderRun): ProbeRun => ({...run, faults: recording => orderSetupFaults(recording, run)});
 
 /**
- * A loader and a taker at one container, many cells to a game run, read every tick (probe.lua). `setup` stops after 59
- * ticks and holds no take: it shows that every hand is where its cell wants it. Each run's recording is written to
+ * Inserters that fill and empty one container, many cells to a game run, read every tick (probe.lua). `loaders` has a
+ * loader and a taker at each, `order` several inserters that wait at one. Their setup runs stop after 59 ticks and hold no
+ * take: they show that every hand is where its cell wants it. Each run's recording is written to
  * WAITING_LOADERS_CAPTURE_DIR/<run>/<run>.json.zst when it is named; recordings/ holds those the offline checks
  * (recordings.test.ts) read. See README.md.
  */
-for (const run of [SETUP, LOADERS]) test(`waiting loaders: ${run.name}`, async context => {
+for (const {faults, ...run} of [pairRun(SETUP), pairRun(LOADERS), orderRun(ORDER_SETUP), orderRun(ORDER)]) test(`waiting loaders: ${run.name}`, async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const retained = process.env.WAITING_LOADERS_CAPTURE_DIR;
@@ -36,6 +49,6 @@ for (const run of [SETUP, LOADERS]) test(`waiting loaders: ${run.name}`, async c
         if (retained) writeCommitted(path.join(scratch, `${run.name}.json.zst`), fs.readFileSync(output));
         const recording = parseRecording(fs.readFileSync(output, "utf8"));
         expect(recording.info.checks, "the setup of every cell").toEqual([]);
-        expect(run.cells.flatMap(cell => setupFaults(rowsOf(recording, cell.name), cell, run)), "every hand is where its cell wants it").toEqual([]);
+        expect(faults(recording), "every hand is where its cell wants it").toEqual([]);
     } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}
 }, 360_000);

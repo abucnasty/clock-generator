@@ -26,13 +26,18 @@ export interface DropEligibility {
 export type OutputLinesPreflight = (config_text: string) => string;
 
 let preflight: OutputLinesPreflight | undefined;
+let registrations = 0;
 let asked = new WeakMap<object, readonly DropEligibility[] | null>();
 
 /** Where the core is loaded, its preflight: planning reads the lines only with one */
 export function registerOutputLinesPreflight(next: OutputLinesPreflight | undefined): void {
     preflight = next;
+    registrations++;
     asked = new WeakMap();
 }
+
+/** Changes with every registration: what the preflight answered before it can differ from what it answers now */
+export const outputLinesPreflightRegistrations = (): number => registrations;
 
 const graphOf = (config: Pick<Config, "output_lines">) =>
     config.output_lines !== undefined && "drops" in config.output_lines && config.output_lines.drops.length > 0 ? config.output_lines : null;
