@@ -113,7 +113,7 @@ length of the queue, and the hand drops in the first tick in which the queue's l
 at -64, not after one take but 3 ticks after two at once.
 
 **A bend that side-loads.** `joins-turbo` has 41 cells at belt stack 4 and 1 in which the bend, or one straight belt after it, runs from the side onto another belt. The
-receiving belt is empty for about 50 ticks, then carries stacks with gaps, and from 240 ticks after the fill its last piece is seldom emptied or is offered more than it takes, so it backs up over the join.
+receiving belt is empty for about 50 ticks, then carries stacks with gaps, and from 240 ticks after the fill its last belt is seldom emptied or is offered more than it takes, so it backs up over the join.
 
 - The drop spots are those of any bend, counted from the start of the bend's lane: 53 of the inner lane's 106 and 148 of the outer lane's 295.
 - The rule for one line gives every drop tick and landing on both lanes and in all three states of the receiving belt (13,420 ticks in which a hand was ready, 3,843 drops).
