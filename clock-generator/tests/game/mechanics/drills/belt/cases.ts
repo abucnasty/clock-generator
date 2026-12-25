@@ -36,14 +36,16 @@ export interface BeltCell {
     open: [number, number][];
     /** What is emptied: the last two tiles, or only a stack that stands at the very end */
     drain: "tiles" | "end";
-    /** Single items on the right lane from the belt's start: one every `every` updates in the first `length` of each `period` */
-    feed?: {every: number; length: number; period: number};
+    /** Single items on the right lane: one every `every` updates in the first `length` of each `period`, at the belt's start or `at` / 256 tiles from it */
+    feed?: {every: number; length: number; period: number; at?: number};
     /** The updates in which a circuit condition holds the belt */
     frozen?: [number, number][];
     /** The updates in which the drills' circuit condition is taken away */
     off?: [number, number][];
     /** The belt is built after its drills: before this update + 1, or 0 for right after them */
     belt_after?: number;
+    /** Log which neighbouring belts the game holds as one transport line */
+    joins?: boolean;
 }
 
 export interface BeltGame {name: string; cells: BeltCell[]}
@@ -157,6 +159,29 @@ const SAME_TILE: BeltCell[] = ([
 const BELT_AFTER: BeltCell[] = [BURNER_DRILL, ...TYPES].flatMap(type => ([["plain", 0], ["plenty", 0], ["plain", 400], ["plenty", 100]] as const)
     .map(([rate, belt_after]): BeltCell => ({...facing("east", type, "right", rate), name: `${short(type)}-belt-after-${belt_after}-${rate}`, belt_after})));
 
+/** Module-3s and mining productivity whose two bars fill in one update now and then: one more item is ready than a single drop takes */
+function bothBars(type: DrillType, capacity: BeltCell["capacity"], speed: number, prod: number, quality: string, productivity: number): BeltCell {
+    return {...BASE, name: `${short(type)}-capacity-${capacity}-${quality}-speed-${speed}-prod-${prod}-research-${Math.round(productivity * 100)}`,
+        capacity, productivity, ticks: 2400, open: [[1, 2400]], drills: [{type, tile: 2, side: "right",
+            modules: ([["speed-module-3", quality, speed], ["productivity-module-3", quality, prod]] as Module[]).filter(([, , count]) => count)}]};
+}
+const BOTH_BARS: BeltCell[] = [
+    bothBars("electric-mining-drill", 1, 1, 2, "normal", 0.3),
+    bothBars("electric-mining-drill", 1, 2, 1, "normal", 0.1),
+    bothBars("electric-mining-drill", 1, 2, 1, "legendary", 0.5),
+    bothBars("big-mining-drill", 1, 0, 4, "normal", 0),
+    bothBars("big-mining-drill", 1, 2, 2, "normal", 0.1),
+    bothBars("big-mining-drill", 1, 1, 3, "legendary", 0.5),
+    bothBars("big-mining-drill", 4, 2, 2, "normal", 0.3),
+];
+
+/**
+ * A burner drill right of the belt drops 167/256 into its tile, near enough to the next belt that a stack up to 6/256 past the border moves
+ * its landing back. Single items every 8 updates pass there, and a drop about every 9 updates meets them at every distance
+ */
+const NEXT_BELT: BeltCell[] = [3, 4, 5, 6].flatMap(tile => [1, 3, 6].map((past): BeltCell => ({...BASE, name: `burner-tile-${tile}-singles-${past}-past`,
+    tiles: 8, productivity: 26, ticks: 1500, open: [[1, 1500]], feed: {...every(8), at: 32 + past}, joins: true, drills: [{type: BURNER_DRILL, tile, side: "right"}]})));
+
 export const BELT_GAMES: BeltGame[] = [
     {name: "control", cells: [CONTROL]},
     {name: "facing", cells: TYPES.flatMap(type => SIDES.flatMap(side => (["plain", "plenty"] as const).map(rate => facing("east", type, side, rate))))},
@@ -177,6 +202,8 @@ export const BELT_GAMES: BeltGame[] = [
     {name: "switched-off", cells: OFF},
     {name: "same-tile", cells: SAME_TILE},
     {name: "belt-after-drill", cells: BELT_AFTER},
+    {name: "both-bars", cells: BOTH_BARS},
+    {name: "next-belt", cells: NEXT_BELT},
     {name: "capacity", cells: ([1, 2, 3] as const).flatMap(capacity => (["plain", "plenty"] as const).map((rate): BeltCell => ({
         ...facing("east", "big-mining-drill", "right", rate), name: `big-capacity-${capacity}-${rate}`, capacity})))},
 ];

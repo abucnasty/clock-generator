@@ -8,7 +8,7 @@ import {recordInFactorio} from "../../../../../src/harness/factorio-harness";
 import {decompressed, writeCommitted} from "../../../../committed-data.cjs";
 import {composeProbeSource} from "../../../helpers/probe-source";
 import {BELT_GAMES} from "./cases";
-import {dropsOf, laneOf, readGame, stacksOf, strayLandings} from "./recording";
+import {dropsOf, heldAfterDrop, laneOf, readGame, stacksOf, strayLandings} from "./recording";
 
 /**
  * Drills dropping onto turbo belts, logged every tick (probe.lua), many cells in a game. DRILLS_CAPTURE_DIR/<game>/<cell>.json.zst keeps
@@ -56,6 +56,12 @@ for (const {name, cells} of BELT_GAMES) test(`drills onto a belt: ${name}`, asyn
             }
             // a drill reads its circuit condition two updates late
             for (const [from, to] of cell.off ?? []) expect(drops.filter(drop => drop.t >= from + 2 && drop.t <= to + 2), `${cell.name}: off`).toEqual([]);
+            // both bars filled in one update: single items leave a second drop, which goes on the belt in the next update; a stack of 4 never does
+            if (name === "both-bars") {
+                const held = heldAfterDrop(recording, drops);
+                expect(held.length > 0, `${cell.name}: held a second drop`).toBe(cell.capacity === 1);
+                expect(held.filter(t => !drops.some(drop => drop.t === t + 1)), `${cell.name}: held for more than an update`).toEqual([]);
+            }
             if (cell.drills.length === 1 && !cell.frozen) expect(strayLandings(recording, drops)).toEqual([]);
         }
         if (name === "control") {
