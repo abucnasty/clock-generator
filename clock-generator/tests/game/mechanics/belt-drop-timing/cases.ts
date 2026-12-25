@@ -31,7 +31,7 @@ export interface DropCase {
     whole?: boolean;
     /** Log which neighbouring lines the game holds as one */
     joins?: boolean;
-    /** Iron plates in the source (default 64) */
+    /** Iron plates in the source (default 64); with 0 the hand never drops */
     items?: number;
     /** Ticks logged after the chest is filled, when not the run's */
     ticks?: number;
@@ -59,12 +59,12 @@ export interface DropCase {
     one_lane?: boolean;
     /** The bend's line, after `gap` straight belts, runs from the side onto a belt (or an underground end) that runs along the line's first belts or against them */
     onto?: {way: "along" | "against"; gap?: 1; entity?: "entrance" | "exit"; /** Copper stacks put on the start of its lane next to the bend: [tick on the clock of `puts`, 1/256 tile along] */ puts?: [number, number][]};
-    /** Copper stacks put on the start of the line: [tick, 1/256 tile along, lane]; tick 1 of this clock is 39 ticks before the fill, as for every stream */
-    puts?: [number, number, 1 | 2][];
+    /** Copper stacks put on the start of the line, or of the piece named: [tick, 1/256 tile along, lane, slot]; tick 1 of this clock is 39 ticks before the fill, as for every stream */
+    puts?: [tick: number, ahead: number, lane: 1 | 2, /** On the piece in this slot, not on the first one */ slot?: number][];
     /** The sink is emptied every tick before tick `free` after the fill, then only at `ticks` */
     drain?: {free: number; ticks: number[]};
     /** The belt stack size of this scenario, when not the run's */
-    belt_stack?: 1 | 4;
+    belt_stack?: 1 | 2 | 3 | 4;
 }
 
 export type Approach =
@@ -572,12 +572,11 @@ const LANE_RUN: DropRun = {name: "lanes-turbo", go: GO, ticks: TICKS, force: {be
  */
 export const JOIN_PARTS = {gaps: 90, full: 240, end: 550} as const;
 const JOINS_SEED = 6101;
-/**
- * A hand that drops on a bend whose line runs from the side onto another belt right after it (or one straight belt later), at belt stack 4. The chest never runs
- * empty, so hands follow each other as fast as the arm turns, on lines built 640 ticks before. Every scenario meets the three states of the receiving lane in turn.
- */
-function joinCases(): DropCase[] {
-    const draw = random(JOINS_SEED), cases: DropCase[] = [];
+type Lines = "none" | "own" | "other" | "both";
+type Back = "stops" | "stops-fed" | "dense";
+/** Draws scenarios at a join from `seed`; `add` puts one more into `cases` */
+function joinBuilder(seed: number) {
+    const draw = random(seed), cases: DropCase[] = [];
     const {label: _, ...stack} = LEGENDARY_STACK, long = {inserter: "long-handed-inserter", quality: "legendary"};
     const {gaps, full, end} = JOIN_PARTS;
     /** Stacks from tick `from` to `to`, two ticks (a stack's room) and up to `gap` more apart, each at a place between two steps of the belt */
@@ -602,8 +601,6 @@ function joinCases(): DropCase[] {
         }
         return puts;
     };
-    type Lines = "none" | "own" | "other" | "both";
-    type Back = "stops" | "stops-fed" | "dense";
     const add = (approach: BendApproach, way: "along" | "against", lines: Lines, back: Back, more: Partial<DropCase> & {gap?: 1; entity?: "entrance" | "exit"; name?: string} = {}) => {
         const {gap, entity, name, ...rest} = more, last = rest.ticks ?? end;
         const outer = /-(over|behind)$/.test(approach), lane = (approach.startsWith("bend-right") === outer ? 1 : 2) as 1 | 2, other = 3 - lane as 1 | 2;
@@ -614,6 +611,14 @@ function joinCases(): DropCase[] {
             whole: true, joins: true, lane, go: LATE, ticks: end, items: 3200, onto: {way, ...(gap && {gap}), ...(entity && {entity}), puts: receiving},
             ...(puts.length && {puts}), ...(back !== "dense" && {drain: rare(last)}), ...rest});
     };
+    return {cases, add, draw, drawn, dense};
+}
+/**
+ * A hand that drops on a bend whose line runs from the side onto another belt right after it (or one straight belt later), at belt stack 4. The chest never runs
+ * empty, so hands follow each other as fast as the arm turns, on lines built 640 ticks before. Every scenario meets the three states of the receiving lane in turn.
+ */
+function joinCases(): DropCase[] {
+    const {cases, add, draw, drawn} = joinBuilder(JOINS_SEED), {label: _, ...stack} = LEGENDARY_STACK;
     const LINES: Lines[] = ["none", "own", "other", "both"], BACKS: Back[] = ["stops", "stops-fed", "dense"];
     let turn_at = 0, line_at = 0, back_at = 0;
     const turned = (from: "beside" | "facing" | "over" | "behind"): BendApproach => `bend-${turn_at++ % 2 ? "left" : "right"}-${from}`;
@@ -654,7 +659,7 @@ function joinCases(): DropCase[] {
     return cases;
 }
 /** Scenarios of the older runs, built again in this one: they are the same as in the recording of the run named */
-export const JOIN_CONTROLS: [run: DropRun, scenario: string][] = [
+const JOIN_CONTROLS: [run: DropRun, scenario: string][] = [
     [VALIDATION_RUNS[3]!, "left-east-legendary-stack-empty"], [STACK_RUNS[3]!, "back-east-legendary-stack-d25-p3"], [KIND_RUNS[2]!, "left-east-long-handed-inserter-legendary-d50-p2"],
     [BEND_RUN, "bend-right-beside-uneven0-late"], [LANE_RUN, "bend-left-over-uneven1-late"],
 ];
@@ -662,10 +667,100 @@ const controls = JOIN_CONTROLS.map(([run, name]): DropCase => ({...run.scenarios
 /** Named in DROP_TIMING_RUNS alone, as the other runs that keep the lane; its first scenarios are controls, compared with the recordings they come from */
 const JOIN_RUN: DropRun = {name: "joins-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 3}, lane: true, scenarios: [...controls, ...joinCases()], left_out: controls.map(it => it.name)};
 
+/** Ticks from the fill to the first drop of a hand of one stack, and from one to the next while nothing holds it up */
+const ONE_STACK_HAND = {first: 5, period: 8};
+/** The length of a bend's inner lane, and of the lane from the start of the line to the join */
+const INNER = 106, TO_JOIN = 3 * 256 + INNER;
+const CLOSE_SEED = 6203;
+/** The stack of `front-line-stops-2` of `joins-turbo` that stood 42 behind the one before it on a lane at rest */
+const PUSHED_BACK: [tick: number, ahead: number] = [215, 746];
+/**
+ * Stacks closer than a stack's room on the inner lane of a bend that runs onto another belt from the side, and on a straight line that stops and starts, at belt
+ * stack 4, 2 and 3. A distance in these names and lists counts from the join, the downstream end of the lane. The drop spot is 53 from it.
+ */
+function closeCases(): DropCase[] {
+    const {cases, add, draw, drawn} = joinBuilder(CLOSE_SEED), {label: _, ...stack} = LEGENDARY_STACK;
+    const {end} = JOIN_PARTS, APPROACH = ["bend-right-beside", "bend-left-facing", "bend-left-beside", "bend-right-facing"] as const;
+    const laneOf = (approach: string) => (approach.startsWith("bend-right") ? 2 : 1) as 1 | 2;
+    /** The put on the start of the line whose stack is `place` from the join in tick `tick` after the fill, when nothing holds it up */
+    const passing = (tick: number, place: number, lane: 1 | 2): [number, number, 1 | 2] => {
+        const way = TO_JOIN - 1 - STEP - place;
+        return [tick + GO - Math.floor(way / STEP), way % STEP, lane];
+    };
+    /** The put on the bend itself whose stack lands `place` from the join */
+    const onBend = (tick: number, place: number, lane: 1 | 2): [number, number, 1 | 2, number] => [tick + GO, INNER - 1 - STEP - place, lane, 3];
+    const bend = (name: string, approach: BendApproach, more: Partial<DropCase>) => cases.push({name, approach, direction: "east", ...stack, whole: true, joins: true, lane: laneOf(approach),
+        go: LATE, ticks: end, onto: {way: "along"}, items: 3200, ...more});
+
+    // a hand of one stack drops every 8 ticks; in that tick a stack stands 0 to 31 behind the spot, 1 to 12 most often, and none ahead
+    APPROACH.forEach((approach, index) => {
+        const puts: [number, number, 1 | 2][] = [];
+        for (let k = 0, tick = ONE_STACK_HAND.first; tick < end; k++, tick += ONE_STACK_HAND.period)
+            puts.push(passing(tick, 53 + (k % 5 === 4 ? 13 + (k * 3 + index * 5) % 19 : 1 + (k + index * 3) % 12), laneOf(approach)));
+        bend(`${approach}-behind-the-spot`, approach, {hand: 4, puts, onto: {way: index % 2 ? "against" : "along"}});
+    });
+    // no hand: a script puts a stack on the bend 0 to 31 from the join with the next one 33 to 63 behind it. The receiving belt is empty, or passes with stacks and short gaps
+    for (const [index, approach] of APPROACH.entries()) {
+        const refuses = index >= 2, every = refuses ? 16 : 8, lane = laneOf(approach), puts: DropCase["puts"] = [];
+        for (let k = 0, tick = 10; tick < end; k++, tick += every) {
+            const first = (k * 11 + index * 7) % STEP, gap = 33 + (k * 7 + index * 3) % 31;
+            puts.push(passing(tick, first + gap, lane), onBend(tick, first, lane));
+        }
+        bend(`${approach}-two-close${refuses ? "-refused" : ""}`, approach, {puts, items: 0, onto: {way: index % 2 ? "against" : "along", ...(refuses && {puts: bursts()})}});
+    }
+    // three close stacks: both gaps have to widen
+    for (const [index, approach] of APPROACH.entries()) {
+        const refuses = index >= 2, every = refuses ? 20 : 10, lane = laneOf(approach), puts: DropCase["puts"] = [];
+        for (let k = 0, tick = 10; tick < end; k++, tick += every) {
+            const first = (k * 11 + index * 5) % STEP, second = Math.min(first + 33 + (k * 5 + index) % 20, INNER - 1 - STEP), third = second + 33 + (k * 7 + index * 2) % 28;
+            puts.push(passing(tick, third, lane), onBend(tick, second, lane), onBend(tick, first, lane));
+        }
+        bend(`${approach}-three-close${refuses ? "-refused" : ""}`, approach, {puts, items: 0, onto: {way: index % 2 ? "against" : "along", ...(refuses && {puts: bursts()})}});
+    }
+    function bursts() {
+        const puts: [number, number][] = [];
+        for (let tick = 1; tick < end + 20;) {
+            const ahead = draw(0, STEP - 1);
+            for (const stop = tick + 2 * draw(2, 5); tick < stop; tick += 2) puts.push([tick, ahead]);
+            tick += draw(3, 9);
+        }
+        return puts;
+    }
+    // full hands with a stream on the lane, as in joins-turbo, with other draws
+    for (const back of ["stops", "stops-fed", "dense"] as const) for (const approach of APPROACH) add(approach, cases.length % 2 ? "along" : "against", "own", back, {name: `${approach}-stream-${back}`});
+    add("bend-right-beside", "along", "own", "dense", {gap: 1, name: "bend-right-beside-later-stream-dense"});
+    for (const size of [2, 3] as const) for (const [k, approach] of APPROACH.slice(0, 3).entries())
+        add(approach, k % 2 ? "along" : "against", "own", (["stops", "dense", "stops-fed"] as const)[k]!, {belt_stack: size, name: `${approach}-stack-${size}`});
+
+    // in line from in front, on a line that stops and starts: one scenario of joins-turbo and what could have made its late drop
+    const late = JOIN_RUN.scenarios.find(it => it.name === "front-line-stops-2")!, lane = {...late, go: LATE};
+    cases.push({...lane, name: "front-line-stops-old-line"});
+    const {drain, ...open} = lane, opens = [...drain!.ticks];
+    cases.push({...open, name: "front-line-stops-taken", dead_end: true, take: {first: opens[0]! + GO, gaps: opens.map((tick, k) => (opens[k + 1] ?? 10_000) - tick), counts: opens.map(() => 4)}});
+    const at = ([tick, ahead]: readonly [number, number, ...unknown[]]) => 8 * 256 - 1 - STEP - ahead - STEP * (PUSHED_BACK[0] - (tick - GO));
+    cases.push({...lane, name: "front-line-stops-without-it", puts: late.puts!.filter(put => at(put) !== PUSHED_BACK[1])});
+    for (const [k, gap] of [[1, 14], [2, 12], [3, 14]] as const) {
+        const ticks: number[] = [];
+        for (let tick = 9; tick < 450; tick += draw(7, 30)) ticks.push(tick);
+        cases.push({...lane, name: `front-line-stops-new-${k}`, ticks: 450, puts: drawn(1, 430, gap).map(([tick, ahead]) => [tick, ahead, 2]), drain: {free: 1, ticks}});
+    }
+    // a hand and a side belt that runs onto the same lane two tiles before it: the side belt's first stack arrives after the hand's first drop, or long before it
+    for (const [name, from] of [["later", 100], ["earlier", 1]] as const) cases.push({name: `right-side-belt-upstream-${name}`, approach: "right", direction: "east", ...stack, whole: true, joins: true, lane: 2, go: LATE,
+        ticks: 200, items: 3200, side: "right", side_slot: 1, side_traffic: {ticks: Array.from({length: 12}, (_, k) => from + 13 * k), period: 1_000_000, phase: 0, stop: 10_000}});
+    return cases;
+}
+/** Scenarios of joins-turbo, built again as controls */
+const CLOSE_CONTROLS = ["front-line-stops-2", "bend-left-facing-onto-against-own-dense", "bend-left-facing-onto-along-own-stops"];
+/** Named in DROP_TIMING_RUNS alone. Only this run holds stacks closer than a stack's room by design */
+const CLOSE_RUN: DropRun = {name: "close-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 3}, lane: true, left_out: CLOSE_CONTROLS,
+    scenarios: [...JOIN_RUN.scenarios.filter(it => CLOSE_CONTROLS.includes(it.name)), ...closeCases()]};
+/** The scenarios a run builds again from older runs: their hands and lanes are those of the recording named */
+export const CONTROLS_OF: Record<string, [run: DropRun, scenario: string][]> = {[JOIN_RUN.name]: JOIN_CONTROLS, [CLOSE_RUN.name]: CLOSE_CONTROLS.map(name => [JOIN_RUN, name])};
+
 /** The runs of every game test pass */
 export const ALL_RUNS: DropRun[] = [...VALIDATION_RUNS, ...STACK_RUNS, ...KIND_RUNS];
 /** The runs made only when DROP_TIMING_RUNS names them */
-export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN, JOIN_RUN];
+export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN, JOIN_RUN, CLOSE_RUN];
 /** The scenarios a run's recording keeps */
 export const keptScenarios = (run: DropRun): DropCase[] => run.scenarios.filter(it => !run.left_out?.includes(it.name));
 /** Ticks the probe logs of a scenario: from two before the chest is filled, or from when the line is built */
