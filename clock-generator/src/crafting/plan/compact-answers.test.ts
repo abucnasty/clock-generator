@@ -56,10 +56,10 @@ it("reads what the copies made from flat pairs as from whole counts, a count of 
     const rest = { takes: [], last_tick: 15, stops: [], taker_hands: [] };
     const [machine, inserter] = [{ copy: 1, kind: "machine", id: 3 }, { copy: 2, kind: "output_inserter", id: 5 }];
     const whole = { ...rest, made: [{ ...machine, counts: [] }, { ...inserter, counts: [{ tick: 7, amount: 4 }, { tick: 12, amount: 0.5 }] }] };
-    const compact = { ...rest, made_flat: [{ ...machine, counts: [] }, { ...inserter, counts: [7, 4, 12, 0.5] }] };
+    const compact = { ...rest, items: [], made_flat: [{ ...machine, counts: [] }, { ...inserter, counts: [7, 4, 12, 0.5] }] };
     expect(copiesTakesOf(compact)).toStrictEqual(copiesTakesOf(whole));
-    expect(copiesTakesOf({ ...rest, made_flat: [] })).toStrictEqual(copiesTakesOf({ ...rest, made: [] }));
-    expect(() => copiesTakesOf({ ...rest, made_flat: [{ ...machine, counts: [7] }] })).toThrow("counts are no flat pairs");
+    expect(copiesTakesOf({ ...rest, items: [], made_flat: [] })).toStrictEqual(copiesTakesOf({ ...rest, made: [] }));
+    expect(() => copiesTakesOf({ ...rest, items: [], made_flat: [{ ...machine, counts: [7] }] })).toThrow("counts are no flat pairs");
 });
 
 it("reads flat drops as whole ones: empty hands, one item in two qualities, and an inserter that dropped nothing", () => {
@@ -82,4 +82,23 @@ it("reads flat drops as whole ones: empty hands, one item in two qualities, and 
     }
     expect(() => aloneReadOf(compact(2), ids, ids)).toThrow("the core's hands give no hand in [12,2,7]");
     expect(() => aloneReadOf({ drops: { items: [], rows: [{ ...busy, hands: [4, null], pickups: [] }] } }, ids, ids)).toThrow("no flat triples");
+});
+
+it("reads the takes, hands and stops of compact copies as those of whole ones, by the item and quality of each take", () => {
+    const [plain, rare] = [{ name: "iron-plate", quality: "normal" }, { name: "iron-plate", quality: "rare" }] as const;
+    const taker = { copy: 2, inserter_id: "inserter:9" };
+    const row = { ...taker, belt_id: 4, lane: 1 };
+    const stop = { ...taker, pickups: [[rare, [5]]] };
+    const hands = [{ tick: 4, item: plain, items: 3 }, { tick: 6, item: null, items: 1 }, { tick: 8, item: rare, items: 2 }];
+    const whole = { last_tick: 8, made: [], taker_hands: [["1|inserter:9", []], ["2|inserter:9", hands]],
+        takes: [{ ...row, item: rare, hands: [hands[2]] }, { ...row, item: plain, hands: [hands[0]] }, { ...row, copy: 1, item: plain, hands: [] }],
+        stops: [{ ...stop, stopped: [{ tick: 3, item: plain, stop: "lane_empty" }, { tick: 7, item: rare, stop: "machine_full" }] }, { ...stop, copy: 1, pickups: [], stopped: [] }] };
+    const compact = { last_tick: 8, items: [plain, rare], made_flat: [], taker_hands: [["1|inserter:9", []], ["2|inserter:9", [4, 0, 3, 6, null, 1, 8, 1, 2]]],
+        takes: [{ ...row, item: rare, hands: 1 }, { ...row, item: plain, hands: 1 }, { ...row, copy: 1, item: plain, hands: 0 }],
+        stops: [{ ...stop, stopped: [3, 0, "lane_empty", 7, 1, "machine_full"] }, { ...stop, copy: 1, pickups: [], stopped: [] }] };
+    expect(copiesTakesOf(compact)).toStrictEqual(copiesTakesOf(whole));
+    const output_belt = { hands: [[1, [{ arrival: 1, last: 3, stacks: 2 }]]] };
+    expect(copiesTakesOf({ ...compact, output_belt }).output_belt?.hands).toStrictEqual(copiesTakesOf({ ...whole, output_belt }).output_belt?.hands);
+    expect(() => copiesTakesOf({ ...compact, takes: [{ ...row, item: rare, hands: 2 }] })).toThrow("the core's copies give no taker at 2");
+    expect(() => copiesTakesOf({ ...compact, stops: [{ ...stop, stopped: [3, 0, "unknown"] }] })).toThrow("the core's stops give no stop in [3,0,");
 });

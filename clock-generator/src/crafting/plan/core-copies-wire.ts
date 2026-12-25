@@ -1,6 +1,6 @@
 /** What the core sends of a run of the copies (`copies`, `copies_at_ends`) and of one copy alone (`drops`), as its readers take it. */
 import { z } from 'zod';
-import type { ItemRef } from '../../data/item-ref';
+import { sameItem, type ItemRef } from '../../data/item-ref';
 import { wire_item } from './core-run-wire';
 
 const wire_hand = z.object({
@@ -86,10 +86,50 @@ const wire_copies = z.object({
     output_belt: z.unknown().optional(),
 });
 
-const wire_flat_copies = wire_copies.omit({ made: true });
+const wire_flat_copies = wire_copies.omit({ made: true }).extend({
+    items: z.array(wire_item),
+    made_flat: z.unknown(),
+    takes: z.array(wire_copies.shape.takes.element.extend({ hands: z.number() })),
+    stops: z.array(wire_copies.shape.stops.element.extend({ stopped: z.unknown() })),
+    taker_hands: z.array(z.tuple([z.string(), z.unknown()])),
+});
 
-/** The core's `copies` member, whole or compact (`members.flat_copies`: the counts of `made` as flat pairs, in `made_flat`) */
+const STOPS = wire_copies.shape.stops.element.shape.stopped.element.shape.stop.options;
+
+/** Stopped ticks as one flat list `[tick, item, stop, ...]`, each item by its place in `table` */
+function stoppedOfTriples(flat: unknown, table: readonly ItemRef[]): z.infer<typeof wire_copies>["stops"][number]["stopped"] {
+    if (!Array.isArray(flat) || flat.length % 3 !== 0) throw new Error("the core's stops are no flat triples");
+    const stopped: z.infer<typeof wire_copies>["stops"][number]["stopped"] = [];
+    for (let at = 0; at < flat.length; at += 3) {
+        const [tick, place, word] = [flat[at], flat[at + 1], flat[at + 2]] as unknown[];
+        const item = typeof place === "number" ? table[place] : undefined;
+        const stop = STOPS.find(it => it === word);
+        if (typeof tick !== "number" || item === undefined || stop === undefined) {
+            throw new Error(`the core's stops give no stop in ${JSON.stringify([tick, place, word])}`);
+        }
+        stopped.push({ tick, item, stop });
+    }
+    return stopped;
+}
+
+/**
+ * The core's `copies` member, whole or compact (`members.flat_copies`): the counts of `made` as flat pairs in `made_flat`, the
+ * hands and stops as flat triples with their items in `items`, and the hands of a take by the place of its taker in
+ * `taker_hands`, of which it has those that hold its item
+ */
 export function copiesOfWire(value: unknown): z.infer<typeof wire_copies> {
-    const flat = typeof value === "object" && value !== null && "made_flat" in value ? value.made_flat : undefined;
-    return flat === undefined ? wire_copies.parse(value) : { ...wire_flat_copies.parse(value), made: madeAtEndsOf(flat) };
+    if (typeof value !== "object" || value === null || !("made_flat" in value)) return wire_copies.parse(value);
+    const { items, made_flat, takes, stops, taker_hands, ...rest } = wire_flat_copies.parse(value);
+    const hands_of = taker_hands.map(([taker, flat]): [string, z.infer<typeof wire_hand>[]] => [taker, handsOfTriples(flat, items)]);
+    return {
+        ...rest,
+        made: madeAtEndsOf(made_flat),
+        taker_hands: hands_of,
+        takes: takes.map(take => {
+            const taker = hands_of[take.hands];
+            if (taker === undefined) throw new Error(`the core's copies give no taker at ${take.hands}`);
+            return { ...take, hands: taker[1].filter(hand => hand.item !== null && sameItem(hand.item, take.item)) };
+        }),
+        stops: stops.map(row => ({ ...row, stopped: stoppedOfTriples(row.stopped, items) })),
+    };
 }

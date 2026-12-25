@@ -127,7 +127,9 @@ pub struct Members {
     pub transfer_plan: bool,
     /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; recording/copies.rs)
     pub copies: bool,
-    /// `copies` compact: what the copies made as the flat pairs of `copies_at_ends` (`made_flat` in place of `made`)
+    /// `copies` compact (recording/copies.rs `CopiesMember`): what the copies made as the flat pairs of `copies_at_ends`
+    /// (`made_flat` in place of `made`), the items once, each hand and stop as three values, and a take's hands by their place
+    /// in `taker_hands`
     pub flat_copies: bool,
     /// At an end of a ladder run that is not its last, `copies` as its `output_belt` alone: `copies_at_ends` gives the counts.
     /// Read only with `copies` and the option `go_on_at`
