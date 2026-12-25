@@ -11,7 +11,7 @@ import { LCM_STABILITY_TOLERANCE, type FractionalSwings } from './plan/unclocked
 import { provenRepeatBin } from './plan/unclocked-run-helpers';
 import { runBuild, type TrialRun } from './plan/unclocked-run-build';
 import { exportShortfallOfBins, exportedItemsOf } from './export-delivery';
-import { beginTickLoop } from './tick-ledger';
+import { beginTickLoop } from './run-log/tick-ledger';
 import { buildAsBuiltConfig, clockBuildRun, quietLogger } from './trial-core';
 import { measuredAmountOf } from './trial-long-run';
 

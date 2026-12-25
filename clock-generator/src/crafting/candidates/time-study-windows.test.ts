@@ -1,5 +1,5 @@
 import { withPlanningPeriod } from "../../config/planning-period";
-import { CodedError } from "../maker-log";
+import { CodedError } from "../run-log/maker-log";
 import * as moved from "./time-study-derive";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";

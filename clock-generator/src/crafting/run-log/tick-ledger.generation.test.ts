@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
-import type { Config } from "../config/schema";
-import { generateClockAlternatives } from "./alternatives";
-import { type GenerateClockOptions } from "./plan/unclocked-run-types";
-import { quiet } from "./generate-blueprint-test-helpers";
-import { openNativeSession } from "../node";
-import { watchNativeTicks } from "../../tests/core/core-backend";
+import { loadConfigFromFile } from "../../config/loader";
+import { config_paths } from "../../config/config-paths";
+import type { Config } from "../../config/schema";
+import { generateClockAlternatives } from "../alternatives";
+import { type GenerateClockOptions } from "../plan/unclocked-run-types";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { openNativeSession } from "../../node";
+import { watchNativeTicks } from "../../../tests/core/core-backend";
 import { TICK_LOOPS, withTickLedger, type TickLedgerCount } from "./tick-ledger";
 
 const total = (count: TickLedgerCount) => count.rows.reduce((sum, row) => sum + row.ticks, 0);

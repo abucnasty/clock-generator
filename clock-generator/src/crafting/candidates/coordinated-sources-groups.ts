@@ -11,7 +11,7 @@ import type { DisturbanceTrialVerdict } from '../disturbance-trial';
 import type { MarginFailure } from './round-robin-polling';
 import type { CoordinatedSourcesPart } from './coordinated-sources-parts';
 import type { EnableControl, SourceControl } from '../strategy-catalog';
-import { CodedError, reasonOf, type MakerReason } from '../maker-log';
+import { CodedError, reasonOf, type MakerReason } from '../run-log/maker-log';
 import type { VerdictWithCopies } from '../copies-verdict';
 
 /**

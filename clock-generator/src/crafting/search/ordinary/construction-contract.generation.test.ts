@@ -9,7 +9,7 @@ import type { CoordinatedSourcesPart } from "../../candidates/coordinated-source
 import * as polling from "../../candidates/round-robin-polling";
 import type { SerializableClockWindows } from "../../clock";
 import { proposeChest } from "../../kepler/propose";
-import { withMakerLog, type MakerLogEvent } from "../../maker-log";
+import { withMakerLog, type MakerLogEvent } from "../../run-log/maker-log";
 
 it("keeps the comparison out of the ordinary task plan even on the supported chest build", () => {
     const build = parseConfigFromObject(sample());

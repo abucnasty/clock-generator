@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { reasonOf, reasonOfError } from "../maker-log";
+import { reasonOf, reasonOfError } from "../run-log/maker-log";
 import type { LocalChoiceJudge, LocalChoiceStart } from "../search/ordinary/coordinated-sources";
 import * as construction from "./coordinated-sources-groups";
 import { partGroups, quiet, sourceControlsOf } from "./coordinated-sources-groups";

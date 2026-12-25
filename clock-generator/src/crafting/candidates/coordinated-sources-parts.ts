@@ -2,7 +2,7 @@ import { openOrdinaryModel, listWithModel, eachRun, type ClockRanking, type Pref
 import type { AlwaysOnReason, AlwaysOnReasons } from "../enable-control-router";
 import type { SerializableClockWindows } from "../clock";
 import type { ClockStrategy, StrategyRef } from "../clock-strategy";
-import { emitMakerLog, heldMakerLog, makerLogOn, reasonOf, type MakerReason } from "../maker-log";
+import { emitMakerLog, heldMakerLog, makerLogOn, reasonOf, type MakerReason } from "../run-log/maker-log";
 
 /**
  * The parts the per-branch clock is composed from (coordinated-sources.ts): every clock the other makers built for the build, with

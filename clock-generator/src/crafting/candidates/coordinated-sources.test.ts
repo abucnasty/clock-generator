@@ -4,7 +4,7 @@ import { localChoiceFromStarts, localChoiceStarts, localChoiceWithCopies, onWind
 import { EntityRouteError } from "../enable-control-router";
 import { collectingParts, offerPart, partKey, partsWanted, coordinatedSourcesInputOf, type CoordinatedSourcesPart } from "./coordinated-sources-parts";
 import type { ClockStrategy } from "../clock-strategy";
-import { withMakerLog, type MakerLogEvent } from "../maker-log";
+import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 
 const window = (start: number, end: number) => ({ start, end });
 

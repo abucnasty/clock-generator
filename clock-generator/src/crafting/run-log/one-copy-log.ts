@@ -1,12 +1,12 @@
-import type { Config } from "../config";
-import type { OpenRange } from "../data-types";
-import type { SerializableClockWindows } from "./clock";
-import { inserterEnds } from "./wake-ups/inserter-counters";
-import type { StockRecording } from "./wake-ups/machine-stock";
+import type { Config } from "../../config";
+import type { OpenRange } from "../../data-types";
+import type { SerializableClockWindows } from "../clock";
+import { inserterEnds } from "../wake-ups/inserter-counters";
+import type { StockRecording } from "../wake-ups/machine-stock";
 import { noteRunOfOneCopy, timedCheck } from "./maker-log";
-import type { FractionalSwings } from "./plan/unclocked-run-types";
+import type { FractionalSwings } from "../plan/unclocked-run-types";
 import { type InserterTimetableRecord, timetableOf, type TimetableLine, windowRangesOf } from "./timetable";
-import { type Ledger, ledgerOfStock } from "./wake-ups/wake-ledger";
+import { type Ledger, ledgerOfStock } from "../wake-ups/wake-ledger";
 
 /**
  * What the maker log reads of the run of one copy whose wakeups the record holds (the long run of the clock-only check,

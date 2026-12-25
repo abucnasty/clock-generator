@@ -1,5 +1,5 @@
 import { itemLabel } from '../data/item-ref';
-import type { InserterTimetableRecord } from './timetable';
+import type { InserterTimetableRecord } from './run-log/timetable';
 import type { Ratio } from '../entities/traits/ratio';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig } from '../config';
@@ -32,7 +32,7 @@ import type { FullOutputChest } from './full-output-chests';
 import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from './results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
-import { withTickPurpose } from './tick-ledger';
+import { withTickPurpose } from './run-log/tick-ledger';
 import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
 import { windowMap } from './installation';

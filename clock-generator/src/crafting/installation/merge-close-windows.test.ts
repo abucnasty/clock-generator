@@ -7,7 +7,7 @@ import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-
 import { windowDeciderCount, windowMergeCostOf } from "../alternatives-types";
 import { combineClockAlternativeRuns } from "../search";
 import { quiet } from "../generate-blueprint-test-helpers";
-import { withMakerLog, type MakerLogEvent } from "../maker-log";
+import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 import * as signals from "../clock-signals";
 import * as copies from "../copies-verdict";
 import * as trial from "../trial";

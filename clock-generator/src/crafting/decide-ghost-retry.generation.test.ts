@@ -7,11 +7,11 @@ import { generateClockAlternatives } from "../index";
 import { generateQuietClockAlternatives } from "./alternatives";
 import * as generation from "./generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { withMakerLog, type MakerLogEvent } from "./maker-log";
+import { withMakerLog, type MakerLogEvent } from "./run-log/maker-log";
 import type { GenerateClockOptions, GenerationProgress } from "./plan/unclocked-run-types";
 import { observeFills, type FillReport } from "./fill-report";
 import { withRunMemo } from "./plan/run-memo";
-import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
+import { withTickLedger, type TickLedgerCount } from "./run-log/tick-ledger";
 
 const shiftedWorkOf = (ledger: TickLedgerCount) => ledger.rows
     .filter(row => row.purpose === "start_phase")

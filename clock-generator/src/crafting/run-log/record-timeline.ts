@@ -1,16 +1,16 @@
-import { Config } from "../config";
-import { withoutOutsideSupply } from "../config/outside-supply";
-import { EntityId } from "../entities";
-import { OpenRange } from "../data-types";
-import { Logger } from "../common/logger";
-import { SerializableClockWindows } from "./clock";
-import { windowMap } from "./installation";
-import { SIMULATION_BUDGET_TICKS } from "./plan/clock-window-cycle-limit";
-import { runBuild } from "./plan/unclocked-run-build";
-import { SerializableInserterClock } from "./plan/unclocked-run-types";
-import { runClockOnBuild } from "./trial-core";
+import { Config } from "../../config";
+import { withoutOutsideSupply } from "../../config/outside-supply";
+import { EntityId } from "../../entities";
+import { OpenRange } from "../../data-types";
+import { Logger } from "../../common/logger";
+import { SerializableClockWindows } from "../clock";
+import { windowMap } from "../installation";
+import { SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
+import { runBuild } from "../plan/unclocked-run-build";
+import { SerializableInserterClock } from "../plan/unclocked-run-types";
+import { runClockOnBuild } from "../trial-core";
 import { TimelineRecording } from "./timeline-recording";
-import { InserterClock } from "./sequence/unplanned-inserter-clock";
+import { InserterClock } from "../sequence/unplanned-inserter-clock";
 
 export interface RecordTimelineRequest {
     config: Config;

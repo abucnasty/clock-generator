@@ -1,7 +1,7 @@
 /** Decode native simulator results into generator plans, recordings and typed errors. */
 import { z } from 'zod';
 import { ItemMap, sameItem } from '../../data/item-ref';
-import { timetableRecordsOf } from '../timetable';
+import { timetableRecordsOf } from '../run-log/timetable';
 import { chestName } from '../../common/entity-types';
 import { textWords } from '../names/entity-name';
 import type { AloneRun } from '../shared-lane-verdict-runs';
@@ -24,7 +24,7 @@ import { composedPeriod } from '../../config/setpoint-rate';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
 import type { InserterClock } from '../sequence/unplanned-inserter-clock';
-import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../tick-ledger';
+import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../run-log/tick-ledger';
 import { reportFill, type FillReport } from '../fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-run';
 import { copiesOfWire, dropsOfWire } from './core-copies-wire';
