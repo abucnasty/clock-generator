@@ -58,9 +58,6 @@ const START = status(0, "working", "item_ingredient_shortage");
  * buffer goes to 0 and the bar moves by a few 1e-15 of a craft
  */
 const onTheRest = (t: number) => status(t, "no_fuel", "working");
-/** The finished craft that the full output holds back: the game keeps the bar at 1, the simulator counts the craft at once */
-const heldCraft = (from: number, to: number, finished: [number, number]) =>
-    [differs("progress", from, to, 1, 0), differs("finished", from, to, ...finished)];
 
 /** What the simulator does otherwise than the game, by run and case; a case that is not named here is the same in every tick */
 const DIFFERENCES: Record<string, string[]> = {
@@ -70,10 +67,10 @@ const DIFFERENCES: Record<string, string[]> = {
     "modules-stops floor-full-output": [START, status(721, "full_output", "working"), status(900, "working", "full_output")],
     "modules-stops floor-runout": [START, status(301, "no_fuel", "working"), status(500, "working", "no_fuel")],
     "modules-stops beacons-3-no-ingredients": [START, status(602, "full_output", "working")],
-    "modules-stops beacons-3-full-output": [...heldCraft(602, 900, [17, 18]), START, status(602, "full_output", "working"), status(900, "working", "full_output")],
+    "modules-stops beacons-3-full-output": [START, status(602, "full_output", "working"), status(900, "working", "full_output")],
     "modules-stops beacons-3-runout": [START, status(9, "no_fuel", "working"), status(500, "working", "no_fuel"), status(563, "no_fuel", "working")],
     "modules-stops high-no-ingredients": [START, status(604, "full_output", "working")],
-    "modules-stops high-full-output": [...heldCraft(604, 900, [46, 47]), START, status(604, "full_output", "working"), status(900, "working", "full_output")],
+    "modules-stops high-full-output": [START, status(604, "full_output", "working"), status(900, "working", "full_output")],
     "modules-stops high-runout": [START, status(6, "no_fuel", "working"), status(500, "working", "no_fuel"), status(536, "no_fuel", "working")],
 
     // an empty machine that waits for its first fuel
@@ -108,9 +105,9 @@ const DIFFERENCES: Record<string, string[]> = {
     "exact steel-restart-ingredients": [status(386, "item_ingredient_shortage", "working")],
     "exact biochamber-restart-ingredients": [START, status(362, "full_output", "working")],
     "exact biochamber-fraction-restart-ingredients": [START],
-    "exact stone-restart-output": [...heldCraft(386, 600, [1, 2]), status(386, "full_output", "working"), status(600, "working", "full_output")],
-    "exact steel-restart-output": [...heldCraft(386, 600, [3, 4]), status(386, "full_output", "working"), status(600, "working", "full_output")],
-    "exact biochamber-restart-output": [...heldCraft(362, 600, [3, 4]), START, status(362, "full_output", "working"), status(600, "working", "full_output")],
+    "exact stone-restart-output": [status(386, "full_output", "working"), status(600, "working", "full_output")],
+    "exact steel-restart-output": [status(386, "full_output", "working"), status(600, "working", "full_output")],
+    "exact biochamber-restart-output": [START, status(362, "full_output", "working"), status(600, "working", "full_output")],
     "exact biochamber-fraction-restart-output": [START],
 
     "fuels-and-circuits biochamber-legendary": [START, onTheRest(722)],

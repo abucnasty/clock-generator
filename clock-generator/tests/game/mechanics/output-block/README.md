@@ -28,6 +28,10 @@ by chance, too: with 10 of 10 seeds in the machine the first jellynut craft wait
 of the first jellynut craft, the machine stopped there with no jelly out. When a hand took 4 seeds, the bar's 4 jelly came out
 and the craft went on.
 
+**A craft that waits is not counted, and its bar stays full** until its products come out. A machine with one product does the
+same: `recordings.test.ts` reads it from two electric furnaces in a recorded build. In one of them a full productivity bar
+came out in the same tick as the craft.
+
 **The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A machine that puts its products
 down itself, such as a recycler, is no part of this: there the simulator blocks at a full stack of any product. What the bar
 gives of a by-product is spread over the crafts in the simulator, so with productivity its single by-products come at other

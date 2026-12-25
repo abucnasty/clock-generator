@@ -34,13 +34,14 @@ export interface MachineRead {status: number; progress: number; started: number;
 
 /**
  * The simulator's machine from the same inputs and output as a recorded case, read after each number of ticks in `at`, and
- * once more a tick after `take` left its output. `bonus`: the productivity bar at the start, 1 a full one
+ * once more a tick after `take` left its output. `bonus` and `progress`: the productivity bar and the craft's bar at the
+ * start, 1 a full one
  */
 export function machineThrough(info: MachineInfo, inputs: Record<string, number>, output: Record<string, number>, at: number[],
-    take: Record<string, number>, bonus = 0): MachineRead[] {
+    take: Record<string, number>, bonus = 0, progress = 0): MachineRead[] {
     const read: PartStep = {machine: {machine, stock: info.products.map(it => itemRef(it.name))}};
     const tick: PartStep = {machine_tick: {machine}};
-    const steps: PartStep[] = [{progress: {machine, progress: 0, bonus}}, ...outputSteps(output),
+    const steps: PartStep[] = [{progress: {machine, progress, bonus}}, ...outputSteps(output),
         ...Object.entries(inputs).map(([name, quantity]): PartStep => ({add: {machine, item: itemRef(name), quantity}}))];
     let ticks = 0;
     for (const until of at) {

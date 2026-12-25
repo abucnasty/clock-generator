@@ -140,8 +140,9 @@ pub struct Machine {
     pub craft_needs: Vec<CraftNeed>,
     pub craft_takes: Vec<CraftNeed>,
     // Yield
-    /// The main product held back. A machine that pays whole crafts (`pays_whole_crafts`) holds the recipe's amount here
-    /// for a finished craft: what the craft gives is worked out when it comes out
+    /// The held craft: the recipe's full amount of the main product from the finish of a craft until every product has
+    /// room, else 0. What the craft gives is worked out when it comes out. Until then its bar stays full and it is not
+    /// counted
     pub pending_output: f64,
     pub products_finished: i64,
     pub bonus_progress: f64,
@@ -368,10 +369,10 @@ impl Machine {
         }
     }
 
-    /// A machine with by-products pays a craft whole: its products come out together, once each has room for its full
-    /// amount. A machine that places its results asks for no room (`result_stack_waits` stops it).
+    /// Whether a craft waits for room for its by-products too. A machine that places its results asks for no room
+    /// (`result_stack_waits` stops it).
     #[inline]
-    fn pays_whole_crafts(&self) -> bool {
+    fn asks_room_for_by_products(&self) -> bool {
         !self.by_products.is_empty() && !self.places_results
     }
 
@@ -387,10 +388,10 @@ impl Machine {
     #[inline]
     fn has_space_for_payout(&self) -> bool {
         self.has_output_space_for(self.output_amount)
-            && (!self.pays_whole_crafts() || self.by_products_have_space())
+            && (!self.asks_room_for_by_products() || self.by_products_have_space())
     }
 
-    /// Out of line, as `pay_held_craft`: few machines have by-products, and every craft of the others passes the callers
+    /// Out of line: few machines have by-products, and every craft of the others passes the callers
     #[inline(never)]
     fn by_products_have_space(&self) -> bool {
         self.by_products.iter().all(|b| self.by_product_has_space(b))
@@ -426,17 +427,22 @@ impl Machine {
         }
     }
 
-    /// Asked only while products are held. No side is then NaN and at most one is zero, so the plain minimum is the IEEE one.
-    #[inline]
-    fn next_held_amount(&self) -> f64 {
-        debug_assert!(self.pending_output > 0.0 && self.output_amount >= 0.0);
-        self.pending_output.min(self.output_amount)
-    }
-
     #[inline]
     pub fn holds_products(&self) -> bool {
-        self.pending_output > 0.0
-            && !(if self.pays_whole_crafts() { self.has_space_for_payout() } else { self.has_output_space_for(self.next_held_amount()) })
+        self.pending_output > 0.0 && !self.has_space_for_payout()
+    }
+
+    /// The crafts done, a held one too: what a plan reads after the machines filled up
+    pub fn crafts_done(&self) -> i64 {
+        self.craft_count + i64::from(self.pending_output > 0.0)
+    }
+
+    /// Without the held craft and its full bar, for a start that names what the machine holds
+    pub fn drop_held_craft(&mut self) {
+        if self.pending_output > 0.0 {
+            self.pending_output = 0.0;
+            self.seconds = 0.0;
+        }
     }
 
     #[inline]
@@ -499,35 +505,28 @@ impl Machine {
         self.count_placed_in_output(amount);
     }
 
-    #[inline]
-    fn put_held_products_in_output(&mut self, sched: &mut Scheduling) {
-        if self.pays_whole_crafts() {
-            return self.pay_held_craft(sched);
-        }
-        while self.pending_output > 0.0 {
-            let amount = self.next_held_amount();
-            if !self.has_output_space_for(amount) {
-                break;
-            }
-            self.add_output(amount, sched);
-            self.pending_output -= amount;
-        }
-    }
-
-    /// Every product of the held craft into the output once all have room, by-products last
-    #[inline(never)]
+    /// Every product of the held craft into the output once all have room, by-products last. Only then the craft counts and
+    /// its bar goes back to 0 (recorded in the game for a craft that waits)
     fn pay_held_craft(&mut self, sched: &mut Scheduling) {
         if !(self.pending_output > 0.0 && self.has_space_for_payout()) {
             return;
         }
         self.pending_output = 0.0;
+        self.seconds = 0.0;
+        self.craft_count += 1;
+        self.products_finished += 1;
+        if let Some(fluid) = &mut self.fluid_byproduct {
+            fluid.produced += fluid.normal;
+        }
+        if let Some(timeline) = sched.fluid_timeline.as_mut() {
+            timeline.craft(EventKind::OrdinaryPayout);
+        }
         let amount = match self.output_by_chance {
             None => self.output_amount,
             Some(expected) => self.whole_of_main_product(expected),
         };
         self.add_output(amount, sched);
         self.add_by_products(sched);
-        self.products_finished += 1;
     }
 
     #[inline]
@@ -536,7 +535,7 @@ impl Machine {
         // The margin still has to see every bar test.
         if !self.bonus_ready_noted() {
             if self.pending_output > 0.0 {
-                self.put_held_products_in_output(sched);
+                self.pay_held_craft(sched);
             }
             return;
         }
@@ -552,11 +551,7 @@ impl Machine {
                 None => self.amount_per_bonus,
                 Some(_) => self.whole_of_main_product(self.amount_per_bonus),
             };
-            if self.pays_whole_crafts() {
-                self.add_output(bonus, sched); // the bar pays before a held craft; the by-products' share is in the crafts
-            } else {
-                self.pending_output += bonus;
-            }
+            self.add_output(bonus, sched); // the bar pays before a held craft; the by-products' share is in the crafts
             self.products_finished += 1;
             if let Some(timeline) = sched.fluid_timeline.as_mut() {
                 timeline.craft(EventKind::BonusPayout);
@@ -564,12 +559,12 @@ impl Machine {
             let rest = self.bonus_progress - 1.0;
             // below 0 where the bar paid early: what it lacked is owed
             self.bonus_progress = if rest < 0.0 && rest > -BONUS_ROUNDING { 0.0 } else { rest };
-            self.put_held_products_in_output(sched);
+            self.pay_held_craft(sched);
             if !self.bonus_ready_noted() {
                 return;
             }
         }
-        self.put_held_products_in_output(sched);
+        self.pay_held_craft(sched);
     }
 
     /// Whether `release` would write nothing: no full bar has room for its product and nothing held back fits. Once true,
@@ -580,24 +575,11 @@ impl Machine {
 
     fn finish_craft(&mut self, sched: &mut Scheduling) {
         self.release(sched);
-        if let Some(fluid) = &mut self.fluid_byproduct {
-            fluid.produced += fluid.normal;
-        }
-        let whole = self.pays_whole_crafts();
-        self.pending_output += match self.output_by_chance {
-            Some(expected) if !whole => self.whole_of_main_product(expected),
-            _ => self.output_amount,
-        };
-        if let Some(timeline) = sched.fluid_timeline.as_mut() {
-            timeline.craft(EventKind::OrdinaryPayout);
-        }
+        debug_assert!(self.pending_output == 0.0 && self.output_amount > 0.0);
+        self.pending_output = self.output_amount;
         // the bars were released above and this craft only takes room, so no bar can pay here
-        self.put_held_products_in_output(sched);
+        self.pay_held_craft(sched);
         debug_assert!(self.nothing_to_release());
-        if !whole {
-            self.add_by_products(sched);
-            self.products_finished += 1;
-        }
     }
 
     fn advance_bonus(&mut self, craft_progress: f64) {
@@ -677,7 +659,8 @@ impl Machine {
             return false;
         }
         let buffer = b.energy_buffer_j;
-        if self.seconds > 0.0 && buffer > 0.0 {
+        // a held craft has its bar full but no work under way; no recording has one without fuel
+        if self.seconds > 0.0 && self.pending_output <= 0.0 && buffer > 0.0 {
             return false;
         }
         // between two crafts, a buffer one rounding short of a whole tick is out of fuel: this follows the game, which
@@ -783,8 +766,9 @@ impl Machine {
             self.advance_bonus(rest / recipe_seconds);
             self.seconds = recipe_seconds;
             self.finish_craft(sched);
-            self.craft_count += 1;
-            self.seconds = 0.0;
+            if self.pending_output > 0.0 {
+                break; // held: its bar stays full
+            }
             step -= rest;
         }
         self.spend(worked, sched); // ElectricEnergy.spend does nothing
@@ -928,7 +912,7 @@ impl Machine {
                     let item = self.results.iter().find(|&&(item, stack)| self.inventory.get(item) >= stack).expect("a waiting result").0;
                     return Reason::ResultStackWaits { item, target };
                 }
-                let full_by_product = self.by_products.iter().find(|b| self.pays_whole_crafts() && !self.by_product_has_space(b));
+                let full_by_product = self.by_products.iter().find(|b| self.asks_room_for_by_products() && !self.by_product_has_space(b));
                 let main = self.output_item.expect("a blocked item output");
                 if self.holds_products() {
                     return match full_by_product {
@@ -1380,11 +1364,49 @@ mod tests {
         m.finish_craft(&mut s);
         assert_eq!(m.pending_output, 2.0);
         assert!(m.holds_products() && !m.room_for_next_craft());
-        assert_eq!(m.products_finished, 1);
+        assert_eq!((m.craft_count, m.products_finished, m.crafts_done()), (0, 0, 1));
         m.inventory.remove(1, 10.0);
         m.release(&mut s);
         assert_eq!((m.pending_output, m.inventory.get(1), m.total_crafted), (0.0, 91.0, 2.0));
+        assert_eq!((m.craft_count, m.products_finished, m.crafts_done()), (1, 1, 1));
         assert_eq!(m.results_placed, 0.0); // counted only where it places its results itself
+    }
+
+    /// A held craft keeps its bar full and is not counted until its product has room (recorded in the game,
+    /// `tests/game/mechanics/output-block/`). A full bonus bar pays first: with room for one, the craft goes on waiting
+    #[test]
+    fn a_held_craft_counts_when_it_comes_out_and_after_a_full_bonus_bar() {
+        let mut s = no_scheduling();
+        let mut m = gear_machine(1.0, 0.5);
+        m.output_stack_size = 100.0;
+        m.output_views[0].blocked_at = 200.0;
+        m.inventory.add(1, 100.0);
+        (m.seconds, m.bonus_progress) = (m.recipe_seconds.next_down(), 1.0);
+        m.status = MachineStatus::Working;
+        m.status_step(&mut s);
+        // the full bar stops the machine before the craft ends
+        assert_eq!((m.pending_output, m.craft_count), (0.0, 0));
+        m.bonus_progress = 0.5;
+        m.status_step(&mut s);
+        assert_eq!((m.seconds, m.craft_count, m.products_finished, m.crafts_done()), (m.recipe_seconds, 0, 0, 1));
+        assert!(!m.lean_step());
+        for _ in 0..3 {
+            m.run_tick(&mut s);
+            assert_eq!((m.status, m.seconds, m.craft_count), (MachineStatus::FullOutput, m.recipe_seconds, 0));
+            assert!(!m.finished_craft_in_last_tick);
+        }
+        m.bonus_progress = 1.0;
+        m.take_output(1, 1.0, &mut s);
+        m.release(&mut s);
+        assert_eq!((m.products_finished, m.craft_count, m.seconds, m.inventory.get(1)), (1, 0, m.recipe_seconds, 100.0));
+        m.take_output(1, 1.0, &mut s);
+        m.run_tick(&mut s);
+        assert_eq!((m.products_finished, m.craft_count, m.crafts_done(), m.inventory.get(1)), (2, 1, 1, 100.0));
+        assert!(m.finished_craft_in_last_tick && m.seconds < m.recipe_seconds);
+        // a start that names what the machine holds leaves nothing of a held craft
+        (m.pending_output, m.seconds) = (1.0, m.recipe_seconds);
+        m.drop_held_craft();
+        assert_eq!((m.pending_output, m.seconds, m.craft_count), (0.0, 0.0, 1));
     }
 
     /// uranium processing: items 0 uranium ore, 1 uranium-238 (main, 0.993 by chance), 2 uranium-235 (0.007)
