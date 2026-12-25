@@ -1,4 +1,4 @@
-import { compareItems, sameItem, type ItemRef } from "../data/item-ref";
+import { compareItems, sameItem, type ItemRef } from "../../data/item-ref";
 /**
  * The count of the inserter cost series' rule (factorio-benchmarks, benchmarks/-inserter-cost-,
  * closing/CLOSING-2.md and CLOSING-2-RESULT.md), and the clock-or-unwired call it gives a group of inserters.
@@ -13,7 +13,7 @@ import { compareItems, sameItem, type ItemRef } from "../data/item-ref";
  * only differences between neighbouring indices are used, so the offset does not matter.
  */
 
-import { FactorioInserterState } from "../state/factorio-state-names";
+import { FactorioInserterState } from "../../state/factorio-state-names";
 import { TrueStartMethodInput, TrueStartStanding, trueStartStandingOf, worseStanding } from "./true-start-standing";
 
 /**

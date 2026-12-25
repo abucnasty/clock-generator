@@ -1,6 +1,6 @@
 // node scripts/true-start-accuracy.js <recording.json> [...]   the true-start method against the input balance, per machine
 //
-// The yardstick of the true-start method (src/crafting/true-starts.ts, the series' true_events, which reads a dump's
+// The yardstick of the true-start method (src/crafting/rule-calls/true-starts.ts, the series' true_events, which reads a dump's
 // status and products_finished) on recordings of the game, which log a machine's item ingredients every tick. A craft
 // consumes its ingredients, so a tick in which some item ingredient's balance falls is a consume:
 //   consumed at t = count at t-1 + items dropped into the machine at t - count at t > 0
@@ -29,7 +29,7 @@ function expand(changes, n, map = x => x, initial = "") {
 }
 
 const { FactorioDataService } = dist("data/factorio-data-service.js");
-const { trueStartsOfDump } = dist("crafting/true-starts.js");
+const { trueStartsOfDump } = dist("crafting/rule-calls/true-starts.js");
 const rows = [];
 for (const file of process.argv.slice(2)) {
     const r = JSON.parse(fs.readFileSync(file, "utf8"));
