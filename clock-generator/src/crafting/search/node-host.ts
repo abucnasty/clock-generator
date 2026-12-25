@@ -7,6 +7,7 @@ import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { regionLayerTaskOf } from "../alternatives/region-layer-task";
 import { taktWitnessTaskOf } from "../alternatives/takt-witness-task";
 import { withLongerRun } from "../explain/refused-clock";
+import type { LossesTried, UntriedLosses } from "../trial/losses-of-one-clock";
 import { finishedClockOf, type FinishedClock, type RatedClockLoss, type SelectedClockCheck } from "../trial/selected-clock-check";
 import { advance, continuePass, dispatchInput, eachRun, followChange, open, type CheckedRuns, type Event, type PreferenceModel, type Row, type Run, type State, type Ticket } from "./index";
 
@@ -78,6 +79,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
             judged_output_wait: clock.judged_output_wait, assessment: { holds: clock.assessment.holds },
             ...(can_tighten && (merged ? { window_merge_cost: windowMergeCostOf(clock) }
                 : { tightenInput: tightenSelectedInputOf(clock, plan.output?.wait) })),
+            ...(clock.untried_losses && { untried_losses: clock.untried_losses }),
             ...(can_check && { finished: finishedClockOf(clock), confirmation_cut: clock.result.stability_check.as_built?.confirmation_cut !== undefined }),
         });
         return { signature: run.signature, alternatives: run.alternatives.map(clock => row(clock, false)),
@@ -103,21 +105,26 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
     };
     let followed = 0;
     /**
-     * Makes the checks the planner asks for before it selects a clock, and gives the runs as they left them. `confirm` makes a
-     * slot's clock again with its full confirmation.
+     * Tries the losses and makes the checks the planner asks for before it selects a clock, and gives the runs as they left them. `confirm` makes a
+     * slot's clock again with its full confirmation, and with every loss tried where `every_loss` is set.
      */
     const settleChecks = (held: CheckedRuns<ClockAlternative>, position: (slot: number) => number,
-        check: (clock: FinishedClock) => SelectedClockCheck<RatedClockLoss>, confirm: (slot: number) => ClockAlternativeRun | null): CheckedRuns<ClockAlternative> => {
+        check: (clock: FinishedClock) => SelectedClockCheck<RatedClockLoss>, tryLosses: (clock: UntriedLosses) => LossesTried,
+        confirm: (slot: number, every_loss: boolean) => ClockAlternativeRun | null): CheckedRuns<ClockAlternative> => {
         const follow = () => {
             for (; followed < state.changes.length; followed++) held = followChange(held, state.changes[followed], withLongerRun, position);
         };
         follow();
-        for (let ticket; (ticket = state.pending.find(t => t.finished || t.try > 1)); follow()) {
+        for (let ticket; (ticket = state.pending.find(t => t.finished || t.untried || t.try > 1)); follow()) {
             if (ticket.finished) {
                 send({ kind: "checked", ticket, check: check(ticket.finished), work: null });
                 continue;
             }
-            const run = confirm(ticket.slot);
+            if (ticket.untried) {
+                send({ kind: "tried", ticket, losses: tryLosses(ticket.untried), work: null });
+                continue;
+            }
+            const run = confirm(ticket.slot, ticket.every_loss === true);
             const index = position(ticket.slot);
             const put = (runs: CheckedRuns<ClockAlternative>["runs"]) => runs.map((it, i) => i === index ? run : it);
             held = { runs: put(held.runs), untightened: held.untightened && put(held.untightened) };

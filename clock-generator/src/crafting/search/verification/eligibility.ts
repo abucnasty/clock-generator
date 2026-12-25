@@ -230,6 +230,13 @@ export interface FindQualification {
     qualifies: boolean;
     failed_clause?: FindFailedClause;
     labels: string[];
+    /** Only the losses are left to try: it qualifies once it recovers, on the copies on each of these lanes too */
+    if_it_recovers?: { lanes: string[] };
+}
+
+/** The clock as the search counts on it before its losses are tried: every other clause of Find passes */
+export function expectedToQualify(qualification: FindQualification | undefined): boolean {
+    return qualification?.qualifies === true || qualification?.if_it_recovers !== undefined;
 }
 
 export function findQualification(clock: FindCandidate, topology: FindTopology | (() => FindTopology), pass?: OutputSwingPass): FindQualification {
@@ -237,5 +244,15 @@ export function findQualification(clock: FindCandidate, topology: FindTopology |
     const labels = (clock.checked_lanes?.rows ?? []).flatMap(row =>
         (row.state.kind === "holds" || row.state.kind === "rate_fits") && row.copy_spacing_assumed !== undefined ? ["copy spacing assumed"] : []);
     if (clock.assessment.disturbance_trial?.on_copies?.copy_membership_assumed) labels.push("copy membership assumed");
-    return { qualifies: failed_clause === undefined, ...(failed_clause !== undefined && { failed_clause }), labels: [...new Set(labels)] };
+    const lanes = clock.assessment.recovery_not_checked === true ? lanesLeftToTry(clock, topology, pass) : undefined;
+    return { ...(lanes !== undefined && { if_it_recovers: { lanes } }), qualifies: failed_clause === undefined, ...(failed_clause !== undefined && { failed_clause }), labels: [...new Set(labels)] };
+}
+
+/** The lanes the copies share that the losses of a clock are still to be tried on, or undefined where another clause fails */
+function lanesLeftToTry(clock: FindCandidate, topology_of: FindTopology | (() => FindTopology), pass?: OutputSwingPass): string[] | undefined {
+    const topology = typeof topology_of === "function" ? topology_of() : topology_of;
+    if (topology === "unknown") return undefined;
+    const lanes = topology.modelled.map(lane => `${lane.belt_id}/${lane.lane}`);
+    const recovered = { survives: true, on_copies: { survives: true, lanes } } as NonNullable<FindCandidate["assessment"]["disturbance_trial"]>;
+    return findFailedClause({ ...clock, assessment: { ...clock.assessment, disturbance_trial: recovered } }, topology, pass) === undefined ? lanes : undefined;
 }

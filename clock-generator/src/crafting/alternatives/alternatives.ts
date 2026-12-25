@@ -1,7 +1,7 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "../search/node-host";
-import { recordPricing, verificationRequest } from "../search/verification/record";
-import { CHECK_SELECTED_LABEL, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { recording, recordPricing, verificationRequest } from "../search/verification/record";
+import { CHECK_SELECTED_LABEL, TRY_SELECTED_LABEL, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from '../generate/output-swing-pass';
 import { outputSwingLimitOf } from '../plan/output-swing-limit';
 import type { Config } from '../../config';
@@ -46,7 +46,8 @@ import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesOnBuild, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
-import { checkSelectedOnBuild } from './selected-check-task';
+import { checkSelectedOnBuild, tryLossesOnBuild } from './selected-check-task';
+import { withLossesLeftOut } from '../trial/losses-of-one-clock';
 import { runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 
@@ -270,19 +271,27 @@ function withSelectedProof(result: ClockAlternativesResult, config: Config, opti
     return { ...result, alternatives };
 }
 
+/** A pass, made again with every loss tried where a clock that its later steps counted on does not recover (`State.again`) */
+function madeAgain(attempt: NodeAttempt, pass: () => ClockAlternativesResult): ClockAlternativesResult {
+    const result = pass();
+    if (attempt.previous?.again !== true) return result;
+    nextFindPreviewPass();
+    return pass();
+}
+
 function generateWithOutputSwingPasses(model: PreferenceModel, config: Config, options: GenerateClockOptions, owns_options: boolean,
     attempt: NodeAttempt, onArrival: ClockArrival): ClockAlternativesResult {
     const limit = outputSwingLimitOf(config);
     if (limit === undefined || options.fractional_swings === true) {
         noteStagedActiveWait(null);
-        return inStagedPass("unrestricted", () => generateAllAlternatives(model, config, options, owns_options, attempt, onArrival));
+        return inStagedPass("unrestricted", () => madeAgain(attempt, () => generateAllAlternatives(model, config, options, owns_options, attempt, onArrival)));
     }
     let wait: number | null = 0;
     let listing: OutputSwingListing | undefined;
     while (wait !== null) {
         const pass: OutputSwingPass = { limit, wait, listing };
         const result = inStagedPass(`wait:${wait}`, () => withOutputSwingPass(config, pass,
-            () => generateAllAlternatives(model, config, options, owns_options, attempt, onArrival, context => { listing ??= outputSwingListingOf(context); })));
+            () => madeAgain(attempt, () => generateAllAlternatives(model, config, options, owns_options, attempt, onArrival, context => { listing ??= outputSwingListingOf(context); }))));
         const decision = attempt.previous!.output!;
         if (decision.next === undefined) {
             noteStagedActiveWait(wait);
@@ -291,7 +300,7 @@ function generateWithOutputSwingPasses(model: PreferenceModel, config: Config, o
         wait = decision.next;
         nextFindPreviewPass();
     }
-    const result = inStagedPass("unrestricted", () => generateAllAlternatives(model, config, options, owns_options, attempt, onArrival));
+    const result = inStagedPass("unrestricted", () => madeAgain(attempt, () => generateAllAlternatives(model, config, options, owns_options, attempt, onArrival)));
     noteStagedActiveWait(null);
     return withOutputSwingReport(result, attempt.previous!.output!.report!);
 }
@@ -345,10 +354,13 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const nested = currentRegionScope() !== undefined;
     const open = stagedGatesOpen();
     let host!: ReturnType<typeof nodePass>;
-    const plan = planClockAlternativesOnBuild(model, config, { ...options, onClockArrival: run => { primary_arrival = ticksSoFar(); onArrival?.(run); }, onProgressDetail: report, onNotMade },
+    // only the clock that is selected has its losses tried, except in a pass made again because one of its clocks does not recover
+    const leaves_losses = !nested && !open && options.search_stage !== "find" && options.losses_of_every_clock !== true && recording() === undefined
+        && !(attempt.previous?.request.every_loss || attempt.previous?.again);
+    const plan = withLossesLeftOut(leaves_losses, () => planClockAlternativesOnBuild(model, config, { ...options, onClockArrival: run => { primary_arrival = ticksSoFar(); onArrival?.(run); }, onProgressDetail: report, onNotMade },
         (context, tasks, signature) => {
             host = nodePass(model, attempt, config, options, context, tasks, signature, nested, open, isFluidSetpoint(config));
-        });
+        }));
     const { state, pending, dispatch, send, reply, settleChecks } = host;
     reply(pending("primary")!, plan.primary);
     freeze?.(plan.context);
@@ -357,9 +369,10 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // Request-local: a new generation (or changed config/data) never inherits another run's verdict.
     const verification_cache = new Map<string, VerificationAssessment>();
     if (plan.primary?.alternatives[0]) {
-        const {disturbance_trial, disturbance_trial_not_tried, start_dependence, proof_ledger} = plan.primary.alternatives[0].assessment;
+        const {disturbance_trial, disturbance_trial_not_tried, recovery_not_checked, start_dependence, proof_ledger} = plan.primary.alternatives[0].assessment;
         const recovery_proof_rows = proof_ledger?.filter((row): row is RecoveryProof => row.part === "recovery" && row.status !== "not_tried" && row.copies_run === undefined);
-        verification_cache.set(plan.primary.signature, {disturbance_trial, disturbance_trial_not_tried, start_dependence, recovery_proof_rows});
+        verification_cache.set(plan.primary.signature, {disturbance_trial, disturbance_trial_not_tried, start_dependence, recovery_proof_rows,
+            ...(recovery_not_checked && { left_out: true as const })});
     }
     const quiet: QuietAlternativeOptions = quietOptions(options, logger, report);
     if (owns_options) {
@@ -401,7 +414,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // The planner attaches an incumbent only to non-nested, non-exhaustive search tasks; this host only checks the build/option guard.
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, nested);
     const skipped_searches: string[] = [];
-    const makeDefinition = (index: number, incumbent?: StableClockOnOffer) => {
+    const makeDefinition = (index: number, incumbent?: StableClockOnOffer, every_loss = false) => {
         const definition = definitions[index - 1];
         current_step = definition.label;
         report();
@@ -415,8 +428,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
             }
             const held_not_made: NotMadeClock[] = [];
-            const { value, events } = heldMakerLog(() => timedMaker(definition.id, () => runAlternative(definition, config, logger, report, undefined,
-                verification_cache, clock => { held_not_made.push(clock); }, !plan.context.primary_stable, model)));
+            const { value, events } = heldMakerLog(() => timedMaker(definition.id, () => withLossesLeftOut(leaves_losses && !every_loss, () => runAlternative(definition, config, logger, report, undefined,
+                verification_cache, clock => { held_not_made.push(clock); }, !plan.context.primary_stable, model))));
             return { run: value.run, keep: () => {
                 refused_parts[index] = value.composition_parts;
                 events.forEach(event => emitMakerLog(() => event));
@@ -430,13 +443,19 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             current_step = CHECK_SELECTED_LABEL;
             report();
             return checkSelectedOnBuild(config, clock, options);
-        }, slot => {
+        }, clock => {
+            current_step = TRY_SELECTED_LABEL;
+            report();
+            return tryLossesOnBuild(config, clock, { ...options, onProgressDetail: report });
+        }, (slot, every_loss) => {
             // only the definitions' searches are cut, so only their slots are made again
             if (definitions[slot - 1] === undefined) throw Error(`Slot ${slot} has no search to make again`);
             const again = definitions[slot - 1].id;
             not_made.splice(0, not_made.length, ...not_made.filter(clock => clock.id !== again));
-            return makeDefinition(slot);
+            return makeDefinition(slot, undefined, every_loss);
         }));
+        // a clock qualifies only once its losses are tried
+        if (state.found) arrival_ticks[position(state.found.slot)] ??= ticksSoFar();
     };
     settle();
     total = 1;
@@ -501,6 +520,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         if (next.kind === "region-input") {
             region_input = regionLayerInputOfWithModel(model, runs, plan.context.regions, it => it.ranking, recommendedForRegions);
             send({ kind: "region", ticket: next, applicable: region_input !== null && regionCutOf(config, region_input.regions) !== null });
+            settle();
             if (omission(next.id)?.status === "deferred") {
                 skipped_searches.push(REGION_LAYER_LABEL);
                 logger.log(`Not searched (${REGION_LAYER_LABEL}): a stable clock with counted wakeups is on offer. `

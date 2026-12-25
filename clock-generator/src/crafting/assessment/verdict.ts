@@ -41,6 +41,11 @@ export interface ClockAssessment {
      * that does not repeat in whole ticks. Absent when they were tried, or the clock does not hold.
      */
     disturbance_trial_not_tried?: string;
+    /**
+     * The losses of this clock were not tried, because the search selected another clock before it: whether it recovers is not
+     * known. `ClockAlternative.untried_losses` is what a later trial of them reads. Never set with a `disturbance_trial`.
+     */
+    recovery_not_checked?: true;
     proof_ledger?: readonly ProofLedgerRow[];
     priced_proof?: PricedProofSummary;
     /** Items per second the exported clock moved in its clock-only run, over all copies; the target when it holds */
@@ -313,4 +318,17 @@ export function withSampledCounterRecovery<T extends { survives: boolean }>(verd
 
 export function needsSampledCounterRecovery(verdict: object | null | undefined): boolean {
     return verdict != null && verdicts_needing_sampled_recovery.has(verdict);
+}
+
+/**
+ * The verdict of the disturbance trials of a clock with those on the copies that share a lane: a new verdict, the one of the
+ * trials of one copy unchanged (a memo keeps it). A loss after which a copy is not back makes it one the clock does not get
+ * back from.
+ */
+export function withCopiesTrial(verdict: DisturbanceTrialVerdict | null, copies: CopiesTrialVerdict | null): DisturbanceTrialVerdict | null {
+    if (verdict === null || copies === null) return verdict;
+    // the window cycles to be back stay those of one copy, which the ranking reads; the copies' are in `on_copies`
+    if (copies.survives) return withSampledCounterRecovery({ ...verdict, on_copies: copies },
+        needsSampledCounterRecovery(verdict) || needsSampledCounterRecovery(copies));
+    return { ...verdict, survives: false, broken_by: [...verdict.broken_by, `${copies.broken_by} on the copies that share a lane`], recovered_after_window_cycles: null, on_copies: copies };
 }

@@ -2,7 +2,7 @@
 // issued here. Change admission in ./gates and pass progression in ./stages.
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
-import { combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
+import { combineWithModel, equalBeforeRecovery, rankWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
@@ -11,7 +11,9 @@ import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck
 import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 import { withLongerRun } from "../../explain/refused-clock";
-import { CHECK_SELECTED_MAKER, followChange, rowsOf, type CheckChange } from "./selected-check";
+import { CHECK_SELECTED_MAKER, followChange, rowsOf, TRY_SELECTED_MAKER, unmergedOffsetOf, type CheckChange } from "./selected-check";
+import { recoversAsCounted, recoversInFull, withLossesTried } from "../../explain/losses-tried";
+import type { LossesTried, UntriedLosses } from "../../trial/losses-of-one-clock";
 
 export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
     assessment: { holds: boolean };
@@ -21,6 +23,8 @@ export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualifica
     window_merge_cost?: WindowMergeCost;
     /** What the check of the selected clock reads. A clock without it is selected as it is */
     finished?: FinishedClock;
+    /** Its losses were not tried: the search counts on it to recover, and tries them before it selects the clock */
+    untried_losses?: UntriedLosses;
     /** Its confirmation was cut against another clock (trial/confirmation-cut.ts) */
     confirmation_cut?: boolean;
 };
@@ -50,6 +54,8 @@ export interface Request extends Scope {
     resume?: boolean;
     reused_plan?: boolean;
     witness?: ClockAlternativeTask;
+    /** Every clock of the pass has its losses tried as it is made: a clock that an earlier try at the pass counted on does not recover */
+    every_loss?: boolean;
     output?: OutputSwingPass;
     seen?: number[];
     skipped?: number[];
@@ -66,6 +72,10 @@ export interface Ticket extends Scope {
     input?: TightenSelectedInput;
     /** The clock to check over a longer run */
     finished?: FinishedClock;
+    /** The clock whose losses to try */
+    untried?: UntriedLosses;
+    /** The slot is made again with the losses of each clock tried */
+    every_loss?: true;
 }
 export interface Occurrence extends Scope {
     slot: number;
@@ -102,12 +112,14 @@ export interface HostFailure {
 export type Receipt = HostFailure | { kind: "reply" | "retry" | "crash"; ticket: Ticket; work: number | null; reason?: string };
 /** The answer to a ticket with a `finished` clock */
 export type CheckReply = { kind: "checked"; ticket: Ticket; check: SelectedClockCheck<RatedClockLoss>; work: number | null };
-export type Event = HostFailure | Reply | CheckReply | { kind: "preview"; ticket: Ticket } | { kind: "cancel" }
+/** The answer to a ticket with an `untried` clock */
+export type LossesReply = { kind: "tried"; ticket: Ticket; losses: LossesTried; work: number | null };
+export type Event = HostFailure | Reply | CheckReply | LossesReply | { kind: "preview"; ticket: Ticket } | { kind: "cancel" }
     | { kind: "region"; ticket: Ticket; applicable: boolean }
     | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
 
 const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "region",
-    "witness", "tighten", "check", "finish"] as const;
+    "witness", "losses", "tighten", "check", "finish"] as const;
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 export const ORDINARY_MODEL_VERSION = openOrdinaryModel().version;
 
@@ -142,6 +154,10 @@ export interface State {
     result?: Listing;
     /** The clocks checked over a longer run, by what the check read, for every pass of the search */
     checks: { clock: string; check: SelectedClockCheck<RatedClockLoss> }[];
+    /** The clocks whose losses were tried as they were about to be selected, by what the trials read, for every pass of the search */
+    losses: { clock: string; losses: LossesTried }[];
+    /** A clock that later steps counted on does not recover: the pass is made again, with every loss tried */
+    again?: true;
     /** What those checks changed in the runs of this pass, for the host to follow in this order */
     changes: CheckChange[];
     /** The runs before the tightening, while the tightened clock can still be refused */
@@ -188,7 +204,7 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     names.splice(smaller, 0, SMALLER_TIME_STUDY_MAKER);
     const s: State = { [preference]: model, request, slots, names, smaller, runs: names.map(() => null), status: request.stop ?? "running",
         phase: 0, pending: [], queue: [], omissions: [], batches: [], receipts: [], work: 0, unknown: false,
-        checks: [], changes: [], confirmed_again: [],
+        checks: [], losses: [], changes: [], confirmed_again: [],
         allowance: request.nested ? undefined : request.allowance };
     if (!request.stop) {
         s.pending.push(job(s, "primary", 0));
@@ -343,6 +359,63 @@ function checkClock(s: State, { alternatives, occurrences }: Listing, index: num
     return "listed-anew";
 }
 
+/** Whether a step after the slot's own read its clocks: a later group of tasks was admitted by them, or a clock was composed from them */
+function readLater(s: State, slot: number): boolean {
+    const group = s.slots.find(t => t.slot === slot)?.group;
+    // the primary clock is read by every step
+    if (group === undefined) return true;
+    return s.batches.some(b => phases.indexOf(b.group) > phases.indexOf(group) && b.admitted.length + b.skipped.length > 0)
+        || s.receipts.some(it => it.kind === "reply" && it.ticket.slot > s.smaller)
+        || s.omissions.some(it => it.reason === "counted");
+}
+
+/**
+ * Tries the losses of the clock at `index` of a listing, which is about to be selected, and of each clock that ties with it on
+ * all that ranks before the recovery. Every step before counted on them to recover. Where one does not, its slot is made again
+ * with every loss tried, which makes the clock that slot would have listed; where a later step read the clock, the whole pass is.
+ */
+function tryLosses(s: State, { alternatives, occurrences }: Listing, index: number | null): "tried" | "waits" | "listed-anew" | "again" {
+    if (index === null) return "tried";
+    const model = modelOf(s);
+    const first = ranking(s)(alternatives[index]);
+    const ties = alternatives.flatMap((row, i) => i !== index && row.untried_losses && equalBeforeRecovery(model, first, ranking(s)(row)) ? [i] : []);
+    for (const at of [index, ...ties]) {
+        const { slot, offset } = occurrences[at];
+        const rows = rowsOf(s.runs[slot]);
+        const unmerged = unmergedOffsetOf(s.runs[slot]!, offset);
+        // a clock with its close windows merged takes the place of the one without only where it recovers as soon
+        for (const place of unmerged === undefined ? [offset] : [unmerged, offset]) {
+            const row = rows[place];
+            if (row.untried_losses === undefined) continue;
+            const clock = JSON.stringify(row.untried_losses);
+            const losses = s.losses.find(it => it.clock === clock)?.losses;
+            if (losses === undefined) {
+                s.pending.push({ ...job(s, TRY_SELECTED_MAKER, -1000 - s.losses.length), untried: row.untried_losses });
+                return "waits";
+            }
+            if (recoversAsCounted(row, losses) && (place === unmerged || unmerged === undefined
+                || (recoversInFull(losses) && rankWithModel(model, withLossesTried(row, losses).ranking, rows[unmerged].ranking) <= 0))) {
+                const change: CheckChange = { kind: "tried", slot, offset: place, losses };
+                s.changes.push(change);
+                ({ runs: s.runs, untightened: s.untightened } = followChange({ runs: s.runs, untightened: s.untightened }, change, (it: Row) => it));
+                arrive(s, slot);
+                return "listed-anew";
+            }
+            if (slot === 0 || (row.verdict === "stable" && readLater(s, slot))) {
+                s.again = true;
+                s.status = "next-pass";
+                return "again";
+            }
+            s.pending.push({ ...job(s, s.names[slot], slot), try: s.confirmed_again.includes(slot) ? 3 : 2, every_loss: true });
+            s.confirmed_again.push(slot);
+            // the wait that the clock met is judged again
+            if (s.request.output) delete s.output;
+            return "waits";
+        }
+    }
+    return "tried";
+}
+
 function drive(s: State) {
     const q = s.request;
     while (s.status === "running") {
@@ -361,6 +434,9 @@ function drive(s: State) {
             const result = listing(s);
             // a pass that is made again at another wait selects nothing
             if (!q.nested && !q.exhaustive && !judge(s, result.alternatives)) {
+                const losses = tryLosses(s, result, result.display);
+                if (losses === "waits" || losses === "again") return;
+                if (losses === "listed-anew") continue;
                 const state = checkClock(s, result, result.display);
                 if (state === "waits") return;
                 if (state === "listed-anew") continue;
@@ -406,6 +482,17 @@ function drive(s: State) {
                 s.names.push(q.witness.id);
                 s.runs.push(null);
             }
+        } else if (phase === "losses") {
+            // the clock that is tightened is compared with what it becomes, its recovery too
+            if (!q.exhaustive && !q.nested && q.stage !== "find" && q.stage !== "improve") {
+                const result = listing(s, false);
+                if (!q.wait_before_tightening || !judge(s, result.alternatives)) {
+                    const state = tryLosses(s, result, result.display);
+                    if (state === "waits" || state === "again") return;
+                    if (state === "listed-anew") continue;
+                }
+            }
+            s.phase++;
         } else if (phase === "tighten") {
             s.phase++;
             const shipped = ranked(s, false);
@@ -511,18 +598,22 @@ export function advance(s: State, event: Event): boolean {
         drive(s);
         return true;
     }
-    if (t.kind !== "execute" || !["reply", "retry", "crash", "checked"].includes(event.kind)) return false;
+    if (t.kind !== "execute" || !["reply", "retry", "crash", "checked", "tried"].includes(event.kind)) return false;
     if (t.finished ? event.kind === "reply" || event.kind === "retry" : event.kind === "checked") return false;
+    if (t.untried ? event.kind !== "tried" && event.kind !== "crash" : event.kind === "tried") return false;
     if (event.kind === "retry" && t.try !== 1) return false;
     if (event.kind === "reply" && event.run === undefined) return false;
     s.pending.splice(at, 1);
-    record(s, { kind: event.kind === "checked" ? "reply" : event.kind, ticket: t, work: event.work, reason: "reason" in event ? event.reason : undefined });
+    record(s, { kind: event.kind === "checked" || event.kind === "tried" ? "reply" : event.kind, ticket: t, work: event.work, reason: "reason" in event ? event.reason : undefined });
     if (event.kind === "crash") retire(s, "failed");
     else if (event.kind === "retry") {
         // Only on an explicit existing redo decision, never on loss or timeout.
         const redo = { ...t, try: t.try + 1 };
         delete redo.incumbent;
         s.pending.splice(at, 0, redo);
+    } else if (event.kind === "tried") {
+        s.losses.push({ clock: JSON.stringify(t.untried), losses: event.losses });
+        drive(s);
     } else if (event.kind === "checked") {
         s.checks.push({ clock: JSON.stringify(t.finished), check: event.check });
         if (findingStage(s.request) && !s.found && s.arrived !== undefined) arrive(s, s.arrived);
@@ -600,7 +691,8 @@ export type PassPlan = Pick<Request, "tasks" | "cycle" | "output" | "initial" |
     "primary_signature" | "skipped" | "reused_plan" | "witness">;
 
 export function continuePass(s: State, plan: PassPlan): State {
-    const decision = s.output;
+    // a pass made again for a clock that does not recover keeps its wait, and the waits tried before it
+    const decision: State["output"] = s.again ? { seen: s.request.seen ?? [], next: s.request.output?.wait ?? null } : s.output;
     if (s.status !== "next-pass" || decision?.next === undefined
         || (decision.next === null ? plan.output !== undefined : decision.next !== plan.output?.wait)) {
         throw Error("Unexpected output wait");
@@ -612,8 +704,10 @@ export function continuePass(s: State, plan: PassPlan): State {
         : plan.tasks.find(t => t.id === TAKT_WITNESS_MAKER && !t.explored) ?? q.witness;
     const next = open({ ...q, pass: q.pass + 1, tasks: plan.tasks, cycle: plan.cycle, output: plan.output,
         initial: plan.initial, primary_signature: plan.primary_signature, witness, reused_plan: plan.reused_plan,
-        seen: decision.seen, skipped: [...(q.skipped ?? []), ...(plan.skipped ?? [])], allowance: s.allowance }, modelOf(s));
-    if (decision.next === null) next.output = { seen: decision.seen, report: decision.report };
+        ...(s.again && { every_loss: true }), seen: decision.seen, skipped: [...(q.skipped ?? []), ...(plan.skipped ?? [])], allowance: s.allowance }, modelOf(s));
+    if (decision.next === null && !s.again) next.output = { seen: decision.seen, report: decision.report };
+    if (s.again && q.output === undefined) next.output = s.output;
+    next.losses = s.losses;
     next.checks = s.checks;
     next.work = s.work;
     next.unknown = s.unknown;

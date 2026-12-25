@@ -176,19 +176,25 @@ export function verdictWithCopies(
     if (!trials_on_copies || lane_check.losses.length > 0 || !oneCopySurvives()) {
         return { lane_check, copies_trial: null, holds: holdsWithCopies(lane_check, null), judgedConfig };
     }
+    const copies_trial = copiesTrialOf(clock, label, logger, checks, keys.trials);
+    return { lane_check, copies_trial, holds: holdsWithCopies(lane_check, copies_trial), judgedConfig };
+}
+
+/** The disturbance trials on the copies of a clock whose copies lose no swing on a shared lane; null where the copies share no lane */
+export function copiesTrialOf(clock: ClockOnCopies, label: string, logger: Logger, checks: CopiesChecks = GENERATOR_CHECKS, key: string | null = null): CopiesTrialVerdict | null {
+    const { config, windows, window_cycle_ticks, expected_output_items } = clock;
+    const memo = currentRunMemo();
     const tried = () => timedCheck("copies_trial", () => withTickPurpose("trial_copies", () =>
         checks.trials(config, windows, window_cycle_ticks, expected_output_items, logger), { claim: true }));
-    let copies_trial: CopiesTrialVerdict | null;
     try {
-        copies_trial = memo === undefined || keys.trials === null ? tried() : memo.copiesTrial(keys.trials, tried);
+        return memo === undefined || key === null ? tried() : memo.copiesTrial(key, tried);
     } catch (error) {
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         logger.warn(`Clock "${label}": the disturbance trials on the copies that share a lane could not be made: ${reason}`);
         // the clock keeps the verdict of one copy, and the result says why the copies were not tried
-        copies_trial = { survives: true, lanes: [], expected_output_items, recovered_after_window_cycles: null, not_tried: reason };
+        return { survives: true, lanes: [], expected_output_items, recovered_after_window_cycles: null, not_tried: reason };
     }
-    return { lane_check, copies_trial, holds: holdsWithCopies(lane_check, copies_trial), judgedConfig };
 }
 
 /**

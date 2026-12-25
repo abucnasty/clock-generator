@@ -3,7 +3,7 @@ import type { ClockAlternative, ClockAlternativeRun } from "../alternatives/alte
 import type { SerializableClockWindows } from "../clock/clock";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../generate/output-swing-pass";
-import { selectableAsStable, type ClockRanking, type FindQualification } from "./verification/eligibility";
+import { expectedToQualify, selectableAsStable, type ClockRanking, type FindQualification } from "./verification/eligibility";
 
 type FindListingClock = Pick<ClockAlternative, "ranking" | "qualification" | "judged_output_wait" | "verdict">;
 
@@ -46,7 +46,8 @@ export function nothingQualifies<T>(runs: (ClockAlternativeRun<T> | null)[], ran
 }
 
 export function nothingQualifiesWithModel<T>(model: PreferenceModel, runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking): boolean {
-    return combineWithModel(model, runs, rankingOf, true).recommendation === null;
+    return !listWithModel(model, runs, rankingOf, true).alternatives
+        .some(clock => expectedToQualify((clock as { qualification?: FindQualification }).qualification));
 }
 
 /** Only the counted legacy winner can set the cut, and only if its export qualifies. */
@@ -61,7 +62,7 @@ export function confirmationIncumbentWithModel<T extends { id: string; label: st
     runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking,
 ): StableClockOnOffer | undefined {
     const listed = listWithModel(model, runs, rankingOf, true);
-    return listed.alternatives[listed.selected_index]?.qualification?.qualifies ? stableClockOnOfferWithModel(model, runs, rankingOf) : undefined;
+    return expectedToQualify(listed.alternatives[listed.selected_index]?.qualification) ? stableClockOnOfferWithModel(model, runs, rankingOf) : undefined;
 }
 
 /**
@@ -393,6 +394,12 @@ export function openOrdinaryModel() {
 
 export function rankWithModel(model: PreferenceModel, a: ClockRanking, b: ClockRanking): number {
     return compareRank(groups, model, a, b).order;
+}
+
+/** Whether two clocks tie on everything that ranks before their recovery from a loss */
+export function equalBeforeRecovery(model: PreferenceModel, a: ClockRanking, b: ClockRanking): boolean {
+    const without = (ranking: ClockRanking): ClockRanking => ({ ...ranking, recovery_ticks: null, recovery_window_cycles: null, window_cycle_ticks: 0, window_count: 0 });
+    return rankWithModel(model, without(a), without(b)) === 0;
 }
 
 export function byRank(a: ClockRanking, b: ClockRanking): number {

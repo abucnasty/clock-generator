@@ -7,7 +7,7 @@ import type { Config } from '../../config';
 import { EntityId } from '../../entities';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { default_logger } from '../../common/logger';
-import { needsSampledCounterRecovery, withSampledCounterRecovery, type AsBuiltStabilityCheck, type ClockAssessment } from '../assessment';
+import { type AsBuiltStabilityCheck, type ClockAssessment } from '../assessment';
 import { type DisturbanceTrialVerdict } from '../trial/disturbance-trial';
 import { chestDrillFallbackConfig, hasPlannedChestDrill } from '../generate/chest-drill-windows';
 import { delayedHandRoomTicks, fuelRoomTicks } from '../clock/clock';
@@ -38,7 +38,6 @@ import { isInternalError } from '../shared-lanes/copies-verdict';
 import { confirmationCutNote } from '../trial/confirmation-cut';
 import { buildToNameOf } from '../names/build-names';
 import { capitalized, drillNameInText, insertersInSentence, textWords } from '../names/entity-name';
-import type { CopiesTrialVerdict } from '../shared-lanes/shared-lane-trial';
 import { searchesEverywhere, BATCHED_SWINGS_DESCRIPTION, MOVED_OUTPUT_SWING_MAKER, RESULTS_IN_TURN_DESCRIPTION, RESULTS_IN_TURN_ID, SHORTER_WINDOW_CYCLE, SMALL_BATCHES_OPTIONS, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, holds, nameOf, observeTimeStudyResult, observedWindowCycleExceedsLimit, quiet_fractional_generator } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, QuietAlternativeOptions } from './alternatives-types';
 
@@ -564,21 +563,6 @@ export function asBuiltNotes(as_built: AsBuiltStabilityCheck | undefined, expect
     }
     notes += confirmationCutNote(as_built.confirmation_cut, as_built.start_phases_checked);
     return notes;
-}
-
-
-
-/**
- * The verdict of the disturbance trials of a clock with those on the copies that share a lane: a new verdict, the one of the
- * trials of one copy unchanged (a memo keeps it). A loss after which a copy is not back makes it one the clock does not get
- * back from.
- */
-export function withCopiesTrial(verdict: DisturbanceTrialVerdict | null, copies: CopiesTrialVerdict | null): DisturbanceTrialVerdict | null {
-    if (verdict === null || copies === null) return verdict;
-    // the window cycles to be back stay those of one copy, which the ranking reads; the copies' are in `on_copies`
-    if (copies.survives) return withSampledCounterRecovery({ ...verdict, on_copies: copies },
-        needsSampledCounterRecovery(verdict) || needsSampledCounterRecovery(copies));
-    return { ...verdict, survives: false, broken_by: [...verdict.broken_by, `${copies.broken_by} on the copies that share a lane`], recovered_after_window_cycles: null, on_copies: copies };
 }
 
 

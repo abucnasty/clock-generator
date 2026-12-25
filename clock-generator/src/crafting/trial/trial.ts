@@ -7,9 +7,9 @@ import { unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { Duration } from '../../data-types';
 import type { Logger } from '../../common/logger';
-import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
+import { type ExcessLoss, DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
 import { currentRunMemo } from '../plan/run-backend';
-import { fractionalSwingsOf, type BlueprintGenerationResult } from '../plan/unclocked-run-types';
+import { fractionalSwingsOf, type BlueprintGenerationResult, type FractionalSwings } from '../plan/unclocked-run-types';
 import { alwaysEnabledByConfig } from '../plan/unclocked-run-helpers';
 import { clock_run_proof, type RecoveryProof, type AsBuiltStabilityCheck, type ClockAssessment } from '../assessment';
 import { CLOCK_STARTS, StartDependence } from './start-dependence';
@@ -62,6 +62,8 @@ export function startDependenceVerdictOf(
 
 /** What the backpressure loss trials of a clock found, or why they could not be run on it */
 export type DisturbanceTrialAssessment = Pick<ClockAssessment, "disturbance_trial" | "disturbance_trial_not_tried"> & {
+    /** Left out on purpose: the search tries only the clock it selects (losses-of-one-clock.ts) */
+    left_out?: true;
     recovery_proof_rows?: readonly RecoveryProof[];
 };
 
@@ -129,21 +131,65 @@ function assessLosses(
 function triedDisturbanceTrial(
     planned_on: Config,
     result: BlueprintGenerationResult,
+    ...rest: [logger: Logger, report?: (detail: string) => void, errors?: "report" | "throw", reports?: DisturbanceTrialReport[]]
+): DisturbanceTrialAssessment {
+    // the config the clock was planned on has its output swings each output cycle
+    return triedOn(withExportedWiring(verificationPlanningConfigOf(planned_on, result), result), lossRunsOf(result), ...rest);
+}
+
+/** What the loss trials on one copy read of a clock beside its build, as plain data */
+export interface LossRuns {
+    clock_windows: BlueprintGenerationResult["clock_windows"];
+    window_cycle_ticks: number;
+    expected_output_items: number;
+    swings: FractionalSwings;
+    /** The windows of results that come by small chances (`resultLossOptionsOf`) */
+    exhaust_plans?: ExhaustPlan[];
+    /** A build with results that come by chance is tried with the backlog of them its margins say it takes up, too */
+    excess?: ExcessLoss;
+}
+
+export function lossRunsOf(result: BlueprintGenerationResult): LossRuns {
+    const { ticks, exact_ticks } = result.simulation_duration;
+    const excess = result.random_margins === undefined ? null : excessLossOf(result.random_margins.crafting);
+    return { clock_windows: result.clock_windows, window_cycle_ticks: ticks, expected_output_items: result.stability_check.expected_output_items,
+        swings: fractionalSwingsOf(result.output_cycle_plan, exact_ticks),
+        ...(result.exhaust !== undefined && { exhaust_plans: result.exhaust.plans }), ...(excess !== null && { excess }) };
+}
+
+/** The loss trials of a finished clock on one copy of `config`, its build as its blueprint wires it, outside any maker */
+export function tryLossesOn(config: Config, clock: LossRuns, logger: Logger, report?: (detail: string) => void): DisturbanceTrialAssessment {
+    const reports: DisturbanceTrialReport[] = [];
+    const assessment = timedCheck("loss_trials_one_copy", () => withTickPurpose("trial_one_copy",
+        () => triedOn(config, clock, logger, report, "report", reports), { claim: true }));
+    if (recording()) recordLosses(reports, false);
+    return assessment;
+}
+
+/** Whether the losses of this clock were tried before in this generation, so that trying them again costs nothing */
+export function lossesKnown(planned_on: Config, result: BlueprintGenerationResult): boolean {
+    const memo = currentRunMemo();
+    try {
+        return memo !== undefined && memo.knowsDisturbanceTrial(disturbanceTrialKey(planned_on, result));
+    } catch {
+        return false;
+    }
+}
+
+function triedOn(
+    config: Config,
+    clock: LossRuns,
     logger: Logger,
     report?: (detail: string) => void,
     errors: "report" | "throw" = "report",
     reports?: DisturbanceTrialReport[],
 ): DisturbanceTrialAssessment {
-    // the config the clock was planned on has its output swings each output cycle
-    const config = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result);
     const quiet: Logger = { log: () => { }, warn: () => { }, error: logger.error.bind(logger), debug: () => { } };
-    // a build with results that come by chance is tried with the backlog of them its margins say it takes up, too
-    const excess = result.random_margins === undefined ? null : excessLossOf(result.random_margins.crafting);
     try {
-        const observed = disturbanceTrialOf(config, result.clock_windows, result.simulation_duration.ticks,
-            result.stability_check.expected_output_items, quiet, { observe_repeat_proof: true }, (_loss, index, total) => report?.(`Trying loss trial ${index + 1}/${total}`),
-            result.exhaust === undefined ? undefined : resultLossOptionsOf(result.exhaust.plans), excess === null ? [] : [excess],
-            fractionalSwingsOf(result.output_cycle_plan, result.simulation_duration.exact_ticks));
+        const observed = disturbanceTrialOf(config, clock.clock_windows, clock.window_cycle_ticks,
+            clock.expected_output_items, quiet, { observe_repeat_proof: true }, (_loss, index, total) => report?.(`Trying loss trial ${index + 1}/${total}`),
+            clock.exhaust_plans === undefined ? undefined : resultLossOptionsOf(clock.exhaust_plans), clock.excess === undefined ? [] : [clock.excess],
+            clock.swings);
         reports?.push(observed);
         return assessDisturbanceReport(observed);
     } catch (error) {

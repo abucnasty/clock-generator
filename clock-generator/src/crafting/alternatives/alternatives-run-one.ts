@@ -13,7 +13,7 @@ import { withListedCounters } from '../search/verification/provenance';
 import { withNetwork } from '../wake-ups/inserter-counters';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { Logger } from '../../common/logger';
-import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery } from '../trial/disturbance-trial';
+import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, recoveryProofRows, rememberCopiesRecovery } from '../trial/disturbance-trial';
 import { sharedItemDeadlockRisks } from '../explain/deadlock-risk';
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from '../explain/insights';
 import type { ChestDrillClock } from '../generate/chest-drill-windows';
@@ -31,10 +31,12 @@ import { notMadeEvent } from '../run-log/maker-log-events';
 import { loopStockBoundOf } from '../candidates/loop-stock-bound';
 import {
     clockRunProofOf, clockVerdictOf, isNotChecked, materializeReturnWitnesses, recoveryFailuresOf,
-    recoveredOnSampledCounter, recoveryTrialPasses, sharedLaneCheckRead, withSampledCounterRecovery,
+    recoveredOnSampledCounter, recoveryTrialPasses, sharedLaneCheckRead, withCopiesTrial, withSampledCounterRecovery,
     type ClockAssessment, type ClockSharedLaneLoss, type ProofLedgerRow, type RecoveryProof, type SharedLaneCheck,
 } from '../assessment';
-import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from '../trial/trial';
+import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, lossesKnown, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from '../trial/trial';
+import { lossesLeftOut, recoveryRowsOf, untriedLossesOf } from '../trial/losses-of-one-clock';
+import { LOSSES_NOT_TRIED_NOTE } from '../explain/losses-tried';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from '../trial/trial-core';
 import { disturbanceTrialOf, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, wakeUpsFromStartsOf } from '../trial/trial-long-run';
 import type { WakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
@@ -61,7 +63,7 @@ import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, wi
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from '../installation';
 import { acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';
-import { SkippedWindowVariant, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
+import { SkippedWindowVariant, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
 
 /** The refusal of a clock that exports no control because its planning run moved no item (`planningRunMovedNothing`) */
@@ -253,14 +255,28 @@ export function runAlternativeOfWithModel(
     // where the exported clock does not; in game, recordings matched the clock-only check
     let held = originally_held;
     const completed = result.primitive_round_robin_polling?.verification;
-    const cached = completed?.signature === signature ? { disturbance_trial: completed.disturbance_trial,
+    const deadlock_risks = sharedItemDeadlockRisks(entity_registry);
+    // the search tries only the clock it selects. A clock is tried here all the same where the trials decide more than that: a build
+    // with a deadlock risk, a clock checked on another config or on another window cycle than its own
+    const lossesOf = (made: AlternativeDefinition, clock: BlueprintGenerationResult): DisturbanceTrialAssessment => {
+        const on = made.planned_on ?? config;
+        const { ticks, exact_ticks } = clock.simulation_duration;
+        const whole = exact_ticks ? exact_ticks.denominator === 1 : Number.isInteger(ticks);
+        return lossesLeftOut() && currentRegionScope() === undefined && deadlock_risks.length === 0 && on === config
+            && (whole || clock.subtick !== undefined) && !lossesKnown(on, clock)
+            ? { disturbance_trial: null, left_out: true } : disturbanceTrialVerdictOf(on, clock, logger, report);
+    };
+    const remembered = completed?.signature === signature ? { disturbance_trial: completed.disturbance_trial,
         disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence, recovery_proof_rows: completed[primitive_recovery_rows] }
         : verification_cache?.get(signature);
+    // a clock whose losses were left out before is tried now where they no longer are
+    const cached = remembered?.left_out === true && !lossesLeftOut() ? undefined : remembered;
     let loss: DisturbanceTrialAssessment = cached
-        ? { disturbance_trial: cached.disturbance_trial, disturbance_trial_not_tried: cached.disturbance_trial_not_tried, recovery_proof_rows: cached.recovery_proof_rows }
+        ? { disturbance_trial: cached.disturbance_trial, disturbance_trial_not_tried: cached.disturbance_trial_not_tried, recovery_proof_rows: cached.recovery_proof_rows,
+            ...(cached.left_out && { left_out: true as const }) }
         : !held ? { disturbance_trial: null } : result.output_witness?.feed_gates
             ? witnessDisturbanceVerdict(definition.planned_on ?? config, result, logger, report)
-            : disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report);
+            : lossesOf(definition, result);
     let used = definition;
     // the inserters of a loop on windows: a clock that does not meet goal 1 with them is made again with the loop's own
     // inserters always enabled, then with those out of the loop always enabled too, as every clock was before they had
@@ -285,7 +301,7 @@ export function runAlternativeOfWithModel(
                 result = made;
                 used = without;
                 held = holds(result);
-                loss = held ? disturbanceTrialVerdictOf(without.planned_on ?? config, result, logger, report) : { disturbance_trial: null };
+                loss = held ? lossesOf(without, result) : { disturbance_trial: null };
                 logger.log(`Clock "${definition.label}": ${remake.what} did not give a stable clock; ${remake.left}: holds=${held} stable=${loss.disturbance_trial?.survives ?? "not tried"}`);
             }
         } catch (error) {
@@ -316,7 +332,7 @@ export function runAlternativeOfWithModel(
         used = fallback;
         chest_drill_fallback = index === 0 ? "tick-longer" : "always-on";
         held = holds(result);
-        loss = held ? disturbanceTrialVerdictOf(fallback.planned_on ?? config, result, logger, report) : { disturbance_trial: null };
+        loss = held ? lossesOf(fallback, result) : { disturbance_trial: null };
         logger.log(`Clock "${definition.label}": the fewest drill enable windows did not give a stable clock; ${index === 0 ? "a tick longer" : "always enabled"}: holds=${held} stable=${loss.disturbance_trial?.survives ?? "not tried"}`);
         if (held && loss.disturbance_trial?.survives !== false) break;
     }
@@ -352,7 +368,6 @@ export function runAlternativeOfWithModel(
     if (used === definition) {
         verification_cache?.set(signature, {...loss, start_dependence});
     }
-    const deadlock_risks = sharedItemDeadlockRisks(entity_registry);
     // the belts, inserters, chests and drills as the texts name them (entity-name.ts)
     const build_names = buildToNameOf(config);
     const planning_note = actual_output_items === expected_output_items ? ""
@@ -396,10 +411,10 @@ export function runAlternativeOfWithModel(
     const from_starts_of = new Map<Trial, WakeUpsFromStarts | null>();
     const fromStarts = (trial: Trial, exact: boolean): WakeUpsFromStarts | null => {
         if (!from_starts_of.has(trial)) {
-            const remembered = trial === exact_trial ? cached?.wake_ups_from_starts : undefined;
+            const known = trial === exact_trial ? cached?.wake_ups_from_starts : undefined;
             let made: WakeUpsFromStarts | null;
             try {
-                made = remembered !== undefined ? remembered : wakeUpsFromStartsOf(
+                made = known !== undefined ? known : wakeUpsFromStartsOf(
                     withExportedWiring({ ...(used.planned_on ?? config), overrides: { ...(used.planned_on ?? config).overrides, terminal_swing_count: trial.result.used_terminal_swing_count } }, trial.result, !exact),
                     trial.result.clock_windows, trial.clock_window_cycle, expected_output_items,
                     exact && trial.result.loop_windows !== undefined ? LOOP_WINDOW_CHECK_TICKS : FREE_RUNNING_CHECK_TICKS, logger,
@@ -498,7 +513,7 @@ export function runAlternativeOfWithModel(
             : startDependenceNote(trial.start_dependence, items => itemsPerSecondOverCopies(items, trial.clock_window_cycle, copies));
         const loss_note = sharedLaneLossNote(shared_lane_losses);
         const description = definition.tightened_listing?.description ?? (withResolvedName(definition, definition.description, strategy) + moved_note + shifted_note + belt_note + planning_note + asBuiltNotes(as_built, expected_output_items)
-            + disturbanceTrialNote(disturbance_trial, disturbance_trial_not_tried) + loss_note
+            + disturbanceTrialNote(disturbance_trial, disturbance_trial_not_tried) + (trial.loss.left_out ? LOSSES_NOT_TRIED_NOTE : "") + loss_note
             + (start_dependence_note === null ? "" : ` ${start_dependence_note[0].toUpperCase()}${start_dependence_note.slice(1)}`) + row.description_suffix);
         // whether the run of the copies was made for this clock, and ran its output belt: what the drop note says the simulator counts
         const lanes_run = judged_listing || config.output_lines === undefined ? checkedLanes(tried_as, copies_trial) : null;
@@ -522,14 +537,9 @@ export function runAlternativeOfWithModel(
         ];
         // what the exported clock moved in its clock-only run, not the target, which is the same for every alternative
         const achieved_output_items = as_built?.actual_output_items ?? trial.result.stability_check.actual_output_items;
-        const recovery_rows = trial.loss.recovery_proof_rows ?? [];
-        const copies_rows = copiesRecoveryProofRows(copies_trial);
-        const proof_ledger: ProofLedgerRow[] = [clockRunProofOf(settled), ...recovery_rows, ...copies_rows];
-        if (!judged_listing || recovery_rows.length === 0
-            || (copies_trial !== null && (copies_trial.not_tried !== undefined || copies_rows.length === 0))) {
-            proof_ledger.push({ part: "recovery", status: "not_tried" });
-        }
+        const proof_ledger: ProofLedgerRow[] = [clockRunProofOf(settled), ...recoveryRowsOf(trial.loss.recovery_proof_rows ?? [], copies_trial, judged_listing)];
         const assessment: ClockAssessment = { holds: trial.held, disturbance_trial, proof_ledger, ...(disturbance_trial_not_tried !== undefined && { disturbance_trial_not_tried }),
+            ...(trial.loss.left_out && { recovery_not_checked: true as const }),
             ...(row.result.output_cycle_plan.fluid_per_cycle !== undefined && { product_kind: "fluid" }),
             items_per_second: itemsPerSecondOverCopies(achieved_output_items, trial.clock_window_cycle, copies),
             wake_ups_per_minute: row.result.output_witness?.feed_gates?.wake_ups_per_minute
@@ -545,6 +555,7 @@ export function runAlternativeOfWithModel(
         const clock = { id, maker: definition.id === SMALLER_TIME_STUDY_MAKER ? SMALLER_TIME_STUDY_MAKER : row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
             ...(checked_lanes !== null && { checked_lanes }), ...(return_witnesses !== undefined && { return_witnesses }), ...(recovery_failures !== undefined && { recovery_failures }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), ...(judged_output_wait !== undefined && { judged_output_wait }), deadlock_risks, belt, insights,
+            ...(trial.loss.left_out && { untried_losses: untriedLossesOf(tried_as.result, shared_lane_losses.length === 0 && config.overrides?.disturbance_trials_on_copies !== false) }),
             strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
         // for the observer of the lane checks only (lane-check-observer.ts): the rows this listing made, or why it made none
         if (laneCheckObserved()) emitLaneCheck(() => lanes_run !== null
@@ -615,7 +626,7 @@ export function runAlternativeOfWithModel(
     if (result.simulation_duration.exact_ticks ? result.simulation_duration.exact_ticks.denominator === 1 : Number.isInteger(window_cycle_ticks)) {
         // A separate pass after the maker's own checks. A rejected merge never changes its verification cache or listing.
         if (merged || currentRegionScope() !== undefined || exact.verdict !== "stable"
-            || exact.assessment.disturbance_trial?.survives !== true) return list(exact);
+            || !(loss.left_out || exact.assessment.disturbance_trial?.survives === true)) return list(exact);
         const on = used.planned_on ?? config;
         let kept = exact;
         const baseline_as_built = result.stability_check.as_built!;
@@ -638,8 +649,8 @@ export function runAlternativeOfWithModel(
         };
         const optimized = mergeCloseWindows(on, result, logger, verifyMerge, candidate => {
             if (windowDeciderCount(candidate.blueprint) >= kept.deciders) return null;
-            const loss = disturbanceTrialVerdictOf(on, candidate, logger, report);
-            if (loss.disturbance_trial?.survives !== true) return null;
+            const loss = exact_trial.loss.left_out ? lossesOf(used, candidate) : disturbanceTrialVerdictOf(on, candidate, logger, report);
+            if (!loss.left_out && loss.disturbance_trial?.survives !== true) return null;
             const start_dependence = config.overrides?.check_start_dependence === true
                 ? startDependenceVerdictOf(on, candidate, true, logger, report) : null;
             if (config.overrides?.check_start_dependence === true && start_dependence?.verdict !== "stable") return null;

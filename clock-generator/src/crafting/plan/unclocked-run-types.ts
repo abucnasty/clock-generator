@@ -462,6 +462,8 @@ export interface GenerateClockOptions {
      * site's coordinator sends the stable clock on offer (`runClockAlternativeTask`), never by a clock maker. Absent, never true.
      */
     confirmation_cut?: false;
+    /** True tries the losses of every clock a search makes, as it is made. Without it only the clock about to be selected is tried (losses-of-one-clock.ts) */
+    losses_of_every_clock?: boolean;
     /** Where the cut is on: called with each cut, for the cut log, and for a site task asked for its cuts (the worker's `reportCuts`) */
     onConfirmationCut?: (cut: ConfirmationCutEvent) => void;
     /**

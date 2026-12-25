@@ -23,6 +23,7 @@ import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAsse
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from '../clock/clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from '../clock/strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
+import type { UntriedLosses } from '../trial/losses-of-one-clock';
 import type { NotMadeClock, WhyNotStable } from '../explain/why-not-stable';
 import type { BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
@@ -79,6 +80,8 @@ export interface ClockAlternative {
      * can leave them out; absent where the description has none
      */
     shared_lane_loss_note?: string;
+    /** Set on a clock whose losses were not tried (`assessment.recovery_not_checked`): the clock as plain data, to try them later */
+    untried_losses?: UntriedLosses;
     result: BlueprintGenerationResult;
 }
 
@@ -585,7 +588,7 @@ export function acceptsWindowMerge(before: ClockAlternative, after: ClockAlterna
     const prior_wait = before.judged_output_wait;
     const prior_wakes = before.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
     const wakes = after.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-    return after.verdict === "stable" && aggregateRecoveryCoverage(next) === "complete"
+    return after.verdict === "stable" && (next.recovery_not_checked === true || aggregateRecoveryCoverage(next) === "complete")
         && next.items_per_second === previous.items_per_second
         && next.wake_ups_per_minute !== null && Number.isFinite(next.wake_ups_per_minute)
         && previous.wake_ups_per_minute !== null && next.wake_ups_per_minute <= previous.wake_ups_per_minute

@@ -108,6 +108,11 @@ export class RunMemo {
         return judgement;
     }
 
+    /** Whether the loss trials of a clock were made */
+    knowsDisturbanceTrial(key: string): boolean {
+        return this.losses.has(key);
+    }
+
     /**
      * The verdict of the loss trials of a clock: the one kept, or the one `tried` makes. A clock that cannot be tried
      * is tried again, so that what is logged about it is logged by each.
