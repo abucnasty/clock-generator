@@ -2252,3 +2252,7 @@ pub fn belt_drop_ticks(speed: f64, belt_stack: f64, amount: f64) -> Res<f64> {
     let first_regular_n = (burst * speed / 120.0).ceil();
     Ok(1.0 + ((first_regular_n + drops - burst - 1.0) * 120.0 / speed).floor())
 }
+
+#[cfg(test)]
+#[path = "shared_result_hand_tests.rs"]
+mod shared_result_hand_tests;
