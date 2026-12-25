@@ -3,7 +3,6 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import '@/test/fastPage';
 import type { Config } from 'clock-generator/browser';
 import { oscillatingOf } from '@/test/oscillationFixture';
 import type { ClockAlternativeView } from '@/worker/resultTypes';

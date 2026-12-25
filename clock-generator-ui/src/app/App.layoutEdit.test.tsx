@@ -247,22 +247,48 @@ describe('the selected entity and the entity of the edit dialog', () => {
         expect(editors()).toEqual([]);
     });
 
-    it.each(views)('shows "Entity not found." without a title while the dialog of a deleted entity fades out (%s)', async view => {
+    it.each(views)('keeps the title and the typed values of a deleted entity while its dialog fades out (%s)', async view => {
         const pick = await openView(view);
         fireEvent.click(pick(buildPanel(), 1));
+        setSpeed('3');
         press('Delete entity');
         expect(savedMachines()).toHaveLength(1);
         expect(selected(buildPanel())).toBeNull();
+        const keepsDeleted = () => {
+            expect(editors()).toEqual(['Machine 1']);
+            // not the speed of the next machine, which has the number 1 now
+            expect(editor().getByRole('spinbutton', { name: 'Crafting Speed', hidden: true })).toHaveProperty('value', '3');
+            expect(editor().queryByText('Entity not found.')).toBeNull();
+        };
         await pass(50);
-        // not Machine 1, which is the number that the next machine has now
-        expect(editors()).toEqual(['']);
-        expect(editor().getByText('Entity not found.')).toBeDefined();
+        keepsDeleted();
+        // a second click on the button deletes nothing more
+        press('Delete entity');
+        expect(pick(buildPanel(), 1)).not.toBeNull();
+        expect(pick(buildPanel(), 2)).toBeNull();
         fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
         expect(pick(buildPanel(), 2)).not.toBeNull();
-        expect(editors()).toEqual(['']);
+        keepsDeleted();
         expect(selected(buildPanel())).toBeNull();
         await pass(300);
         expect(editors()).toEqual([]);
+        // opened again, it starts from the saved row
+        fireEvent.click(pick(buildPanel(), 1));
+        expect(editor().getByRole('spinbutton', { name: 'Crafting Speed' })).toHaveProperty('value', '1');
+    });
+
+    it.each(views)('starts from the saved row when a deleted entity is put back and opened before its dialog is gone (%s)', async view => {
+        const pick = await openView(view);
+        fireEvent.click(pick(buildPanel(), 1));
+        setSpeed('3');
+        press('Delete entity');
+        await pass(50);
+        fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+        fireEvent.click(pick(buildPanel(), 1));
+        expect(editors()).toEqual(['Machine 1']);
+        expect(editor().getByRole('spinbutton', { name: 'Crafting Speed', hidden: true })).toHaveProperty('value', '1');
+        await pass(300);
+        expect(editors()).toEqual(['Machine 1']);
     });
 
     it('shares the selection between the page\'s diagram and the fullscreen one, and opens one dialog', async () => {
@@ -290,30 +316,36 @@ describe('the selected entity and the entity of the edit dialog', () => {
     });
 
     it.each([
-        ['closes the dialog of the page\'s diagram', 'diagram', []],
-        ['keeps the fullscreen diagram\'s dialog open, on the new build\'s entity of the same number', 'fullscreen', ['Machine 1']],
-        ['keeps the dialog of the layout beside the list open, on the new build\'s entity of the same number', 'dock', ['Machine 1']],
-    ] as const)('when a share link opens another build, %s', async (_name, place, after) => {
+        ['diagram on the page', 'diagram'],
+        ['fullscreen diagram', 'fullscreen'],
+        ['Layout view', 'layout'],
+        ['layout beside the list', 'dock'],
+    ] as const)('closes the dialog of the %s when a share link opens another build', async (_name, place) => {
+        const pick = place === 'dock' || place === 'layout' ? box : node;
         if (place === 'dock') {
             pageWidth(1366);
             onTestFinished(() => pageWidth(1024));
         }
         saveRows();
         await mountApp();
-        if (place !== 'dock') fireEvent.click(within(buildPanel()).getByLabelText('Diagram view'));
+        if (place !== 'dock') fireEvent.click(within(buildPanel()).getByLabelText(place === 'layout' ? 'Layout view' : 'Diagram view'));
         if (place === 'fullscreen') fireEvent.click(within(buildPanel()).getByRole('button', { name: 'Fullscreen' }));
         const host = () => place === 'dock' ? document.querySelector<HTMLElement>('[data-configure-layout-dock]')! : place === 'fullscreen' ? fullscreen() : buildPanel();
-        fireEvent.click((place === 'dock' ? box : node)(host(), 1));
+        fireEvent.click(pick(host(), 1));
         setSpeed('3');
         const shared = formDataToConfig(build({ machines: [machine(1, { ...at(3.5), crafting_speed: 7 })] }));
         window.location.hash = new URL(await encodeShareLink({ name: 'Shared', config: shared }, 'https://example.com/')).hash;
         fireEvent(window, new Event('hashchange'));
         fireEvent.click(await screen.findByRole('button', { name: 'Open build' }));
         await act(async () => {});
-        expect(editors()).toEqual(after);
-        if (place === 'diagram') return;
+        expect(editors()).toEqual([]);
         // the page selects nothing, and the draft of the build before is gone without a question
+        expect(screen.queryByRole('dialog', { name: /^Discard changes/, hidden: true })).toBeNull();
+        // the new build opens on Configure's list or stays in the view: its machine opens with its own speed
+        if (place === 'diagram' || place === 'layout') fireEvent.click(within(buildPanel()).getByLabelText(place === 'layout' ? 'Layout view' : 'Diagram view'));
         expect(selected(host())).toBeNull();
+        fireEvent.click(pick(host(), 1));
+        expect(editors()).toEqual(['Machine 1']);
         expect(editor().getByRole('spinbutton', { name: 'Crafting Speed', hidden: true })).toHaveProperty('value', '7');
     });
 });

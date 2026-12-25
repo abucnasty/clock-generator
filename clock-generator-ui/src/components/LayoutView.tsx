@@ -204,13 +204,14 @@ function Legend({ unit_outline, part_tints = null, layout, regions, belts, combi
 /** Only the open build can be edited. The picture and the dialog read the same configuration. */
 export function EditableLayout(props: Pick<LayoutViewProps, 'orbits' | 'selection' | 'onSelectionChange' | 'install' | 'height' | 'zoom_slot'>) {
     const { config, drill_configs } = useConfigurationState();
+    const editing = useEntityEditDialog(props.onSelectionChange);
     return <LayoutSvgView {...props} machines={config.machines} inserters={config.inserters} belts={config.belts}
-        chests={config.chests} drills={drill_configs} ground_inserters={config._ground_inserters} editable />;
+        chests={config.chests} drills={drill_configs} ground_inserters={config._ground_inserters} editing={editing} />;
 }
 
 /** A selection-only picture, or the paste's full route when supplied. */
 export function LayoutView(props: LayoutViewProps) {
-    return props.route ? <LayoutRoutePicture {...props} route={props.route} /> : <LayoutSvgView {...props} editable={false} />;
+    return props.route ? <LayoutRoutePicture {...props} route={props.route} /> : <LayoutSvgView {...props} />;
 }
 
 /** A machine's prototype with its recipe and quality at the corner, a drill's type with its ore, a chest's type */
@@ -238,7 +239,8 @@ function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_cl
     );
 }
 
-function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, left_out_drills, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, part_tints = null, box, taken = null, editable = false, playback = null }: LayoutViewProps & { editable?: boolean }) {
+function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, left_out_drills, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, part_tints = null, box, taken = null, editing = null, playback = null }: LayoutViewProps & { editing?: ReturnType<typeof useEntityEditDialog> | null }) {
+    const editable = editing !== null;
     const { recipeLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters]);
     const tints = useMemo(() => unit_outline ?? regionTintsOf(orbits), [orbits, unit_outline]);
@@ -322,9 +324,8 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
         return () => frame.removeEventListener('wheel', onWheel);
     }, [frame, setTransform]);
 
-    const editing = useEntityEditDialog(onSelectionChange);
     const selectOnly = useCallback((kind: SelectorEntityType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
-    const onSelect = editable ? editing.open : selectOnly;
+    const onSelect = editing?.open ?? selectOnly;
     const zoomBy = (factor: number) => setTransform(before => {
         const zoom = clampZoom(before.zoom * factor);
         const centre = { x: (size.width || 800) / 2, y: (size.height || height) / 2 };
@@ -438,7 +439,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
             <Legend unit_outline={unit_outline} part_tints={part_tints} layout={layout} regions={tints} belts={belts} combinators={combinator_list} selected_combinator={selected_combinator}
                 onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={editable} docked={Boolean(zoom_slot)} brief={playback !== null} />
             <Notes layout={layout} chests={chests} />
-            {editable && editing.dialog}
+            {editing?.dialog}
         </Box>
     );
 }

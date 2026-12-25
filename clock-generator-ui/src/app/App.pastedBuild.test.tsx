@@ -10,7 +10,6 @@ import automationScaffold from 'clock-generator/resources/config-samples/science
 import copiesScaffold from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.scaffold?raw';
 import siloScaffold from 'clock-generator/resources/config-samples/smelting/lithium-plate/lithium-plate-80-silo-chest.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import '@/test/fastPage';
 import { partOf } from '@/test/testPart';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';

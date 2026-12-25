@@ -47,7 +47,6 @@ import { selectedPasteCauses } from '@/utils/pasteBlockers';
 import { workerAnswerOf } from '@/test/madeBuild';
 import type { RouteScene } from '@/utils/layoutRouteScene';
 import { MessageActionsContext } from '@/hooks/useMessages';
-import '@/test/fastPage';
 import { partOf } from '@/test/testPart';
 
 const part = partOf('ConfigImportExport', 'products', 'cuts', 'stops');

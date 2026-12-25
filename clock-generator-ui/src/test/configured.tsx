@@ -44,6 +44,7 @@ export function configured(ui: ReactElement, { config = build(), state = {}, act
         machines_max: null, eligible_outputs: [], destroyed_item_names: [], setpoint_reason: null, checked_coverage: null,
         drill_configs: config.drills?.configs ?? [], recipe_names: [], item_names_composite: [], mined_item_names: [],
         getRecipeInfo: () => null, laneFactsOf: () => null, output_transfers: null, output_generation_issues: [], output_transfers_loading: false,
+        library: { current_id: 'open-build' }, replaced_count: 0,
         ...state,
     } as ConfigurationState;
     return <ConfigurationProvider state={page} actions={actions as ConfigurationActions}>{ui}</ConfigurationProvider>;
