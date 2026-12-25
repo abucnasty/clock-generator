@@ -56,7 +56,7 @@ The check makes these runs of the exported clock, and stops at the first one tha
 - one run of 36,001 ticks from the start that every clock is judged from. It has no limit of 120 window cycles, which the usual long run has;
 - 16 runs of 108,000 ticks (30 minutes of game time) from a full build: it ran without its clock until everything in it was full and its output was blocked. The 16 runs start the clock at 16 places, spread evenly over its window cycle.
 
-The check stops a run early where the state of the build repeats. A buffer chest that no inserter takes from has room without end in this check: a chest that fills up stops every clock and says nothing about this one.
+The check stops a run early where the state of the build repeats. A buffer chest that no inserter takes from has unlimited room in this check: a chest that fills up stops every clock and says nothing about this one.
 
 A run falls short where more than one hand of items is missing and the loss goes on: over twice as many window cycles, more than one and a half times as many items are missing. A short dip that the build does not repeat is not a loss.
 
