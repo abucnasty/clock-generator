@@ -6,7 +6,7 @@
 --   stops        {name, y, limit}: a train stop east of the track
 --   signals      {y, closed}: a rail signal for northbound trains at the joint of two rails (y even); closed: held red by a
 --                constant combinator
---   trains       {front, records, cargo, filters, manual, coast}: the locomotive's front coupling at y `front`, one wagon behind it
+--   trains       {front, records, cargo, filters, manual}: the locomotive's front coupling at y `front`, one wagon behind it
 --     records    {station, ticks}: the schedule, each stop left after `ticks` ticks of standing there
 --     cargo      {slot, item, count}; filters {slot, item}
 --     manual     the train starts in manual mode, and drives only when an action says so

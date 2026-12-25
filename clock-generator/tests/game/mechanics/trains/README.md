@@ -49,9 +49,10 @@ An inserter's sleep is not visible from Lua. The recordings show when a hand or 
 
 The simulator's wagon starts with the slots that the game's wagon has when its train has stopped. In the 49 stands that begin
 with empty hands or with a hand at the pickup side, every hand and every slot is equal in every tick. The simulator's
-part request can put items only into a hand at the pickup side. So in the 13 stands that begin with a hand kept over the rail
+part request can put items only into a hand at the pickup side. So in the 14 stands that begin with a hand kept over the rail
 each inserter is compared by itself, the filling one from the drop of that hand on: every hand is equal. Two stands
-are not compared, because the item in the hand is nowhere else in the build.
+are not compared, because the item in the hand is nowhere else in the build. Nor are the two that begin with the run, in the
+tick in which the power comes on (`manual-parked`, and `creeping` before it rolls).
 
 ## What the script does that a normal train would not
 

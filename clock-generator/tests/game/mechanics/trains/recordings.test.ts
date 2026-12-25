@@ -264,7 +264,8 @@ describe("a train that stands without being at the stop, or passes", () => {
 });
 
 describe("the simulator's standing wagon", () => {
-    /** The stands of one line: at the station, and in manual mode from the first row in which the train stands */
+    /** The stands of one line: at the station, and in manual mode from the first row in which the train stands.
+     * `manual-parked` and the first 50 ticks of `creeping` are left out: they begin in the tick in which the power comes on */
     const STANDS: [run: string, line: string, train: number, from: number, to: number][] = [];
     beforeAll(() => {
         for (const run of TRAIN_RUNS) for (const line of run.lines) line.trains.forEach((_, k) => {
@@ -273,7 +274,8 @@ describe("the simulator's standing wagon", () => {
             const {from, to} = stand(rows, k);
             STANDS.push([run.name, line.name, k, from, line.name === "manual-at-station" ? 571 : to]);
         });
-        STANDS.push(["standing", "manual-while-braking", 0, 156, 701], ["standing", "red-signal-to-manual", 0, 300, 701]);
+        STANDS.push(["standing", "manual-while-braking", 0, 156, 701], ["standing", "red-signal-to-manual", 0, 300, 701],
+            ["standing", "creeping", 0, 205, 701]);
     });
 
     const simulated = (run: string, name: string, k: number, from: number, to: number, hands: string[]) => {
@@ -301,8 +303,8 @@ describe("the simulator's standing wagon", () => {
             stands++;
         }
         expect(refused).toEqual(["five-in-the-chest 2", "part-hand-other-item 2"]);
-        // 62 stands at the station and 2 in manual mode, less the 13 of the next test and the 2 above
-        expect(STANDS).toHaveLength(64);
+        // 62 stands at the station and 3 in manual mode, less the 14 of the next test and the 2 above
+        expect(STANDS).toHaveLength(65);
         expect(stands).toBe(49);
     });
 
@@ -324,6 +326,6 @@ describe("the simulator's standing wagon", () => {
             compared.push(`${name} ${k + 1}`);
         }
         expect(compared).toEqual([...[1, 2, 3, 4].map(phase => `stack-${phase} 2`), ...[0, 1, 2, 7].map(phase => `slow-${phase} 2`),
-            "room-for-half-a-hand 2", "stack-kept 2", "stack-kept 3", "slow-kept 2", "one-slot-open 2"]);
+            "room-for-half-a-hand 2", "stack-kept 2", "stack-kept 3", "slow-kept 2", "one-slot-open 2", "creeping 1"]);
     });
 });
