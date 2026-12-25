@@ -51,8 +51,8 @@ sort_options! {
     ],
     read_after: [
         log_timetable, first_cycle_stability, final_hand_drops, simulate_window_cycles, observation_ticks, record_histories,
-        machine_stock, stock_detail, fuel_levels, detect_repeat, record_next_repeat, observe_repeat_proof,
-        prove_repeat_cycles, cut_wait_jump, disturbance_trial
+        machine_stock, stock_detail, fuel_levels, detect_repeat, record_next_repeat, wake_count,
+        observe_repeat_proof, prove_repeat_cycles, cut_wait_jump, disturbance_trial
     ],
 }
 

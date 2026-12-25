@@ -12,8 +12,9 @@ use crate::contracts::config::Config;
 use crate::contracts::options::{PrepareOptions, RunOptions};
 use crate::contracts::request::{Members, Operation, Request};
 use crate::contracts::response::{self, plan::transfer_plan_as_value, KindAnswer};
+use crate::recording::wake_count;
 use crate::run::{self, Prepared, RunInput};
-use crate::serialization::{json_numbers::codec_number, OrderedJsonValue};
+use crate::serialization::{json_numbers::codec_number, written::written, OrderedJsonValue};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -327,7 +328,7 @@ impl Session {
             assert!(again.as_deref().is_ok_and(|again| response::same_answer(&response::reused_outcome_text(again), &response::reused_outcome_text(&text))), "a run from a kept warm-up differs from its run made again");
         }
         let log_option_bytes = if admitted.options.log_timetable == Some(true) { LOG_TIMETABLE_OPTION_BYTES } else { 0 };
-        let size = key.bytes().saturating_sub(log_option_bytes) + text_bytes;
+        let size = key.bytes().saturating_sub(log_option_bytes + answer_size::wake_count_option_bytes(options_text)) + text_bytes;
         self.answers.keep(key, &text, size);
         Ok(text)
     }
@@ -389,7 +390,7 @@ impl Session {
     }
 
     /// `run_admitted`, with the bytes its answers' bounds count for the text: its length with the compact members in their
-    /// ordinary form (`AnswerSize`), or for a run that records the maker log's timetable (`log_timetable`) the length of the
+    /// ordinary form and without the counts of its recording (`AnswerSize`), or for a run that records the maker log's timetable (`log_timetable`) the length of the
     /// same answer without the timetable
     fn run_admitted_counted(&mut self, admitted: &Admitted) -> Result<(String, usize), String> {
         let Session { data, radius, prepared, warm_ups, .. } = self;
@@ -408,9 +409,16 @@ impl Session {
                         *work = crate::execution::outcome::LoopWork::stepped(work.credited);
                     }
                 }
-                let text = response::outcome_text(&outcome, admitted.members);
+                // the counts of its recording, where the options ask for them
+                let counts = admitted.options.wake_count.as_ref().zip(outcome.stock.as_ref().and_then(|stock| stock.as_ref().ok()))
+                    .and_then(|(asked, stock)| wake_count::count(asked, stock, outcome.fields.state_repeat.as_ref())).map(written);
+                if let Some(counts) = &counts {
+                    outcome.answer_size.leave_out_wake_count(counts);
+                }
+                let beside = response::Beside { wake_count: counts.as_deref(), ..Default::default() };
+                let text = response::outcome_text_with(&outcome, admitted.members, beside);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
-                    let bytes = response::outcome_text(&outcome, admitted.members).len();
+                    let bytes = response::outcome_text_with(&outcome, admitted.members, beside).len();
                     (text, outcome.answer_size.bytes(bytes))
                 } else {
                     let bytes = outcome.answer_size.bytes(text.len());

@@ -1,4 +1,4 @@
-import { type ItemRef } from "../data/item-ref";
+import { ItemMap, type ItemRef } from "../data/item-ref";
 import { FactorioBlueprint } from "../blueprints/blueprint";
 import { Config } from "../config";
 import { Entity, EntityId, handSizeFor, Inserter } from "../entities";
@@ -147,6 +147,9 @@ export interface CountedInserter extends InserterEnds {
     drop_kind: EndKind;
     /** Items in a full hand: the largest of the items it carries */
     hand_size: number;
+    /** The most its hand holds of an item, as `handSizeOf` gives it: the size of the items named, else the stack size */
+    hand_sizes: ItemMap<number>;
+    stack_size: number;
     /** For a pickup from a belt: whether every lane of that belt ends in a dead end, so the pickup has backpressure; absent for any other pickup */
     pickup_has_backpressure?: boolean;
 }
@@ -176,17 +179,37 @@ export function countedInserters(config: Config): CountedInserter[] {
             lane_facts.lanesOf(inserter.source.entity_id.number).every(isDeadEnd) }),
         drop_kind: endKindOf(inserter.sink.entity_id),
         hand_size: handSize(inserter),
+        hand_sizes: inserter.hand_sizes ?? new ItemMap(),
+        stack_size: inserter.metadata.stack_size,
     }));
 }
 
 /** The machines at the ends of every inserter of the config (the wake-ups read these) */
 export function inserterEnds(config: Config): InserterEnds[] {
-    return countedInserters(config).map(({ pickup_kind, drop_kind, hand_size, pickup_has_backpressure, ...ends }) => ends);
+    return countedInserters(config).map(({ pickup_kind, drop_kind, hand_size, hand_sizes, stack_size, pickup_has_backpressure, ...ends }) => ends);
 }
 
 /** The wake-ups and counters of a simulated run over [from_tick, to_tick), with stock before and after for context. */
 export function wakeUpsAndCountersOfStock(stock: StockRecording, config: Config, from_tick: number, to_tick = stock.ticks): { wake_ups: WakeUps; counters: InserterCounters } {
     return countersOfStock(stock, countedInserters(config), from_tick, { copies: config.setpoint.copies ?? 1 }, to_tick);
+}
+
+/** What the hand and the clock of an inserter do over the ticks counted (`InserterCount` has them a minute) */
+export interface InserterTally {
+    inserter_id: string;
+    working: number;
+    waiting_for_items: number;
+    waiting_for_space: number;
+    disabled: number;
+    grabs: number;
+    swings: number;
+    part_hand_swings: number;
+    extra_grabs: number;
+    switch_ons: number;
+    switch_offs: number;
+    ons_at_rest: number;
+    /** Crafts that joined a grab (`merged_crafts_per_minute`) */
+    merged: number;
 }
 
 /** `wakeUpsAndCountersOfStock` for inserters already read from the config */
@@ -216,14 +239,9 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
             merged.set(inserter_id, (merged.get(inserter_id) ?? 0) + 1);
         }
     });
-    const woken = new Map(wake_ups.inserters.map(it => [it.inserter_id, it]));
-    const ticks = wake_ups.ticks;
-    const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
-
-    const inserters: InserterCount[] = counted.flatMap(inserter => {
+    const tallies = counted.flatMap((inserter): InserterTally[] => {
         const series = recorded.get(inserter.inserter_id);
-        const wakes = woken.get(inserter.inserter_id);
-        if (series === undefined || wakes === undefined) {
+        if (series === undefined) {
             return [];
         }
         const { factorio_state: states, held } = series;
@@ -290,6 +308,24 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
                 swing_grabs = 0;
             }
         }
+        return [{ inserter_id: inserter.inserter_id, working, waiting_for_items, waiting_for_space, disabled, grabs, swings, part_hand_swings, extra_grabs,
+            switch_ons, switch_offs, ons_at_rest, merged: merged.get(inserter.inserter_id) ?? 0 }];
+    });
+    return { wake_ups, counters: countersOfTallies(counted, tallies, wake_ups, build.copies) };
+}
+
+/** The counters a minute of inserters counted with their wake-ups */
+export function countersOfTallies(counted: readonly CountedInserter[], tallies: readonly InserterTally[], wake_ups: WakeUps, copies: number): InserterCounters {
+    const woken = new Map(wake_ups.inserters.map(it => [it.inserter_id, it]));
+    const tallied = new Map(tallies.map(it => [it.inserter_id, it]));
+    const ticks = wake_ups.ticks;
+    const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
+    const inserters: InserterCount[] = counted.flatMap(inserter => {
+        const tally = tallied.get(inserter.inserter_id);
+        const wakes = woken.get(inserter.inserter_id);
+        if (tally === undefined || wakes === undefined) {
+            return [];
+        }
         return [{
             inserter_id: inserter.inserter_id,
             pickup_kind: inserter.pickup_kind,
@@ -297,26 +333,23 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
             drop_kind: inserter.drop_kind,
             input_wake_ups_per_minute: wakes.input_wake_ups_per_minute,
             output_wake_ups_per_minute: wakes.output_wake_ups_per_minute,
-            working_ticks_per_minute: perMinute(working),
-            waiting_for_items: { end: "source" as const, kind: inserter.pickup_kind, ticks_per_minute: perMinute(waiting_for_items) },
-            waiting_for_space: { end: "sink" as const, kind: inserter.drop_kind, ticks_per_minute: perMinute(waiting_for_space) },
-            grabs_per_minute: perMinute(grabs),
-            swings_per_minute: perMinute(swings),
-            part_hand_swings_per_minute: perMinute(part_hand_swings),
-            extra_grabs_per_minute: perMinute(extra_grabs),
-            switch_ons_per_minute: perMinute(switch_ons),
-            switch_offs_per_minute: perMinute(switch_offs),
-            switch_ons_at_rest_per_minute: perMinute(ons_at_rest),
-            switch_ons_moving_per_minute: perMinute(switch_ons - ons_at_rest),
-            network_width: disabled > 0 ? null : 0,
-            ...(inserter.pickup_kind === "machine" && { merged_crafts_per_minute: perMinute(merged.get(inserter.inserter_id) ?? 0) }),
+            working_ticks_per_minute: perMinute(tally.working),
+            waiting_for_items: { end: "source" as const, kind: inserter.pickup_kind, ticks_per_minute: perMinute(tally.waiting_for_items) },
+            waiting_for_space: { end: "sink" as const, kind: inserter.drop_kind, ticks_per_minute: perMinute(tally.waiting_for_space) },
+            grabs_per_minute: perMinute(tally.grabs),
+            swings_per_minute: perMinute(tally.swings),
+            part_hand_swings_per_minute: perMinute(tally.part_hand_swings),
+            extra_grabs_per_minute: perMinute(tally.extra_grabs),
+            switch_ons_per_minute: perMinute(tally.switch_ons),
+            switch_offs_per_minute: perMinute(tally.switch_offs),
+            switch_ons_at_rest_per_minute: perMinute(tally.ons_at_rest),
+            switch_ons_moving_per_minute: perMinute(tally.switch_ons - tally.ons_at_rest),
+            network_width: tally.disabled > 0 ? null : 0,
+            ...(inserter.pickup_kind === "machine" && { merged_crafts_per_minute: perMinute(tally.merged) }),
         }];
     });
     const wired = inserters.filter(it => it.network_width === null).length;
-    return {
-        wake_ups,
-        counters: { ticks, wired_inserters: wired, unwired_inserters: inserters.length - wired, copies: build.copies, deciders: null, inserters },
-    };
+    return { ticks, wired_inserters: wired, unwired_inserters: inserters.length - wired, copies, deciders: null, inserters };
 }
 
 /**
