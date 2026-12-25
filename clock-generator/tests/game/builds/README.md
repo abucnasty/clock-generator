@@ -921,7 +921,7 @@ What the recordings do not show: any other start, another tick of the clock at t
 
 [fixtures/chest-chain-long-run](fixtures/chest-chain-long-run) keeps for each clock its windows and every tick of its run: the clock, the inserters it lets work, all hands,
 the chests, and the state, crafts and contents of each machine. [productivity-module-80-chest-chain-long-run.test.ts](productivity-module-80-chest-chain-long-run.test.ts)
-reads them without the game. To record again, run the setup check first (one window cycle), then one clock at a time. The three runs take 53,526 ticks together.
+reads them without the game. To record again, run the case of one window cycle first, then one clock at a time. The three runs take 53,526 ticks together.
 The test refuses a second run of a case in the same folder. The game runs uncached, and only when the folder is named:
 
 ```bash
