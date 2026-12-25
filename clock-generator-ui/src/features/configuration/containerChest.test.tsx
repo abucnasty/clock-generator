@@ -2,10 +2,14 @@
 import { itemRef as fixtureItem, sameItem, ChestType } from "clock-generator/light";
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
 import { ChestFilterSlotSelector } from './fields/ChestFilterSlotSelector';
 import { screen } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
+    encodeBlueprintFileBrowser,
+    importBlueprint,
     installRunBackend,
     ConfigSchema,
     FactorioDataService,
@@ -199,10 +203,10 @@ describe('the fields of each type', () => {
         expect(screen.queryByText(/Unfiltered slots accept any item/)).toBeNull();
     });
 
-    it('shows a slot blocked in the config as No item, and offers a way to block the remaining slots', async () => {
+    it('shows a slot blocked in the config as blocked, and offers a way to block the remaining slots', async () => {
         const chest = formChest(CONTAINERS.blockedCar);
         const { user, onChange, announce } = showFields(chest);
-        expect(slots().slice(1, 3)).toEqual(['Slot 2: Blocked (no-item)', 'Slot 3: Blocked (no-item)'].map(name => screen.getByRole('button', { name })));
+        expect(slots().slice(1, 3)).toEqual(['Slot 2: Blocked', 'Slot 3: Blocked'].map(name => screen.getByRole('button', { name })));
         expect(screen.getByText(`${slotCountsText({ filtered: 1, blocked: 2, free: 77 })} · Unfiltered slots accept any item`)).toBeDefined();
         // the game draws no number in an empty slot's corner, and a filter faded
         expect(slots().map(slot => slot.textContent).join('')).toBe('');
@@ -220,8 +224,8 @@ describe('the fields of each type', () => {
         if (car.type !== ChestType.CAR) throw new Error('not a car');
         const painted = { ...car, slot_filters: paintSlotFilters(paintSlotFilters(car.slot_filters ?? [], [2], fixtureItem("deconstruction-planner")), [3], fixtureItem("no-item")) };
         showFields(painted);
-        expect(screen.getByRole('button', { name: 'Slot 2: Blocked (deconstruction-planner)' })).toBeDefined();
-        expect(screen.getByRole('button', { name: 'Slot 3: Blocked (no-item)' })).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Slot 2: Blocked' })).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Slot 3: Blocked' })).toBeDefined();
         const saved = readSavedConfig(serializeConfig({ ...configToFormData(build(CONTAINERS.car)), chests: [painted] }))!;
         expect(containerOf(saved)).toMatchObject({ slot_filters: [{ slot: 1, item: { name: "iron-plate", quality: "normal" } }, { slot: 2, blocked: true, _marker: 'deconstruction-planner' }, { slot: 3, blocked: true, _marker: 'no-item' }] });
         expect(formDataToConfig(saved).chests![0]).toEqual({ ...build(CONTAINERS.car).chests![0],
@@ -233,7 +237,7 @@ describe('the fields of each type', () => {
             { slot: 3, item: fixtureItem("no-item") }, { slot: 4, blocked: true }] });
         showFields(chest);
         expect(slots().slice(0, 4)).toEqual(['Slot 1: iron-plate filter', 'Slot 2: deconstruction-planner filter', 'Slot 3: no-item filter',
-            'Slot 4: Blocked (no-item)'].map(name => screen.getByRole('button', { name })));
+            'Slot 4: Blocked'].map(name => screen.getByRole('button', { name })));
         expect(screen.getByText(/^3 filtered · 1 blocked · 76 free/)).toBeDefined();
     });
 });
@@ -365,6 +369,94 @@ describe('inventory filter editing', () => {
         expect(shownSlotFilter({ slot: 4, blocked: true })).toEqual(fixtureItem("no-item"));
         expect(paintSlotFilters(painted, [2], fixtureItem("coal"))[1]).toEqual({ slot: 2, item: { name: "coal", quality: "normal" } });
     });
+});
+
+describe('a cargo wagon whose last slots are blocked, at another quality', () => {
+    type Filters = SlotFilterFormData[];
+    const blocked = (from: number, to: number): Filters => from > to ? [] : slotRange(from, to).map(slot => ({ slot, blocked: true }));
+    const iron = (slot: number) => ({ slot, item: fixtureItem('iron-plate') });
+    const formOf = (quality: string, slot_filters?: Filters) =>
+        configToFormData(build({ type: ChestType.CARGO_WAGON, quality, ...(slot_filters && { slot_filters }) }));
+    const filtersOf = (chest: ChestFormData) => (chest as { slot_filters?: Filters }).slot_filters;
+
+    /** Chooses each quality in turn in the wagon's own field; `reload` saves and loads the build after each choice */
+    async function choose(form: ConfigFormData, qualities: string[], { reload = false } = {}) {
+        let current = form;
+        function Page() {
+            const [chest, setChest] = useState(containerOf(form));
+            return <ChestFields chest={chest} item_names={['iron-plate']} onSwitchType={vi.fn()} onChange={update => {
+                current = updateChest(current, 0, update as Partial<ChestFormData>);
+                if (reload) current = readSavedConfig(serializeConfig(current))!;
+                setChest(containerOf(current));
+            }} />;
+        }
+        const { user, unmount } = show(<Page />);
+        const steps: (Filters | undefined)[] = [];
+        for (const quality of qualities) {
+            await user.click(screen.getByRole('combobox', { name: `Quality, ${chestLabel(containerOf(form))}` }));
+            await user.click(screen.getByRole('option', { name: qualityLabel(quality as 'normal') }));
+            steps.push(filtersOf(containerOf(current)));
+        }
+        unmount();
+        return { steps, form: current };
+    }
+    const accepted = (form: ConfigFormData) => expect(() => validateConfig(ConfigSchema.parse(formDataToConfig(form)))).not.toThrow();
+
+    it('keeps the slots behind the red bar of a pasted wagon blocked when the wagon grows', async () => {
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562954249961473, entities: [
+            { entity_number: 1, name: 'infinity-chest', position: { x: 404.5, y: 0.5 },
+                infinity_settings: { remove_unfiltered_items: true, filters: [{ name: 'iron-plate', count: 100, mode: 'exactly', index: 1 }] } },
+            { entity_number: 2, name: 'stack-inserter', position: { x: 405.5, y: 0.5 }, direction: 12 },
+            { entity_number: 3, name: 'cargo-wagon', position: { x: 407, y: 0 }, orientation: 0, inventory: { bar: 20 } },
+        ] } } as never);
+        const pasted = importBlueprint(text, { research: JSON.parse(allResearchJson), answers: {} }, JSON.parse(factorioData));
+        if (pasted.kind !== 'build') throw new Error(pasted.problem);
+        const wagon = pasted.chests.find(chest => chest.type === ChestType.CARGO_WAGON)!;
+        expect(wagon).toMatchObject({ slot_filters: blocked(21, 40) });
+        const { steps, form } = await choose(formOf('normal', (wagon as { slot_filters: Filters }).slot_filters), ['legendary']);
+        expect(steps).toEqual([blocked(21, 100)]);
+        expect(slotCounts(steps[0]!, 100)).toEqual({ filtered: 0, blocked: 80, free: 20 });
+        accepted(form);
+    });
+
+    it.each([false, true])('has the same slots after it was made smaller and larger again (saved and loaded in between: %s)', async reload => {
+        // the bar before slot 40, from normal and from legendary: no blocked slot is left past the smaller wagon's last one
+        expect((await choose(formOf('normal', blocked(21, 40)), ['legendary', 'normal', 'legendary'], { reload })).steps)
+            .toEqual([blocked(21, 100), blocked(21, 40), blocked(21, 100)]);
+        const small = await choose(formOf('legendary', [iron(1), ...blocked(21, 100)]), ['normal'], { reload });
+        expect(small.steps).toEqual([[iron(1), ...blocked(21, 40)]]);
+        accepted(small.form);
+        expect((await choose(small.form, ['uncommon', 'legendary'], { reload })).steps).toEqual([[iron(1), ...blocked(21, 50)], [iron(1), ...blocked(21, 100)]]);
+        // the bar behind slot 40: the smaller wagon ends in an open slot, so its filters stay as they are
+        expect((await choose(formOf('legendary', blocked(61, 100)), ['normal', 'epic', 'legendary'], { reload })).steps)
+            .toEqual([blocked(61, 100), blocked(61, 70), blocked(61, 100)]);
+        // every slot
+        expect((await choose(formOf('normal', blocked(1, 40)), ['legendary', 'normal', 'legendary'], { reload })).steps)
+            .toEqual([blocked(1, 100), blocked(1, 40), blocked(1, 100)]);
+    });
+
+    it('keeps the new slots open where the last slot is open or takes an item', async () => {
+        for (const filters of [undefined, [], blocked(1, 39), [...blocked(1, 39), iron(40)]] as const) {
+            expect((await choose(formOf('normal', filters as Filters | undefined), ['legendary', 'normal', 'legendary'])).steps).toEqual([filters, filters, filters]);
+        }
+    });
+
+    it('keeps a filter with an item past the last slot, and gives new slots the marker of the last one', async () => {
+        const kept = [...blocked(21, 40), iron(45)];
+        expect((await choose(formOf('normal', kept), ['uncommon', 'normal'])).steps)
+            .toEqual([[...blocked(21, 44), iron(45), ...blocked(46, 50)], kept]);
+        const form = formOf('normal');
+        const painted = updateChest(form, 0, { slot_filters: paintSlotFilters([], [40], fixtureItem('deconstruction-planner')) } as Partial<ChestFormData>);
+        expect((await choose(painted, ['uncommon'])).steps[0]).toEqual(slotRange(40, 50).map(slot => ({ slot, blocked: true, _marker: 'deconstruction-planner' })));
+    });
+});
+
+it.each(['no-item', 'deconstruction-planner', undefined] as const)('calls a slot blocked, whatever blocks it: %s', async _marker => {
+    const chest = containerChest(1, ChestType.CARGO_WAGON, { slot_filters: [{ slot: 5, blocked: true, ...(_marker && { _marker }) }] });
+    const { user } = show(<ChestFields chest={chest} item_names={['iron-plate']} onChange={vi.fn()} onSwitchType={vi.fn()} />);
+    await user.hover(screen.getByRole('button', { name: 'Slot 5: Blocked' }));
+    expect((await screen.findByRole('tooltip')).textContent)
+        .toBe('Slot 5: Blocked; inserters cannot fill it. Shift + right-click to copy; right-click to clear.');
 });
 
 describe('the count of an inventory', () => {
