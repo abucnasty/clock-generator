@@ -32,6 +32,8 @@
 -- exit at the join. Its pieces come after the line's own, in the order of its travel, and the sink is its last one. Its lane next to the bend is the near one.
 -- `puts` = {{tick, ahead, lane, slot?}, ...}: copper stacks put on the start of the line (or of its piece in `slot`), and with `onto.puts` = {{tick, ahead}, ...} on the near lane, at ticks
 -- after `go`. Those that found no room are in `refused`. `drain` = {free, ticks}: the sink is emptied every tick before tick `free` after `go`, then only at `ticks`.
+-- `second` = {slot, items, every}: an inserter like the scenario's own, on the same side, that drops onto the line in slot `slot`. `items` copper plates come into its chest
+-- at `go` and then every `every` ticks.
 -- `belt_stack`: the belt stack size of this scenario alone, whose entities belong to a force of their own with the same bonuses otherwise.
 -- `path` = {pieces, ends, touches} in place of an approach: one line of any pieces, with any number of hands and side belts. `pieces`: words along the travel,
 -- "b" a belt, "L" and "R" a turn to the left and right, "i<n>" an underground entrance with n free tiles behind it, "o" an exit. `ends`: "loader" (into a
@@ -510,6 +512,19 @@ local function build(index, spec)
         power.power_production = 1e7
         power.energy = 1e10
     end
+    if spec.second then
+        local slot, side = spec.second.slot, approach.iv
+        assert(side ~= 0 and reach == 1, "a second inserter stands beside the line, one slot away")
+        run.second = assert(surface.create_entity({name = spec.inserter, position = at(slot, side), force = owner, direction = DIRECTIONS[pickup_dir], quality = spec.quality}),
+            "could not build the second inserter of " .. spec.name)
+        if spec.hand then run.second.inserter_stack_size_override = spec.hand end
+        run.second_chest = assert(surface.create_entity({name = "steel-chest", position = at(slot, 2 * side), force = owner}), "chest of the second inserter of " .. spec.name)
+        assert(surface.create_entity({name = "small-electric-pole", position = at(slot - 1, side), force = owner}), "pole of the second inserter of " .. spec.name)
+        local power = assert(surface.create_entity({name = "electric-energy-interface", position = at(slot - 1, 4 * side), force = owner}), "power of the second inserter of " .. spec.name)
+        power.electric_buffer_size = 1e10
+        power.power_production = 1e7
+        power.energy = 1e10
+    end
     local queue_placed
     if spec.queue then
         queue_placed = {}
@@ -695,6 +710,9 @@ script.on_nth_tick(1, function()
         end
         if spec.take and since == run.take_at and spec.take.counts[run.take_index] then take_stacks(run, t) end
         if spec.consumer and since == spec.consumer.from then run.consumer.disabled_by_script = false end
+        if spec.second and t >= go and (t - go) % spec.second.every == 0 then
+            assert(run.second_chest.insert({name = "copper-plate", count = spec.second.items}) == spec.second.items, "chest of the second inserter of " .. spec.name)
+        end
         if t == go and spec.items ~= 0 then
             local source = spec.source and run.chest.get_output_inventory() or run.chest
             assert(source.insert({name = spec.item or "iron-plate", count = spec.items or 64}) == (spec.items or 64), "chest of " .. spec.name)

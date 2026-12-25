@@ -55,6 +55,8 @@ export interface DropCase {
     take?: {first: number; gaps: number[]; counts: number[]; at?: number};
     /** An inserter across the line that takes from it beside `slot`, from tick `from` on */
     consumer?: {name: string; quality?: string; hand?: number; slot: number; from: number};
+    /** A second inserter of the same kind and hand on the same side, which drops on the same lane onto the belt in `slot`: `items` copper plates come into its chest at the fill and then `every` so many ticks */
+    second?: {slot: number; items: number; every: number};
     /** The stream runs on `lane` only */
     one_lane?: boolean;
     /** The bend's line, after `gap` straight belts, runs from the side onto a belt (or an underground end) that runs along the line's first belts or against them */
@@ -752,6 +754,31 @@ function closeCases(): DropCase[] {
         ticks: 200, items: 3200, side: "right", side_slot: 1, side_traffic: {ticks: Array.from({length: 12}, (_, k) => from + 13 * k), period: 1_000_000, phase: 0, stop: 10_000}});
     return cases;
 }
+/**
+ * Drops onto an underground entrance by the length of its tunnel, made only when DROP_TIMING_RUNS names the run: from which length on does the game end up holding the
+ * entrance and its tunnel as two lines? The chest is filled 640 ticks after the line was built, when its pieces are joined, and the hands go on for 1,260 ticks, twice as
+ * long as a split has taken. From beside, one copy stands left of the line and one right of it, all behind the same number of belts. In the last cells a second
+ * inserter drops onto the lane one or two belts before the entrance: a hand every SECOND_EVERY ticks, so that most hands at the entrance still meet an empty lane.
+ */
+const TUNNEL_LEAD = 5, SECOND_EVERY = 300;
+function tunnelCases(): DropCase[] {
+    const {label, ...base} = LEGENDARY_STACK, cases: DropCase[] = [];
+    const add = (approach: Approach, tunnel: number, state: string, more: Partial<DropCase> = {}) => cases.push({name: `${approach}-east-${label}-tunnel${tunnel}-${state}`,
+        approach, direction: "east", ...base, whole: true, joins: true, go: LATE, items: 1600, tunnel, ...more});
+    const beside = ["entrance-left", "entrance-right"] as const;
+    const alone = (tunnel: number) => {
+        for (const approach of beside) add(approach, tunnel, "alone", {lead: TUNNEL_LEAD});
+        for (const copy of [0, 1]) add("entrance-from-upstream", tunnel, `alone${copy}`);
+    };
+    const withSecond = (before: number) => {
+        for (const approach of beside) add(approach, 1, `second${before}`, {lead: TUNNEL_LEAD, second: {slot: -before, items: 16, every: SECOND_EVERY}});
+    };
+    for (const tunnel of [0, 1, 3, 4]) alone(tunnel);
+    for (const before of [1, 2]) withSecond(before);
+    return cases;
+}
+const TUNNEL_RUN: DropRun = {name: "tunnels-turbo", go: GO, ticks: 1260, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: tunnelCases()};
+
 /** Scenarios of joins-turbo, built again as controls */
 const CLOSE_CONTROLS = ["front-line-stops-2", "bend-left-facing-onto-against-own-dense", "bend-left-facing-onto-along-own-stops"];
 /** Built and not kept: the side belt feeds the lane nearer to the inserter, and the hand drops on the other one */
@@ -864,7 +891,7 @@ export const CONTROLS_OF: Record<string, [run: DropRun, scenario: string][]> = {
 /** The runs of every game test pass */
 export const ALL_RUNS: DropRun[] = [...VALIDATION_RUNS, ...STACK_RUNS, ...KIND_RUNS];
 /** The runs made only when DROP_TIMING_RUNS names them */
-export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN, JOIN_RUN, CLOSE_RUN];
+export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN, JOIN_RUN, CLOSE_RUN, TUNNEL_RUN];
 /** Runs of lines of any pieces, made only when DROP_TIMING_RUNS names them. recordings/ keeps of them what path-splits.ts says */
 export const PATH_RUNS: DropRun[] = [PATH_RUN];
 /** The scenarios a run's recording keeps */
