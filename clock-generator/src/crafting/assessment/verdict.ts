@@ -1,12 +1,12 @@
 import type { LoopStockBound } from "../candidates/loop-stock-bound";
 import type { ConfirmationCut } from "../trial/confirmation-cut";
 import type { CopyAfterLoss, DisturbanceTrialVerdict, LossOutcome, TrialCountAtRate } from "../trial/disturbance-trial";
-import type { CopiesTrialVerdict } from "../shared-lane-trial";
+import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
 import type { ExportShortfall } from "../trial/export-delivery";
 import type { FullOutputChest } from "../trial/full-output-chests";
 import type { InserterCounters } from "../wake-ups/inserter-counters";
 import type { SimulationStabilityCheck } from "../plan/unclocked-run-types";
-import type { ResultsTaken } from "../results-taken";
+import type { ResultsTaken } from "../explain/results-taken";
 import type { StartDependence } from "../trial/start-dependence";
 import type { LongRunLimit } from "../trial/trial-long-run";
 import type { WakeUps } from "../wake-ups/wake-ups-types";
@@ -15,6 +15,7 @@ import type { OutputReason } from "./long-run";
 import type { ClockRunProof, PricedProofSummary, ProofLedgerRow } from "./proof-ledger";
 import type { ClockSharedLaneLoss } from "./shared-lanes";
 import type { TargetProduction } from "./target-production";
+import type { LongerRunResult } from "../trial/selected-clock-check";
 
 /**
  * What the trial of a clock on its build found, in the terms of GOALS.md: whether it holds its expected output, whether
@@ -87,6 +88,12 @@ export interface ClockAssessment {
      * any other clock.
      */
     loop_stock_bound?: LoopStockBound;
+    /**
+     * What the check of the selected clock over a longer run found (selected-clock-check.ts), where the clock did not pass it: the
+     * loss it was refused for, which `holds` and `items_per_second` are of, or that a run gave no answer. Absent on a clock that
+     * passed, and on one that was not checked, since only the clock about to be selected is.
+     */
+    longer_run?: LongerRunResult;
 }
 
 /**

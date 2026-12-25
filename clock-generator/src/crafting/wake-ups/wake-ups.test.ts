@@ -361,6 +361,77 @@ describe("the rule \"kept-lists\"", () => {
         expect(wakeUps([no_room], [plant_again], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
     });
 
+    it("counts one that went to sleep at the container a machine places into and was woken by a placing later in that tick", () => {
+        const at_container = { source_machine_id: null, source_placer_id: "machine:1" };
+        const placer = (results_placed: number[]): WatchedMachine => ({ ...machine("machine:1", 4, [2]), results_placed });
+        // its hand rises to a part in tick 2 and the container is empty then; the placing of that tick wakes it
+        const [taker] = partHand(at_container, 0);
+        expect(wakeUps([taker], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(3600 / 3);
+        // a craft that gives none does not, nor does a container no machine places into
+        expect(wakeUps([taker], [placer([0, 0, 0, 0])], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
+        const [elsewhere] = partHand({ source_machine_id: null }, 0);
+        expect(wakeUps([elsewhere], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
+        // switched off in that tick, it was still updated in it; an empty hand that finds nothing there sleeps too
+        const [off] = partHand({ ...at_container, states: [WORKING, WORKING, OFF, OFF] }, 0);
+        expect(wakeUps([off], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(3600 / 3);
+        const empty = withHand([WORKING, WORKING, SOURCE, WORKING], [4, 0, 0, 1], at_container);
+        expect(wakeUps([empty], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(3600 / 3);
+        // a full hand is on its way
+        const [full] = partHand({ ...at_container, held: [4, 4, 16, 16] }, 0);
+        expect(wakeUps([full], [placer([0, 0, 1, 1])], 0, 4).inserters[0].wake_ups_per_minute).toBe(0);
+    });
+
+    it("counts one that took a part from a container and was woken by a craft start of the machine it puts into", () => {
+        const from_container = { source_machine_id: null, takes_from_container: true, sink_machine_id: "machine:2" };
+        const wakes = (taker: WatchingInserter, crafts: number[], rest: WatchingInserter[] = [], more: Partial<WatchedMachine> = {}) =>
+            wakeUps([taker, ...rest], [{ ...machine("machine:2", 6, crafts), ...more }], 0, 6).inserters[0].input_wake_ups_per_minute / (3600 / 5);
+        const taker = (states: string[], held: number[], ends: Partial<WatchingInserter> = {}) => withHand(states, held, { ...from_container, handSizeOf: () => 16, ...ends });
+        const waiting = [WORKING, WORKING, MORE, MORE, MORE, MORE], part = [0, 0, 5, 5, 5, 5];
+        // its hand rises to a part in tick 2: the first craft start after it wakes it, and it then waits for items alone
+        expect(wakes(taker(waiting, part), [4])).toBe(1);
+        expect(wakes(taker(waiting, part), [3, 5])).toBe(1);
+        // later in the tick it went to sleep in: the game shows it working then
+        expect(wakes(taker([WORKING, WORKING, WORKING, MORE, MORE, MORE], part), [2])).toBe(1);
+        // the other alarms of that list: a fuel item taken, products taken
+        expect(wakes(taker(waiting, part), [], [], { fuel_taken: [false, false, false, true, false, false] })).toBe(1);
+        const other = { ...inserter(waiting, { source_machine_id: "machine:2", sink_machine_id: null, held: [0, 0, 0, 0, 3, 3] }), inserter_id: "inserter:2" };
+        expect(wakes(taker(waiting, part), [], [other])).toBe(1);
+        // woken by a drop it took nothing of (shown working), it waits for items alone from its next update on
+        expect(wakes(taker([WORKING, WORKING, MORE, WORKING, MORE, MORE], part), [5])).toBe(0);
+        // asleep there with an empty hand and woken by a drop, which is not counted: it takes a part a tick later and goes to
+        // sleep in that update, whatever it is shown as while its hand is empty and in the tick of the take
+        for (const woken of [SOURCE, WORKING]) for (const took of [MORE, WORKING]) {
+            const late = taker([WORKING, SOURCE, woken, took, MORE, MORE], [0, 0, 0, 5, 5, 5]);
+            expect(wakes(late, [4])).toBe(took === MORE ? 1 : 0);
+            expect(wakes(late, [3])).toBe(1);
+        }
+        // switched off asleep it keeps the list
+        expect(wakes(taker([WORKING, WORKING, MORE, OFF, OFF, OFF], part), [4])).toBe(1);
+        // not where it took nothing in that update, with a full hand, or from a chest that never runs out or a belt
+        expect(wakes(taker(waiting, [5, 5, 5, 5, 5, 5]), [4])).toBe(0);
+        expect(wakes(taker([WORKING, WORKING, WORKING, WORKING, WORKING, WORKING], [0, 0, 16, 16, 16, 16]), [4])).toBe(0);
+        expect(wakes(taker(waiting, part, { takes_from_container: undefined }), [4])).toBe(0);
+    });
+
+    it("leaves one at the container it takes from when another inserter made room in the machine before its update", () => {
+        // both are switched on in tick 1, where the machine is full; the other takes from it in tick 2 and is updated first
+        const waits = withHand([OFF, SPACE, SOURCE, SOURCE, SOURCE, SOURCE], [0, 0, 0, 0, 0, 0],
+            { source_machine_id: null, takes_from_container: true, sink_machine_id: "machine:1", handSizeOf: () => 16 });
+        const takes = withHand([OFF, WORKING, WORKING, WORKING, WORKING, WORKING], [0, 0, 16, 16, 16, 16], { inserter_id: "inserter:2", source_machine_id: "machine:1", sink_machine_id: null });
+        const woken = (taker: Partial<WatchingInserter>, crafts: number[], rest: WatchingInserter[] = [takes], placed: WatchedMachine[] = []) => {
+            const ticks: [number, string][] = [];
+            wakeUps([{ ...waits, ...taker }, ...rest], [machine("machine:1", 6, crafts), ...placed], 0, 6, (id, tick, end) => { if (id === "inserter:1") ticks.push([tick, end]); });
+            return ticks;
+        };
+        // no craft start wakes it: not a later one, and not one later in the tick of the take
+        expect(woken({}, [4])).toEqual([]);
+        expect(woken({}, [2, 4])).toEqual([]);
+        // what a machine places into that container does
+        expect(woken({ source_placer_id: "machine:3" }, [], [takes], [{ ...machine("machine:3", 6, []), results_placed: [0, 0, 0, 0, 1, 1] }])).toEqual([[4, "source"]]);
+        // room that the machine alone makes, by a craft start later in the tick, finds it on the machine's list
+        expect(woken({}, [2, 4], [])).toEqual([[2, "sink"]]);
+    });
+
     it("keeps an inserter switched off asleep on the list there until the machine's next alarm, and on none after it", () => {
         const states = [SOURCE, OFF, OFF, OFF, OFF, OFF];
         const plant = machine("machine:1", 6, [3, 5]);

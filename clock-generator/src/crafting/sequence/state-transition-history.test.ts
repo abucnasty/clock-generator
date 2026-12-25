@@ -5,6 +5,7 @@ import { withUnstatedLaneEnds } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { quiet, SEARCH_LABELS } from "../generate-blueprint-test-helpers";
 import * as makers from "../run-log/maker-log";
+import { CHECK_SELECTED_MAKER } from "../search";
 import { TIGHTEN_SELECTED_MAKER } from "../generate/tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run-build";
 import * as searchEligibility from "../search/verification/eligibility";
@@ -85,7 +86,7 @@ function trackUnarchivedRequests() {
 
     const timedMaker = makers.timedMaker;
     const task = vi.spyOn(makers, "timedMaker").mockImplementation(<T>(id: string, work: () => T) =>
-        id === TIGHTEN_SELECTED_MAKER ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
+        id === TIGHTEN_SELECTED_MAKER || id === CHECK_SELECTED_MAKER ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
 
     return {
         active: () => unarchived,

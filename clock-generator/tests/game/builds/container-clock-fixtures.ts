@@ -116,7 +116,9 @@ export function containerClockScaffold(variant: ContainerClockCase): string {
     const layout = LAYOUTS[type];
     const inputs = variant.recipe === "iron-gear-wheel" ? (["plates"] as const) : (["plates", "cable"] as const);
     const items = {plates: "iron-plate", cable: "copper-cable"} as const;
-    const filters = ((variant.container.slot_filters ?? []) as {slot: number; item: string}[]).map(filter => ({index: filter.slot, name: filter.item}));
+    // a filter that names no quality lets every quality in, and the recorder exports only a filter of one exact quality
+    const filters = ((variant.container.slot_filters ?? []) as {slot: number; item: string}[])
+        .map(filter => ({index: filter.slot, name: filter.item, quality: "normal", comparator: "="}));
     const inventory = filters.length > 0 ? {filters} : undefined;
     const container: Placed = type === "cargo-wagon"
         ? {name: "cargo-wagon", position: layout.container, orientation: 0, ...(variant.container.quality ? {quality: variant.container.quality} : {}), ...(inventory ? {inventory} : {})}

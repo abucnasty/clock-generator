@@ -1,9 +1,9 @@
-import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, SideLoadedDrop, LaneRole } from 'clock-generator/light';
+import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
-import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal } from 'clock-generator/browser';
+import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal, RefusedRows } from 'clock-generator/browser';
 import type { GameNames } from '../utils/gameNames';
 import type { ClockAlternativeRunView, ClockAlternativeView, GenerationAssumptions } from './resultTypes';
 
@@ -17,6 +17,7 @@ export type WorkerRequest =
     | PlanRequest
     | TaskRequest
     | TightenSelectedRequest
+    | CheckSelectedRequest
     | TaktWitnessRequest
     | PricedProofRequest
     | QueryRequest
@@ -141,6 +142,13 @@ export interface PlanRequest extends GenerationRequest, FindObservationRequest {
 export interface TightenSelectedRequest extends GenerationRequest {
     type: 'tighten-selected';
     input: TightenSelectedInput;
+}
+
+
+/** The check of the clock the page is about to select, over a longer run */
+export interface CheckSelectedRequest extends GenerationRequest {
+    type: 'check-selected';
+    clock: FinishedClock;
 }
 
 
@@ -313,6 +321,8 @@ export interface TaskCompletedResponse extends Completion {
     notMade?: NotMadeClock[];
     /** The task's confirmation cuts, a run made again without the cut marked `redone`; only where the request set `reportCuts` */
     cuts?: ConfirmationCutEvent[];
+    /** The answer to a `check-selected` request, which makes no run */
+    check?: SelectedClockCheck<RatedClockLoss>;
 }
 
 
@@ -463,7 +473,7 @@ export interface PastedEntities {
  * and shows. It gives no guidance and picks no machine: the blueprint names each one.
  */
 export type PastedBlueprint = PastedEntities
-    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'shared_lanes' | 'single_item_lanes' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal' | 'removed_entities'>
+    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'shared_lanes' | 'single_item_lanes' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'silo_blockers' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal' | 'removed_entities'>
     & { whole: PastedWhole | null };
 
 
@@ -486,8 +496,8 @@ export type EngineQuery =
     /** The copied regions of a build, for the Layout view to tint */
     | { kind: 'region-orbits'; config: Config }
     | { kind: 'inserter-coverage'; config: Config }
-    /** The clock generator's refusals of the inserters of the build an import would make */
-    | { kind: 'paste-refusals'; config: Config }
+    /** The clock generator's refusals of the inserters of the build an import would make, without the rows the import refuses itself */
+    | { kind: 'paste-refusals'; config: Config; already_refused?: RefusedRows }
     | { kind: 'repeated-unit-conversion'; config: Config }
     | { kind: 'repeated-unit-structure'; source: RepeatedUnitSource }
     /** The role of each lane the belts of a config state, as the engine reads it from what the inserters carry */

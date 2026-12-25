@@ -336,6 +336,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         notes: outcome.notes,
         paste_causes: outcome.paste_causes,
         ...(outcome.requester_blockers && { requester_blockers: outcome.requester_blockers }),
+        ...(outcome.silo_blockers && { silo_blockers: outcome.silo_blockers }),
         ...(outcome.circuit_recipe_choices && { circuit_recipe_choices: outcome.circuit_recipe_choices }),
         ...(outcome.missing_circuit_recipes && { missing_circuit_recipes: outcome.missing_circuit_recipes }),
         read: outcome.read,
@@ -488,7 +489,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             };
         }
         case 'paste-refusals':
-            return clock_generator.pasteRefusals(query.config);
+            return clock_generator.pasteRefusals(query.config, query.already_refused);
         case 'machine-target-rates':
             return clock_generator.computeMachineTargetRates(query.config);
         case 'target-rate-max':
@@ -549,6 +550,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
     const { runId, config: asked, outputSwingWait, outputSwingListing } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
+        // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
         const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
             const not_made: NotMadeClock[] = [];
@@ -572,7 +574,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             }
             // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
             // where the build has repeated groups of machines, the region step is the last task
-            const plan = clock_generator.planClockAlternatives(config, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
+            const plan = clock_generator.planClockAlternatives(given, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
                 if (capture) capture.context = structuredClone(context);
                 const region = clock_generator.regionLayerTaskOf(context);
                 const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
@@ -590,6 +592,7 @@ function handleTask(request: TaskRequest): Promise<void> {
     const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
+        // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
         const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
             const not_made: NotMadeClock[] = [];
@@ -602,11 +605,11 @@ function handleTask(request: TaskRequest): Promise<void> {
                 ...(listedIds !== undefined && { listed_ids: listedIds }),
             };
             const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
-                ? { run: clock_generator.runRegionLayerTask(config, regionLayer, { ...options, onNotMade }, assessedSignatures) }
+                ? { run: clock_generator.runRegionLayerTask(given, regionLayer, { ...options, onNotMade }, assessedSignatures) }
                 : coordinatedSources !== undefined
-                    ? { run: clock_generator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
+                    ? { run: clock_generator.runCoordinatedSourcesTask(given, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
                     // a search of the stage of searches is cut against the stable clock on offer when the stage started
-                    : clock_generator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, onNotMade,
+                    : clock_generator.runClockAlternativeTaskWithParts(given, context, taskId, { ...options, onNotMade,
                         ...(request.finding && { search_stage: 'find' as const }),
                         ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                     confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
@@ -647,6 +650,12 @@ function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-
     });
 }
 
+function handleCheckSelected(request: Extract<WorkerRequest, { type: 'check-selected' }>): Promise<void> {
+    const { runId, clock } = request;
+    return runStreaming(request, (options, config) => ({ type: 'task-completed', runId, taskId: clock_generator.CHECK_SELECTED_MAKER,
+        run: null, check: clock_generator.runCheckSelectedTask(config, clock, options) }));
+}
+
 function handlePricedProof({ runId, identity, replay }: PricedProofRequest): void {
     if (replay === undefined && proof_run_id !== runId) return;
     const ledger = replay?.ledger ?? proof_ledgers.get(proofIdentityKey(identity));
@@ -675,6 +684,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'plan':
         case 'task':
         case 'tighten-selected':
+        case 'check-selected':
         case 'takt-witness':
             return { type: 'error', runId: request.runId, ...ticketOf(request), message };
     }
@@ -751,6 +761,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
             break;
         case 'tighten-selected':
             await handleTightenSelected(request);
+            break;
+        case 'check-selected':
+            await handleCheckSelected(request);
             break;
         case 'takt-witness':
             await handleTaktWitness(request);

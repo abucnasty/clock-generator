@@ -100,19 +100,13 @@ How far this goes:
 
 ## Against the simulator
 
-[simulation.test.ts](simulation.test.ts) runs every build and holds the differences. Its controls are the plain ones without
-look-ahead. These are the ones of the first game:
+[simulation.test.ts](simulation.test.ts) runs every build. Its controls are a circuit's, which the simulator knows a tick ahead.
 
-- **A waiting inserter that was built first answers in the same tick,** a tick too early: with a full, a part and an empty hand, in
-  both directions. The first differing row is 61, 64 for the empty chest, and 69 where the loader comes or is switched on in the tick of the first
-  take or comes later.
-- **The 14 other builds are equal** in contents and hands from row 61 to row 160, the last one. There the waiting inserter was built last, and the
-  simulator's order gives the same row as the game.
-
-With several inserters 15 of the 16 builds differ, and all but the drill's from the row of the first take or drop on. In the
-simulator the inserters act by build order alone, the last built first, and those that wait answer in the same tick.
-`switched-loader-last` is equal, because there the loader that joins at the front is also the last built. The simulator's drill
-brings its ore a tick earlier than the game's, and the taker has it in the same tick.
+- **The 25 builds of the first game are equal** in contents and hands from row 61 to row 160, the last one.
+- **14 of the 16 builds with several inserters are equal** from the row before the first take or drop on: who wakes, who acts
+  first and who keeps that place.
+- **`drill-first` and `drill-last` differ in rows 72, 73, 76 and 77.** The simulator's drill drops its ore a tick before the
+  game's. The taker acts a tick after the drop in both.
 
 ## Not recorded
 

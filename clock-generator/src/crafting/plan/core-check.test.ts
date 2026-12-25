@@ -3,7 +3,9 @@ import { loadConfigFromFile } from '../../config/loader';
 import { config_paths } from '../../config/config-paths';
 import { ADDON_FILE, loadCore, openCoreJob } from '../../node';
 import { installRunBackend, SimulatorExecutionError } from './run-backend';
-import { prepareOnlyCounts } from './core-check';
+import { isMissingFeature, prepareOnlyCounts } from './core-check';
+import { ConfigSchema, type Config } from '../../config/schema';
+import { itemRef } from '../../data/item-ref';
 import { validateConfig } from './validate-config';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -57,5 +59,83 @@ describe('simulator preparation in Check', () => {
         expect(caught instanceof SimulatorExecutionError).toBe(error === SimulatorExecutionError);
         expect(caught).toHaveProperty('message', expect.stringContaining(message));
         expect(prepareOnlyCounts()).toMatchObject({ asked: 1, answered: 0 });
+    });
+});
+
+describe('Check of a target that counts the items destroyed', () => {
+    const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.";
+    /** A recycler destroys processing units and places its results into a car, with an inserter for each of them */
+    const recycler = (items_per_second: number) => ConfigSchema.parse({
+        setpoint: { item: itemRef('processing-unit'), items_per_second, copies: 1, counts: 'destroyed' },
+        machines: [{ id: 1, recipe: { name: 'processing-unit-recycling', quality: 'normal' }, prototype: 'recycler', crafting_speed: 1, productivity: 0,
+            result_target: { type: 'chest', id: 14 } }],
+        belts: [],
+        chests: [{ id: 11, type: 'infinity-chest', item_filter: [{ item_name: itemRef('processing-unit'), request_count: 100 }] }, { id: 14, type: 'car' },
+            { id: 15, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+        inserters: [{ id: 2, source: { type: 'chest', id: 11 }, sink: { type: 'machine', id: 1 }, prototype: 'stack-inserter' },
+            ...['electronic-circuit', 'advanced-circuit'].map((name, index) => ({ id: 7 + index, prototype: 'bulk-inserter',
+                source: { type: 'chest', id: 14 }, sink: { type: 'chest', id: 15 }, filters: [itemRef(name)] }))],
+    });
+
+    it('takes the refusal of results too slow for whole hands from the plan of the simulator, and accepts a higher rate', () => {
+        const job = openCoreJob(loadCore(ADDON_FILE));
+        installRunBackend({ core: job.call });
+        try {
+            expect(() => validateConfig(recycler(0.1))).toThrow(new Error(too_slow));
+            expect(validateConfig(recycler(0.5))).toMatchObject({ counts: 'destroyed', cycle_ticks: 1920, window_cycle_ticks: 5760 });
+            expect(prepareOnlyCounts()).toMatchObject({ asked: 2, answered: 2 });
+        } finally { job.close(); }
+        expect(isMissingFeature(too_slow)).toBe(true);
+    });
+
+    describe('of a machine that places its results into a chest', () => {
+        /** A recycler destroys the item, or makes one of its results, and places the results into chest 14 */
+        const placing = (item: string, chest: object, made?: string) => ConfigSchema.parse({
+            setpoint: { item: itemRef(made ?? item), items_per_second: 0.5, copies: 1, counts: made === undefined ? 'destroyed' : 'made' },
+            machines: [{ id: 1, recipe: { name: `${item}-recycling`, quality: 'normal' }, prototype: 'recycler', crafting_speed: 1, productivity: 0,
+                result_target: { type: 'chest', id: 14 } }],
+            belts: [],
+            chests: [{ id: 11, type: 'infinity-chest', item_filter: [{ item_name: itemRef(item), request_count: 100 }] }, { id: 14, ...chest },
+                { id: 15, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+            inserters: [{ id: 2, source: { type: 'chest', id: 11 }, sink: { type: 'machine', id: 1 }, prototype: 'stack-inserter' },
+                ...[{ type: 'chest', id: 14 }, { type: 'machine', id: 1 }].map((source, index) => ({ id: 7 + index, source, sink: { type: 'chest', id: 15 },
+                    prototype: 'bulk-inserter', filters: [itemRef('iron-plate')] }))],
+        });
+        const infinity = { type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true };
+        const buffer = (item: string) => ({ type: 'buffer-chest', storage_size: 10, item_filter: itemRef(item) });
+        const checked = (config: Config) => {
+            const job = openCoreJob(loadCore(ADDON_FILE));
+            installRunBackend({ core: job.call });
+            try { return validateConfig(config); } finally { job.close(); }
+        };
+
+        it.each([
+            ['an infinity chest', 'infinity chest', infinity],
+            ['a buffer chest of another item', 'buffer chest', buffer('copper-plate')],
+        ])('refuses %s in the words of the simulator, whichever way the target counts', (_case, name, chest) => {
+            const says = `Machine 1 places its results into ${name} 14. The clock generator cannot clock that yet.`;
+            for (const made of [undefined, 'iron-plate']) {
+                expect.soft(() => checked(placing('iron-gear-wheel', chest, made))).toThrow(new Error(says));
+            }
+            expect(isMissingFeature(says)).toBe(true);
+        });
+
+        it("accepts a buffer chest of the machine's only result", () => {
+            expect(checked(placing('iron-gear-wheel', buffer('iron-plate')))).toMatchObject({ counts: 'destroyed' });
+            expect(checked(placing('iron-gear-wheel', buffer('iron-plate'), 'iron-plate'))).toMatchObject({ counts: 'made' });
+        });
+    });
+
+    it.each([
+        ['of its plan', '{"ok":true,"kind":"prepare_only","plan":{"refused":"machine:1: another case"}}'],
+        ['of the build', '{"ok":false,"refused":"chest:14: another case","panic":false}'],
+    ])('leaves any other refusal %s to the generation', (_case, answer) => {
+        installRunBackend({ core: { run: () => answer } });
+        expect(validateConfig(recycler(0.5))).toMatchObject({ counts: 'destroyed' });
+    });
+
+    it('reports a failure of the simulator', () => {
+        installRunBackend({ core: { run: () => '{"ok":false,"refused":"plan panic","panic":true}' } });
+        expect(() => validateConfig(recycler(0.5))).toThrow(SimulatorExecutionError);
     });
 });

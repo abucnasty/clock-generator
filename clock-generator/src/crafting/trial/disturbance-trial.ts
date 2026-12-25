@@ -31,7 +31,7 @@ import { FactorioDataService, ItemName } from "../../data";
 import { Chest, Entity, EntityId, ReadableEntityRegistry } from "../../entities";
 import { ExportShortfall } from "./export-delivery";
 import { SPOIL_LIMIT_SHARE } from "../../common/rule-constants";
-import type { CopiesTrialVerdict } from "../shared-lane-trial";
+import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
 import { textWords } from "../names/entity-name";
 import {
     attachRecoveryFailure, attachRecoveryWitness, recordRecoveryProof,

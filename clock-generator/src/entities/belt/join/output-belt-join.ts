@@ -6,10 +6,11 @@ import { dropSpotOn, LOADER_LINE_LENGTH, ReceivingEntity, TILE_MIDDLE, UNDERGROU
  * The output belt of a config as the lines of the join model (join-model.ts): the lines of the derived geometry
  * (config/output-belt.ts, `outputBeltGeometry`), with three things the geometry leaves to the model:
  * - **A side load onto an underground entrance** lands on the entrance's own line, which is the upstream half of its
- *   tile (UNDERGROUND_END_LINE_LENGTH). The geometry's line of that tile is cut in two: the entrance's line, then a line
- *   of the downstream half, which is the tunnel's. The side-load point 60 is measured on the entrance's own line; with the
- *   tile's whole line a side-loaded stack would skip half a tile (the automation science 240 build's lane change takes 414
- *   ticks to the splitter in the game and with the cut, 410 without it).
+ *   tile. The geometry's line ends with that tile and also holds the belts before it, back to the place before. Its last
+ *   half tile (UNDERGROUND_END_LINE_LENGTH) is cut off as the tunnel's line, so that the rest ends where the entrance's own
+ *   half does. The side-load point 60 is measured from there. Without the cut a side-loaded stack would skip half a tile (the
+ *   automation science 240 build's lane change takes 414 ticks to the splitter in the game and with the cut, 410 without
+ *   it). The recordings `entrance-free-1` and `entrance-free-2` have the entrance after five belts.
  * - **The infinite end** is a loader: a line of LOADER_LINE_LENGTH with the end "loader" after the stretch's last tile, on
  *   each lane. A blockage shuts it.
  * - **The splitter's input lines** are the splitter's inputs in the model, not lines that feed its outputs.
@@ -57,13 +58,13 @@ export function outputBeltJoinOf(geometry: OutputBeltGeometry): OutputBeltJoin {
         const entity = ENTITY[load.layout];
         const receiver = line(load.receiver_line);
         if (entity === "underground-entrance") {
-            // the entrance's own line is the upstream half of its tile; the downstream half is the tunnel's, on each lane
+            // the downstream half of the entrance's tile, the last of its line, is the tunnel's, on each lane
             const other = load.receiver_line!.replace(`${load.lane} lane:`, `${load.lane === "left" ? "right" : "left"} lane:`);
             for (const tile of [receiver, line(other)]) {
-                const half = { id: `${tile.id} (its tunnel half)`, length: tile.length - UNDERGROUND_END_LINE_LENGTH, lane: tile.lane,
+                const half = { id: `${tile.id} (its tunnel half)`, length: UNDERGROUND_END_LINE_LENGTH, lane: tile.lane,
                     ...(tile.feeds !== undefined && { feeds: tile.feeds }) };
                 lines.set(half.id, half);
-                tile.length = UNDERGROUND_END_LINE_LENGTH;
+                tile.length -= UNDERGROUND_END_LINE_LENGTH;
                 tile.feeds = half.id;
             }
         }

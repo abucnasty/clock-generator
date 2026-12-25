@@ -11,6 +11,8 @@ export interface MachineInfo {
     recipe: string;
     crafting_speed: number;
     productivity_bonus: number;
+    /** The bonus the force has for the recipe, where every tick is logged */
+    recipe_productivity?: number;
     energy_required: number;
     ingredients: Part[];
     products: Part[];
@@ -34,7 +36,7 @@ export interface OutputBlockRecording {
         crafts: (MachineInfo & {columns: string[]})[];
     };
     trials: Record<string, OutputTrial[]>;
-    /** A row for every tick in which anything but the progress changed */
+    /** A row for every tick in which anything but the progress changed; for a case with `ticks` a row for every tick */
     crafts: Record<string, number[][]>;
     finished: boolean;
     ticks: number;
@@ -42,5 +44,7 @@ export interface OutputBlockRecording {
 
 export const RECORDING = path.join(__dirname, "recordings", "several-products.json.zst");
 
+export const BONUS_RECORDING = path.join(__dirname, "recordings", "by-product-bonus.json.zst");
+
 export const parseRecording = (text: string) => JSON.parse(text) as OutputBlockRecording;
-export const loadRecording = () => parseRecording(decompressed(RECORDING));
+export const loadRecording = (file = RECORDING) => parseRecording(decompressed(file));

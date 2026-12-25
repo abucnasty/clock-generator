@@ -1,7 +1,7 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "../search/node-host";
 import { recordPricing, verificationRequest } from "../search/verification/record";
-import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { CHECK_SELECTED_LABEL, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from '../generate/output-swing-pass';
 import { outputSwingLimitOf } from '../plan/output-swing-limit';
 import type { Config } from '../../config';
@@ -24,9 +24,9 @@ import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterni
 import { priceClockLedger } from '../trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from '../clock/clock-strategy';
 import { exploredClocksOf, isExplored } from './explore';
-import type { NotMadeClock } from '../why-not-stable';
-import { currentLaneFeeders, withBuildFeeders } from '../copies-verdict';
-import { withLaneCheckObserver, withLaneCheckScope } from '../lane-check-observer';
+import type { NotMadeClock } from '../explain/why-not-stable';
+import { currentLaneFeeders, withBuildFeeders } from '../shared-lanes/copies-verdict';
+import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, withBuildRegions } from '../graph/build-regions';
 import { currentRegionScope, withRegionScope, type RegionScope } from '../candidates/region-lift';
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
@@ -34,8 +34,8 @@ import { confirmationCutApplies, madeUnderConfirmationCut } from '../trial/confi
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from '../clock/enable-control-router';
 import { primaryExportBlueprint } from '../installation';
-import { buildLanesOf } from '../checked-lanes-types';
-import { withOtherClocks } from '../other-clocks';
+import { buildLanesOf } from '../shared-lanes/checked-lanes-types';
+import { withOtherClocks } from '../shared-lanes/other-clocks';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from '../run-log/find-production-preview';
 import { fillsAreObserved } from '../generate/fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
@@ -44,9 +44,10 @@ import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, 
 import { alternativeDefinitions } from './alternatives-definitions';
 import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
-import { planClockAlternativesWithModel, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
+import { planClockAlternativesOnBuild, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
-import { runCoordinatedSourcesTaskWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
+import { checkSelectedOnBuild } from './selected-check-task';
+import { runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
@@ -80,22 +81,13 @@ export function runRegionLayerTask(
     options: GenerateClockOptions = {},
     assessed_signatures: readonly string[] = [],
 ): ClockAlternativeRun | null {
-    return runRegionLayerTaskWithModel(openOrdinaryModel(), given, input, options, assessed_signatures);
-}
-
-export function runRegionLayerTaskWithModel(
-    model: PreferenceModel,
-    given: Config,
-    input: RegionLayerInput,
-    options: GenerateClockOptions = {},
-    assessed_signatures: readonly string[] = [],
-): ClockAlternativeRun | null {
     return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
-        regionLayerRunOf(model, withoutOutsideSupply(given), input, options, assessed_signatures))),
+        runRegionLayerOnBuild(openOrdinaryModel(), withoutOutsideSupply(given), input, options, assessed_signatures))),
         undefined, undefined, shouldRecordProof(given, options)));
 }
 
-function regionLayerRunOf(model: PreferenceModel, config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
+/** `runRegionLayerTask` inside a generation of the build that is running, which has set the run memo, the feeders and the regions (see `runCoordinatedSourcesOnBuild`) */
+function runRegionLayerOnBuild(model: PreferenceModel, config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
     if (currentRegionScope() !== undefined) return null;
     const made = regionCutOf(config, input.regions);
     if (made === null) return null;
@@ -353,11 +345,11 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const nested = currentRegionScope() !== undefined;
     const open = stagedGatesOpen();
     let host!: ReturnType<typeof nodePass>;
-    const plan = planClockAlternativesWithModel(model, config, { ...options, onClockArrival: run => { primary_arrival = ticksSoFar(); onArrival?.(run); }, onProgressDetail: report, onNotMade },
+    const plan = planClockAlternativesOnBuild(model, config, { ...options, onClockArrival: run => { primary_arrival = ticksSoFar(); onArrival?.(run); }, onProgressDetail: report, onNotMade },
         (context, tasks, signature) => {
             host = nodePass(model, attempt, config, options, context, tasks, signature, nested, open, isFluidSetpoint(config));
         });
-    const { state, pending, dispatch, send, reply } = host;
+    const { state, pending, dispatch, send, reply, settleChecks } = host;
     reply(pending("primary")!, plan.primary);
     freeze?.(plan.context);
     completed++;
@@ -409,6 +401,44 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // The planner attaches an incumbent only to non-nested, non-exhaustive search tasks; this host only checks the build/option guard.
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, nested);
     const skipped_searches: string[] = [];
+    const makeDefinition = (index: number, incumbent?: StableClockOnOffer) => {
+        const definition = definitions[index - 1];
+        current_step = definition.label;
+        report();
+        // a run made again without the cut starts from the verifications made before the first
+        const verified_before = new Map(verification_cache);
+        let made_runs = 0;
+        const cut = incumbent !== undefined && may_cut ? { maker: definition.id, incumbent, onCut: options.onConfirmationCut } : undefined;
+        return madeUnderConfirmationCut(cut, () => {
+            if (made_runs++ > 0) {
+                verification_cache.clear();
+                verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
+            }
+            const held_not_made: NotMadeClock[] = [];
+            const { value, events } = heldMakerLog(() => timedMaker(definition.id, () => runAlternative(definition, config, logger, report, undefined,
+                verification_cache, clock => { held_not_made.push(clock); }, !plan.context.primary_stable, model)));
+            return { run: value.run, keep: () => {
+                refused_parts[index] = value.composition_parts;
+                events.forEach(event => emitMakerLog(() => event));
+                held_not_made.forEach(onNotMade);
+            } };
+        });
+    };
+    let untightened: typeof runs | undefined;
+    const settle = () => {
+        ({ runs, untightened } = settleChecks({ runs, untightened }, position, clock => {
+            current_step = CHECK_SELECTED_LABEL;
+            report();
+            return checkSelectedOnBuild(config, clock, options);
+        }, slot => {
+            // only the definitions' searches are cut, so only their slots are made again
+            if (definitions[slot - 1] === undefined) throw Error(`Slot ${slot} has no search to make again`);
+            const again = definitions[slot - 1].id;
+            not_made.splice(0, not_made.length, ...not_made.filter(clock => clock.id !== again));
+            return makeDefinition(slot);
+        }));
+    };
+    settle();
     total = 1;
     // Replies extend the planner's ordered batches.
     for (const { group, admitted, skipped } of state.batches) {
@@ -429,28 +459,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             }
             const definition = definitions[task.slot - 1];
             const { ticket, input } = dispatch(task.id, task.slot);
-            const incumbent = input.confirmation_cut?.incumbent;
             const index = ticket.slot;
-            current_step = definition.label;
-            report();
-            // a run made again without the cut starts from the verifications made before the first
-            const verified_before = new Map(verification_cache);
-            let made_runs = 0;
-            const cut = incumbent !== undefined && may_cut ? { maker: definition.id, incumbent, onCut: options.onConfirmationCut } : undefined;
-            const run = madeUnderConfirmationCut(cut, () => {
-                if (made_runs++ > 0) {
-                    verification_cache.clear();
-                    verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
-                }
-                const held_not_made: NotMadeClock[] = [];
-                const { value, events } = heldMakerLog(() => timedMaker(definition.id, () => runAlternative(definition, config, logger, report, undefined,
-                    verification_cache, clock => { held_not_made.push(clock); }, !plan.context.primary_stable, model)));
-                return { run: value.run, keep: () => {
-                    refused_parts[index] = value.composition_parts;
-                    events.forEach(event => emitMakerLog(() => event));
-                    held_not_made.forEach(onNotMade);
-                } };
-            });
+            const run = makeDefinition(index, input.confirmation_cut?.incumbent);
             completed++;
             runs[index] = run;
             ran.add(index);
@@ -470,6 +480,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 } else if (smaller !== undefined) noteSlot(SMALLER_TIME_STUDY_MAKER, "attempted", null, false);
             }
             reply(ticket, run, child);
+            settle();
         }
         for (const t of skipped) noteSlot(t.id, t.status, t.reason, t.made);
         if (group === "search" && skipped.length) {
@@ -505,14 +516,15 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         report();
         const settings = { ...options, onProgressDetail: report, onNotMade };
         const run = group === "composition" ? timedMaker(id, () =>
-            runCoordinatedSourcesTaskWithModel(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures, plan.context.regions))
-            : group === "region" ? runRegionLayerTaskWithModel(model, config, region_input!, settings, input.assessed_signatures)
+            runCoordinatedSourcesOnBuild(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures))
+            : group === "region" ? runRegionLayerOnBuild(model, config, region_input!, settings, input.assessed_signatures)
             : runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model);
         runs.push(run);
         run_slots.push(id);
         ran.add(runs.length - 1);
         arrive(runs.length - 1);
         reply(ticket, run);
+        settle();
         completed++;
     }
 
@@ -554,12 +566,17 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             }
             if (tightened !== null) {
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
-                if (replaced !== runs) withoutFindPreview(() => reportClockArrival(tightened, onArrival));
+                if (replaced !== runs) {
+                    withoutFindPreview(() => reportClockArrival(tightened, onArrival));
+                    untightened = runs;
+                }
                 runs = replaced;
             }
             reply(task, tightened);
         } else noteSlot(TIGHTEN_SELECTED_MAKER, "inapplicable", selected === undefined ? "no clock is selected" : "the selected clock gives no tightening task");
     }
+
+    settle();
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
     const explored = options.explore_strategies !== true ? undefined : withoutFindPreview(() => exploredRuns(model, { config, logger, report,
@@ -635,7 +652,7 @@ function exploredRuns(model: PreferenceModel, input: {
     }
     if (isExplored("coordinated_sources") && input.ranked_ids.length > 0) {
         report(COORDINATED_SOURCES_LABEL);
-        const run = inStagedSlot(COORDINATED_SOURCES_MAKER, () => runCoordinatedSourcesTaskWithModel(model, config,
+        const run = inStagedSlot(COORDINATED_SOURCES_MAKER, () => runCoordinatedSourcesOnBuild(model, config,
             coordinatedSourcesInputOfWithModel(model, input.shipped, input.ranked_ids, input.refused_parts), { ...options, onProgressDetail: report, onNotMade: undefined }, shipped_signatures));
         noteSlot(COORDINATED_SOURCES_MAKER, "attempted", null, run !== null);
         made(COORDINATED_SOURCES_MAKER, run);

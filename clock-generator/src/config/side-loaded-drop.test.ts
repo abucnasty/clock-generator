@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
 import { Config } from "./index";
-import { lanesExactlyFullInsights, outputLinesInsights, sideLoadedDropInsights } from "../crafting/insights";
+import { lanesExactlyFullInsights, outputLinesInsights, sideLoadedDropInsights } from "../crafting/explain/insights";
 import { generateClockAlternatives } from "../crafting/alternatives/alternatives";
 import { describeSideLoadedDrop, sideLoadedDropNote, sideLoadedDrops, sideLoadedDropWarning } from "./side-loaded-drop";
 

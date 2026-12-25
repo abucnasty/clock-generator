@@ -1,17 +1,17 @@
 import { createRequire } from "node:module";
+import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { oneFoundry } from "../../../tests/configs/foundry-takers";
 import { circuitWithSmallOutputHand } from "../../../tests/configs/small-builds";
+import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import { expectNarrowed } from "../../../tests/crafting/narrowed-clock";
 import { captureTightenSelectedInput, expectWorkerParity, expectWorkerParityOn } from "../../../tests/crafting/tighten-worker-parity";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { generateClockAlternatives } from "../alternatives/alternatives";
-import { planClockAlternatives, runClockAlternativeTask } from "../alternatives/alternatives-plan";
-import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
+import { runTightenSelectedTask } from "../alternatives/alternatives-tasks";
 import type { ClockAlternative, ClockAlternativesResult } from "../alternatives/alternatives-types";
-import { coordinatedSourcesInputOf } from "../candidates/coordinated-sources-parts";
 import { quiet } from "../generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "./tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock-proposals";
@@ -132,13 +132,11 @@ it("matches stateless worker inputs to the CLI on a clock whose windows with no 
 }, 60_000);
 
 // ACCUMULATOR_320: the one build known where the first pass leaves wake-ups and the second leaves none. Its selected clock is the per-branch clock
-// from Round-Robin Polling and the time division windows, so only these two are made before it
+// from Round-Robin Polling and the time division windows. The fixture is the input the tightening gets for it (`tightenSelectedInputOf`), so
+// none of the three is made here. The build's job of the record makes them, tightens the clock and pins it
 it("reaches no wake-ups on the accumulator build only with the second pass", async () => {
     const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
-    const { primary, context } = planClockAlternatives(config, options);
-    const time_division = runClockAlternativeTask(config, context, "even-hands", options);
-    const composed = runCoordinatedSourcesTask(config, coordinatedSourcesInputOf([primary, time_division], ["time_division_windows"]), options)!;
-    const input = tightenSelectedInputOf(composed.alternatives[0])!;
+    const input = readCommittedJson<TightenSelectedInput>(path.join(__dirname, "../fixtures/accumulator-320-untightened-clock.json.zst"));
     expect(input.wake_ups).toBeGreaterThan(0);
     const wakeUpsOf = (run: ReturnType<typeof runTightenSelectedTask>) => run!.alternatives[0].assessment.wake_ups_per_minute;
 

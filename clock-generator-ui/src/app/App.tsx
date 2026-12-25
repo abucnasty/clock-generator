@@ -566,7 +566,6 @@ function App() {
                             onUndoable={offerUndoOfBuild}
                             onShowIntro={showIntro}
                             paste_is_next_step={blank_build && !intro_visible}
-                            build_name={library.current_meta.name}
                             build_title={builds.current_title}
                             tools_menu_items={tools_menu_items}
                             onInstall={blueprint_string ? () => setInstallOpen(true) : undefined}

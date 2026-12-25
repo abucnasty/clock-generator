@@ -8,7 +8,7 @@ const key = process.argv[3];
 const { dist, quiet, loadSample } = require("./lib");
 const { generateClockAlternatives } = dist("crafting/alternatives/alternatives.js");
 const { clockBeltLabel } = dist("crafting/clock/clock.js");
-const { describeSharedItem } = dist("crafting/deadlock-risk.js");
+const { describeSharedItem } = dist("crafting/explain/deadlock-risk.js");
 
 (async () => {
     const started = Date.now();

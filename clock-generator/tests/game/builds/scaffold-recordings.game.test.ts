@@ -229,14 +229,12 @@ const BUILDS: Record<string, ScaffoldBuild> = {
         seed: [{ target: { recipe: "pentapod-egg" }, item: "pentapod-egg", count: 200 }],
         warmup_ticks: 300,
         copies: 5,
-        // Recorded again at Factorio on Takt Batches (2 output swings each output cycle, a window cycle of 960
-        // ticks, clock bfc2e963: windows on the four egg inserters), from the staged start to steady state and a minute more
-        // (10 window cycles): every copy makes 656, 784 and 736 of 800 in its first three window cycles (the start-up) and 800 in each
-        // of the seven after, from tick 2,880 on. Judged by the standing rule: per copy, every window cycle from the
-        // first third of the samples on (cycles 5 to 10), all at 800. The five copies are alike: copies 1 to 5, by x from the west, as
-        // the copies are found. The machines run at the config's speed and productivity. The clock before (Time-Study Windows,
-        // 8de16d68, 400 a copy in a window cycle of 480) was with other dips, which belong to it; before
-        // the build of five copies the sample's one copy was recorded from the staged start on other clocks.
+        // Recorded in Factorio on Coordinated Sources (a window cycle of 480 ticks, clock ee529b2a), from the staged start to steady
+        // state and a minute more (22 window cycles): every copy makes 128, 400, 400, 384 and 336 of 400 in its first five window cycles
+        // (the start-up) and 400 in each of the 17 after. Judged by the standing rule: per copy, every window cycle from the first third
+        // of the samples on (cycles 9 to 22), all at 400. The five copies are alike: copies 1 to 5, by x from the west, as the copies are
+        // found. The machines run at the config's speed and productivity. The clock before (Takt Batches, 2 output swings, 960 ticks,
+        // bfc2e963) made 656, 784 and 736 of 800 and then 800; it falls short from a full build, so it is not selected any more.
         staged_start: {
             dips: [],
             judged_after_first_third: true,
@@ -252,12 +250,13 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // until such a trial ran on. That was the one-copy build. On the five copies the lanes are dead ends, the
     // clocks are made for backed-up belts either way, and the same clock is selected as with belts that move (Time-Study
     // Windows, clock 8de16d68): at Factorio, 400 on each of the five copies in each of the 7
-    // window cycles checked. Since windows on the four egg inserters the same clock is Takt Batches (bfc2e963), and the
+    // window cycles checked. Since windows on the four egg inserters the same clock was Takt Batches (bfc2e963), and since the
+    // selected clock is checked over a longer run it is Coordinated Sources (ee529b2a), one run for both entries. The
     // entry is recorded from the staged start, as the build with belts that move is and as the judged start of the generator
     // is (the harness does not read the lane ends: only the clock differs, and it is the same): the same start-up as that
     // build, judged the same way (from the first third of the samples on), Factorio. Its start before, a warm-up of 300 ticks and a seed of 200 eggs until steady state
     // and a minute more (4 window cycles), left copy 2 short in each of the 3 window cycles checked (768, 720, 720 of 800) and
-    // copy 5 in the first (720) on this clock: a settling the minute does not show the end of, so the entry no longer starts there.
+    // copy 5 in the first (720) on Takt Batches: a settling the minute does not show the end of, so the entry no longer starts there.
     "agricultural science (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "agricultural", "agricultural-250.scaffold"),
         config: config_paths.AGRICULTURAL_SCIENCE_250,

@@ -6,8 +6,8 @@ import { copyGapNeededNote, describeDropRoom, describeDropSpacing, dropRoom, dro
 import { DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, dropLines, partUncheckedText, uncheckedDrops, uncheckedPartDrops } from "./drop-spacing-lines";
 import { LaneTraffic } from "./lane-traffic";
 import { partCopiesOf } from "../harness/factorio-harness-blueprint";
-import { dropRoomNote } from "../crafting/drop-room-note";
-import { dropSpacingInsights } from "../crafting/insights";
+import { dropRoomNote } from "../crafting/explain/drop-room-note";
+import { dropSpacingInsights } from "../crafting/explain/insights";
 import { buildToNameOf } from "../crafting/names/build-names";
 import { grenade, starts } from "../../tests/config/grenade-build";
 

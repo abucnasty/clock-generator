@@ -54,11 +54,12 @@ describe("cells the simulator can run", () => {
         for (let t = 1; t <= 480; t++) expect(gameRow(cell, 933 + t), `row ${933 + t}`).toEqual(rows[t - PREPARED]);
     });
 
-    test("a loader at a full cargo drops in the tick a taker makes room, and in the game a tick later", () => {
-        const [first] = differences(cellOf("take-out"));
-        expect(first).toEqual({t: -59, game: {hands: ["iron-plate=16", "iron-plate=16"], cargo: "iron-plate=984"},
-            simulated: {hands: ["", "iron-plate=16"], cargo: "iron-plate=1000"}});
-        expect(differences(cellOf("take-out")).filter(({t}) => t < 0)).toHaveLength(14);
+    test("take-out: a loader at a full cargo drops a tick after a taker makes room, equal in every row up to the order", () => {
+        const cell = cellOf("take-out");
+        // the row of the take, and the loader's drop in the next
+        expect(gameRow(cell, -59)).toEqual({hands: ["iron-plate=16", "iron-plate=16"], cargo: "iron-plate=984"});
+        expect(gameRow(cell, -58)).toEqual({hands: ["", "iron-plate=16"], cargo: "iron-plate=1000"});
+        expect(differences(cell)[0].t).toBe(0);
     });
 });
 

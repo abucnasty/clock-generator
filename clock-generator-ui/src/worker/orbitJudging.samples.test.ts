@@ -1,6 +1,5 @@
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import automation from 'clock-generator/test-data/record/config-AUTOMATION_SCIENCE_240.json';
-import wagon from 'clock-generator/test-data/record/containers-container-wagon-legendary.json';
 import { expect, it } from 'vitest';
 import { core_module } from '../test/coreWasm';
 import { openCoreJob } from './coreSession';
@@ -37,7 +36,8 @@ it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
             ],
         }));
         const proven = asBuiltConfigOf(repeat_config, automation.selected_windows, 72);
-        const sampled = asBuiltConfigOf(wagon_config, wagon.selected_windows, 192);
+        // not the record's selected clock: that one repeats, and this case needs a run that ends without a repeat
+        const sampled = asBuiltConfigOf(wagon_config, { 'inserter:4': '1-8', 'inserter:3': '12-25', 'inserter:1': '12-28' }, 192);
         const common = { orbit_judging: true, cold_start: true };
         const recorded = { ...common, detect_repeat: true, observation_ticks: 36_000, record_histories: false,
             simulate_window_cycles: 2, machine_stock: true, stock_detail: 'hands' as const };

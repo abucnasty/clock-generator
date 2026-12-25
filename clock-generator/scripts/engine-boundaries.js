@@ -40,50 +40,36 @@ function parse(file) {
     return parsed.get(file);
 }
 
-// engine-areas.json lists the files of each area that may still be loose in src/crafting/, by name without .ts. A file passes
-// loose or in its area's folder, so a move changes neither the table nor this check. The files that stay loose have a list of
-// their own. Only the area imports its private modules, wherever they are.
+// Every file of src/crafting/ lies in the folder of its area. engine-areas.json names the files that may lie directly in
+// src/crafting/, each with its reason, and by area the modules that only the area itself imports, without .ts.
 function checkAreas() {
-    const { "in no area": staying, ...areas } = require("./engine-areas.json");
+    const { "loose files": loose, "private modules": privateOf } = require("./engine-areas.json");
     const crafting = path.join(root, "src/crafting");
-    const codeIn = folder => new Set(fs.existsSync(folder) ? fs.readdirSync(folder).filter(name => /\.[cm]?[jt]sx?$/.test(name)) : []);
-    const loose = codeIn(crafting);
-    const known = new Set(staying.map(name => name + ".ts"));
-    const areaOf = new Map();
-    const privateModules = new Map();
     const report = message => {
         console.error(message);
         process.exitCode = 1;
     };
     const outdated = message => report("scripts/engine-areas.json is out of date: " + message);
 
-    for (const name of known) if (!loose.has(name)) outdated(name + " is not in src/crafting/");
-    for (const [area, { files: modules = [], private: hidden = [], tests = [] }] of Object.entries(areas)) {
-        const moved = codeIn(path.join(crafting, area));
-        const listed = [...modules, ...tests].map(name => name + ".ts");
-        const named = modules.flatMap(name => [name + ".test.ts", name + ".generation.test.ts"]);
-        for (const name of [...listed, ...named]) {
-            known.add(name);
-            if (loose.has(name) && moved.has(name)) outdated(name + " is both in src/crafting/ and in src/crafting/" + area + "/");
+    const entries = fs.existsSync(crafting) ? fs.readdirSync(crafting, { withFileTypes: true }) : [];
+    // Hidden files come from the system or an editor.
+    const found = entries.filter(entry => entry.isFile() && !entry.name.startsWith(".")).map(entry => entry.name);
+    for (const name of found) {
+        if (!Object.hasOwn(loose, name)) {
+            report("src/crafting/" + name + " lies in no area. Move it into the folder of the area that it belongs to, src/crafting/<area>/. CONTRIBUTING.md names the areas.");
         }
-        for (const name of listed) {
-            if (!loose.has(name) && !moved.has(name)) outdated(name + " is neither in src/crafting/ nor in src/crafting/" + area + "/");
-        }
-        for (const name of modules) areaOf.set(name, area);
-        for (const name of hidden) {
-            if (!modules.includes(name)) outdated("the private module " + name + " is not in the files of " + area);
+    }
+    for (const name of Object.keys(loose)) if (!found.includes(name)) outdated(name + " is not in src/crafting/");
+    const privateModules = new Map();
+    for (const [area, names] of Object.entries(privateOf)) {
+        for (const name of names) {
+            if (!fs.existsSync(path.join(crafting, area, name + ".ts"))) outdated(name + ".ts is not in src/crafting/" + area + "/");
             privateModules.set(area + "/" + name, { area, name });
         }
     }
-    for (const name of loose) {
-        if (!known.has(name)) report("src/crafting/" + name + " is in no area of scripts/engine-areas.json. Put it into the folder of its area: src/crafting/<area>/");
-    }
 
-    // Where a module is in crafting/ once its area has moved, without its extension. Scripts leave out src/ and dist/.
-    function placeOf(file) {
-        const name = /^(?:(?:\.\.\/)*(?:src|dist)\/)?crafting\/(.+?)(?:\.[cm]?[jt]sx?)?$/.exec(path.posix.normalize(file))?.[1];
-        return areaOf.has(name) ? areaOf.get(name) + "/" + name : name;
-    }
+    // Where a module is in crafting/, without its extension. Scripts leave out src/ and dist/.
+    const placeOf = file => /^(?:(?:\.\.\/)*(?:src|dist)\/)?crafting\/(.+?)(?:\.[cm]?[jt]sx?)?$/.exec(path.posix.normalize(file))?.[1];
     // Read every literal path, since preProcessFile misses some forms (`export * as`, and all that follows some regular expressions).
     const sources = fileNames.filter(file => !/\.test\.tsx?$/.test(file));
     const scripts = ts.sys.readDirectory(path.join(root, "scripts"), [".js", ".mjs", ".cjs", ".ts"]);

@@ -108,11 +108,11 @@
     },
     "ore-voider-overbeaconed": {
       "recorded": {
-        "pr": 858,
-        "commit": "8e0cd17e",
-        "frozen_head": "8e0cd17e",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
-        "clock_sha256": "7e7753744a9862140a9fe6b0b3866e2e37bbff2bdfa40e9156fd2c890984f787",
+        "pr": 0,
+        "commit": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
+        "frozen_head": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+        "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb",
         "clock_basis": "capture"
       },
       "native": {
@@ -142,28 +142,28 @@
           {
             "kind": "cut ore",
             "start": 10800,
-            "drop": 10810,
-            "release": 10810,
-            "recovered": 10816
+            "drop": 10809,
+            "release": 10809,
+            "recovered": 10815
           },
           {
             "kind": "block output",
-            "start": 10816,
-            "drop": 10818,
-            "release": 10818,
-            "recovered": 10824
+            "start": 10815,
+            "drop": 10819,
+            "release": 10819,
+            "recovered": 10823
           }
         ],
         "stock": null,
         "result": "holds",
-        "ended": 10824,
+        "ended": 10823,
         "observed": {
           "clock": {
-            "id": "takt_batches_observed",
+            "id": "time_division_windows",
             "period": 144,
             "expected": 960,
             "verdict": "stable",
-            "wake_ups_per_minute": 8.391608391608392,
+            "wake_ups_per_minute": 8.333333333333334,
             "taker_wake_ups_per_minute": 0
           },
           "baseline": {
@@ -176,37 +176,41 @@
             "destroyed_range": 232.37900077244504,
             "returned_share": 0.24843436873747496,
             "returned_range": 0.0072691165288651435,
-            "car_max": 32,
+            "car_max": 47,
             "car_capacity": 4000,
             "full_ticks": 0,
             "recycler_status": {
-              "no_ingredients": 1604,
-              "working": 1996
+              "working": 1996,
+              "no_ingredients": 1604
             },
             "result_after_tick": {
               "0": 3600
             },
-            "taker_wake_ups_per_minute": 355
+            "taker_wake_ups_per_minute": 301
           },
           "blocked_input": {
-            "started": 10816,
-            "filled": 3994,
+            "started": 10815,
+            "filled": 3996,
             "watched": 0,
-            "status": "working",
-            "result_waiting": 6
+            "status": "no_ingredients",
+            "result_waiting": 13
           }
         }
       },
       "generation": {
         "period": 144,
-        "expected": 960.0,
+        "expected": 960,
         "verdict": "stable",
         "selection": {
-          "id": "takt_batches_observed",
+          "id": "time_division_windows",
           "holds": true,
           "rate": 400,
           "supply": null
         },
+        "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb"
+      },
+      "previous": {
+        "id": "takt_batches_observed",
         "clock_sha256": "7e7753744a9862140a9fe6b0b3866e2e37bbff2bdfa40e9156fd2c890984f787"
       }
     }

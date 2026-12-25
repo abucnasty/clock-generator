@@ -85,13 +85,13 @@ export {
     assertInserterCoverage,
 } from '../config/inserter-coverage-validator';
 export { insertersScopeProblem, beltPickupSinkRefusal } from '../config/inserter-scope';
-export { pasteRefusals, type PasteRefusal } from '../config/paste-refusals';
+export { pasteRefusals, type PasteRefusal, type RefusedRows } from '../config/paste-refusals';
 export { uncalibratedBeltPickups, beltPickupNotTestedNote } from '../config/pickup-calibration';
 export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, oneSideOverfilledWarning, sidesOverfilledByOneCopy } from '../config/lane-capacity-validator';
 // the facts of each lane of a config, its end and its role among them, as the engine reads them
 export { laneFactsOfConfig } from '../entities/traits/build-traits';
 export { copyGapNeededNote } from '../config/drop-spacing';
-export { dropRoomNote } from '../crafting/drop-room-note';
+export { dropRoomNote } from '../crafting/explain/drop-room-note';
 export { sideLoadedDrops, sideLoadedDropWarning } from '../config/side-loaded-drop';
 export type { UncalibratedBeltPickup } from '../config/pickup-calibration';
 export { machinePrototypeIssues, machineRuleOf } from '../config/machine-prototype';
@@ -109,6 +109,9 @@ export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafti
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives/alternatives-plan';
 export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
+export { runCheckSelectedTask } from '../crafting/alternatives/selected-check-task';
+export { CHECK_SELECTED_MAKER } from '../crafting/search';
+export { finishedClockOf } from '../crafting/trial/selected-clock-check';
 export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives/alternatives-types';
 export { TIGHTEN_SELECTED_MAKER } from '../crafting/generate/tighten-selected-task';
 export { TAKT_WITNESS_MAKER } from '../crafting/alternatives/takt-witness-task';
@@ -135,7 +138,7 @@ export {
     FuelMachinePlan,
     FuelInserterPlan,
     FuelLevelSeries,
-} from '../crafting/fuel-view';
+} from '../crafting/explain/fuel-view';
 
 export {
     SerializableTransferPlan,
@@ -340,31 +343,31 @@ export type { ComputeMachineFactsParams } from '../entities/traits/machine-facts
 export { computeMachineTargetRates } from '../crafting/generate/machine-target-rates';
 export type { MachineTargetRate } from '../crafting/generate/machine-target-rates';
 export { targetRateMaxOf, type TargetRateMax } from '../crafting/plan/max-rate';
-export type { ClockInsight, MachineFactsEntry, SwingComparison } from '../crafting/insights-core';
+export type { ClockInsight, MachineFactsEntry, SwingComparison } from '../crafting/explain/insights-core';
 export type { DisturbanceTrialVerdict, TrialCount } from '../crafting/trial/disturbance-trial';
 export type { OscillationFacts, OutputReason } from '../crafting/assessment';
-export { whyNotStable, whyNotStableClockOf } from '../crafting/why-not-stable';
-export type { NotMadeClock, SpareTime, WhyNotStable, WhyNotStableBuild, WhyNotStableCause, WhyNotStableClock } from '../crafting/why-not-stable';
-export { buildLanesOf, localFeedsOf, rowStatusOf } from '../crafting/checked-lanes-types';
-export { withOtherClocks } from '../crafting/other-clocks';
-export type { BuildLane, CausePart, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneRowStatus, CheckedLanes, CheckedLaneState, CheckedLine, CopyMissed, LaneEndGivenBy, LaneNotCheckedReason, LaneRunProvenance, LaneTogether, LocalFeedEntry, MissedSwings, SharedLaneCause, SharedLaneReason, SharedLaneReasonCode } from '../crafting/checked-lanes-types';
-export type { MissedInWindowCycle, MissedSwingCause } from '../crafting/shared-lane-verdict-types';
-export { judgedConfigHashOf } from '../crafting/judged-config-hash';
-export type { JudgedConfigHash, JudgedConfigInput } from '../crafting/judged-config-hash';
-export type { JudgedKeyUnavailable as JudgedConfigUnavailable } from '../crafting/shared-lane-trial';
-export type { LaneCheckEvent, LaneCheckObserver, LaneCheckScope } from '../crafting/lane-check-observer';
-export { rowMembersOf } from '../crafting/shared-lane-model';
-export type { CopyLaneMembers, LaneRowLayout } from '../crafting/shared-lane-model';
+export { whyNotStable, whyNotStableClockOf } from '../crafting/explain/why-not-stable';
+export type { NotMadeClock, SpareTime, WhyNotStable, WhyNotStableBuild, WhyNotStableCause, WhyNotStableClock } from '../crafting/explain/why-not-stable';
+export { buildLanesOf, localFeedsOf, rowStatusOf } from '../crafting/shared-lanes/checked-lanes-types';
+export { withOtherClocks } from '../crafting/shared-lanes/other-clocks';
+export type { BuildLane, CausePart, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneRowStatus, CheckedLanes, CheckedLaneState, CheckedLine, CopyMissed, LaneEndGivenBy, LaneNotCheckedReason, LaneRunProvenance, LaneTogether, LocalFeedEntry, MissedSwings, SharedLaneCause, SharedLaneReason, SharedLaneReasonCode } from '../crafting/shared-lanes/checked-lanes-types';
+export type { MissedInWindowCycle, MissedSwingCause } from '../crafting/shared-lanes/shared-lane-verdict-types';
+export { judgedConfigHashOf } from '../crafting/shared-lanes/judged-config-hash';
+export type { JudgedConfigHash, JudgedConfigInput } from '../crafting/shared-lanes/judged-config-hash';
+export type { JudgedKeyUnavailable as JudgedConfigUnavailable } from '../crafting/shared-lanes/shared-lane-trial';
+export type { LaneCheckEvent, LaneCheckObserver, LaneCheckScope } from '../crafting/shared-lanes/lane-check-observer';
+export { rowMembersOf } from '../crafting/shared-lanes/shared-lane-model';
+export type { CopyLaneMembers, LaneRowLayout } from '../crafting/shared-lanes/shared-lane-model';
 export type { OutputLinesStatus } from '../crafting/plan/core-result';
-export { deadlockRiskNote } from '../crafting/deadlock-risk';
+export { deadlockRiskNote } from '../crafting/explain/deadlock-risk';
 export { machineNameInText, machineNameOf } from '../crafting/names/machine-name';
 export type { MachineToName, MachineWords } from '../crafting/names/machine-name';
 export { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, inserterNameInText, insertersInSentence, laneNameInText, lanesInSentence, NO_BUILD, textWords, theName } from '../crafting/names/entity-name';
 export type { BuildToName, ItemWords, TextWords } from '../crafting/names/entity-name';
 export { buildToNameOf, entityNamesInSentence } from '../crafting/names/build-names';
 export { beltBufferChestIdsOf } from '../config/belt-buffer';
-export type { SharedItemDeadlockRisk } from '../crafting/deadlock-risk';
-export { DEFAULT_KICK_START_ITEMS } from '../crafting/kick-start';
+export type { SharedItemDeadlockRisk } from '../crafting/explain/deadlock-risk';
+export { DEFAULT_KICK_START_ITEMS } from '../crafting/explain/kick-start';
 
 
 export { regionOrbitsOfConfig } from "../crafting/graph/regions";

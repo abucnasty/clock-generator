@@ -16,6 +16,57 @@ window cycle, wakeup count or window changed.
 
 - 43 jobs, 132 clocks, 38 of them selected: only the results hash. blocked-blocked-output-turbo-stack-1, blocked-blocked-output-turbo-stack-2, blocked-blocked-output-turbo-stack-3, blocked-blocked-output-turbo-stack-4, config-AUTOMATION_SCIENCE_240, config-ELECTRIC_FURNACE_20, config-ELECTROMAGNETIC_SCIENCE_480, config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END, config-ELECTRONIC_CIRCUIT_LONG_HANDED, config-FLYING_ROBOT_FRAME_80, config-IRON_GEAR_WHEEL_BULK, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-METALLURGIC_SCIENCE_45, config-MILITARY_SCIENCE_240, config-PROCESSING_UNIT_15_CHEST_FED, config-UTILITY_SCIENCE_120, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-mirrored-backed-same-item, front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-same-item, front-front-entrance-turbo-unmirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-same-item, overhood-over-hood-turbo-mirrored-backed-different-items, overhood-over-hood-turbo-mirrored-backed-same-item, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-mirrored-moving-same-item, overhood-over-hood-turbo-unmirrored-backed-different-items, overhood-over-hood-turbo-unmirrored-backed-same-item, overhood-over-hood-turbo-unmirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-same-item, pickup-same-item-turbo-straight-belt-backed, pickup-same-item-turbo-straight-belt-moving, pickup-same-item-turbo-underground-entrance-backed, pickup-same-item-turbo-underground-entrance-moving, pickup-same-item-turbo-underground-exit-backed, pickup-same-item-turbo-underground-exit-moving, variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING, variants-IRON_GEAR_WHEEL_BULK_TWO_PLATE_HANDS, variants-SUPERCAPACITOR_960_11_WITNESS
 
+## fix: check the selected clock over a longer run and from a full build
+
+The clock about to be selected is also checked over 36,001 ticks from its usual start and over 108,000 ticks from 16 places of its window cycle on a full
+build. One that falls short there is not selected. Only these three jobs moved. The new clocks make the target from every start tick, from an empty and from a full build.
+
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN: worse. `coordinated_sources` stays selected, with its windows from before they were tightened: 308.75 -> 620 wakeups a minute, one decider combinator more. Accepted: the tightened clock loses a hand of 16 modules about every hundred window cycles (1% over 501 window cycles), as recorded in the game.
+- config-AGRICULTURAL_SCIENCE_250: worse. The selection moved from `takt_batches_observed_swings_2` (960 ticks, 1,891.65 wakeups a minute) to `coordinated_sources` (480 ticks, 2,374.05). Accepted: from a full build with the clock at tick 900 the earlier clock makes 230.5 packs a second of 250. It is still listed, as unstable.
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN: worse. `euclidean_swings` stays selected, with its windows from before they were tightened: 2,538.223 -> 4,938.843 wakeups a minute. Accepted: from a full build with the clock at tick 484 the earlier clock makes 232.5 advanced circuits a second of 240.
+
+## fix: stop a recycler when its next result might not fit
+
+A recycler and its inserters stop from the first count at which a result's next full amount could go over its stack, as recorded in the game, and the
+craft it has begun waits until every result has room. Before, they stopped at a whole stack. Only this job moved. No verdict, rate, window cycle or hold moved.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: worse, selected `coordinated_sources` f8d32766 -> 032c06b9, both stable at 240 a second on 40 ticks, 1,407.375 -> 1,478.25 wakeups a minute, windows inserter:6 38-38 -> 0-2,39-39, inserter:7 19-19 -> 18-21, inserter:11 4-31 -> 34-39,0-21. The recyclers now hold at most 200 of a result instead of 204, and their inserters are let in at other ticks. So the windows of `round_robin_polling` moved (1,924.875 -> 2,029.5 wakeups), and Coordinated Sources takes the windows of these three inserters from it. Accepted: the earlier clock rests on a recycler that takes items where the game's does not. The new clock holds in the game on one copy and on five copies, there also after losses and blocked output. Of `euclidean_swings`, not selected and unstable before and after, only the results hash moved.
+
+## fix: count the missed wakeups at containers that machines fill
+
+An inserter that goes to sleep at a chest or a car is woken when a machine places a result there later in the same tick, and one that took a part of a hand there is woken by the machine it puts into. Neither was counted. The clocks are the same: no selection, window, verdict, rate or hold moved, and only the counts of these two jobs did. The figures are from the single start of the record. The app shows the average over 12 start points, 775 for the selected clock of the overbeaconed build and 1,050 for that of the exact speed build.
+
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: worse by the count, not by the clock. `time_division_windows`, selected, counts 700 wakeups a minute instead of 100. Accepted: it is the same clock, and the game has these wakeups (672.9 a minute on its recording). `takt_batches_observed`, not selected, counts 1,575 instead of 300.
+- config-IRON_ORE_VOIDER_400_EXACT_SPEED: worse by the count, not by the clock. `time_division_windows`, selected, counts 1,050 wakeups a minute instead of 0. Accepted for the same reason; this build has no game recording of its own. `takt_batches_observed`, not selected, counts 2,450 instead of 50.
+
+## fix: wake inserters at a container a tick after the change
+
+An inserter that waits at a full or empty chest, car, tank, wagon or rocket silo now acts a tick after the take or drop it waits for, as recorded in the game.
+Before, it acted in that same tick when it was built first. While it sleeps it is shown waiting, as in the game, and its wakeups are counted from that state. No verdict of a selected clock, rate of one or hold moved. Only these 16 jobs moved.
+
+- config-LITHIUM_PLATE_80_SILO_CHEST: worse. The selection moved from `coordinated_sources` (2,160 ticks, 3.333 wakeups a minute) to `euclidean_swings` (1,080 ticks, 6.667). Accepted: `euclidean_swings` was on 72 ticks with 620 wakeups and is now the recommended clock, and Coordinated Sources composes on no window cycle longer than the recommended clock's. That limit was 4,320 ticks and is now 1,080, so the earlier clock on 2,160 ticks is no longer composed. That clock still holds in the simulator, with the same wakeups. Six other listed clocks moved.
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: worse by the count, not by the clock. The selection moved from `takt_batches_observed` (0 wakeups a minute in this record) to `time_division_windows` (100), both on 144 ticks. Accepted: an inserter that waited at the car with a part of a hand was shown working, so its wakeups were not counted. Counted now, the earlier clock has 300. It is still listed.
+- containers-container-wagon-normal, containers-container-wagon-legendary, containers-container-wagon-filtered: the selection moved from `takt_batches_observed` to `time_division_windows`, both with no wakeups on 192 ticks, with one decider combinator fewer.
+- config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-LDS_240, containers-container-car-mixed, containers-container-tank-mixed, containers-container-wagon-legendary-mixed: windows of the selected clock moved. Its strategy, wakeups, rate and window cycle are the same. Four other clocks of config-LDS_240 have more counted wakeups.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-IRON_PLATE_80_CAR_CHEST, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN, config-STEEL_PLATE_26_WAGON_CHEST, variants-STEEL_HUB_26_CONTAINER_OUTPUT: the selected clock and its wakeups are the same. Other listed clocks, their wakeups or results hashes moved.
+
+## fix: land a side load at an underground entrance after a run of belts (#1442)
+
+A side load onto an underground entrance that ends a longer line of the output belt lands at the entrance, as in the game. Before, it landed at
+the start of that line. Only the results hash of nine clocks in these two jobs moved. Their recorded verdict, rate, window cycle, wake-ups and
+windows are the same, and so are the clocks. The lines below say what changed in the trials on copies.
+
+- config-MILITARY_SCIENCE_240: `coordinated_sources`, selected, recovers after 10 window cycles in its slowest loss trial on the copies instead of 9. In the four `round_robin_polling` clocks, not selected, some proofs close after another number of window cycles. `time_study_windows`, not selected and unstable before and after, makes 236.8 packs a second on the copies instead of 230.03, since copy 5 misses 245 of its 3,672 swings instead of 763.
+- config-LOGISTIC_SCIENCE_240: in `takt_batches_observed`, selected, and in `time_study_windows` and `takt_batches_swings_2`, not selected, some proofs close after another number of window cycles.
+
+## fix: judge every clock of a build with its outside supply
+
+A build can state the inserters that fill a shared belt from chests. The first clock of the plan, Coordinated Sources and the clocks of the page were
+checked without them; now every clock is checked with them. Two builds state where those inserters drop.
+
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: worse, selected `coordinated_sources` e531044d (stable, 76.786 wake-ups a minute) -> `euclidean_swings` 226831de (no recovery, 0 wake-ups), windows inserter:1 1-24 -> 1-20; `coordinated_sources` is not offered any more, and the build has no stable clock. Accepted: the lost clock does not recover from every copper plate stop. In the game copy 2 stays short after four of five stops of 130 ticks. The clock selected now holds and gets back from the three recorded losses in the game.
+- config-AUTOMATION_SCIENCE_240: only the results hash of `coordinated_sources`, selected, moved: its trials on the copies run with the supply. Clock, verdict and wake-ups are the same.
+
 ## fix: give every product of a machine its own output block
 
 Each product of a machine has its own limit in the output, as in the game. Before, 10 jellynut seeds (one stack) in the output kept jellynuts out

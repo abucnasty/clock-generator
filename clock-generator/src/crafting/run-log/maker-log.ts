@@ -12,7 +12,7 @@
 
 import type { ClockAlternative } from "../alternatives/alternatives-types";
 import type { ClockRunForLog, OneCopyForLog } from "./one-copy-log";
-import type { SharedLanesForLog } from "../shared-lane-log";
+import type { SharedLanesForLog } from "../shared-lanes/shared-lane-log";
 import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledger";
 import { inStagedSlot } from "../alternatives/staged-capture";
 

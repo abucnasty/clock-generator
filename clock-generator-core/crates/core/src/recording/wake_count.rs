@@ -31,6 +31,9 @@ pub struct Counted {
     pub sink_machine_id: Option<String>,
     /// The machine that places its results into the chest it takes from
     pub source_placer_id: Option<String>,
+    /// Whether it takes from a container that can run empty
+    #[serde(default)]
+    pub takes_from_container: bool,
     /// The ticks its arm is away after a drop that empties its hand
     pub return_ticks: f64,
     /// The largest hand of the items it carries
@@ -715,6 +718,12 @@ impl<'r, 'a> Pass<'r, 'a> {
             .any(|&taker| self.recorded.hands[taker].grew.get(tick) && (!self.in_order || self.updated_after(taker, tick)))
     }
 
+    /// A take of the tick from the machine it puts into, by an inserter updated before it: its own update finds room
+    fn room_came_before(&self, tick: usize) -> bool {
+        self.in_order && self.hand.sink_takers.iter()
+            .any(|&other| self.recorded.hands[other].grew.get(tick) && !self.updated_after(other, tick))
+    }
+
     fn fuel_put_in(&self, tick: usize) -> bool {
         self.alarms(self.hand.source).and_then(|alarms| alarms.fuel_put_in.as_ref()).is_some_and(|put| put.get(tick))
     }
@@ -738,6 +747,10 @@ impl<'r, 'a> Pass<'r, 'a> {
     }
 
     fn placed_after(&mut self, tick: usize) -> bool {
+        // what a machine places into the container it takes from comes after the updates of the tick, and any item wakes it
+        if !self.from_machine() {
+            return true;
+        }
         let Some(alarms) = self.alarms(self.hand.source) else { return false };
         match self.item.pair(tick).1 {
             None => alarms.outputs.iter().any(|(_, series)| series.at(tick) > 0.0),
@@ -759,7 +772,9 @@ impl<'r, 'a> Pass<'r, 'a> {
             return if self.line_moving(now.tick) { 0 } else { ON_SINK | ON_OTHER };
         }
         let mut lists = if from_machine || self.hand.counted.source_placer_id.as_deref().is_some_and(|id| !id.is_empty()) { ON_SOURCE } else { 0 };
-        if into_machine && from_machine && (if now.held == 0.0 { self.source_had_items(now.tick) } else { now.held > now.held_before }) {
+        let picked = now.held > now.held_before;
+        let at_both = if !from_machine { self.hand.counted.takes_from_container && picked } else if now.held == 0.0 { self.source_had_items(now.tick) } else { picked };
+        if into_machine && at_both {
             lists |= ON_SINK;
         }
         if lists == 0 { ON_OTHER } else { lists }
@@ -771,16 +786,23 @@ impl<'r, 'a> Pass<'r, 'a> {
             return 0;
         }
         let read_before = now.shown == Shown::Off || now.shown_before.waits() && now.held == now.held_before;
-        match if read_before { now.shown_before } else { now.shown } {
+        let mut end = if read_before { now.shown_before } else { now.shown };
+        // it takes from a container and no longer waits for room. Where another inserter took before its update, or nothing after
+        // that made the room, it had room then: it found no items and waits at the container, whatever the machine starts later
+        if end == Shown::WaitsAtSink && self.into_machine() && self.hand.counted.takes_from_container && now.shown == Shown::WaitsAtSource
+            && (self.room_came_before(now.tick) || self.alarmed_after(ON_SINK, now.tick).is_none()) {
+            end = Shown::WaitsAtSource;
+        }
+        match end {
             Shown::WaitsAtSink => if self.into_machine() { ON_SINK } else { 0 },
             Shown::WaitsAtSource => if now.held < now.held_before || now.full { 0 } else { self.waiting_for_items(now) },
             _ => 0,
         }
     }
 
-    /// The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine
+    /// The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or a container
     fn taker_sleep(&mut self, now: Now) -> u8 {
-        if !self.from_machine() || now.held < now.held_before || now.full
+        if self.giver().is_none() && !self.hand.counted.takes_from_container || now.held < now.held_before || now.full
             || self.hand.drop_room.as_ref().is_some_and(|room| !room.at(now.tick)) || self.arm_away(now.tick) {
             return 0;
         }
@@ -818,6 +840,12 @@ impl<'r, 'a> Pass<'r, 'a> {
         let updated_off = now.shown_before == Shown::Off;
         let off = now.shown == Shown::Off;
         let mut woke = None;
+        if self.lists != 0 && self.hand.counted.takes_from_container && now.held > now.held_before {
+            // it takes in this tick's update, so a drop into the container woke it in an earlier tick, which is not counted:
+            // an empty hand is shown waiting until then. This update can end in a sleep of its own
+            self.lists = 0;
+            self.awake = true;
+        }
         if self.lists != 0 {
             // asleep when the tick began: the first alarm on one of its lists wakes it, an inserter's before a machine's
             let (at_sink, at_source) = (self.lists & ON_SINK != 0, self.lists & ON_SOURCE != 0);
@@ -832,7 +860,9 @@ impl<'r, 'a> Pass<'r, 'a> {
             } else {
                 None
             };
-            if woke.is_some() || now.held != now.held_before {
+            // shown working with a part hand: a drop into the container it takes from woke it, which is not counted
+            let woken_by_drop = self.hand.counted.takes_from_container && now.held > 0.0 && !off && !now.shown.waits();
+            if woke.is_some() || now.held != now.held_before || woken_by_drop {
                 self.lists = 0;
                 self.awake = true;
             }
@@ -870,6 +900,7 @@ impl<'r, 'a> Pass<'r, 'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stock::{InserterSeries, MachineSeries};
 
     #[test]
     fn bits_cross_their_words() {
@@ -893,5 +924,53 @@ mod tests {
         assert_eq!(interval_of(481, Some(&repeat)), Some((360, 480)));
         assert_eq!(interval_of(480, Some(&repeat)), None);
         assert_eq!(interval_of(100, None), Some((33, 100)));
+    }
+
+    /// A machine that starts a craft in each of `starts`, and places a result in each of `placed`
+    fn crafting(starts: &[usize], placed: &[usize]) -> MachineSeries {
+        let so_far = |at: &[usize]| (0..6).map(|tick| at.iter().filter(|&&it| it <= tick).count() as f64).collect::<Vec<_>>();
+        MachineSeries {
+            machine: 0, inputs: Vec::new(), outputs: Vec::new(), fuel_items: None, status: Runs::default(), products_finished: vec![0.0; 6].into(),
+            crafts_started: so_far(starts).into(), fluid_produced: None, results_placed: Some(so_far(placed).into()), fuel: None,
+            crafting_progress: Runs::default(), bonus_progress: Runs::default(),
+        }
+    }
+
+    #[test]
+    fn a_hand_whose_machine_got_room_before_its_update_waits_at_the_container_it_takes_from() {
+        // both are switched on in tick 1, where the machine is full; the other takes from it in tick 2 and is updated first
+        let on = |first: u8, then: u8| (0..6).map(|tick| match tick { 0 => GAME_DISABLED, 1 => first, _ => then }).collect::<Vec<_>>();
+        let named = |id: &str| Counted {
+            inserter_id: id.into(), source_machine_id: None, sink_machine_id: None, source_placer_id: None, takes_from_container: false,
+            return_ticks: 0.0, hand_size: 16.0, stack_size: 16.0, hand_sizes: Vec::new(), belt_lines: Vec::new(),
+        };
+        let shown = |states: Vec<u8>, held: Vec<f64>| InserterSeries {
+            held_item: held.iter().map(|&held| (held > 0.0).then_some(0)).collect(), held: held.into(),
+            status: Runs::default(), factorio_state: states.into(), at_pickup: vec![false; 6].into(), drop_room: None,
+        };
+        let woken_by = |starts: &[usize], takes: bool, placer: Option<&str>| {
+            let mut inserters = vec![Counted { sink_machine_id: Some("machine:1".into()), source_placer_id: placer.map(Into::into), takes_from_container: true, ..named("1") }];
+            if takes {
+                inserters.push(Counted { source_machine_id: Some("machine:1".into()), ..named("2") });
+            }
+            let stock = Stock {
+                ticks: 6, detail: "wake-ups", machines: vec![crafting(starts, &[]), crafting(&[], &[4])],
+                machine_names: vec![("machine:1".into(), "gear".into()), ("machine:3".into(), "gear".into())],
+                inserter_ids: vec!["1".into(), "2".into()], items: vec![ItemRef::normal("iron-plate")],
+                inserters: vec![shown(on(GAME_WAITING_FOR_SPACE, GAME_WAITING_FOR_SOURCE_ITEMS), vec![0.0; 6]),
+                    shown(on(GAME_WORKING, GAME_WORKING), vec![0.0, 0.0, 16.0, 16.0, 16.0, 16.0])],
+            };
+            let request = Request { inserters };
+            let tally = Recorded::of(&request, &stock, 6).tally(0, 1);
+            (tally.woken_at_sink, tally.woken_at_source)
+        };
+        let woken = |starts: &[usize], takes: bool| woken_by(starts, takes, None);
+        // no craft start wakes it: not a later one, and not one later in the tick of the take
+        assert_eq!(woken(&[4], true), (0, 0));
+        assert_eq!(woken(&[2, 4], true), (0, 0));
+        // room that the machine alone makes, by a craft start later in the tick, finds it on the machine's list
+        assert_eq!(woken(&[2, 4], false), (1, 0));
+        // what a machine places into that container does
+        assert_eq!(woken_by(&[], true, Some("machine:3")), (0, 1));
     }
 }

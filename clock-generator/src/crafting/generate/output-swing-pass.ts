@@ -1,5 +1,5 @@
 import type { Config, ConfigOverrides } from "../../config";
-import type { ClockInsight } from "../insights-core";
+import type { ClockInsight } from "../explain/insights-core";
 import type { ClockRanking } from "../search";
 import type { OutputLinesEvidence } from "../plan/core-result";
 
@@ -141,6 +141,11 @@ export function withoutInternalTerminalSwingCount(overrides: ConfigOverrides | u
 
 export function activeOutputSwingPass(config: Config): OutputSwingPass | undefined {
     return scope?.section === config.output_lines && !userForcedTerminalSwingCount(config) ? scope?.pass : undefined;
+}
+
+/** The pass a run plans by: none from a cold start or with fractional swings, whose request to the core names no wait */
+export function outputSwingPassOfRun(config: Config, options: { cold_start?: boolean; fractional_swings?: boolean }): OutputSwingPass | undefined {
+    return options.cold_start || options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
 }
 
 export function swingCountAllowed(pass: OutputSwingPass | undefined, count: number): boolean {

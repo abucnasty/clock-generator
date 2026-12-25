@@ -62,18 +62,21 @@ export {
     searchesToRun, SMALLER_TIME_STUDY_MAKER, signalsKey, stableClockOnOffer, type StableClockOnOffer,
     open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput,
     listing as ordinaryListing, continuePass as continueOrdinaryPass, ORDINARY_MODEL_VERSION,
+    CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange,
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
     rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding,
 } from "../crafting/search";
+export { withLongerRun } from "../crafting/explain/refused-clock";
+export type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../crafting/trial/selected-clock-check";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
 export { REGION_LAYER_LABEL } from "../crafting/alternatives/region-layer-task";
 export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";
 
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";
 
-export { whyNotStable, whyNotStableClockOf } from "../crafting/why-not-stable";
+export { whyNotStable, whyNotStableClockOf } from "../crafting/explain/why-not-stable";
 
-export { withOtherClocks } from "../crafting/other-clocks";
+export { withOtherClocks } from "../crafting/shared-lanes/other-clocks";
 
 export { everyInputLaneIsDeadEnd, withEveryLaneEnd, withUnstatedLaneEnds } from "../entities/traits/lane-ends";
 export { beltLaneFactsOf } from "../entities/traits/lane-facts";

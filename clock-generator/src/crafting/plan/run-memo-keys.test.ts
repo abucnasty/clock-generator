@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Config } from "../../config";
+import { withOutputSwingPass, type OutputSwingPass } from "../generate/output-swing-pass";
 import { RunMemo } from "./run-memo";
 import type { BuildRun, RunOptions } from "./unclocked-run-types";
 
@@ -66,5 +67,19 @@ describe("the key of a run in the memo", () => {
         ask();
         ask();
         expect([made, memo.size, memo.hits]).toEqual([4, 1, 0]);
+    });
+
+    it.each<[string, RunOptions, number]>([
+        ["tells the runs of two output wait passes apart", {}, 2],
+        ["is one for all output wait passes from a cold start, which plans by none", { cold_start: true }, 1],
+        ["is one for all output wait passes with fractional swings, which are planned by none", { fractional_swings: true }, 1],
+    ])("%s", (_, options, runs) => {
+        const memo = new RunMemo(MIN, MAX);
+        const config = { output_lines: {} } as Config;
+        let made = 0;
+        for (const wait of [0, 8, 0, 8]) {
+            withOutputSwingPass(config, { wait } as OutputSwingPass, () => memo.run(config, options, () => { made++; return runOf(MIN); }));
+        }
+        expect([made, memo.hits]).toEqual([runs, 4 - runs]);
     });
 });

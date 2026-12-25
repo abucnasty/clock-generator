@@ -21,7 +21,7 @@ use super::{
     SleepReason, Target, World, hand_reason, inserter_end_of_tick, next_due, phase_rule, phase_step,
     shown_state, sleep_reason,
 };
-use super::inserter::{drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items};
+use super::inserter::{container_wait, drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items};
 use crate::fluid::timeline::Timeline;
 #[cfg(feature = "wakecheck")]
 use super::inserter::shown_enabled_unkept;
@@ -95,6 +95,12 @@ pub(super) fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, 
     Ok(())
 }
 
+/// Where a hand that waits for more items sleeps, at a machine and at a container alike: on the list of what it takes from,
+/// and, where it took a part in this very update, on the list of what it puts into too
+fn list_for_items(took_a_part: bool) -> WaitList {
+    if took_a_part { WaitList::Both } else { WaitList::Source }
+}
+
 impl World {
     /// Every control and status may have changed outside the tick (a swap, a reset of the clocks): every inserter is due
     /// at the next tick. Called wherever the run writes a control.
@@ -108,6 +114,12 @@ impl World {
     pub fn machines_changed(&mut self) {
         self.wakes.machines.clear();
         self.wakes.crafting.clear();
+    }
+
+    /// A container was written outside the tick (a step, a gate that opens): who sleeps there is woken, for the next tick
+    pub fn container_changed(&mut self, container: usize) {
+        self.sched.items_came(container);
+        self.sched.room_came(container);
     }
 
     /// The write counts machine `m`'s visit reads (`MachineSeal`)
@@ -214,7 +226,10 @@ impl World {
         let ins = &mut inserters[i];
         let picked = sched.updating == Some(member) && ins.items_picked_up > sched.updating_pickups_before;
         sched.updating = None;
-        if !ins.control.looks_ahead {
+        // No opening edge wakes a hand whose control does not look ahead, so it sleeps only where its control has no say:
+        // over a full container
+        let over_sink = ins.phase == InserterPhase::Drop || ins.phase == InserterPhase::TargetFull;
+        if !ins.control.looks_ahead && !over_sink {
             return;
         }
         let mut env = Env { machines, containers, belts, sched, casting: casting.as_mut(), rule_read: None, tick: *tick };
@@ -223,6 +238,26 @@ impl World {
             env.sched.members[member].leaving = false;
             return;
         };
+        // A hand that waits at a container is in sleep until the next take or drop there
+        let m = &env.sched.members[member];
+        let at_container = match reason {
+            SleepReason::DestinationFull | SleepReason::DestinationRefused if m.container_sink => Some(WaitList::Sink),
+            // refused for its sink's sake: in sleep only where that sink wakes it
+            SleepReason::SourceEmpty if m.container_source => container_wait(ins, &env).filter(|&list| list == WaitList::Source || m.machine_sink.is_some()),
+            _ => None,
+        };
+        if let Some(list) = at_container {
+            if env.sched.leaves_next_update && !env.sched.members[member].leaving {
+                env.sched.members[member].leaving = true;
+                return;
+            }
+            // only a machine it puts into has a list that can wake it there
+            let list = if list == WaitList::Source && env.sched.members[member].machine_sink.is_some() { list_for_items(picked) } else { list };
+            env.sched.members[member].leaving = false;
+            env.sched.register_entry_of(member, list);
+            env.sched.deactivate_node(member);
+            return;
+        }
         // refusedOnMovingLines: an empty hand from a belt its machine refuses stays while a line it takes from moves
         if reason == SleepReason::DestinationRefused
             && env.sched.members[member].machine_source.is_none()
@@ -260,8 +295,7 @@ impl World {
         let sink = env.sched.members[member].machine_sink;
         if reason == SleepReason::SourceEmpty && source.is_some() {
             // a partial take into a polled sink sleeps only with room for a stack at its drop (asked above)
-            let list = if picked { WaitList::Both } else { WaitList::Source };
-            env.sched.register_entry_of(member, list);
+            env.sched.register_entry_of(member, list_for_items(picked));
             env.sched.deactivate_node(member);
         } else if reason == SleepReason::DestinationRefused && sink.is_some() {
             let mut list = WaitList::Sink;
@@ -348,12 +382,13 @@ impl World {
                 self.wakes.machine_drill_controls.push((d, enabled));
             }
         }
+        // The update phase is open while these drills drop: an inserter that a drop wakes acts in the next tick
+        let mut next = self.sched.begin_tick_updates();
         for d in 0..self.drills.len() {
             if !matches!(self.drills[d].target, Target::Machine { .. }) {
                 self.run_drill(d)?;
             }
         }
-        let mut next = self.sched.begin_tick_updates();
         while let Some(member) = self.sched.next_tick_node(&mut next) {
             let i = self.sched.members[member].inserter;
             let status_before = self.inserters[i].status;
@@ -716,9 +751,13 @@ impl World {
     }
 
     fn run_drill_with_control(&mut self, d: usize, enabled: bool) -> Result<(), String> {
+        let placed = self.drills[d].results_placed;
         let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, &mut self.belts, self.tick, enabled, self.sched.fluid_timeline.as_deref_mut())?;
         if let Some((from, to)) = changed {
             self.drill_changed(d, from, to);
+        }
+        if let Target::Container { container } = self.drills[d].target {
+            if self.drills[d].results_placed > placed { self.sched.items_came(container); }
         }
         self.drill_observed(d);
         Ok(())
@@ -776,8 +815,10 @@ impl World {
                 let target = self.machines[m].target.take().unwrap();
                 self.machines[m].take_output(item, amount, &mut self.sched);
                 let put = placer_insert(&target, k, item, amount, &mut self.machines, &mut self.containers, self.sched.fluid_timeline.as_deref_mut());
+                let container = if let Target::Container { container } = target { Some(container) } else { None };
                 self.machines[m].target = Some(target);
                 put?;
+                if let Some(container) = container { self.sched.items_came(container); }
                 self.machines[m].results_placed += amount;
             }
         }

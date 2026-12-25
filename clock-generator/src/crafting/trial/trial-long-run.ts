@@ -1,11 +1,11 @@
 import { itemLabel } from '../../data/item-ref';
 import type { InserterTimetableRecord } from '../run-log/timetable';
 import type { Ratio } from '../../entities/traits/ratio';
-import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
+import { targetInsertersOf, targetItemOf, targetMachinesOf, type TargetItem } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig } from '../../config';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
-import { Entity } from '../../entities';
+import { Entity, type ReadableEntityRegistry } from '../../entities';
 import { Logger, default_logger } from '../../common/logger';
 import type { StockDetail, StockRecording } from '../wake-ups/machine-stock';
 import { wakeUpsOfCounts, wakeUpsOfStock } from '../wake-ups/wake-ups';
@@ -30,7 +30,7 @@ import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, start
 import { withChestDrillWindows } from '../generate/chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
 import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
-import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../results-taken';
+import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../explain/results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
@@ -200,6 +200,17 @@ export function spanProofPasses(inputs: SpanProofInputs, recorded: StockRecordin
     return inputs.fluid_ok && verdict.keeps_up && (amount?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
 }
 
+/** What puts out the target, and how many items the output may be off: a hand of its largest output inserter, none where machines make a fluid */
+export function targetOutputOf(target: TargetItem, registry: Pick<ReadableEntityRegistry, "getAll">) {
+    const output_ids = new Set(targetMachinesOf(target, registry)
+        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
+    const output_inserters = registry.getAll().filter(Entity.isInserter).filter(inserter => output_ids.has(inserter.entity_id.id));
+    const fluid_machines = new Set(targetMachinesOf(target, registry)
+        .filter(machine => machine.output.output_block === null).map(machine => machine.entity_id.id));
+    const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.map(it => it.metadata.stack_size));
+    return { output_ids, fluid_machines, hand };
+}
+
 /**
  * A build does not always repeat with its clock, so one window cycle says little about it: in game builds with inserters
  * left always enabled held their rate for thousands of ticks before a window cycle came up a hand or two short, and a
@@ -280,12 +291,7 @@ export function longRunOfFreeRunningBuild(
     const target = targetItemOf(config.setpoint);
     // Count at the same boundary as the plan: after an output buffer, not where machines fill it. Machines sharing
     // a buffer share its takers too, so each taker contributes only once.
-    const output_ids = new Set(targetMachinesOf(target, registry)
-        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
-    const output_inserters = registry.getAll().filter(Entity.isInserter).filter(inserter => output_ids.has(inserter.entity_id.id));
-    const fluid_machines = new Set(targetMachinesOf(target, registry)
-        .filter(machine => machine.output.output_block === null).map(machine => machine.entity_id.id));
-    const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.map(it => it.metadata.stack_size));
+    const { output_ids, fluid_machines, hand } = targetOutputOf(target, registry);
     // only its stock is read, which names the state of every inserter itself
     const runOf = (options: RunOptions, stop_off_output?: RunOptions["stop_off_output"]) => {
         const observe = observe_proof && options.detect_repeat;
