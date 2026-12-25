@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 
 it("keeps every module path of a linted package inside the package", () => {
@@ -146,4 +146,109 @@ it("keeps Node and fixture readers out of product UI, including through local he
     } finally {
         rmSync(dir, { recursive: true });
     }
+});
+
+/** Runs the package check on a made-up package: its files, its compiler options and its links to a folder outside. */
+function checkMadeUp(files: Record<string, string[]>, compiler_options: object = {}, links: string[] = []) {
+    const parent = mkdtempSync(join(tmpdir(), "package-forms-"));
+    const dir = join(parent, "package");
+    const outside = join(parent, "outside");
+    try {
+        mkdirSync(join(outside, "inner"), { recursive: true });
+        for (const name of ["file.ts", "asset.txt", "inner/file.ts"]) writeFileSync(join(outside, name), "export {};");
+        for (const [name, lines] of Object.entries(files)) {
+            mkdirSync(dirname(join(dir, name)), { recursive: true });
+            writeFileSync(join(dir, name), lines.join("\n"));
+        }
+        for (const link of links) {
+            mkdirSync(dirname(join(dir, link)), { recursive: true });
+            symlinkSync(outside, join(dir, link));
+        }
+        writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { module: "ESNext", moduleResolution: "bundler", ...compiler_options } }));
+        const run = spawnSync(process.execPath, [resolve("scripts/engine-boundaries.js"), join(dir, "tsconfig.json")], { encoding: "utf8" });
+        const messages = run.stderr.split(/\r?\n/).filter(Boolean);
+        expect(run.status).toBe(messages.length > 0 ? 1 : 0);
+        return messages;
+    } finally {
+        rmSync(parent, { recursive: true });
+    }
+}
+const leaving = (at: string, path: string) => `${at} Module path leaves the package: ${path}. Keep the file inside or import a published entry.`;
+
+it("refuses a computed module path in product code only", () => {
+    // The form, and the part of it that the message names.
+    const computed = [
+        ["import(name)", "name"],
+        ['import("../" + name)', '"../" + name'],
+        ['import(dev ? "./a" : "../../outside/file")', 'dev ? "./a" : "../../outside/file"'],
+        ["import(`./ok/${name}.ts`)", "`./ok/${name}.ts`"],
+        ["import(`${name}/file`)", "`${name}/file`"],
+        ["require(join(folder, name))", "join(folder, name)"],
+        ["require.resolve(name)", "name"],
+        ["import.meta.resolve(name)", "name"],
+        ["import.meta.glob(pattern)", "pattern"],
+        ['import.meta.glob(["./ok/*.ts", ...patterns])', "...patterns"],
+        ['import.meta.glob("./ok/*.ts", { base: folder })', "folder"],
+        ['import.meta.glob("./ok/*.ts", { base })', "base"],
+        ['import.meta.glob("./ok/*.ts", options)', "options"],
+        ['import.meta.glob("./ok/*.ts", { ...options })', "...options"],
+        ["new URL(name, import.meta.url)", "name"],
+        ["vi.mock(name)", "name"],
+        ["vitest.mock(name)", "name"],
+    ];
+    const lines = computed.map(([form]) => form + ";");
+    const known = ['import("./a");', 'vi.mock(import("./a"));', 'import.meta.glob(["./ok/*.ts", "!./ok/b.ts"], { eager: true, base: "./" });', "new URL(name, address);", "load(name);"];
+    const messages = checkMadeUp({ "src/a.ts": [...lines, ...known], "src/a.test.ts": lines, "scripts/tool.mjs": lines });
+    expect(messages).toEqual(computed.map(([, path], index) =>
+        `src/a.ts:${index + 1} Module path is computed: ${path}. Write it out as a string, so that this check can follow it.`));
+});
+
+it("follows a written module path through casts, parentheses and the base of a glob", () => {
+    const lines = [
+        'import(("../../outside/file"));',
+        'import("../../outside/file" as string);',
+        'vitest.mock("../../outside/file");',
+        'import.meta.glob("./*.ts", { base: "../../outside" });',
+        'import.meta.glob("./*.ts", { "base": "/../outside" });',
+    ];
+    const paths = ["../../outside/file", "../../outside/file", "../../outside/file", "../../outside", "/../outside"];
+    expect(checkMadeUp({ "src/a.ts": lines, "scripts/tool.ts": lines }).sort())
+        .toEqual(["scripts/tool.ts", "src/a.ts"].flatMap(file => paths.map((path, index) => leaving(`${file}:${index + 1}`, path))));
+});
+
+it("refuses a wildcard that passes through a link out of the package, at any depth", () => {
+    const through = ["./*/file.ts", "./**/file.ts", "./deep/*/*/file.ts", "./d*/**/*.ts", "./{ok/x,linked}/*.ts", "./{**,ok}/file.ts", "/src/*/file.ts", "**/file.ts", "@/linked/*.ts", "@/*/file.ts"];
+    const past = ["./*.ts", "./ok/**/*.ts", "./o*/*.ts", "./ok/*/*.ts", "./deep/*.ts", "@/ok/*.ts", "!./*/file.ts"];
+    const messages = checkMadeUp({
+        "src/a.ts": [...through, ...past].map(pattern => `import.meta.glob("${pattern}");`),
+        "src/base.ts": ['import.meta.glob("./*/file.ts", { base: "./deep/er" });'],
+        "src/ok/b.ts": [],
+        // Vite leaves node_modules out of a glob, unless it is exhaustive.
+        "vite.config.ts": ['import.meta.glob("./*/*/file.ts");', 'import.meta.glob("./*/*/file.ts", { exhaustive: true });'],
+        "scripts/tool.ts": ["import(`../src/${name}/file.ts`);"],
+    }, { paths: { "@/*": ["./src/*"] } }, ["src/linked", "src/deep/er/linked", "node_modules/linked"]);
+    expect(messages.filter(line => line.startsWith("src/a.ts"))).toEqual(through.map((pattern, index) => leaving(`src/a.ts:${index + 1}`, pattern)));
+    expect(messages.filter(line => !line.startsWith("src/a.ts"))).toEqual([
+        leaving("src/base.ts:1", "./*/file.ts"),
+        // ./src/linked/file.ts
+        leaving("vite.config.ts:1", "./*/*/file.ts"),
+        leaving("vite.config.ts:2", "./*/*/file.ts"),
+    ]);
+});
+
+it("refuses a baseUrl outside the package and a plain name that leaves through one inside", () => {
+    const lines = ['import "file";', 'import "linked/file";', 'import text from "linked/asset.txt?raw";', 'import text from "@/linked/asset.txt?raw";', 'import "react";', 'import "ok/b";'];
+    const files = { "src/a.ts": lines, "src/ok/b.ts": [] };
+    expect(checkMadeUp(files, { baseUrl: "./src", paths: { "@/*": ["./*"] } }, ["src/linked"])).toEqual([
+        leaving("src/a.ts:2", "linked/file"),
+        leaving("src/a.ts:3", "linked/asset.txt?raw"),
+        leaving("src/a.ts:4", "@/linked/asset.txt?raw"),
+    ]);
+    expect(checkMadeUp(files, { baseUrl: "../outside" })).toEqual([
+        "tsconfig.json baseUrl leaves the package: ../outside (name a folder of the package, or remove it)",
+        leaving("src/a.ts:1", "file"),
+    ]);
+    expect(checkMadeUp({ "src/a.ts": ['import "react";'] }, { baseUrl: ".." })).toEqual([
+        "tsconfig.json baseUrl leaves the package: .. (name a folder of the package, or remove it)",
+    ]);
 });

@@ -1,17 +1,17 @@
 import { trueStartsOfDump } from "./true-starts";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
-import type { Config } from "../config/schema";
-import { simulateClockOnly } from "./trial-long-run";
-import { generateClockAlternatives } from "./alternatives";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { loadConfigFromFile } from "../../config/loader";
+import { config_paths } from "../../config/config-paths";
+import type { Config } from "../../config/schema";
+import { simulateClockOnly } from "../trial-long-run";
+import { generateClockAlternatives } from "../alternatives";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { ruleCallsOfClock, ruleCallsOfSample } from "./rule-calls-of-sample";
 import { ruleCount } from "./rule-count";
 import { ruleCountInputOfStock } from "./rule-count-stock";
-import { parseRecording } from "../verification/recording";
-import { ruleCountInputOfRecording } from "../verification/recording-rule-count";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { parseRecording } from "../../verification/recording";
+import { ruleCountInputOfRecording } from "../../verification/recording-rule-count";
+import { quiet } from "../generate-blueprint-test-helpers";
 
 // The logistic science sample: one machine, two inserters. The figures are of its 4-swing clock of 176 ticks
 // (planned-belt-slack), the selected clock, stable at 20.6 wake-ups a minute: two pickup windows a window cycle with the

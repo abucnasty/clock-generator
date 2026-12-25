@@ -1,4 +1,4 @@
-import { type ItemRef } from "../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { sameRuleCountGroup, type RuleCountGroup, type RuleCountRun } from "./rule-count";
 import { TrueStartStanding, worseStanding } from "./true-start-standing";
 

@@ -1,6 +1,6 @@
 import { itemRef } from "../data/item-ref";
-import { RuleCountInput } from "../crafting/rule-count-stock";
-import { EndKind } from "../crafting/rule-count";
+import { RuleCountInput } from "../crafting/rule-calls/rule-count-stock";
+import { EndKind } from "../crafting/rule-calls/rule-count";
 import { EntityId } from "../entities";
 import { FactorioMachineState } from "../state/factorio-state-names";
 import { trueStartsOfRecordedMachine } from "./recording-true-starts";
@@ -8,7 +8,7 @@ import { EntityMatch, recordedMachineId } from "./entity-matching";
 import { expandChangeList, Recording } from "./recording";
 
 /**
- * The input of the rule count (crafting/rule-count.ts) for a recording of the game, over the same inserters and
+ * The input of the rule count (crafting/rule-calls/rule-count.ts) for a recording of the game, over the same inserters and
  * machines `wakeUpsOfRecording` counts: with a match, only those of the config, under the config's ids; without one,
  * every recorded one under its recorded id.
  *

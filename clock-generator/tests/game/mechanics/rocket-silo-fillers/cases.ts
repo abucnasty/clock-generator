@@ -7,6 +7,7 @@ export interface Part {
     /** Its name in the recording */
     id: string;
     kind: "container" | "drill" | "filler" | "taker";
+    /** Its middle. A drill without `ore` may stand on another one */
     x: number;
     y: number;
     /** The way a drill faces, or the side an inserter takes from */
@@ -28,6 +29,8 @@ export interface FillerCell {
     container: "rocket-silo" | "steel-chest" | "car";
     /** What the container holds when it is built */
     contents?: [item: string, count: number][];
+    /** Mining productivity of the cell alone, as a bonus: 24.9 is +2,490%. Without it the cell has the save's own, 799.9 */
+    productivity?: number;
     parts: Part[];
 }
 
@@ -73,10 +76,34 @@ export const FILLER_LAST_CELLS: FillerCell[] = [
     CONTROL,
 ];
 
+/** Stands exactly on the west drill, on its ore. Only a script can build it: two big drills fit at a chest of one tile, not three */
+const west_top: Part = {id: "west-top", kind: "drill", x: 0.5, y: 0.5, direction: "east", item: "iron-ore"};
+/** A drill holds about 6 ore, so that a take of 16 can empty two drills at once */
+const small_hold = {...full_chest, productivity: 24.9};
+
+/** Two and three drills whose hold is smaller than a take, and one cell of the first game again as the control */
+export const SMALL_HOLD_CELLS: FillerCell[] = [
+    {name: "two-east-last", ...small_hold, parts: [chest, west, east, chest_taker]},
+    {name: "two-west-last", ...small_hold, parts: [chest, east, west, chest_taker]},
+    {name: "three-east-last", ...small_hold, parts: [chest, west, west_top, east, chest_taker]},
+    {name: "three-top-last", ...small_hold, parts: [chest, east, west, west_top, chest_taker]},
+    CELLS.find(cell => cell.name === "chest-east-last")!,
+];
+
+/** Electric drills that only stand there. The probe makes a blueprint of them and writes which entity number each got */
+export interface NumberedBuild {name: string; places: Record<string, [x: number, y: number]>; order: string[]}
+/** Sorted by x they are a b c d e f, by y d b e a f c: neither is one of the two build orders */
+const places: NumberedBuild["places"] = {a: [1.5, 13.5], b: [7.5, 4.5], c: [13.5, 19.5], d: [19.5, 1.5], e: [25.5, 10.5], f: [31.5, 16.5]};
+export const NUMBERED_BUILDS: NumberedBuild[] = [
+    {name: "ceafdb", places, order: ["c", "e", "a", "f", "d", "b"]},
+    {name: "bafced", places, order: ["b", "a", "f", "c", "e", "d"]},
+];
+
 /** `end`: the last row, counted from the tick in which the cells are built */
-export interface FillerRun {name: string; end: number; rows: boolean; cells: FillerCell[]}
+export interface FillerRun {name: string; end: number; rows: boolean; cells: FillerCell[]; numbered?: NumberedBuild[]}
 
 export const FILLERS: FillerRun = {name: "fillers", end: 460, rows: true, cells: CELLS};
 export const FILLER_LAST: FillerRun = {name: "filler-last", end: 460, rows: true, cells: FILLER_LAST_CELLS};
+export const SMALL_HOLD: FillerRun = {name: "small-hold", end: 300, rows: true, cells: SMALL_HOLD_CELLS, numbered: NUMBERED_BUILDS};
 /** The checks of a run's setup alone: stops before the first take from a chest or car, and no rows are written */
 export const auditOf = (run: FillerRun): FillerRun => ({...run, name: `${run.name}-audit`, end: 59, rows: false});

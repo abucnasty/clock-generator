@@ -1,11 +1,11 @@
 # Labs
 
-What an inserter brings to a biolab full of beacons, how the biolab uses its science packs, and what both do when a level
+What an inserter brings to a lab or to a biolab full of beacons, how the biolab uses its science packs, and what both do when a level
 of a research ends or the research changes. Every value below is read from the rows of a recording.
 
-`labs.game.test.ts` runs seven game runs (see [cases.ts](cases.ts)). [probe.lua](probe.lua) sets up many small builds side by side:
+`labs.game.test.ts` runs nine game runs (see [cases.ts](cases.ts)). [probe.lua](probe.lua) sets up many small builds side by side:
 one legendary biolab with four legendary productivity modules 3, 16, 14 or no legendary beacons with two legendary speed
-modules 3 each, one legendary stack inserter, and a chest or a turbo belt with red science packs, or agricultural ones in the last two runs. The other packs lie in the lab
+modules 3 each, one legendary stack inserter, and a chest or a turbo belt with red science packs, or agricultural ones in the two runs with packs that spoil. The runs `rows` and `normal-labs` have their own builds, described below. The other packs lie in the lab
 from the start. A force researches one thing at a time, so each kind of research has its own force, with a lab speed bonus of
 +250%. The probe logs every build and every force in every tick, before the game updates its entities: a row at tick t is what
 the update of tick t - 1 left.
@@ -19,6 +19,8 @@ the update of tick t - 1 left.
 | `clock-long` | 30,000 | the same four clocks in one research, from an ordinary start |
 | `spoiling` | 6,000 | agricultural packs of 100 to 10% freshness: how long they last, the limit, mixing, and packs that spoil completely |
 | `spoiled-hand` | 1,200 | hands that turn to spoilage, a lab whose trash is full, and an inserter that clears it |
+| `rows` | 12,000 | 84 rows of 3, 6 and 10 labs in which inserters pass packs on, and 8 single labs that an inserter empties |
+| `normal-labs` | 6,000 | the count at which a hand starts at 55 labs and biolabs of 28 speeds, at researches of 15 to 120 seconds and without one, and 7 labs with a kind of pack that is missing or not used |
 
 ## The limit
 
@@ -46,6 +48,41 @@ Every refill of a hand of 16 is the same, tick by tick. F is the update in which
 | F + 12 | | the arm is back over the source, waiting for space |
 
 A full hand goes in whole at any count.
+
+## The formula of the limit
+
+The highest count at which a new hand starts is 1.166 x speed / seconds of the research, rounded up, at least 1 and at most 99. Without a research it is the
+one of 30 seconds. That held in all 55 builds of the run `normal-labs`, for hands of 16 and of 1 where both were recorded:
+
+| Lab | Speed | 15 s | 30 s | 45 s | 60 s | 120 s | No research |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| lab | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| lab with all speed research | 3.5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| the same with 12 legendary beacons and two productivity modules | 78.2 | 7 | 4 | 3 | 2 | 1 | 4 |
+
+To find the steps, the bonus of a force gives a lab and a legendary biolab beside it a speed 0.02% below and 0.02% above a step:
+
+| Research | Lab, speed at the step | Below, above | Biolab, speed at the step | Below, above |
+| --- | --- | --- | --- | --- |
+| 15 s | 51.46 | 4, 5 | 257.3 | 20, 21 |
+| 30 s | 77.19 | 3, 4 | 385.9 | 15, 16 |
+| 45 s | 77.19 | 2, 3 | 385.9 | 10, 11 |
+| 60 s | 360.2 | 7, 8 | 1,801 | 35, 36 |
+| 120 s | 514.6 | 5, 6 | 2,573 | 25, 26 |
+| none | 154.4 | 6, 7 | 771.9 | 30, 31 |
+
+- With the step at 98 below, these pairs put the factor between 1.16588 and 1.16612, which rules out 7/6. The speed alone counts: a lab uses twice
+  as many packs as a biolab of the same speed, and both follow the same formula.
+- At 15 seconds and speeds of 1,260.6, 1,260.8 and 1,273.7 a hand starts at 98, 99 and 99, and at a speed for which the formula gives 150 it starts at 99 as well, at a lab and
+  a biolab. So the limit stops at 100, and a hand starts below it.
+- A value of the formula that is exactly a whole number was not recorded.
+
+**Packs the research does not use, and a missing kind.** Four kinds came to a lab in a 60 second research, one of them military packs, which that research does not use. The
+fifth kind, production packs, never came or ran out.
+
+- A lab that lacks one kind stands, and the inserters still bring every other kind, the unused one too, up to the same limit: hands of 1 started at 0 to 4 packs and the
+  count stayed at 5 (0 to 18 and 19 at a biolab), and one hand of 16 went into an empty lab.
+- In a lab at work the unused packs come in the same way and then stay there, while the inserter goes on with red science.
 
 ## The pack
 
@@ -181,14 +218,70 @@ Nothing empties the trash by itself. A bulk inserter with a filter on spoilage, 
 trash, and the next hand of packs came by itself. Without a filter the inserter also took good packs of every kind out of the lab, 1,234 in 900 ticks,
 and came to the spoilage only after the kinds in the slots behind it.
 
+## Rows of labs that pass packs on
+
+The labs stand one tile apart. A stack inserter fills lab 1 from a full belt, and one between each two labs takes from the left one. Every row
+starts once empty and once with one pack over the limit in each lab, so that all ask for a hand at the same time. Packs that are not under test lie in the labs from the start.
+
+| Labs | Speed | A hand starts at, 60 s | 120 s |
+| --- | --- | --- | --- |
+| biolab, the speed of 16 beacons from the bonus of the force, since a row has no room for so many | 444.5 | 9 | 5 |
+| biolab with the 10 beacons a row has room for | 352.84 | 7 | 4 |
+| legendary lab, two productivity modules, 6 beacons | 140.07 | 3 | 2 |
+| lab without modules or beacons | 3.5 | 1 | |
+
+**What an inserter takes out of a lab**
+
+- Every whole pack, down to none, with a research and without one, into a chest and into another lab. The lab keeps only its started pack.
+- It waits over the lab until its hand is full. All 71,376 hands between labs went in full.
+- Into the next lab a hand starts at the same count as from a belt (the table above).
+- Of the kinds the next lab lacks, the one in the last slot goes first: promethium first, automation last. That held in all 4,450 hands of the rows with a choice. Which kind
+  the next lab has fewest of does not matter. Kinds that the research does not use are passed on as well.
+- An inserter that holds a part of a hand of one kind waits for more of it and brings no other kind. In one build two labs stood still while the first one
+  held 12 automation, logistic and chemical packs, because the inserter waited for 4 more production packs.
+
+**Which lab runs short.** With hands of 16 it is not the last lab: every inserter empties the lab before it. In a filled row of 3 fast biolabs at 60 seconds,
+the inserter behind lab 1 took its last 9 packs at tick 1,054, and lab 1 stood in 8 ticks before its next hands came. With hands of 1 the first labs get
+what the belt inserter brings, one pack in 8 ticks, and the last ones get nothing.
+
+Ticks without packs in 12,000, for each lab after its first pack:
+
+| Row | Labs 1 to 10 |
+| --- | --- |
+| 444.5, 60 s, one kind, from empty | 68, 76, 80, 59, 33, 28, 29, 19, 10, 0 |
+| the same, filled | 159, 230, 250, 242, 346, 365, 365, 231, 127, 0 |
+| 140.07, 60 s, one kind, from empty | 264, 382, 590, 647, 690, 742, 653, 482, 33, 0 |
+| 3.5, 60 s, one kind, both starts | 0 in every lab |
+| 444.5, 60 s, all four kinds, from empty | 1,581, 2,900, 4,477, 5,797, 6,022, 7,106, 7,299, 7,180, 5,632, 1,839 |
+
+In the rows of 3 and 6 labs with hands of 16 and 4 no lab stood in the last 3,000 ticks. That includes four kinds of packs, recorded with 3 labs and hands of 16.
+
+A hand of 16 lasts a lab of speed 3.5 for 16,457 ticks, so its rows show the first hands and not a whole round.
+
+**How long a row may be: calculated, not recorded.** A tick by tick model of the rules above has the same ticks without packs as the recording in 63 of the 84 rows,
+and in 83 the same answer to whether any lab stood. In the rows of ten with four kinds it gives some labs less than half as many
+or nearly twice as many as recorded, and between 3 and 10 labs with four kinds nothing is recorded. For the 12 kinds it takes one belt inserter for each two kinds. The longest row in which it leaves no lab without packs over
+60,000 ticks, after 40,000 ticks to settle:
+
+| Labs | Kinds of packs | Hand of 16 | 4 | 1 |
+| --- | --- | --- | --- | --- |
+| 444.5 or 352.84 | all 4 at 60 s | 4 | 3 | 1 |
+| 140.07 | all 4 at 60 s | 4 | 4 | 1 |
+| 444.5, 352.84 or 140.07 | all 12 at 120 s | 2 | 2 | 1 |
+| 3.5 | all 4 at 60 s | 25 | 30 or more | 30 or more |
+
+The swings alone would be fast enough for 9 labs of 444.5 with four kinds and hands of 16. The rows are shorter because each inserter empties the lab before it and
+then waits there for the rest of a hand.
+
 ## Limits of the recordings
 
 Measured conditions: Factorio 2.1.24, a surface with a pressure of 1,000, enough of every pack. In the runs with a clock the probe sets only the counts at the start, the phase of the clock at tick 10, the research and the
-progress of a level, and in the long run it refills the kinds of packs that are not under test at tick 12,000. In the other runs the probe sets the counts, the started
+progress of a level, and in the long run it refills the kinds of packs that are not under test at tick 12,000. In the run `normal-labs` the probe
+sets the counts at the start, the speeds and the technology price, which keeps a short research going; the limits without a research come from counts it sets one after the other. In the other runs the probe sets the counts, the started
 packs and the progress shortly before a level is finished, so when that is and at which count is chosen, and what follows is measured. In the two runs with packs that spoil, the probe sets when a stack
 or a hand spoils, puts the packs into the labs, and empties the trash at tick 900 where it was full. The
 order in which the labs of a force are updated was seen to turn round from one finished level to the next in some forces; why is not known. Not
-recorded: rows of labs that pass packs on, normal labs, researches of 15, 30 and 45 seconds, an arm that waits at
+recorded: an arm that waits at
 an empty source when a level ends, circuits that choose between researches, a clock at spoiled packs, several labs on one clock, and
 packs of a higher quality that spoil.
 

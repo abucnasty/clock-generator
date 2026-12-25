@@ -1,7 +1,9 @@
 import {expect, test} from "vitest";
 import {CELLS, LOADERS, TAKE} from "./cases";
 import {loadRecording, rowsOf} from "./recording";
-import {simulateCell, type SimulatedRow} from "./simulation";
+import {ORDER, ORDER_CELLS} from "./order-cases";
+import {orderRows} from "./order-recording";
+import {simulateCell, simulateRows, type SimulatedRow} from "./simulation";
 
 /** The simulator beside the recorded game. The differences are held here: a change of either side fails. */
 const recording = loadRecording("loaders");
@@ -32,4 +34,36 @@ test.each(CELLS)("$name", cell => {
     expect(game[first][waiting]).toBe(game[first - 1][waiting]);
     expect(simulated[first][waiting]).not.toBe(simulated[first - 1][waiting]);
     expect(game[first + 1][waiting]).toBe(simulated[first][waiting]);
+});
+
+/**
+ * Several inserters that wait at one container. The simulator takes them in the order of their ids alone, the last built
+ * first, and one that waits answers in the same tick. The first row that differs is that of the first take or drop. The
+ * drill's first ore is a row earlier than in the game, and the hand has it already.
+ */
+const FIRST_ORDER_DIFFERENCE: Record<string, [row: number, game: number[], simulated: number[]] | undefined> = {
+    "full-arrival": [61, [2384, 10, 10, 10, 16], [2400, 10, 4, 0, 16]],
+    "full-released": [61, [2384, 10, 10, 10, 16], [2400, 10, 4, 0, 16]],
+    "full-two-empty": [61, [2384, 8, 8, 8, 16], [2400, 8, 0, 0, 16]],
+    "empty-arrival": [65, [16, 0, 0, 0, 0], [0, 0, 6, 10, 0]],
+    "empty-released": [65, [16, 0, 0, 0, 0], [0, 0, 6, 10, 0]],
+    "empty-two-full": [65, [16, 0, 0, 0, 0], [0, 0, 8, 8, 0]],
+    "awake-built-last": [12, [2384, 16, 4, 16], [2400, 0, 4, 16]],
+    "awake-built-first": [12, [2384, 4, 16, 16], [2400, 4, 0, 16]],
+    "place-afterwards": [27, [2384, 14, 4, 16], [2398, 0, 4, 16]],
+    "switched-loader-first": [25, [2384, 16, 16], [2400, 0, 16]],
+    // the loader was built last: it acts first in both
+    "switched-loader-last": undefined,
+    "released-loader-first": [25, [2384, 16, 16], [2400, 0, 16]],
+    "wagon-full-arrival": [61, [1984, 10, 10, 10, 16], [2000, 10, 4, 0, 16]],
+    "car-empty-arrival": [65, [16, 0, 0, 0, 0], [0, 0, 6, 10, 0]],
+    "drill-first": [72, [0, 0], [0, 1]],
+    "drill-last": [72, [0, 0], [0, 1]],
+};
+const order = loadRecording("order");
+
+test.each(ORDER_CELLS)("several inserters: $name", cell => {
+    const game = orderRows(order, cell), simulated = simulateRows(cell, ORDER.end), event = game.findIndex(row => row[0] !== game[0][0]);
+    const first = game.findIndex((row, t) => t >= event - 1 && JSON.stringify(row) !== JSON.stringify(simulated[t]));
+    expect(first === -1 ? undefined : [first, game[first], simulated[first]]).toEqual(FIRST_ORDER_DIFFERENCE[cell.name]);
 });
