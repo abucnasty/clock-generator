@@ -3,6 +3,7 @@ import type { Config } from "../../config";
 import type { DisturbanceTrialAssessment } from "../trial/trial";
 import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
 import type { SharedLaneJudgement } from "../shared-lanes/shared-lane-verdict-types";
+import { outputSwingPassOfRun } from "../generate/output-swing-pass";
 import { SampledStartMemo } from "./sampled-start-memo";
 import { ShortStartMemo } from "./short-start-memo";
 import { canonicalKey } from "./canonical-key";
@@ -29,10 +30,10 @@ export function shortSampledStart(requested: number, executed: number | undefine
 export const RUN_MEMO_MAX_TICKS = 4_000_000;
 
 /**
- * The runs of a build that one generation makes more than once. A run (`runBuild`) is a function of its config and its
- * options and of nothing else that changes while a generation lasts, so the second run of the same pair is the first's
- * result: the lower swing counts are planned again by their own alternatives, and alternatives with the same windows
- * are checked from the same starts. The memo lives as long as the generation that opened it (`withRunMemo`), so no
+ * The runs of a build that one generation makes more than once. A run (`runBuild`) is a function of its config, its
+ * options and the output wait it plans by, and of nothing else that changes while a generation lasts, so the second run
+ * of the same three is the first's result: the lower swing counts are planned again by their own alternatives, and
+ * alternatives with the same windows are checked from the same starts. The memo lives as long as the generation that opened it (`withRunMemo`), so no
  * generation meets the runs of another, and a change of the game data or of the engine between two of them cannot
  * leave a run behind.
  *
@@ -170,7 +171,7 @@ export class RunMemo {
         // the logger writes about the run and changes nothing in it; the options that would are all in the key, fractional
         // swings apart, so that where the options name it among them does not part two keys of the same run
         const { logger, fractional_swings, ...read } = options;
-        const keyOf = () => canonicalKey([config, read, fractional_swings === true]);
+        const keyOf = () => canonicalKey([config, read, fractional_swings === true, outputSwingPassOfRun(config, options)?.wait]);
         // most generations keep no run: with none to look for, only a run that is kept needs a key
         let key = this.kept.size === 0 ? undefined : keyOf();
         const kept = typeof key === "string" ? this.kept.get(key) : undefined;
