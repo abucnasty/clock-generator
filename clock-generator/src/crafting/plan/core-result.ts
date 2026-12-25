@@ -10,7 +10,7 @@ import type { Config } from '../../config';
 import { FactorioDataService } from '../../data/factorio-data-service';
 import type { BuildRun, ClockOnlyRun, RunOptions } from './unclocked-run-types';
 import type { TrialRun } from './unclocked-run-build';
-import { wire_cycle_plan, wire_fuel, wire_item, wire_number, wire_plan_marks, wire_run_fields, wire_stability, wire_transfer_plan } from './core-run-wire';
+import { wire_cycle_plan, wire_fuel, wire_number, wire_plan_marks, wire_run_fields, wire_stability, wire_transfer_plan } from './core-run-wire';
 import { Duration, OpenRange } from '../../data-types';
 import { fractionOf, ratioOf } from '../../entities/traits/ratio';
 import { Entity, EntityId, type EntityRegistry, type Inserter, type Machine } from '../../entities';
@@ -27,30 +27,13 @@ import type { InserterClock } from '../sequence/unplanned-inserter-clock';
 import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../tick-ledger';
 import { reportFill, type FillReport } from '../fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-run';
+import { wire_copies, wire_drops } from './core-copies-wire';
+import { handsAt } from './core-line-hands';
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
 import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, stocksOf, transitionsOf } from './core-result-stock';
 import { rememberWireWitness } from '../assessment';
 import type { RunDerivations } from './core-result-stock';
-
-
-const wire_hand = z.object({
-    tick: z.number(),
-    item: wire_item.nullable(),
-    items: z.number(),
-});
-
-
-const wire_drops = z.object({
-    drops: z.array(z.object({
-        id: z.string(),
-        hands: z.array(wire_hand),
-        pickups: z.array(wire_hand),
-        hand_ends: z.array(z.number()),
-        last_tick: z.number(),
-        hand_sizes: z.array(z.tuple([wire_item, z.number()])),
-    })),
-});
 
 
 /** The named inserters' hands and pickups in the reference run of one copy. */
@@ -67,20 +50,6 @@ export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: 
         }
         return hand;
     } };
-}
-
-
-/** What the copies made at an end of a ladder run (`copies_at_ends[i].made`, flat: `[tick, amount, ...]`), in the `copies` member's shape */
-export function madeAtEndsOf(made: unknown): { copy: number; kind: "machine" | "output_inserter"; id: number; counts: { tick: number; amount: number }[] }[] {
-    const rows = z.array(z.object({ copy: z.coerce.number(), kind: z.enum(["machine", "output_inserter"]), id: z.coerce.number(),
-        counts: z.array(z.coerce.number()) })).parse(made);
-    return rows.map(entry => {
-        const flat = entry.counts;
-        if (!Array.isArray(flat) || flat.length % 2 !== 0) throw new Error("the core's copies_at_ends: counts are no flat pairs");
-        const counts: { tick: number; amount: number }[] = [];
-        for (let index = 0; index < flat.length; index += 2) counts.push({ tick: Number(flat[index]), amount: Number(flat[index + 1]) });
-        return { copy: Number(entry.copy), kind: entry.kind, id: Number(entry.id), counts };
-    });
 }
 
 
@@ -258,54 +227,10 @@ export function expectedHandsOf(section: OutputLinesRouting, statuses: readonly 
 }
 
 
-/** One hand of the core's member as it stood before tick `to` (its events at or after `to` left out) */
-interface HandAt {
-    inserter: number;
-    copy: number;
-    line: string;
-    arrival: number;
-    /** Each stack put by then: its merge and the terminal it reached, where by then */
-    stacks: { put: number; merged: number | null; terminal: { line: string; belt?: number; lane?: number } | null }[];
-    last: number | null;
-    /** The queue delay's start: the first queue refusal or hold */
-    queued: number | null;
-    held: number | null;
-    join: OutputLinesJoin | null;
-    crossed: number | null;
-}
-
-
-/** A hand of the core's member cut back to tick `to`: every event carries its tick, so the cut is exact */
-const wire_join = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("side_load"), sender: z.string(), receiver: z.string() }),
-    z.object({ kind: z.literal("splitter"), input: z.string(), output: z.string() }),
-    z.object({ kind: z.literal("end"), line: z.string() }),
-]);
-
-const wire_line_hand = z.object({
-    inserter: z.coerce.number(), copy: z.coerce.number(), line: z.string(), arrival: z.coerce.number(),
-    stacks: z.array(z.object({ put: z.coerce.number(), merged: wire_number.nullish(),
-        terminal: z.object({ line: z.string(), belt: wire_number.optional(), lane: wire_number.optional() }).nullish() })).default([]),
-    last: wire_number.nullish(), queued: wire_number.nullish(), held: wire_number.nullish(), crossed: wire_number.nullish(),
-    join: wire_join.nullish(),
-});
-
 const wire_line_status = z.object({
     inserter: wire_number, copy: wire_number, status: z.enum(["graph", "hand", "fallback", "legacy"]),
     rule: z.string().optional(), reason: z.string().optional(), entity: wire_number.nullish(),
 });
-
-function handAt(hand: z.infer<typeof wire_line_hand>, to: number): HandAt {
-    const by = (tick: unknown): number | null => typeof tick === "number" && tick < to ? tick : null;
-    const stacks = hand.stacks.filter(it => it.put < to).map(it => {
-        const merged = by(it.merged);
-        return { put: it.put, merged, terminal: merged === null ? null : (it.terminal ?? null) };
-    });
-    const [queued, held] = [by(hand.queued), by(hand.held)];
-    return { inserter: hand.inserter, copy: hand.copy, line: hand.line, arrival: hand.arrival, stacks, last: by(hand.last),
-        queued, held, join: queued === null && held === null ? null : hand.join ?? null, crossed: by(hand.crossed) };
-}
-
 
 /**
  * The hands of the core's member that met a queue before tick `to` (a queue refusal of a put, or a placed stack held before
@@ -314,9 +239,9 @@ function handAt(hand: z.infer<typeof wire_line_hand>, to: number): HandAt {
  * travel after its placement and counts at its puts.
  */
 export function queuedHandsOf(member: unknown, to: number): { inserter: number; copy: number; puts: number[]; crossed: number | null }[] {
-    const { hands } = recordOf(member);
-    if (!Array.isArray(hands)) return [];
-    return z.array(wire_line_hand).parse(hands).filter(it => it.arrival < to).map(it => handAt(it, to)).filter(hand => hand.queued !== null || hand.held !== null)
+    const source = recordOf(member);
+    if (!Array.isArray(source.hands)) return [];
+    return [...handsAt(source, to)].filter(hand => hand.queued !== null || hand.held !== null)
         .map(hand => ({ inserter: hand.inserter, copy: hand.copy, puts: hand.stacks.map(it => it.put), crossed: hand.crossed }));
 }
 
@@ -344,7 +269,7 @@ export interface OutputLinesReading {
  * - `misses`: each key of `reading.missed` with the join and tick of its own first wait in the window.
  */
 export function outputLinesEvidenceOf(value: unknown, window: [number, number], reading: OutputLinesReading = {}): OutputLinesEvidence {
-    const member = z.object({ statuses: z.array(wire_line_status), hands: z.array(wire_line_hand),
+    const member = z.object({ statuses: z.array(wire_line_status),
         window: z.tuple([wire_number, wire_number]).optional() }).parse(value);
     const [from, to] = window;
     // the core gives every event before its own window's end: a reading past it would miss what came after
@@ -370,9 +295,7 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
     const waits: OutputLinesWait[] = [];
     const terminals_by_drop = new Map<string, { belt?: number; lane?: number }>();
     const hand_counts = new Map<string, { delivered: number; held: number }>();
-    for (const raw of member.hands) {
-        if (!(raw.arrival < to)) continue;
-        const hand = handAt(raw, to);
+    for (const hand of handsAt(recordOf(value), to)) {
         const reached = [...hand.stacks].filter(it => it.terminal !== null).sort((a, b) => a.merged! - b.merged!).pop()?.terminal ?? null;
         const planned = section === undefined ? null : plannedTerminalOf(section, hand.line);
         const terminal: { line: string; belt?: number; lane?: number } | null = reached ?? (planned === null ? null : { line: planned });
@@ -455,31 +378,6 @@ export function outputLinesOfRun(run: LinedRun): OutputLinesEvidence | undefined
     }
     return lines?.recorded;
 }
-
-
-/**
- * What `copyLaneTakes` reads of a run of the copies over (`recorded.read`, shared-lane-verdict.ts), from the core's `copies`
- * member: its lists as they are; a stop record's `pickups` and the `taker_hands`, given as
- * `[key, value]` pairs, as the Maps TypeScript keeps them in; the `output_belt` where the run has one (`outputBeltOf`, every
- * hand: the run's end). No `conditions` and no `timetable` (the maker log's: such a run is not asked).
- */
-const wire_copies = z.object({
-    takes: z.array(z.object({
-        belt_id: z.number(), lane: z.union([z.literal(1), z.literal(2)]), item: wire_item, copy: z.number(), inserter_id: z.string(), hands: z.array(wire_hand),
-    })),
-    made: z.array(z.object({
-        copy: z.number(), kind: z.enum(["machine", "output_inserter"]), id: z.number(),
-        counts: z.array(z.object({ tick: z.number(), amount: z.number() })),
-    })),
-    last_tick: z.number(),
-    stops: z.array(z.object({
-        copy: z.number(), inserter_id: z.string(),
-        stopped: z.array(z.object({ tick: z.number(), item: wire_item, stop: z.enum(["lane_empty", "machine_full", "other"]) })),
-        pickups: z.array(z.tuple([wire_item, z.array(z.number())])),
-    })),
-    taker_hands: z.array(z.tuple([z.string(), z.array(wire_hand)])),
-    output_belt: z.unknown().optional(),
-});
 
 
 export function copiesTakesOf(value: unknown): CopyLaneTakes {
