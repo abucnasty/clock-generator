@@ -8,7 +8,7 @@ recipe gives a fraction, whatever the chance. The same count keeps inserters fro
 
 | Recycled | Result | A craft gives | Stops from | Stack |
 | --- | --- | --- | --- | --- |
-| Processing unit | electronic circuit | 5 | 196 | 200 |
+| Processing units | electronic circuit | 5 | 196 | 200 |
 | | advanced circuit | 1 at 50% | 200 | 200 |
 | Low density structure | copper plate | 5 | 96 | 100 |
 | | plastic bar | 1, and 1 more at 25% | 99 | 100 |
