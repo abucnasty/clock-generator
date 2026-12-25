@@ -3,7 +3,9 @@ import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
+import { buildFeeders, withBuildFeeders } from "../shared-lanes/copies-verdict";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { withTickLedger, type TickLedgerCount } from "../run-log/tick-ledger";
 import * as check from "../trial/selected-clock-check";
 import { generateClockAlternatives } from "./alternatives";
 import { runCheckSelectedTask } from "./selected-check-task";
@@ -26,4 +28,16 @@ it("checks the clock on the build without its outside supply, in a generation an
     expect(calls).toMatchObject([{ clock, answer: { answer: "holds" } }]);
     expect(runCheckSelectedTask(given, clock, { logger: quiet })).toEqual(calls[0].answer);
     expect(calls.map(it => it.config)).toEqual([clocked, clocked]);
+    // feeders set around the check do not reach its runs
+    const counted = () => {
+        const ledgers: TickLedgerCount[] = [];
+        const answer = withTickLedger(count => { ledgers.push(count); }, () => checked(clocked, clock, quiet));
+        return { answer, rows: ledgers.flatMap(it => it.rows) };
+    };
+    const alone = counted();
+    expect(alone.rows.length).toBeGreaterThan(0);
+    expect(withBuildFeeders(given, () => {
+        expect(buildFeeders()).toBeDefined();
+        return counted();
+    })).toEqual(alone);
 });
