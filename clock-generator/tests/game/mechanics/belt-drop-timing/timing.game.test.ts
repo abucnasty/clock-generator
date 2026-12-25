@@ -7,7 +7,7 @@ import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {handsOf} from "./analysis";
-import {ALL_RUNS, CONTROLS_OF, loggedTicks, NAMED_RUNS} from "./cases";
+import {ALL_RUNS, CONTROLS_OF, loggedTicks, NAMED_RUNS, UNKEPT_RUNS} from "./cases";
 import {keptLane} from "./lane";
 import {loadRecording, parseRecording, RECORDINGS_DIR} from "./recording";
 import {runFigures, trimRecording} from "./summary";
@@ -17,7 +17,7 @@ import {writeCommitted} from "../../../committed-data.cjs";
  * Inserters dropping full hands onto turbo lines, logged every tick (probe.lua). Each run's recording is written to
  * DROP_TIMING_CAPTURE_DIR/<run>/<run>.json.zst when that is named; recordings/ holds the ones the offline checks
  * (recordings.test.ts) read, and a fresh run must give the figures of the one kept there. DROP_TIMING_RUNS names the runs to make
- * (comma separated; default ALL_RUNS); the runs of NAMED_RUNS are made only when it names them. See README.md.
+ * (comma separated; default ALL_RUNS); the runs of NAMED_RUNS and UNKEPT_RUNS are made only when it names them. See README.md.
  */
 const wanted = process.env.DROP_TIMING_RUNS?.split(",");
 /** The first row in which two lists differ, or null: a recording is too long to print whole */
@@ -28,7 +28,7 @@ function firstDifference(fresh: readonly unknown[], kept: readonly unknown[]): {
     }
     return null;
 }
-for (const run of wanted ? [...ALL_RUNS, ...NAMED_RUNS].filter(run => wanted.includes(run.name)) : ALL_RUNS) test(`belt drop timing: ${run.name}`, async context => {
+for (const run of wanted ? [...ALL_RUNS, ...NAMED_RUNS, ...UNKEPT_RUNS].filter(run => wanted.includes(run.name)) : ALL_RUNS) test(`belt drop timing: ${run.name}`, async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const retained = process.env.DROP_TIMING_CAPTURE_DIR;
