@@ -1544,6 +1544,7 @@ impl Build {
                     pickup_ticks: if a.source.0 == "belt" { 4.0 } else { 1.0 },
                     drop_ticks: self.drop_ticks_of(a),
                     always_by_config: a.control.as_ref().is_some_and(|c| c.mode == "ALWAYS"),
+                    waits_for_full_hand: a.waits_for_full_hand,
                 })
                 .collect(),
             // Chest.isFinite: every chest but the infinity chest

@@ -87,3 +87,38 @@ describe("an inserter taking several of a placed machine's results", () => {
         expect(sharedHandRefusal(separate.getAll().filter(Entity.isMachine)[0], separate)).toBeNull();
     });
 });
+
+describe("the window of an inserter that takes several results out of the container", () => {
+    // a recycler destroys circuits at 0.05 a second and places both results into a car; hands of 12
+    function windowsOf(takers: string[][]) {
+        const item = itemRef("electronic-circuit");
+        const config = ConfigSchema.parse({
+            setpoint: { item, items_per_second: 0.05, copies: 1, counts: "destroyed" },
+            machines: [{ id: 1, recipe: { name: "electronic-circuit-recycling", quality: "normal" }, productivity: 0, crafting_speed: 0.5, prototype: "recycler",
+                result_target: { type: "chest", id: 14 } }],
+            belts: [],
+            chests: [{ type: "infinity-chest", id: 11, item_filter: [{ item_name: item, request_count: 100 }] }, { type: "car", id: 14 },
+                { type: "infinity-chest", id: 15, item_filter: [], remove_unfiltered_items: true }],
+            inserters: [{ id: 2, source: { type: "chest", id: 11 }, sink: { type: "machine", id: 1 } },
+                ...takers.map((names, index) => ({ id: 7 + index, prototype: "bulk-inserter", source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 },
+                    filters: names.map(name => itemRef(name)) }))],
+        });
+        const decision = exhaustDecisionOf(TargetProductionRate.fromConfig(config.setpoint), createEntityRegistryFromConfig(config), config, {});
+        if (decision.kind !== "result-windows") throw new Error("The results come in whole hands");
+        return decision.plans[0].windows;
+    }
+
+    it("is made for the count of all of them, not of the first alone", () => {
+        const [cable, plate] = windowsOf([["copper-cable"], ["iron-plate"]]);
+        const [both] = windowsOf([["copper-cable", "iron-plate"]]);
+        // 16 crafts: 12 cables and 4 plates on average
+        expect([cable.expected_items, plate.expected_items, both.expected_items]).toEqual([12, 4, 16]);
+        // at most 16 cables and 10 plates in all but 1 in 740 window cycles; both together less than the sum, as their spreads are independent
+        expect([cable.items_at_level, plate.items_at_level]).toEqual([16, 10]);
+        expect(both.items_at_level).toBeGreaterThan(cable.items_at_level);
+        expect(both.items_at_level).toBeLessThan(16 + 10);
+        // a part hand more for the second result
+        expect(both.hands * both.hand - both.room_items).toBe(2 * (both.hand - 1));
+        expect(cable.hands * cable.hand - cable.room_items).toBe(cable.hand - 1);
+    });
+});
