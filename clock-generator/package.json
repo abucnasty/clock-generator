@@ -73,7 +73,7 @@
     "verify": "npm run compile && node dist/verify-recording.js",
     "record": "npm run compile && node dist/record-in-factorio.js",
     "calls": "npm run compile && node dist/rule-calls.js",
-    "test": "npm run compile && vitest run --project unit --project unit-source --project core-replay --project core-replay-source",
+    "test": "npm run compile && vitest run --project unit --project unit-shared --project unit-source --project core-replay --project core-replay-source",
     "test:generation": "npm run compile && vitest run --project generation",
     "test:all": "npm run compile && vitest run",
     "replay:belt-pickups": "npm run compile && BELT_PICKUP_REPLAY=all vitest run --project core-replay tests/core/replays/belt-pickup-kinds",
@@ -89,7 +89,7 @@
     "docs:fields": "npm run compile && node scripts/docs/configuration-file-fields.js",
     "docs:game-labels": "node scripts/docs/check-game-labels.js",
     "docs:avoid-words": "node scripts/docs/avoid-words.js",
-    "test:docs": "npm run compile && vitest run --project unit tests/docs"
+    "test:docs": "npm run compile && vitest run --project unit --project unit-shared tests/docs"
   },
   "keywords": [
     "factorio",
