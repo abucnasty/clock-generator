@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateConfig } from "../plan/validate-config";
 import { generateClockAlternatives } from "./alternatives";
+import { runCheckSelectedTask } from "./selected-check-task";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
 import { outsideSupplyOf, withoutOutsideSupply } from "../../config/outside-supply";
 import { planRepeatedUnitConversion } from "../../config/repeated-unit-conversion";
@@ -8,6 +9,8 @@ import { ConfigSchema, type Config } from "../../config/schema";
 import type { EnableControlOverrideConfig } from "../../config/schema-entities";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { automationRow } from "../../test-data/automation-row";
+import { currentRunBackend } from "../plan/run-backend";
+import { finishedClockOf, startPlacesOf } from "../trial/selected-clock-check";
 import { laneFeedersOf } from "../shared-lanes/shared-lane-model";
 import { modelLanesOf } from "../shared-lanes/shared-lane-lanes";
 
@@ -30,6 +33,8 @@ function fed(chest: object, enable_control?: EnableControlOverrideConfig, { belt
 }
 const generated = (config: Config) => generateClockAlternatives(config, { logger: quiet });
 const rate = (run: ReturnType<typeof generated>) => run.alternatives.map(({ verdict, assessment }) => [verdict, assessment.items_per_second]);
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe("an inserter with enable windows of its own, from a container that nothing fills onto a belt", () => {
     describe("is refused by Check and by the generation where the container never gets its items", () => {
@@ -92,6 +97,34 @@ describe("an inserter with enable windows of its own, from a container that noth
             expect(tightened.clock_windows).not.toEqual(observed.result.clock_windows);
             expect(tightened.clock_windows["inserter:1"]).toEqual(observed.result.clock_windows["inserter:1"]);
             expect(tightened.unplanned_inserter_clocks).toEqual(observed.result.unplanned_inserter_clocks);
+        });
+
+        it.each([
+            ["on a counter of its own", 120],
+            ["on the clock's counter", 36],
+        ])("in every run of the longer check of the selected clock, %s", (_, modulus) => {
+            const config = fed(infinity, { ...WINDOWS, window_cycle_ticks: modulus });
+            const { alternatives, selected_index } = generated(config);
+            const clock = finishedClockOf(alternatives[selected_index])!;
+            const own_counter = modulus === 120, cycle = clock.window_cycle_ticks;
+            expect(cycle).toBe(72);
+            const { core } = currentRunBackend()!;
+            const calls = [vi.spyOn(core, "run"), ...(core.read ? [vi.spyOn(core as Required<typeof core>, "read")] : [])];
+            expect(runCheckSelectedTask(config, clock, { logger: quiet })).toEqual({ answer: "holds" });
+            const controls = calls.flatMap(it => it.mock.calls).map(([request]) =>
+                (JSON.parse((JSON.parse(request) as { config: string }).config) as Config).inserters[0].overrides!.enable_control);
+            // the start it is judged from, then every place the clock starts at on a full build
+            const places = [0, ...startPlacesOf(clock.counter.ticks)];
+            expect(controls).toHaveLength(places.length);
+            controls.forEach((control, run) => {
+                if (control?.mode !== "CLOCKED") throw Error(`Run ${run} leaves inserter 1 without its windows`);
+                expect(control.window_cycle_ticks).toBe(own_counter ? modulus : cycle);
+                // windows on the clock's counter start where the clock does, and the circuit network brings them two ticks later
+                const moved = own_counter ? 0 : modulus + 2 - places[run] % modulus;
+                const users = (own_counter ? [0] : [0, modulus]).map(start => ({ start, end: start + 9 }));
+                expect(enabledTicks(control.ranges, control.window_cycle_ticks!)).toEqual(
+                    enabledTicks(users, control.window_cycle_ticks!).map(tick => (tick + moved) % control.window_cycle_ticks!).sort((a, b) => a - b));
+            });
         });
 
         it("onto an export belt", () => {
