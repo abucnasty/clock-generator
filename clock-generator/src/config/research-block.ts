@@ -41,6 +41,8 @@ const ResearchBaseSchema = z.object({
     })).describe("The inserters that research gives a hand."),
     belts: z.array(z.object({
         id: entity_id.describe("The number of the belt."),
+        single_item_lanes: z.array(z.number().int().min(1).max(2)).optional()
+            .describe("The lanes, 1 or 2, that only entities laying single items feed in the blueprint. Research gives them no stacks."),
     })).describe("The belts whose lanes research gives a stack size."),
 });
 

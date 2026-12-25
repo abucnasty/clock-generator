@@ -3,6 +3,7 @@ import * as O from 'fp-ts/Option';
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from '../config';
 import type { OutputLines } from '../config/output-lines';
 import type { ResearchBase } from '../config/research-block';
+import { laneStack } from '../config/research-values';
 import { inferSuggestedTarget, suggestedTargetOf } from '../config/suggested-target';
 import { terminalFluidProducts, unsupportedFluidRefusalOf } from '../config/setpoint-check';
 import assert from '../common/assert';
@@ -23,6 +24,7 @@ import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity,
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
 import { placesOf, questionLayoutOf } from './question-layout';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
+import { beltBaseOf, laneStackAt, singleItemFeedersOf, singleItemLanesOf, type SingleItemFeeders } from './single-item-lanes';
 import { speedsOf, type SpeedData, type SpeedResult } from './speeds';
 import type { LaneDrops } from './shared-lanes';
 import { splitterFeedsOf } from './splitter-feeds';
@@ -37,7 +39,7 @@ export function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     paste_notes: readonly ImportNote[], inserter_filters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut,
-): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops }
+): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; singleItemFeeders: SingleItemFeeders }
     | Extract<ImportOutcome, { kind: "problem" }> {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometry_data: GeometryData = geometryDataOf(data);
@@ -75,6 +77,7 @@ export function assemble(
     const speed_of = new Map(speeds.rows.map((row) => [row.entity_number, row]));
     const line_of = new Map(geometry.lines.map((line) => [line.first, line]));
     const pickup_of = new Map(geometry.pickups.map((p) => [p.inserter, p]));
+    const singleItemFeeders = cut?.singleItemFeeders ?? singleItemFeedersOf(world, geometry, entity_of, data);
     const drop_of = new Map(geometry.drops.map((d) => [d.inserter, d]));
     const ends_of = new Map(geometry.ends.map((e) => [e.inserter, e]));
 
@@ -499,7 +502,7 @@ export function assemble(
             const override = entity_of.get(i.entity_number)?.override_stack_size;
             return { id: i.id, ...(override !== undefined && override > 0 && { stack_size: override }) };
         }),
-        belts: belts.map((b) => ({ id: b.id })),
+        belts: beltBaseOf(ids.belts, singleItemFeeders),
     };
     const researched = applyResearch({ machines, drills: { configs: drills }, inserters, belts, chests }, base, inputs.research, data);
 
@@ -572,7 +575,7 @@ export function assemble(
     }
     const walked = walkOutputLines({
         world, geometry, flows, read: entity_of, geometry_data, target: walk_target,
-        stack: Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus),
+        stackOf: ({ belt, lane }) => listed.belts.find(row => row.id === belt)?.lanes[(lane ?? 0) - 1]?.stack_size ?? laneStack(inputs.research.bonuses),
         inserters: kept_inserters.map((i) => ({ id: i.id, entity_number: i.entity_number, marked: i.sink.type === "belt" && drop_of.get(i.entity_number)?.side_load_tiles.value != null })),
         sourceOf: (piece, physical) => {
             const first = line_of_piece.get(piece);
@@ -722,6 +725,7 @@ export function assemble(
     const terminals_at_cut = cut !== undefined
         ? terminalsAtCut(lines.section, walk_target, listed, geometry, flows, line_of_piece, belt_ids, belt_places)
         : new Map<string, Map<string, { place: number; lane: number; capacity: number }>>();
+    const single_item_lanes = singleItemLanesOf(numbered.lines, listed.belts, singleItemFeeders);
     const build: ImportBuild = {
         kind: "build",
         paste_causes: cut === undefined ? [
@@ -757,6 +761,7 @@ export function assemble(
             ...(numbered.route_pieces !== undefined && { route_pieces: numbered.route_pieces }),
             unpaired_output_entrances: lines.unpaired_entrances,
         },
+        ...(single_item_lanes.length > 0 && { single_item_lanes }),
         entities: import_entities,
         speeds: import_speeds,
         units: [],
@@ -767,7 +772,7 @@ export function assemble(
             lanes: cut_lanes.map(l => ({
                 ...l,
                 place: belt_places.get(l.line)!,
-                capacity: laneItemsPerSecond(beltSpeedOf(line_of.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
+                capacity: laneItemsPerSecond(beltSpeedOf(line_of.get(l.line)!.belt_type.value), laneStackAt(singleItemFeeders, l.line, l.lane, inputs.research.bonuses)).toDecimal(),
                 ...(l.role === "takes" && supplied_lanes.has(`${l.line}:${l.lane}`) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
                 ...(l.item === null && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
                 ...(l.item === null && flows.lanes.some(f => f.line === l.line && f.lane === l.lane && f.awaits_drill_ore) && { awaits_drill_ore: true as const }),
@@ -779,12 +784,12 @@ export function assemble(
         },
         whole: null,
     };
-    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops };
+    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, singleItemFeeders };
     const { units, parts } = partsOf(build, world, geometry, flows, data);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops };
+    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, singleItemFeeders };
 }

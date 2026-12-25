@@ -2,7 +2,7 @@ import { itemRef as fixtureItem, type ItemRef, RESEARCH_TEMPLATES as TEMPLATES }
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutDrillText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
+    assumedStacksText, otherLanesText, singleItemLaneTexts, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutDrillText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
 import { idsText } from './pasteText';
@@ -223,6 +223,27 @@ describe('the blueprint paste\'s words', () => {
         expect(numbersUsedText(TEMPLATES[1].bonuses)).toBe('mining +30000 %, stack inserter 16, bulk inserter 12, inserter 4, belt stacks 4, 18 recipes with research productivity');
     });
 
+});
+
+describe('the stack sizes the import takes for belt lanes', () => {
+    const lane = (place: number, lane: 1 | 2, ...feeders: string[]) => ({ line: 10 * place, place, lane, feeders });
+    const bonuses = (belt_stack_size_bonus: number) => ({ ...TEMPLATES[0].bonuses, belt_stack_size_bonus });
+
+    it('names each belt once for lanes with the same feeders, and says what the other lanes get', () => {
+        const rows = [lane(1, 1, 'turbo-loader'), lane(1, 2, 'turbo-loader'), lane(3, 1, 'fast-inserter'), lane(3, 2, 'bulk-inserter', 'electric-mining-drill')];
+        expect(singleItemLaneTexts(rows, bonuses(3), id => id.replaceAll('-', ' '))).toEqual([
+            { line: 10, place: 1, text: 'Belt 1 gets stack size 1 on both lanes: what feeds it places single items (turbo loader).' },
+            { line: 30, place: 3, text: 'Belt 3 gets stack size 1 on lane 1: what feeds it places single items (fast inserter).' },
+            { line: 30, place: 3, text: 'Belt 3 gets stack size 1 on lane 2: what feeds it places single items (bulk inserter and electric mining drill).' },
+        ]);
+        expect(otherLanesText(bonuses(1))).toBe('Every other lane gets stack size 2, assumed from the research profile.');
+        expect(assumedStacksText(bonuses(3))).toBe('The import assumes stack size 4 on belts, except on a lane that only single items reach.');
+    });
+
+    it('says nothing where the research gives no stacks', () => {
+        expect(singleItemLaneTexts([lane(1, 1, 'turbo-loader')], bonuses(0), id => id)).toEqual([]);
+        expect(assumedStacksText(bonuses(0))).toBeNull();
+    });
 });
 
 it('describes why a folded belt pickup needs checking', () => {

@@ -13,9 +13,9 @@ import type { BlueprintEntityRead } from './blueprint-entities';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
-import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
-import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, sortedOf, walkBeltLane } from './flows-helpers';
-import type { BuildFlows, CircuitSet, DrillRule, FlowsData, FlowsEntry, FlowsInputs, FlowsVector, Found, OreStep, RecyclerFlow, SectionSupplies, TargetRef } from './flows-helpers';
+import { BeltPiece, BuildWorld, Point, tileOf } from './world';
+import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, walkBeltLane } from './flows-helpers';
+import type { BuildFlows, CircuitSet, DrillRule, FlowsData, FlowsEntry, FlowsInputs, Found, OreStep, RecyclerFlow, SectionSupplies, TargetRef } from './flows-helpers';
 
 import { editorLoaderItems } from "./ee-loader";
 import { solveFlows } from './flows-solve';
@@ -139,13 +139,6 @@ export function flowsOf(
         }
         return { sinks: [...found].sort((a, b) => a - b), belt: holder?.kind === "belt" };
     };
-    /** The drop position of a drill or a recycler: its position plus its vector, x negated when mirrored, turned, on the game's grid */
-    const dropOf = (e: PlacedEntity, vector: FlowsVector | undefined): Point | null => {
-        const v = prototypeVectorOf(vector);
-        if (!v || ![0, 4, 8, 12].includes(e.direction)) return null;
-        const t = turnedVector({ x: e.mirror ? -v.x : v.x, y: v.y }, e.direction);
-        return { x: e.position.x + t.x, y: e.position.y + t.y };
-    };
     const targetKindOf = (n: number): "machine" | "chest" => (world.entity(n)?.kind === "machine" ? "machine" : "chest");
 
     // ------------------------------------------------------------ the drill rule (steps 1 to 4)
@@ -220,7 +213,7 @@ export function flowsOf(
             drill_rules.push({ ...base, left_out: "no-ore-item" });
             continue;
         }
-        const drop = dropOf(e, row.vector_to_place_result);
+        const drop = resultDropOf(e, row.vector_to_place_result);
         if (!drop) {
             drill_rules.push({ ...base, candidates, left_out: "no-target" });
             continue;
@@ -239,7 +232,7 @@ export function flowsOf(
         if (e.prototype !== "furnace") continue;
         const vector = own(data.crafting_machines, e.name)?.vector_to_place_result;
         if (vector === undefined) continue;
-        const drop = dropOf(e, vector);
+        const drop = resultDropOf(e, vector);
         if (!drop) {
             recyclers.push({ entity_number: e.entity_number, mirrored: e.mirror, target: null, reason: "no-data" });
             continue;
@@ -333,7 +326,7 @@ export function flowsOf(
     const outside_paths = inputs.outside_feed_keys ?? outsideFeedPaths(world, geometry, reads, read_lines, (entity) => {
         const vector = entity.prototype === "mining-drill" ? own(data.mining_drills, entity.name)?.vector_to_place_result
             : entity.prototype === "furnace" ? own(data.crafting_machines, entity.name)?.vector_to_place_result : undefined;
-        return dropOf(entity, vector);
+        return resultDropOf(entity, vector);
     });
 
     const silo_takers = inserters.filter(ins => ins.source?.target === "belt" && ins.sink?.target === "chest"

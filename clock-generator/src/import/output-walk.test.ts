@@ -178,6 +178,9 @@ describe("component fallbacks", () => {
         expectFallback(fast, "belt-not-modelled", [1], "Only turbo belts are modelled there; this line uses fast transport belts.");
         const ones = build(fixture("a"), { ...IRON, research: RESEARCH_STACKS_OF_1 });
         expectFallback(ones, "belt-not-modelled", [1], "Only belts with stacks of 4 items are modelled there; this line has stacks of 1.");
+        // the chests far off keep the belts' starts inside the blueprint
+        const single = build(edited(fixture("a"), "bulk inserters", (es) => added(es.map((e) => e.name === "stack-inserter" ? { ...e, name: "bulk-inserter" } : e), [ironChest(-20.5, -20.5), ironChest(20.5, 20.5)])));
+        expectFallback(single, "belt-not-modelled", [1], "Only belts with stacks of 4 items are modelled there; this line has stacks of 1.");
     });
 
     it("falls back for an inserter that takes from the line", () => {

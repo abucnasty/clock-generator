@@ -179,9 +179,10 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
     const belt_base = byId(base.belts);
     (build.belts as unknown as Row[]).forEach((belt, index) => {
         const id = belt.id as number;
-        if (!belt_base.has(id)) return void outside.push({ kind: "belt", id, reason: "its id is not in the base" });
-        const expected = laneStack(bonuses);
+        const row = belt_base.get(id);
+        if (row === undefined) return void outside.push({ kind: "belt", id, reason: "its id is not in the base" });
         (belt.lanes as Row[]).forEach((lane, place) => {
+            const expected = row.single_item_lanes?.includes(place + 1) ? 1 : laneStack(bonuses);
             writes.push({
                 kind: "lane", id, lane: (place + 1) as 1 | 2, actual: lane.stack_size as number, absent: expected, expected,
                 put: next => {
@@ -201,7 +202,8 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
  * gives the block that says so. It writes a machine's and a silo's productivity as the game pays it (the base and the
  * recipe's research, held between 0 and the recipe's cap, 3 where its data names none), a drill's as the sum without a cap,
  * a drill's machine stop margin as four stack inserter hands, an inserter's hand as the base states it or as its
- * prototype and the research give it, and every belt lane's stack size as 1 plus the belt bonus, at most 4.
+ * prototype and the research give it, and every belt lane's stack size as 1 plus the belt bonus, at most 4,
+ * or as 1 where the base names the lane as one of single items.
  * A recipe that the choice does not name has 0. A row is left as it is where the rules of
  * `researchDifferences` list it as outside. The build and the base are not changed.
  */
