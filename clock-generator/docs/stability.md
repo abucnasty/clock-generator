@@ -49,7 +49,7 @@ The requested override alone is not evidence that a check completed. A null `ass
 
 ### The check of the selected clock
 
-Only the clock that is about to be selected gets one more check: one longer run from the usual start, then 16 runs from a full build, each with the clock at another place in its window cycle. Another clock in the list did not get it: one that says "Stable" can still fall short later, or from a full build. The check is a sample and no proof.
+The clock that is about to be selected gets one more check: a longer run from the usual start, then 16 runs from a full build, each with the clock at another place in its window cycle. The other clocks in the list do not get it, so one that says "Stable" can still fall short later, or from a full build. The check is a sample and no proof.
 
 ### The rate of a clock that fails its first check
 
