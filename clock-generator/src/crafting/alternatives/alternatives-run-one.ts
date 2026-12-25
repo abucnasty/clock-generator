@@ -50,6 +50,9 @@ import { emitLaneCheck, laneCheckObserved } from '../shared-lanes/lane-check-obs
 import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from '../shared-lanes/shared-lane-model';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { captureStaged, stagedCaptureOn, type StagedCapture } from './staged-capture';
+import { beatenBy, noteBeaten } from './incumbent';
+import { offerPart, type CoordinatedSourcesPart } from '../candidates/coordinated-sources-parts';
+import { planningPeriodOf } from '../../config/planning-period';
 import { currentBuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
 import { mergedClockCheck } from '../trial/confirmation-cut';
@@ -157,6 +160,32 @@ function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass"
     if (stagedCaptureOn() && currentRegionScope() === undefined) captureStaged(capture);
 }
 
+/** The windows of a clock as a part of the per-branch clock, with how the clock is planned */
+export function windowsAsPart(config: Config, result: BlueprintGenerationResult): Pick<CoordinatedSourcesPart, "window_cycle_ticks" | "windows" | "metered_takers" | "always_on" | "plan"> {
+    const planning = verificationPlanningConfigOf(config, result);
+    const { overrides } = planning;
+    const period = planningPeriodOf(planning);
+    return {
+        window_cycle_ticks: result.simulation_duration.ticks, windows: result.clock_windows,
+        ...(result.metered_takers !== undefined && { metered_takers: result.metered_takers }),
+        ...(result.always_on_reasons !== undefined && { always_on: result.always_on_reasons }),
+        plan: { ...(overrides?.terminal_swing_count !== undefined && { terminal_swing_count: overrides.terminal_swing_count }),
+            ...(period !== undefined && { lcm: period }),
+            ...fractionalSwingsOf(result.output_cycle_plan) },
+    };
+}
+
+/** What Coordinated Sources composes from of a clock that was not checked to its end (incumbent.ts) */
+function beatenPart(definition: AlternativeDefinition, config: Config, result: BlueprintGenerationResult, wake_ups_per_minute: number): CoordinatedSourcesPart {
+    const { id, tuning_method } = strategyOf(definition.strategy, result, { destroyed_target: config.setpoint.counts === "destroyed",
+        ...(definition.settings !== undefined && { definition_settings: definition.settings }) });
+    return {
+        name: definition.id, alternative_id: definition.id, verdict: "stable", holds: true, beaten: true, counted: true, wake_ups_per_minute,
+        ...(id !== null && tuning_method !== null && { strategy: { id, tuning_method } }),
+        ...windowsAsPart(definition.repeat_lcm === undefined ? config : definition.planned_on ?? config, result),
+    };
+}
+
 export function runAlternativeOf(
     definition: AlternativeDefinition,
     config: Config,
@@ -221,6 +250,15 @@ export function runAlternativeOfWithModel(
         logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
         onNotMade?.({ id: definition.id, label: definition.label, reason: refusal.message, only_where_nothing_holds: true });
         if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, refusal.reason));
+        return null;
+    }
+    const wake_ups = result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+    const better = holds(result) ? beatenBy(wake_ups) : undefined;
+    if (better !== undefined && wake_ups !== undefined) {
+        withdrawFindMaker(definition.id, "dropped");
+        logger.log(`Clock "${definition.label}" not checked further: ${better.label} is stable with fewer wake-ups`);
+        noteBeaten(wake_ups);
+        offerPart(beatenPart(definition, config, result, wake_ups));
         return null;
     }
     const { id } = definition;

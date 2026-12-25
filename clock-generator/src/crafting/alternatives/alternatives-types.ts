@@ -268,6 +268,8 @@ export interface SmallerTimeStudyTaskOptions {
 export interface ClockAlternativeTaskResult {
     run: ClockAlternativeRun | null;
     composition_parts?: CheckedGroupedPart[];
+    /** The fewest wake-ups a minute of its clocks that a stable clock beat, which it does not list (incumbent.ts) */
+    beaten?: number;
     /** The smaller Time Study trial run after the ordinary Time Study task, placed after ordinary definitions and before composition. */
     smaller_time_study?: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] };
     /** Updated smaller Time Study allowance from the `derived` task, carried to later output-swing passes. */

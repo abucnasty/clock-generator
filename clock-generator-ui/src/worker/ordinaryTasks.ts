@@ -42,13 +42,13 @@ function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []
 
 export function settleSlot(search: OrdinaryState, id: string, run: ClockAlternativeRunView | null,
     counts?: CoreTaskCounts, smaller?: TaskCompletedResponse['smallerTimeStudy'], reused = false, allowance?: SmallerTimeStudyAllowanceState,
-    check?: TaskCompletedResponse['check']): boolean {
+    check?: TaskCompletedResponse['check'], beaten?: number): boolean {
     const ticket = search.pending.find(item => item.id === id);
     if (!ticket) return false;
     const work = reused ? 0 : counts?.ticks === undefined ? null : totalTicks(counts.ticks);
     if (ticket.finished) return check !== undefined && advanceOrdinary(search, { kind: 'checked', ticket, work, check });
     return advanceOrdinary(search, { kind: 'reply', ticket, work,
-        run: ordinaryRun(run), allowance, smaller: smaller && ordinaryRun(smaller.run) });
+        run: ordinaryRun(run), ...(beaten !== undefined && { beaten }), allowance, smaller: smaller && ordinaryRun(smaller.run) });
 }
 
 /** A run for `coordinatedSourcesInputOf`: its alternatives that carry a strategy (a live generation's all do; a clock kept before it was carried does not) */

@@ -2,7 +2,7 @@
 // issued here. Change admission in ./gates and pass progression in ./stages.
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
-import { combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
+import { combineWithModel, confirmationIncumbentWithModel, costKey, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
@@ -11,6 +11,7 @@ import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck
 import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 import { withLongerRun } from "../../explain/refused-clock";
+import { selectableAsStable } from "../verification/eligibility";
 import { CHECK_SELECTED_MAKER, followChange, rowsOf, type CheckChange } from "./selected-check";
 
 export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
@@ -90,6 +91,8 @@ export interface Listing {
 }
 
 export type Reply = { kind: "reply"; ticket: Ticket; run: Run | null; work: number | null;
+    /** The fewest wake-ups a minute of its clocks that a stable clock beat, which it does not list (alternatives/incumbent.ts) */
+    beaten?: number;
     smaller?: Run | null; allowance?: SmallerTimeStudyAllowanceState };
 /** A host may lose a worker before it has an executable ticket. */
 export interface HostFailure {
@@ -148,6 +151,8 @@ export interface State {
     untightened?: (Run | null)[];
     /** Slots made again for their full confirmation */
     confirmed_again: number[];
+    /** The slots with clocks that were dropped since a stable clock has fewer wake-ups, and the fewest that those have */
+    beaten: { slot: number; wake_ups_per_minute: number }[];
     /** The slot whose clock would end Find, once that clock has passed its check */
     arrived?: number;
 }
@@ -188,7 +193,7 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     names.splice(smaller, 0, SMALLER_TIME_STUDY_MAKER);
     const s: State = { [preference]: model, request, slots, names, smaller, runs: names.map(() => null), status: request.stop ?? "running",
         phase: 0, pending: [], queue: [], omissions: [], batches: [], receipts: [], work: 0, unknown: false,
-        checks: [], changes: [], confirmed_again: [],
+        checks: [], changes: [], confirmed_again: [], beaten: [],
         allowance: request.nested ? undefined : request.allowance };
     if (!request.stop) {
         s.pending.push(job(s, "primary", 0));
@@ -343,6 +348,19 @@ function checkClock(s: State, { alternatives, occurrences }: Listing, index: num
     return "listed-anew";
 }
 
+/**
+ * Has the clocks that were dropped made again where no clock that beat them is left: the check refused it. They are made with
+ * nothing to beat, before a clock is selected.
+ */
+function bringBack(s: State): boolean {
+    const best = Math.min(...ranked(s, false).alternatives
+        .filter(row => row.qualification?.qualifies && selectableAsStable(ranking(s)(row))).map(row => costKey(ranking(s)(row))));
+    const back = s.beaten.filter(it => costKey(it) <= best);
+    s.beaten = s.beaten.filter(it => !back.includes(it));
+    s.pending.push(...back.map(({ slot }) => ({ ...job(s, s.names[slot], slot), try: 2 })));
+    return back.length > 0;
+}
+
 function drive(s: State) {
     const q = s.request;
     while (s.status === "running") {
@@ -361,6 +379,7 @@ function drive(s: State) {
             const result = listing(s);
             // a pass that is made again at another wait selects nothing
             if (!q.nested && !q.exhaustive && !judge(s, result.alternatives)) {
+                if (bringBack(s)) return;
                 const state = checkClock(s, result, result.display);
                 if (state === "waits") return;
                 if (state === "listed-anew") continue;
@@ -535,6 +554,8 @@ export function advance(s: State, event: Event): boolean {
             s.runs = runs;
         } else {
             s.runs[t.slot] = event.run;
+            s.beaten = s.beaten.filter(it => it.slot !== t.slot);
+            if (event.beaten !== undefined) s.beaten.push({ slot: t.slot, wake_ups_per_minute: event.beaten });
             if (s.untightened) s.untightened[t.slot] = event.run;
             arrive(s, t.slot);
             if (t.id === "derived" && s.request.nested) omit(s, SMALLER_TIME_STUDY_MAKER, "nested");
@@ -568,6 +589,8 @@ function allStable(run: Run): boolean {
 export function dispatchInput(s: State, ticket: Ticket): {
     assessed_signatures: string[];
     confirmation_cut?: { incumbent: StableClockOnOffer; stable_signatures: string[] };
+    /** The stable clock that a clock of this task has to beat to be checked to its end and listed */
+    to_beat?: StableClockOnOffer;
     listed_ids?: string[];
     smaller_time_study_allowance?: SmallerTimeStudyAllowanceState;
     find_context?: ReturnType<typeof findContextOf>;
@@ -587,7 +610,13 @@ export function dispatchInput(s: State, ticket: Ticket): {
         : unique(initial === undefined ? realized : [initial, ...realized]);
     const listed_ids_before = !s.request.nested && t.id === "derived" ? unique(before.flatMap(run => run ? listedIds(run) : [])) : [];
     const stable = () => unique(before.flatMap(run => run && run.alternatives.length && allStable(run) ? [run.signature] : []));
+    // Node makes one clock after another, so each has the best one so far to beat. The page's workers make them side by side: there it is
+    // the clock from the start of the searches, so that the list does not depend on which worker is done first.
+    const { nested, exhaustive, output, host } = s.request;
+    const to_beat = nested || exhaustive || output || recursive || t.try > 1 ? undefined
+        : host === "browser" ? t.incumbent : confirmationIncumbentWithModel(modelOf(s), s.runs, ranking(s));
     return { assessed_signatures,
+        ...(to_beat && { to_beat }),
         ...(t.incumbent && { confirmation_cut: { incumbent: t.incumbent, stable_signatures: stable() } }),
         ...(listed_ids_before.length && { listed_ids: listed_ids_before }),
         ...(t.id === "derived" && s.allowance && { smaller_time_study_allowance: s.allowance }),

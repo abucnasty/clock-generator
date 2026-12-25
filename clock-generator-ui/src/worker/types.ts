@@ -310,6 +310,8 @@ export interface TaskCompletedResponse extends Completion {
     taskId: string;
     run: ClockAlternativeRunView | null;
     compositionParts?: CheckedGroupedPart[];
+    /** The fewest wake-ups a minute of its clocks that a stable clock beat, which it does not list */
+    beaten?: number;
     /** Smaller Time Study trial produced by the `derived` task, placed after ordinary definitions and before composition. */
     smallerTimeStudy?: {
         run: ClockAlternativeRunView | null;

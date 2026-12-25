@@ -614,7 +614,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                         ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                     confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
                     smaller_options);
-            const { run, composition_parts, smaller_time_study, smaller_time_study_allowance } = task_result;
+            const { run, composition_parts, beaten, smaller_time_study, smaller_time_study_allowance } = task_result;
             clock_generator.publishFindRun(run);
             if (smaller_time_study !== undefined) clock_generator.publishFindRun(smaller_time_study.run);
             const smaller_time_study_view = smaller_time_study === undefined ? undefined : {
@@ -622,7 +622,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                 ...(smaller_time_study.composition_parts !== undefined && { compositionParts: smaller_time_study.composition_parts }),
             };
             return { type: 'task-completed', runId, taskId, run: toRunView(run, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView), ...(reportCuts && { cuts }),
-                ...(composition_parts !== undefined && { compositionParts: composition_parts }),
+                ...(composition_parts !== undefined && { compositionParts: composition_parts }), ...(beaten !== undefined && { beaten }),
                 ...(smaller_time_study_view !== undefined && { smallerTimeStudy: smaller_time_study_view }),
                 ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
         });

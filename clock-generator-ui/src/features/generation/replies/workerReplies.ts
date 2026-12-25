@@ -78,7 +78,7 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
             return false;
         }
         if (run === undefined || !generation.search || !settleSlot(generation.search, expected.id, run, counts, task?.smallerTimeStudy, false,
-            task?.smallerTimeStudyAllowance, task?.check)) return false;
+            task?.smallerTimeStudyAllowance, task?.check, task?.beaten)) return false;
     }
     generation.tickets.delete(worker);
     return true;

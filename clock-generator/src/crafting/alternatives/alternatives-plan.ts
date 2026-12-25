@@ -1,7 +1,7 @@
 import { openOrdinaryModel, smallerAfterParent, listedForFind, clockCost, costKey, hasListedIdCollision, eachRun, type PreferenceModel, type ListedClockRun, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from '../generate/output-swing-pass';
 import assert from '../../common/assert';
-import { planningPeriodOf, withPlanningPeriod } from '../../config/planning-period';
+import { withPlanningPeriod } from '../../config/planning-period';
 import type { Config } from '../../config';
 import { withoutOutsideSupply } from '../../config/outside-supply';
 import { warnUncalibratedBeltPickups } from '../../config/pickup-calibration';
@@ -16,11 +16,10 @@ import { timeStudyWindowsClock } from '../candidates/time-study-windows';
 import { terminalCountForAlternativePlanning } from '../generate/generate-clock';
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from '../plan/clock-window-cycle-limit';
 import { swingCountsListed } from '../plan/allocation';
-import { verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../../config/setpoint-check';
 import { collectingParts, type CheckedGroupedPart, type CoordinatedSourcesPart } from '../candidates/coordinated-sources-parts';
 import { fractionalStartOf } from '../plan/fractional-starts';
-import { BlueprintGenerationResult, GenerateClockOptions, fractionalSwingsOf } from '../plan/unclocked-run-types';
+import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
 import { EntityTransferCountMap } from '../sequence/cycle/swing-counts';
 import { withRunMemo } from '../plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, reasonOf, timedMaker } from '../run-log/maker-log';
@@ -33,13 +32,14 @@ import { isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdic
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
 import { confirmationCutApplies, madeUnderConfirmationCut, type TaskConfirmationCut } from '../trial/confirmation-cut';
+import { withClockToBeat } from './incumbent';
 import { inFindMaker, publishFindRun } from '../run-log/find-production-preview';
 import { inStagedSlot, noteStagedSlot, stagedCaptureOn } from './staged-capture';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, splitLowerSwingDefinitions, takesFuelOffABelt, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
-import { runAlternativeOfWithModel } from './alternatives-run-one';
+import { runAlternativeOfWithModel, windowsAsPart } from './alternatives-run-one';
 
 /**
  * Runs the one pending smaller Time Study trial for the open top-level allowance, if one is waiting.
@@ -209,7 +209,9 @@ function runWithParts(
         return sharedRun(model, definition, with_per_hand, config, logger, report, assessed, verification_cache, settle_unstable);
     });
     const planned_on = definition.repeat_lcm === undefined ? config : definition.planned_on ?? config;
-    return made === null ? { run: null, ...(checked_grouped_parts.length > 0 && { composition_parts: checked_grouped_parts }) }
+    // a clock that was dropped, since a stable clock beats it, still gives its windows
+    const offered = parts.some(part => part.beaten) ? parts as CheckedGroupedPart[] : checked_grouped_parts;
+    return made === null ? { run: null, ...(offered.length > 0 && { composition_parts: offered }) }
         : { run: withParts(made, planned_on, parts) };
 }
 
@@ -235,18 +237,10 @@ function withParts(run: ClockAlternativeRun, config: Config, ways: readonly Coor
 /** An alternative as a part of the per-branch clock, with how its clock is planned */
 function alternativePart(config: Config, alternative: ClockAlternative): CoordinatedSourcesPart {
     const { result } = alternative;
-    const planning = verificationPlanningConfigOf(config, result);
-    const { overrides } = planning;
-    const period = planningPeriodOf(planning);
     return {
         name: alternative.id, alternative_id: alternative.id, verdict: alternative.verdict, holds: alternative.assessment.holds, wake_ups_per_minute: clockCost(alternative.ranking),
-        window_cycle_ticks: result.simulation_duration.ticks, windows: result.clock_windows,
         counted: result.stability_check.as_built?.wake_ups !== undefined,
-        ...(result.metered_takers !== undefined && { metered_takers: result.metered_takers }),
-        ...(result.always_on_reasons !== undefined && { always_on: result.always_on_reasons }),
-        plan: { ...(overrides?.terminal_swing_count !== undefined && { terminal_swing_count: overrides.terminal_swing_count }),
-            ...(period !== undefined && { lcm: period }),
-            ...fractionalSwingsOf(result.output_cycle_plan) },
+        ...windowsAsPart(config, result),
     };
 }
 
@@ -589,7 +583,9 @@ function runTask(
         && confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined)
         ? { maker: definition.id, incumbent: cut.incumbent, onCut: options.onConfirmationCut } : undefined;
     let composition_parts: CheckedGroupedPart[] | undefined;
-    const run = madeUnderConfirmationCut(cut_context, () => {
+    // the clock the confirmations are cut against is also the one to beat
+    const to_beat = options.check_every_clock === true || context.output_swing_pass !== undefined ? undefined : cut_context?.incumbent;
+    const { value: run, beaten } = withClockToBeat(to_beat, () => madeUnderConfirmationCut(cut_context, () => {
         const held_not_made: NotMadeClock[] = [];
         const onNotMade = options.onNotMade === undefined ? undefined : (clock: NotMadeClock) => { held_not_made.push(clock); };
         const { value, events } = heldMakerLog(() => runAlternative(definition, config, logger, options.onProgressDetail, assessed, undefined, onNotMade,
@@ -599,7 +595,7 @@ function runTask(
             events.forEach(event => emitMakerLog(() => event));
             held_not_made.forEach(clock => options.onNotMade?.(clock));
         } };
-    }, new Set(cut?.stable_signatures ?? []));
+    }, new Set(cut?.stable_signatures ?? [])));
     let smaller_time_study: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined;
     let smaller_time_study_allowance: SmallerTimeStudyAllowanceState | undefined;
     if (currentRegionScope() === undefined && smallerAfterParent(definition.id === TIME_STUDY_WINDOWS_MAKER.id,
@@ -622,7 +618,7 @@ function runTask(
             };
         }
     }
-    return { run, ...(composition_parts !== undefined && { composition_parts }),
+    return { run, ...(composition_parts !== undefined && { composition_parts }), ...(beaten !== undefined && { beaten }),
         ...(smaller_time_study !== undefined && { smaller_time_study }),
         ...(smaller_time_study_allowance !== undefined && { smaller_time_study_allowance }) };
 }

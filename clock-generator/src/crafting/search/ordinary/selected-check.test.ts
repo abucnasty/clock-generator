@@ -222,6 +222,88 @@ describe("a clock whose confirmation was cut", () => {
     });
 });
 
+describe("a clock that was not checked further, since a stable clock has fewer wake-ups", () => {
+    const with_tasks = { ...request, host: "node" as const, tasks: [task("a"), task("b")] };
+    /** The reply of a maker whose clock with `wake_ups` a minute was dropped */
+    function dropped(s: State, id: string, wake_ups: number) {
+        const ticket = s.pending.find(t => t.id === id)!;
+        expect(advance(s, { kind: "reply", ticket, run: null, beaten: wake_ups, work: 1 })).toBe(true);
+    }
+    const toBeat = (s: State, id: string) => dispatchInput(s, s.pending.find(t => t.id === id)!).to_beat?.id;
+
+    it("stays dropped where the clock that beat it passes the check", () => {
+        const s = open(with_tasks);
+        made(s, "primary", run("p", row("best", 10)));
+        expect(toBeat(s, "a")).toBe("best");
+        dropped(s, "a", 20);
+        made(s, "b", null);
+        expect(check(s, holds)).toBe(10);
+        expect(s.status).toBe("complete");
+        expect(s.result!.alternatives.map(it => it.id)).toEqual(["best"]);
+    });
+
+    it("is made again and checked before the next selection where that clock is refused", () => {
+        const s = open(with_tasks);
+        made(s, "primary", run("p", row("best", 10), row("worst", 90)));
+        dropped(s, "a", 20);
+        dropped(s, "b", 30);
+        expect(check(s, short())).toBe(10);
+        expect(s.pending).toMatchObject([{ id: "a", slot: 1, try: 2 }, { id: "b", slot: 2, try: 2 }]);
+        // made again, a clock is checked in full
+        expect(toBeat(s, "a")).toBeUndefined();
+        made(s, "a", run("a", row("second", 20)));
+        made(s, "b", run("b", row("third", 30)));
+        expect(check(s, short())).toBe(20);
+        expect(check(s, holds)).toBe(30);
+        expect(selected(s)).toBe("third");
+    });
+
+    it("stays dropped where another stable clock beats it too, until that one is refused as well", () => {
+        const s = open(with_tasks);
+        made(s, "primary", run("p", row("first", 10), row("second", 15)));
+        dropped(s, "a", 20);
+        dropped(s, "b", 12);
+        check(s, short());
+        expect(s.pending).toMatchObject([{ id: "b", try: 2 }]);
+        made(s, "b", null);
+        expect(check(s, short())).toBe(15);
+        expect(s.pending).toMatchObject([{ id: "a", try: 2 }]);
+        made(s, "a", run("a", row("third", 20)));
+        expect(check(s, holds)).toBe(20);
+        expect(selected(s)).toBe("third");
+    });
+
+    it("stays dropped where only the tightened clock is refused", () => {
+        const s = open({ ...with_tasks, tasks: [task("a")] });
+        made(s, "primary", run("p", row("best", 10, { tightenInput: tighten_input })));
+        dropped(s, "a", 20);
+        made(s, "tighten-selected", run("t", row("best", 5)));
+        check(s, short());
+        expect(check(s, holds)).toBe(10);
+        expect(s.status).toBe("complete");
+    });
+
+    it("has nothing to beat in a pass at an output wait, a nested or exhaustive search, or without a clock that qualifies for Find", () => {
+        const limit = { wait: 2, swing_ticks: 7, through_count: 1, placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } };
+        for (const more of [{ output: { limit, wait: 2 } }, { nested: true }, { exhaustive: true }]) {
+            const s = open({ ...with_tasks, ...more });
+            made(s, "primary", run("p", row("best", 10, { judged_output_wait: 2 })));
+            expect(toBeat(s, "a")).toBeUndefined();
+        }
+        const s = open(with_tasks);
+        made(s, "primary", run("p", row("best", 10, { qualification: { qualifies: false, labels: [] } })));
+        expect(toBeat(s, "a")).toBeUndefined();
+    });
+
+    it("has only the clock from the start of the searches to beat in the page's workers", () => {
+        const s = open({ ...with_tasks, host: "browser", tasks: [task("a"), task("derived", true)] });
+        made(s, "primary", run("p", row("best", 10)));
+        expect(toBeat(s, "a")).toBeUndefined();
+        made(s, "a", run("a", row("better", 8)));
+        expect(toBeat(s, "derived")).toBe("better");
+    });
+});
+
 describe("the check and the output waits", () => {
     const limit = { wait: 2, swing_ticks: 7, through_count: 1, placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } };
 

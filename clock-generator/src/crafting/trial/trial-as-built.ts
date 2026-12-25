@@ -27,6 +27,7 @@ import { recordStarts, recording, sourceOf } from "../search/verification/record
 import { ordinaryPlan, type OrdinaryPass } from "../search/verification/ordinary-plan";
 import { activeOutputSwingPass } from "../generate/output-swing-pass";
 import { confirmationCutActive } from "./confirmation-cut";
+import { beatenBy } from "../alternatives/incumbent";
 import { witnessDeciderOrderOn } from "../installation";
 
 /**
@@ -248,6 +249,12 @@ function executeAsBuiltCheck(
         if (trace) trace.mode = "discarded";
         withdrawFindCheck(check, "dropped");
         return null;
+    }
+    // a clock that a stable clock beats is dropped by the maker's run, whatever its start phases find (incumbent.ts)
+    if (strict && check.holds && stock !== undefined && beatenBy(wakeups) !== undefined) {
+        if (trace) trace.mode = "long_run_only";
+        withdrawFindCheck(check, "dropped");
+        return { result, check, stock };
     }
     // the confirmation cut (confirmation-cut.ts), open only where GenerateClockOptions.confirmation_cut asks: a final check of
     // the hundred and twelve phases on a clock that costs more than a stable clock made before it checks the dozen

@@ -591,7 +591,7 @@ export function reuseTask(g: Generation, task: ClockAlternativeTask,
     previous?: TaskAssessment, confirmation?: string): boolean {
     const prepared = prepareReplay(g, response, task, assessment, previous);
     if (!prepared || !g.search || !settleSlot(g.search, task.id, prepared.run, undefined, prepared.smaller,
-        true, response.smallerTimeStudyAllowance)) return false;
+        true, response.smallerTimeStudyAllowance, undefined, response.beaten)) return false;
     rememberReusedProofs(g, response.proofReplays);
     restoreFindConfirmation(g, response.run, confirmation);
     restoreFindConfirmation(g, response.smallerTimeStudy?.run ?? null, confirmation);

@@ -94,10 +94,10 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
         if (!ticket || ticket.kind !== "execute") throw Error(`No ordinary task for ${id}`);
         return { ticket, input: dispatchInput(state, ticket) };
     };
-    const reply = (ticket: Ticket, run: ClockAlternativeRun | null, smaller?: ClockAlternativeRun | null) => {
+    const reply = (ticket: Ticket, run: ClockAlternativeRun | null, smaller?: ClockAlternativeRun | null, beaten?: number) => {
         const allowance = !nested && ticket.id === "derived" && active_smaller_time_study_allowance;
         // Native work stays on the existing tick ledger. Never invent a per-ticket delta.
-        send({ kind: "reply", ticket, run: project(run), work: null,
+        send({ kind: "reply", ticket, run: project(run), work: null, ...(beaten !== undefined && { beaten }),
             ...(smaller !== undefined && { smaller: project(smaller) }),
             ...(allowance && { allowance: { decided: allowance.decided, tried: [...allowance.tried] } }) });
     };

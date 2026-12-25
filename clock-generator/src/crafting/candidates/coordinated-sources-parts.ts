@@ -41,6 +41,8 @@ export interface CoordinatedSourcesPart {
      * windows. Absent where it is not known yet (the per-hand shape of a way): the composition counts it.
      */
     counted?: boolean;
+    /** A clock that was not checked to its end, since a stable clock on offer has fewer wake-ups (alternatives/incumbent.ts) */
+    beaten?: true;
     /** Why it leaves inserters always enabled, where it says */
     always_on?: AlwaysOnReasons;
     /** How the plan its clock runs on is made (output swings, cycles, fractional swings); set for an alternative */
