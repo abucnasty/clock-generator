@@ -1,0 +1,66 @@
+import type { ClockVerdict } from "../assessment";
+import type { ClockInsight } from "./insights-core";
+import type { ClockRanking, FindQualification } from "../search";
+import type { LongerRunResult, RatedClockLoss } from "../trial/selected-clock-check";
+
+/**
+ * How a clock is listed that the check of the selected clock did not pass (docs/stability.md): the same for the planner's rows, the
+ * clocks of a script and those of the page.
+ */
+
+/** What an unstable clock moved, "in a window cycle" or on average over a long run, without the full stop */
+export const movedText = (items: number, expected_items: number, over_a_long_run: boolean): string =>
+    `Driven only by its enable windows, the build moved ${items} of ${expected_items} items `
+    + (over_a_long_run ? "a window cycle on average over a long run" : "in a window cycle");
+
+const STARTED_FULL = "The run started with the build full and its output blocked.";
+
+/** Why a clock that does not make more than it should is unstable; `what` says what it moved */
+export function unstableClockInsight(what: string, underproduces: boolean): ClockInsight {
+    return {
+        id: "unstable",
+        scope: "clock",
+        title: underproduces ? "This clock underproduces" : "This clock does not hold the setpoint",
+        what,
+        why: "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start "
+            + "points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand "
+            + "does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
+        explanation: "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives "
+            + "the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new).",
+    };
+}
+
+function refusedInsight({ start, output_items_per_window_cycle, expected_output_items }: RatedClockLoss): ClockInsight {
+    const moved = `${movedText(Number(output_items_per_window_cycle.toFixed(2)), expected_output_items, true)}.`;
+    return unstableClockInsight(start === "full" ? `${moved} ${STARTED_FULL}` : moved, true);
+}
+
+/** The insights that are read from a clock that holds, and from no other (`clockInsights`) */
+const OF_A_CLOCK_THAT_HOLDS: readonly string[] = ["spare-time", "plan-versus-clock"];
+
+interface ListedClock {
+    ranking: ClockRanking;
+    qualification?: FindQualification;
+    verdict?: ClockVerdict;
+    assessment: { holds: boolean; items_per_second?: number; longer_run?: LongerRunResult };
+    insights?: readonly ClockInsight[];
+}
+
+/**
+ * The clock with what the check found. One that fell short is unstable, runs at the rate it fell to, and ranks by it among the
+ * clocks that miss the setpoint; its other checks stay as they were. One without an answer only says so.
+ */
+export function withLongerRun<T extends ListedClock>(clock: T, longer_run: LongerRunResult): T {
+    if (longer_run.answer === "none") return { ...clock, assessment: { ...clock.assessment, longer_run } };
+    const { loss } = longer_run;
+    const ranking: ClockRanking = { ...clock.ranking, meets_target_rate: false, recovery_untried: false, holds_expected_output: false,
+        rate_off_target: loss.rate_off_target };
+    delete ranking.runs_fast;
+    delete ranking.stable_above_target;
+    return {
+        ...clock, ranking, verdict: "unstable",
+        assessment: { ...clock.assessment, holds: false, items_per_second: loss.items_per_second, longer_run },
+        ...(clock.qualification && { qualification: { ...clock.qualification, qualifies: false, failed_clause: "stability" as const } }),
+        ...(clock.insights && { insights: [refusedInsight(loss), ...clock.insights.filter(it => !OF_A_CLOCK_THAT_HOLDS.includes(it.id))] }),
+    };
+}

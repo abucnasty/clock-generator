@@ -137,6 +137,13 @@ describe('the property module', () => {
             expect(recovery.problems.map(it => it.message)).toEqual(['meets the setpoint with verdict no recovery and 0 deadlock risks: a clock that meets the setpoint is stable, or not unstable on a build with a deadlock risk']);
         });
 
+        it('stable-holds-and-survives-loss: a clock that the longer run refused keeps its disturbance trials, and one without them is a problem', () => {
+            const refused = { verdict: 'unstable', 'assessment.holds': false, 'assessment.longer_run': { answer: 'falls_short' }, 'ranking.meets_target_rate': false };
+            expect(check(made(refused)).problems).toEqual([]);
+            expect(check(made({ ...refused, 'assessment.disturbance_trial': null })).problems).toHaveLength(1);
+            expect(check(made({ ...refused, 'assessment.longer_run': { answer: 'none' } })).problems).toHaveLength(1);
+        });
+
         it('stable-holds-and-survives-loss: on a build with a deadlock risk a clock that meets the setpoint need only not be unstable', () => {
             const risk = [{ item: 'iron-plate' }];
             const recovery = check(made({ verdict: 'no recovery', 'assessment.disturbance_trial': { survives: false }, deadlock_risks: risk }));
