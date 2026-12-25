@@ -481,15 +481,17 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     };
     let mut members = Vec::new();
     let keeps_sleepers = |c: &super::Chest| c.buffer.is_some() || c.slots.is_some();
-    let full_id = |e: &(String, u64)| format!("{}:{}", e.0, e.1);
+    let chest_at = |e: &(String, u64)| (!matches!(e.0.as_str(), "machine" | "belt")).then(|| &chests[chest_index(e.1)].1);
+    let source_name = |e: &(String, u64)| chest_at(e).map_or_else(|| format!("{}:{}:output", e.0, e.1), super::Chest::items_channel);
+    let sink_name = |e: &(String, u64)| chest_at(e).map_or_else(|| format!("{}:{}:input", e.0, e.1), super::Chest::room_channel);
     for &k in &channel_order {
-        channel(format!("{}:output", full_id(&inserters[k].source)));
-        channel(format!("{}:input", full_id(&inserters[k].sink)));
+        channel(source_name(&inserters[k].source));
+        channel(sink_name(&inserters[k].sink));
     }
     for &k in &built {
         let a = &inserters[k];
-        let source_channel = channel(format!("{}:output", full_id(&a.source)));
-        let sink_channel = channel(format!("{}:input", full_id(&a.sink)));
+        let source_channel = channel(source_name(&a.source));
+        let sink_channel = channel(sink_name(&a.sink));
         let machine_source = (a.source.0 == "machine").then_some(source_channel);
         // requiresReadinessPolling: a belt drop always; a machine drop where an item has no slot (the fuel has one)
         let polling_sink = match a.sink.0.as_str() {
@@ -504,7 +506,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         // A container has wake lists too, unless its stock never changes (an infinity chest). In the game's captures a
         // chest's list did not wake an inserter that waits for more items (docs/wake-ups.md), so a hand that sleeps for
         // both does not name a container it drops into
-        let sleeps_at = |e: &(String, u64)| !matches!(e.0.as_str(), "machine" | "belt") && keeps_sleepers(&chests[chest_index(e.1)].1);
+        let sleeps_at = |e: &(String, u64)| chest_at(e).is_some_and(keeps_sleepers);
         let (container_source, container_sink) = (sleeps_at(&a.source), sleeps_at(&a.sink));
         let source_list = machine_source.or(container_source.then_some(source_channel));
         let sink_list = machine_sink.or(container_sink.then_some(sink_channel));
@@ -942,7 +944,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     let mut sched = Scheduling::new(members, channels.len(), n, &(0..n).collect::<Vec<_>>(), 0, false, false);
     let list = |name: String| channels.iter().position(|c| *c == name);
     sched.sleepers = chests.iter().map(|(_, c)| if keeps_sleepers(c) {
-        Sleepers { for_items: list(format!("{}:output", c.id)), for_room: list(format!("{}:input", c.id)) }
+        Sleepers { for_items: list(c.items_channel()), for_room: list(c.room_channel()) }
     } else { Sleepers::default() }).collect();
     let world = World {
         casting: None,
