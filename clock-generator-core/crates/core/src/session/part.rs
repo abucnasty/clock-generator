@@ -994,7 +994,8 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
         .zip(&labels.inserters)
         .map(|(ins, (id, _))| {
             let hands: Vec<Value> = ins.items.iter().map(|&i| json!({"item": world.items[i], "hand": ins.hand_size_of[i]})).collect();
-            // a belt pickup's lanes as built: each stock's length (1/256 tile), and the arm's target radius by whole position
+            // a belt pickup's lanes as built: each stock's length (1/256 tile), and the arm's target radius by whole
+            // position (empty for an arm that turns and extends, but at a bend that names its lines)
             let belt_pickup = match &ins.pickup {
                 Pickup::Belt { stocks, radius, .. } => {
                     let lengths: Vec<Value> = stocks
@@ -1004,7 +1005,8 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
                             Stock::Reach { length, .. } => json!(length),
                         })
                         .collect();
-                    json!({"lengths": lengths, "radius": radius.rows(stocks.len())})
+                    let measured = ins.arm.is_some() || radius.is_mapped_bend();
+                    json!({"lengths": lengths, "radius": if measured { radius.rows(stocks.len()) } else { Default::default() }})
                 }
                 _ => Value::Null,
             };

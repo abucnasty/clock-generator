@@ -337,6 +337,7 @@ impl PickupRadius {
         (libm::atan2(side, ahead) / std::f64::consts::TAU, libm::hypot(side, ahead) / 256.0)
     }
 
+    /// The distance the calibrated arm extends to, in 1/256 tile. Its inserter stands one tile from its pickup position
     pub(crate) fn target(&self, lane: usize, position: f64) -> f64 {
         let length = match &self.geometry {
             Geometry::Builtin { layout, .. } => layout.positions(lane),
@@ -348,8 +349,8 @@ impl PickupRadius {
             "a stack at {position}, outside the radius table"
         );
         match &self.geometry {
-            Geometry::Builtin { layout, preferred } if self.beyond == 0.0 => target_radius(*layout, *preferred, lane, position),
-            Geometry::Builtin { .. } | Geometry::Bend(_) => self.place(lane, position).1 * 256.0,
+            Geometry::Builtin { layout, preferred } => target_radius(*layout, *preferred, lane, position),
+            Geometry::Bend(_) => self.place(lane, position).1 * 256.0,
             Geometry::Rows(rows) => rows[lane][position as usize],
         }
     }
@@ -361,9 +362,13 @@ impl PickupRadius {
             Geometry::Bend(bend) => std::borrow::Cow::Owned((0..lanes)
                 .map(|lane| (0..bend.positions(lane)).map(|position| self.target(lane, position as f64)).collect())
                 .collect()),
-            Geometry::Builtin { layout, .. } => std::borrow::Cow::Owned(
+            Geometry::Builtin { layout, preferred } => std::borrow::Cow::Owned(
                 (0..lanes)
-                    .map(|lane| (0..layout.positions(lane)).map(|position| self.target(lane, position as f64)).collect())
+                    .map(|lane| {
+                        (0..layout.positions(lane))
+                            .map(|p| target_radius(*layout, *preferred, lane, p as f64))
+                            .collect()
+                    })
                     .collect(),
             ),
         }
