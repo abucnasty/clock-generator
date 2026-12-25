@@ -1,7 +1,6 @@
 import Check from '@mui/icons-material/Check';
 import ContentCopy from '@mui/icons-material/ContentCopy';
 import Download from '@mui/icons-material/Download';
-import Link from '@mui/icons-material/Link';
 import MenuBook from '@mui/icons-material/MenuBook';
 import RestartAlt from '@mui/icons-material/RestartAlt';
 import Science from '@mui/icons-material/Science';
@@ -30,7 +29,6 @@ interface ConfigImportExportMenuProps {
     handleMenuImport: () => void;
     handleMenuExport: () => void;
     handleMenuCopyConfiguration: () => void;
-    handleMenuShare: () => void;
     handleMenuResearchProfiles: () => void;
     handleMenuExamples: () => void;
     handleMenuGettingStarted: () => void;
@@ -40,7 +38,7 @@ interface ConfigImportExportMenuProps {
 export function ConfigImportExportMenu({
     menu_anchor_el, menu_open, menu_button_ref, compact_toolbar, config, check_disabled, tools_menu_items,
     onCheckOnly, onOpenResearchProfiles, onInstall,
-    handleMenuClose, handleMenuImport, handleMenuExport, handleMenuCopyConfiguration, handleMenuShare,
+    handleMenuClose, handleMenuImport, handleMenuExport, handleMenuCopyConfiguration,
     handleMenuResearchProfiles, handleMenuExamples, handleMenuGettingStarted, handleMenuReset,
 }: ConfigImportExportMenuProps) {
     const { scheme, setScheme } = useDisplayPreferences();
@@ -87,12 +85,6 @@ export function ConfigImportExportMenu({
                     <ContentCopy fontSize="small" />
                 </ListItemIcon>
                 <ListItemText>Copy configuration</ListItemText>
-            </MenuItem>
-            <MenuItem onClick={handleMenuShare} disabled={!config}>
-                <ListItemIcon>
-                    <Link fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Copy share link</ListItemText>
             </MenuItem>
             {onOpenResearchProfiles && <MenuItem onClick={handleMenuResearchProfiles}>
                 <ListItemIcon>

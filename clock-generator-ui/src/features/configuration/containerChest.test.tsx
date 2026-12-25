@@ -19,7 +19,8 @@ import { configToFormData, formDataToConfig } from '@/utils/configForm/configMap
 import { addChest, switchedChest, updateChest } from '@/utils/configForm/edits';
 import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from '@/utils/configForm/formData';
 import { readSavedConfig, serializeConfig } from './build/savedBuild';
-import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import { encodeShareLink } from '@/test/shareLink';
+import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '@/test/fixtures';
 import { ContainerChestSummary } from './fields/ContainerChestFields';
 import { ChestFields } from './EntityFields';
