@@ -12,8 +12,8 @@ place, trunk, fuel and ammunition slots, a loader's container and lanes, chests,
 | --- | --- | --- |
 | `one-of-each` | 600 | one case of each kind |
 | `wagon-and-fuel` | 700 | the red bar, and the fuel and ammunition slots, in more states |
-| `loaders` | 700 | yellow, red, blue and turbo loaders at a wagon; the bar, filters, a wagon's end; a car |
-| `on-belts` | 900 | tanks and cars on belts of each tier, other inserters, a slow piece, a missing tile, two tanks, a corner |
+| `loaders` | 700 | yellow, red, blue and turbo loaders at a wagon; the bar, filters, places along the wagon; a car |
+| `on-belts` | 900 | tanks and cars on belts of each tier, other inserters, a slow stretch, a missing tile, two tanks, a corner |
 
 `recordings/` keeps the logs as zstd. `recordings.test.ts` reads them without Factorio, asserts what they show and compares
 the standing wagons and vehicles with the simulator. Unless something else is stated, the inserters are legendary stack
@@ -68,7 +68,7 @@ inserters with a hand of 16.
 | tank | turbo | plain, hand of 4 | 1 (3) | 1 (3) |
 
 Each line is one pass. The place of the vehicle in the inserter's cycle was not varied, so a count may differ by one. The
-emptying inserter took the plates just put in, which lie in the last slot; its last hand can stay a part hand. A piece of
+emptying inserter took the plates just put in, which lie in the last slot; its last hand can stay a part hand. A stretch of
 seven yellow tiles in a turbo belt gave a tank 15 drops, as a whole yellow belt did.
 
 ## Against the simulator
@@ -93,7 +93,7 @@ The simulator has no loader and no moving vehicle, so those builds are not compa
 - Contents are put in at tick 20. From then on the script keeps the loaders' supply belts full and clears the ends of the
   outgoing ones.
 - The vehicles have no driver. Loaders are in the game's data but have no recipe that a normal game unlocks.
-- In `loaders`, the outgoing belt of `bar-empty` touches the supply belt of `filter-fill` in the next cell, so the script's
+- In `loaders`, the outgoing belt of `bar-empty` touches the supply belt of `filter-fill` beside it, so the script's
   counts of items fed and taken away are wrong for these two. The check that no item is lost leaves them out.
 
 Not recorded: a vehicle that is driven, spidertrons, a loader at other places of a car, a belt built after the vehicle stands
