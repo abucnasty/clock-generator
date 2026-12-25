@@ -177,8 +177,9 @@ What the lanes of this run show:
   split behind the turn, and `electromagnetic-across`, lane 1, which ends at that turn, was not split there.
 - An underground of 1 to 4 or 6 to 10 free tiles that is touched on its entrance, or whose entrance comes after a touch and no later than the places above: the split is between
   the entrance and its tunnel. One lane differs (`lithium-feed`, lane 2): behind a drop on an exit come an entrance and a tunnel of one free tile, and it was split behind that
-  tunnel. With no free tile and a side load on the entrance the split is behind the exit.
-- A lane that ends at one of these places and runs onto another belt from the side has no split there (`flying-robot-feed`, both lanes, and `automation-across`, lane 2).
+  tunnel. With no free tile and a side load on the entrance the split is behind the exit. For a drop on the entrance `age-turbo` shows other places: behind the exit with one
+  free tile, and behind the belt after the exit with none.
+- A lane that ends at one of these places, or before it, and runs onto another belt from the side has no split there (`flying-robot-feed`, both lanes, and `automation-across`, lane 2).
 - Two drops 1 or 2 tiles apart: one split, behind the second belt after the drop further from the lane end. 3, 5 and 6 tiles apart: one split for each. The order in which they
   begin does not change the result: 1 or 2 tiles apart with the nearer one first, its split went in the tick in which the other's came.
 - A third touch between two drops 4 tiles apart, or right behind two drops, changed nothing.

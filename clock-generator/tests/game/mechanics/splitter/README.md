@@ -152,8 +152,8 @@ splitter stop to count on that lane:
   past the cut, the rule above applies again. So as the only one there, that stack frees the front stack from a distance of 95.
 - **The place.** After a side load the cut is one belt nearer to the splitter than the tile that takes the side load. When
   the lane next to that tile is the inner lane of a turn and a straight belt follows, it is one belt further. After an
-  inserter's drop it is two belts nearer than the tile. Undergrounds, two turns in a row and drops close together can move
-  the cut, see [what the simulator does](#what-the-simulator-does).
+  inserter's drop it is two belts nearer than the tile. Other forms, such as undergrounds, two turns in a
+  row or drops close together, can have the cut at another place, see [what the simulator does](#what-the-simulator-does).
 - **No cut** came with a side load onto the last belt before the splitter, nor with a drop one belt before it. All belts
   keep counting there.
 - **The tick** is another one in each copy: at most 78 ticks after the first side load or drop in one, at least 567 in
