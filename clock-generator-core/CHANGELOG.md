@@ -63,6 +63,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: replay recurring warm-up windows for eligible single belt drills
 - belts: reuse stack storage and compute output belt shifts between movement events
 - contracts: verdict-only runs can omit the output-line hand trace
+- simulation: a supply or output loss trial with no repeat ends once the build has held its output for 48,000 ticks (80,000 with a loss limit), in 8 to 40 window cycles
 
 - recording: keep series as runs of equal values and write answers straight from the records
 - execution: read exact certificate keys directly from an advanced world and hash state keys with FxHash
