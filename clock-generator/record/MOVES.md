@@ -8,6 +8,14 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: judge every clock of a build with its outside supply
+
+A build can state the inserters that fill a shared belt from chests. The first clock of the plan, Coordinated Sources and the clocks of the page were
+checked without them; now every clock is checked with them. Two builds state where those inserters drop.
+
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: worse, selected `coordinated_sources` e531044d (stable, 76.786 wake-ups a minute) -> `euclidean_swings` 226831de (no recovery, 0 wake-ups), windows inserter:1 1-24 -> 1-20; `coordinated_sources` is not offered any more, and the build has no stable clock. Accepted: the lost clock does not recover from every copper plate stop. In the game copy 2 stays short after four of five stops of 130 ticks. The clock selected now holds and gets back from the three recorded losses in the game.
+- config-AUTOMATION_SCIENCE_240: only the results hash of `coordinated_sources`, selected, moved: its trials on the copies run with the supply. Clock, verdict and wake-ups are the same.
+
 ## fix: give every product of a machine its own output block
 
 Each product of a machine has its own limit in the output, as in the game. Before, 10 jellynut seeds (one stack) in the output kept jellynuts out
