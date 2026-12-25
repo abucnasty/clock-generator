@@ -472,7 +472,7 @@ describe("a refused smaller Time Study", () => {
 
 it("detects an ID collision inside a run's also rows", () => {
     const child = { signature: "child", alternatives: [{ id: "same" }] } as ClockAlternativeRun;
-    const existing = { signature: "existing", alternatives: [], also: [child] };
+    const existing: ClockAlternativeRun = { signature: "existing", alternatives: [], also: [child] };
     const candidate = { ...child, signature: "candidate" };
     const candidate_also = { signature: "candidate-also", alternatives: [{ id: "other" }] as ClockAlternativeRun["alternatives"], also: [candidate] };
     expect(rank.hasListedIdCollision([existing], candidate)).toBe(true);
