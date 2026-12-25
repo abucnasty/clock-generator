@@ -11,6 +11,7 @@ import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportN
 import { isPleaseCheck } from './outcome';
 import type { Places } from './question-layout';
 import type { TerminalProduct } from './parts';
+import type { SingleItemFeeders } from './single-item-lanes';
 import type { SpeedData, SpeedResult } from './speeds';
 import { prototypeVectorOf, tileOf, turnedVector, type BeltPiece, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from './world';
 import { deadEndEdges, wayOnEdges } from './output-walk';
@@ -506,6 +507,7 @@ export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
     feed_conflicts: NonNullable<FlowsInputs["feed_conflicts"]>;
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     whole_edges: ReadonlySet<string>;
+    singleItemFeeders: SingleItemFeeders;
     /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
     whole_dead_ends: ReadonlySet<string>;
 };

@@ -385,6 +385,17 @@ export interface SharedLane {
     others: ItemRef[];
 }
 
+/** A lane imported with stacks of 1 under any research, since all that feeds it in the blueprint lays single items */
+export interface SingleItemLane {
+    /** The first piece of the belt line */
+    line: number;
+    /** The line's "Belt N" of the whole paste */
+    place: number;
+    lane: 1 | 2;
+    /** The prototype names of what feeds it, sorted; at least one */
+    feeders: string[];
+}
+
 /** What a selection took, as the engine normalised it */
 export interface ImportSelection {
     /** The selected terminal item, even where it takes all the units of the paste. */
@@ -509,6 +520,8 @@ export interface ImportBuild {
     layout: ImportLayout;
     /** By line, then lane, of this view of the paste; absent where no lane is shared */
     shared_lanes?: SharedLane[];
+    /** By line, then lane, of this view of the paste; absent where there is none */
+    single_item_lanes?: SingleItemLane[];
     /** The accepted entries of the blueprint, by entity number: what the notes and questions name them by */
     entities: ImportEntity[];
     /** By list (machines, drills, chests), then id */

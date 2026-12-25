@@ -1,19 +1,47 @@
 # Belt pickup by every inserter kind: game recordings
 
 Factorio 2.1.24 (Space Age), recorder mod `clock-generator-recorder` 0.12.0, recorded headless on the harness save on
-2026-12-09 and 2026-12-10. 2,292 traces of one inserter taking iron plates from a belt beside it into a chest that is
-emptied every tick. The replay (`tests/core/replays/belt-pickup-kinds*.test.ts`) runs each one on the core's tick. It builds
+2026-12-09 and 2026-12-10; the set underground one lane, the start phases beside an underground belt and
+the recordings of two items with recorder 0.12.3 on 2026-12-24. 20,452 traces of one inserter that takes from a belt beside
+it: iron plates into a chest, or [two items](#two-items-on-the-two-lanes) into a machine, emptied every tick. The replay (`tests/core/replays/belt-pickup-kinds*.test.ts`) runs each one on the core's tick. It builds
 every key with no belt pickup refused (the part option `any_belt_pickup`), so a key that the simulator does not run yet
-is still held against its recording; the table of the keys that run is `inserter-spec.ts` (`BELT_PICKUP_NOT_ADMITTED`).
+is still held against its recording; the table of the keys that run is `inserter-spec.ts` (`BELT_PICKUP_PLACES` and
+`BELT_PICKUP_NOT_ADMITTED`). [recorded-sets.json](recorded-sets.json) describes the sets to the replay and to the cutter.
 
 | Set | Folder | Traces | Samples kept | What varies |
 |---|---|---|---|---|
 | matrix | `matrix/` | 1,760 | 0 to 600 | 5 kinds, 5 qualities, hands (stack inserter 16, 15, 4; bulk 12, 10; the others 4, 1), 4 belt tiers, belt stacks 1 to 4, moving and under backpressure; the item on both lanes; a straight belt |
 | underground | `underground/` | 40 | 0 to 600 | the pickup tile is an underground belt's entrance or exit; turbo, belt stack 4, normal and legendary of each kind |
 | one lane | `one-lane/` | 40 | 0 to 600 | the item on the near lane only, or on the far lane only; turbo, belt stack 4 |
+| underground one lane | `underground-one-lane/` | 7,040 | 0 to 600 | the pickup tile is an underground belt's entrance or exit, and the item is on the near lane only, or on the far lane only; the kinds, qualities, hands, belt tiers, belt stacks and supplies of the matrix |
+| two items | `two-items/` | 5,280 | 0 to 600 | an item of its own on each lane, and a machine that always takes both; a straight belt, and an underground belt's entrance and exit; the kinds, qualities, hands, belt tiers, belt stacks and supplies of the matrix |
+| two items, one kept | `two-items-keep/` | 5,280 | 0 to 600 | the same, with a machine that takes no more of the near lane's item for 240 of every 480 ticks |
 | window | `window/` | 12 | 0 to 600 | a circuit condition open 2 or 3 ticks in every 6; turbo under backpressure, belt stacks 1 and 4; legendary and normal bulk inserter, legendary stack inserter |
-| start phase | `start-phase/` | 320 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts of the four tiers, belt stack 4 |
+| start phase | `start-phase/` | 880 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts, belt stack 4: a straight belt of each of the four tiers with the item on both lanes, and a turbo belt's entrance and exit with the item on one lane; a turbo belt with two items, straight, entrance and exit |
 | sparse | `sparse/` | 120 | 0 to 3,000 | one stack on each lane every 20 to 60 ticks (a lane that is not saturated); moving turbo belt, belt stacks 1 and 4 |
+
+20 keys of `BELT_PICKUP_NOT_ADMITTED` are of the set underground one lane: the basic inserter that takes from the
+far lane. 19 are of the normal quality: 11 at the entrance, on transport and express belts, and 8 at the exit, on fast and
+express belts. In each of these the first difference is a delivery: the game has made it on a tick on which the
+simulator still holds the hand. The last one is of the epic quality, at the exit of a fast belt under backpressure with single items and
+a hand of 4: at sample 10 the game's hand holds 3 and the simulator's 2. The everyday tests replay 440 traces of this set,
+its turbo belts with stacks of 4.
+
+The other 41 keys of the list are of two items. In the set two items no hand takes the far lane's item; in the set with
+one item kept every inserter does. A key of two items is admitted only when both of its recordings match and the recording
+of the same pickup with one item on the far lane matches too. 30 keys, all of the basic inserter, are refused because that
+last one differs; 27 of them also differ in their own recording with one item kept. 11 differ only there: the basic
+inserter of normal quality with a hand of 1 on a moving express belt with every belt stack; the one of uncommon quality with
+a hand of 4 at the exit of a moving fast belt with stacks of 2 and 3; and at the exit of a moving belt the rare long-handed
+inserter with a hand of 1 (transport belt, every belt stack) and the uncommon one with a hand of 4 (turbo belt, stacks
+of 4). The recordings of one item on the far lane of a straight belt are not all in this folder: the ten that differ stand in
+`belt-pickup-kinds-of-belt.ts`. The everyday tests replay 330 traces of each of the two sets, turbo belts with stacks of 4.
+
+**Complete traces.** A trace of 600 ticks holds at least five deliveries. It needs fewer where full lanes bring less than
+five hands: one lane of single items on a transport belt brings 75 items, so a stack inserter with a hand of 16 or 15
+needs four. 96 traces have four. With one item, at the entrance they are 22: hand 16 in every quality on either lane, and the normal quality with hand 15 on the far
+lane, each moving and under backpressure. At the exit they are 23: the same, and the normal quality with hand 15 on the near lane, moving. With
+two items they are 51: a hand takes one lane's.
 
 Each file is one game: `{game, recorder, traces}`. The fields of a trace are listed at the top of
 [cut-fixture.py](cut-fixture.py).
@@ -44,13 +72,72 @@ Each file is one game: `{game, recorder, traces}`. The fields of a trace are lis
   open 1 in sample u). The replay sets it before update u as a control that is on or off, of the game-clock kind,
   without look-ahead.
 
+## Replay
+
+Commands run from `clock-generator/`.
+
+| Command | What it replays |
+|---|---|
+| `npm test` | The everyday part: every trace of a set whose `everyday` is null, else the files its `everyday` names |
+| `npm run replay:belt-pickups` | Every trace. Run it when a place is admitted, and before a merge that changes the simulator or the pickup rules |
+| `BELT_PICKUP_RECORDINGS=<folder> npm test -- tests/core/replays/belt-pickup-kinds-folder.test.ts` | Every `.json.zst` in a folder anywhere, before it is committed. `BELT_PICKUP_FOLDER_REPORT=<file>` writes a line for each trace |
+
+Every run sends each key of the table through the generator and the core.
+
+## Add a recorded place
+
+1. Put the traces in a folder here and give the set an entry in `recorded-sets.json`: its `traces`, the last sample kept,
+   the layouts and lane uses it records in full (`places`), and its `everyday` part. For a new place that part is turbo
+   belts with stacks of 4: `{ "files": "turbo-s4-", "traces": <their number> }`. A layout the recorder names for the
+   first time also goes into `layouts`.
+2. Add the place to `BELT_PICKUP_PLACES` (`inserter-spec.ts`) and to `PLACES` (`belt_pickup_keys.rs` in the core), with the
+   same values. A place with fewer qualities, belts or belt stacks than the first one also gets its words for a refusal
+   (`limits`).
+3. List a recorded key that does not match in both tables (`BELT_PICKUP_NOT_ADMITTED`, `NOT_ADMITTED`). For the
+   legendary stack inserter list the trace in `BELT_PICKUP_KNOWN_MISMATCHES` instead.
+4. `clears_not_tested_warning` on the place ends the "not tested" warning of the legendary stack inserter there, except
+   for a hand that was not recorded and for a known mismatch.
+
+A mapped bend and a pickup in front of a straight belt's last tile need code of their own. For a place with the lane use `two-items` the
+recordings of the same place with one item on the far lane decide too (`farLaneAloneDiffers`).
+
+## Two items on the two lanes
+
+`--lanes two-items` puts steel plates on lane 1 and iron gear wheels on lane 2. The inserter stands south of an eastbound
+belt, so lane 2 is the near one. The sink is an assembling machine 1 set to engine units: it takes both items and never
+crafts, because no pipes come. There are two kinds of recording:
+
+| Kind | Options | What the script does |
+|---|---|---|
+| A sink that always takes both | `--lanes two-items` | It empties the machine every tick |
+| A sink that stops taking one item for a time | `--lanes two-items --keep 2,240,480` | It leaves lane 2's item in the machine in the first 240 of every 480 ticks after the release. The machine takes that item up to its insertion limit (2), then no more until the 240 ticks are over |
+
+The item to keep is the one the inserter takes first, otherwise the recording shows no change to the other lane. In six
+trial games (turbo belts, stacks of 4, both lanes full, moving and under backpressure, the 55 inserters of the matrix each) that was
+always the near lane's, lane 2. With `--keep 2,240,480` every inserter changed to the far lane and came back. With
+`--keep 1,240,480`, or no kept item, every hand took the near lane's item. The two games with `--keep 1,240,480` are not
+committed. A slow inserter needs a kept time of several swings.
+
+A trace names the item of each lane once (`items`), and for every sample the lane whose item the hand holds (`in_hand`).
+With them come the machine and its recipe (`sink`), what the machine holds before the script empties it (`in_sink`) and
+whether an item was kept (`kept`). The key's lane use is `two-items`. A trace of one item has none of these fields. The
+cutter checks that a hand's item came off its own lane and that the machine holds what the hands brought. The replay
+builds the same machine, writes to it what the script wrote, and also compares the item in the hand and the machine's
+contents. `belt-pickup-two-items.test.ts` tests this form with recordings made by hand from the simulator.
+
+A game with one item gets the same script as before, byte for byte.
+
 ## Record again
 
 `node record-belt-pickups.js <built clock-generator folder> <new folder> --belt <tier> --stack <1..4> --supply
 <moving|backed>` with, per set: `--cells full --ticks 3000` (matrix); `--at entrance|exit` (underground);
-`--lanes 1|2` (one lane); `--window 2,6` or `--window 3,6` (window); `--warmup 400` to `407 --ticks 400` (start phase);
-`--feed-every <N>` (sparse). The smaller sets take a cells file: the normal and the legendary inserter of each kind
-at the hand that all the research gives. The recorder here is the one that made the recordings but for the place it
-reads `.env` from; it was not run again after that change. Then `python3 -I cut-fixture.py <recordings> .` (`--check`
-counts only; `--self-test` runs the hand-made checks of the departure marker). The cutter stops before it writes
-anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to 600,848.
+`--cells full --at entrance|exit --lanes 1|2 --ticks 620` (underground one lane);
+`--lanes 1|2` (one lane); `--window 2,6` or `--window 3,6` (window); `--warmup 400` to `407 --ticks 400` (start phase; beside an underground belt also `--at entrance|exit --lanes 1|2`, with two items `--lanes two-items`);
+`--cells full --lanes two-items --ticks 620`, beside an underground belt with `--at entrance|exit` (two items), and with
+`--keep 2,240,480` (two items, one kept); `--feed-every <N>` (sparse). The smaller sets take a cells file: the normal and the legendary inserter of each kind
+at the hand that all the research gives. The recorder has got more options since it made the recordings. Run again for
+the matrix's `turbo-s4-moving-lboth`, it gave the same 55 traces. Then `python3 -I cut-fixture.py <recordings> .`
+(`--check` counts only; `--set <name>` cuts one set and needs only its recordings; `--games` cuts the games of a folder
+that belong to no set yet, for the replay of a folder; `--self-test` runs the hand-made checks of the departure marker).
+The cutter stops before it writes anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to
+5,520,653.

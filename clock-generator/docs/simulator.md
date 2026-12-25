@@ -74,10 +74,8 @@ supply. The [belt's pickup port](../../clock-generator-core/crates/core/src/worl
 simulation or extra search dimension is involved.
 
 Calibration: Factorio 2.1.21, legendary stack inserters, four-item belt stacks, all four belt speeds (#245), and pickups
-from both sides of an eastward belt. Belt pickup timing is calibrated with 16-item hands on four-item belt stacks
-only: pickup from one- to three-item stacks was never measured, and the 8- and 12-item hands of the same-item probes
-are seeded checks on moving turbo and express belts. Both are [Not tested](belt-pickup/experiments.md#belt-stack-sizes-and-hand-sizes);
-the generator warns about such a pickup and does not refuse it. Same-item probes checked 5,268 uninterrupted hands across 78 captures,
+from both sides of an eastward belt. These captures use 16-item hands on four-item belt stacks, and hands of 8 and 12 in a
+few checks. Later recordings cover belt stacks of 1 to 4 for every electric inserter ([what is supported](game-data-and-scope.md)). Same-item probes checked 5,268 uninterrupted hands across 78 captures,
 including hand sizes 8/12/16, interrupted windows and staggered turbo lanes; subsequent grabs and lane contents
 matched when seeded with the observed first grab, remaining stacks and phases. Game regressions compare actual
 simulator grabs and default-clock throughput/recovery on the [same-item fixtures](../tests/game/mechanics/belt-pickup/fixtures/same-item),
@@ -139,7 +137,7 @@ history from repeat detection once the hand is empty/full, since the next hand i
 This matches all 198 side-pickup arrival phases and all 96 ordinary/reflected repeated-hand controls, including
 the normal moving entrance's four delayed phases. Sixteen fresh controls check all eight normal entrance
 phases from both physical near sides. This collection constraint is calibrated for through supply and
-legendary stack inserters; a belt pickup by any other inserter is refused (#260).
+legendary stack inserters; the other inserters have recordings of their own.
 Collection replay alone does not establish generated-clock parity; absolute arrival from placement is the startup
 contract below, for side and over-the-hood pickups (front pickups are measured from their first hand only).
 Generated clocks are checked in the game separately: the ordinary side pickups, the over-the-hood exit and the

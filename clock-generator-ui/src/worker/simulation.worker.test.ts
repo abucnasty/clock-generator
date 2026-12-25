@@ -428,16 +428,14 @@ if (part === 'main') describe('a machine and a drill that drop straight into a r
     });
 });
 
-if (part === 'main') it('names an inserter beside an underground belt in lower case, live and at Build check', async () => {
+if (part === 'main') it('refuses no inserter beside an underground belt with its item on one lane', async () => {
     const base = gearAssembler();
     const config = ConfigSchema.parse({ ...base,
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         inserters: [{ id: 10, source: { type: 'belt', id: 1, pickup_length: 0.5, near_lane: 1, pickup_layout: 'side-exit' }, sink: { type: 'machine', id: 1 }, prototype: 'bulk-inserter', quality: 'legendary' },
             { id: 11, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }] });
-    const says = 'Inserter 10: a legendary bulk inserter beside an underground belt, with its item on one lane only, is not supported yet. Use a legendary stack inserter here.';
-    expect(await coverageOf(config)).toMatchObject({ refusal: says });
-    expect((await refusalOf(338, config)).message).toBe(says);
+    expect((await coverageOf(config))?.refusal ?? null).toBeNull();
 });
 
 async function rowFuelFacts(config: Config) {
@@ -1577,9 +1575,7 @@ if (part === 'main') describe('live advice on a gear assembler, which does not b
     });
 
     /** The engine's warning for gears({ stack_size: 2 }) in the generation log */
-    const pickup_not_tested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks. Belt pickup timing is calibrated '
-        + 'with 16-item hands on 4-item belt stacks only; at other belt stack sizes and hand sizes it has not been compared with the '
-        + 'game, so the clock may not match the game.';
+    const pickup_not_tested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks. The clock may not match the game.';
 
     it('warns live of a belt pickup of untested timing with the engine\'s data, which the site words, and Check goes on', async () => {
         const config = gears({ stack_size: 2 });

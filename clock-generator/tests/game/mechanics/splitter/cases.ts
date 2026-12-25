@@ -26,6 +26,10 @@ export interface SplitterCopy {
     priority: [SplitterPriority, SplitterPriority];
     /** The last tick logged, when it is not TICKS */
     ticks?: number;
+    /** The inserter's chest gets a hand at `t`, `hands` times in all */
+    hands?: { t: number; hands: number };
+    /** Where its stacks are to be seen first: the line, and for each stack the tick and the position */
+    drops?: { line: string; stacks: [t: number, position: number][] };
     /** For a shape that is not the belt join family's: the loader before each end chest, by the chest's tile */
     end_loaders?: Record<string, string>;
 }

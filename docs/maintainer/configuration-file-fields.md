@@ -666,6 +666,7 @@ The engine supplies the value of an omitted field with a default.
 | `research.base.inserters[].stack_size` | integer > 0 | no | The hand that the blueprint sets for the inserter. Research does not change it. |
 | `research.base.belts` | array of objects | yes | The belts whose lanes research gives a stack size. |
 | `research.base.belts[].id` | integer > 0 | yes | The number of the belt. |
+| `research.base.belts[].single_item_lanes` | array of integer 1 to 2 | no | The lanes, 1 or 2, that only entities laying single items feed in the blueprint. Research gives them no stacks. |
 
 ## pasted_build
 

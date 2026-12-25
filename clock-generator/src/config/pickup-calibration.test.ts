@@ -1,5 +1,6 @@
 import { itemRef as fixtureItem, type ItemRef } from '../data/item-ref';
 import { describe, expect, it } from "vitest";
+import { BELT_PICKUP_PLACES } from "../entities/inserter/metadata/inserter-spec";
 import { buildToNameOf } from "../crafting/build-names";
 import { ConfigSchema } from "./schema";
 import { Config } from "./index";
@@ -46,6 +47,39 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         expect(uncalibratedBeltPickups(gears({ feeder: { stack_size } }))).toEqual([
             { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null },
         ]);
+    });
+
+    it("are none in a recorded place that clears the warning, but for a hand not recorded and a known mismatch", () => {
+        const clearing = BELT_PICKUP_PLACES.map(place => ({ ...place, clears_not_tested_warning: place.layout === "side-straight" && place.lanes === "both" }));
+        const both = (stack_size: number, hand: number, belt = "turbo-transport-belt", kind = "infinite") => {
+            const made = gears({ lanes: [1, 2].map(() => ({ ingredient: fixtureItem('iron-plate'), stack_size })), feeder: { stack_size: hand } });
+            return ConfigSchema.parse({ ...made, belts: [{ ...made.belts[0], type: belt, lanes: made.belts[0].lanes.map(lane => ({ ...lane, lane_end: { kind } })) }] });
+        };
+        const warned = (config: Config) => uncalibratedBeltPickups(config, clearing).length;
+        expect([warned(both(2, 16)), warned(both(4, 15)), warned(both(1, 4))]).toEqual([0, 0, 0]);
+        expect(warned(both(4, 12)), "a hand not recorded").toBe(1);
+        expect(warned(both(2, 16, "fast-transport-belt", "dead_end")), "a known mismatch").toBe(1);
+        expect(warned(both(2, 16, "fast-transport-belt", "unknown")), "a lane that may be the known mismatch").toBe(1);
+        expect(warned(both(2, 16, "fast-transport-belt"))).toBe(0);
+        // the item on one lane: that place does not clear it
+        expect(warned(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] }))).toBe(1);
+        expect(uncalibratedBeltPickups(both(2, 16)), "no place clears it").toHaveLength(1);
+    });
+
+    it("are none beside an underground belt with the item on one lane, whichever end, lane, belt and recorded hand", () => {
+        const beside = (layout: string, lanes: (string | null)[], stack_size: number, hand: number, type = "turbo-transport-belt") => {
+            const made = gears({ lanes: lanes.map(item => ({ ingredient: item === null ? null : fixtureItem(item), stack_size })),
+                feeder: { source: { type: "belt", id: 1, near_lane: 1, pickup_layout: layout, pickup_length: 0.5 }, stack_size: hand } });
+            return uncalibratedBeltPickups(ConfigSchema.parse({ ...made, belts: [{ ...made.belts[0], type }] })).length;
+        };
+        const one_lane = [["iron-plate", null], [null, "iron-plate"]];
+        for (const layout of ["side-entrance", "side-exit"]) for (const lanes of one_lane) for (const type of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) {
+            for (const stack_size of [1, 2, 3, 4]) for (const hand of [4, 15, 16]) expect(beside(layout, lanes, stack_size, hand, type)).toBe(0);
+        }
+        for (const layout of ["side-entrance", "side-exit"]) {
+            for (const lanes of one_lane) expect(beside(layout, lanes, 4, 12), "a hand not recorded").toBe(1);
+            expect(beside(layout, ["iron-plate", "iron-plate"], 2, 16), "both lanes").toBe(1);
+        }
     });
 
     it("read the hand the simulator picks up with: an item that stacks to less than 16 cuts it", () => {
@@ -171,8 +205,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         });
         config.inserters.push({ ...config.inserters[0], id: 3, prototype: "bulk-inserter", stack_size: 11 });
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(config))).toBe(
-            "Not tested: Inserter 1 picks up iron plate from belt 1 with a 12-item hand. Belt pickup timing is calibrated with 16-item hands on 4-item belt "
-            + "stacks only; at other belt stack sizes and hand sizes it has not been compared with the game, so the clock may not match the game. "
+            "Not tested: Inserter 1 picks up iron plate from belt 1 with a 12-item hand. The clock may not match the game. "
             + "Inserter 3 picks up iron plate from belt 1 with an 11-item hand. Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16). In other builds the clock may not match the game.");
     });
 
@@ -185,11 +218,9 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         expect(uncalibratedBeltPickups(missing_belt)).toEqual([]);
     });
 
-    it("are told in one note: what is not tested, what is calibrated, and that the clock may not match the game", () => {
+    it("are told in one note: what is not tested, and that the clock may not match the game", () => {
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }], feeder: { stack_size: 12 } })))).toBe(
-            "Not tested: Inserter 1 picks up iron plate from belt 1 in 2-item belt stacks with a 12-item hand. Belt pickup timing is "
-            + "calibrated with 16-item hands on 4-item belt stacks only; at other belt stack sizes and hand sizes it has not been "
-            + "compared with the game, so the clock may not match the game.");
+            "Not tested: Inserter 1 picks up iron plate from belt 1 in 2-item belt stacks with a 12-item hand. The clock may not match the game.");
     });
 });
 
@@ -204,8 +235,7 @@ describe("a generation with a belt pickup outside the calibration", () => {
                 scope: "build",
                 title: "Not tested: belt pickup outside 16-item hands on 4-item belt stacks",
                 what: "The inserter that takes iron plate picks up iron plate from the iron plate belt in 2-item belt stacks.",
-                why: "Belt pickup timing is calibrated with 16-item hands on 4-item belt stacks only. At other belt stack sizes and "
-                    + "hand sizes the simulator's pickup timing has not been compared with the game.",
+                why: "The timing of this belt pickup is not tested in the game.",
                 explanation: "The clock may not match the game: its rate, stability and wakeups are worked out from pickup timing "
                     + "never checked there.",
             }]);
