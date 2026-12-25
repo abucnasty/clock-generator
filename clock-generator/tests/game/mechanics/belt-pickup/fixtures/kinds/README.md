@@ -84,11 +84,13 @@ crafts, because no pipes come. There are two kinds of recording:
 | Kind | Options | What the script does |
 |---|---|---|
 | A sink that always takes both | `--lanes two-items` | It empties the machine every tick |
-| A sink that stops taking one item for a time | `--lanes two-items --keep 2,240,480` | It leaves lane 2's item in the machine in the first 240 of every 480 ticks after the release. The machine takes that item up to its insertion limit (2 in the simulator), then no more until the 240 ticks are over |
+| A sink that stops taking one item for a time | `--lanes two-items --keep 2,240,480` | It leaves lane 2's item in the machine in the first 240 of every 480 ticks after the release. The machine takes that item up to its insertion limit (2), then no more until the 240 ticks are over |
 
-The item to keep is the one the inserter takes first, otherwise the recording shows no change to the other lane. In the
-simulator that is the near lane's, lane 2. The game's choice is not recorded yet. A slow inserter needs a kept time of
-several swings.
+The item to keep is the one the inserter takes first, otherwise the recording shows no change to the other lane. In six
+trial games (turbo belts, stacks of 4, both lanes full, moving and backed up, the 55 inserters of the matrix each) that was
+always the near lane's, lane 2. With `--keep 2,240,480` every inserter changed to the far lane and came back. With
+`--keep 1,240,480`, or no kept item, every hand took the near lane's item. All 330 traces match the simulator. They are not
+committed. A slow inserter needs a kept time of several swings.
 
 A trace names the item of each lane once (`items`), and for every sample the lane whose item the hand holds (`in_hand`).
 With them come the machine and its recipe (`sink`), what the machine holds before the script empties it (`in_sink`) and
@@ -105,9 +107,9 @@ A game with one item gets the same script as before, byte for byte.
 <moving|backed>` with, per set: `--cells full --ticks 3000` (matrix); `--at entrance|exit` (underground);
 `--lanes 1|2` (one lane); `--window 2,6` or `--window 3,6` (window); `--warmup 400` to `407 --ticks 400` (start phase);
 `--feed-every <N>` (sparse). The smaller sets take a cells file: the normal and the legendary inserter of each kind
-at the hand that all the research gives. The recorder here is the one that made the recordings but for the place it
-reads `.env` from; it was not run again after that change. Then `python3 -I cut-fixture.py <recordings> .` (`--check`
-counts only; `--set <name>` cuts one set and needs only its recordings; `--games` cuts the games of a folder that belong to
-no set yet, for the replay of a folder; `--self-test` runs the hand-made checks of the
-departure marker). The cutter stops before it writes
-anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to 600,848.
+at the hand that all the research gives. The recorder has got more options since it made the recordings. Run again for
+the matrix's `turbo-s4-moving-lboth`, it gave the same 55 traces. Then `python3 -I cut-fixture.py <recordings> .`
+(`--check` counts only; `--set <name>` cuts one set and needs only its recordings; `--games` cuts the games of a folder
+that belong to no set yet, for the replay of a folder; `--self-test` runs the hand-made checks of the departure marker).
+The cutter stops before it writes anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to
+600,848.
