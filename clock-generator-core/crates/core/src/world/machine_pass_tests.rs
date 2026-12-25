@@ -531,3 +531,30 @@ fn a_copy_keeps_who_sleeps_at_a_container() {
     }
     assert!(world.machines[0].crafts_started > 0 || held(&world, arms[2]) > 0.0);
 }
+
+/// The state shown for an inserter in sleep at a container is the wait the game shows: for source items with an empty
+/// hand, for more items with a part of one, for space over a full container
+#[test]
+fn an_inserter_asleep_at_a_container_is_shown_waiting() {
+    use crate::states::{GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WAITING_FOR_SPACE, GAME_WORKING};
+    let shown = |world: &World, arm: usize| status_name(shown_state(&world.inserters[arm], &world.machines, &world.containers, Some(world.sched.listing_of(arm))));
+    let (mut world, _, arms) = shared_chest();
+    let (chest, plates, taker) = (chest_of(&world, arms[0]), item_by_name(&world, "iron-plate"), arms[2]);
+    for loader in [arms[0], arms[1]] { world.inserters[loader].control = Control::never(); }
+    for (put_in, state) in [(0.0, GAME_WAITING_FOR_SOURCE_ITEMS), (2.0, GAME_WAITING_FOR_MORE_ITEMS)] {
+        world.containers[chest].insert(plates, put_in).unwrap();
+        world.container_changed(chest);
+        for _ in 0..60 { world.run_tick().unwrap(); }
+        assert_eq!(held(&world, taker), put_in);
+        assert!(!active(&world, taker), "asleep with {put_in} plates");
+        assert_eq!(shown(&world, taker), status_name(state), "with {put_in} plates in its hand");
+    }
+    let (mut world, _, arms) = both_asleep(0);
+    assert_eq!(held(&world, arms[0]), 8.0);
+    assert_eq!(shown(&world, arms[0]), status_name(GAME_WAITING_FOR_SPACE));
+    // a take wakes it, and until its next update the game shows it working
+    let_the_taker_go(&mut world, &arms);
+    while held(&world, arms[2]) == 0.0 { world.run_tick().unwrap(); }
+    assert_eq!((held(&world, arms[0]), active(&world, arms[0])), (8.0, true));
+    assert_eq!(shown(&world, arms[0]), status_name(GAME_WORKING));
+}

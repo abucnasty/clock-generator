@@ -178,13 +178,14 @@ impl Scheduling {
                 + slice_bytes(&m.waits_for_sink) + m.list_links.iter().map(|links| slice_bytes(links)).sum::<usize>() + slice_bytes(&m.links) + slice_bytes(&m.made)).sum::<usize>()
     }
 
-    /// `InserterScheduling.listingOf`: on the update list, asleep on its source machine's channel, or elsewhere
+    /// `InserterScheduling.listingOf`: on the update list, asleep on the channel of the machine or container it takes from, or
+    /// elsewhere
     pub fn listing_of(&self, inserter: usize) -> u8 {
         let Some(&member) = self.member_of.get(inserter).filter(|&&m| m != usize::MAX) else { return LISTED_ELSEWHERE };
         if self.nodes[member].active {
             return LISTED_UPDATE_LIST;
         }
-        let Some(source) = self.members[member].machine_source else { return LISTED_ELSEWHERE };
+        let Some(&source) = self.members[member].waits_for_source.first() else { return LISTED_ELSEWHERE };
         if self.members[member].links.iter().any(|&l| self.links[l].channel == source) {
             LISTED_ASLEEP_FOR_ITEMS
         } else {
