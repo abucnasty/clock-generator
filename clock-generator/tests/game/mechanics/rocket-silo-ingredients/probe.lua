@@ -1,10 +1,11 @@
 -- Rocket silos that make parts, each with its own inserters: with how many of an ingredient left an inserter starts a new
 -- hand, how high the slot rises, and what the hands do when the silo has made both rockets. options.cases lists the silos
 -- (SiloCase in cases.ts). The script builds them beside the build (the idle assembler the recorder needs) and touches a
--- silo again only where its case says so: `scripted` ingredients, and in tick options.source_on the late sources, the
--- slots, the cargo and the hands. Every value is read every tick for options.ticks ticks. A log keeps only the ticks in which the
--- value changes, as {tick, value}; a progress bar keeps {tick, value, step} and goes on by the step every tick
--- (within 1e-7), so every tick can be read back.
+-- silo again only where its case says so: `scripted` ingredients; in tick options.source_on the late sources, the slots and
+-- the hands, and a tick later the cargo; with `wake`, in options.empty_at the slots and in options.wake_at the inserters.
+-- Every value is read every tick for options.ticks ticks. A log keeps only the ticks in which the value changes, as
+-- {tick, value}; a progress bar keeps {tick, value, step} and goes on by the step every tick (within 1e-7), so every tick
+-- can be read back.
 local entities, surface = ...
 local base
 for _, entity in pairs(entities) do if entity.valid then base = entity.position end end
@@ -215,16 +216,33 @@ local function intervene(run)
     elseif spec.slots then
         for name, count in pairs(spec.slots) do check(run.input.insert({name = name, count = count}) == count, spec.name .. ": slots") end
     end
-    if spec.full_cargo then
-        local put = run.silo.get_inventory(inventory.rocket_silo_rocket).insert({name = "iron-plate", count = 2000})
-        check(put == 1000, spec.name .. ": cargo " .. put)
-    end
     for _, row in ipairs(run.inserters) do
         if row.feed.hand then row.entity.held_stack.set_stack({name = row.feed.item, count = row.feed.hand}) end
     end
     for _, name in ipairs(INGREDIENTS) do set[name] = run.input.get_item_count(name) end
     for _, source in ipairs(run.sources) do if source.feed.late then open_source(source) end end
     info.set[spec.name] = set
+end
+
+--- the cargo is filled after the hands: a full hand has not reached the silo yet
+local function fill_cargo(run)
+    for k, row in ipairs(run.inserters) do
+        local held = row.entity.held_stack
+        check(held.valid_for_read and held.count == row.feed.hand, run.spec.name .. ": hand " .. k .. " before the cargo is full")
+    end
+    local put = run.silo.get_inventory(inventory.rocket_silo_rocket).insert({name = "iron-plate", count = 2000})
+    check(put == 1000, run.spec.name .. ": cargo " .. put)
+end
+
+--- no inserter can sleep through this: the first is switched off for a tick, the second is built anew, the third stays
+local function wake(run, t)
+    local first, second = run.inserters[1], run.inserters[2]
+    first.entity.disabled_by_script = t == options.wake_at
+    if t ~= options.wake_at then return end
+    local old = second.entity
+    local request = {name = old.name, position = old.position, direction = old.direction, quality = old.quality, force = old.force}
+    old.destroy()
+    second.entity = assert(surface.create_entity(request))
 end
 
 local function sample(run, t)
@@ -267,6 +285,9 @@ script.on_nth_tick(1, function()
     if t == options.source_on then for _, run in ipairs(runs) do intervene(run) end end
     for _, run in ipairs(runs) do
         local spec = run.spec
+        if spec.full_cargo and t == options.source_on + 1 then fill_cargo(run) end
+        if spec.wake and t == options.empty_at then run.input.clear() end
+        if spec.wake and (t == options.wake_at or t == options.wake_at + 1) then wake(run, t) end
         if spec.scripted and run.given < spec.scripted and run.input.get_item_count("rocket-fuel") < 10 then
             local count = math.min(10, spec.scripted - run.given)
             for _, name in ipairs(INGREDIENTS) do check(run.input.insert({name = name, count = count}) == count, spec.name .. ": supply") end

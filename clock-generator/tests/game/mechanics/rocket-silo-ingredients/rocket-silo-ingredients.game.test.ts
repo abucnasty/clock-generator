@@ -7,7 +7,7 @@ import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {writeCommitted} from "../../../committed-data.cjs";
 import {composeProbeSource} from "../../helpers/probe-source";
-import {RUNS, SOURCE_ON} from "./cases";
+import {EMPTY_AT, RUNS, SOURCE_ON, WAKE_AT} from "./cases";
 import {parseRecording} from "./recording";
 
 /**
@@ -25,7 +25,7 @@ for (const {name, cases, ticks} of RUNS) test(`rocket silos and the inserters at
         // the recorder starts only with a machine or an inserter in the build: an idle assembler away from the silos
         const blueprint = encodeBlueprintFile({blueprint: {item: "blueprint", label: "Rocket silo ingredients", version: 562949955649536,
             entities: [{entity_number: 1, name: "assembling-machine-1", position: {x: 0.5, y: 0.5}, recipe: "rail"}]}} as unknown as FactorioBlueprintFile);
-        const lua = composeProbeSource(path.join(__dirname, "probe.lua"), {cases, ticks, source_on: SOURCE_ON});
+        const lua = composeProbeSource(path.join(__dirname, "probe.lua"), {cases, ticks, source_on: SOURCE_ON, empty_at: EMPTY_AT, wake_at: WAKE_AT});
         await recordInFactorio({factorio: factorio!, save: save!, blueprint, lua, out: path.join(scratch, "recording.json"),
             work_dir: path.join(scratch, "game"), ticks: ticks + 30, warmup_ticks: 1, settle_ticks: 0, seed: [], unclocked: true,
             game_speed: 1000, watch: false, timeout_seconds: 1800, log() {}});

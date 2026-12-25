@@ -37,7 +37,9 @@ export interface SiloCase {
     scripted?: number;
     /** What the script puts in the slots at SOURCE_ON; "full" is as much as goes in */
     slots?: Partial<Record<Ingredient, number>> | "full";
-    /** The script fills the cargo with iron plates up to the weight limit at SOURCE_ON */
+    /** The script empties the slots at EMPTY_AT and wakes two inserters at WAKE_AT */
+    wake?: boolean;
+    /** The script fills the cargo with iron plates up to the weight limit one tick after SOURCE_ON, when the hands are full */
     full_cargo?: boolean;
     feeds: Feed[];
 }
@@ -113,15 +115,19 @@ export const CASES: SiloCase[] = [
 
 /** The second run: what the first left open at silos that have made both rockets, or all but one part of them */
 export const DONE_CASES: SiloCase[] = [
-    // the control of the refusal: the same silo and sources with one part missing
-    done("one-part-missing-chest", chests(1, {late: true}), {scripted: 99}),
-    done("one-part-missing-belt", [belt("moving-belt", "rocket-fuel", 9)], {scripted: 99}),
-    // hands that already hold ingredients at empty slots
-    done("done-empty-full-hands", chests(1, {late: true, hand: HAND})),
+    // a pair that differs only in the last part
+    done("both-made", chests(1, {late: true}), {wake: true}),
+    done("one-part-missing", chests(1, {late: true}), {scripted: 99, wake: true}),
+    // hands that already hold ingredients, at empty slots
+    done("both-made-full-hands", chests(1, {late: true, hand: HAND})),
     done("full-cargo-moving-belt", [belt("moving-belt", "iron-plate", 4, HAND)], {full_cargo: true}),
     done("full-cargo-standing-belt", [belt("standing-belt", "iron-plate", 4, HAND)], {full_cargo: true}),
     {name: "full-cargo-no-rocket", ...silo("1"), full_cargo: true, feeds: [belt("moving-belt", "iron-plate", 4, HAND)]},
 ];
+/** In a silo with `wake` the script empties the slots in the first tick; in the second it switches the inserter for fuel off
+ * for one tick and builds the one for low density structures anew, so that neither can be asleep */
+export const EMPTY_AT = 3700;
+export const WAKE_AT = 3800;
 
 /** The game runs, one recording each */
 export const RUNS = [
