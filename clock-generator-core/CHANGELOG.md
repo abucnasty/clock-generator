@@ -67,6 +67,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - execution: read exact certificate keys directly from an advanced world and hash state keys with FxHash
 - simulation: a line of a shared lane moves only its own stacks, and a lane that stands still is passed over
 - simulation: every inserter without the calibrated arm turns and extends its arm at every belt pickup, also in front of a belt and at a bend; one description of each place gives the distances, for a reach of one or two tiles
+- simulation: the legendary stack inserter also turns and extends its arm in front of an underground entrance, at the end of a straight belt and beside an underground exit, as its recordings do
 - contracts: a session keeps its 64 most recently used parsed configs; `jobSizes` counts a dropped config that is parsed again
 
 - contracts: store machine recipes as a name and quality and qualify their item ingredients and products

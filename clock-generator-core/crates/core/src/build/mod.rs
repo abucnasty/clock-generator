@@ -547,6 +547,13 @@ fn length_for_layout(layout: &str) -> f64 {
 }
 
 impl BeltSource {
+    /// Whether the legendary stack inserter keeps its calibrated arm here. Beside an underground exit, in front of an
+    /// entrance, at the end of a straight belt and at a bend that names its physical lines, it has the arm of every other
+    /// inserter: only with that one all its recordings there match the game.
+    fn keeps_calibrated_arm(&self) -> bool {
+        self.physical_lines.is_none() && !matches!(self.layout.as_str(), "side-exit" | "front-entrance" | "front-straight-end")
+    }
+
     fn lane_length(&self, lane: usize) -> f64 {
         if self.layout.starts_with("bend-") {
             let line = self.physical_lines.as_ref().map_or(lane + 1, |lines| usize::from(lines[lane]));
@@ -612,9 +619,9 @@ struct Inserter {
     max_belt_stack: f64,
     swing_ticks: f64,
     waits_for_full_hand: bool,
-    /// The arm's reach a tick in 1/256 tile, for a kind of the belt pickup calibration (legendary stack inserter)
+    /// The arm's reach a tick in 1/256 tile, for the legendary stack inserter where it keeps its calibrated arm
     arm_extension: Option<f64>,
-    /// The arm of any other kind at a side pickup of a belt: it turns and extends
+    /// The arm at every other belt pickup: it turns and extends
     turning: Option<Turning>,
     belt_source: Option<BeltSource>,
     /// The drop spot on a belt sink, if the config gives one
@@ -845,9 +852,9 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         };
         hands.push(hand);
     }
-    // beltPickupCalibrated: the arm model only for the legendary stack inserter; BeltHandPickup's extension
-    let mapped_bend = belt_source.as_ref().is_some_and(|source| source.physical_lines.is_some());
-    let arm_extension = if !mapped_bend && c.source.kind == "belt" && prototype == "stack-inserter" && quality == "legendary" {
+    // the calibrated arm: only the legendary stack inserter's, at the places that keep it
+    let calibrated = prototype == "stack-inserter" && quality == "legendary" && belt_source.as_ref().is_some_and(BeltSource::keeps_calibrated_arm);
+    let arm_extension = if calibrated {
         Some(proto["extension_speed"].as_f64().ok_or("no extension speed")? * (1.0 + 0.3 * level) * 256.0)
     } else {
         None
@@ -1683,6 +1690,50 @@ mod tests {
                     run(&mut world, ticks);
                     assert_eq!(state(&world), waiting, "{layout} {kind}");
                 }
+            }
+        }
+    }
+
+    /// The legendary stack inserter takes iron plates off lane 1 and copper cable off lane 2, for electronic circuits
+    fn circuit_pickup_world(layout: &str, near_lane: Option<u8>) -> World {
+        let data = game_data();
+        let lane = |item: &str| json!({"ingredient": {"name": item, "quality": "normal"}, "stack_size": 4, "lane_end": {"kind": "dead_end"}});
+        let filters = ["copper-cable", "iron-plate"].map(ItemRef::normal);
+        let mut source = json!({"type": "belt", "id": 1, "pickup_layout": layout});
+        if let Some(near) = near_lane { source["near_lane"] = json!(near) }
+        if layout == "front-straight-end" { source["front_end_supply"] = json!("kept_fed") }
+        let config = config_of_value(json!({
+            "setpoint": {"item": {"name": "electronic-circuit", "quality": "normal"}, "items_per_second": 1, "copies": 1},
+            "machines": [{"id": 1, "recipe": {"name": "electronic-circuit", "quality": "normal"}, "crafting_speed": 1, "productivity": 0}],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [lane("iron-plate"), lane("copper-cable")]}],
+            "inserters": [{"id": 1, "source": source, "sink": {"type": "machine", "id": 1}, "prototype": "stack-inserter", "quality": "legendary",
+                "stack_size": 16, "filters": filters}],
+        })).expect("the config parses");
+        let build = build_of(&config, &data).unwrap_or_else(|why| panic!("{layout}: {why}"));
+        world_of(&build, &data, &RadiusTable::builtin(), false).unwrap_or_else(|why| panic!("{layout}: {why}")).0
+    }
+
+    #[test]
+    fn the_legendary_stack_inserter_has_the_arm_of_every_other_inserter_where_its_recordings_need_it() {
+        for (layout, turns) in [("side-straight", false), ("side-entrance", false), ("side-exit", true), ("front-entrance", true),
+            ("front-exit", false), ("front-straight-end", true), ("over-hood-exit", false)] {
+            let world = circuit_pickup_world(layout, Some(1));
+            let inserter = &world.inserters[0];
+            assert_eq!((inserter.turning.is_some(), inserter.arm.is_some()), (turns, !turns), "{layout}");
+        }
+    }
+
+    /// Without a near lane the legendary stack inserter takes the first of its items first, on whichever lane it is
+    #[test]
+    fn a_pickup_without_a_near_lane_goes_for_its_items_in_their_own_order() {
+        for layout in ["side-straight", "side-exit", "front-entrance"] {
+            for (near, first) in [(None, "copper-cable"), (Some(1), "iron-plate"), (Some(2), "copper-cable")] {
+                let mut world = circuit_pickup_world(layout, near);
+                while world.inserters[0].held.is_none() {
+                    assert!(world.tick < 100, "{layout} {near:?}: nothing taken");
+                    world.run_tick().unwrap();
+                }
+                assert_eq!(world.items[world.inserters[0].held.unwrap().0], ItemRef::normal(first), "{layout} {near:?}");
             }
         }
     }

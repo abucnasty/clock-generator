@@ -235,13 +235,15 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             expect(pasteRefusals(config)).toEqual([{ inserter_ids: [1], text, kind: "scope" }]);
         });
 
-        it("keeps the 'not tested' note of the legendary stack inserter beside an exit for its known mismatches alone", () => {
-            const notes = (stack_size: number, stack: number, type: string) => {
-                const made = beside("side-exit", 1, { prototype: "stack-inserter", quality: "legendary", stack_size }, [lane("iron-plate", stack), lane("iron-plate", stack)]);
+        it("gives the legendary stack inserter no 'not tested' note beside an exit or in front of an entrance with a recorded hand", () => {
+            const notes = (layout: string, stack_size: number, stack: number, type: string) => {
+                const made = beside(layout, 1, { prototype: "stack-inserter", quality: "legendary", stack_size }, [lane("iron-plate", stack), lane("iron-plate", stack)]);
                 return uncalibratedBeltPickups(ConfigSchema.parse({ ...made, belts: made.belts.map(belt => ({ ...belt, type })) })).length;
             };
-            expect([notes(16, 3, "transport-belt"), notes(15, 4, "transport-belt"), notes(16, 3, "fast-transport-belt")], "differ from the game").toEqual([1, 1, 1]);
-            expect([notes(4, 3, "transport-belt"), notes(16, 4, "transport-belt"), notes(15, 3, "fast-transport-belt"), notes(16, 1, "turbo-transport-belt")]).toEqual([0, 0, 0, 0]);
+            for (const layout of ["side-exit", "front-entrance"]) for (const type of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) {
+                for (const stack of [1, 2, 3, 4]) for (const hand of [4, 15, 16]) expect(notes(layout, hand, stack, type), `${layout}, ${type}, belt stack ${stack}, hand ${hand}`).toBe(0);
+                expect(notes(layout, 12, 4, type), `${layout}, ${type}: a hand not recorded`).toBe(1);
+            }
         });
     });
 

@@ -137,7 +137,8 @@ history from repeat detection once the hand is empty/full, since the next hand i
 This matches all 198 side-pickup arrival phases and all 96 ordinary/reflected repeated-hand controls, including
 the normal moving entrance's four delayed phases. Sixteen fresh controls check all eight normal entrance
 phases from both physical near sides. This collection constraint is calibrated for through supply and
-legendary stack inserters; the other inserters have an [arm that turns and extends](#the-arm-that-turns-and-extends).
+legendary stack inserters. At some places these inserters, and at every place the other ones, have an
+[arm that turns and extends](#the-arm-that-turns-and-extends).
 Collection replay alone does not establish generated-clock parity; absolute arrival from placement is the startup
 contract below, for side and over-the-hood pickups (front pickups are measured from their first hand only).
 Generated clocks are checked in the game separately: the ordinary side pickups, the over-the-hood exit and the
@@ -147,7 +148,9 @@ front entrance and exit each have native clock controls ([experiments](belt-pick
 
 Every electric inserter but the legendary stack inserter has an arm that turns and extends, at every belt pickup
 ([turning_arm.rs](../../clock-generator-core/crates/core/src/world/belts/turning_arm.rs)). The legendary stack inserter
-has it only at a bend that states `pickup_lane_lines`.
+has it beside an underground exit, in front of an underground entrance, in front of the last tile of a straight belt and
+at a bend that states `pickup_lane_lines`. At the other places it keeps its calibrated arm. With the calibrated arm, its
+recordings match in front of an exit, over the hood of an exit and beside an entrance. On a straight belt all but two match.
 
 - In each update the arm turns and extends together, each at the speed of its prototype and quality.
 - It goes straight to the stack furthest upstream in reach on the preferred lane, or on the other lane when the preferred
@@ -167,7 +170,8 @@ further ahead.
 | Over the hood of an exit | 60, each lane on its own side | 384 at the lane end, less upstream |
 | At a bend | On the lane's arc | On the lane's arc, which has a radius of 188 (outer lane) or 68 (inner lane) |
 
-In line with the belt the preferred lane is lane 1, for a mirrored inserter lane 2. At a bend that states its lines it is the
+In line with the belt the preferred lane is lane 1, for a mirrored inserter lane 2. When a config names no near lane, the
+legendary stack inserter first takes the first of its items, on whichever lane it is. At a bend that states its lines it is the
 outer lane for an upstream or open-side pickup and the inner lane where the belt ends. This order holds from the first
 search of a run on.
 
@@ -211,9 +215,9 @@ first one included, with no arm arrival, drop or later lane state taken from the
   `overrides.kick_start_items` once. The clock starts with the run, at its tick 0; there is no free run before it. Every
   inserter starts at rest with an empty hand over its pickup and goes through its phases (pickup, swing, drop, swing
   back) from the first tick.
-- **The arm.** A new hand needs no travel to its first stack: the calibrated legendary stack inserter's collection
-  reach starts each hand at the first stack it collects, and moves at the prototype's extension speed between the
-  grabs of one hand (above).
+- **The arm.** With the calibrated arm of the legendary stack inserter a new hand needs no travel to its first stack: its
+  collection reach starts each hand at the first stack it collects, and moves at the prototype's extension speed between
+  the grabs of one hand (above). An arm that turns and extends starts at its rest place and travels to its first stack.
 - **A backed-up supply** is a full queue of full stacks, a quarter tile apart, at rest at the endpoint: the same at every
   start, so it has no phase.
 - **A moving supply** has every slot of each pickup lane filled, moving at the tier's speed `u` (in 1/32 tile a tick:

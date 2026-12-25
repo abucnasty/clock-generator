@@ -39,9 +39,7 @@ a moving fast belt with single items, a moving express belt with stacks of 1 to 
 backpressure with single items. In each of them the simulator still holds the hand when the game has made the delivery.
 
 One key is of the set underground both lanes: the basic inserter of normal quality with a hand of 4 at the exit of a moving
-transport belt with single items. At sample 27 the game's hand holds 3 and the simulator's 2. The legendary stack inserter
-differs in 15 traces of this set, all at the exit: 14 on a transport belt and one on a fast belt. It is never refused, so they stand in
-`BELT_PICKUP_KNOWN_MISMATCHES`. The everyday tests replay 220 traces of each of these two sets, turbo belts with stacks of 4.
+transport belt with single items. At sample 27 the game's hand holds 3 and the simulator's 2. The everyday tests replay 220 traces of each of these two sets, turbo belts with stacks of 4.
 
 103 keys are of the sets in line: 7 in front of an entrance and 96 over the hood of an exit. None is in front of an exit. In front of
 an entrance they have single items on both lanes: on a transport belt the epic basic inserter with a hand of 4 (moving), and the uncommon
@@ -53,10 +51,8 @@ The keys of two items that differ only in their recording with one item kept dif
 no longer kept. The mirrored games differ in the same samples as the others. The everyday tests replay 825, 275 and 440 traces of
 the three sets, turbo belts with stacks of 4.
 
-The legendary stack inserter in front of an entrance has a mismatch in 136 traces, all on a moving belt: on transport and fast belts
-with every belt stack and hand, and on a turbo belt with stacks of 4 at every second start phase. It takes the first stack in reach at once
-(sample 1), and the game's hand takes it later. In these recordings it takes as many items as in the game, up to two ticks earlier.
-They stand in `BELT_PICKUP_KNOWN_MISMATCHES`.
+The legendary stack inserter is never refused. It has a mismatch in 2 traces, both of the matrix: hands of 15 and 16 on a
+straight fast belt under backpressure, with stacks of 2 on both lanes. They stand in `BELT_PICKUP_KNOWN_MISMATCHES`.
 
 The 50 games of the sets in line on a transport belt with stacks of 2 and on an express belt with stacks of 3 were recorded on another
 machine than the other games, with the same recorder and game.
@@ -167,9 +163,8 @@ A game with one item gets the same script as before, byte for byte.
 No set is of bends and of a straight belt's last tile yet, because the generator admits them for the legendary stack inserter only. The folder `new/`
 holds one game for each kind of place, 7 games with 385 traces in 86,005 bytes: in front of an entrance (mirrored), in front of
 an exit, over the hood (mirrored), in front of a straight belt's last tile (mirrored), and a bend with an upstream, an open-side
-and a terminal pickup. The everyday tests replay them (`belt-pickup-kinds-new.test.ts`). 372 traces match. The test names the
-other 13 and the first sample that differs in each: six of the upstream bend, six of the open-side bend, and the legendary
-stack inserter with a hand of 15 in front of the straight belt.
+and a terminal pickup. The everyday tests replay them (`belt-pickup-kinds-new.test.ts`). 373 traces match. The test names the
+other 12 and the first sample that differs in each: six of the upstream bend and six of the open-side bend.
 
 `--at` takes the generator's name of the place:
 

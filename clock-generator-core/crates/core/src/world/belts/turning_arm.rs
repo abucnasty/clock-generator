@@ -1,8 +1,8 @@
 //! The arm of an inserter at a belt as two coordinates about the inserter: the angle it has turned from its pickup
 //! direction and how far it is extended. Each update it turns at most `turn` and extends at most `extension` towards
-//! where it is going, each coordinate by itself. Used for every kind and quality at every belt pickup. Only the legendary
-//! stack inserter keeps its calibrated arm (`Arm`), but not at a bend that names its physical lines. Where a stack lies
-//! from the inserter is a matter of the place (pickup_geometry.rs).
+//! where it is going, each coordinate by itself. Used for every kind and quality at every belt pickup, but for the
+//! legendary stack inserter at the places where it keeps its calibrated arm (`Arm`; `BeltSource::keeps_calibrated_arm`).
+//! Where a stack lies from the inserter is a matter of the place (pickup_geometry.rs).
 //!
 //! Angles are in turns: 0 at the pickup position, the drop at half a turn either way. Lengths are in tiles.
 
