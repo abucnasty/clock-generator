@@ -8,7 +8,7 @@ import {recordInFactorio} from "../../../../../src/harness/factorio-harness";
 import {decompressed, writeCommitted} from "../../../../committed-data.cjs";
 import {composeProbeSource} from "../../../helpers/probe-source";
 import {BELT_GAMES} from "./cases";
-import {dropsOf, readGame, stacksOf, strayLandings} from "./recording";
+import {dropsOf, laneOf, readGame, stacksOf, strayLandings} from "./recording";
 
 /**
  * Drills dropping onto turbo belts, logged every tick (probe.lua), many cells in a game. DRILLS_CAPTURE_DIR/<game>/<cell>.json.zst keeps
@@ -45,12 +45,17 @@ for (const {name, cells} of BELT_GAMES) test(`drills onto a belt: ${name}`, asyn
                 expect(lanes.flatMap(stacksOf).reduce((sum, stack) => sum + stack.count, 0), `${cell.name}: the belt's items at ${t}`).toBe(stock);
                 stock += put - took;
             }
-            // the lane on the drill's own side, or the right one from the belt's ends; a stack of its own, never on top of another
+            // the item that lay on the ground is on the belt after the belt's first update
+            if (cell.belt_after) expect(drops.shift(), `${cell.name}: the item from the ground`).toMatchObject({t: cell.belt_after + 1, count: 1, onto: 0});
+            // the lane under the drop spot; a stack of its own, never on top of another; less than a full one only after the last ore
             for (const drop of drops) {
-                const {side, type} = cell.drills[drop.drill];
-                expect([drop.lane, drop.count, drop.onto], `${cell.name}: the drop at ${drop.t}`)
-                    .toEqual([side === "left" ? 1 : 2, type === "big-mining-drill" ? cell.capacity : 1, 0]);
+                const stack = cell.drills[drop.drill].type === "big-mining-drill" ? cell.capacity : 1;
+                const gone = rows[drop.t][1][drop.drill][3] === 0 && drop === drops.at(-1);
+                expect([drop.lane, gone ? drop.count <= stack : drop.count === stack, drop.onto], `${cell.name}: the drop at ${drop.t}`)
+                    .toEqual([laneOf(recording, drop.drill), true, 0]);
             }
+            // a drill reads its circuit condition two updates late
+            for (const [from, to] of cell.off ?? []) expect(drops.filter(drop => drop.t >= from + 2 && drop.t <= to + 2), `${cell.name}: off`).toEqual([]);
             if (cell.drills.length === 1 && !cell.frozen) expect(strayLandings(recording, drops)).toEqual([]);
         }
         if (name === "control") {

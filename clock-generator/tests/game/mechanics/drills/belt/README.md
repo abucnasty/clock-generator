@@ -1,6 +1,6 @@
 # Drills onto a turbo belt
 
-`belt.game.test.ts` records electric and big mining drills that drop onto straight turbo belts, many builds in a game
+`belt.game.test.ts` records burner, electric and big mining drills that drop onto straight turbo belts, many builds in a game
 ([cases.ts](cases.ts)), each on its own force and built by the probe ([probe.lua](probe.lua)) on a surface of lab tiles. Every tick it
 logs each drill's bars, status and ore, and every stack on both lanes with its id, place and count. Update 1 is the first after the
 build is placed. A belt is open while the probe empties its last tiles, and shut otherwise. "Plenty" is +39,990% mining productivity: the drill
@@ -13,26 +13,41 @@ always has more ready than it can place.
 | `facing-turned` | the same with plenty on belts running north, south and west |
 | `traffic` | six drills in a row on one side, three on each side; a drill behind single items of its own ore, fed every 2 to 8 ticks or in bursts; a belt held by a circuit condition |
 | `more-than-a-stack` | a big drill on scrap whose mining bar makes 92.5 items a second, with 0, 100% and 300% productivity |
+| `burner` | the burner drill as in `facing`, `facing-turned` and `traffic` |
+| `ore-runs-out` | a big and an electric drill on 1 to 8 ore, on an open belt, on a shut one and behind single items without a gap |
+| `switched-off` | each drill switched off by its circuit condition with a part of a stack or full drops held, around the update of its first drop, and while it waits on a shut belt |
+| `same-tile` | two drills onto one tile, in both build orders; as `on-top` two at one place, which only a script can build |
+| `belt-after-drill` | the belt built right after the drill, or 100 or 400 updates later |
 | `capacity` | the big drill at belt stack capacity 1, 2 and 3, plain and with plenty |
 
 What the recordings show, in Factorio 2.1.24:
 
-- **Lane.** A drill beside the belt fills the lane on its own side. One behind or ahead of the belt fills the right lane.
-- **Items a drop.** An electric drill drops 1 item, a big drill a full stack of the belt stack capacity, and it waits for that many. Each
+- **Lane.** The one under the drop spot. A drill beside the belt fills the lane on its own side. An electric or big drill behind or ahead of
+  the belt drops onto its middle and fills the right lane. A burner drill does not drop from its middle: behind the belt it fills the right
+  lane, ahead of it the left one.
+- **Items a drop.** A burner or an electric drill drops 1 item, a big drill a full stack of the belt stack capacity, and it waits for that many. Each
   drop is a new stack. None is added to a passing one, also where that holds a single item.
 - **Place.** The drop spot is the middle of the tile for a drill beside the belt, 89/256 of a tile from the tile's start for one behind it
-  and 167/256 for one ahead. On a belt held by a circuit the stack stands at the spot itself (recorded beside the belt only). On a moving
+  and 167/256 for one ahead. For a burner drill it is 167/256 right of the belt, 89/256 left of it, 76/256 behind it and 180/256 ahead. On a belt held by a circuit the stack stands at the spot itself (recorded beside the belt only). On a moving
   belt it lands one step further (32/256), or 64/256 behind a stack ahead that is too near for that.
-- **No room.** The drill waits when that place is 64/256 or more behind the spot, and when a stack stands exactly at the spot after the belt
-  moved. No drill dropped in any recorded tick of the second kind.
-  Another stack 32/256 or 64/256 behind the spot does not stop a drop (24 and 1,537 drops), also where the new stack then stands only
-  32/256 ahead of it.
+- **No room.** Only the next stack at or past the spot moves the place back. The drill waits when a stack stands exactly at the spot after the
+  belt moved, and when one stands at the place it would land on or between that and the spot. A stack further behind does not stop a drop,
+  however near: the new stack can stand 7/256 ahead of it.
 - **Cadence.** With plenty and an open belt the drill drops every 2 ticks: 30 items a second for an electric drill, 120 in stacks of 4.
 - **More than a stack.** A drill that still holds a full drop after dropping one waits and does not mine in that tick. With less left it
   mines. So on scrap at 185 items a second its bars stand in the ticks in which it has a second stack.
 - **A row.** The drills at the start of the belt keep their rate and the last ones get what is left. Six electric drills of 8 items a second
   give 8, 8, 8, 6.1, 0 and 0 (updates 201 to 600). Drills on both sides do not affect each other.
 - **Passing items.** Behind single items every 2 ticks, that is without a gap, the big drill drops nothing until the lane shifts.
+
+- **The ore runs out.** The drill drops what is left, also less than a full stack, in the update after its last ore, or when the belt has room.
+  Then it shows `no_minable_resources`.
+- **Switched off.** The drill reads its circuit condition two updates late, both ways, and shows `disabled_by_control_behavior` one update before it
+  stops. While off it neither mines nor drops, also with full drops held and room on the belt. It keeps its bars and what it holds.
+- **Two drills onto one tile.** Where both want the same place, the drill built last drops first. Of two at one place that both waited on a shut
+  belt the order can be the other one after that.
+- **No belt yet.** The drill drops one item on the ground, also a big one, then waits with the next drop. The item is on the belt after the
+  first update of the new belt. A belt built right after its drill, before the first update, changes nothing.
 
 `DRILLS_CAPTURE_DIR` keeps each build's recording as `<game>/<build>.json.zst`.
 
