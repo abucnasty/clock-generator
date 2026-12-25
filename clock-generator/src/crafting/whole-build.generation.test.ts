@@ -5,7 +5,7 @@ import {
 } from "../../tests/configs/whole-build-clocks";
 import { automationRow } from "../test-data/automation-row";
 import { validateConfig } from "./plan/validate-config";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { judgeSharedLanes } from "./shared-lane-verdict";

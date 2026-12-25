@@ -1,5 +1,5 @@
 import { backendTaskActive } from "../plan/run-backend";
-import type { ClockAlternativesResult } from "../alternatives-types";
+import type { ClockAlternativesResult } from "../alternatives/alternatives-types";
 
 export interface Invocation {
     config: object;

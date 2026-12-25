@@ -1,6 +1,6 @@
 import { FactorioDataService } from "../data/factorio-data-service";
-import { STATUS_FULL_OUTPUT, STATUS_WORKING, trueStartsOfDump } from "../crafting/true-starts";
-import { TrueStartMethodInput } from "../crafting/true-start-standing";
+import { STATUS_FULL_OUTPUT, STATUS_WORKING, trueStartsOfDump } from "../crafting/rule-calls/true-starts";
+import { TrueStartMethodInput } from "../crafting/rule-calls/true-start-standing";
 import { FactorioMachineState } from "../state/factorio-state-names";
 import { expandChangeList, Recording } from "./recording";
 
@@ -49,7 +49,7 @@ export function trueStartsOfRecordedMachine(
 }
 
 /**
- * What a recorded burner machine's fuel did in each sample, for the rule "kept-lists" (crafting/wake-ups.ts): its burner
+ * What a recorded burner machine's fuel did in each sample, for the rule "kept-lists" (crafting/wake-ups/wake-ups.ts): its burner
  * took a fuel item (what it has left of the burning item rose), and an inserter put fuel in (the fuel slot rose by more
  * than that take gave back). Null for a machine that burns no fuel, or whose fuel is not recorded.
  */

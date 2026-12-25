@@ -309,3 +309,55 @@ fn joined_output_lines_go_on_from_a_kept_warm_up() {
         assert!(kept.warm_ups_kept().0 >= 3, "{order:?}");
     }
 }
+
+/// The count of the wake-ups only reads the recording: a run that asks for it and one that does not share a warm-up, give the same
+/// answer beside it, and weigh the same among the kept answers, so that a session drops the same ones
+#[test]
+fn a_count_of_the_wake_ups_changes_no_warm_up_and_no_kept_answer() {
+    let plain = json!({"cold_start": true, "fill_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 2, "simulate_window_cycles": 9,
+        "machine_stock": true, "stock_detail": "wake-ups", "detect_repeat": true, "record_next_repeat": true, "record_histories": false});
+    let inserter = |id: u32, source: Value, sink: Value| json!({"inserter_id": format!("inserter:{id}"), "source_machine_id": source, "sink_machine_id": sink,
+        "source_placer_id": null, "return_ticks": 5, "hand_size": 2, "stack_size": 2, "hand_sizes": [], "belt_lines": []});
+    let counted = with(&plain, json!({"wake_count": {"inserters": [inserter(1, Value::Null, json!("machine:1")), inserter(2, json!("machine:1"), Value::Null)]}}));
+    for log in [json!({}), json!({"record_timetable": true, "log_timetable": true})] {
+        let ask = |options: &Value| Asked { config: gears().to_string(), options: with(options, log.clone()).to_string(), copies: None, members: Members { stock: true, ..Default::default() } };
+        let weight = |options: &Value| {
+            let mut session = session(WARM_UPS_KEPT_BYTES);
+            answer(&mut session, &ask(options)).unwrap();
+            (session.answers_kept(), session.warm_ups_kept())
+        };
+        assert_eq!(weight(&counted), weight(&plain));
+        for (first, second) in [(&counted, &plain), (&plain, &counted)] {
+            let mut kept = session(WARM_UPS_KEPT_BYTES);
+            let answers = [first, second].map(|options| answer(&mut kept, &ask(options)).unwrap().0);
+            assert_eq!((kept.warm_ups_kept().0, kept.warm_ups_kept().1), (1, 1));
+            let counts = answers.clone().map(|mut answer| answer.as_object_mut().unwrap().remove("wake_count").map(|count| (count, answer)));
+            let (count, rest) = counts.into_iter().flatten().next().unwrap();
+            assert_eq!(count["inserters"].as_array().unwrap().len(), 2);
+            assert!(answers.contains(&rest), "the answer without the count");
+        }
+    }
+}
+
+/// A run that ends where its output is off shares the warm-up of the whole run, and neither is ever given for the other
+#[test]
+fn a_run_that_ends_early_and_the_whole_run_are_two_answers_in_both_orders() {
+    let whole = json!({"cold_start": true, "fill_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 2, "simulate_window_cycles": 9,
+        "machine_stock": true, "record_histories": false});
+    let stopped = with(&whole, json!({"stop_off_output": {"from_tick": 240, "bin_ticks": 240, "expected": 100, "tolerance": 2}}));
+    let ask = |options: &Value| Asked { config: gears().to_string(), options: options.to_string(), copies: None, members: Members { stock: true, ..Default::default() } };
+    let alone = [&whole, &stopped].map(|options| answer(&mut session(0), &ask(options)).unwrap());
+    assert_eq!(alone.clone().map(|it| it.0["stock"]["ticks"].clone()), [json!(2160), json!(480)]);
+    for order in [[0, 1], [1, 0]] {
+        let mut kept = session(WARM_UPS_KEPT_BYTES);
+        for k in order {
+            assert_eq!(answer(&mut kept, &ask([&whole, &stopped][k])).unwrap(), alone[k], "request {k} in {order:?}");
+        }
+        assert_eq!((kept.warm_ups_kept().0, kept.answers_kept().0), (1, 0), "{order:?}");
+        // asked again, each is its own kept answer
+        for k in order {
+            assert_eq!(answer(&mut kept, &ask([&whole, &stopped][k])).unwrap().0, alone[k].0, "request {k} again in {order:?}");
+        }
+        assert_eq!(kept.answers_kept().0, 2, "{order:?}");
+    }
+}

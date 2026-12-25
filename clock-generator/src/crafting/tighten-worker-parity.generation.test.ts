@@ -9,11 +9,11 @@ import { expectWorkerParity, type WorkerParity } from "../../tests/crafting/tigh
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives/alternatives-tasks";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The built engine calls this module through the CommonJS exports that Node caches.
-const proposals = createRequire(__filename)("../../dist/crafting/tighten-verified-clock-proposals.js") as typeof import("./tighten-verified-clock-proposals");
+const proposals = createRequire(__filename)("../../dist/crafting/generate/tighten-verified-clock-proposals.js") as typeof import("./generate/tighten-verified-clock-proposals");
 
 // The worker-parity cases of the tightening of the selected clock that tighten-verified-clock.generation.test.ts does not run. The
 // Region Layer case (two groups of a foundry and two assemblers, with searches) shares the generation in region-layer.generation.test.ts rather than generating that config again here.
@@ -50,7 +50,7 @@ const narrowing: Partial<Record<(typeof cases)[number][0], (parity: WorkerParity
 };
 
 it("checks Region Layer worker parity on the shared generation in region-layer.generation.test.ts", () => {
-    const source = fs.readFileSync(path.join(__dirname, "region-layer.generation.test.ts"), "utf8");
+    const source = fs.readFileSync(path.join(__dirname, "alternatives", "region-layer.generation.test.ts"), "utf8");
     expect(source).toContain("build = await twoFoundries();");
     expect(source).toMatch(/captureTightenSelectedInput\(\(\) =>\s+generateClockAlternatives\(withSearches\(build\),/);
     // the test as a plain it(): a skipped or commented-out test fails here too

@@ -1,6 +1,6 @@
 import type { BuildRun, RunOptions, SimulationStabilityCheck } from "./unclocked-run-types";
 import type { Config } from "../../config";
-import type { DisturbanceTrialAssessment } from "../trial";
+import type { DisturbanceTrialAssessment } from "../trial/trial";
 import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import type { SharedLaneJudgement } from "../shared-lane-verdict-types";
 import { SampledStartMemo } from "./sampled-start-memo";
@@ -170,8 +170,10 @@ export class RunMemo {
         // the logger writes about the run and changes nothing in it; the options that would are all in the key, fractional
         // swings apart, so that where the options name it among them does not part two keys of the same run
         const { logger, fractional_swings, ...read } = options;
-        const key = canonicalKey([config, read, fractional_swings === true]);
-        const kept = key === null ? undefined : this.kept.get(key);
+        const keyOf = () => canonicalKey([config, read, fractional_swings === true]);
+        // most generations keep no run: with none to look for, only a run that is kept needs a key
+        let key = this.kept.size === 0 ? undefined : keyOf();
+        const kept = typeof key === "string" ? this.kept.get(key) : undefined;
         if (kept !== undefined) {
             this.hits++;
             // the last used at the end: the first is the one used longest ago
@@ -180,7 +182,9 @@ export class RunMemo {
             return handedOut(kept);
         }
         const run = simulate();
-        if (key !== null && run.ticks_simulated >= this.min_ticks && run.ticks_simulated <= this.max_ticks) {
+        if (run.ticks_simulated < this.min_ticks || run.ticks_simulated > this.max_ticks) return run;
+        if (key === undefined) key = keyOf();
+        if (key !== null) {
             this.kept.set(key, handedOut(run));
             this.kept_ticks += run.ticks_simulated;
             for (const [oldest, dropped] of this.kept) {

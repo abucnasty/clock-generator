@@ -12,8 +12,8 @@ import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, viewsOf }
 import { rankOrderOf, recommendedIndexOf } from './recommendedClock';
 import { statusOf } from '@/utils/clockSummary';
 import { strategyNameOf } from '@/utils/strategyNames';
-import { ResultsProvider, ResultsWorkspace, useResultsActions, useResultsState, type ResultsProviderProps as Props } from '@/features/results';
-import { useResultsLog } from './useResults';
+import { ResultsProvider, ResultsWorkspace } from '@/features/results';
+import { useResultsActions, useResultsLog, useResultsState, type ResultsProviderProps as Props } from './useResults';
 import { ChangeButtons, NextChanges } from './timing/EnableOverview';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 

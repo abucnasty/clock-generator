@@ -1,11 +1,11 @@
 import * as witnesses from "../assessment";
 import { expect, test, vi } from "vitest";
-import { alternativeIdOf, strategyListedAs, strategyOf } from "../clock-strategy";
-import { STRATEGY_STATUS } from "../explore";
-import { runnable } from "../alternatives-types";
+import { alternativeIdOf, strategyListedAs, strategyOf } from "../clock/clock-strategy";
+import { STRATEGY_STATUS } from "../alternatives/explore";
+import { runnable } from "../alternatives/alternatives-types";
 import { keplerDefinition, assessKepler } from "./isolated";
-import * as checker from "../alternatives-run-one";
-import { withMakerLog } from "../maker-log";
+import * as checker from "../alternatives/alternatives-run-one";
+import { withMakerLog } from "../run-log/maker-log";
 import { default_logger } from "../../common/logger";
 import type { Config } from "../../config";
 

@@ -339,7 +339,7 @@ The example is shortened: five rows.
 
 ### `stage_ticks`, `staged_manifest`, `staged_pool`: one each a job of a staged generation
 
-Only a staged generation (`blast.sh run --stages full`, `generateStaged` in `src/crafting/staged.ts`) gives these. A generation that is not staged gives none of them.
+Only a staged generation (`blast.sh run --stages full`, `generateStaged` in `src/crafting/alternatives/staged.ts`) gives these. A generation that is not staged gives none of them.
 
 `stage_ticks` holds the ticks of `ticks` by layer and pass and by maker: a row for each `bucket` and `maker` that simulated, with `runs` and `ticks`.
 A `bucket` is `layer<1|2>:<pass>`. A pass is `wait:<ticks>` (an output-wait pass), `unrestricted` (the pass with no wait, and the one pass of a build with
@@ -414,7 +414,7 @@ The example is of a run with the repeat check.
 ## Reasons
 
 A reason is `{"code": ..., <numbers>}`. The fields of a code are the same every time.
-The list is `MAKER_REASON_CODES` in `src/crafting/maker-log.ts`. A test checks that a log has no code that the list does not have.
+The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test checks that a log has no code that the list does not have.
 
 | Code | Fields | Where it is given |
 | --- | --- | --- |

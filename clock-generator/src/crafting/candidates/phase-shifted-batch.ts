@@ -5,17 +5,17 @@ import { EntityId, EntityType } from "../../entities";
 import { InserterStatus, MachineStatus } from "../../state";
 import { Logger } from "../../common/logger";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
-import { AsBuiltRun } from "../trial-as-built";
+import { AsBuiltRun } from "../trial/trial-as-built";
 import { checkedClock, clockOfPlan } from "../plan/unclocked-run";
 import { BlueprintGenerationResult, GenerateClockOptions } from "../plan/unclocked-run-types";
 import { TrialRun, unclockedRun } from "../plan/unclocked-run-build";
 import { Confirmed, QuickTrial, SearchRangeEdge, SearchReport, confirm, quickTrial, search } from "./search";
 import { cycleOfWindow, withCycleShifted } from "./transforms";
-import { positionStep, withWindowsKeepingLength } from "../clock";
+import { positionStep, withWindowsKeepingLength } from "../clock/clock";
 import { transitionsOf } from "../sequence/compact-history";
-import { machineNameOf, type MachineToName } from "../machine-name";
-import { buildToNameOf } from "../build-names";
-import { capitalized, entityNameOf, NO_BUILD, textWords, theName, type BuildToName } from "../entity-name";
+import { machineNameOf, type MachineToName } from "../names/machine-name";
+import { buildToNameOf } from "../names/build-names";
+import { capitalized, entityNameOf, NO_BUILD, textWords, theName, type BuildToName } from "../names/entity-name";
 
 /** Positions tried for a shifted crafting cycle, each a quick trial */
 const MAX_SHIFTED_CYCLE_CANDIDATES = 48;

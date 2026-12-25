@@ -6,7 +6,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { fuelPlan, type FuelPlan } from "./fuel-view";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { type BlueprintGenerationResult, type FuelConsumptionView } from "./plan/unclocked-run-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";

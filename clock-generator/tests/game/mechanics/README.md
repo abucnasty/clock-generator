@@ -13,19 +13,25 @@ targeted commands and screenshot regeneration. Screenshots are layout references
 - [Staged start](staged-start/README.md): saturated belts and fresh inserters of the build put down in a controlled order.
 - [Clock wiring](clock-wiring/README.md): replacing inserter conditions inherited from a real build.
 - [Containers](containers/README.md): cars, wagons and rocket silos as chests, against the simulator inserter by inserter.
-- [Rocket silo during a launch](rocket-silo/README.md): when the cargo takes full hands, new hands and a drill's ore, from the order to the next ready rocket, against the simulator's silo, which launches nothing.
+- [Cars, tanks, wagons and loaders](vehicles/README.md): a wagon limited with the red bar, fuel and ammunition brought to a car or a tank, loaders at a wagon and at a car, and vehicles that ride a belt past inserters, tick by tick, against the simulator's standing wagon and car.
+- [Rocket silo during a launch](rocket-silo/README.md): when the cargo takes full hands, new hands and a drill's ore, from the order to the next ready rocket, also with late parts and in better silos, against the simulator's silo, which launches nothing.
 - [Rocket silos and platform requests](rocket-silo-requests/README.md): when a silo launches for a space platform's request, and what a silo set to automatic requests keeps out of its cargo.
+- [A loader waiting at a full container](waiting-loaders/README.md): an inserter that fills a chest, car, wagon or silo and one that empties it, no drill: in which tick the waiting one acts, in both build orders and switched by a circuit, against the simulator. Also several inserters that wait at one container: who acts first and how many wake, and a drill that fills an empty chest.
+- [Trains](trains/README.md): a train that arrives, stands and leaves beside a filling and an emptying inserter, tick by tick: the first hand, hands kept at the departure and in the next wagon, trains at a red signal, in manual mode and passing, and the standing time against the simulator.
 - [Drills](drills/README.md): mining drills at a low research level, their progress bars against the simulator tick by tick.
 - [Burner fuel](fuel/README.md): furnaces, a burner drill and a captive biter spawner against a biochamber, tick by tick: the energy buffer, the top-up, stops and restarts, running out of fuel, an inserter filling the slot.
 - [Insertion limit](insertion-limit/README.md): inserters dropping into assembling machines and furnaces near the automated insertion limit: where they stop, how much goes in, against the simulator's rule.
 - [Output block](output-block/README.md): recipes with several item products, one product left in the machine: when it keeps ingredients out, and what a craft does whose product has no room. The simulator differs in both.
+- [Ingredients of rocket silos](rocket-silo-ingredients/README.md): inserters at silos that make parts, at speeds from 1 to 10.3: the insertion limit, full slots, a full cargo, and a silo that has made both rockets and takes no new hands.
 - [Drill status](drill-status/README.md): the status the game shows for mining drills that are switched off, blocked by a full chest or at a machine's stop, against the simulator's tick by tick.
 - [Belt drop lane](belt-drop-lane/README.md): the lane an inserter drops on, from each side and each end of a belt running in each direction, against the simulator's two lane choices.
 - [Control latency](control-latency/README.md): a decider switching inserters waiting at a chest, in sleep at a machine, over a belt, in pairs and while moving; inserters woken by a take or a craft.
+- [Several fillers at one full container](rocket-silo-fillers/README.md): two or three drills, or a drill and an inserter, at a full rocket silo, steel chest or car: who fills the room a take makes, against the simulator.
 - [Drop spacing](drop-spacing/README.md): the hands of several copies on one belt lane, why a pitch and an offset make them fit or collide.
 - [Belt join](belt-join/README.md): side loads and splitters of turbo belts, every stack's line and position in every tick, against the engine's join model.
 - [Splitter without priority](splitter/README.md): turbo splitters with no priority set, an output shut or both inputs full, every stack's line and position in every tick: which output and which input goes first, against a written rule that the engine does not have yet. Also with priorities, when the front stack passes a shut output.
 - [Input lane gap](input-lane-gap/README.md): rows of assemblers on one dead-end belt of iron plate, and the second assembler that finds the gap the first one's hand made: the crafts it loses in the game, against the engine's lane check from the inserters' places.
+- [Labs](labs/README.md): biolabs with beacons and their inserters: the count at which a hand starts, how long a science pack lasts, and what happens when a level ends or the research changes. Recorded only, the simulator has no labs.
 
 The mechanics game tests are run again only when the Factorio version changes; their offline replays run in `npm test`.
 

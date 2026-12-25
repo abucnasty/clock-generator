@@ -21,6 +21,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: the member `line_events` gives the output lines of a run as one row of numbers a hand, in place of `output_lines`
 - contracts: the members `flat_copies` and `flat_drops` give what the copies made, stopped at, took and dropped as flat rows of numbers, and `copies_belt` gives only the output belt of the copies at the ends of a run that goes on
 - contracts: a session counts a compact answer toward its bounds as the same answer in the ordinary form
+- contracts: the run option `wake_count` counts the wake-ups and working times of the inserters in the recorded stock, given in the answer member `wake_count`; a session counts such a run toward its bounds as the same run without it
+- contracts: the run option `stop_off_output` ends a run at the first bin whose output is off, for a caller that reads only whether the build keeps up
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
 - planning: balance ingredient transfers across imported splitter routes
@@ -89,8 +91,11 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- planning: an inserter that does not wait for a full hand may take several results of a machine out of its result target
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
+- simulation: a front stack waits for a splitter's full priority output by the rule recorded in the game; side loads and drops cut the lane it counts
 - simulation: a drill that still holds a full drop does not mine
+- simulation: an electric drill whose mining bar makes its first item while the belt has no room shows the wait in that tick
 - belts: a drop beside or downstream of an underground exit lands 1/256 tile inside its half
 - recording: a raw record has room for every stack that drops can put on a lane
 - simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
@@ -115,6 +120,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
+- simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
 
 ### Removed
 

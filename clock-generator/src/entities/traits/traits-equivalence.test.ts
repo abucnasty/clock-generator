@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { sameItem } from "../../data/item-ref";
-import { lossLimitOf } from "../../crafting/disturbance-trial";
+import { lossLimitOf } from "../../crafting/trial/disturbance-trial";
 import { configForSimulator } from "../../crafting/plan/core-config";
 import { laneItemsPerSecond, laneStackFor } from "../belt/belt-speed";
 import { Chest } from "../chest/chest";

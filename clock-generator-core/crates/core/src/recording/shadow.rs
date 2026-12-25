@@ -1,4 +1,4 @@
-//! The shadow of a run's warm-up (crafting/tick-ledger.ts `beginShadow`, `shadowOf`; unclocked-run.ts
+//! The shadow of a run's warm-up (crafting/run-log/tick-ledger.ts `beginShadow`, `shadowOf`; unclocked-run.ts
 //! `shadowOfOutputs`): what the output inserters have dropped, read at the warm-up's start, at the end of each whole
 //! warm-up window cycle and over the recorded run's first window cycle (the judged cycle), with the ledger's row of it.
 //! Kept only where the run asks (`run::Members::shadow`); it reads and changes nothing.

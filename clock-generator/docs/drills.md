@@ -38,11 +38,13 @@ The state timeline (`factorio_states`) shows `disabled_by_control_behavior` from
 
 In the recorded chest and machine layouts, the state timeline shows `waiting_for_space_in_destination` while the drill holds its first ore before the first drop attempt, and when its last enabled update left ore after trying to drop it. In the steel chest recordings, burner and electric drills also show waiting as soon as the chest refuses held ore. A big drill shows this wait after its next blocked drop attempt. The replay uses circuit control to match the timing of recorded script-disabled drills (`tests/game/mechanics/drill-status/`).
 
+An electric drill that feeds a belt shows `waiting_for_space_in_destination` in the tick it mines its very first item, when its mining bar makes the item and the belt has no room for it. For every later item without room, it shows the wait a tick after it mines the item. The simulator does the same.
+
 A drill that reads its resources (Read resources, on by default on a wired drill) puts the ore under it on its own circuit wire, so "Anything > 0" is always true there and the drill is never disabled. A clock's drill is set to Enable if Anything > 0 with Read resources off, as the clock's wiring line says.
 
 ## A drill into a chest on a clock
 
-Since 0.20.0 a drill into a chest is clocked just in time (`src/crafting/chest-drill-windows.ts`), unless its config sets it to ALWAYS or CLOCKED. Its windows are made after the inserters', from the windows of the inserters that take its item out of the chest, and change nothing of theirs:
+Since 0.20.0 a drill into a chest is clocked just in time (`src/crafting/generate/chest-drill-windows.ts`), unless its config sets it to ALWAYS or CLOCKED. Its windows are made after the inserters', from the windows of the inserters that take its item out of the chest, and change nothing of theirs:
 
 - each window ends the tick before a take, and the first ends before the first take after the window cycle's longest stretch without one; where what is taken between two windows would not fit in the chest's room for the item, another window is put in;
 - each window is as long as the ticks the drill needs to mine what is taken until the next window, plus the smallest margin that passes a replay of the engine's drill against the takes (each window's hands taken in its first tick, before the drill, from an empty chest and hold, until the state at a window cycle's start repeats or the chest has filled and the drill has mined a few times at its top);
@@ -100,7 +102,7 @@ The stop into a machine was changed in #310 to the larger of the stack and the i
   - When stacks on a belt stand very close together and the belt backs up, the simulator can fit one stack more on it than the game does. Single mining drills may then drop a little earlier or later. We compared this with game recordings of rows of drills that put more on the belt than it can carry: there, the belt delivered the same number of items.
   - In the game the tiles of a belt that were not joined into one line yet can make a drop wait where the simulator's goes down. See [the state of the lines](simulator.md#what-stays-different-in-a-drop-onto-a-belt).
   - Of two drills that want the same place on a tile, the one built last drops first in the game. The simulator updates drills in the order of the configuration.
-  - An electric drill that finds no room between passing items can show `waiting_for_space_in_destination` in the tick it mines the item. The simulator shows it a tick later.
+  - No recording has a belt without room for the first item of a burner drill or a big mining drill, or for a first item from the bonus bar. In these cases the simulator shows no wait in the tick that mines the item.
 - Some builds of the drills family are compared through the drill alone: a yellow inserter taking from a car leaves with what is there where the simulator's waits to fill its hand, and an assembler started its next craft a tick later in the simulator than in the game (recorded before the simulator kept a craft's progress as the game does, #760; not compared since).
 - The drills family's research levels are set by script, and the containers family uses the harness save's 7,999 levels; no other level is recorded. One build of the drills family has productivity modules.
 - A drill that drops into something the import does not read is listed as left out ([game-data-and-scope.md](game-data-and-scope.md)).

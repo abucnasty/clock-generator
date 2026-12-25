@@ -709,7 +709,7 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         .iter()
         .map(|l| {
             let cap = crate::world::belts::most_stacks(l.length as f64, crate::output_belt::STEP as f64);
-            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap }
+            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, cut: crate::output_belt::NO_CUT, ups: vec![], senders: vec![], stacks: Default::default(), cap }
         })
         .collect();
     for (k, spec) in join.lines.iter().enumerate() {
@@ -802,7 +802,12 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
     let drops = join.drops.iter().map(|(at, line, spot)| Ok((*at, index(line)?, *spot))).collect::<Res<Vec<_>>>()?;
     let loaders = join.infinite_end_lines.iter().map(|id| index(id)).collect::<Res<Vec<_>>>()?;
     let ends = crate::output_belt::Ends { loaders: loaders.clone(), ..Default::default() };
-    let belt = OutputBelt { done: now, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops, ends, hands: Default::default() };
+    for l in 0..lines.len() {
+        if lines[l].splitter_input.is_some() {
+            lines[l].cut = crate::output_belt::cut_before(&lines, &drops, l);
+        }
+    }
+    let belt = OutputBelt { closing: vec![], done: now, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops, ends, hands: Default::default() };
     Ok((belt, loaders, ids))
 }
 

@@ -127,7 +127,7 @@ For a crafting machine the model is the biochamber's, whose parts are the buffer
 
 Two tests hold the simulator to the recordings in every tick of the buffer, the burning item's energy, the items in the slot and the bar. `fuel-machine.test.ts` does so for the steady run and for the machines with no work, stops, run-outs and drills of the first runs. `detail-simulation.test.ts` does so for 90 of the 106 machines of the later runs, and compares the crafts and the status too. Modules, beacons, the slot's limit from 5 to 12, partly spoiled fuel and the first ticks of a restart are the same as in the game, but for what [the list below](#where-the-simulator-differs-from-the-game) names.
 
-The simulator holds a crafting machine's energies in joules and works out the energy of a tick as the game does, in doubles: the usage of a tick times `1 + n / 10000`, where n is the bonus on energy usage in hundredths of a percent. It burns and lights without a tolerance. Only the question whether a machine is fuelled, for its status and for the start of a craft, has one: 0.001 J or less counts as none.
+The simulator holds a crafting machine's energies in joules and works out the energy of a tick as the game does, in doubles: the usage of a tick times `1 + n / 10000`, where n is the bonus on energy usage in hundredths of a percent. It burns, lights and asks whether a machine is fuelled without a tolerance, so the few 1e-9 J that rounding leaves still finish a craft, as in the game. One case of this is not recorded: between two crafts, a buffer that is one rounding short of a whole tick counts as no fuel.
 
 The effectivity is applied as the fuel burned for a tick of work: the usage over it. It is unrecorded, since it is 1 on every burner here.
 
@@ -147,7 +147,6 @@ Nothing in a build feeds a drill, so its fuel is assumed supplied without limit 
 
 `detail-simulation.test.ts` names each of these with its case and its ticks, so a change on either side fails it.
 
-- **The last craft on exactly spent fuel.** The game finishes it with what rounding leaves in the buffer. In the simulator the craft stays a few 1e-15 short and waits for fuel, so one craft is missing until the machine is refuelled. It shows on the biochamber when its fuel pays for exactly its crafts. The furnaces wait in the game too.
 - **A finished craft that a full output holds back.** The game keeps the bar at 1 and counts the craft when there is room. The simulator counts it at once and sets the bar to 0. The fuel burned and the restart are the same.
 - **The status.** `no_fuel`, `full_output` and a shortage of ingredients start and stop a tick apart from the game's, and a machine's status before its first tick differs.
 - **A drill without fuel.** The game's drill stops and the simulator's mines on.

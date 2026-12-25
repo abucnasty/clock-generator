@@ -20,6 +20,72 @@ export const wire_transitions = z.object({
     })),
 });
 
+type WireTransitions = z.infer<typeof wire_transitions>;
+
+/** The final history of a run: each entity's rows, `finalHistoryOf` says what the two lengths of a row mean */
+export const wire_final_history = z.array(z.tuple([z.string(), z.array(z.union([
+    z.tuple([wire_item, z.number(), z.number(), z.number()]),
+    z.tuple([wire_item, z.number(), z.number(), z.number(), z.number().nullable()]),
+]))]));
+
+type WireFinalHistory = z.infer<typeof wire_final_history>;
+
+/** What `transitionsRead` and `finalHistoryRead` look at: a value whose members are not known yet */
+type Unread = Readonly<Record<string, unknown>> | null | undefined;
+
+const isText = (value: unknown): value is string => typeof value === "string";
+
+function isEvery(value: unknown, holds: (entry: unknown) => boolean): boolean {
+    if (!Array.isArray(value)) return false;
+    for (let index = 0; index < value.length; index++) if (!holds(value[index])) return false;
+    return true;
+}
+
+/** A loop of its own: a history has millions of numbers, and a call for each costs more than the check */
+function isNumbers(value: unknown): boolean {
+    if (!Array.isArray(value)) return false;
+    for (let index = 0; index < value.length; index++) if (typeof value[index] !== "number") return false;
+    return true;
+}
+
+function isTransitions(value: unknown): value is WireTransitions {
+    const read = value as Unread;
+    return typeof read?.total_duration_ticks === "number"
+        && isEvery(read.reasons, entry => {
+            const reason = entry as Unread;
+            return isText(reason?.template) && isEvery(reason.args, arg => typeof arg === "string" || typeof arg === "number" || isItemRef(arg));
+        })
+        && isEvery(read.entities, entry => {
+            const row = entry as Unread;
+            return isText(row?.entity_id) && (row.entity_type === "inserter" || row.entity_type === "machine" || row.entity_type === "drill")
+                && isText(row.initial_status) && isText(row.initial_factorio_state)
+                && isNumbers(row.tick) && isNumbers(row.from) && isNumbers(row.to)
+                && isNumbers(row.reason) && isNumbers(row.state_tick) && isNumbers(row.state);
+        });
+}
+
+function isTransferRow(row: unknown): boolean {
+    return Array.isArray(row) && (row.length === 4 || row.length === 5 && (row[4] === null || Number.isFinite(row[4])))
+        && Number.isFinite(row[1]) && Number.isFinite(row[2]) && Number.isFinite(row[3]) && isItemRef(row[0]);
+}
+
+function isFinalHistory(value: unknown): value is WireFinalHistory {
+    return isEvery(value, entry => Array.isArray(entry) && entry.length === 2 && isText(entry[0]) && isEvery(entry[1], isTransferRow));
+}
+
+/**
+ * The state changes of an answer, checked. The rows are many and a schema of every row costs more than reading them, so they
+ * are checked by hand. What that does not accept goes to the schema, which gives the refusal its message.
+ */
+export function transitionsRead(value: unknown): WireTransitions {
+    return isTransitions(value) ? value : wire_transitions.parse(value);
+}
+
+/** The final history of an answer, checked as `transitionsRead` checks the state changes */
+export function finalHistoryRead(value: unknown): WireFinalHistory {
+    return isFinalHistory(value) ? value : wire_final_history.parse(value);
+}
+
 const wire_shortfall = z.object({
     belt_id: wire_number, item: wire_item, item_label: z.string(), expected_per_second: wire_number,
     delivered_per_second: wire_number, inserter_ids: numbers,

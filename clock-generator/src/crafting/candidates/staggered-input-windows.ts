@@ -1,6 +1,6 @@
 // This step makes windows only by moving a window the clock already has, never from observed picks.
 import { Entity, EntityId, type Inserter } from "../../entities";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { UnclockedRun } from "../plan/unclocked-run-build";
 import { costKey } from "../search";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";

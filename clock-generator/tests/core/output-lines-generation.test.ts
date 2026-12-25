@@ -5,7 +5,7 @@ import path from 'path';
 import { expect, test } from 'vitest';
 import { parseConfig } from '../../src/config/loader';
 import type { Config } from '../../src/config/schema';
-import { generateClockAlternatives } from '../../src/crafting/alternatives';
+import { generateClockAlternatives } from '../../src/crafting/alternatives/alternatives';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { outputLineFormOf, outputLineOf } from '../../src/entities/belt/join/output-line';
 import { coreMissing } from './core-backend';

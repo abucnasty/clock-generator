@@ -1,16 +1,16 @@
-import { verifiedCheck, AsBuiltRun } from "../trial-as-built";
+import { verifiedCheck, AsBuiltRun } from "../trial/trial-as-built";
 import { type ItemRef } from "../../data/item-ref";
-import { withFindProductionTrial } from "../find-production-preview";
+import { withFindProductionTrial } from "../run-log/find-production-preview";
 import { type WindowCycle } from "../../common/subtick-window-cycle";
 import { Config } from "../../config";
 import { OpenRange } from "../../data-types";
 import { EntityId } from "../../entities";
 import { Logger } from "../../common/logger";
-import { StockRecording } from "../machine-stock";
+import { StockRecording } from "../wake-ups/machine-stock";
 import { TrialRun } from "../plan/unclocked-run-build";
 import type { AsBuiltStabilityCheck } from "../assessment";
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../trial-core";
-import { withTickPurpose } from "../tick-ledger";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../trial/trial-core";
+import { withTickPurpose } from "../run-log/tick-ledger";
 
 /**
  * The one search every transform of a clock's windows goes through, with the one policy for trying its candidates.

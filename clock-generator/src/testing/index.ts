@@ -3,15 +3,15 @@
  * Product code never loads it. Unlike the root entry, it sets no default game data and installs no native simulator.
  */
 
-import * as trial_long_run from "../crafting/trial-long-run";
+import * as trial_long_run from "../crafting/trial/trial-long-run";
 import * as unclocked_run from "../crafting/plan/unclocked-run";
-import * as trial_as_built from "../crafting/trial-as-built";
-import * as generate_clock from "../crafting/generate-clock";
-import * as tighten_verified_clock from "../crafting/tighten-verified-clock";
-import * as priced_proof from "../crafting/priced-proof";
-import * as disturbance_trial from "../crafting/disturbance-trial";
+import * as trial_as_built from "../crafting/trial/trial-as-built";
+import * as generate_clock from "../crafting/generate/generate-clock";
+import * as tighten_verified_clock from "../crafting/generate/tighten-verified-clock";
+import * as priced_proof from "../crafting/trial/priced-proof";
+import * as disturbance_trial from "../crafting/trial/disturbance-trial";
 import * as copies_verdict from "../crafting/copies-verdict";
-import { buildAsBuiltConfig } from "../crafting/trial-core";
+import { buildAsBuiltConfig } from "../crafting/trial/trial-core";
 import { requestOf } from "../crafting/plan/run-backend";
 import type { RunOptions } from "../crafting/plan/unclocked-run-types";
 import type { Config } from "../config/schema";

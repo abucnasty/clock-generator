@@ -11,13 +11,13 @@ import Fraction, { fraction } from "../../data-types/fraction";
 import { Entity, EntityId, type EntityRegistry } from "../../entities";
 import { ratioOf } from "../../entities/traits/ratio";
 import { createSignalPerInserterBlueprint, type SubtickClock } from "./blueprint";
-import { CircuitReplay } from "../circuit-replay";
+import { CircuitReplay } from "../clock/circuit-replay";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
-import { TargetProductionRate } from "../target-production-rate";
+import { TargetProductionRate } from "../generate/target-production-rate";
 
 const arm = EntityId.forInserter(1);
 const shared_arm = EntityId.forInserter(5);

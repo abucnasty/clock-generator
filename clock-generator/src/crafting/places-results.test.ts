@@ -7,7 +7,7 @@ import { PartScenario } from '../../tests/core/part-scenario';
 import { CraftingStatus } from '../../tests/state/phase-codes';
 import { validateConfig } from './plan/validate-config';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
-import { TargetProductionRate } from './target-production-rate';
+import { TargetProductionRate } from './generate/target-production-rate';
 import { fraction } from '../data-types/fraction';
 import { config_paths } from '../config/config-paths';
 import { itemRef } from '../data/item-ref';
@@ -186,6 +186,46 @@ async function scrapIntoSilo(recipe_quality?: string, productivity = 0): Promise
         ],
     });
 }
+
+describe('an inserter that a clock switches, taking two results out of the car a recycler places them into', () => {
+    /** What inserter 7 has dropped of each result after each of ten stretches of 1,200 ticks, on windows of `on` ticks every 60 */
+    function dropped(prototype: string, on: number) {
+        const chest = (id: number) => ({ type: 'chest', id });
+        const probe = new PartScenario(ConfigSchema.parse({
+            setpoint: { item: itemRef('electronic-circuit'), items_per_second: 1, copies: 1, counts: 'destroyed' },
+            machines: [{ id: 1, recipe: { name: 'electronic-circuit-recycling', quality: 'normal' }, productivity: 0, crafting_speed: 0.5, prototype: 'recycler', result_target: chest(14) }],
+            belts: [],
+            chests: [{ type: 'infinity-chest', id: 11, item_filter: [{ item_name: itemRef('electronic-circuit'), request_count: 100 }] },
+                // room for one stack: what the inserter does not take keeps the other result out
+                { type: 'car', id: 14, contents: Array.from({ length: 79 }, (_, index) => ({ slot: index + 2, item: itemRef('stone'), count: 50 })) },
+                { type: 'infinity-chest', id: 15, item_filter: [], remove_unfiltered_items: true }],
+            inserters: [{ id: 2, source: chest(11), sink: { type: 'machine', id: 1 } },
+                { id: 7, prototype, source: chest(14), sink: chest(15), filters: [itemRef('copper-cable'), itemRef('iron-plate')],
+                    overrides: { enable_control: { mode: 'CLOCKED', window_cycle_ticks: 60, ranges: [{ start: 0, end: on - 1 }] } } }],
+        }) as Config);
+        const reads = Array.from({ length: 10 }, () => {
+            probe.advance(1200);
+            return { hand: probe.hand('inserter:7'), crafts: probe.machine('machine:1') };
+        });
+        probe.run();
+        return reads.map(it => ({ dropped: it.hand().dropped, crafts: it.crafts().crafts }));
+    }
+
+    it.each([1, 2, 5, 30])('goes on where it does not wait for a full hand, whatever its window cuts off (windows of %i ticks)', on => {
+        for (const prototype of ['bulk-inserter', 'fast-inserter']) {
+            const reads = dropped(prototype, on);
+            reads.slice(1).forEach((read, index) => {
+                expect(read.dropped, `${prototype} after ${index + 2} stretches`).toBeGreaterThan(reads[index].dropped);
+                expect(read.crafts, `${prototype} after ${index + 2} stretches`).toBeGreaterThan(reads[index].crafts);
+            });
+        }
+    });
+
+    it('stops for good where it waits for a full hand', () => {
+        const reads = dropped('stack-inserter', 30);
+        expect(reads[9]).toEqual(reads[4]);
+    });
+});
 
 describe('a rocket silo as the result target', () => {
     it.each([undefined, 'normal', 'uncommon'])('is refused before a clock, whatever the quality of its rocket part recipe (%s)', async recipe_quality => {

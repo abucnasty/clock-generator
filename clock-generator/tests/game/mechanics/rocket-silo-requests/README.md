@@ -42,7 +42,8 @@ A row is read before the game updates the tick's entities, so what the update of
 ## Not recorded
 
 A request set by a circuit, several items in one rocket, a custom minimum payload, several platforms asking for one item,
-silos of better quality, and a launch before the next 50 parts are made.
+silos of better quality, and a launch by request before the next 50 parts are made. Launches by script with late parts and with
+better silos are in [Rocket silo during a launch](../rocket-silo/README.md).
 
 ```bash
 ROCKET_SILO_REQUESTS_CAPTURE_DIR=.scratch/rocket-silo-requests \

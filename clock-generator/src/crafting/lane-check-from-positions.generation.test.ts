@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { automationRow } from "../test-data/automation-row";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /** The 72-tick clock of two output swings each output cycle: outputs open 2-14 and inputs 29-52, a clock the game fails at 9 tiles */

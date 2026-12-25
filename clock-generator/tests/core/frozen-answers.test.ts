@@ -8,6 +8,8 @@
 // Recording export-belt filler transfers when record_histories is false clears 12 bogus export_shortfalls (0/s) on PROCESSING_UNIT_80_CIRCUIT_EXPORT runs.
 // A job keeps finished warm-ups: a run that starts from one steps none of its fill and warm-up, and its ledger says how many ticks it
 // took over (`warmup_reused`). That count has to be what the frozen run stepped; the row is then read as if the run had made it.
+// The splitter__ jobs run all copies of a build with a splitter (`copies`: the copies record). They were frozen after the core got the
+// recorded rule for a front stack that waits for its full priority output, and a core without that rule gives other answers.
 // The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for
@@ -27,19 +29,19 @@ const unpacked = (file: string): string => zlib.zstdDecompressSync(fs.readFileSy
 const linesOf = (text: string): string[] => text.split('\n').filter(line => line.length > 0);
 
 test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer again, the same by value', () => {
-    const configs = new Map<string, string>();
-    const requests: { job: string; seq: number; config: string; options: string }[] = [];
+    const texts = new Map<string, string>();
+    const requests: { job: string; seq: number; config: string; copies?: string; options: string }[] = [];
     for (const line of linesOf(unpacked('requests.jsonl.zst'))) {
         const record = JSON.parse(line);
-        if (record.sha256 !== undefined) configs.set(record.sha256, record.text);
+        if (record.sha256 !== undefined) texts.set(record.sha256, record.text);
         else requests.push(record);
     }
     const frozen = linesOf(unpacked('answers.txt.zst'));
     const request_keys = requests.map(row => `${row.job}\t${row.seq}`);
     const frozen_keys = frozen.map(line => line.split('\t', 2).join('\t'));
-    expect(request_keys).toHaveLength(587);
-    expect(frozen_keys).toHaveLength(587);
-    expect(new Set(request_keys).size).toBe(587);
+    expect(request_keys).toHaveLength(593);
+    expect(frozen_keys).toHaveLength(593);
+    expect(new Set(request_keys).size).toBe(593);
     expect(new Set(frozen_keys)).toEqual(new Set(request_keys));
     const binding = loadCore(coreAddonFile());
     const core = openCoreJob(binding);
@@ -79,12 +81,13 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
         requests.forEach((request, index) => {
             const [job, seq, frozen_text] = frozen[index].split('\t');
             expect(`${job}\t${seq}`).toBe(`${request.job}\t${request.seq}`);
-            const config = configs.get(request.config)!;
-            const text = core.call.run(JSON.stringify({ config, options: request.options }));
+            const config = texts.get(request.config)!;
+            const copies = request.copies && texts.get(request.copies);
+            const text = core.call.run(JSON.stringify({ config, options: request.options, copies }));
             const options = JSON.parse(request.options);
             if (options.disturbance_trial && options.disturbance_trial["~"] !== "u") {
                 losses++;
-                const off = no_jump.call.run(JSON.stringify({ config, options: JSON.stringify({ ...options, cut_wait_jump: false }) }));
+                const off = no_jump.call.run(JSON.stringify({ config, options: JSON.stringify({ ...options, cut_wait_jump: false }), copies }));
                 const change = firstDifference(withoutLedger(off), withoutLedger(text));
                 if (change !== undefined) different_with_jump.push(`${job} seq ${seq}: ${change}`);
             }

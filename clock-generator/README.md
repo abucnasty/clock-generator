@@ -147,7 +147,7 @@ the All template in [src/import/research-templates.ts](src/import/research-templ
 import './data/factorio-data-file';
 import { loadConfigFromFile } from './config/loader';
 import { config_paths } from './config/config-paths';
-import { generateClockForConfig } from './crafting/generate-clock';
+import { generateClockForConfig } from './crafting/generate/generate-clock';
 import { blueprintFileFor } from './crafting/installation';
 import { encodeBlueprintFile } from './blueprints/serde';
 

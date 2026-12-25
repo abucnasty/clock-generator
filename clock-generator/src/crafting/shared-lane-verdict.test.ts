@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Config } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { SerializableClockWindows } from "./clock";
+import { SerializableClockWindows } from "./clock/clock";
 import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";
 import { behindTargetIn, judgedCopiesMade, RunOfCopies, TargetRates } from "./shared-lane-verdict-runs";
 import { CopyMade, describeSharedLaneLoss, SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";

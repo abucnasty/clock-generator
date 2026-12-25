@@ -7,13 +7,13 @@ import {createHash} from 'crypto';
 import zlib from 'zlib';
 import {expect, test} from 'vitest';
 import {loadConfigFromFile} from '../../../src/config/loader';
-import { generateClockAlternatives } from '../../../src/crafting/alternatives';
+import { generateClockAlternatives } from '../../../src/crafting/alternatives/alternatives';
 import {encodeBlueprintFile} from '../../../src/blueprints/serde';
 import { recordInFactorio } from '../../../src/harness/factorio-harness';
 import { matchBuiltCopies, scheduledInserterIds } from "../../../src/harness/factorio-harness-blueprint";
 import { stagedBuildOrder } from "../../../src/harness/factorio-harness-checks";
 import {composeProbeSource} from '../helpers/probe-source';
-import {clockHash} from '../../../src/crafting/clock-identity';
+import {clockHash} from '../../../src/crafting/clock/clock-identity';
 import {runHolds} from './clock-controls';
 import {RUN_PROTOCOL, runSummary} from './pickup-clock-capture';
 

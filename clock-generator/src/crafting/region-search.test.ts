@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { regionSearchIsNeeded, type ClockRanking } from './search';
-import { outputSwingRanking, type OutputSwingPass } from './output-swing-pass';
+import { outputSwingRanking, type OutputSwingPass } from './generate/output-swing-pass';
 
 const stable: ClockRanking = {
     meets_target_rate: true, rate_off_target: 0, holds_expected_output: true, wake_ups_per_minute: 8, window_count: 1,

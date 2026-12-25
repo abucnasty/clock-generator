@@ -1,7 +1,7 @@
 import { OpenRange } from "../../data-types";
 import { FactorioInserterState } from "../../state/factorio-state-names";
-import type { StockRecording } from "../machine-stock";
-import type { GhostWakeUp } from "../wake-ups";
+import type { StockRecording } from "../wake-ups/machine-stock";
+import type { GhostWakeUp } from "../wake-ups/wake-ups";
 
 /** An enable window that left its inserter asleep on a machine's list at its switch-off, and what it becomes */
 export interface GhostWindow {

@@ -1,0 +1,115 @@
+import type { ClockAlternative, ClockAlternativeRun } from "../alternatives/alternatives-types";
+import type { BlueprintGenerationResult, FractionalSwings } from "../plan/unclocked-run-types";
+import type { StrategyRef } from "../clock/clock-strategy";
+
+export const TIGHTEN_SELECTED_MAKER = "tighten-selected";
+const LABEL = "Tighten enable windows";
+
+export interface WindowMergeCost {
+    deciders: number;
+    plain_count: number;
+    export_count: number;
+    groups: string[][];
+    wake_ups_per_minute: number | null;
+    signals_per_minute: number | null;
+    inserter_signals_per_minute: number | null;
+}
+
+export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "maker" | "label" | "description" | "verdict" | "strategy" | "belt">,
+    Pick<BlueprintGenerationResult, "clock_windows" | "used_terminal_swing_count" | "used_lcm" | "always_on_reasons" | "coordinated_sources"
+        | "region_layer" | "search" | "fuel_hand_room_ticks" | "chest_drills" | "unplanned_inserter_clocks" | "derived_clock_windows"
+        | "metered_takers" | "metered_input_windows" | "metered_output_windows" | "staggered_input_windows" | "region_copies"
+        | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
+    period: number;
+    wake_ups: number;
+    output_swing_wait?: number;
+    disturbance_trial: ClockAlternative["assessment"]["disturbance_trial"];
+    shared_lane_losses: ClockAlternative["assessment"]["shared_lane_losses"];
+    as_built_holds: boolean;
+    beside_sources?: StrategyRef;
+    wired_inserters: number[];
+    /** The listed clock's export, sent back with the worker task for the combinator check. */
+    baseline_blueprint?: string;
+    /** The verified merge that would ship if the selected clock were left alone. */
+    merged_baseline?: WindowMergeCost;
+}
+
+/** Protocols with their own clock controls keep the windows their maker checked. */
+export function canTightenSelected({ result, assessment, rounded }: Pick<ClockAlternative, "result" | "assessment" | "rounded">): boolean {
+    const { ticks, exact_ticks } = result.simulation_duration;
+    return (assessment.wake_ups_per_minute ?? 0) > 0 && Number.isInteger(ticks) && (exact_ticks?.denominator ?? 1) === 1
+        && assessment.product_kind !== "fluid" && result.subtick === undefined && rounded === undefined
+        && result.loop_windows === undefined && result.output_witness === undefined && result.output_cycle_plan.exhaust === undefined
+        && result.secondary_planning === undefined && result.primitive_round_robin_polling === undefined
+        && result.stability_check.as_built?.holds === true;
+}
+
+/** The worker view carries this only for clocks that can be tightened. */
+export function tightenSelectedTaskOf(clock: { tightenInput?: TightenSelectedInput; blueprintString?: string } | undefined,
+    merged_baseline?: WindowMergeCost) {
+    const input = clock?.tightenInput;
+    if (input === undefined || !input.as_built_holds || !(input.wake_ups > 0) || !Number.isInteger(input.period)) return null;
+    const blueprint = clock?.blueprintString;
+    return { id: TIGHTEN_SELECTED_MAKER, label: LABEL, only_when_needed: false as const,
+        input: { ...input, ...(blueprint === undefined ? {} : { baseline_blueprint: blueprint }),
+            ...(merged_baseline === undefined ? {} : { merged_baseline }) } };
+}
+
+/** Find the verified merge of the unmerged winner, including in a child run. */
+export function mergedWindowReplacementOf<T>(runs: readonly (ClockAlternativeRun<T> | null)[], selected: T): T | undefined {
+    const seen = new Set<string>();
+    const find = (run: ClockAlternativeRun<T> | null): { merged: T | undefined } | undefined => {
+        if (run === null || seen.has(run.signature)) return undefined;
+        seen.add(run.signature);
+        const index = run.alternatives.indexOf(selected);
+        if (index >= 0) return { merged: run.merged_windows?.[index] };
+        for (const child of run.also ?? []) {
+            const match = find(child);
+            if (match !== undefined) return match;
+        }
+        return undefined;
+    };
+    for (const run of runs) {
+        const match = find(run);
+        if (match !== undefined) return match.merged;
+    }
+    return undefined;
+}
+
+/** Replace the listed winner in its original run, including when it was listed by a child run. */
+export function replaceAlternativeInRuns<T extends { id: string }>(
+    runs: (ClockAlternativeRun<T> | null)[], replacement: ClockAlternativeRun<T>, selected?: T,
+): (ClockAlternativeRun<T> | null)[] {
+    const [clock] = replacement.alternatives;
+    if (clock === undefined || (selected !== undefined && selected.id !== clock.id)) return runs;
+    let replaced_signature: string | undefined;
+    const seen = new Set<string>();
+    const replace = (run: ClockAlternativeRun<T>): ClockAlternativeRun<T> => {
+        if (seen.has(run.signature)) return run;
+        seen.add(run.signature);
+        const index = replaced_signature === undefined
+            ? run.alternatives.findIndex(it => selected === undefined ? it.id === clock.id : it === selected) : -1;
+        if (index >= 0) {
+            replaced_signature = run.signature;
+            const { merged_windows, ...original } = run;
+            const merged = { ...merged_windows };
+            delete merged[index];
+            if (replacement.merged_windows?.[0] !== undefined) merged[index] = replacement.merged_windows[0];
+            return { ...original, signature: replacement.signature, ...(Object.keys(merged).length > 0 && { merged_windows: merged }),
+                alternatives: run.alternatives.map((it, i) => i === index ? clock : it) };
+        }
+        if (run.also === undefined) return run;
+        const also = run.also.map(replace);
+        return also.some((it, i) => it !== run.also![i]) ? { ...run, also } : run;
+    };
+    const updated = runs.map(run => run === null ? null : replace(run));
+    if (replaced_signature === undefined) return runs;
+    // A duplicate of the original run was hidden by the old signature. Keep it hidden after the replacement.
+    const discard = (run: ClockAlternativeRun<T>): ClockAlternativeRun<T> | null => {
+        if (run.signature === replaced_signature && run.signature !== replacement.signature) return null;
+        if (run.also === undefined) return run;
+        const also = run.also.flatMap(child => discard(child) ?? []);
+        return also.length !== run.also.length || also.some((it, i) => it !== run.also![i]) ? { ...run, also } : run;
+    };
+    return updated.map(run => run === null ? null : discard(run));
+}

@@ -7,7 +7,12 @@ const ROOT = path.resolve(process.env.CLOCK_GENERATOR_ROOT ?? path.join(__dirnam
 const INVOKED_FROM = process.cwd();
 process.chdir(ROOT);
 
-const dist = file => require(path.join(ROOT, "dist", file));
+const dist = file => {
+    const built = path.join(ROOT, "dist", file);
+    // a checkout from before the folders of crafting/ has their modules directly in crafting/
+    const loose = path.join(ROOT, "dist", "crafting", path.basename(file));
+    return require(file.startsWith("crafting/") && !fs.existsSync(built) && fs.existsSync(loose) ? loose : built);
+};
 // newer ones read the game data from resources/ once this module is loaded
 if (fs.existsSync(path.join(ROOT, "dist", "data", "factorio-data-file.js"))) {
     dist("data/factorio-data-file.js");

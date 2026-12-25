@@ -15,8 +15,8 @@ function clocked({ machines, chests, output_lines: _output_lines, ...config }: S
 }
 
 // The paste's two groups of machines drop onto the same two output lanes. The groups of this saved configuration, and the cut of one, are
-// tested in src/crafting/graph/regions.test.ts and src/crafting/region-layer.test.ts, and one group's clock on every group, with its
-// tightening, on a small build in src/crafting/region-layer.generation.test.ts: here the paste gives the saved configuration.
+// tested in src/crafting/graph/regions.test.ts and src/crafting/alternatives/region-layer.test.ts, and one group's clock on every group, with its
+// tightening, on a small build in src/crafting/alternatives/region-layer.generation.test.ts: here the paste gives the saved configuration.
 describe("a pasted blueprint of the utility science 320 sample", () => {
     it("gives the saved configuration, with every question answered by the file", () => {
         const { settled, config } = pastedConfigOf("utility-320", 1);

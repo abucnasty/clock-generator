@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { config_paths } from "../../../config/config-paths";
 import { loadConfigFromFile } from "../../../config/loader";
-import { planClockAlternatives } from "../../alternatives-plan";
+import { planClockAlternatives } from "../../alternatives/alternatives-plan";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import type { Config } from "../../../config";
 import { observeVerification, verificationRequest } from "./record";

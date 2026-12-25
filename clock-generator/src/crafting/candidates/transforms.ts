@@ -1,7 +1,7 @@
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { OpenRange } from "../../data-types";
 import { InserterStatus } from "../../state";
-import { positionStep, rotateRanges, windowOfTicks, windowTicks, withWindowTicksUpToTheEnd } from "../clock";
+import { positionStep, rotateRanges, windowOfTicks, windowTicks, withWindowTicksUpToTheEnd } from "../clock/clock";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { TrialRun } from "../plan/unclocked-run-build";
 import { transitionsOf } from "../sequence/compact-history";
