@@ -10,11 +10,18 @@ request adds to this file.
 
 ## perf: stop a loss trial once the build has held its output
 
-A loss trial whose state does not repeat now stops once the build has been at its expected output for 48,000 ticks, or 80,000 where its items spoil, in 8 to 40 window cycles. Before, it ran for at least 40 window cycles. Only the results hash of five clocks in these three jobs moved. No selection, window, verdict, rate, hold or wakeup count moved. Each of the 292 shorter trials has the same verdict when it runs to its full length.
+A loss trial whose state has not repeated yet now stops once the build has been at its expected output for 48,000 ticks, or 80,000 where its items spoil, in 8 to 40 window cycles. Before, it ran until its state repeated, or else for at least 40 window cycles. A build with an export belt keeps the whole trials. Only the results hash of five clocks in these three jobs moved. No selection, window, verdict, rate, hold or wakeup count moved. Each of the 292 shorter trials has the same verdict when it runs to its full length.
 
 - variants-SUPERCAPACITOR_960_11_WITNESS: `takt_batches_observed_witness`, selected, has 235 trials of 8 to 14 window cycles instead of 40 to 56. Later trials start from another state, so its slowest loss trial on the copies recovers after 6 window cycles instead of 4, and 5 of its recoveries are proved to repeat instead of 8.
 - config-ADVANCED_CIRCUIT_230: 16 trials of `pitch_pickups_subtick`, selected, have 46 window cycles instead of 69.
 - config-STONE_BRICK_HALF_DRILL_BELT: 41 trials of `takt_batches_observed_swings_6`, `takt_batches_observed_swings_12` and `takt_batches_observed_swings_16`, not selected, have 17 or 25 window cycles instead of 23 to 40.
+
+## fix: stop a recycler when its next result might not fit
+
+A recycler and its inserters stop from the first count at which a result's next full amount could go over its stack, as recorded in the game, and the
+craft it has begun waits until every result has room. Before, they stopped at a whole stack. Only this job moved. No verdict, rate, window cycle or hold moved.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: worse, selected `coordinated_sources` f8d32766 -> 032c06b9, both stable at 240 a second on 40 ticks, 1,407.375 -> 1,478.25 wakeups a minute, windows inserter:6 38-38 -> 0-2,39-39, inserter:7 19-19 -> 18-21, inserter:11 4-31 -> 34-39,0-21. The recyclers now hold at most 200 of a result instead of 204, and their inserters are let in at other ticks. So the windows of `round_robin_polling` moved (1,924.875 -> 2,029.5 wakeups), and Coordinated Sources takes the windows of these three inserters from it. Accepted: the earlier clock rests on a recycler that takes items where the game's does not. The new clock holds in the game on one copy and on five copies, there also after losses and blocked output. Of `euclidean_swings`, not selected and unstable before and after, only the results hash moved.
 
 ## fix: count the missed wakeups at containers that machines fill
 

@@ -12,7 +12,9 @@
 --   feeds           {item, inserter}: an inserter from an infinity chest into the machine
 --   takers          {item, inserter, from}: a filtered inserter out of the machine into a voiding chest, kept still by
 --                   the script until tick `from`
--- A craft scenario's log has a row for every tick in which anything but the progress changed.
+--   removes         products the script takes out of the output in every tick, after it logged them: they always have room
+--   ticks           the log has a row for every tick up to this one, with the productivity bar in its last column
+-- Without `ticks` a craft scenario's log has a row for every tick in which anything but the progress changed.
 local entities, surface = ...
 local base
 for _, entity in pairs(entities) do if entity.valid then base = entity.position end end
@@ -175,11 +177,18 @@ for index, spec in ipairs(options.crafts) do
     put(run.output, spec.output, spec.name)
     put(run.input, spec.inputs, spec.name)
     if spec.bonus then run.entity.bonus_progress = spec.bonus end
+    if spec.ticks then
+        table.insert(facts.columns, "bonus")
+        -- the save has research for some recipes: the modules alone give the bonus
+        force.recipes[spec.recipe].productivity_bonus = 0
+        facts.recipe_productivity = force.recipes[spec.recipe].productivity_bonus
+    end
     run.log = {}
     craft_runs[index], info.crafts[index] = run, facts
 end
 
 local function step_crafts(run, t)
+    if run.spec.ticks and t > run.spec.ticks then return end
     for _, it in ipairs(run.arms) do
         if it.from > 0 and t == it.from then it.entity.disabled_by_script = false end
     end
@@ -192,11 +201,16 @@ local function step_crafts(run, t)
         table.insert(row, held.valid_for_read and held.count or 0)
         table.insert(row, it.entity.status)
     end
+    if run.spec.ticks then table.insert(row, entity.bonus_progress) end
     local last = run.last
-    local changed = last == nil or (row[2] >= 1) ~= (last[2] >= 1)
+    local changed = last == nil or run.spec.ticks ~= nil or (row[2] >= 1) ~= (last[2] >= 1)
     for i = 3, #row do if changed or row[i] ~= last[i] then changed = true break end end
     if changed then table.insert(run.log, row) end
     run.last = row
+    for _, name in ipairs(run.spec.removes or {}) do
+        local count = run.output.get_item_count(name)
+        if count > 0 then run.output.remove({name = name, count = count}) end
+    end
     local refill = run.spec.refill
     if refill and run.input.get_item_count(refill.name) < refill.below then
         run.input.insert({name = refill.name, count = refill.to - run.input.get_item_count(refill.name)})
