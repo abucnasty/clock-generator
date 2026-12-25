@@ -387,7 +387,13 @@ impl Machine {
     #[inline]
     fn has_space_for_payout(&self) -> bool {
         self.has_output_space_for(self.output_amount)
-            && (!self.pays_whole_crafts() || self.by_products.iter().all(|b| self.by_product_has_space(b)))
+            && (!self.pays_whole_crafts() || self.by_products_have_space())
+    }
+
+    /// Out of line, as `pay_held_craft`: few machines have by-products, and every craft of the others passes the callers
+    #[inline(never)]
+    fn by_products_have_space(&self) -> bool {
+        self.by_products.iter().all(|b| self.by_product_has_space(b))
     }
 
     /// Whole items of the main product where it comes by chance, the fraction carried on
@@ -433,6 +439,7 @@ impl Machine {
             && !(if self.pays_whole_crafts() { self.has_space_for_payout() } else { self.has_output_space_for(self.next_held_amount()) })
     }
 
+    #[inline]
     pub fn bar_waits(&self) -> bool {
         self.bonus_ready() && !self.has_space_for_payout()
     }
@@ -495,11 +502,7 @@ impl Machine {
     #[inline]
     fn put_held_products_in_output(&mut self, sched: &mut Scheduling) {
         if self.pays_whole_crafts() {
-            if self.pending_output > 0.0 && self.has_space_for_payout() {
-                self.pending_output = 0.0;
-                self.pay_craft(sched);
-            }
-            return;
+            return self.pay_held_craft(sched);
         }
         while self.pending_output > 0.0 {
             let amount = self.next_held_amount();
@@ -511,8 +514,13 @@ impl Machine {
         }
     }
 
-    /// Every product of one craft into the output, by-products last
-    fn pay_craft(&mut self, sched: &mut Scheduling) {
+    /// Every product of the held craft into the output once all have room, by-products last
+    #[inline(never)]
+    fn pay_held_craft(&mut self, sched: &mut Scheduling) {
+        if !(self.pending_output > 0.0 && self.has_space_for_payout()) {
+            return;
+        }
+        self.pending_output = 0.0;
         let amount = match self.output_by_chance {
             None => self.output_amount,
             Some(expected) => self.whole_of_main_product(expected),
@@ -621,6 +629,7 @@ impl Machine {
         self.room_for_next_craft()
     }
 
+    #[inline]
     fn keeps_working(&self) -> bool {
         !self.holds_products() && (self.seconds > 0.0 || self.can_start_craft())
     }
@@ -726,6 +735,7 @@ impl Machine {
     }
 
     /// Crafting.statusRule: out of fuel first, then working while a craft can go on
+    #[inline]
     pub fn status_rule(&self) -> MachineStatus {
         if self.out_of_fuel() {
             return MachineStatus::NoFuel;
