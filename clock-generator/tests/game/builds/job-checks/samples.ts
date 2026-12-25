@@ -13,7 +13,7 @@ import { REGION_LAYER_LABEL } from '../../../../src/crafting/region-layer-task';
 import { itemRef, sameItem } from '../../../../src/data/item-ref';
 import { stockSeriesOf } from '../../../../src/crafting/wake-ups/machine-stock';
 import { lossId } from '../../../../src/crafting/disturbance-trial';
-import { excessLossOf } from '../../../../src/crafting/random-margins';
+import { excessLossOf } from '../../../../src/crafting/candidates/random-margins';
 import { clockIdentity } from '../../../../src/crafting/clock-identity';
 import { recordSimulationTimeline } from '../../../../src/crafting/run-log/record-timeline';
 import { EntityId } from '../../../../src/entities';

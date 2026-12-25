@@ -1,14 +1,14 @@
-import { type ItemRef } from "../data/item-ref";
-import { amountVariance, EntityId, Inserter, Machine, ReadableEntityRegistry, yieldOf } from "../entities";
-import type { ExcessLoss } from "./disturbance-trial";
-import type { Ingredient } from "../data";
-import { ItemMap } from "../data/item-ref";
-import { OpenRange } from "../data-types";
-import { fraction } from "../data-types/fraction";
-import { rotateRanges } from "./clock";
-import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
-import { destroyedTargetCrafts, resultTakersOf } from "./sequence/cycle/swing-counts";
-import { targetInsertersOf, targetMachinesOf } from "./sequence/cycle/target-ends";
+import { type ItemRef } from "../../data/item-ref";
+import { amountVariance, EntityId, Inserter, Machine, ReadableEntityRegistry, yieldOf } from "../../entities";
+import type { ExcessLoss } from "../disturbance-trial";
+import type { Ingredient } from "../../data";
+import { ItemMap } from "../../data/item-ref";
+import { OpenRange } from "../../data-types";
+import { fraction } from "../../data-types/fraction";
+import { rotateRanges } from "../clock";
+import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { destroyedTargetCrafts, resultTakersOf } from "../sequence/cycle/swing-counts";
+import { targetInsertersOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 
 /**
  * The share of window cycles whose amount the room of every window that carries a random amount covers: the simulator runs a

@@ -22,7 +22,7 @@ import * as planningBuild from "./plan/unclocked-run-build";
 import * as planningHelpers from "./plan/unclocked-run-helpers";
 import { priceClockLedger } from "./priced-proof";
 import { rankingOf } from "./search";
-import { primitive_recovery_rows } from "./round-robin-polling-primitive-policy";
+import { primitive_recovery_rows } from "./candidates/round-robin-polling-primitive-policy";
 import { withTickLedger, type TickLedgerCount } from "./run-log/tick-ledger";
 import * as tightening from "./tighten-verified-clock";
 import * as trial from "./trial";

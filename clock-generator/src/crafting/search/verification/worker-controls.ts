@@ -3,7 +3,7 @@ import type { ClockAlternative } from "../../alternatives-types";
 import type { EntityRoute, EntityRoutes } from "../../enable-control-router";
 import { wholeCounterOf } from "../../plan/clock-window-cycle-limit";
 import { fractionalSwingsOf } from "../../plan/unclocked-run-types";
-import { verificationPlanningConfigOf } from "../../round-robin-polling-primitive-policy";
+import { verificationPlanningConfigOf } from "../../candidates/round-robin-polling-primitive-policy";
 
 type Listing = Omit<ClockAlternative, "ranking">;
 

@@ -8,7 +8,7 @@ import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unc
 import type { UnclockedRun } from './plan/unclocked-run-build';
 import { generateClockWithSwingBackoff } from './generate-clock';
 import { primitiveRoundRobinPollingOptionsSupported } from './candidates/round-robin-polling-primitive-verified';
-import type { PrimitiveRoundRobinPollingAttemptReport } from './round-robin-polling-primitive-policy';
+import type { PrimitiveRoundRobinPollingAttemptReport } from './candidates/round-robin-polling-primitive-policy';
 
 const mocks = vi.hoisted(() => ({
     unclockedRun: vi.fn(),

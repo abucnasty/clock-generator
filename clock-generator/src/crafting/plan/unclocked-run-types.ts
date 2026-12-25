@@ -19,8 +19,8 @@ import type { InserterHandContents } from '../../state';
 import type { ClockSchedule, DeciderOrder, SubtickClock } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
 import type { EntityTransferCountMap, SerializableTransferPlan } from '../sequence/cycle/swing-counts';
-import type { CraftingMargin, RandomAmountMargin } from '../random-margins';
-import type { ExhaustPlan } from '../exhaust';
+import type { CraftingMargin, RandomAmountMargin } from '../candidates/random-margins';
+import type { ExhaustPlan } from '../candidates/exhaust';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
 import { OutputCyclePlan, plannedWithFractionalSwings, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import type { TakerOrder } from '../taker-order';
@@ -184,7 +184,7 @@ export interface SwingAttemptResult {
 export interface SwingBackoffReport {
     output_swing_pruning?: { wait: number; skipped: number[] };
     /** An early derived strategy's real checks, separate from ordinary swing simulations. */
-    primitive_grouped_attempt?: import("../round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingAttemptReport;
+    primitive_grouped_attempt?: import("../candidates/round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingAttemptReport;
     /** Counts refused by window cycle arithmetic, never simulated output/hold attempts. */
     window_cycle_limit_pruning?: SwingWindowCyclePruning;
     /** Whether the backoff loop was triggered (false when first attempt was stable or backoff is disabled) */
@@ -230,9 +230,9 @@ export interface BlueprintGenerationResult {
      */
     window_maker?: "arithmetic";
     /** Actual final count/cycles of a secondary offered after a derived primitive primary. */
-    secondary_planning?: import("../round-robin-polling-primitive-policy").SecondaryPlanningProvenance;
+    secondary_planning?: import("../candidates/round-robin-polling-primitive-policy").SecondaryPlanningProvenance;
     /** Internal AUTO scheduling provenance; never an imported or saved user override. */
-    primitive_round_robin_polling?: import("../round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingPolicy;
+    primitive_round_robin_polling?: import("../candidates/round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingPolicy;
     blueprint: FactorioBlueprint;
     /** What the combinators of the blueprint do, as data: what the recording harness wires and cuts a recording by */
     schedule: ClockSchedule;

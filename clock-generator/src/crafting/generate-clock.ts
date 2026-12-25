@@ -21,7 +21,7 @@ import { disturbanceTrialVerdictOf } from "./trial";
 import { startPhaseProofOn, withStartPhaseProof } from "./trial-core";
 import { OpenRange } from "../data-types";
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from "./candidates/round-robin-polling-primitive-verified";
-import type { PrimitiveRoundRobinPollingAttemptReport } from "./round-robin-polling-primitive-policy";
+import type { PrimitiveRoundRobinPollingAttemptReport } from "./candidates/round-robin-polling-primitive-policy";
 import { type FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "./sequence/cycle/swing-distribution";
 import { loweredFractionalSwing, skippedOutputShareError } from "./plan/allocation";
 import { currentRunMemo } from "./plan/run-backend";

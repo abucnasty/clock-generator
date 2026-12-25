@@ -14,7 +14,7 @@ import type { Config } from "../../../config/schema";
 import { destroyedTargetBalance, fluidTargetBalance, madeTargetBalance, transfersOfBalance } from "./cycle-transfers";
 import { FractionalSwingsRefusedError, SwingDistribution, SwingDistributionMap } from "./swing-distribution";
 import { returnedTargetRefusal } from "./target-ends";
-import type { ExhaustPlan } from "../../exhaust";
+import type { ExhaustPlan } from "../../candidates/exhaust";
 import type { ExhaustDecision } from "../../../data-types/build-plan";
 import { destroyedTargetBasisOf, exhaustDecisionOf } from "../../plan/allocation/exhaust";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount, swingCountAllowed } from "../../output-swing-pass";

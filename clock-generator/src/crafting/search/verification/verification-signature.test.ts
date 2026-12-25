@@ -1,16 +1,16 @@
 import {afterEach, beforeAll, describe, expect, it, vi} from "vitest";
-import {config_paths} from "../config/config-paths";
-import { test_config_paths } from "../../tests/configs/paths";
-import {loadConfigFromFile} from "../config/loader";
-import {withEveryLaneEnd} from "../entities/traits/lane-ends";
-import type {Config} from "../config";
-import {generateClockForConfig} from "./generate-clock";
-import { generateClockAlternatives } from "./alternatives";
-import type { VerificationAssessment } from "./alternatives-definitions";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
-import { runAlternativeOf } from "./alternatives-run-one";
-import {plannedFractionally, quiet} from "./generate-blueprint-test-helpers";
-import * as trial from "./trial";
+import {config_paths} from "../../../config/config-paths";
+import { test_config_paths } from "../../../../tests/configs/paths";
+import {loadConfigFromFile} from "../../../config/loader";
+import {withEveryLaneEnd} from "../../../entities/traits/lane-ends";
+import type {Config} from "../../../config";
+import {generateClockForConfig} from "../../generate-clock";
+import { generateClockAlternatives } from "../../alternatives";
+import type { VerificationAssessment } from "../../alternatives-definitions";
+import { planClockAlternatives, runClockAlternativeTask } from "../../alternatives-plan";
+import { runAlternativeOf } from "../../alternatives-run-one";
+import {plannedFractionally, quiet} from "../../generate-blueprint-test-helpers";
+import * as trial from "../../trial";
 
 const options = {logger: quiet, verify_as_built: false, fuel_consumption_view: false, factorio_states: false, modulo_blueprint: false};
 const signature = trial.clockVerificationSignature;

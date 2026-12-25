@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { loadConfigFromFile } from "../config/loader";
-import { OpenRange } from "../data-types";
-import { fraction } from "../data-types/fraction";
-import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { TargetProductionRate } from "./target-production-rate";
+import { loadConfigFromFile } from "../../config/loader";
+import { OpenRange } from "../../data-types";
+import { fraction } from "../../data-types/fraction";
+import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { TargetProductionRate } from "../target-production-rate";
 import { backlogAtLevel, binomialQuantile, excessAtLevel, excessLossOf, randomAmountMargins } from "./random-margins";
-import { config_paths } from "../config/config-paths";
-import { ConfigSchema } from "../config/schema";
-import { itemRef } from "../data/item-ref";
-import { Entity } from "../entities";
+import { config_paths } from "../../config/config-paths";
+import { ConfigSchema } from "../../config/schema";
+import { itemRef } from "../../data/item-ref";
+import { Entity } from "../../entities";
 
 // the exact-speed recycler cell of the ore voider benchmark (save F), planned at 400 iron ore a second destroyed
 const FIXTURE = config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED;
