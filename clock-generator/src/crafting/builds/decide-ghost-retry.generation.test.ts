@@ -5,6 +5,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { gearsOfThree } from "../../../tests/configs/gears-of-three";
 import { generateClockAlternatives } from "../../index";
 import { generateQuietClockAlternatives } from "../alternatives/alternatives";
+import { CHECK_SELECTED_LABEL } from "../search";
 import * as generation from "../generate/generate-clock";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
@@ -101,7 +102,8 @@ it("reports every shifted start to a callback supplied by the options object", a
         },
     });
     generateClockAlternatives(config, options);
-    expect(reports).toHaveLength(35);
+    expect(reports.filter(it => it.step !== CHECK_SELECTED_LABEL)).toHaveLength(35);
+    expect(reports.filter(it => it.step === CHECK_SELECTED_LABEL)).toHaveLength(1);
     expect(reports.filter(it => isGhostRound(it) && it.detail!.endsWith("Checking clock-only output, clock start 2/12"))).toHaveLength(1);
     expect(reports.at(-1)?.step).toBe("Done");
 });
