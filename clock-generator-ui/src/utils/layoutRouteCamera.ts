@@ -7,6 +7,8 @@ import type { PicturePlace } from './selectionIds';
 /** Where the picture stands: a tile at (tx, ty) is drawn at (tx · zoom · LAYOUT_TILE_PX + x, ty · zoom · LAYOUT_TILE_PX + y) */
 export interface RouteCamera { x: number; y: number; zoom: number }
 export interface ViewSize { width: number; height: number }
+/** A box on the view, in its pixels */
+export interface ViewBox { left: number; top: number; width: number; height: number }
 
 const ROUTE_MAX_ZOOM = 4;
 /** The margin round the build at Fit, in tiles */
@@ -66,6 +68,28 @@ export function panToShow(camera: RouteCamera, rect: TileRect, { width, height }
     const dx = shift(rect.min_x + camera.x / scale, rect.max_x + camera.x / scale, width);
     const dy = shift(rect.min_y + camera.y / scale, rect.max_y + camera.y / scale, height);
     return dx === 0 && dy === 0 ? camera : { ...camera, x: camera.x + dx, y: camera.y + dy };
+}
+
+/** The room that the ring round an entity needs, in pixels */
+const RING_ROOM = 8;
+
+/**
+ * The camera panned the least so that none of `covers` (the zoom buttons, the locator) lies over `rect`, which stays in the
+ * view. The same camera where none does, and where the view has no such place.
+ */
+export function clearOfCovers(camera: RouteCamera, rect: TileRect, { width, height }: ViewSize, covers: readonly ViewBox[]): RouteCamera {
+    const scale = camera.zoom * LAYOUT_TILE_PX;
+    const left = rect.min_x * scale + camera.x - RING_ROOM, right = rect.max_x * scale + camera.x + RING_ROOM;
+    const top = rect.min_y * scale + camera.y - RING_ROOM, bottom = rect.max_y * scale + camera.y + RING_ROOM;
+    const isClear = (dx: number, dy: number) => covers.every(box =>
+        right + dx <= box.left || left + dx >= box.left + box.width || bottom + dy <= box.top || top + dy >= box.top + box.height);
+    if (isClear(0, 0)) return camera;
+    const across = [0, ...covers.flatMap(box => [box.left - right, box.left + box.width - left])];
+    const down = [0, ...covers.flatMap(box => [box.top - bottom, box.top + box.height - top])];
+    const move = across.flatMap(dx => down.map(dy => ({ dx, dy })))
+        .filter(({ dx, dy }) => left + dx >= 0 && right + dx <= width && top + dy >= 0 && bottom + dy <= height && isClear(dx, dy))
+        .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))[0];
+    return move === undefined ? camera : { ...camera, x: camera.x + move.dx, y: camera.y + move.dy };
 }
 
 /** The tiles a question about a belt is framed by: two and a half each way round its reference */
@@ -224,9 +248,6 @@ export function nextSubjectOf(subjects: readonly RouteSubject[], from: Pick<Rout
 /** A tag to place at screen text size by its anchor, in view pixels; a higher priority is placed first */
 export interface CalloutTag { key: string; x: number; y: number; width: number; height: number; priority: number }
 interface PlacedCallout extends CalloutTag { left: number; top: number }
-/** A box on the view that no tag may cover (the locator), in view pixels */
-export interface CalloutObstacle { left: number; top: number; width: number; height: number }
-
 /** At most this many tags are placed: the active belt, its entrances and the sections of a scope, never every tile */
 const MAX_CALLOUTS = 24;
 const GAP = 6;
@@ -236,7 +257,7 @@ const GAP = 6;
  * further out, and keeps inside the view. Only the handful of tags given are compared with each other, and with the
  * `obstacles`: a tag next to one moves to its left or above it.
  */
-export function placeCallouts(tags: readonly CalloutTag[], { width, height }: ViewSize, obstacles: readonly CalloutObstacle[] = []): PlacedCallout[] {
+export function placeCallouts(tags: readonly CalloutTag[], { width, height }: ViewSize, obstacles: readonly ViewBox[] = []): PlacedCallout[] {
     const ordered = tags.map((tag, index) => ({ tag, index })).sort((a, b) => b.tag.priority - a.tag.priority || a.index - b.index).slice(0, MAX_CALLOUTS);
     const placed: PlacedCallout[] = [];
     const clear = (left: number, top: number, tag: CalloutTag) => [...placed, ...obstacles].every(other =>

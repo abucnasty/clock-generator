@@ -70,6 +70,7 @@ export type { RepeatedUnits } from '../config/copies-validator';
 export { planRepeatedUnitConversion, repeatedUnitStructure } from '../config/repeated-unit-conversion';
 export { isFluidSetpoint } from '../config/setpoint-check';
 export type { WitnessSummary } from '../crafting/plan/takt-output-witness-helpers';
+export { byProductRuleOf } from '../config/by-product-lanes';
 export { withoutOutsideSupply } from '../config/outside-supply';
 export { AssertionError } from '../common/assert';
 export type {

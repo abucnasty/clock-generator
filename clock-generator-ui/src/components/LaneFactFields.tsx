@@ -121,11 +121,13 @@ export function LaneSharingField({ value, engine_sharing, owner_name, onChange, 
  * Supply or consumption in items per second. Save the decimal on Enter or when leaving the field. With `onDraftChange`, the
  * owner keeps the entry and its problem (`draft`), so an entry that is not passed on survives the field being unmounted.
  */
-export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, onChange, mode = 'optional', sx, draft: kept, onDraftChange }: {
+export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, described_by, onChange, mode = 'optional', sx, draft: kept, onDraftChange }: {
     value: number | undefined;
     capacity?: number;
     label?: string;
     input_aria_label?: string;
+    /** The id of a text that is read with the field */
+    described_by?: string;
     onChange: (value: number | undefined) => void;
     /** A confirmation question requires a positive answer. Optional rates can be cleared. */
     mode?: 'optional' | 'positive';
@@ -155,7 +157,7 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
         if (next !== null && next > 0) onChange(next);
         else if (mode === 'optional') onChange(undefined);
     };
-    return <NumberField label={label} input_aria_label={input_aria_label} value={value ?? null} min={0} size="small"
+    return <NumberField label={label} input_aria_label={input_aria_label} described_by={described_by} value={value ?? null} min={0} size="small"
         shrink_label={label === LANE_FACT_COPY.supplyRate} placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { max_decimals: 2 })}
         problem={current?.committed ? (controlled ? kept?.error ?? problem : problem) : null} inputMode="text"
         draft={{

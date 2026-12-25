@@ -320,7 +320,7 @@ describe('the import route mode of the Layout view', () => {
         // a machine 5,000 tiles off makes the whole build far too small to read
         const far = build({ machines: [...FORM.machines, machine(2, { prototype: 'assembling-machine-2', position: { x: 5000, y: 0.5 } })] });
         const mark = { place: { key: 'machine:1' }, request: 1 };
-        const rings = (container: HTMLElement) => [...container.querySelectorAll('[data-route-mark] rect')].map(rect => ['x', 'y', 'width'].map(name => Number(rect.getAttribute(name))));
+        const rings = (container: HTMLElement) => [...container.querySelectorAll('[data-route-mark] rect')].map(rect => ['x', 'y', 'width', 'height'].map(name => Number(rect.getAttribute(name))));
 
         it('zooms in from the whole build', () => {
             const { container, onViewChange } = draw({ mark }, far);
@@ -328,7 +328,7 @@ describe('the import route mode of the Layout view', () => {
             expect(zoom * LAYOUT_TILE_PX).toBe(52);
             expect([x + 4 * 52, y + 0.5 * 52]).toEqual([400, 300]);
             // the ring stands three pixels round the three tiles, light over dark
-            expect(rings(container)).toEqual([0, 1].map(() => [400 - 1.5 * 52 - 3, 300 - 1.5 * 52 - 3, 3 * 52 + 6]));
+            expect(rings(container)).toEqual([0, 1].map(() => [400 - 1.5 * 52 - 3, 300 - 1.5 * 52 - 3, 3 * 52 + 6, 3 * 52 + 6]));
         });
 
         it('keeps the zoom of a closer view and pans the least, not at all for an entity in view', () => {
@@ -338,6 +338,37 @@ describe('the import route mode of the Layout view', () => {
             const inside = draw({ mark, view: { x: 100, y: 300, zoom } }, far);
             expect(inside.onViewChange).not.toHaveBeenCalled();
             expect(rings(inside.container)).toHaveLength(2);
+        });
+
+        /** Whether the ring round the marked entity reaches under a box on the view */
+        const covered = (container: HTMLElement, cover: { left: number; top: number; right: number; bottom: number }) => {
+            const [[x, y, width, height]] = rings(container);
+            return x < cover.right && x + width > cover.left && y < cover.bottom && y + height > cover.top;
+        };
+        const zoom = 40 / LAYOUT_TILE_PX;
+        /** The view after the mark's pan, which its owner takes over */
+        const settled = (view: { x: number; y: number; zoom: number }, form: ConfigFormData) => {
+            const { container, onViewChange, redraw } = draw({ mark, view }, form);
+            redraw({ mark, view: onViewChange.mock.calls.at(-1)?.[0] ?? view });
+            return container;
+        };
+
+        it('brings it into view beside the overview map, not under it', () => {
+            // the machine is right of and below the view: the least pan ends in the lower right corner
+            const square = build({ machines: [...FORM.machines, machine(2, { prototype: 'assembling-machine-2', position: { x: 60, y: 60 } })] });
+            const container = settled({ x: 900, y: 700, zoom }, square);
+            const map = container.querySelector<HTMLElement>('[data-route-locator]')!;
+            const width = parseFloat(getComputedStyle(map).width), height = parseFloat(getComputedStyle(map).height);
+            expect([width, height].every(side => side > 50)).toBe(true);
+            expect(covered(container, { left: 800 - 8 - width - 2, top: 600 - 8 - height - 2, right: 792, bottom: 592 })).toBe(false);
+        });
+
+        it('brings it into view beside the zoom buttons, not under them, also one that was in view there', () => {
+            vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(32);
+            vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(92);
+            for (const view of [{ x: -1000, y: 900, zoom }, { x: 24 - 2.5 * 40, y: 600 - 24 - 2 * 40, zoom }]) {
+                expect(covered(settled(view, far), { left: 8, top: 500, right: 40, bottom: 592 })).toBe(false);
+            }
         });
 
         it('rings each piece of a belt, moves to the named piece, and builds no scene for it', () => {

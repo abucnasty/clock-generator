@@ -77,12 +77,27 @@ export function placeInPicture(whole: Picture, ground: readonly { entity_number:
     return key === null ? null : { key };
 }
 
+/**
+ * Source of truth: the number the picture and the messages call a machine without a row by, by its entity number. It is the
+ * blueprint's own where no machine of the lists has it as its id, else the next one after the lists' that is free.
+ */
+export function notClockedNumbers({ machines, layout }: Pick<PastedBlueprint, 'machines'> & { layout: Pick<PastedBlueprint['layout'], 'not_clocked'> }): Map<number, number> {
+    const ids = new Set(machines.map(machine => machine.id));
+    const taken = new Set([...ids, ...layout.not_clocked.map(row => row.entity_number)]);
+    let next = 1 + machines.reduce((most, machine) => Math.max(most, machine.id), 0);
+    return new Map(layout.not_clocked.map(({ entity_number }) => {
+        if (!ids.has(entity_number)) return [entity_number, entity_number];
+        while (taken.has(next)) next++;
+        return [entity_number, next++];
+    }));
+}
+
 /** The number the picture of the whole paste shows for an entity, a belt piece by its line's place; the blueprint's own where it shows none */
 export function pictureNumberOf(pasted: PastedBlueprint, number: number): number {
     const whole = pasted.whole ?? pasted;
     const place = placeInPicture(whole, whole.ground_inserters ?? [], { entity_number: number });
     if (place === null) return number;
-    if ('key' in place) return Number(place.key.split(':')[1]);
+    if ('key' in place) return notClockedNumbers(whole).get(number) ?? Number(place.key.split(':')[1]);
     return whole.layout.lines.find(line => line.first === place.line)?.place ?? number;
 }
 

@@ -19,14 +19,14 @@ export function ImportSettingsButton({ checks, open, onClick }: { checks: number
 }
 
 /** A machine or drill of the paste that gets no row, with the words of its reason */
-interface NoRow { entity_number: number; words: string }
+interface NoRow { entity_number: number; number?: number; words: string }
 
 /** The machines that are not clocked, or the drills that are left out, each in the words of its box in the drawing */
 function NoRowList({ label, entity, rows }: { label: string; entity: 'machine' | 'drill'; rows: readonly NoRow[] }) {
     if (rows.length === 0) return null;
     return <Box component="ul" aria-label={label} sx={{ m: 0, pl: 2.5 }}>
         {rows.map(row => <Typography key={row.entity_number} component="li" variant="body2" {...(entity === 'machine' && { 'data-not-clocked': row.entity_number })}>
-            <PictureLink name={entityLabel(entity, row.entity_number)} entity={{ entity_number: row.entity_number }} />, {row.words}
+            <PictureLink name={entityLabel(entity, row.number ?? row.entity_number)} entity={{ entity_number: row.entity_number }} />, {row.words}
         </Typography>)}
     </Box>;
 }

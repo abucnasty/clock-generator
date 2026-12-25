@@ -125,7 +125,7 @@ const boxOf = (box: LayoutBox, tints: ReadonlyMap<string, number> | null | undef
 };
 
 const noRowBoxOf = (no_row: keyof typeof NO_ROW_STATUS) => (box: LayoutNotClocked): SceneBox => ({
-    key: `${no_row === 'drill' ? 'left-out-drill' : 'not-clocked'}:${box.entity_number}`, kind: 'not-clocked', no_row, id: box.entity_number,
+    key: `${no_row === 'drill' ? 'left-out-drill' : 'not-clocked'}:${box.entity_number}`, kind: 'not-clocked', no_row, id: box.number,
     name: box.name, x: box.x, y: box.y, width: box.width, height: box.height, icon: box.name, words: box.words,
 });
 

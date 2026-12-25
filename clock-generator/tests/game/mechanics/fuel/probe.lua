@@ -13,6 +13,18 @@
 --   ingredients away, "output" fills the output so the machine is blocked (a drill's chest is filled), "disabled" sets
 --   the entity inactive. refuel: ticks at which `refuel_count` fuel items are inserted. productivity: false puts the
 --   force's mining drill productivity at 0 (the save's research makes a drill mine many items a tick).
+-- options.detail logs more a tick, for the runs with modules, spoiling fuel, other fuels and circuits; the runs without it
+-- write the rows they always did. The columns are in DETAIL below. A detailed scenario may also have:
+--   modules: a list of module names or {name, quality}; beacons: {count, quality, modules}, around the machine
+--   fuel_quality, fuel_spoiled: the quality and the spoiled share (0 to 1) of the fuel in the slot at the start
+--   burning: another item than `fuel` that burns at the start; chest: a list of {name, count, quality} for a feed's chest
+--   circuit: the machine is wired to a constant combinator and works while signal A is above 0
+--   actions: a list of {t, act, ...}, done before the row of tick t is read:
+--     insert {name, count, quality, spoiled}  items into the fuel slot
+--     spoil_slot {ticks} | spoil_hand {ticks} | spoil_chest {ticks}  the stack there spoils that many ticks later
+--     signal {on}  signal A on the wire or not
+-- options.pitch {x, y, per_row} sets the scenarios' spots (beacons need more room); options.global_power powers the surface
+-- without poles; options.prototypes adds what the prototypes of the burners and of their fuels say to the log.
 local entities, surface = ...
 local base
 for _, entity in pairs(entities) do if entity.valid then base = entity.position end end
@@ -38,11 +50,57 @@ for key, value in pairs(defines.entity_status) do info.status[tostring(value)] =
 local function round(value, scale) return math.floor(value * scale + 0.5) / scale end
 local energy_gap = 0
 
+--- a value as the double it is: 17 digits read back the same number
+local function exact(value) return string.format("%.17g", value) end
+
+local pitch = options.pitch or {x = 9, y = 12, per_row = 10}
+if options.global_power then
+    surface.create_global_electric_network()
+    local source = surface.create_entity({name = "electric-energy-interface", position = {base.x - 6, base.y}, force = "player"})
+    source.electric_buffer_size, source.power_production, source.energy = 1e10, 1e8, 1e10
+end
+
 local function item_count(inventory, name) return inventory and inventory.get_item_count(name) or 0 end
 
+--- where the beacons stand, as offsets from the machine: a ring of 12 whose supply areas all reach it
+local RING = {{-5, -5}, {-2, -5}, {1, -5}, {5, -5}, {5, -2}, {5, 1}, {5, 5}, {2, 5}, {-1, 5}, {-5, 5}, {-5, 2}, {-5, -1}}
+
+local function put_modules(inventory, modules)
+    for _, module in ipairs(modules) do
+        local stack = type(module) == "string" and {name = module, count = 1} or {name = module.name, quality = module.quality, count = 1}
+        assert(inventory.insert(stack) == 1, "no room for " .. stack.name)
+    end
+end
+
+--- a detailed scenario's modules, beacons and wire
+local function equip(run)
+    local spec, entity = run.spec, run.entity
+    if spec.modules then put_modules(entity.get_module_inventory(), spec.modules) end
+    if spec.beacons then
+        run.beacons = {}
+        for k = 1, spec.beacons.count do
+            local beacon = surface.create_entity({name = "beacon", position = {run.ox + RING[k][1], run.oy + RING[k][2]}, force = "player",
+                quality = spec.beacons.quality})
+            put_modules(beacon.get_module_inventory(), spec.beacons.modules)
+            run.beacons[k] = beacon
+        end
+    end
+    if spec.circuit then
+        local red = defines.wire_connector_id.circuit_red
+        run.combinator = surface.create_entity({name = "constant-combinator", position = {run.ox + 3.5, run.oy + 3.5}, force = "player"})
+        local section = run.combinator.get_control_behavior().get_section(1)
+        section.set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
+        run.section = section
+        run.wired = run.combinator.get_wire_connector(red, true).connect_to(entity.get_wire_connector(red, true), false, defines.wire_origin.player)
+        local control = entity.get_or_create_control_behavior()
+        control.circuit_enable_disable = true
+        control.circuit_condition = {first_signal = {type = "virtual", name = "signal-A"}, comparator = ">", constant = 0}
+    end
+end
+
 local function build(spec, index, runs)
-    local ex = base.x + 10 + (index % 10) * 9
-    local ey = base.y + 14 + math.floor(index / 10) * 12
+    local ex = base.x + 10 + (index % pitch.per_row) * pitch.x
+    local ey = base.y + 14 + math.floor(index / pitch.per_row) * pitch.y
     local proto = prototypes.entity[spec.entity]
     local width = proto.collision_box.right_bottom.x - proto.collision_box.left_top.x
     local odd = math.floor(width + 0.5) % 2 == 1
@@ -53,7 +111,8 @@ local function build(spec, index, runs)
         local drop = runs[spec.at_drop_of].entity.drop_position
         ox, oy = math.floor(drop.x) + 1, math.floor(drop.y) + 1
     else
-        clear({{ox - 6, oy - 6}, {ox + 6, oy + 6}})
+        local reach = math.max(6, math.min(pitch.x, pitch.y) / 2)
+        clear({{ox - reach, oy - reach}, {ox + reach, oy + reach}})
     end
     local run = {spec = spec, ox = ox, oy = oy}
     if spec.entity == "burner-mining-drill" then
@@ -73,19 +132,26 @@ local function build(spec, index, runs)
     if spec.mode == "feed" or spec.mode == "feed-idle" then
         local half = width / 2
         run.source = surface.create_entity({name = "steel-chest", position = {ox - half - 1.5, oy}, force = "player"})
-        run.source.get_inventory(defines.inventory.chest).insert({name = spec.fuel, count = spec.supply or 500})
+        for _, stack in ipairs(spec.chest or {{name = spec.fuel, count = spec.supply or 500}}) do
+            run.source.get_inventory(defines.inventory.chest).insert(stack)
+        end
         run.inserter = surface.create_entity({name = spec.inserter or "inserter", position = {ox - half - 0.5, oy}, force = "player", direction = defines.direction.west})
+        if not options.global_power then
         run.pole = surface.create_entity({name = "electric-energy-interface", position = {ox - half - 0.5, oy + 3}, force = "player"})
         run.pole.electric_buffer_size = 1e10
         run.pole.power_production = 1e7
         run.pole.energy = 1e10
         local pole = surface.create_entity({name = "small-electric-pole", position = {ox - half - 0.5, oy + 1}, force = "player"})
         run.pole_entity = pole
+        end
     end
     local burner = entity.burner
-    if spec.fuel and (spec.count or 0) > 0 then entity.get_fuel_inventory().insert({name = spec.fuel, count = spec.count}) end
+    if options.detail then equip(run) end
+    if spec.fuel and (spec.count or 0) > 0 then
+        entity.get_fuel_inventory().insert({name = spec.fuel, count = spec.count, quality = spec.fuel_quality, spoil_percent = spec.fuel_spoiled})
+    end
     if spec.fuel and spec.remaining_mj and spec.remaining_mj > 0 then
-        burner.currently_burning = spec.fuel
+        burner.currently_burning = spec.burning or spec.fuel
         burner.remaining_burning_fuel = spec.remaining_mj * 1e6
     end
     if spec.heat_j then burner.heat = spec.heat_j end
@@ -120,12 +186,14 @@ local function supply(run, starved, blocked)
         elseif spec.recipe == "bioflux" then
             if item_count(input, "yumako-mash") < 60 then input.insert({name = "yumako-mash", count = 60}) end
             if item_count(input, "jelly") < 60 then input.insert({name = "jelly", count = 60}) end
+        elseif spec.recipe == "nutrients-from-yumako-mash" then
+            if item_count(input, "yumako-mash") < 20 then input.insert({name = "yumako-mash", count = 20}) end
         end
     end
     if not blocked then
         local output = output_inventory(run)
         for _, content in pairs(output.get_contents()) do
-            if content.count >= 40 then output.remove({name = content.name, count = content.count}); run.taken = (run.taken or 0) + content.count end
+            if content.count >= 40 then output.remove({name = content.name, count = content.count, quality = content.quality}); run.taken = (run.taken or 0) + content.count end
         end
     end
 end
@@ -139,7 +207,7 @@ local function enter_gap(run)
     elseif spec.gap_mode == "output" then
         local output = output_inventory(run)
         local item = entity.type == "mining-drill" and PREP.ore or (entity.type == "furnace" and PREP.plate or "biter-egg")
-        if spec.entity == "biochamber" then item = "bioflux" end
+        if spec.entity == "biochamber" then item = spec.recipe == "nutrients-from-yumako-mash" and "nutrients" or "bioflux" end
         output.insert({name = item, count = 100000})
     elseif spec.gap_mode == "disabled" then
         entity.disabled_by_script = true
@@ -167,6 +235,7 @@ end
 for index, spec in ipairs(options.scenarios) do
     local run = build(spec, index - 1, runs)
     run.log = {}
+    run.inserted = {}
     runs[index] = run
     local entity = run.entity
     info.scenarios[index] = {name = spec.name, entity = spec.entity, unit = entity.unit_number, heat_capacity = entity.burner.heat_capacity,
@@ -189,6 +258,89 @@ for index, spec in ipairs(options.scenarios) do
     end
 end
 
+--- what the burners' prototypes and their fuels say; every item that leaves something behind when it is burned
+local function read_prototypes()
+    local out = {burners = {}, fuels = {}, burnt_results = {}}
+    local categories = {}
+    for _, name in ipairs({"stone-furnace", "steel-furnace", "burner-mining-drill", "captive-biter-spawner", "biochamber"}) do
+        local proto = prototypes.entity[name]
+        local fuel_categories = {}
+        for category in pairs(proto.burner_prototype.fuel_categories) do
+            table.insert(fuel_categories, category)
+            categories[category] = true
+        end
+        out.burners[name] = {fuel_categories = fuel_categories, circuit_wire_distance = proto.get_max_circuit_wire_distance(),
+            module_slots = proto.module_inventory_size or 0, allowed_effects = proto.allowed_effects}
+    end
+    for name, item in pairs(prototypes.item) do
+        local listed = item.fuel_categories or {}
+        if item.burnt_result then out.burnt_results[name] = {categories = listed, result = item.burnt_result.name} end
+        for _, category in pairs(listed) do
+            if categories[category] then
+                out.fuels[name] = {categories = listed, fuel_value = item.fuel_value, burnt_result = item.burnt_result and item.burnt_result.name or "none",
+                    spoil_ticks = item.get_spoil_ticks(), spoil_ticks_legendary = item.get_spoil_ticks("legendary"),
+                    spoil_result = item.spoil_result and item.spoil_result.name or "none"}
+            end
+        end
+    end
+    return out
+end
+if options.prototypes then info.prototypes = read_prototypes() end
+
+--- a stack as "name" or "name:quality", nothing for an empty one
+local function stack_name(stack)
+    if not (stack and stack.valid_for_read) then return "" end
+    return stack.quality.name == "normal" and stack.name or (stack.name .. ":" .. stack.quality.name)
+end
+local function spoiled(stack) return stack and stack.valid_for_read and exact(stack.spoil_percent) or "0" end
+
+--- every inventory of the machine and the feed's chest, as "number:item=count,..." with a bar between them
+local function contents(run)
+    local parts = {}
+    local function add(label, inventory)
+        local items = {}
+        for k = 1, #inventory do
+            local stack = inventory[k]
+            if stack.valid_for_read then table.insert(items, stack_name(stack) .. "=" .. stack.count) end
+        end
+        if #items > 0 then table.insert(parts, label .. ":" .. table.concat(items, ",")) end
+    end
+    for i = 1, run.entity.get_max_inventory_index() do
+        local inventory = run.entity.get_inventory(i)
+        if inventory and not (inventory == run.entity.get_module_inventory()) then add(tostring(i), inventory) end
+    end
+    if run.source then add("chest", run.source.get_inventory(defines.inventory.chest)) end
+    return table.concat(parts, "|")
+end
+
+--- the columns of options.detail, after the ones of every run: the doubles are texts of 17 digits; `contents` is given in
+--- the ticks it changed and "" in the others
+local DETAIL = {"heat_capacity", "consumption_bonus", "slot_item", "slot_count", "slot_spoiled", "burning_quality", "hand_item", "hand_spoiled", "contents", "switched_off"}
+local function detail(run, row)
+    local entity, burner = run.entity, run.entity.burner
+    local prog, bonus = progress(entity)
+    row[2], row[3], row[6], row[7] = exact(burner.heat), exact(burner.remaining_burning_fuel), exact(prog), exact(bonus)
+    local slot = entity.get_fuel_inventory()[1]
+    local hand = run.inserter and run.inserter.held_stack
+    local now = contents(run)
+    local changed = now ~= run.contents
+    run.contents = now
+    for _, value in ipairs({exact(burner.heat_capacity), exact(entity.consumption_bonus), stack_name(slot), slot.valid_for_read and slot.count or 0,
+        spoiled(slot), burner.currently_burning and burner.currently_burning.quality.name or "", stack_name(hand), spoiled(hand),
+        changed and now or "", entity.disabled_by_control_behavior and 1 or 0}) do table.insert(row, value) end
+end
+
+local ACTIONS = {
+    insert = function(run, action)
+        local put = run.entity.get_fuel_inventory().insert({name = action.name, count = action.count or 1, quality = action.quality, spoil_percent = action.spoiled})
+        table.insert(run.inserted, {t = action.t, name = action.name, put = put})
+    end,
+    spoil_slot = function(run, action) run.entity.get_fuel_inventory()[1].spoil_tick = game.tick + action.ticks end,
+    spoil_hand = function(run, action) if run.inserter.held_stack.valid_for_read then run.inserter.held_stack.spoil_tick = game.tick + action.ticks end end,
+    spoil_chest = function(run, action) run.source.get_inventory(defines.inventory.chest)[1].spoil_tick = game.tick + action.ticks end,
+    signal = function(run, action) run.section.active = action.on end,
+}
+
 local started = game.tick
 script.on_nth_tick(1, function()
     local t = game.tick - started
@@ -203,6 +355,7 @@ script.on_nth_tick(1, function()
         if spec.refuel and spec.refuel[tostring(t)] then
             entity.get_fuel_inventory().insert({name = spec.fuel, count = spec.refuel_count or 1})
         end
+        for _, action in ipairs(spec.actions or {}) do if action.t == t then ACTIONS[action.act](run, action) end end
         local burner = entity.burner
         energy_gap = math.max(energy_gap, math.abs(entity.energy - burner.heat))
         local prog, bonus = progress(entity)
@@ -213,6 +366,7 @@ script.on_nth_tick(1, function()
             (entity.type ~= "mining-drill" and entity.products_finished or 0), run.inserter and run.inserter.status or -1,
             run.inserter and (run.inserter.held_stack.valid_for_read and run.inserter.held_stack.count or 0) or 0,
         })
+        if options.detail then detail(run, run.log[#run.log]) end
         if spec.mode == "idle" or spec.mode == "feed-idle" then
             -- ingredients are not given; a feed-idle machine only gets fuel from its inserter
         end
@@ -221,8 +375,19 @@ script.on_nth_tick(1, function()
         script.on_nth_tick(1, nil)
         info.energy_gap = energy_gap
         local out = {info = info, columns = {"t", "heat", "remaining", "fuel_count", "burning", "progress", "bonus", "status", "output", "finished", "inserter_status", "hand"}, runs = {}}
+        if options.detail then for _, column in ipairs(DETAIL) do table.insert(out.columns, column) end end
         for index, run in ipairs(runs) do
             out.runs[run.spec.name] = run.log
+            if options.detail then
+                -- read at the end: the effects of beacons and modules are not there yet when the machine is built
+                local entity, scenario = run.entity, info.scenarios[index]
+                scenario.crafting_speed = entity.type ~= "mining-drill" and entity.crafting_speed or nil
+                scenario.effects = entity.effects
+                scenario.productivity_bonus = entity.productivity_bonus
+                scenario.wired = run.wired
+                scenario.inserted = run.inserted
+                scenario.working_beacons = run.beacons and entity.beacons_count or 0
+            end
             -- items lying on the ground around a machine at the end: where products go that do not fit
             local ground = {}
             for _, item in pairs(surface.find_entities_filtered({type = "item-entity", position = run.entity.position, radius = 6})) do
