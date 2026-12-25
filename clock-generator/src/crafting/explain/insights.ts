@@ -27,6 +27,7 @@ import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_AD
 import { outputLineDropKey } from '../../entities/belt/join/output-line';
 import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
 import type { ClockInsight } from './insights-core';
+import { movedText, unstableClockInsight } from './refused-clock';
 
 
 /**
@@ -61,24 +62,13 @@ function unstableInsight(result: BlueprintGenerationResult): ClockInsight {
     const offset = as_built?.failed_start_offset;
     // by the judged output against the expected output: below, it underproduces; above, it overproduces
     const judged = as_built?.actual_output_items ?? check.actual_output_items;
-    const what = `Driven only by its enable windows, the build moved ${actual} of ${check.expected_output_items} items `
-        + (as_built?.output_basis === "long-run mean" ? "a window cycle on average over a long run" : "in a window cycle")
+    const what = movedText(actual, check.expected_output_items, as_built?.output_basis === "long-run mean")
         + (offset ? ` when the clock started ${offset} ticks later relative to the machines` : "") + `.${repeats}`;
     // above the expected output only what was measured is said: the reason below is of a clock that falls behind
     if (judged > check.expected_output_items) {
         return { id: "unstable", scope: "clock", title: "This clock overproduces", what, why: "", explanation: "Use a clock marked Stable." };
     }
-    return {
-        id: "unstable",
-        scope: "clock",
-        title: judged < check.expected_output_items ? "This clock underproduces" : "This clock does not hold the setpoint",
-        what,
-        why: "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start "
-            + "points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand "
-            + "does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
-        explanation: "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives "
-            + "the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new).",
-    };
+    return unstableClockInsight(what, judged < check.expected_output_items);
 }
 
 

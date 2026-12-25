@@ -1,5 +1,5 @@
 import type { RequestStats } from '../utils/nerdStats';
-import type { ItemRef, TightenSelectedInput, WindowMergeCost } from 'clock-generator/light';
+import type { FinishedClock, ItemRef, TightenSelectedInput, WindowMergeCost } from 'clock-generator/light';
 import type { AlwaysOnReasons, AsBuiltStabilityCheck, BuildLane, LocalFeedEntry, CheckedLanes, ClockAssessment, ClockRanking, ClockVerdict, ClockBelt, ClockInsight, FuelLevelSeries, FuelPlan, MachineToName, ClockAlternativeRun, ClockStrategy, Config, SerializableClockWindows, PortableStateTransitionHistory, SerializableTransferHistory, SwingBackoffReport, RecordTimelineRequest } from 'clock-generator/browser';
 import type { ClockInstallFacts } from './installFacts';
 import type { TargetCounts } from '../utils/targetCounts';
@@ -96,6 +96,8 @@ export interface ClockAlternativeView {
     /** What the requests that made the clock simulated, for "Stats for nerds"; set on the page, never by the worker */
     madeBy?: RequestStats[];
     tightenInput?: TightenSelectedInput;
+    /** What the check of the selected clock reads of this one */
+    finished?: FinishedClock;
     /** Sent by the worker for verified merges so tightening can compare against the clock that would ship. */
     windowMergeCost?: WindowMergeCost;
     proofIdentity?: ProofIdentity;

@@ -1,6 +1,7 @@
 import type { Config } from 'clock-generator/browser';
 import { mergedWindowReplacementOf, tightenSelectedTaskOf } from 'clock-generator/light';
 import { expect } from 'vitest';
+import { settleSlot } from '@/worker/ordinaryTasks';
 import { runPlannedTasks, startWorker } from './coreGeneration';
 import { core_assets } from './coreWasm';
 
@@ -17,6 +18,12 @@ export async function selectedByPage(config: Config) {
             dispatched.push(request.taskId);
             return send(request);
         });
+        const check = search.pending[0];
+        const clock = check?.finished;
+        if (!clock) throw new Error('The selected clock was not checked');
+        const answer = (await send({ type: 'check-selected', runId: 1, config, streamLogs: false, clock })).find(it => it.type === 'task-completed')?.check;
+        expect(answer).toEqual({ answer: 'holds' });
+        expect(settleSlot(search, check.id, null, undefined, undefined, false, undefined, answer)).toBe(true);
         expect(search.request.stage).toBe('improve');
         expect(search.status).toBe('complete');
         expect(search.receipts[0]).toMatchObject({ kind: 'reply', ticket: { id: 'primary' } });
