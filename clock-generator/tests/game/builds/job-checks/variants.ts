@@ -312,7 +312,7 @@ const super_capacitor_witness: JobCheck[] = [{
         expect(Object.keys(selected.result.clock_windows).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `inserter:${i + 6}`).sort());
     },
 }, {
-    name: 'the witness puts out 15,488 items in each of 12 settled bins and from 12 starts, and recovers from all 240 losses',
+    name: 'the witness puts out 15,488 items in each of 12 settled bins and from 12 starts, and recovers from all 242 losses',
     run: ({ config, generated }) => {
         const selected = selectedOf(generated);
         const { result, assessment } = selected;
@@ -330,11 +330,11 @@ const super_capacitor_witness: JobCheck[] = [{
         const cuts = (assessment.proof_ledger ?? []).flatMap(row => row.part === 'recovery' && row.status !== 'not_tried' && row.loss !== 'none' ? [row] : []);
         expect(cuts.filter(row => row.status === 'contradicted')).toEqual([]);
         expect({ one_copy: cuts.filter(row => row.copies_run === undefined).length, on_copies: cuts.filter(row => row.copies_run !== undefined).length })
-            .toEqual({ one_copy: 80, on_copies: 160 });
-        // every loss is tried at each of its 16 places
+            .toEqual({ one_copy: 82, on_copies: 160 });
+        // every loss is tried at each of its 16 places; on one copy the circuits also stop twice between hands that make one output hand
         const places = new Map<string, number[]>();
         for (const row of cuts) places.set(`${row.loss}/${row.copies_run}`, [...places.get(`${row.loss}/${row.copies_run}`) ?? [], row.plan_index]);
-        for (const [loss, tried] of places) expect(tried.sort((a, b) => a - b), loss).toEqual(Array.from({ length: 16 }, (_, i) => i));
+        for (const [loss, tried] of places) expect(tried.sort((a, b) => a - b), loss).toEqual(Array.from({ length: loss === 'supply:electronic-circuit/undefined' ? 18 : 16 }, (_, i) => i));
     },
 }, {
     // the saved masks were witnessed apart from the generator (src/crafting/fixtures/witness-feed-gates.json.zst)
