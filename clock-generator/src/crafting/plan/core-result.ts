@@ -28,7 +28,7 @@ import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, ty
 import { reportFill, type FillReport } from '../fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-run';
 import { wire_copies, wire_drops } from './core-copies-wire';
-import { handsAt } from './core-line-hands';
+import { handsAt, lastTerminalOf } from './core-line-hands';
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
 import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, stocksOf, transitionsOf } from './core-result-stock';
@@ -240,7 +240,7 @@ const wire_line_status = z.object({
  */
 export function queuedHandsOf(member: unknown, to: number): { inserter: number; copy: number; puts: number[]; crossed: number | null }[] {
     const source = recordOf(member);
-    if (!Array.isArray(source.hands)) return [];
+    if (source.events === undefined && !Array.isArray(source.hands)) return [];
     return [...handsAt(source, to)].filter(hand => hand.queued !== null || hand.held !== null)
         .map(hand => ({ inserter: hand.inserter, copy: hand.copy, puts: hand.stacks.map(it => it.put), crossed: hand.crossed }));
 }
@@ -295,9 +295,17 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
     const waits: OutputLinesWait[] = [];
     const terminals_by_drop = new Map<string, { belt?: number; lane?: number }>();
     const hand_counts = new Map<string, { delivered: number; held: number }>();
+    const planned_of_line = new Map<string, string | null>();
+    const plannedOf = (section: OutputLinesRouting, line: string): string | null => {
+        const known = planned_of_line.get(line);
+        if (known !== undefined) return known;
+        const planned = plannedTerminalOf(section, line);
+        planned_of_line.set(line, planned);
+        return planned;
+    };
     for (const hand of handsAt(recordOf(value), to)) {
-        const reached = [...hand.stacks].filter(it => it.terminal !== null).sort((a, b) => a.merged! - b.merged!).pop()?.terminal ?? null;
-        const planned = section === undefined ? null : plannedTerminalOf(section, hand.line);
+        const reached = lastTerminalOf(hand);
+        const planned = section === undefined || reached !== null ? null : plannedOf(section, hand.line);
         const terminal: { line: string; belt?: number; lane?: number } | null = reached ?? (planned === null ? null : { line: planned });
         const where: { belt?: number; lane?: number } = terminal === null ? {} : terminal.belt !== undefined ? { belt: terminal.belt, lane: terminal.lane! } : lanes.get(terminal.line) ?? {};
         const starts = [hand.queued, hand.held].filter((tick): tick is number => tick !== null);

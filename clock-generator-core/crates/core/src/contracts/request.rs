@@ -141,6 +141,9 @@ pub struct Members {
     /// `output_lines` of a run of the hand section (`output_belt`): each installed drop's status `hand`, the judged window
     /// and no hands. By default, record the member when the config states `output_lines`.
     pub output_lines: Option<bool>,
+    /// `output_lines` compact: a row for each hand and the lines once (build/output_belt.rs `line_events`), without what the
+    /// judge of the copies does not read
+    pub line_events: bool,
     /// `loss_feeds`: what each cut of the loss trials did (session/loss_feeds.rs): every inserter's pickups from the cut to the
     /// restore, and the crafts finished in the cut's last bin. It keeps the run's loss series, so it is asked of a run of few
     /// trials; refused on a run of the copies
@@ -174,6 +177,7 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "drops" => &mut m.drops,
             "wake_activations" => &mut m.wake_activations,
             "loss_feeds" => &mut m.loss_feeds,
+            "line_events" => &mut m.line_events,
             "output_lines" => {
                 m.output_lines = Some(on);
                 continue;

@@ -1369,7 +1369,7 @@ pub fn judged_window(last: i64, window_cycle_ticks: f64) -> (i64, i64) {
 /// or after the end left out (null, or a stack not yet put). Every event carries its tick, so a reader cuts it back to any
 /// earlier end exactly.
 pub(crate) fn lines_member<'a>(statuses: &'a [DropStatus], window: (i64, i64), records: &'a [crate::output_belt_hands::HandRecord], origin: i64, ids: &'a [String], config: &'a Config) -> impl Serialize + 'a {
-    use crate::output_belt_hands::{Blocker, HandRecord};
+    use crate::output_belt_hands::HandRecord;
     use crate::serialization::written::list;
     #[derive(Serialize)]
     struct Lines<H, S> {
@@ -1386,18 +1386,11 @@ pub(crate) fn lines_member<'a>(statuses: &'a [DropStatus], window: (i64, i64), r
         free_cadence: bool,
         held: Option<i64>,
         inserter: u64,
-        join: Option<Join<'a>>,
+        join: Option<HeadJoin<'a>>,
         last: Option<i64>,
         line: &'a str,
         queued: Option<i64>,
         stacks: S,
-    }
-    #[derive(Serialize)]
-    #[serde(untagged)]
-    enum Join<'a> {
-        SideLoad { kind: &'static str, receiver: &'a str, sender: &'a str },
-        Splitter { input: &'a str, kind: &'static str, output: &'a str },
-        End { kind: &'static str, line: &'a str },
     }
     #[derive(Serialize)]
     struct Stack<'a> {
@@ -1405,41 +1398,115 @@ pub(crate) fn lines_member<'a>(statuses: &'a [DropStatus], window: (i64, i64), r
         put: i64,
         terminal: Option<Terminal<'a>>,
     }
-    #[derive(Serialize)]
-    struct Terminal<'a> {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        belt: Option<u64>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        lane: Option<u64>,
-        line: &'a str,
-    }
     let (from, to) = window;
     let tick = move |t: Option<i64>| t.map(|t| t - origin);
-    let id = move |l: usize| ids.get(l).map_or("", String::as_str);
-    let terminal_lanes = config.output_lines.as_ref().and_then(|l| l.terminal_lanes.as_deref()).unwrap_or_default();
-    let terminal = move |l: usize| {
-        let line = id(l);
-        let lane = terminal_lanes.iter().find(|t| t.line == line);
-        Terminal { belt: lane.map(|t| t.belt), lane: lane.map(|t| t.lane), line }
-    };
     let hand = move |r: &HandRecord| {
         let r = r.at(to + origin);
         LineHand {
             arrival: r.arrival - origin, blocked: tick(r.blocked), copy: r.copy, crossed: tick(r.crossed), free_cadence: r.free_cadence,
             held: tick(r.held), inserter: r.inserter,
-            join: r.join.map(|j| match j {
-                Blocker::SideLoad { sender, receiver } => Join::SideLoad { kind: "side_load", receiver: id(receiver), sender: id(sender) },
-                Blocker::Splitter { input, output } => Join::Splitter { input: id(input), kind: "splitter", output: id(output) },
-                Blocker::End { line } => Join::End { kind: "end", line: id(line) },
-            }),
-            last: tick(r.last), line: id(r.line), queued: tick(r.queued),
-            stacks: list(r.stacks.into_iter().map(move |s| Stack { merged: tick(s.merged), put: s.put - origin, terminal: s.terminal.map(terminal) })),
+            join: r.join.map(|j| HeadJoin::of(j, ids)),
+            last: tick(r.last), line: line_id(ids, r.line), queued: tick(r.queued),
+            stacks: list(r.stacks.into_iter().map(move |s| Stack { merged: tick(s.merged), put: s.put - origin, terminal: s.terminal.map(|l| Terminal::of(l, ids, config)) })),
         }
     };
     Lines {
         hands: list(records.iter().filter(move |r| r.arrival - origin < to).map(hand)),
         statuses: list(statuses.iter().map(|s| s.value("status"))),
         window: (from, to),
+    }
+}
+
+/// The member `lines_member` writes, compact (`members.line_events`): the lines once in `lines`, and a row for each hand,
+/// `[inserter, copy, line, arrival, last, queued, held, crossed, join]` and then `put, merged, terminal` for each of its
+/// stacks, a line and a terminal by their place in `lines`. The same hands, cut back alike, without `blocked` and
+/// `free_cadence`, which the judge does not read (core-line-hands.ts)
+pub(crate) fn line_events<'a>(statuses: &'a [DropStatus], window: (i64, i64), records: &'a [crate::output_belt_hands::HandRecord], origin: i64, ids: &'a [String], config: &'a Config) -> impl Serialize + 'a {
+    use crate::output_belt_hands::HandRecord;
+    use crate::serialization::written::list;
+    use serde::ser::SerializeSeq;
+    #[derive(Serialize)]
+    struct Lines<E, L, S> {
+        events: E,
+        lines: L,
+        statuses: S,
+        window: (i64, i64),
+    }
+    struct Row<'a> {
+        /// The record as it stood at the window's end
+        hand: HandRecord,
+        origin: i64,
+        ids: &'a [String],
+    }
+    impl Serialize for Row<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let r = &self.hand;
+            let tick = |t: Option<i64>| t.map(|t| t - self.origin);
+            let mut row = serializer.serialize_seq(Some(9 + 3 * r.stacks.len()))?;
+            row.serialize_element(&r.inserter)?;
+            row.serialize_element(&r.copy)?;
+            row.serialize_element(&r.line)?;
+            for t in [Some(r.arrival), r.last, r.queued, r.held, r.crossed] {
+                row.serialize_element(&tick(t))?;
+            }
+            row.serialize_element(&r.join.map(|j| HeadJoin::of(j, self.ids)))?;
+            for stack in &r.stacks {
+                row.serialize_element(&(stack.put - self.origin))?;
+                row.serialize_element(&tick(stack.merged))?;
+                row.serialize_element(&stack.terminal)?;
+            }
+            row.end()
+        }
+    }
+    let to = window.1;
+    Lines {
+        events: list(records.iter().filter(move |r| r.arrival - origin < to).map(move |r| Row { hand: r.at(to + origin), origin, ids })),
+        lines: list((0..ids.len()).map(move |line| Terminal::of(line, ids, config))),
+        statuses: list(statuses.iter().map(|s| s.value("status"))),
+        window,
+    }
+}
+
+fn line_id(ids: &[String], line: usize) -> &str {
+    ids.get(line).map_or("", String::as_str)
+}
+
+/// The join at the head of a hand's queue, as the `output_lines` member gives it
+#[derive(Serialize)]
+#[serde(untagged)]
+enum HeadJoin<'a> {
+    SideLoad { kind: &'static str, receiver: &'a str, sender: &'a str },
+    Splitter { input: &'a str, kind: &'static str, output: &'a str },
+    End { kind: &'static str, line: &'a str },
+}
+
+impl<'a> HeadJoin<'a> {
+    fn of(join: crate::output_belt_hands::Blocker, ids: &'a [String]) -> HeadJoin<'a> {
+        use crate::output_belt_hands::Blocker;
+        let id = |line| line_id(ids, line);
+        match join {
+            Blocker::SideLoad { sender, receiver } => HeadJoin::SideLoad { kind: "side_load", receiver: id(receiver), sender: id(sender) },
+            Blocker::Splitter { input, output } => HeadJoin::Splitter { input: id(input), kind: "splitter", output: id(output) },
+            Blocker::End { line } => HeadJoin::End { kind: "end", line: id(line) },
+        }
+    }
+}
+
+/// A line of the `output_lines` member, with the belt lane it ends on where the config names it
+#[derive(Serialize)]
+struct Terminal<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    belt: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lane: Option<u64>,
+    line: &'a str,
+}
+
+impl<'a> Terminal<'a> {
+    fn of(line: usize, ids: &'a [String], config: &Config) -> Terminal<'a> {
+        let line = line_id(ids, line);
+        let lane = config.output_lines.as_ref().and_then(|l| l.terminal_lanes.as_deref()).unwrap_or_default().iter().find(|t| t.line == line);
+        Terminal { belt: lane.map(|t| t.belt), lane: lane.map(|t| t.lane), line }
     }
 }
 

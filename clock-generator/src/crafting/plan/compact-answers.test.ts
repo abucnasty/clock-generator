@@ -1,0 +1,53 @@
+import { expect, it } from "vitest";
+import { outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
+
+const terminal = { line: "out", belt: 2, lane: 1 };
+const join = { kind: "side_load", sender: "in", receiver: "out" };
+const lines = [{ line: "in" }, terminal];
+const common = { window: [0, 40], statuses: [{ inserter: 4, copy: 1, status: "graph" }] };
+
+/** Reads both forms of the output lines over every window of the 40 ticks: all that is read has to be the same */
+function expectSameLines(events: unknown[][], hands: object[]) {
+    const [compact, whole] = [{ ...common, lines, events }, { ...common, hands }];
+    for (let to = 1; to <= 40; to++) {
+        expect(queuedHandsOf(compact, to)).toStrictEqual(queuedHandsOf(whole, to));
+        for (const from of [0, 5, 6, 7, 20, 31]) {
+            const reading = { infer_misses_from_waits: true, rateOf: () => ({ items_per_second: 60, hand: 8 }) };
+            expect(outputLinesEvidenceOf(compact, [from, to], reading)).toStrictEqual(outputLinesEvidenceOf(whole, [from, to], reading));
+        }
+    }
+}
+
+const free = { row: [4, 1, 0, 1, 1, null, null, 5, null, 1, 5, 1],
+    hand: { inserter: 4, copy: 1, line: "in", arrival: 1, last: 1, queued: null, held: null, crossed: 5, join: null, stacks: [{ put: 1, merged: 5, terminal }] } };
+
+it.each([
+    ["no hand", [], []],
+    ["one hand that met no queue", [free.row], [free.hand]],
+    // what an answer leaves out reads as null: a hand with none of its later events, and no stack down
+    ["one hand with no event but its start", [[4, 1, 0, 3, null, null, null, null, null]], [{ inserter: 4, copy: 1, line: "in", arrival: 3 }]],
+    ["hands held in a queue, over the start and over the end of the window", [
+        free.row,
+        [4, 1, 0, 6, 10, 7, 12, 20, join, 6, 15, 1, 10, 20, 1],
+        [4, 1, 0, 30, null, 32, null, null, join, 30, null, null],
+    ], [
+        free.hand,
+        { inserter: 4, copy: 1, line: "in", arrival: 6, last: 10, queued: 7, held: 12, crossed: 20, join,
+            stacks: [{ put: 6, merged: 15, terminal }, { put: 10, merged: 20, terminal }] },
+        { inserter: 4, copy: 1, line: "in", arrival: 30, last: null, queued: 32, held: null, crossed: null, join,
+            stacks: [{ put: 30, merged: null, terminal: null }] },
+    ]],
+    // two stacks that merge in one tick onto two lines: the later stack's line is the hand's
+    ["a hand whose stacks reach two lines", [[4, 1, 0, 2, 4, null, null, 9, null, 2, 9, 1, 4, 9, 0]],
+        [{ inserter: 4, copy: 1, line: "in", arrival: 2, last: 4, crossed: 9, stacks: [{ put: 2, merged: 9, terminal }, { put: 4, merged: 9, terminal: { line: "in" } }] }]],
+] satisfies [string, unknown[][], object[]][])("reads the same deliveries, waits and queues from compact output lines: %s", (_name, events, hands) => {
+    expectSameLines(events, hands);
+});
+
+it("refuses compact output lines that it cannot read", () => {
+    const read = (row: unknown) => () => queuedHandsOf({ ...common, lines, events: [row] }, 40);
+    expect(read([4, 1, 0, 1, 1, null, null, 5, null, 1, 5, 9])).toThrow("the core's output_lines name no line 9");
+    expect(read([4, 1, 0, 1, 1, null, null, 5, null, 1, 5])).toThrow("the core's output_lines give a hand that is no row");
+    expect(read([4, 1, 0, 1, "1", null, null, 5, null, 1, 5, 1])).toThrow("the core's output_lines give 1 where a number belongs");
+    expect(() => queuedHandsOf({ ...common, lines, events: {} }, 40)).toThrow("the core's output_lines give no list of hands");
+});
