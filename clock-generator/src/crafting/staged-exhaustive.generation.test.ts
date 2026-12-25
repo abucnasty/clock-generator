@@ -5,7 +5,7 @@ import type { Config } from "../config";
 import { openNativeSession } from "../node";
 import { generateClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import type { MakerLogEvent } from "./maker-log";
+import type { MakerLogEvent } from "./run-log/maker-log";
 import { runBackendCounts } from "./plan/run-backend";
 import { generateStaged, type StagedResult } from "./staged";
 import { isolatedPair, isolatedTrio } from "../../tests/configs/isolated-output-swing-pair";

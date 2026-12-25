@@ -11,7 +11,7 @@ import type { Config } from "../../../config";
 import type { OverLimitAction, PlanComposition } from "../../../data-types/build-plan";
 import Fraction, { gcdNumberSigned } from "../../../data-types/fraction";
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, periodOverBudget, SIMULATION_BUDGET_TICKS } from "../clock-window-cycle-limit";
-import { carriedItemsOf } from "../../exhaust";
+import { carriedItemsOf } from "../../candidates/exhaust";
 import type { OutputCyclePlan } from "../../sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "../../sequence/cycle/swing-counts";
 import type { GroupShape } from "./groups";

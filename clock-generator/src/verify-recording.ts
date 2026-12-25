@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "./config/loader";
 import "./data/factorio-data-file";
 import { EntityId } from "./entities";
 import { generateClockAlternatives } from "./crafting/alternatives";
-import { withExportedWiring } from "./crafting/trial-core";
+import { withExportedWiring } from "./crafting/trial/trial-core";
 import { compareWithExportedClocks, formatExportedClockReport } from "./verification/compare";
 import { compareRecordings, formatRecordingComparison } from "./verification/compare-recordings";
 import { matchRecordingToConfig } from "./verification/entity-matching";

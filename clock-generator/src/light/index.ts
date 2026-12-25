@@ -21,7 +21,7 @@ export { combinatorLetters } from "../crafting/installation/combinator-letters";
 export type { CombinatorGroups, CombinatorLetter } from "../crafting/installation/combinator-letters";
 export { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "../crafting/installation/wiring-summary";
 export { loopMembership } from "../crafting/graph/components";
-export { FindPreviewTracker, findPreviewKey } from "../crafting/find-preview-events";
+export { FindPreviewTracker, findPreviewKey } from "../crafting/run-log/find-preview-events";
 
 export {
     EnableControlMode,
@@ -36,10 +36,10 @@ export { EntityType } from "../entities/entity-type";
 
 export { machineCanMake, machineForRecipe, machineForRule } from "../entities/machine/machine-rule";
 
-export { machineNameInText, machineNameOf } from "../crafting/machine-name";
-export type { MachineToName, MachineWords } from "../crafting/machine-name";
-export { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, inserterNameInText, insertersInSentence, laneNameInText, lanesInSentence, NO_BUILD, theName } from "../crafting/entity-name";
-export type { BuildToName, ItemWords, TextWords } from "../crafting/entity-name";
+export { machineNameInText, machineNameOf } from "../crafting/names/machine-name";
+export type { MachineToName, MachineWords } from "../crafting/names/machine-name";
+export { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, inserterNameInText, insertersInSentence, laneNameInText, lanesInSentence, NO_BUILD, theName } from "../crafting/names/entity-name";
+export type { BuildToName, ItemWords, TextWords } from "../crafting/names/entity-name";
 export type { CraftingMachineRuleFacts, NamedCraftingMachine } from "../entities/machine/machine-rule";
 export { prototypeTraitsOf } from "../entities/traits/prototype-traits";
 export type { CraftingMachineTraitFacts, PrototypeTraits } from "../entities/traits/prototype-traits";
@@ -65,9 +65,9 @@ export {
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
     rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding,
 } from "../crafting/search";
-export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/fill-report";
+export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
 export { REGION_LAYER_LABEL } from "../crafting/region-layer-task";
-export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/verification-signature";
+export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";
 
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";
 
@@ -145,7 +145,7 @@ export type {
     TerminalKind,
 } from "../data-types/planner-graph";
 
-export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/strategy-catalog";
+export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/clock/strategy-catalog";
 
 export { buildKeyOf, withoutPastedBuild } from "../config/pasted-build";
 export type { SetpointRate } from "../config/setpoint-rate";
@@ -158,9 +158,9 @@ export { outputLinesAtSetpoint, refusedOutputLines } from "../config/output-line
 export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "../crafting/takt-witness-task";
 
 export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementOf, replaceAlternativeInRuns,
-    type TightenSelectedInput, type WindowMergeCost } from "../crafting/tighten-selected-task";
+    type TightenSelectedInput, type WindowMergeCost } from "../crafting/generate/tighten-selected-task";
 
-export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/output-swing-pass";
+export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/generate/output-swing-pass";
 
 export { isBlockingQuestion, OUTPUT_END_ANSWERS, type ImportList, type OutputEndAnswer } from "../import/outcome";
 export { configurationFromImport, importReplaces, IMPORT_LISTS } from "../import/configuration-from-import";

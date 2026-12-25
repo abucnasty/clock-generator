@@ -4,7 +4,7 @@ import { openOrdinaryModel, listWithModel, type ClockRanking, type PreferenceMod
  * runs where the detection found repeated groups of machines, after Coordinated Sources, from the clock the runs before it
  * recommend. Light: it reads the detection and the runs, and plans nothing.
  */
-import type { SerializableClockWindows } from "./clock";
+import type { SerializableClockWindows } from "./clock/clock";
 import type { BuildRegions } from "./graph/build-regions";
 import type { ClockAlternativeRun } from "./alternatives-types";
 

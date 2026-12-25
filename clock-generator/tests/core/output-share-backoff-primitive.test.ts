@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Config } from "../../src/config";
-import { generateClockWithSwingBackoff } from "../../src/crafting/generate-clock";
+import { generateClockWithSwingBackoff } from "../../src/crafting/generate/generate-clock";
 import { outputShareRefusal } from "../../src/crafting/sequence/cycle/output-shares";
 import { gearSetpoint } from "../configs/fractional-setpoint";
 

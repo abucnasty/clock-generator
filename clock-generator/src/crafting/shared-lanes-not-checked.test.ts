@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sharedLaneLossesOf } from "./copies-verdict";
-import { SecondaryPlanningInvariantError } from "./round-robin-polling-primitive-policy";
+import { SecondaryPlanningInvariantError } from "./candidates/round-robin-polling-primitive-policy";
 import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
 import { ClockAssessment, clockVerdictOf } from "./assessment";
 

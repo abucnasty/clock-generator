@@ -12,9 +12,9 @@ import { ConstantCombinatorEntity } from "../../blueprints/entity/constant-combi
 import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import { ConfigSchema } from "../../config/schema";
-import { generateClockForConfig } from "../generate-clock";
+import { generateClockForConfig } from "../generate/generate-clock";
 import { generateQuietClockAlternatives } from "../alternatives";
-import { CircuitReplay } from "../circuit-replay";
+import { CircuitReplay } from "../clock/circuit-replay";
 import { quiet } from "../generate-blueprint-test-helpers";
 
 /**

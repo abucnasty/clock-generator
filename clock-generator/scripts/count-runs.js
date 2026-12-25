@@ -7,7 +7,7 @@
 const [key, belts = "off"] = process.argv.slice(2);
 const { dist, quiet, loadSample } = require("./lib");
 const { generateClockAlternatives } = dist("crafting/alternatives.js");
-const { withTickLedger } = dist("crafting/tick-ledger.js");
+const { withTickLedger } = dist("crafting/run-log/tick-ledger.js");
 
 (async () => {
     const started = Date.now();

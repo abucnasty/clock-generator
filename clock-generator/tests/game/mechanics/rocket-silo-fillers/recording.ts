@@ -14,8 +14,10 @@ export interface FillerRecording {
         /** What of the setup did not hold */
         checks: string[];
         /** The parts in the order they were built */
-        cells: {name: string; container: string; built: {id: string; name: string; quality: string; unit: number; x: number; y: number;
+        cells: {name: string; container: string; productivity?: number; built: {id: string; name: string; quality: string; unit: number; x: number; y: number;
             mines?: string; takes_from?: string; drops_into?: string; stack?: number; speed_bonus?: number; productivity_bonus?: number}[]}[];
+        /** For each numbered build the ids of its drills in the order of their entity numbers in a blueprint */
+        numbered?: {name: string; when_built: string; at_the_end: string}[];
     };
     first: number;
     last: number;

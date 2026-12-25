@@ -2,7 +2,7 @@ import { FactorioDataService } from '../../data/factorio-data-service';
 import { ItemSet, compareItems } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { withOutputLinesFrom } from './core-result';
-import type { InserterTimetableRecord } from '../timetable';
+import type { InserterTimetableRecord } from '../run-log/timetable';
 import { assertOutputTransferGenerationSupported } from '../../config/output-transfer-generation';
 import { backendRun, orbitJudgingOn, currentRunMemo } from './run-backend';
 import type { Config } from '../../config';
@@ -14,7 +14,7 @@ import { assertFlowAlongCopySpacing } from '../shared-lane-lanes';
 import { assertFeasible } from './feasibility/assert-feasible';
 import { assertLaneCapacity } from '../../config/lane-capacity-validator';
 import { InserterClock, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
-import { fillsAreObserved } from '../fill-report';
+import { fillsAreObserved } from '../generate/fill-report';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { Duration, OpenRange } from '../../data-types';
 import { Entity, EntityRegistry, EntityId } from '../../entities';
@@ -25,18 +25,19 @@ import { InventoryTransferHistory, windowHistoryOf, type WindowTransferHistory }
 import { OutputCyclePlan, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import { Logger, default_logger } from '../../common/logger';
 import type { FuelLevelSeries } from '../fuel-view';
-import type { StockRecording } from '../machine-stock';
-import type { TimelineRecording } from '../timeline-recording';
-import type { LossOutcome } from '../disturbance-trial';
+import type { StockRecording } from '../wake-ups/machine-stock';
+import type { TimelineRecording } from '../run-log/timeline-recording';
+import type { LossOutcome } from '../trial/disturbance-trial';
 import { SerializableTransferHistory, serializeTransferHistory } from '../sequence/transfer-history-serializer';
 import type { MachineFactsEntry } from '../insights-core';
 import { machineFactsOfEntity } from '../../entities/traits/machine-facts-of';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import { RUN_MEMO_MIN_TICKS, RunMemo, shortSampledStart } from './run-memo';
 import { canonicalKey } from './canonical-key';
+import { checkedBuildKey, PassedBuilds } from './passed-builds';
 import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart } from './sampled-start-memo';
 import { shortStartKey, type ShortStartMemo } from './short-start-memo';
-import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from '../tick-ledger';
+import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from '../run-log/tick-ledger';
 import { withTrialWiring } from './unclocked-run-types';
 import { setFractionalStart } from './fractional-starts';
 import type { BuildRun, GenerateClockOptions, RunOptions, SimulationStabilityCheck } from './unclocked-run-types';
@@ -94,11 +95,42 @@ export function assertBuildChecks(config: Config): void {
     assertFeasible(config);
 }
 
+const passed_builds = new PassedBuilds(32, 4 * 1024 * 1024);
+/** The configs that a check refused: they are checked each time, so that each refusal is thrown and logged again */
+const refused_configs = new WeakSet<Config>();
+
 /**
  * Preserve the generator's validation order and user-facing diagnostics before native simulation.
- * Callers can change a config in place, so the target and its outputs are checked each time.
+ * The clocks tried on a build differ in their ticks alone, which no check reads, so a build is checked once for all of them.
+ * Callers can change a config in place, so what the checks read is compared each time.
  */
 function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
+    if (refused_configs.has(config)) return checkTheRun(config, options);
+    const key = checkedBuildKey(config, options.cold_start === true);
+    if (key !== null && passed_builds.has(key)) return;
+    try {
+        checkTheRun(config, options);
+    } catch (error) {
+        refused_configs.add(config);
+        throw error;
+    }
+    if (key !== null && passesAsNewConfig(config, options)) passed_builds.keep(key);
+}
+
+/**
+ * Whether the build passes as a new object too. Some answers are kept by config object (`assertFeasible`, `traitsOf`), so a
+ * config that was changed in place can pass by what it was before, which says nothing about the build it is now.
+ */
+function passesAsNewConfig(config: Config, { cold_start }: Pick<RunOptions, "cold_start">): boolean {
+    try {
+        checkTheRun({ ...config }, { cold_start });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function checkTheRun(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
     assertBuildChecks(config);
     const registry = createEntityRegistryFromConfig(config);
     const outputs = outputsOfBuild(config, registry);

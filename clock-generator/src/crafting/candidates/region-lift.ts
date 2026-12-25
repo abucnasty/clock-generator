@@ -17,23 +17,23 @@ import { planningPeriodOf, type PlanningOverrides } from "../../config/planning-
  */
 import type { Config } from "../../config";
 import { OpenRange } from "../../data-types";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { Logger } from "../../common/logger";
-import type { AlwaysOnReason } from "../enable-control-router";
+import type { AlwaysOnReason } from "../clock/enable-control-router";
 import type { RegionOrbit } from "../graph/regions";
 import { inserterKeysOf } from "../graph/region-config";
 import { completedClockCheck } from "../plan/unclocked-run";
 import { fractionalSwingsOf, type BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
-import { disturbanceTrialVerdictOf } from "../trial";
-import { type AsBuiltRun } from "../trial-as-built";
-import type { DisturbanceTrialVerdict } from "../disturbance-trial";
+import { disturbanceTrialVerdictOf } from "../trial/trial";
+import { type AsBuiltRun } from "../trial/trial-as-built";
+import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
 import { finishedClock, marginFailureOf } from "./round-robin-polling";
 import { noteMakerCopiesVerdict, verdictWithCopies, withLaneFeeders, type LaneFeedersScope, type VerdictWithCopies } from "../copies-verdict";
 import { withLaneCheckScope } from "../lane-check-observer";
 import type { InputJointStage, InputWindowJudge } from "./metered-input-windows";
 import { enabledTicks, shiftedWindows } from "./staggered-input-windows";
-import type { SourceControl } from "../strategy-catalog";
+import type { SourceControl } from "../clock/strategy-catalog";
 import { windowMap } from "../installation";
 
 const entityOf = (node: string): string => node.split("/")[0];

@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, generateQuietClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { generateStaged, resumeStaged, STAGED_POLICY_VERSION } from "./staged";
-import type { MakerLogEvent } from "./maker-log";
+import type { MakerLogEvent } from "./run-log/maker-log";
 import { withFindEvents } from "../../tests/crafting/find-events";
 import { once } from "../../tests/crafting/once";
 

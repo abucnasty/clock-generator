@@ -3,15 +3,15 @@ import { ItemSet, sameItem } from '../data/item-ref';
 import type { ItemRef } from '../data/item-ref';
 import type { SerializableMachineFacts } from '../data-types/machine-facts';
 import { InserterStatus, MachineStatus } from '../state';
-import { recoveryBinsOf } from './disturbance-trial';
+import { recoveryBinsOf } from './trial/disturbance-trial';
 import { subtickClockForWindowCycle } from '../common/subtick-window-cycle';
 import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { CompactEntityStateTransitions, CompactStateTransitionHistory, transitionsOf } from './sequence/compact-history';
 import { kickStartTaken } from './kick-start';
 import type { SpareTime } from './why-not-stable';
 import { recipeForItemTransfers } from '../config/output-transfer';
-import { machineNameOf, type MachineToName } from './machine-name';
-import { capitalized, entityNameOf, textWords, type BuildToName } from './entity-name';
+import { machineNameOf, type MachineToName } from './names/machine-name';
+import { capitalized, entityNameOf, textWords, type BuildToName } from './names/entity-name';
 
 
 

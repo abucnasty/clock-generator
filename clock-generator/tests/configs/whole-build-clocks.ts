@@ -3,7 +3,7 @@
 import { automationRow } from '../../src/test-data/automation-row';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import type { Config } from '../../src/config';
-import type { SerializableClockWindows } from '../../src/crafting/clock';
+import type { SerializableClockWindows } from '../../src/crafting/clock/clock';
 import { judgeSharedLanes } from '../../src/crafting/shared-lane-verdict';
 
 /** The 72-tick clock of two output swings each output cycle: outputs open 2-14 and inputs 29-52, a clock the game fails at 9 tiles */

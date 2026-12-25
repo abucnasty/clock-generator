@@ -42,5 +42,6 @@ for (const run of LAB_RUNS) test(`labs: ${run.name}`, async context => {
             expect(recording.cells[cell.name].t.length, cell.name).toBeGreaterThanOrEqual(cell.until ?? run.ticks);
             if (cell.mode !== "run") expect(recording.trials[cell.name].length, cell.name).toBe(run.stocks.length);
         }
+        for (const row of run.rows ?? []) expect(recording.rows![row.name].t.length, row.name).toBeGreaterThanOrEqual(row.until ?? run.ticks);
     } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}
 }, 2_000_000);

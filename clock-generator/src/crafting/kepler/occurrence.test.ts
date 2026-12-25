@@ -5,7 +5,7 @@ import { parseConfigFromObject } from "../../config/config-browser";
 import { proposeChest } from "./propose";
 import { encodeBlueprintFileBrowser, decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import type { ClockAlternative } from "../alternatives-types";
-import type { EntityRoutes } from "../enable-control-router";
+import type { EntityRoutes } from "../clock/enable-control-router";
 import { inputKeyOf, occurrenceOf, comparisonStore } from "./occurrence";
 
 const rule = "kepler_chest_v1";

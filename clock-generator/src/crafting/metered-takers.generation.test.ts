@@ -4,8 +4,8 @@ import { createRequire } from "module";
 import path from "path";
 import { OpenRange } from "../data-types";
 import { itemRef } from "../data/item-ref";
-import { stockSeriesOf } from "./machine-stock";
-import { buildAsBuiltConfig, runClockOnBuild } from "./trial-core";
+import { stockSeriesOf } from "./wake-ups/machine-stock";
+import { buildAsBuiltConfig, runClockOnBuild } from "./trial/trial-core";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { type ClockAlternativesResult, type ClockAlternativeRun } from "./alternatives-types";
@@ -20,7 +20,7 @@ import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf } from "./candidates/coordinated-sources-parts";
 import { runCoordinatedSourcesTask } from "./alternatives-tasks";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
-import { CircuitReplay } from "./circuit-replay";
+import { CircuitReplay } from "./clock/circuit-replay";
 
 /** The science outputs of the assemblers, which the output step clocks */
 const SCIENCE_OUTPUTS = [1, 4, 13];

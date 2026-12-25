@@ -3,9 +3,9 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
 import { combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
-import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../output-swing-pass";
+import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
-    type TightenSelectedInput, type WindowMergeCost } from "../../tighten-selected-task";
+    type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
 import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
 import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";

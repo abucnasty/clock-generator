@@ -10,7 +10,7 @@ import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-p
 import { runAlternativeOf } from "./alternatives-run-one";
 import { type AlternativeDefinition, type ClockAlternativeRun, type ClockAlternativesPlan } from "./alternatives-types";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
-import { madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
+import { madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutEvent } from "./trial/confirmation-cut";
 import { withBuildFeeders } from "./copies-verdict";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { stableClockOnOffer } from "./search";

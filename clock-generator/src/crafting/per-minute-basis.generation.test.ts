@@ -3,15 +3,15 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { game_fixture_paths } from "../../tests/game/helpers/fixture-paths";
-import { rotateRanges, type SerializableClockWindows } from "./clock";
-import { signalsPerMinuteOf } from "./clock-signals";
+import { rotateRanges, type SerializableClockWindows } from "./clock/clock";
+import { signalsPerMinuteOf } from "./clock/clock-signals";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
-import { simulateClockOnly, wakeUpsFromStartsOf } from "./trial-long-run";
+import { simulateClockOnly, wakeUpsFromStartsOf } from "./trial/trial-long-run";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { inserterEnds } from "./inserter-counters";
-import { runAsBuiltCheck } from "./trial-as-built";
-import { wakeUpsOfStock } from "./wake-ups";
+import { inserterEnds } from "./wake-ups/inserter-counters";
+import { runAsBuiltCheck } from "./trial/trial-as-built";
+import { wakeUpsOfStock } from "./wake-ups/wake-ups";
 
 function tiled(windows: SerializableClockWindows, period: number, copies: number, offset = 0): Map<string, OpenRange[]> {
     return new Map(Object.entries(windows).map(([id, ranges]) => [

@@ -74,7 +74,8 @@ the build's `research` block, not the profile itself: another browser has its ow
 `clock-generator/search-route`, or queries through [engineClient.ts](src/worker/engineClient.ts). [ESLint](eslint.config.js)
 checks feature boundaries. The [package check](../clock-generator/scripts/engine-boundaries.js) rejects
 imports outside the UI and Node-only dependencies in product code. The [build check](scripts/ui-boundaries.ts)
-follows runtime dependencies of [pure entries](scripts/pure-entries.json). See
+follows runtime dependencies of the files under `checked` in [pure-entries.json](scripts/pure-entries.json);
+other features may import only those under `direct_import` past the feature's entry. See
 [Where to change a decision](../CONTRIBUTING.md#where-to-change-a-decision).
 
 [App.tsx](src/app/App.tsx) supplies [build storage](src/app/pageBuilds.ts) and [result storage](src/app/pageResults.ts).

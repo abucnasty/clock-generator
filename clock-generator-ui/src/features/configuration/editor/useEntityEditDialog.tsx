@@ -14,6 +14,7 @@ export const ENTER_TO_EDIT = 'Press Enter to edit it.';
  */
 export function useEntityEditDialog(onSelectionChange: (selection: EntitySelection | null) => void) {
     const [dialog_open, setDialogOpen] = useState(false);
+    // Not the page's selection, which goes as soon as Save changes the row: the dialog still shows the entity while it fades out
     const [selection, setSelection] = useState<EntitySelection | null>(null);
 
     // the same function while the selection handler is, so a memoised picture that is given it is not drawn again

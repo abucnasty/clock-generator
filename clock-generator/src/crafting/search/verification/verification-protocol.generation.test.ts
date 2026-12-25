@@ -5,7 +5,7 @@ import { parseConfigFromObject } from "../../../config/config-browser";
 import { generateClockAlternatives } from "../../alternatives";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { generateStaged, resumeStaged } from "../../staged";
-import * as checks from "../../trial-as-built";
+import * as checks from "../../trial/trial-as-built";
 
 // These start counts describe the circuit-2 fixture. They do not determine the protocol.
 test.each([

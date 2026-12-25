@@ -414,7 +414,7 @@ The example is of a run with the repeat check.
 ## Reasons
 
 A reason is `{"code": ..., <numbers>}`. The fields of a code are the same every time.
-The list is `MAKER_REASON_CODES` in `src/crafting/maker-log.ts`. A test checks that a log has no code that the list does not have.
+The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test checks that a log has no code that the list does not have.
 
 | Code | Fields | Where it is given |
 | --- | --- | --- |

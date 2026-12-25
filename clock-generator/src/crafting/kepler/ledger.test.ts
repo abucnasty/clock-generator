@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { beginTickLoop, tickLedgerOn, withTickLedger } from "../tick-ledger";
+import { beginTickLoop, tickLedgerOn, withTickLedger } from "../run-log/tick-ledger";
 import { withComparisonLedger, type ComparisonCost } from "./ledger";
 
 const request = { runId: 1, requestId: "test", inputKey: "key", ordinaryRevision: "rev" };

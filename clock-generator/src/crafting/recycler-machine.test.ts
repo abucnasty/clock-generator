@@ -7,9 +7,9 @@ import {ConfigSchema, type Config} from '../config/schema';
 import {assertInserterCoverage, validateInserterCoverage} from '../config/inserter-coverage-validator';
 import {directMachineInsertionLimit} from '../entities/drill/mining-drill-ext';
 import {OutputCyclePlan} from './sequence/cycle/output-cycle';
-import {TargetProductionRate} from './target-production-rate';
+import {TargetProductionRate} from './generate/target-production-rate';
 import {fraction} from '../data-types/fraction';
-import {computeMachineTargetRates} from './machine-target-rates';
+import {computeMachineTargetRates} from './generate/machine-target-rates';
 import {assertOutputTransferGenerationSupported} from '../config/output-transfer-generation';
 import { itemRef, sameItem } from '../data/item-ref';
 

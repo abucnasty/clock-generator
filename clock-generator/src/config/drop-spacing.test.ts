@@ -8,7 +8,7 @@ import { LaneTraffic } from "./lane-traffic";
 import { partCopiesOf } from "../harness/factorio-harness-blueprint";
 import { dropRoomNote } from "../crafting/drop-room-note";
 import { dropSpacingInsights } from "../crafting/insights";
-import { buildToNameOf } from "../crafting/build-names";
+import { buildToNameOf } from "../crafting/names/build-names";
 
 /**
  * The grenade build (GRENADE_240_FILLS_BELT_EXACTLY): seven copies 12 tiles apart drop onto a turbo belt of two lanes. Inserters 1 and 2

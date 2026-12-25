@@ -2,46 +2,46 @@ import type { Config, EnableControlOverrideConfig } from '../../config';
 import type { LaneCheckObserver } from '../lane-check-observer';
 import type { ItemRef } from '../../data/item-ref';
 import type { WitnessSummary } from './takt-output-witness-helpers';
-import type { InserterTimetableRecord } from '../timetable';
-import type { TaktStepAttempt } from '../maker-log';
+import type { InserterTimetableRecord } from '../run-log/timetable';
+import type { TaktStepAttempt } from '../run-log/maker-log';
 import type { Ratio } from '../../entities/traits/ratio';
 import type { BuildCopies } from '../sequence/build-copies';
 import type { SwingWindowCyclePruning } from './clock-window-cycle-limit';
 import type { NotMadeClock } from '../why-not-stable';
 import type { ClockAlternativeRun } from '../alternatives-types';
-import type { MakerLogSink } from '../maker-log';
+import type { MakerLogSink } from '../run-log/maker-log';
 import type { InserterClock } from '../sequence/unplanned-inserter-clock';
-import type { ConfirmationCutEvent } from '../confirmation-cut';
-import type { MovingPickupPhases } from '../moving-pickup-phase-starts';
+import type { ConfirmationCutEvent } from '../trial/confirmation-cut';
+import type { MovingPickupPhases } from '../trial/moving-pickup-phase-starts';
 import type { Duration, OpenRange } from '../../data-types';
 import type { EntityRegistry } from '../../entities';
 import type { InserterHandContents } from '../../state';
 import type { ClockSchedule, DeciderOrder, SubtickClock } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
 import type { EntityTransferCountMap, SerializableTransferPlan } from '../sequence/cycle/swing-counts';
-import type { CraftingMargin, RandomAmountMargin } from '../random-margins';
-import type { ExhaustPlan } from '../exhaust';
+import type { CraftingMargin, RandomAmountMargin } from '../candidates/random-margins';
+import type { ExhaustPlan } from '../candidates/exhaust';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
 import { OutputCyclePlan, plannedWithFractionalSwings, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
-import type { TakerOrder } from '../taker-order';
-import type { FullOutputChest } from '../full-output-chests';
-import type { ExportShortfall } from '../export-delivery';
+import type { TakerOrder } from '../trial/taker-order';
+import type { FullOutputChest } from '../trial/full-output-chests';
+import type { ExportShortfall } from '../trial/export-delivery';
 import type { Logger } from '../../common/logger';
 import type { FuelLevelSeries, FuelPlan } from '../fuel-view';
-import type { StockDetail, StockRecording } from '../machine-stock';
-import type { WakeCount, WakeCountRequest } from '../wake-count';
-import type { TimelineRecording, TimelineRecordingOptions } from '../timeline-recording';
-import type { DisturbanceTrialOptions, LossOutcome } from '../disturbance-trial';
+import type { StockDetail, StockRecording } from '../wake-ups/machine-stock';
+import type { WakeCount, WakeCountRequest } from '../wake-ups/wake-count';
+import type { TimelineRecording, TimelineRecordingOptions } from '../run-log/timeline-recording';
+import type { DisturbanceTrialOptions, LossOutcome } from '../trial/disturbance-trial';
 import type { SerializableTransferHistory } from '../sequence/transfer-history-serializer';
 import type { MachineFactsEntry } from '../insights-core';
 import type { CompactStateTransitionHistory, PortableStateTransitionHistory } from '../sequence/compact-history';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
-import type { ClockBelt, SerializableClockWindows } from '../clock';
-import type { ChestDrillClock } from '../chest-drill-windows';
-import type { FindPreviewObserver } from '../find-production-preview';
-import type { SourceControl } from '../strategy-catalog';
-import type { AlwaysOnReasons } from '../enable-control-router';
+import type { ClockBelt, SerializableClockWindows } from '../clock/clock';
+import type { ChestDrillClock } from '../generate/chest-drill-windows';
+import type { FindPreviewObserver } from '../run-log/find-production-preview';
+import type { SourceControl } from '../clock/strategy-catalog';
+import type { AlwaysOnReasons } from '../clock/enable-control-router';
 import type { AsBuiltStabilityCheck } from '../assessment';
 import type { LateOutputHandsCheck, RawTransferRecord, StateRepeat } from './unclocked-run-build';
 import type { PickupStart, RunOutputCycle, TransferPlan } from './unclocked-run-helpers';
@@ -184,7 +184,7 @@ export interface SwingAttemptResult {
 export interface SwingBackoffReport {
     output_swing_pruning?: { wait: number; skipped: number[] };
     /** An early derived strategy's real checks, separate from ordinary swing simulations. */
-    primitive_grouped_attempt?: import("../round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingAttemptReport;
+    primitive_grouped_attempt?: import("../candidates/round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingAttemptReport;
     /** Counts refused by window cycle arithmetic, never simulated output/hold attempts. */
     window_cycle_limit_pruning?: SwingWindowCyclePruning;
     /** Whether the backoff loop was triggered (false when first attempt was stable or backoff is disabled) */
@@ -230,9 +230,9 @@ export interface BlueprintGenerationResult {
      */
     window_maker?: "arithmetic";
     /** Actual final count/cycles of a secondary offered after a derived primitive primary. */
-    secondary_planning?: import("../round-robin-polling-primitive-policy").SecondaryPlanningProvenance;
+    secondary_planning?: import("../candidates/round-robin-polling-primitive-policy").SecondaryPlanningProvenance;
     /** Internal AUTO scheduling provenance; never an imported or saved user override. */
-    primitive_round_robin_polling?: import("../round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingPolicy;
+    primitive_round_robin_polling?: import("../candidates/round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingPolicy;
     blueprint: FactorioBlueprint;
     /** What the combinators of the blueprint do, as data: what the recording harness wires and cuts a recording by */
     schedule: ClockSchedule;
@@ -697,6 +697,8 @@ export interface RunOptions {
     record_next_repeat?: true;
     /** With `machine_stock`: the core counts the wake-ups of the recording (`BuildRun.wake_count`) */
     wake_count?: WakeCountRequest;
+    /** End the run at the first of these bins (from `from_tick` on) whose output is off `expected` by more than `tolerance` */
+    stop_off_output?: { from_tick: number; bin_ticks: number; expected: number; tolerance: number };
     observe_repeat_proof?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the

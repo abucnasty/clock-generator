@@ -16,7 +16,7 @@ import type { ClockAlternativesResult } from '../../../src/crafting/alternatives
 import { entityRouteProblems } from '../../../src/crafting/generate-blueprint-test-helpers';
 import { withoutOutsideSupply } from '../../../src/config/outside-supply';
 import { createEntityRegistryFromConfig } from '../../../src/crafting/sequence/config-registry';
-import { planningRunMovedNothing } from '../../../src/crafting/enable-control-router';
+import { planningRunMovedNothing } from '../../../src/crafting/clock/enable-control-router';
 
 export const PROPERTIES = [
     'entity-routes-total',
