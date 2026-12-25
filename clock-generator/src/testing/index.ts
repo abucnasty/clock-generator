@@ -35,7 +35,7 @@ export interface EngineSeams {
     tightener: Pick<typeof tighten_verified_clock, "tightenInPasses">;
     proof: Pick<typeof priced_proof, "hasPricedProof">;
     disturbance: Pick<typeof disturbance_trial, "reportOf">;
-    copies: Pick<typeof copies_verdict, "verdictWithCopies">;
+    copies: Pick<typeof copies_verdict, "verdictWithCopies" | "buildFeeders">;
 }
 
 export function engineSeams(): EngineSeams {

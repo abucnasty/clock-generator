@@ -63,30 +63,18 @@ export function runCoordinatedSourcesTask(
     /** The detection of the build (`ClockAlternativeContext.regions`); made again where it is not given and no generation running has it */
     regions?: BuildRegions,
 ): ClockAlternativeRun | null {
-    return runCoordinatedSourcesTaskWithModel(openOrdinaryModel(), given, input, options, assessed_signatures, regions);
-}
-
-export function runCoordinatedSourcesTaskWithModel(
-    model: PreferenceModel,
-    given: Config,
-    input: CoordinatedSourcesInput,
-    options: GenerateClockOptions = {},
-    assessed_signatures: readonly string[] = [],
-    /** The detection of the build (`ClockAlternativeContext.regions`); made again where it is not given and no generation running has it */
-    regions?: BuildRegions,
-): ClockAlternativeRun | null {
     return withRunMemo(() => withBuildFeeders(given, () => {
         const config = withoutOutsideSupply(given);
-        return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () => composeWithHandRoomFallback(model, config, input, options, assessed_signatures));
+        return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () =>
+            runCoordinatedSourcesOnBuild(openOrdinaryModel(), config, input, options, assessed_signatures));
     }), undefined, undefined, shouldRecordProof(given, options));
 }
 
-
-
-
-
-
-function composeWithHandRoomFallback(model: PreferenceModel, config: Config, input: CoordinatedSourcesInput, options: GenerateClockOptions,
+/**
+ * `runCoordinatedSourcesTask` inside a generation of the build that is running: `config` is the build without its outside supply, and the
+ * generation has set the run memo, the feeders and the regions. An entry that sets the feeders from such a `config` would find none.
+ */
+export function runCoordinatedSourcesOnBuild(model: PreferenceModel, config: Config, input: CoordinatedSourcesInput, options: GenerateClockOptions,
     assessed_signatures: readonly string[]): ClockAlternativeRun | null {
     if (input.wider === undefined) return coordinatedSourcesOnWindowCycles(model, config, input, options, assessed_signatures);
     const compose = (trial: CoordinatedSourcesInput) => {

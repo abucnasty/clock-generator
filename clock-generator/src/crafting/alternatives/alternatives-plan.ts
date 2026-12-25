@@ -359,28 +359,26 @@ export function planClockAlternatives(
     onTasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
     pass?: OutputSwingPass,
 ): ClockAlternativesPlan {
-    return planClockAlternativesWithModel(openOrdinaryModel(), config, options, onTasks, pass);
-}
-
-export function planClockAlternativesWithModel(
-    model: PreferenceModel,
-    config: Config,
-    options: GenerateClockOptions = {},
-    /**
-     * Called with the tasks once the primary clock is made, before it is assessed (its backpressure losses tried): the
-     * tasks need its clock, not its assessment, so they can run alongside the rest of the primary alternative. A task
-     * that makes the primary clock again can pass its signature to runClockAlternativeTask.
-     */
-    onTasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
-    pass?: OutputSwingPass,
-): ClockAlternativesPlan {
-    const plan = withRunMemo(() => withBuildFeeders(config, () => {
+    return withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned (made here where no generation running has made it): every planner
         // reads it (`currentBuildRegions`, the context)
-        const regions = currentBuildRegions() ?? buildRegionsOf(build);
-        return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(model, build, options, regions, onTasks)));
+        return withBuildRegions(currentBuildRegions() ?? buildRegionsOf(build), () => planClockAlternativesOnBuild(openOrdinaryModel(), build, options, onTasks, pass));
     }), undefined, undefined, shouldRecordProof(config, options));
+}
+
+/**
+ * `planClockAlternatives` inside a generation of the build that is running: `build` is the build without its outside supply, and the
+ * generation has set the run memo, the feeders and the regions. An entry that sets the feeders from such a `build` would find none.
+ */
+export function planClockAlternativesOnBuild(
+    model: PreferenceModel,
+    build: Config,
+    options: GenerateClockOptions,
+    onTasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
+    pass?: OutputSwingPass,
+): ClockAlternativesPlan {
+    const plan = withOutputSwingPass(build, pass ?? activeOutputSwingPass(build), () => planPrimaryAndTasks(model, build, options, currentBuildRegions()!, onTasks));
     reportClockArrival(plan.primary, options.onClockArrival, { id: "primary", index: 0 }, listedForFind([plan.primary], plan.context.output_swing_pass, model).alternatives);
     return plan;
 }

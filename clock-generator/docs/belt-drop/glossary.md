@@ -25,8 +25,8 @@ The game can hold the lines of neighbouring belts as **one** transport line, or 
 own, and the game joins them later. It splits a lane again near a tile that an inserter drops on or a belt side-loads onto: see
 ["Where a lane is split" in the timing page](timing.md#where-a-lane-is-split). In these pages an underground end is **one line** when it is
 joined with its tunnel (an exit also with the belt after it, if there is one), and **two lines** when it is held apart. The ticks at an underground end
-depend on this. The runs `age-turbo`, `ends-turbo`, `bends-turbo` and `lanes-turbo` log it for each tick. The other runs do **not** log it. The recordings do not
-show what sets the tick in which the game joins or splits a line, nor the state of the lines in a real build.
+depend on this. The runs `age-turbo`, `ends-turbo`, `bends-turbo`, `lanes-turbo`, `joins-turbo`, `close-turbo`, `paths-turbo` and `tunnels-turbo` log it for each tick.
+The other runs do **not** log it. The recordings do not show what sets the tick in which the game joins or splits a line, nor the state of the lines in a real build.
 
 **Position** (the *landing*) is what the game reports for a stack: the distance in tiles to the end of the piece it stands in, read in the
 tick the stack appears, after that tick's step of the belt. A turbo belt steps 1/8 tile a tick, so a stack placed at a spot is read

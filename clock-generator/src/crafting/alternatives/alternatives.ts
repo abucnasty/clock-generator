@@ -44,9 +44,9 @@ import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, 
 import { alternativeDefinitions } from './alternatives-definitions';
 import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
-import { planClockAlternativesWithModel, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
+import { planClockAlternativesOnBuild, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
-import { runCoordinatedSourcesTaskWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
+import { runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
@@ -80,22 +80,13 @@ export function runRegionLayerTask(
     options: GenerateClockOptions = {},
     assessed_signatures: readonly string[] = [],
 ): ClockAlternativeRun | null {
-    return runRegionLayerTaskWithModel(openOrdinaryModel(), given, input, options, assessed_signatures);
-}
-
-export function runRegionLayerTaskWithModel(
-    model: PreferenceModel,
-    given: Config,
-    input: RegionLayerInput,
-    options: GenerateClockOptions = {},
-    assessed_signatures: readonly string[] = [],
-): ClockAlternativeRun | null {
     return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
-        regionLayerRunOf(model, withoutOutsideSupply(given), input, options, assessed_signatures))),
+        runRegionLayerOnBuild(openOrdinaryModel(), withoutOutsideSupply(given), input, options, assessed_signatures))),
         undefined, undefined, shouldRecordProof(given, options)));
 }
 
-function regionLayerRunOf(model: PreferenceModel, config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
+/** `runRegionLayerTask` inside a generation of the build that is running, which has set the run memo, the feeders and the regions (see `runCoordinatedSourcesOnBuild`) */
+function runRegionLayerOnBuild(model: PreferenceModel, config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
     if (currentRegionScope() !== undefined) return null;
     const made = regionCutOf(config, input.regions);
     if (made === null) return null;
@@ -353,7 +344,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const nested = currentRegionScope() !== undefined;
     const open = stagedGatesOpen();
     let host!: ReturnType<typeof nodePass>;
-    const plan = planClockAlternativesWithModel(model, config, { ...options, onClockArrival: run => { primary_arrival = ticksSoFar(); onArrival?.(run); }, onProgressDetail: report, onNotMade },
+    const plan = planClockAlternativesOnBuild(model, config, { ...options, onClockArrival: run => { primary_arrival = ticksSoFar(); onArrival?.(run); }, onProgressDetail: report, onNotMade },
         (context, tasks, signature) => {
             host = nodePass(model, attempt, config, options, context, tasks, signature, nested, open, isFluidSetpoint(config));
         });
@@ -505,8 +496,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         report();
         const settings = { ...options, onProgressDetail: report, onNotMade };
         const run = group === "composition" ? timedMaker(id, () =>
-            runCoordinatedSourcesTaskWithModel(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures, plan.context.regions))
-            : group === "region" ? runRegionLayerTaskWithModel(model, config, region_input!, settings, input.assessed_signatures)
+            runCoordinatedSourcesOnBuild(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures))
+            : group === "region" ? runRegionLayerOnBuild(model, config, region_input!, settings, input.assessed_signatures)
             : runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model);
         runs.push(run);
         run_slots.push(id);
@@ -635,7 +626,7 @@ function exploredRuns(model: PreferenceModel, input: {
     }
     if (isExplored("coordinated_sources") && input.ranked_ids.length > 0) {
         report(COORDINATED_SOURCES_LABEL);
-        const run = inStagedSlot(COORDINATED_SOURCES_MAKER, () => runCoordinatedSourcesTaskWithModel(model, config,
+        const run = inStagedSlot(COORDINATED_SOURCES_MAKER, () => runCoordinatedSourcesOnBuild(model, config,
             coordinatedSourcesInputOfWithModel(model, input.shipped, input.ranked_ids, input.refused_parts), { ...options, onProgressDetail: report, onNotMade: undefined }, shipped_signatures));
         noteSlot(COORDINATED_SOURCES_MAKER, "attempted", null, run !== null);
         made(COORDINATED_SOURCES_MAKER, run);

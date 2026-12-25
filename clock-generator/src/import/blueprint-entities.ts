@@ -112,6 +112,8 @@ export type BlueprintEntityRead = {
     control_behavior?: Record<string, unknown>;
     /** An inserter's `spoil_priority` (`spoiled-first` or `fresh-first`), with no default here; only a text value is kept */
     spoil_priority?: string;
+    /** A rocket silo set to "Automatic requests from space platforms"; the game writes no key where it is off */
+    use_transitional_requests?: true;
     /** True where one of the blueprint's wires has the entity at either end; no key where none does */
     wired?: true;
 };

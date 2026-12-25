@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IMPORT_LISTS, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel,
     type ImportSelections, type ImportList, type ItemRef } from 'clock-generator/light';
-import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
+import type { Config, ImportNote, PasteRefusal, RefusedRows, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
 import { FLUIDS } from '@/utils/fluids';
 import { ratePrecisionProblem } from '@/utils/ratePrecision';
 import { useConfigSnapshot } from '@/hooks/useConfigSnapshot';
@@ -85,6 +85,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         ? { questions: unresolvedCount(blueprint.pasted.questions), failed: blueprint.failed, asking: blueprint_ask_out,
             missing_circuit_recipes: blueprint.pasted.missing_circuit_recipes,
             requester_blockers: blueprint.pasted.requester_blockers,
+            silo_blockers: blueprint.pasted.silo_blockers,
             pictureNumber: number => pictureNumberOf(blueprint.pasted, number),
             choosing_product: product_mode && !current_product ? (section_product_mode ? 'section' : 'blueprint') : undefined } : null;
     // the paste's own causes, with no split: the split's candidate rests on these, so it cannot read its own
@@ -197,18 +198,23 @@ export function useImportPreviewState({ current_form, current_target, item_names
         return form === null ? null : formDataToConfig(form);
     })();
     const refusal_snapshot = useConfigSnapshot(refusal_config);
-    const refusal_key = refusal_snapshot?.key ?? null;
+    // an inserter or drill that loads a blocked silo is refused by the paste's own cause, so the clock generator says nothing more of it
+    const pastes = (list: ImportList) => selected_preview?.counts.find(row => row.category === list)?.replacing === true;
+    const blockedRows = (list: 'inserters' | 'drills') => pastes(list) ? (pasted?.silo_blockers ?? []).flatMap(blocker => blocker[list]) : [];
+    const refused_rows = JSON.stringify({ inserters: blockedRows('inserters'), drills: blockedRows('drills') } satisfies RefusedRows);
+    const refusal_key = refusal_snapshot === null ? null : `${refusal_snapshot.key}\n${refused_rows}`;
     const [clock_refusals, setClockRefusals] = useState<{ key: string; refusals: readonly PasteRefusal[] } | null>(null);
     useEffect(() => {
         if (refusal_snapshot === null) return;
-        const { key: refusal_key, config } = refusal_snapshot;
+        const { key, config } = refusal_snapshot;
+        const asked_key = `${key}\n${refused_rows}`;
         let live = true;
         // an answer that is no list (none, or a failed ask) shows no refusal: Check still refuses the build after import
-        askEngine({ kind: 'paste-refusals', config }).then(
-            refusals => { if (live) setClockRefusals({ key: refusal_key, refusals: Array.isArray(refusals) ? refusals : [] }); },
-            () => { if (live) setClockRefusals({ key: refusal_key, refusals: [] }); });
+        askEngine({ kind: 'paste-refusals', config, already_refused: JSON.parse(refused_rows) as RefusedRows }).then(
+            refusals => { if (live) setClockRefusals({ key: asked_key, refusals: Array.isArray(refusals) ? refusals : [] }); },
+            () => { if (live) setClockRefusals({ key: asked_key, refusals: [] }); });
         return () => { live = false; };
-    }, [refusal_snapshot]);
+    }, [refusal_snapshot, refused_rows]);
     const refusals = clock_refusals !== null && clock_refusals.key === refusal_key ? clock_refusals.refusals : [];
     /** The pasted entity of a row that Import would write: a unit plan's row goes back to the pasted row it keeps */
     const pastedEntity = (list: ImportList, id: number): MessageEntity | null => {

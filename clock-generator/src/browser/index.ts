@@ -85,7 +85,7 @@ export {
     assertInserterCoverage,
 } from '../config/inserter-coverage-validator';
 export { insertersScopeProblem, beltPickupSinkRefusal } from '../config/inserter-scope';
-export { pasteRefusals, type PasteRefusal } from '../config/paste-refusals';
+export { pasteRefusals, type PasteRefusal, type RefusedRows } from '../config/paste-refusals';
 export { uncalibratedBeltPickups, beltPickupNotTestedNote } from '../config/pickup-calibration';
 export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, oneSideOverfilledWarning, sidesOverfilledByOneCopy } from '../config/lane-capacity-validator';
 // the facts of each lane of a config, its end and its role among them, as the engine reads them
