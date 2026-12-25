@@ -645,3 +645,80 @@ fn the_machines_list_of_a_part_hand_at_a_container_is_in_the_repeat_key_and_in_a
     a_craft_starts(&mut copy);
     assert!(active(&copy, part), "the copy's part hand is woken too");
 }
+
+/// A legendary stack inserter that takes plates from a backed-up turbo belt, with the arm that turns and extends, into a
+/// chest of one stack with `contents` plates in it. The taker at the chest, held off, is let go by the test
+fn belt_to_chest(source: &Value, contents: f64) -> (World, [usize; 3]) {
+    let plate = item("iron-plate");
+    let lane = json!({"ingredient": plate, "stack_size": 4, "lane_end": {"kind": "dead_end"}});
+    let mut from = json!({"type": "belt", "id": 1, "near_lane": 1});
+    from.as_object_mut().unwrap().extend(source.as_object().unwrap().clone());
+    let (mut world, labels) = world_of_config(json!({
+        "setpoint": {"item": plate, "items_per_second": 1, "copies": 1},
+        "machines": [],
+        "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [lane, lane]}],
+        "chests": [
+            {"id": 1, "type": "buffer-chest", "storage_size": 1, "item_filter": plate},
+            {"id": 2, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}
+        ],
+        "inserters": [
+            {"id": 1, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "source": from, "sink": {"type": "chest", "id": 1}, "filters": [plate]},
+            {"id": 2, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "source": {"type": "chest", "id": 1}, "sink": {"type": "chest", "id": 2}, "filters": [plate]}
+        ]
+    }));
+    let arms = ["1", "2"].map(|id| inserter(&labels, id));
+    world.inserters[arms[0]].control = Control::always();
+    world.inserters[arms[1]].control = Control::never();
+    assert!(world.inserters[arms[0]].turning.is_some(), "an arm that turns and extends: {source}");
+    let chest = chest_of(&world, arms[0]);
+    let plates = item_by_name(&world, "iron-plate");
+    world.containers[chest].inventory.set(plates, contents);
+    (world, [arms[0], arms[1], chest])
+}
+
+/// The hand, and where the arm is, in each of the updates after the one of the drop. The chest is emptied first
+fn after_the_drop(world: &mut World, arm: usize, chest: usize, ticks: usize) -> Vec<(f64, InserterPhase, f64, f64)> {
+    let plates = item_by_name(world, "iron-plate");
+    world.containers[chest].inventory.set(plates, 0.0);
+    (0..ticks).map(|_| {
+        world.run_tick().unwrap();
+        let turning = world.inserters[arm].turning.as_ref().unwrap();
+        (held(world, arm), world.inserters[arm].status, turning.angle, turning.radius)
+    }).collect()
+}
+
+/// An arm that turns and extends waits over a full chest as any other: asleep, and a take lets it drop a tick later. The
+/// wait changes nothing of its way back and of the pickup after it
+#[test]
+fn an_arm_that_turns_and_extends_drops_a_tick_after_the_take_and_goes_back_as_without_the_wait() {
+    for source in [
+        json!({"pickup_layout": "bend-right-upstream", "pickup_lane_lines": [1, 2]}),
+        json!({"pickup_layout": "bend-left-open-side", "pickup_lane_lines": [1, 2]}),
+        json!({"pickup_layout": "side-exit"}),
+    ] {
+        let (mut free, [arm, _, chest]) = belt_to_chest(&source, 0.0);
+        let plates = item_by_name(&free, "iron-plate");
+        let mut ticks = 0;
+        while free.containers[chest].inventory.get(plates) == 0.0 { free.run_tick().unwrap(); ticks += 1; assert!(ticks < 200, "{source}"); }
+        let expected = after_the_drop(&mut free, arm, chest, 40);
+        assert!(expected.iter().any(|row| row.0 == 16.0), "the next hand fills in that time: {source}");
+
+        // full but for one hand when the inserter sets out: it starts, and finds the chest full when it arrives
+        let (mut world, [arm, taker, chest]) = belt_to_chest(&source, 84.0);
+        while held(&world, arm) < 16.0 { world.run_tick().unwrap(); }
+        world.containers[chest].inventory.set(plates, 100.0);
+        for _ in 0..200 { world.run_tick().unwrap(); }
+        assert_eq!((held(&world, arm), active(&world, arm)), (16.0, false), "asleep with its hand: {source}");
+        world.inserters[taker].control = Control::always();
+        world.controls_changed();
+        world.sched.alarm(world.sched.member_of[taker]);
+        ticks = 0;
+        while held(&world, taker) == 0.0 { world.run_tick().unwrap(); ticks += 1; assert!(ticks < 60); }
+        assert_eq!((held(&world, arm), world.containers[chest].inventory.get(plates)), (16.0, 84.0), "the tick of the take: {source}");
+        world.run_tick().unwrap();
+        assert_eq!((held(&world, arm), world.containers[chest].inventory.get(plates)), (0.0, 100.0), "a tick later: {source}");
+        world.inserters[taker].control = Control::never();
+        world.controls_changed();
+        assert_eq!(after_the_drop(&mut world, arm, chest, 40), expected, "{source}");
+    }
+}
