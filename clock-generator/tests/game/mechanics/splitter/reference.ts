@@ -237,7 +237,7 @@ export class SplitterReference {
      * splitter has closed up to 64: the head takes its way first, then each gap from the front on what it needs. With it, how
      * far each stack behind goes in this tick when the head does go over. Null when nothing is left. The whole step when the
      * next stack is 64 behind it already. After a cut of the lane only the stacks up to it close up, and with none there the
-     * head goes only when the next stack behind the cut is 64 behind it.
+     * head waits at 0 until a stack is past the cut.
      */
     private leftAfterClosing(input: Line, from: number, behind: Line["stacks"]): { left: number; closing: [number, number][] } | null {
         const before = [...behind, ...this.stacksBefore(input)], cut = this.cuts.get(input) ?? Infinity;

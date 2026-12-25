@@ -79,6 +79,7 @@ pub mod output_belt {
         End, Ends, GAP, JoinLine, JoinSplitter, JoinStack, LOADER_TAKE_POSITION, OutputBelt,
         SPLITTER_LANE_LENGTH, STEP,
     };
+    pub(crate) use crate::world::belts::output_belt::{NO_CUT, cut_before};
 }
 pub mod output_belt_config {
     pub(crate) use crate::build::output_belt::{line_events, lines_member};

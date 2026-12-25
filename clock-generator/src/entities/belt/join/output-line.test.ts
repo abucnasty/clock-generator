@@ -33,6 +33,8 @@ describe("the output line of a config that states output_belt", () => {
         const join = outputBeltJoinOf(outputBeltGeometry(sample.output_belt, copySpacingOf(sample.setpoint.copy_offset) ?? 0));
         const line = outputLineOf(sample)!;
         expect(line.layout).toEqual(join.layout);
+        // the join model cuts the lanes before a splitter by the drops
+        expect(line.layout.drops).toEqual([...join.drops.values()]);
         expect(line.end_lines).toEqual(join.infinite_end_lines);
         expect(line.copies).toBe(sample.setpoint.copies);
         expect(line.terminal_lanes).toEqual([]);
@@ -90,6 +92,7 @@ describe("the output line of a config that states output_lines", () => {
             ],
             side_loads: [{ sender: "11/2", receiver: "20/1", lane: "downstream", entity: "underground-exit" }],
             splitters: [],
+            drops: [{ line: "10/2", spot: 128 }, { line: "10/2", spot: 0 }],
         });
         expect([...line.drops.keys()]).toEqual(["2/1", "4/1"]);
         expect(line.drops.get("4/1")).toEqual(graph.drops[0]);
@@ -101,6 +104,6 @@ describe("the output line of a config that states output_lines", () => {
 
     it("reads fallbacks alone as one copy with no line", () => {
         const line = outputLineOf({ ...config, output_lines: { fallbacks: graph.fallbacks } })!;
-        expect(line).toEqual({ layout: { lines: [], side_loads: [], splitters: [] }, drops: new Map(), end_lines: [], copies: 1, terminal_lanes: [], fallbacks: graph.fallbacks });
+        expect(line).toEqual({ layout: { lines: [], side_loads: [], splitters: [], drops: [] }, drops: new Map(), end_lines: [], copies: 1, terminal_lanes: [], fallbacks: graph.fallbacks });
     });
 });

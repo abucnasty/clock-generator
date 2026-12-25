@@ -1357,6 +1357,7 @@ mod proof_ledger_tests {
                 output_drop: Some(1),
             });
             world.belts.output_belt = Some(OutputBelt {
+                closing: vec![],
                 done: 5,
                 resting: false,
                 next_id: 2,
@@ -1369,7 +1370,7 @@ mod proof_ledger_tests {
                         feeds: Some(1),
                         end: End::None,
                         side: None,
-                        splitter_input: None,
+                        splitter_input: None, cut: crate::output_belt::NO_CUT,
                         ups: vec![],
                         senders: vec![],
                         stacks: vec![JoinStack { id: 1, position: 64 }].into(),
@@ -1380,7 +1381,7 @@ mod proof_ledger_tests {
                         feeds: None,
                         end: End::Loader,
                         side: None,
-                        splitter_input: None,
+                        splitter_input: None, cut: crate::output_belt::NO_CUT,
                         ups: vec![0],
                         senders: vec![],
                         stacks: Default::default(),

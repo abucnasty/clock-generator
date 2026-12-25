@@ -78,6 +78,7 @@ export function outputLineOf(config: OutputLineConfig): OutputLine | null {
                 side_loads: graph.side_loads.map(load => ({ sender: load.sender, receiver: load.receiver, lane: load.side, entity: load.onto })),
                 splitters: graph.splitters.map(splitter => ({ inputs: splitter.inputs, outputs: splitter.outputs,
                     input_priority: splitter.input_priority, output_priority: splitter.output_priority })),
+                drops: graph.drops.map(({ line, spot }) => ({ line, spot })),
             },
             drops: byInserterThenCopy(graph.drops.map(drop => ({ ...drop }))),
             end_lines: graph.lines.filter(line => line.end === "loader").map(line => line.id),
