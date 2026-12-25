@@ -17,7 +17,7 @@
 #                                           BLAST_REPEAT_CHECK=1, which the option sets with BLAST_LOG=1. It runs clocks the generation does not run, so
 #                                           a job takes longer; it changes no job file and no record file, and the key does not hold it
 #   blast.sh run <worktree> <out> --stages full|improve [--coverage deeper-as-today|exhaustive] [-n N] [--no-store] [--log] [--no-build]
-#                                           the staged generation (generateStaged, src/crafting/staged.ts) with every per-job option, in place of
+#                                           the staged generation (generateStaged, src/crafting/alternatives/staged.ts) with every per-job option, in place of
 #                                           generateClockAlternatives; a coverage left out is deeper-as-today, which runs today's fresh deeper run
 #                                           (overrides.search_for_fewer_wake_ups). The job files keep the legacy fields under their keys, so compare and
 #                                           record check read them as they read any job, and add `staged`: the manifest and the tick ledger by layer and

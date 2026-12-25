@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config";
 import { fraction } from "../data-types/fraction";
-import { runClockAlternativeTask } from "./alternatives-plan";
+import { runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import * as generation from "./generate/generate-clock";
 import { SecondaryPlanningInvariantError, secondaryPlanningCountOf, verificationPlanningConfigOf, verificationTerminalCountOf, withSecondaryPlanningProvenance } from "./candidates/round-robin-polling-primitive-policy";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";

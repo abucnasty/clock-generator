@@ -4,7 +4,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { gearsOfThree } from "../../tests/configs/gears-of-three";
 import { generateClockAlternatives } from "../index";
-import { generateQuietClockAlternatives } from "./alternatives";
+import { generateQuietClockAlternatives } from "./alternatives/alternatives";
 import * as generation from "./generate/generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "./run-log/maker-log";

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withUnstatedLaneEnds } from "../../entities/traits/lane-ends";
-import { generateClockAlternatives } from "../alternatives";
+import { generateClockAlternatives } from "../alternatives/alternatives";
 import { quiet, SEARCH_LABELS } from "../generate-blueprint-test-helpers";
 import * as makers from "../run-log/maker-log";
 import { TIGHTEN_SELECTED_MAKER } from "../generate/tighten-selected-task";

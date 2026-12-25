@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { valueKeyOf } from "./staged";
+import { valueKeyOf } from "./alternatives/staged";
 import { variantJobs } from "../../tests/game/builds/variant-jobs";
 import { expectStagedParts, stagedRun } from "../../tests/crafting/staged-runs";
 

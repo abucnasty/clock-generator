@@ -1,4 +1,4 @@
-import type { ClockAlternative } from "../../alternatives-types";
+import type { ClockAlternative } from "../../alternatives/alternatives-types";
 import type { DisturbanceTrialReport, LossOutcome } from "../../trial/disturbance-trial";
 import { clockProofOf, type ClockAssessment } from "../../assessment";
 import type { observedAsBuiltCheck } from "../../trial/trial-as-built";

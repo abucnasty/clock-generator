@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
-import { generateClockAlternatives } from "../alternatives";
+import { generateClockAlternatives } from "../alternatives/alternatives";
 import { type GenerateClockOptions } from "../plan/unclocked-run-types";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { openNativeSession } from "../../node";

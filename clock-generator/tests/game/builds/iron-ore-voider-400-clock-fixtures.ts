@@ -6,7 +6,7 @@ import {expect} from "vitest";
 import {Config} from "../../../src/config";
 import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
-import { generateClockAlternatives } from "../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../src/crafting/alternatives/alternatives";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../helpers/probe-source";

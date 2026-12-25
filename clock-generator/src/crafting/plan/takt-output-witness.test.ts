@@ -4,7 +4,7 @@ import { ConfigSchema, type Config } from "../../config/schema";
 import { itemRef } from "../../data/item-ref";
 import { stockSeriesOf } from "../wake-ups/machine-stock";
 import { Duration, OpenRange } from "../../data-types";
-import { runTaktWitnessTask } from "../alternatives-tasks";
+import { runTaktWitnessTask } from "../alternatives/alternatives-tasks";
 import { quiet } from "../generate-blueprint-test-helpers";
 import * as trial from "../trial/trial";
 import { timetableRecordsOf } from "../run-log/timetable";

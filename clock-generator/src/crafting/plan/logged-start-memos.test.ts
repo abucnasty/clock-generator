@@ -4,7 +4,7 @@ import { ConfigSchema, type Config } from "../../config/schema";
 import { CollectingLogger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
 import { openNativeSession } from "../../node";
-import { generateQuietClockAlternatives } from "../alternatives";
+import { generateQuietClockAlternatives } from "../alternatives/alternatives";
 import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 import { withTickLedger } from "../run-log/tick-ledger";
 import { clockSeamInputs } from "../trial/trial-core";

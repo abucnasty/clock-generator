@@ -1,33 +1,33 @@
-import { observeVerification, type VerificationEvent } from "./search/verification/record";
+import { observeVerification, type VerificationEvent } from "../search/verification/record";
 import { createRequire } from "module";
 import path from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives } from "./alternatives-plan";
 import { type ClockAlternativeContext, type ClockAlternativesResult } from "./alternatives-types";
-import type { Config } from "../config/schema";
-import type { MakerLogEvent } from "./run-log/maker-log";
-import { quiet, withSearches } from "./generate-blueprint-test-helpers";
-import { decidersOf } from "./candidates/region-copies";
-import type { BuildRegions } from "./graph/build-regions";
-import type { RegionOrbit } from "./graph/regions";
-import type { LaneCheckEvent } from "./lane-check-observer";
-import type { JudgedConfigHash } from "./judged-config-hash";
-import type { ClockOnCopies } from "./copies-verdict";
-import type { TightenSelectedInput } from "./generate/tighten-selected-task";
-import { twoFoundries } from "../../tests/configs/foundry-takers";
-import { once } from "../../tests/crafting/once";
-import { tracePlanner } from "../../tests/crafting/planner-trace";
-import { captureTightenSelectedInput, expectWorkerParityOn } from "../../tests/crafting/tighten-worker-parity";
+import type { Config } from "../../config/schema";
+import type { MakerLogEvent } from "../run-log/maker-log";
+import { quiet, withSearches } from "../generate-blueprint-test-helpers";
+import { decidersOf } from "../candidates/region-copies";
+import type { BuildRegions } from "../graph/build-regions";
+import type { RegionOrbit } from "../graph/regions";
+import type { LaneCheckEvent } from "../lane-check-observer";
+import type { JudgedConfigHash } from "../judged-config-hash";
+import type { ClockOnCopies } from "../copies-verdict";
+import type { TightenSelectedInput } from "../generate/tighten-selected-task";
+import { twoFoundries } from "../../../tests/configs/foundry-takers";
+import { once } from "../../../tests/crafting/once";
+import { tracePlanner } from "../../../tests/crafting/planner-trace";
+import { captureTightenSelectedInput, expectWorkerParityOn } from "../../../tests/crafting/tighten-worker-parity";
 
 /** The first orbit of a detection that is not refused */
 const firstOrbitOf = (regions: BuildRegions | undefined): RegionOrbit | undefined =>
     regions?.orbits?.flatMap(it => it.kind === "orbit" ? [it.orbit] : [])[0];
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the finder is watched on the module the engine calls
-const regions = createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", "graph", "regions.js"));
+const regions = createRequire(__filename)(path.join(__dirname, "..", "..", "..", "dist", "crafting", "graph", "regions.js"));
 // and the checks of the lanes the copies share, on the modules that make them
-const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", ...file));
+const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "..", "dist", "crafting", ...file));
 const copies = crafting("copies-verdict.js");
 const hashing = crafting("judged-config-hash.js");
 const { windowKey } = crafting("installation", "index.js");

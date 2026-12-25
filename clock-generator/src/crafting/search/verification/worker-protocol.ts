@@ -1,6 +1,6 @@
 import type { Config } from "../../../config";
-import type { ClockAlternative, ClockAlternativeContext, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
-import { shouldRecordProof } from "../../alternatives-types";
+import type { ClockAlternative, ClockAlternativeContext, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
+import { shouldRecordProof } from "../../alternatives/alternatives-types";
 import { userForcedTerminalSwingCount, type OutputSwingListing, type OutputSwingPass } from "../../generate/output-swing-pass";
 import type { findContextOf } from "../rank";
 import { canonicalVerificationJson as canonical, deeperVerificationSignature } from "./verification-signature";

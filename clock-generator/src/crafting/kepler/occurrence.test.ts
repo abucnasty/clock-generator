@@ -4,7 +4,7 @@ import { sample } from "../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { proposeChest } from "./propose";
 import { encodeBlueprintFileBrowser, decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
-import type { ClockAlternative } from "../alternatives-types";
+import type { ClockAlternative } from "../alternatives/alternatives-types";
 import type { EntityRoutes } from "../clock/enable-control-router";
 import { inputKeyOf, occurrenceOf, comparisonStore } from "./occurrence";
 

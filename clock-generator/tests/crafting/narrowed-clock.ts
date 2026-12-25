@@ -1,7 +1,7 @@
 // What the tightening of the selected clock (tighten-verified-clock.ts) must keep. Shared by the generation tests of the tightening.
 import { expect } from "vitest";
-import { tightenSelectedInputOf } from "../../src/crafting/alternatives-tasks";
-import type { ClockAlternative } from "../../src/crafting/alternatives-types";
+import { tightenSelectedInputOf } from "../../src/crafting/alternatives/alternatives-tasks";
+import type { ClockAlternative } from "../../src/crafting/alternatives/alternatives-types";
 import { deciderGroupsOf } from "../../src/crafting/installation";
 
 const plannedDecidersOf = (clock: ClockAlternative, before: ClockAlternative) => {

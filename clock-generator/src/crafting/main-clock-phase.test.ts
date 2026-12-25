@@ -19,8 +19,8 @@ import { startDependenceOf } from "./trial/trial-long-run";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 import { canonicalKey } from "./plan/canonical-key";
-import { generateClockAlternatives } from "./alternatives";
-import { type ClockAlternativesResult } from "./alternatives-types";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { type ClockAlternativesResult } from "./alternatives/alternatives-types";
 import { generateClockForConfig } from "./generate/generate-clock";
 import * as unclockedRunTypes from "./plan/unclocked-run-types";
 

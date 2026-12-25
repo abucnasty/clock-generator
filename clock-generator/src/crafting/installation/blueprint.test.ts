@@ -13,7 +13,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import { ConfigSchema } from "../../config/schema";
 import { generateClockForConfig } from "../generate/generate-clock";
-import { generateQuietClockAlternatives } from "../alternatives";
+import { generateQuietClockAlternatives } from "../alternatives/alternatives";
 import { CircuitReplay } from "../clock/circuit-replay";
 import { quiet } from "../generate-blueprint-test-helpers";
 

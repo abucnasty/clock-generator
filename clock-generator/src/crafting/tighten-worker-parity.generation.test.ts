@@ -9,7 +9,7 @@ import { expectWorkerParity, type WorkerParity } from "../../tests/crafting/tigh
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives/alternatives-tasks";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The built engine calls this module through the CommonJS exports that Node caches.
@@ -50,7 +50,7 @@ const narrowing: Partial<Record<(typeof cases)[number][0], (parity: WorkerParity
 };
 
 it("checks Region Layer worker parity on the shared generation in region-layer.generation.test.ts", () => {
-    const source = fs.readFileSync(path.join(__dirname, "region-layer.generation.test.ts"), "utf8");
+    const source = fs.readFileSync(path.join(__dirname, "alternatives", "region-layer.generation.test.ts"), "utf8");
     expect(source).toContain("build = await twoFoundries();");
     expect(source).toMatch(/captureTightenSelectedInput\(\(\) =>\s+generateClockAlternatives\(withSearches\(build\),/);
     // the test as a plain it(): a skipped or commented-out test fails here too

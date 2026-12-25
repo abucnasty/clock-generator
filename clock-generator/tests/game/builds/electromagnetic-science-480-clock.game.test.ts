@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../src/blueprints/serde";
 import { recordInFactorio } from "../../../src/harness/factorio-harness";
 import { scheduledInserterIds } from "../../../src/harness/factorio-harness-blueprint";
-import { generateClockAlternatives } from "../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../src/crafting/alternatives/alternatives";
 import { composeProbeSource } from "../helpers/probe-source";
 import { clockHash } from "../../../src/crafting/clock/clock-identity";
 import { runHolds } from "./clock-controls";

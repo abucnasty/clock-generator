@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives-types";
+import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives/alternatives-types";
 import { clockVerdictOf, type ClockAssessment } from "./assessment";
 import { windowsRoundedTo } from "./installation";
 import { findFailedClause, nearerWithoutWindows, searchesToRun, selectableAsStable, type RoundedClock, combineClockAlternativeRuns, rankingOf, nothingQualifies, type ClockRanking } from "./search";

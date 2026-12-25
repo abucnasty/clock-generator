@@ -2,7 +2,7 @@ import {expect, it} from "vitest";
 import {loadConfigFromFile} from "../config/loader";
 import {config_paths} from "../config/config-paths";
 import {quiet, withSearches, SEARCH_MAKERS} from "./generate-blueprint-test-helpers";
-import {planClockAlternatives, runClockAlternativeTask} from "./alternatives-plan";
+import {planClockAlternatives, runClockAlternativeTask} from "./alternatives/alternatives-plan";
 import {combineClockAlternativeRuns, eachRun} from "./search";
 
 // The logistic science sample (LOGISTIC_SCIENCE_240) as it is, with the belt its clocks are made for, is a job of the record, with its checks

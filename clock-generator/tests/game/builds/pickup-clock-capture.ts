@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import { generateClockAlternatives } from "../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../src/crafting/alternatives/alternatives";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {BuiltClock} from "../../../src/harness/built-clock";
 import { recordInFactorio } from "../../../src/harness/factorio-harness";

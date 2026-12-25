@@ -119,7 +119,7 @@ describe('a coverage check that comes before anything read the game data', () =>
         vi.resetModules();
         await import('../data/factorio-data-file');
         const { FactorioDataService: data } = await import('../data/factorio-data-service');
-        const { generateClockAlternatives } = await import('../crafting/alternatives');
+        const { generateClockAlternatives } = await import('../crafting/alternatives/alternatives');
         expect(data.isInitialized()).toBe(false);
         expect(() => generateClockAlternatives(config, { logger: quiet })).toThrow(
             "Missing inserter coverage (2 issues):\n  - Machine 1 (accumulator): missing input inserter for 'iron-plate'\n"

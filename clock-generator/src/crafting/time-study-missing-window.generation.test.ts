@@ -3,8 +3,8 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { withPlanningPeriod } from "../config/planning-period";
-import { generateClockAlternatives } from "./alternatives";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { MAKER_REASON_CODES, type MakerLogEvent, withMakerLog } from "./run-log/maker-log";
 

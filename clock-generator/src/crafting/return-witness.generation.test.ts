@@ -4,7 +4,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { automationRow } from "../test-data/automation-row";
 import type { Config } from "../config";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The witnesses of whole samples with several copies, and of clocks that share a cached recovery, are checked on the jobs of the record
