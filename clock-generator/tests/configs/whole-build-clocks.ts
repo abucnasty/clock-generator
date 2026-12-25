@@ -1,5 +1,5 @@
-// The rows, clocks and readers shared by the whole-build generation tests (src/crafting/whole-build.generation.test.ts and
-// src/crafting/whole-build-copies.generation.test.ts).
+// The rows, clocks and readers shared by the whole-build generation tests (src/crafting/builds/whole-build.generation.test.ts and
+// src/crafting/builds/whole-build-copies.generation.test.ts).
 import { automationRow } from '../../src/test-data/automation-row';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import type { Config } from '../../src/config';
