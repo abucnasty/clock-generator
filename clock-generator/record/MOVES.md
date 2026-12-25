@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: count the missed wakeups at containers that machines fill
+
+An inserter that goes to sleep at a chest or a car is woken when a machine places a result there later in the same tick, and one that took a part of a hand there is woken by the machine it puts into. Neither was counted. The clocks are the same: no selection, window, verdict, rate or hold moved, and only the counts of these two jobs did.
+
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: worse by the count, not by the clock. `time_division_windows`, selected, counts 700 wakeups a minute instead of 100. Accepted: it is the same clock, and the game has these wakeups (672.9 a minute on its recording). `takt_batches_observed`, not selected, counts 1,575 instead of 300.
+- config-IRON_ORE_VOIDER_400_EXACT_SPEED: worse by the count, not by the clock. `time_division_windows`, selected, counts 1,050 wakeups a minute instead of 0. Accepted for the same reason; this cell has no game recording of its own. `takt_batches_observed`, not selected, counts 2,450 instead of 50.
+
 ## fix: wake inserters at a container a tick after the change
 
 An inserter that waits at a full or empty chest, car, tank, wagon or rocket silo now acts a tick after the take or drop it waits for, as recorded in the game.
