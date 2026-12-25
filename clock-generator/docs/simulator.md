@@ -247,10 +247,10 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
 - The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line, and
   the simulator always uses it. On a new belt the tiles are not joined yet. Later the game splits a lane again near a
   tile that takes drops or a side load. An underground entrance with a tunnel of two to four tiles ends up apart
-  from its tunnel when an inserter keeps dropping onto it, and one with a tunnel of one tile when a second inserter drops
-  onto the same lane two or three belts before it: a hand from beside it or from upstream then drops at `0,1,3,5` where
-  the simulator's drops at `0,1,2,4`. The recordings do not show what sets the tick in which the game joins or splits a
-  lane.
+  from its tunnel when an inserter keeps dropping onto it from beside or from upstream. With a tunnel of one tile this
+  happens when a second inserter drops onto the same lane two or three belts before the entrance (recorded from beside).
+  A hand at the entrance then drops at `0,1,3,5` where the simulator's drops at `0,1,2,4`. The recordings do not show
+  what sets the tick in which the game joins or splits a lane.
 - When a belt with stacks closer than a quarter tile backs up, the game moves the rear stack back. The simulator never
   moves a stack back, so it can fit one stack more on the belt.
 

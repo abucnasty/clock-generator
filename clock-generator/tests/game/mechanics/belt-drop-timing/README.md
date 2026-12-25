@@ -104,7 +104,8 @@ fill the chest 40 ticks after the line was built and do not log the lines; the f
 5,000 ticks at a tunnel of two tiles: all 12 entrances from beside or from upstream ended as two lines, all 12 exits as one.
 
 **Entrances by the length of the tunnel.** In `tunnels-turbo` the chest is filled 640 ticks after the line was built, and the hands go on for 1,258 ticks. Each lane was one line when
-the first hand came. It was split 71 to 577 ticks after the first drop, in another tick in each cell, and stayed so to the end of the log. Two inserters beside the entrance (one on each side) and two upstream of it gave the same:
+the first hand came. It was split 71 to 577 ticks after the first drop, in another tick in each cell, and stayed so to the end of the log. Each length was recorded in
+four cells with one inserter each: two beside the entrance, one on each side, and two upstream of it. All four gave the same:
 
 | Tiles in the tunnel | The lane is split | First four stacks after the split |
 | --- | --- | --- |
