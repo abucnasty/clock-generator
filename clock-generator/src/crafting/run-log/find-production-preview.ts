@@ -7,7 +7,7 @@ import { EntityId } from "../../entities/entity-id";
 import type { ClockAlternative, ClockAlternativeRun } from "../alternatives-types";
 import type { SerializableClockWindows } from "../clock/clock";
 import { findTopologyOf } from "./find-topology";
-import type { OutputSwingPass } from "../output-swing-pass";
+import type { OutputSwingPass } from "../generate/output-swing-pass";
 import { findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "../search";
 import { ticksSoFar } from "./tick-ledger";
 import { shiftRangesForCircuitLatency, windowKey, windowRecords } from "../installation";

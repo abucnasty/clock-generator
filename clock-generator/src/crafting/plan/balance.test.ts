@@ -13,7 +13,7 @@ import { madeTargetBalance } from "../sequence/cycle/cycle-transfers";
 import { outputPathOf } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { validateConfig } from "./validate-config";
-import { TargetProductionRate } from "../target-production-rate";
+import { TargetProductionRate } from "../generate/target-production-rate";
 import { balanceBuildOf, balanceOf, loopUsesAll, windowCycleCyclesOf } from "./balance";
 
 /** The balance of a config at so many output swings a cycle in hands of 16, with the cycle's exact ticks */

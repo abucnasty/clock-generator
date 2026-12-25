@@ -17,8 +17,8 @@ const stub = vi.hoisted(() => ({
     empty: false,
 }));
 
-vi.mock("./generate-clock", async importOriginal => {
-    const actual = await importOriginal<typeof import("./generate-clock")>();
+vi.mock("./generate/generate-clock", async importOriginal => {
+    const actual = await importOriginal<typeof import("./generate/generate-clock")>();
     const original = actual.generateClockWithSwingBackoff as (config: Config, options: GenerateClockOptions, ...rest: unknown[]) => BlueprintGenerationResult;
     return {
         ...actual,

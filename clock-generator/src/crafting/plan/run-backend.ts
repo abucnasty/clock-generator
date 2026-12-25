@@ -6,7 +6,7 @@ import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run-types";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
-import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
+import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../generate/output-swing-pass";
 import { withTickPurpose } from "../run-log/tick-ledger";
 import { madeAtEndsOf } from "./core-copies-wire";
 import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, outputBeltOf } from "./core-result";

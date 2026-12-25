@@ -2,7 +2,7 @@ import type { Logger } from "../common/logger";
 import type { Config } from "../config";
 import { Entity, EntityId } from "../entities";
 import { windowMap } from "./installation";
-import { withChestDrillWindows } from "./chest-drill-windows";
+import { withChestDrillWindows } from "./generate/chest-drill-windows";
 import type { SerializableClockWindows } from "./clock/clock";
 import type { ClockRunForLog } from "./run-log/one-copy-log";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";

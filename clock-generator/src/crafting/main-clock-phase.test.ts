@@ -21,7 +21,7 @@ import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 import { canonicalKey } from "./plan/canonical-key";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternativesResult } from "./alternatives-types";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import * as unclockedRunTypes from "./plan/unclocked-run-types";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };

@@ -65,7 +65,7 @@ export {
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
     rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding,
 } from "../crafting/search";
-export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/fill-report";
+export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
 export { REGION_LAYER_LABEL } from "../crafting/region-layer-task";
 export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";
 
@@ -158,9 +158,9 @@ export { outputLinesAtSetpoint, refusedOutputLines } from "../config/output-line
 export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "../crafting/takt-witness-task";
 
 export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementOf, replaceAlternativeInRuns,
-    type TightenSelectedInput, type WindowMergeCost } from "../crafting/tighten-selected-task";
+    type TightenSelectedInput, type WindowMergeCost } from "../crafting/generate/tighten-selected-task";
 
-export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/output-swing-pass";
+export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/generate/output-swing-pass";
 
 export { isBlockingQuestion, OUTPUT_END_ANSWERS, type ImportList, type OutputEndAnswer } from "../import/outcome";
 export { configurationFromImport, importReplaces, IMPORT_LISTS } from "../import/configuration-from-import";

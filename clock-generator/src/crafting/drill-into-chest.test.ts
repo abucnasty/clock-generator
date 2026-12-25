@@ -3,7 +3,7 @@ import { itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { Config, ConfigSchema } from '../config/schema';
 import { askCorePart, type PartDrill, type PartHand, type PartStep } from '../../tests/core/core-part';
 import { Chest, MiningDrill, RocketSiloChest } from '../entities';
-import { ChestDrillPrediction, stockForDrill } from './chest-drill-prediction';
+import { ChestDrillPrediction, stockForDrill } from './generate/chest-drill-prediction';
 import { generateClockAlternatives } from './alternatives';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };

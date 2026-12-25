@@ -4,7 +4,7 @@ import * as pako from "pako";
 import { expect, it } from "vitest";
 import { askCorePart, type PartHand, type PartStep } from "../../../tests/core/core-part";
 import { ConfigSchema } from "../../config/schema";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { validateConfig } from "../../crafting/plan/validate-config";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import type { FactorioData } from "../../data/factorio-data-types";

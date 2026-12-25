@@ -7,7 +7,7 @@ import { PartScenario } from '../../tests/core/part-scenario';
 import { CraftingStatus } from '../../tests/state/phase-codes';
 import { validateConfig } from './plan/validate-config';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
-import { TargetProductionRate } from './target-production-rate';
+import { TargetProductionRate } from './generate/target-production-rate';
 import { fraction } from '../data-types/fraction';
 import { config_paths } from '../config/config-paths';
 import { itemRef } from '../data/item-ref';

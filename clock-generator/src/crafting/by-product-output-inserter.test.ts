@@ -3,7 +3,7 @@ import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { rebuildWindowBlueprints } from "./plan/unclocked-run";
 import { itemRef, sameItem } from "../data/item-ref";
 import { describe, it, expect } from "vitest";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { parseConfig } from "../config/loader";
 import { quiet } from "./generate-blueprint-test-helpers";
 

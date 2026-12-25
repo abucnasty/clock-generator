@@ -1,6 +1,6 @@
 import type { SerializableClockWindows } from '../../clock/clock';
 import { costKey } from '../rank';
-import { applyTighteningEdit, MAX_TIGHTEN_CONFIRMS, type TighteningGroupProposal } from '../../tighten-verified-clock-proposals';
+import { applyTighteningEdit, MAX_TIGHTEN_CONFIRMS, type TighteningGroupProposal } from '../../generate/tighten-verified-clock-proposals';
 
 /** Both arguments are rounded cost keys, including at the long-run cutoff. */
 export type KeepTightening = (candidate: number, incumbent: number) => boolean;

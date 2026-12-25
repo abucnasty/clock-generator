@@ -4,7 +4,7 @@ import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { type Config } from "../../config/schema";
 import { InserterConfigSchema } from "../../config";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { Entity } from "../entity";
 import { handSizeFor, Inserter } from "./inserter";
 

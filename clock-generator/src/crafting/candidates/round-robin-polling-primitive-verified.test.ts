@@ -9,7 +9,7 @@ import * as planning from "../plan/unclocked-run";
 import * as trial from "../trial";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
-import { TargetProductionRate } from "../target-production-rate";
+import { TargetProductionRate } from "../generate/target-production-rate";
 import { CLOCK_STARTS } from "../start-dependence";
 import { canonicalVerificationJson } from "../search/verification/verification-signature";
 import { verificationPlanningConfigOf, verificationTerminalCountOf } from "./round-robin-polling-primitive-policy";

@@ -10,7 +10,7 @@ import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
 import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
-import { TargetProductionRate } from "../target-production-rate";
+import { TargetProductionRate } from "../generate/target-production-rate";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
 import * as unplanned from "../sequence/unplanned-inserter-clock";
 import { roundRobinPollingPlan, RoundRobinPollingNotApplicable, heldAtTurn, roomAtTurn, type RoundRobinPollingComposition } from "./round-robin-polling-plan";

@@ -1,6 +1,6 @@
 import { openOrdinaryModel, clockCost, listWithModel, costKey, type PreferenceModel } from './search';
 import { copiesRecoveryCoverage, aggregateRecoveryCoverage } from './assessment';
-import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from './output-swing-pass';
+import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from './generate/output-swing-pass';
 import { rateDecimal, rateText } from '../config/setpoint-rate';
 import { judgedStartOf } from '../config/schema';
 import { InserterCoverageError, LaneCapacityError } from '../config/errors';
@@ -22,8 +22,8 @@ import { CodedError, emitMakerLog, heldMakerLog, noteTaktStep, reasonOf, taktSte
 import { ClockWindowCycleLimitError } from './plan/clock-window-cycle-limit';
 import { outputWitnessClock } from './plan/takt-output-witness';
 import { witnessRefusal } from './plan/takt-output-witness-helpers';
-import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from './tighten-selected-task';
-import { tightenInPasses } from './tighten-verified-clock';
+import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from './generate/tighten-selected-task';
+import { tightenInPasses } from './generate/tighten-verified-clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from './run-log/maker-log-events';
 import { hasStockTheClockDoesNotSet } from './wake-ups/wake-ups-from-starts';

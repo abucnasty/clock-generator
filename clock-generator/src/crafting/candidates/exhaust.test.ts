@@ -8,7 +8,7 @@ import { Entity } from "../../entities";
 import { RecipeMetadata } from "../../entities/machine/recipe/recipe-metadata";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { TargetProductionRate } from "../target-production-rate";
+import { TargetProductionRate } from "../generate/target-production-rate";
 import { SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { EXHAUST_CHECK_WINDOW_CYCLES, EXHAUST_WINDOW_CYCLE_BUDGET_TICKS, sharedHandRefusal } from "./exhaust";
 import { exhaustDecisionOf } from "../plan/allocation/exhaust";

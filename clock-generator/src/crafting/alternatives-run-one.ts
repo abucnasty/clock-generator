@@ -3,7 +3,7 @@ import { openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, RO
 import { recording, recordListing, recordLosses } from "./search/verification/record";
 import { ordinaryLossGroups } from "./search/verification/ordinary-plan";
 import { excessLossOf } from "./candidates/random-margins";
-import { activeOutputSwingPass, maximumOutputWait, NoAllowedOutputSwingCount, readsOutputWait, withInternalTerminalSwingCount } from './output-swing-pass';
+import { activeOutputSwingPass, maximumOutputWait, NoAllowedOutputSwingCount, readsOutputWait, withInternalTerminalSwingCount } from './generate/output-swing-pass';
 import { outputLinesOfRun } from './plan/core-result';
 import { rateDecimal } from '../config/setpoint-rate';
 import { windowCycleTicks } from '../common/subtick-window-cycle';
@@ -16,7 +16,7 @@ import type { Logger } from '../common/logger';
 import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery } from './disturbance-trial';
 import { sharedItemDeadlockRisks } from './deadlock-risk';
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from './insights';
-import type { ChestDrillClock } from './chest-drill-windows';
+import type { ChestDrillClock } from './generate/chest-drill-windows';
 import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from './clock/enable-control-router';
 import { clockBeltLabel } from './clock/clock';
 import { OpenRange } from '../data-types';

@@ -24,7 +24,7 @@ import { priceClockLedger } from "./priced-proof";
 import { rankingOf } from "./search";
 import { primitive_recovery_rows } from "./candidates/round-robin-polling-primitive-policy";
 import { withTickLedger, type TickLedgerCount } from "./run-log/tick-ledger";
-import * as tightening from "./tighten-verified-clock";
+import * as tightening from "./generate/tighten-verified-clock";
 import * as trial from "./trial";
 import * as unclockedRunTypes from "./plan/unclocked-run-types";
 import * as trialAsBuilt from "./trial-as-built";

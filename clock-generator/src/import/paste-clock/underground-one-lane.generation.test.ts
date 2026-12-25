@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { pastedUndergroundOneLane, TAKER } from "../../../tests/import/paste-clock/underground-one-lane";
 import { ConfigSchema } from "../../config/schema";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { itemRef } from "../../data/item-ref";
 
 it.each([["entrance", "near"], ["entrance", "far"], ["exit", "near"], ["exit", "far"]] as const)("clocks a pasted legendary bulk inserter beside an underground %s, its plates on the %s lane", (end, lane) => {

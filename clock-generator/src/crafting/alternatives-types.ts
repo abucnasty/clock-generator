@@ -1,6 +1,6 @@
 import { openOrdinaryModel, rankWithModel, ClockRanking, RoundedClock, type PreferenceModel, type FindQualification, type findContextOf } from './search';
 import { sameItem } from '../data/item-ref';
-import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from './output-swing-pass';
+import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from './generate/output-swing-pass';
 import type { TargetCounts, Config } from '../config';
 import type { FactorioBlueprint } from '../blueprints/blueprint';
 import type { InserterCounters } from './wake-ups/inserter-counters';
@@ -15,10 +15,10 @@ import type { SecondaryPlanningCount } from './candidates/round-robin-polling-pr
 import type { CheckedGroupedPart, CoordinatedSourcesPart, WiderCompositionRun } from './candidates/coordinated-sources-parts';
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { CodedError, reasonOf } from './run-log/maker-log';
-import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-task';
+import type { TightenSelectedInput, WindowMergeCost } from './generate/tighten-selected-task';
 import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDecidersOf } from './installation';
-import { inserterSignalsOf } from './tighten-verified-clock';
-import { TargetProductionRate } from './target-production-rate';
+import { inserterSignalsOf } from './generate/tighten-verified-clock';
+import { TargetProductionRate } from './generate/target-production-rate';
 import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type RecoveryFailure, type ReturnWitness } from './assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from './clock/clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './clock/strategy-catalog';

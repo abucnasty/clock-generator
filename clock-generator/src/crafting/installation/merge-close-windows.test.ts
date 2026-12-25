@@ -12,11 +12,11 @@ import * as signals from "../clock/clock-signals";
 import * as copies from "../copies-verdict";
 import * as trial from "../trial";
 import * as checks from "../trial-as-built";
-import * as tightener from "../tighten-verified-clock";
+import * as tightener from "../generate/tighten-verified-clock";
 import { blueprintFileFor } from ".";
 import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import * as unclocked from "../plan/unclocked-run";
-import * as generator from "../generate-clock";
+import * as generator from "../generate/generate-clock";
 import * as trialLongRun from "../trial-long-run";
 
 const cached_offset_clocks = new Map<string, ReturnType<typeof unclocked.clockFromWindows>>();
