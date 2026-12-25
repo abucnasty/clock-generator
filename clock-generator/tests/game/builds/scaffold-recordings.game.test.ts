@@ -229,7 +229,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
         seed: [{ target: { recipe: "pentapod-egg" }, item: "pentapod-egg", count: 200 }],
         warmup_ticks: 300,
         copies: 5,
-        // Recorded at Factorio 2.1.24 on Coordinated Sources (a window cycle of 480 ticks, clock ee529b2a), from the staged start to steady
+        // Recorded in Factorio on Coordinated Sources (a window cycle of 480 ticks, clock ee529b2a), from the staged start to steady
         // state and a minute more (22 window cycles): every copy makes 128, 400, 400, 384 and 336 of 400 in its first five window cycles
         // (the start-up) and 400 in each of the 17 after. Judged by the standing rule: per copy, every window cycle from the first third
         // of the samples on (cycles 9 to 22), all at 400. The five copies are alike: copies 1 to 5, by x from the west, as the copies are
