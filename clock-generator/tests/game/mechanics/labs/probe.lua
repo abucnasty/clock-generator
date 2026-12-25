@@ -22,6 +22,9 @@
 --   lowest count of the kinds that are not under test, and the progress of a force has 3 decimals
 -- options.clocks: {name = {cycle = {p, q}, window}}: a window cycle of p / q ticks, in which an inserter is enabled for so many ticks
 -- options.clock_delay: so many ticks after the position of the clock is in the window, the inserter is enabled
+-- options.spoiling: {control}: the pack under test spoils. The log has the tick at which the packs of the lab, the hand and the source spoil
+--   (counted like t, 0 for nothing that spoils), what else lies in the slot of the pack, the trash of the lab, and one kind that does not
+--   spoil as the control, of normal quality; `others` is the lowest count of the remaining kinds
 -- options.technologies: the technologies whose units the log describes
 -- options.cells: {name, force, beacons, modules, hand, source, quality, count, bar, others, mode, trials_from, events}
 --   beacons       16 or 14 legendary beacons with two legendary speed modules 3 each; 0 for none
@@ -31,6 +34,7 @@
 --   quality       the quality of the pack under test, normal without it
 --   count, bar    packs of the tested kind at the start, and what is left of the started one
 --   others        packs of every other kind the research may need, all legendary, put in once
+--   others_from   the other kinds come only in this tick
 --   mode          run (the lab uses its packs); arm and set: trials from trials_from on, at each count of options.stocks
 --                   arm: the inserter waits at an empty chest, the count is set and the chest gets one hand
 --                   set: the source is full all the time, the lab holds options.hold packs, then the count is set
@@ -39,8 +43,15 @@
 --                   the update of tick `opens` (or a whole cycle later) is the first of a window. Not with source moving
 --   second        {name, count}: a second kind of pack, on the right lane of the belt; the tested one is on the left lane
 --   until         the last tick of the log of this cell
+--   spoils        the tick at which the packs spoil that the lab has at the start; source_spoils: the same for those of the chest or belt
+--   supply        {count, spoils, again}: a belt that stops in front of the arm gets only so many packs, and is kept full from tick `again` on
+--   spoil_hand    from this tick on the first full hand on its way to the lab is made to spoil in the next tick, once
+--   spoil_early   that is done in the first row with the full hand, so that it is spoilage two updates before it arrives
+--   out           {from, filter}: in tick `from` a bulk inserter is built that takes from the lab into a chest, with a filter on this item or without
 --   events        {t, op = "insert", count, quality} or {t, op = "count", count} or {t, op = "bar", bar}
 --                   or {t, op = "others"}: every kind that is not under test back to the packs at the start
+--                   insert and count take spoils too; {t, op = "spoil", spoils}: sets when the packs in the lab spoil
+--                   {t, op = "clear-trash"}: takes everything out of the trash of the lab
 local entities, surface = ...
 local PACK = options.pack
 local LEGENDARY = "legendary"
@@ -146,18 +157,36 @@ local function slot_of(name)
 end
 local TESTED = slot_of(PACK)
 
-local function set_count(cell, count, quality)
+-- t = 0 of the log; the cells are built in that tick
+local started = game.tick
+local SPOILING = options.spoiling
+local SPOIL_TICKS = prototypes.item and prototypes.item[PACK].get_spoil_ticks() or 0
+local function spoil_percent(spoils) return spoils and 1 - (started + spoils - game.tick) / SPOIL_TICKS or nil end
+local function spoils_of(stack)
+    if not stack.valid_for_read or stack.spoil_tick == 0 then return 0 end
+    return stack.spoil_tick - started
+end
+
+local function set_count(cell, count, quality, spoils)
     if count == 0 then cell.inventory[TESTED].clear()
-    else cell.inventory[TESTED].set_stack({name = PACK, count = count, quality = quality or cell.quality}) end
+    else
+        cell.inventory[TESTED].set_stack({name = PACK, count = count, quality = quality or cell.quality})
+        if spoils then cell.inventory[TESTED].spoil_tick = started + spoils end
+    end
 end
 local function count_of(cell)
     local stack = cell.inventory[TESTED]
-    return stack.valid_for_read and stack.count or 0
+    return stack.valid_for_read and stack.name == PACK and stack.count or 0
 end
 local function fill_chest(cell, count)
     local chest = cell.chest.get_inventory(defines.inventory.chest)
     chest.clear()
-    if count > 0 then chest.insert({name = PACK, count = count, quality = cell.quality}) end
+    if count > 0 then
+        chest.insert({name = PACK, count = count, quality = cell.quality})
+        if cell.spec.source_spoils then
+            for index = 1, #chest do if chest[index].valid_for_read then chest[index].spoil_tick = started + cell.spec.source_spoils end end
+        end
+    end
 end
 
 local LEVEL, SIGNAL = {type = "virtual", name = "signal-L"}, {type = "virtual", name = "signal-A"}
@@ -269,7 +298,7 @@ local function build(spec, index)
     if spec.source == "chest" then
         cell.chest = place("steel-chest", ox - 4, oy, {force = force})
     elseif spec.source == "belt" then
-        for y = 2, -2, -1 do
+        for y = 2, spec.supply and 0 or -2, -1 do
             local belt = place("turbo-transport-belt", ox - 4, oy + y, {force = force, direction = defines.direction.north})
             if y == 2 then cell.feed = belt end
             if y == 0 then cell.belt = belt end
@@ -293,23 +322,25 @@ local function build(spec, index)
     end
 
     if spec.clock then wire_clock(cell, ox, oy) end
+    if spec.out then cell.out_chest = place("steel-chest", ox + 4, oy, {force = force}) end
 
     cell.inventory = cell.lab.get_inventory(defines.inventory.lab_input)
     local circuit = forces[spec.force].spec.circuit
     if circuit and not forces[spec.force].wired then
         forces[spec.force].wired = wire_circuit(cell, circuit, ox, oy)
     end
-    if spec.others then
+    if spec.others and not spec.others_from then
         for slot, name in ipairs(info.packs) do
             if spec.second and name == spec.second.name then
                 cell.inventory[slot].set_stack({name = name, count = spec.second.count, quality = cell.quality})
                 cell.second = cell.inventory[slot]
             elseif slot ~= TESTED then
-                assert(cell.inventory[slot].set_stack({name = name, count = spec.others, quality = LEGENDARY}), "no place for " .. name)
+                local quality = SPOILING and name == SPOILING.control and "normal" or LEGENDARY
+                assert(cell.inventory[slot].set_stack({name = name, count = spec.others, quality = quality}), "no place for " .. name)
             end
         end
     end
-    if spec.count then set_count(cell, spec.count) end
+    if spec.count then set_count(cell, spec.count, nil, spec.spoils) end
     if spec.bar then cell.lab.set_stored_durability(PACK, {quality = cell.quality, durability = spec.bar}) end
     if cell.chest then fill_chest(cell, 4000) end
 
@@ -320,7 +351,16 @@ local function build(spec, index)
     if spec.mode ~= "run" then names[#names + 1] = "trial" end
     if spec.clock then for _, name in ipairs({"clock", "signal", "disabled"}) do names[#names + 1] = name end end
     if cell.second then names[#names + 1] = "second"; names[#names + 1] = "second_bar" end
-    if options.brief then names[#names + 1] = "others"
+    if SPOILING then
+        cell.trash = cell.lab.get_inventory(defines.inventory.lab_trash)
+        cell.control = cell.inventory[slot_of(SPOILING.control)]
+        for _, name in ipairs({"spoils", "slot", "trash", "control", "control_bar"}) do names[#names + 1] = name end
+        if cell.out_chest then for _, name in ipairs({"out_status", "out_held", "out_chest"}) do names[#names + 1] = name end end
+        if cell.inserter then names[#names + 1] = "hand_spoils" end
+        if cell.chest then names[#names + 1] = "source_spoils" end
+        if cell.belt then names[#names + 1] = "source_first"; names[#names + 1] = "source_last" end
+    end
+    if options.brief or SPOILING then names[#names + 1] = "others"
     elseif spec.others then
         for slot, name in ipairs(info.packs) do
             if slot ~= TESTED then names[#names + 1] = "count:" .. name; names[#names + 1] = "bar:" .. name end
@@ -333,11 +373,16 @@ local function build(spec, index)
     return cell
 end
 
+if SPOILING then
+    local item = prototypes.item[PACK]
+    info.spoiling = {spoil_ticks = SPOIL_TICKS, result = item.spoil_result and item.spoil_result.name, lab_ignores = item.lab_ignores_spoil_percent,
+        durability = item.get_durability(), time_modifier = game.difficulty_settings.spoil_time_modifier, control = SPOILING.control}
+end
+
 local cells = {}
 for index, spec in ipairs(options.cells) do cells[index] = build(spec, index) end
 
 ---------------------------------------------------------------- what the game says happened to a research
-local started = game.tick
 local happened = {}
 for _, name in ipairs({"on_research_started", "on_research_finished", "on_research_cancelled", "on_research_queued", "on_research_moved", "on_research_reversed"}) do
     script.on_event(defines.events[name], function(event)
@@ -360,6 +405,13 @@ local function position_of(clock) return clock.decider.get_signal(signal("P"), W
 
 -- once the lab has no whole pack left, the rest of the started one says when it stops
 local function bar_text(count, durability) return options.brief and count > 0 and "-" or number(durability) end
+
+local function contents_of(inventory)
+    if not inventory then return "none" end
+    local names = {}
+    for _, item in pairs(inventory.get_contents()) do names[#names + 1] = item.name .. ":" .. item.count end
+    return #names > 0 and table.concat(names, "+") or "-"
+end
 
 local function read_cell(cell, t)
     local lab, inserter, spec = cell.lab, cell.inserter, cell.spec
@@ -393,10 +445,41 @@ local function read_cell(cell, t)
         row[#row + 1] = count
         row[#row + 1] = bar_text(count, lab.get_stored_durability(spec.second.name).durability)
     end
-    if options.brief then
+    if SPOILING then
+        local stack = cell.inventory[TESTED]
+        row[#row + 1] = count_of(cell) > 0 and spoils_of(stack) or 0
+        row[#row + 1] = stack.valid_for_read and stack.name ~= PACK and stack.name .. ":" .. stack.count or "-"
+        row[#row + 1] = contents_of(cell.trash)
+        row[#row + 1] = cell.control.valid_for_read and cell.control.count or 0
+        row[#row + 1] = number(lab.get_stored_durability(SPOILING.control).durability)
+        if cell.out_chest then
+            local held = cell.out and cell.out.held_stack
+            row[#row + 1] = cell.out and cell.out.status or -1
+            row[#row + 1] = held and held.valid_for_read and held.name .. ":" .. held.count or "-"
+            row[#row + 1] = contents_of(cell.out_chest.get_inventory(defines.inventory.chest))
+        end
+        if inserter then row[#row + 1] = spoils_of(inserter.held_stack) end
+        if cell.chest then
+            local first = cell.chest.get_inventory(defines.inventory.chest)[1]
+            row[#row + 1] = spoils_of(first)
+        end
+        if cell.belt then
+            local first, last = nil, 0
+            for line = 1, 2 do
+                for _, item in pairs(cell.belt.get_transport_line(line).get_detailed_contents()) do
+                    local spoils = spoils_of(item.stack)
+                    first = math.min(first or spoils, spoils)
+                    last = math.max(last, spoils)
+                end
+            end
+            row[#row + 1] = first or 0
+            row[#row + 1] = last
+        end
+    end
+    if options.brief or SPOILING then
         local lowest = 1000
         for slot, name in ipairs(info.packs) do
-            if slot ~= TESTED and not (spec.second and name == spec.second.name) then
+            if slot ~= TESTED and not (SPOILING and name == SPOILING.control) and not (spec.second and name == spec.second.name) then
                 local stack = cell.inventory[slot]
                 lowest = math.min(lowest, stack.valid_for_read and stack.count or 0)
             end
@@ -414,9 +497,18 @@ local function read_cell(cell, t)
     add_row(cell.log, row)
 end
 
-local function feed(cell)
-    if cell.feed then
-        for line = 1, 2 do cell.feed.get_transport_line(line).insert_at_back({name = line == 2 and cell.spec.second and cell.spec.second.name or PACK, count = 4, quality = cell.quality}, 4) end
+local function feed(cell, t)
+    local supply = cell.spec.supply
+    if cell.feed and supply and t < supply.again then
+        for line = 1, 2 do
+            local left = supply.count / 2 - (cell.supplied and cell.supplied[line] or 0)
+            cell.supplied = cell.supplied or {0, 0}
+            if left > 0 and cell.feed.get_transport_line(line).insert_at_back({name = PACK, count = 4, quality = cell.quality,
+                spoil_percent = spoil_percent(supply.spoils)}, 4) then cell.supplied[line] = cell.supplied[line] + 4 end
+        end
+    elseif cell.feed then
+        for line = 1, 2 do cell.feed.get_transport_line(line).insert_at_back({name = line == 2 and cell.spec.second and cell.spec.second.name or PACK, count = 4, quality = cell.quality,
+            spoil_percent = spoil_percent(cell.spec.source_spoils)}, 4) end
     end
     if cell.drain then for line = 1, 2 do cell.drain.get_transport_line(line).clear() end end
 end
@@ -472,17 +564,32 @@ local function apply_force(run, event, t)
 end
 
 local function apply_cell(cell, event, t)
-    if event.op == "insert" or event.op == "count" then set_count(cell, event.count, event.quality)
+    if event.op == "insert" or event.op == "count" then set_count(cell, event.count, event.quality, event.spoils)
+    elseif event.op == "spoil" then
+        local stack = cell.inventory[TESTED]
+        if stack.valid_for_read and stack.name == PACK then stack.spoil_tick = started + event.spoils end
+    elseif event.op == "clear-trash" then cell.trash.clear()
     elseif event.op == "bar" then cell.lab.set_stored_durability(PACK, {quality = event.quality or cell.quality, durability = event.bar})
     elseif event.op == "others" then
         for slot, name in ipairs(info.packs) do
             if slot ~= TESTED and not (cell.spec.second and name == cell.spec.second.name) then
-                cell.inventory[slot].set_stack({name = name, count = cell.spec.others, quality = LEGENDARY})
+                cell.inventory[slot].set_stack({name = name, count = cell.spec.others, quality = SPOILING and name == SPOILING.control and "normal" or LEGENDARY})
             end
         end
     else error("unknown op " .. tostring(event.op)) end
     local applied = info.cells[cell.spec.name].applied
-    applied[#applied + 1] = {t = t, op = event.op, count = event.count, bar = event.bar}
+    applied[#applied + 1] = {t = t, op = event.op, count = event.count, bar = event.bar, spoils = event.spoils,
+        set = SPOILING and event.op ~= "others" and {count = count_of(cell), spoils = spoils_of(cell.inventory[TESTED])} or nil}
+end
+
+local function spoil_hand(cell, t)
+    local held = cell.inserter.held_stack
+    if cell.hand_spoiled or t < cell.spec.spoil_hand or not held.valid_for_read or held.count < cell.spec.hand then return end
+    if not cell.spec.spoil_early and cell.inserter.held_stack_position.x < cell.x - 3.5 then return end
+    held.spoil_tick = game.tick + 1
+    cell.hand_spoiled = true
+    local applied = info.cells[cell.spec.name].applied
+    applied[#applied + 1] = {t = t, op = "spoil-hand", count = held.count, spoils = t + 1, x = cell.inserter.held_stack_position.x - cell.x}
 end
 
 local function write_log(t, problem)
@@ -572,6 +679,18 @@ local function set_phase(cell, t)
     info.cells[cell.spec.name].clock = {t = t, before = before, phase = phase}
 end
 
+local function build_out(cell)
+    local out = place("bulk-inserter", cell.x + 3, cell.y, {force = cell.force, quality = LEGENDARY, direction = defines.direction.west})
+    local filter = cell.spec.out.filter
+    if filter then
+        out.use_filters = true
+        out.inserter_filter_mode = "whitelist"
+        out.set_filter(1, filter)
+    end
+    cell.out = out
+    info.cells[cell.spec.name].out = {hand = out.inserter_target_pickup_count, filtered = out.use_filters}
+end
+
 local function run_tick(t)
     -- 1: read everything
     for _, run in pairs(forces) do
@@ -593,6 +712,11 @@ local function run_tick(t)
             facts[t == 5 and "effects" or "effects_at_end"] = {speed = effects.speed, productivity = effects.productivity, consumption = effects.consumption,
                 speed_bonus = lab.speed_bonus, productivity_bonus = lab.productivity_bonus, beacons = lab.beacons_count,
                 base_speed = lab.prototype.get_researching_speed(LEGENDARY), drain = lab.prototype.science_pack_drain_rate_percent}
+            if SPOILING then
+                local stack = cell.inventory[TESTED]
+                facts[t == 5 and "stack" or "stack_at_end"] = {trash_slots = cell.trash and #cell.trash or 0,
+                    percent = stack.valid_for_read and number(stack.spoil_percent) or "none", spoils = spoils_of(stack)}
+            end
             if cell.inserter then
                 facts.pickup = cell.inserter.pickup_target and cell.inserter.pickup_target.name or "none"
                 facts.drop = cell.inserter.drop_target and cell.inserter.drop_target.name or "none"
@@ -616,7 +740,10 @@ local function run_tick(t)
     end
     for _, cell in ipairs(cells) do
         for _, event in ipairs(cell.spec.events or {}) do if event.t == t then apply_cell(cell, event, t) end end
-        feed(cell)
+        if cell.spec.others_from == t then apply_cell(cell, {op = "others"}, t) end
+        if cell.spec.spoil_hand then spoil_hand(cell, t) end
+        if cell.spec.out and cell.spec.out.from == t then build_out(cell) end
+        feed(cell, t)
         run_trials(cell, t)
     end
     if t >= options.ticks then write_log(t) end

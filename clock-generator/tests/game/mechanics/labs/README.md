@@ -3,9 +3,9 @@
 What an inserter brings to a biolab full of beacons, how the biolab uses its science packs, and what both do when a level
 of a research ends or the research changes. Every value below is read from the rows of a recording.
 
-`labs.game.test.ts` runs five game runs (see [cases.ts](cases.ts)). [probe.lua](probe.lua) sets up many small builds side by side:
+`labs.game.test.ts` runs seven game runs (see [cases.ts](cases.ts)). [probe.lua](probe.lua) sets up many small builds side by side:
 one legendary biolab with four legendary productivity modules 3, 16, 14 or no legendary beacons with two legendary speed
-modules 3 each, one legendary stack inserter, and a chest or a turbo belt with red science packs. The other packs lie in the lab
+modules 3 each, one legendary stack inserter, and a chest or a turbo belt with red science packs, or agricultural ones in the last two runs. The other packs lie in the lab
 from the start. A force researches one thing at a time, so each kind of research has its own force, with a lab speed bonus of
 +250%. The probe logs every build and every force in every tick, before the game updates its entities: a row at tick t is what
 the update of tick t - 1 left.
@@ -17,6 +17,8 @@ the update of tick t - 1 left.
 | `gap` | 2,400 | seven ends of a level with updates without a research after them, from circuits and set by the probe |
 | `clock` | 12,000 | inserters on four clocks: in one research, over nine changes of the research and over twelve levels |
 | `clock-long` | 30,000 | the same four clocks in one research, from an ordinary start |
+| `spoiling` | 6,000 | agricultural packs of 100 to 10% freshness: how long they last, the limit, mixing, and packs that spoil completely |
+| `spoiled-hand` | 1,200 | hands that turn to spoilage, a lab whose trash is full, and an inserter that clears it |
 
 ## The limit
 
@@ -140,14 +142,55 @@ When a level is finished:
 One inserter with two kinds of packs, one on each lane of the belt, brings one hand of each in a window: the second starts 11 updates after the
 first. In one research clock B left no gap, and clock A only at its first two refills. After a change to 60 seconds the longest gap was 109 with A and 34 with B.
 
+## Packs that spoil
+
+An agricultural pack spoils in an hour, 216,000 ticks. Its freshness in an update is the time it has left divided by that.
+
+**A pack lasts for its freshness.** The update that takes a pack adds the freshness of that update to the bar, not a whole pack. The use, the speed
+of the lab and the progress in a tick are those of fresh packs while packs last. So a pack gives research in proportion to its freshness, and lasts
+16.198 ticks times its freshness at 60 seconds and 32.396 times at 120. In the recording, 200 packs that age on the way:
+
+| Freshness at the start | Ticks a pack, 60 s | Ticks a pack, 120 s |
+| --- | --- | --- |
+| 100% | 16.08 | 31.95 |
+| 95% | 15.27 | 30.32 |
+| 90% | 14.47 | 28.72 |
+| 80% | 12.86 | 25.53 |
+| 50% | 8.04 | 15.95 |
+| 10% | 1.60 | 3.19 |
+
+- The freshness is fixed when the lab starts a pack. The started one does not age, and nothing that happens to the packs behind it changes it.
+- When one pack does not cover the use, the lab takes several in an update, up to 135 here, and keeps its speed. So 200 packs with 100
+  ticks left were used up in 2 updates (3 at 120 seconds), and none spoiled in a lab at work.
+
+**The limit does not know the freshness.** At 100, 80 and 50% a new hand starts at 9 packs at 60 seconds and at 5 at 120, from a chest and from a belt. A hand of
+16 then lasts for less time: 259, 207 and 130 ticks from the first hand to the second at 60 seconds, and 516, 413 and 258 at 120.
+
+**Packs in a lab are one stack.** A hand that goes in gives the stack the mean freshness of all its packs, rounded down to a tick (one of 97 hands gave one tick less): 9 packs of 50% and 16 fresh ones
+became 25 that spoil at tick 177,120 instead of 108,000 and 216,000.
+
+**Packs that spoil** in a lab go to its trash in that update, and a new hand starts in the next one. The trash holds 200 spoilage.
+
+| Case | Trash with room | Full trash |
+| --- | --- | --- |
+| packs spoil in the lab | the slot is free, the next hand comes | the rest stays in the slot of the pack and no hand comes |
+| the hand spoils on its way from a chest | it goes into the trash, the next hand comes | the arm keeps it over the lab, for as long as the trash is full |
+| the hand spoils while it waits over a belt for more packs | it swings to the lab and goes into the trash | the same as above |
+
+Nothing empties the trash by itself. A bulk inserter with a filter on spoilage, from the lab into a chest, took first the 60 in the slot and then the 200 in the
+trash, and the next hand of packs came by itself. Without a filter the inserter also took good packs of every kind out of the lab, 1,234 in 900 ticks,
+and came to the spoilage only after the kinds in the slots behind it.
+
 ## Limits of the recordings
 
 Measured conditions: Factorio 2.1.24, a surface with a pressure of 1,000, enough of every pack. In the runs with a clock the probe sets only the counts at the start, the phase of the clock at tick 10, the research and the
 progress of a level, and in the long run it refills the kinds of packs that are not under test at tick 12,000. In the other runs the probe sets the counts, the started
-packs and the progress shortly before a level is finished, so when that is and at which count is chosen, and what follows is measured. The
+packs and the progress shortly before a level is finished, so when that is and at which count is chosen, and what follows is measured. In the two runs with packs that spoil, the probe sets when a stack
+or a hand spoils, puts the packs into the labs, and empties the trash at tick 900 where it was full. The
 order in which the labs of a force are updated was seen to turn round from one finished level to the next in some forces; why is not known. Not
 recorded: rows of labs that pass packs on, normal labs, researches of 15, 30 and 45 seconds, an arm that waits at
-an empty source when a level ends, circuits that choose between researches, a clock at spoiled packs, several labs on one clock.
+an empty source when a level ends, circuits that choose between researches, a clock at spoiled packs, several labs on one clock, and
+packs of a higher quality that spoil.
 
 ## Reading and recording
 
