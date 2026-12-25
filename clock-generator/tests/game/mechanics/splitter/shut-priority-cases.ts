@@ -21,7 +21,7 @@ const APART = LANE + 2 * STEP;
 export type Group = [phase: number, ...distances: number[]];
 
 /** The full stream that fills the shut output: a stack every second tick at the belt's start */
-const FILL = { first: 121, every: 2, count: 40 };
+export const FILL = { first: 121, every: 2, count: 40 };
 
 /**
  * A lane's streams. A stack's place is where it would be in tick 0 on an endless belt; it is put on the first belt in the
@@ -71,7 +71,7 @@ export const SHUT_PRIORITY: SplitterCopy[] = (["priority", "other"] as const).fl
 });
 
 /** A small generator of numbers from 0 to 1 that gives the same ones for a seed (mulberry32) */
-function numbers(seed: number): () => number {
+export function numbers(seed: number): () => number {
     return () => {
         seed = (seed + 0x6d2b79f5) | 0;
         let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);

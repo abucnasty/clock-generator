@@ -1,4 +1,4 @@
-import {DropRecording, RawRow, TrimmedHand, TrimmedRecording, TrimmedScenarioInfo} from "./recording";
+import {DropRecording, RawRow, RepeatedHand, TrimmedHand, TrimmedRecording, TrimmedScenarioInfo} from "./recording";
 
 /** One stack on a transport line in one tick */
 /** `line` is the game's transport line of the piece: 1 and 2 are the surface lanes, 3 and 4 the lanes below ground of an underground end */
@@ -63,6 +63,24 @@ export function handsOf(recording: DropRecording, name: string): TrimmedHand[] {
 }
 
 const UNITS = 256;
+
+/** The hands of a scenario whose log has no stacks (`brief` in cases.ts), read from the hand alone; the last one may be cut off by the end of the log */
+export function repeatedHandsOf(recording: DropRecording, name: string): RepeatedHand[] {
+    const hands: {pickup: number; emptied: number[]}[] = [];
+    let previous = 0;
+    for (const [tick, held] of recording.runs[name]) {
+        if (held > previous) hands.push({pickup: tick, emptied: []});
+        else if (held < previous) hands.at(-1)!.emptied.push(tick - hands.at(-1)!.pickup);
+        previous = held;
+    }
+    const repeated: RepeatedHand[] = [];
+    for (const {pickup, emptied} of hands) {
+        const last = repeated.at(-1);
+        if (last && last.emptied.join() === emptied.join()) last.times++;
+        else repeated.push({pickup, times: 1, emptied});
+    }
+    return repeated;
+}
 
 /** The hands of one scenario of a kept recording, with the lane and the path along the line worked out */
 export function summarise(recording: TrimmedRecording, name: string): Summary {
