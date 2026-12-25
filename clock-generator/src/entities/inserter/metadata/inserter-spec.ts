@@ -217,6 +217,8 @@ const BEND = {
 } as const;
 /** A bend where the belt ends */
 const BEND_END = { ...BEND, supplies: ["backed"] } as const;
+/** In front of the last tile of a straight belt the belt ends. It was recorded as a bend is: the hand of all the research, a turbo belt, belt stacks of 4 */
+const STRAIGHT_END = { ...BEND_END, limits: "at the end of a straight belt only a turbo belt with belt stacks of 4" } as const;
 
 /**
  * The belt pickups recorded in the game for every inserter, one entry for each layout and lane use. The recordings and
@@ -269,6 +271,10 @@ export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
     { layout: "bend-left-upstream", lanes: "far", ...BEND, clears_not_tested_warning: true },
     { layout: "bend-left-open-side", lanes: "far", ...BEND, clears_not_tested_warning: true },
     { layout: "bend-left-terminal", lanes: "far", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "front-straight-end", lanes: "both", ...STRAIGHT_END, clears_not_tested_warning: true },
+    { layout: "front-straight-end", lanes: "near", ...STRAIGHT_END, clears_not_tested_warning: true },
+    { layout: "front-straight-end", lanes: "far", ...STRAIGHT_END, clears_not_tested_warning: true },
+    { layout: "front-straight-end", lanes: "two-items", ...STRAIGHT_END, clears_not_tested_warning: true },
 ];
 
 export function beltPickupKeyText(key: BeltPickupKey): string {

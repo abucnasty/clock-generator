@@ -73,6 +73,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: the legendary stack inserter also turns and extends its arm in front of an underground entrance, at the dead end of a straight belt and beside an underground exit, as its recordings do
 - contracts: a pickup at the upstream side of a right bend names its physical lines like every other bend; the form without lines and its capture version 3 are refused
 - simulation: the unmirrored legendary stack inserter there takes two items, any hand, any belt stacks and any lane ends with the arm that turns and extends
+- belts: every electric inserter in every quality takes from the end of a kept-fed straight turbo belt, with stacks of 4 and the hand of all the research
 - contracts: a session keeps its 64 most recently used parsed configs; `jobSizes` counts a dropped config that is parsed again
 
 - contracts: store machine recipes as a name and quality and qualify their item ingredients and products

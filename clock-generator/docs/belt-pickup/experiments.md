@@ -101,8 +101,8 @@ These are 258 first-hand controls; independent lane alignment and repeated throu
 
 Every pickup row above is a legendary stack inserter with a 16-item hand on four-item belt stacks. Drops onto a belt
 ([below](#generated-clocks-and-drops)) were measured at stack sizes 1–4. So were the pickups of every electric inserter
-beside a belt, in front of an underground belt and over the hood of an exit. At a bend every electric inserter was
-measured with the hand of all the research on turbo belts with four-item stacks
+beside a belt, in front of an underground belt and over the hood of an exit. At a bend and in front of a straight
+belt's last tile every electric inserter was measured with the hand of all the research on turbo belts with four-item stacks
 ([recordings](../../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md)).
 
 | Scenario | Turbo | Express | Fast | Normal (transport) |

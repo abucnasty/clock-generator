@@ -187,8 +187,8 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         const told = (config: Config) => refusedAs(cellOf(config, config.inserters[0]));
         // belt stack: no belt stack of 8
         expect(told(fed({ prototype: "fast-inserter" }, [lane("iron-plate", 8), lane("iron-plate", 8)]))).toEqual(["not recorded", expect.stringContaining("(no belt stack of 8). The nearest supported combination: a legendary fast-inserter with hand 4 on belt stack 4 of a turbo-transport-belt")]);
-        // layout: no recording in front of a straight belt's end; in front of an underground exit none with a belt that goes on
-        expect(refusedAs(cellOfFacts(facts({ layout: "front-straight-end" })))).toEqual(
+        // layout: one that the recordings leave out; in front of an underground exit none with a belt that goes on
+        expect(refusedAs(cellOfFacts(facts({ layout: "front-straight-end" }), [], BELT_PICKUP_PLACES.filter(({ layout }) => layout !== "front-straight-end")))).toEqual(
             ["layout", expect.stringContaining('(no pickup layout "front-straight-end" for this inserter). take from this belt with a legendary stack inserter')]);
         const front_exit = { id: 1, type: "belt", pickup_layout: "front-exit", pickup_length: 0.5 };
         for (const prototype of ["bulk-inserter", "long-handed-inserter"]) {
@@ -454,6 +454,34 @@ describe("another inserter than the legendary stack inserter at a bend", () => {
         const config = fed({ source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "bend-right-upstream" } });
         delete (config.inserters[0].source as { pickup_lane_lines?: number[] }).pickup_lane_lines;
         expect(cellOf(config, config.inserters[0])).toEqual({ outcome: "refused", reason: "layout", problem: "Choose a distinct physical line for each configured bend lane." });
+    });
+});
+
+describe("another inserter than the legendary stack inserter at the end of a straight belt", () => {
+    const HANDS = { "inserter": 4, "long-handed-inserter": 4, "fast-inserter": 4, "bulk-inserter": 12, "stack-inserter": 16 };
+    type Lane = BeltPickupFacts["lanes"][number];
+    const lane = (name: string | null = "iron-plate"): Lane => ({ item: name === null ? null : itemRef(name), stack: 4, end: "dead_end" });
+    const at = (fields: Partial<BeltPickupFacts>) => cellOfFacts(facts({ layout: "front-straight-end", lanes: [lane(), lane()], ...fields }));
+
+    it("runs with each kind and its hand of all the research, on both lanes, on one, and with two items", () => {
+        for (const [prototype, hand] of Object.entries(HANDS)) for (const quality of ["normal", "uncommon", "rare", "epic", "legendary"]) {
+            if (prototype === "stack-inserter" && quality === "legendary") continue;
+            for (const [lanes, use] of [[[lane(), lane()], "both"], [[lane(), lane(null)], "near"], [[lane(null), lane()], "far"], [[lane(), lane("copper-plate")], "two-items"]] as const) {
+                expect(at({ prototype, quality, hand, lanes, items: [itemRef("iron-plate"), itemRef("copper-plate")] }), `${quality} ${prototype}, ${use}`)
+                    .toEqual({ outcome: "admitted", keys: [{ kind: prototype, quality, hand, belt: "turbo-transport-belt", stack: 4, supply: "backed", layout: "front-straight-end", lanes: use }] });
+            }
+        }
+    });
+
+    it("is refused with another hand, also one that the item's stack size cuts", () => {
+        for (const [prototype, full] of Object.entries(HANDS)) for (const hand of [1, full - 1, full + 1]) {
+            expect(refusedAs(at({ prototype, quality: "epic", hand })), `${prototype}, hand ${hand}`).toEqual(["hand", `This front pickup requires a hand of ${full}.`]);
+        }
+        // barrels stack to 10
+        const barrels = { lanes: [lane("water-barrel"), lane("water-barrel")], items: [itemRef("water-barrel")] };
+        expect(refusedAs(at({ hand: 12, ...barrels }))).toEqual(["hand", "This front pickup requires a hand of 12."]);
+        expect(at({ prototype: "fast-inserter", hand: 4, ...barrels })).toMatchObject({ outcome: "admitted", keys: [{ hand: 4 }] });
+        expect(at({ prototype: "stack-inserter", quality: "legendary", hand: 16, ...barrels })).toEqual({ outcome: "legacy" });
     });
 });
 

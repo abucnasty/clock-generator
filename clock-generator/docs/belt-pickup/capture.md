@@ -44,6 +44,10 @@ hand and the belt stacks.
 The import reads this pickup wherever the belt goes on, and also where it cannot tell which item is on which lane. One belt feeding the bend is through supply.
 An additional input from another direction can side-load the pickup.
 
+The blueprint import does not recognize a pickup in front of the last tile of a straight belt. Choose it by hand, with the layout
+`front-straight-end`, `front_end_supply: "kept_fed"` and a dead end on both lanes. Every electric inserter can take there, from a
+turbo belt with stacks of four and with the hand that all the research gives it.
+
 ## Belt stack size
 
 Sidecar exports each lane's `stack_size` as the larger of 1 + the force's belt stack size bonus and the largest

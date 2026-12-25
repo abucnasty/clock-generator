@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BELT_PICKUP_LAYOUTS, BeltPickupLayout, isBendPickup, pickupLengthForLayout, pickupLayoutProblem, type PickupLaneLine } from "../common/belt-pickup-layout";
+import { beltPickupCalibrationOf } from "../entities/inserter/metadata/inserter-spec";
 import { OUT_OF_SCOPE, sideLoadedPickupRefusal } from "./errors";
 
 /** A positive model declaration is required before imported pickup data can drive a simulation. */
@@ -150,7 +151,10 @@ export function pickupScopeProblem(source: PickupSource): string | null {
     return null;
 }
 
-/** Match the explicitly stated lane ends, before a backing-up run can change their effective motion. */
+/**
+ * Match the explicitly stated lane ends, before a backing-up run can change their effective motion. The hand of an
+ * inserter other than the legendary stack inserter is judged by the lookup of its recordings (inserter-scope.ts, cellOfFacts).
+ */
 export function frontEndPickupProblem(
     inserter: { source: PickupSource; prototype?: string; quality?: string; stack_size?: number },
     belt: { type?: string; lanes: readonly { stack_size: number; lane_end?: { kind: string } }[] } | undefined,
@@ -162,12 +166,13 @@ export function frontEndPickupProblem(
     if (belt?.type !== "turbo-transport-belt") return "This front pickup requires a turbo belt.";
     if (belt.lanes.length !== 2 || belt.lanes.some(lane => lane.lane_end?.kind !== "dead_end")) return "Both lanes must declare a dead end.";
     if (belt.lanes.some(lane => lane.stack_size !== 4)) return "This front pickup requires stacks of four on both belt lanes.";
-    if ((inserter.prototype ?? "stack-inserter") !== "stack-inserter" || (inserter.quality ?? "legendary") !== "legendary") {
-        return "This front pickup requires a legendary stack inserter.";
-    }
-    if ((inserter.stack_size ?? 16) !== 16) return "This front pickup requires a hand of 16.";
+    const calibration = beltPickupCalibrationOf(inserter);
+    if (calibration !== null && (inserter.stack_size ?? calibration.hand_size) !== calibration.hand_size) return frontEndHandProblem(calibration.hand_size);
     return null;
 }
+
+/** The refusal of a pickup at the end of a straight belt for a hand that was not recorded there. The core says the same (front_end_hand_refusal) */
+export const frontEndHandProblem = (hand: number): string => `This front pickup requires a hand of ${hand}.`;
 
 export function pickupProblemOf(id: number, source: PickupSource, problem: string): string {
     return source.pickup_layout === "front-straight-end" || source.front_end_supply !== undefined

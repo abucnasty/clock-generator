@@ -22,7 +22,7 @@ import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
- * Belt pickup by every inserter kind, against the game: each trace of the fixture (53,917 recordings of Factorio:
+ * Belt pickup by every inserter kind, against the game: each trace of the fixture (54,067 recordings of Factorio:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
  * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
@@ -89,6 +89,8 @@ describe("the fixture", () => {
         expect(kindTraces("in-line-two-items-keep").filter(trace => trace.settings.mirrored).length, "a mirrored game of each place").toBe(165);
         expect(kindTraces("bends").every(trace => trace.key.layout.startsWith("bend-") && !trace.key.layout.endsWith("-terminal") || trace.key.supply === "backed"), "the belt ends at a terminal bend").toBe(true);
         expect(kindTraces("bends").filter(trace => trace.settings.mirrored).length, "a mirrored game of each bend").toBe(150);
+        expect(kindTraces("straight-end").every(({ key }) => key.belt === "turbo-transport-belt" && key.stack === 4 && key.supply === "backed"), "the belt ends in front of the inserter").toBe(true);
+        expect(kindTraces("straight-end").filter(trace => trace.settings.mirrored).length, "a mirrored game").toBe(25);
         expect(new Set(kindTraces("start-phase").map(trace => trace.settings.warmup))).toEqual(new Set([400, 401, 402, 403, 404, 405, 406, 407]));
         expect(kindTraces("sparse").every(trace => trace.settings.feed_every > 1)).toBe(true);
     });
@@ -127,11 +129,14 @@ describe("two items on the two lanes", () => {
     /** The lane that each delivered hand took from: N the near one, f the far one */
     const lanesOfHands = (trace: KindTrace) => trace.hands.map(([, , , delivery]) => trace.in_hand![delivery - 1] === trace.near ? "N" : "f").join("");
 
+    /** The recordings of two items at the end of a straight belt, with one of them kept in the sink or with none */
+    const atTheEnd = (kept: boolean) => kindTraces("straight-end").filter(({ key, keep }) => key.lanes === "two-items" && (keep !== null) === kept);
+
     test("the hand goes to the far lane, and back, when the sink stops taking the near lane's item", () => {
-        for (const trace of ["two-items-keep", "in-line-two-items-keep"].flatMap(kindTraces)) expect(lanesOfHands(trace), `${trace.id}: ${keyText(trace.key)}`).toMatch(/N+f+N/);
+        for (const trace of [...["two-items-keep", "in-line-two-items-keep"].flatMap(kindTraces), ...atTheEnd(true)]) expect(lanesOfHands(trace), `${trace.id}: ${keyText(trace.key)}`).toMatch(/N+f+N/);
     });
     test("a sink that takes both gets the near lane's item only, so these recordings do not test the far lane", () => {
-        for (const trace of ["two-items", "in-line-two-items"].flatMap(kindTraces)) expect(lanesOfHands(trace), trace.id).toMatch(/^N+$/);
+        for (const trace of [...["two-items", "in-line-two-items"].flatMap(kindTraces), ...atTheEnd(false)]) expect(lanesOfHands(trace), trace.id).toMatch(/^N+$/);
     });
 });
 

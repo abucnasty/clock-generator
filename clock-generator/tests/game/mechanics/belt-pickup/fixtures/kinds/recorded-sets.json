@@ -78,6 +78,13 @@
         { "layout": "bend-left-upstream", "lanes": "far" }, { "layout": "bend-left-open-side", "lanes": "far" }, { "layout": "bend-left-terminal", "lanes": "far" }
       ]
     },
+    {
+      "name": "straight-end", "recordings": "straight-end", "traces": 150, "last": 600, "decides_admission": true, "everyday": null,
+      "places": [
+        { "layout": "front-straight-end", "lanes": "both" }, { "layout": "front-straight-end", "lanes": "near" },
+        { "layout": "front-straight-end", "lanes": "far" }, { "layout": "front-straight-end", "lanes": "two-items" }
+      ]
+    },
     { "name": "window", "recordings": "window", "traces": 12, "last": 600, "decides_admission": true, "everyday": null, "places": [] },
     {
       "name": "start-phase", "recordings": "phases", "traces": 4240, "last": { "after_first_delivery": 10, "at_most": 400 },

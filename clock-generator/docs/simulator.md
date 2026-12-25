@@ -176,9 +176,9 @@ outer lane for an upstream or open-side pickup and the inner lane where the belt
 search of a run on.
 
 One recorded game for each kind of place [is replayed](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md#other-places-to-record).
-In front of an underground belt, over the hood of an exit and at a bend, the generator admits every electric inserter where all of its
-recordings match. A bend has [limits of its own](#limits-of-the-belt-model). It admits the last tile of a straight belt for the legendary stack
-inserter only.
+In front of an underground belt, over the hood of an exit, at a bend and in front of the last tile of a straight belt, the
+generator admits every electric inserter where all of its recordings match. A bend and the end of a straight belt have
+[limits of their own](#limits-of-the-belt-model).
 
 ### Limits of the belt model
 
@@ -195,6 +195,11 @@ less than the hand is refused, but not for the legendary stack inserter. For an 
 right bend, the legendary stack inserter must be mirrored. The generator refuses other bends, and the pickups whose
 [recordings](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md) differ from the simulator. Model version 4 records
 which physical lines the configured lanes use. See [pickup capture](belt-pickup/capture.md#physical-layout).
+
+In front of the last tile of a straight belt the simulator supports every electric inserter in every quality, with one item or
+two. The belt must be a turbo belt with stacks of 4. Both lanes must have a dead end and stay fed. The inserter must
+have the hand that all the research gives it. An item that stacks to less than the hand is refused, but not for the legendary stack
+inserter. This place is chosen by hand: the blueprint import does not recognize it.
 
 At a moving bend a run starts with the stacks where they stand in the recordings of a bend after a straight belt: 7/256
 tile before the exit of the bend on the outer line and 10/256 tile on the inner line. A turbo belt moves 32/256

@@ -17,7 +17,7 @@ import type { BeltConfig, ChestConfig } from "./schema";
 import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
-import { frontEndPickupProblem, isMirroredPickup, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
+import { frontEndHandProblem, frontEndPickupProblem, isMirroredPickup, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
 
 /** What the scope checks read of an inserter of a config or a capture */
 interface ScopedInserter {
@@ -147,6 +147,10 @@ const suppliesOf = ({ layout }: BeltPickupFacts, carried: readonly FactLane[]): 
 const laneEndsDiffer = (carried: readonly FactLane[]): boolean => (["infinite", "unknown"] as const)
     .some(end => carried.some(lane => lane.end === end) && carried.some(lane => lane.end !== end));
 
+/** The hands an inserter takes with: its own, and its own cut to what each item it carries stacks to */
+const handsOf = (facts: BeltPickupFacts, carried: readonly FactLane[]): number[] =>
+    [facts.hand, ...carried.flatMap(lane => lane.item === null ? [] : [pickupHandOf(facts.hand, lane.item)])];
+
 /** The refusal of a bend for a hand that was not recorded there. The core says the same (bend_hand_refusal) */
 const bendHandProblem = (hand: number): string => `This bend pickup requires a hand of ${hand}.`;
 
@@ -157,7 +161,7 @@ const bendHandProblem = (hand: number): string => `This bend pickup requires a h
  * the others were recorded. The core decides the same (bend_refusal).
  */
 function bendProblem(facts: BeltPickupFacts, carried: readonly FactLane[], places: readonly BeltPickupPlace[]): string | null {
-    const hands = beltPickupCalibrationOf(facts) !== null ? [facts.hand] : [facts.hand, ...carried.flatMap(lane => lane.item === null ? [] : [pickupHandOf(facts.hand, lane.item)])];
+    const hands = beltPickupCalibrationOf(facts) !== null ? [facts.hand] : handsOf(facts, carried);
     const full_hand = beltPickupHandsOfKind(facts.prototype, places).at(-1);
     if (facts.belt !== "turbo-transport-belt") return "This bend pickup requires a turbo belt.";
     if (runsWithoutBendLimits(facts)) return null;
@@ -182,7 +186,8 @@ function bendProblem(facts: BeltPickupFacts, carried: readonly FactLane[], place
  * Two lanes of which
  * one has an infinite end and the other has not (a dead end, or no stated end, which is built as a dead end) were not
  * recorded: refused. Of two items, one on each lane, each must be admitted with its own hand, and both hands must be
- * recorded ones. A bend has limits of its own (bendProblem).
+ * recorded ones. A bend has limits of its own (bendProblem). At the end of a straight belt every inserter needs the hand
+ * of all the research for each item; the belt, its stacks and its lane ends are checked before (frontEndPickupProblem).
  */
 export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED, places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupCell {
     if (isBendPickup(facts.layout)) {
@@ -191,6 +196,12 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         if (beltPickupCalibrationOf(facts) !== null) return { outcome: "admitted", keys: [] };
     }
     if (beltPickupCalibrationOf(facts) !== null) return { outcome: "legacy" };
+    if (facts.layout === "front-straight-end") {
+        const full_hand = beltPickupHandsOfKind(facts.prototype, places).at(-1);
+        if (full_hand !== undefined && handsOf(facts, carriedLanes(facts)).some(hand => hand !== full_hand)) {
+            return { outcome: "refused", reason: "hand", problem: frontEndHandProblem(full_hand) };
+        }
+    }
     const kind = `${facts.quality} ${facts.prototype}`;
     const carried = carriedLanes(facts);
     const items = [...new ItemSet(carried.flatMap(lane => lane.item === null ? [] : [lane.item]))];

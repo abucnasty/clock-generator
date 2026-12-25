@@ -31,11 +31,28 @@ test.each([
     ["invalid lane", c => { c.inserters[0].source.near_lane = 3; }, "Choose lane 1 or 2 for a front pickup at a straight belt end."],
     ["belt tier", c => { c.belts[0].type = "express-transport-belt"; }, "This front pickup requires a turbo belt."],
     ["belt stack", c => { c.belts[0].lanes[1].stack_size = 2; }, "This front pickup requires stacks of four on both belt lanes."],
-    ["inserter kind", c => { c.inserters[0].prototype = "bulk-inserter"; }, "This front pickup requires a legendary stack inserter."],
-    ["quality", c => { c.inserters[0].quality = "normal"; }, "This front pickup requires a legendary stack inserter."],
     ["hand size", c => { c.inserters[0].stack_size = 8; }, "This front pickup requires a hand of 16."],
+    ["belt tier for a bulk inserter", c => { c.inserters[0].prototype = "bulk-inserter"; c.belts[0].type = "fast-transport-belt"; }, "This front pickup requires a turbo belt."],
+    ["belt stack for a bulk inserter", c => { c.inserters[0].prototype = "bulk-inserter"; c.belts[0].lanes[0].stack_size = 3; }, "This front pickup requires stacks of four on both belt lanes."],
+    ["hand size of a bulk inserter", c => { c.inserters[0].prototype = "bulk-inserter"; c.inserters[0].stack_size = 10; }, "This front pickup requires a hand of 12."],
+    ["supply for a bulk inserter", c => { c.inserters[0].prototype = "bulk-inserter"; c.inserters[0].source.front_end_supply = "moving"; }, "A front pickup from an under-fed belt lane is unsupported."],
 ] satisfies [string, (c: ReturnType<typeof sample>) => void, string][])("Check refuses a contradictory %s", (_case, change, message) => {
     const input = sample();
     change(input);
     expect(() => validateConfig(input)).toThrow(`Inserter 1, Belt 1. ${message}`);
+});
+
+test.each(["inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter", "stack-inserter"])("Check takes the %s of every quality in front of a kept-fed straight end", prototype => {
+    for (const quality of ["normal", "uncommon", "rare", "epic", "legendary"]) {
+        const input = sample();
+        Object.assign(input.inserters[0], { prototype, quality });
+        delete input.inserters[0].stack_size;
+        expect(() => validateConfig(ConfigSchema.parse(input)), quality).not.toThrow();
+    }
+});
+
+test("Check refuses the burner inserter there for its fuel", () => {
+    const input = sample();
+    input.inserters[0].prototype = "burner-inserter";
+    expect(() => validateConfig(input)).toThrow("burner inserter needs fuel");
 });

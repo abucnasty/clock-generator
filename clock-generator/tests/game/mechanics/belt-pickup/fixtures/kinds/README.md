@@ -2,8 +2,8 @@
 
 Factorio 2.1.24 (Space Age), recorder mod `clock-generator-recorder` 0.12.0, recorded headless on the harness save on
 2026-12-09 and 2026-12-10; the sets straight one lane, underground both lanes and underground one lane, the start phases
-beside an underground belt and with the item on one lane, and the recordings of two items with recorder 0.12.3 on 2026-12-24; the sets in line, the set bends and their start phases with
-recorder 0.12.3 on 2026-12-25. 53,917 traces of one inserter that takes from a belt beside
+beside an underground belt and with the item on one lane, and the recordings of two items with recorder 0.12.3 on 2026-12-24; the sets in line, the sets bends and straight end and the start phases in line and at a bend with
+recorder 0.12.3 on 2026-12-25. 54,067 traces of one inserter that takes from a belt beside
 it, in line with it or at a bend: iron plates into a chest, or [two items](#two-items-on-the-two-lanes) into a machine, emptied every tick. The replay (`tests/core/replays/belt-pickup-kinds*.test.ts`) runs each one on the core's tick. It builds
 every key with no belt pickup refused (the part option `any_belt_pickup`), so a key that the simulator does not run yet
 is still held against its recording; the table of the keys that run is `inserter-spec.ts` (`BELT_PICKUP_PLACES` and
@@ -23,6 +23,7 @@ is still held against its recording; the table of the keys that run is `inserter
 | in line, two items | `in-line-two-items/` | 4,400 | 0 to 600 | the same places, with an item of its own on each lane and a machine that always takes both |
 | in line, two items, one kept | `in-line-two-items-keep/` | 4,565 | 0 to 600 | the same, with a machine that takes no more of the near lane's item for 240 of every 480 ticks; with a mirrored game of each place |
 | bends | `bends/` | 900 | 0 to 600 | the pickup tile is a right or a left bend, and the inserter stands opposite the way out (upstream), opposite the way in (open side) or in front of the last tile (terminal); the item is on both lanes, on line 1 only (near) or on line 2 only (far); the kinds and qualities with the hand of all the research; turbo, belt stack 4, moving and under backpressure, at a terminal bend under backpressure only; with a mirrored game of each bend |
+| straight end | `straight-end/` | 150 | 0 to 600 | the inserter stands in front of the last tile of a straight belt; the item is on both lanes, on the near lane only, or on the far lane only, or each lane has an item of its own and the machine always takes both, or takes no more of the near lane's item for 240 of every 480 ticks; the kinds and qualities with the hand of all the research; turbo, belt stack 4, under backpressure; the last game also mirrored |
 | window | `window/` | 12 | 0 to 600 | a circuit condition open 2 or 3 ticks in every 6; turbo under backpressure, belt stacks 1 and 4; legendary and normal bulk inserter, legendary stack inserter |
 | start phase | `start-phase/` | 4,240 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts, belt stack 4: a straight belt of each of the four tiers with the item on both lanes, and a turbo belt with the item on one lane and with two items, straight, entrance and exit, and with the item on both lanes, entrance and exit; and in front of an entrance and over the hood of an exit, each with the item on both lanes, on one lane and with two items; and at an upstream and an open-side bend, with the item on both lanes and on one lane |
 | sparse | `sparse/` | 120 | 0 to 3,000 | one stack on each lane every 20 to 60 ticks (a lane that is not saturated); moving turbo belt, belt stacks 1 and 4 |
@@ -65,6 +66,8 @@ count is the first that differs.
 10 of them differ only at some of the shifted starts. At a terminal bend every recording matches, and so does every one of the legendary stack
 inserter. A left bend gives the same traces as a right one with the lanes swapped, and a mirrored inserter the same as one that is not
 mirrored. The everyday tests replay the whole set.
+
+No key is of the set straight end: every one of its 150 traces matches, and the everyday tests replay them all.
 
 The legendary stack inserter is never refused. It has a mismatch in 2 traces, both of the matrix: hands of 15 and 16 on a
 straight fast belt under backpressure, with stacks of 2 on both lanes. They stand in `BELT_PICKUP_KNOWN_MISMATCHES`.
@@ -144,8 +147,8 @@ Every run sends each key of the table through the generator and the core.
 4. `clears_not_tested_warning` on the place ends the "not tested" warning of the legendary stack inserter there, except
    for a hand that was not recorded and for a known mismatch.
 
-A pickup in front of a straight belt's last tile needs code of its own before the generator admits it for
-another inserter. The replay already builds it (see [the other places](#other-places-to-record)). For a place with the lane use `two-items` the
+A bend and the end of a straight belt also have limits outside the tables (`bendProblem` and `frontEndPickupProblem`, and in
+the core `bend_refusal` and `assert_front_end_pickups`). For a place with the lane use `two-items` the
 recordings of the same place with one item on the far lane decide too (`farLaneAloneDiffers`).
 
 ## Two items on the two lanes
@@ -176,7 +179,7 @@ A game with one item gets the same script as before, byte for byte.
 
 ## Other places to record
 
-No set is of a straight belt's last tile yet, because the generator admits it for the legendary stack inserter only. The folder `new/`
+The folder `new/`
 holds one game for each kind of place, 7 games with 385 traces in 86,005 bytes: in front of an entrance (mirrored), in front of
 an exit, over the hood (mirrored), in front of a straight belt's last tile (mirrored), and a bend with an upstream, an open-side
 and a terminal pickup. The everyday tests replay them (`belt-pickup-kinds-new.test.ts`). 373 traces match. The test names the
@@ -222,13 +225,14 @@ One game for each kind of place:
 <moving|backed>` with, per set: `--cells full --ticks 3000` (matrix); `--at entrance|exit` (underground);
 `--cells full --at entrance|exit --lanes 1|2 --ticks 620` (underground one lane);
 `--cells full --at front-entrance|front-exit|over-hood-exit --lanes both|1|2|two-items --ticks 620`, and with `--keep 1,240,480` or, mirrored, `--mirror yes --keep 2,240,480` (in line);
+`--at front-straight-end --lanes both|1|2|two-items --ticks 620`, and with `--lanes two-items --keep 1,240,480` or, mirrored, `--mirror yes --keep 2,240,480` (straight end);
 `--at bend-right-upstream`, and the other bends, `--lanes both|1|2 --ticks 620`, and with `--mirror yes` (bends);
 `--lanes 1|2` (one lane); `--cells full --lanes 1|2 --ticks 620` (straight one lane); `--cells full --at entrance|exit --ticks 620` (underground both lanes); `--window 2,6` or `--window 3,6` (window); `--warmup 400` to `407 --ticks 400` (start phase; with the item on one lane also `--lanes 1|2`, with two items `--lanes two-items`, beside an underground belt `--at entrance|exit`, in line with one `--at front-entrance|over-hood-exit`, at a bend `--at` with the bend);
 `--cells full --lanes two-items --ticks 620`, beside an underground belt with `--at entrance|exit` (two items), and with
 `--keep 2,240,480` (two items, one kept); `--feed-every <N>` (sparse). The smaller sets take a cells file: the normal and the legendary inserter of each kind
-at the hand that all the research gives. The set bends and its start phases take one with every quality of each kind at that hand. The recorder has got more options since it made the recordings. Run again for
+at the hand that all the research gives. The sets bends and straight end and the start phases at a bend take one with every quality of each kind at that hand. The recorder has got more options since it made the recordings. Run again for
 the matrix's `turbo-s4-moving-lboth`, it gave the same 55 traces. Then `python3 -I cut-fixture.py <recordings> .`
 (`--check` counts only; `--set <name>` cuts one set and needs only its recordings; `--games` cuts the games of a folder
 that belong to no set yet, for the replay of a folder; `--self-test` runs the hand-made checks of the departure marker).
 The cutter stops before it writes anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to
-14,156,237.
+14,212,923.

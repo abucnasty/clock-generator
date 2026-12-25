@@ -812,12 +812,16 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
             return Err(format!("{id}: pickup layout and exposed length disagree (or an underground pickup without its layout)"));
         }
         let physical_lines = physical_pickup_lines(&c.source, &layout, b.lanes.len()).map_err(|problem| format!("{id}: {problem}"))?;
-        if admit_belt_pickups && physical_lines.is_some() {
+        if admit_belt_pickups && (physical_lines.is_some() || layout == "front-straight-end") {
             // the hand for each item that the belt carries, cut to what the item stacks to
             let hands: Vec<f64> = b.lanes.iter().filter_map(|lane| lane.item.as_ref()).filter(|item| items.contains(item))
                 .map(|item| libm::fminimum(stack_size, data.stack_size(item).unwrap_or(f64::INFINITY))).collect();
-            belt_pickup_keys::bend_refusal(prototype, quality, stack_size, &hands, b, &items, &layout, is_mirrored(&c.source))
-                .map_err(|problem| format!("{id}: {problem}"))?;
+            if physical_lines.is_some() {
+                belt_pickup_keys::bend_refusal(prototype, quality, stack_size, &hands, b, &items, &layout, is_mirrored(&c.source))
+                    .map_err(|problem| format!("{id}: {problem}"))?;
+            } else if let Some(problem) = belt_pickup_keys::front_end_hand_refusal(prototype, quality, stack_size, &hands) {
+                return Err(format!("Inserter {number}, Belt {}. {problem}", c.source.id));
+            }
         }
         belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length, physical_lines });
     }
@@ -1244,7 +1248,8 @@ pub fn build_of_with_every_lane_dead_end(config: &Config, data: &FactorioGameDat
     build_with_lane_ends(config, data, true, None, true)
 }
 
-/// Check the front pickup against the stated belt configuration, before building its pickup stock. Without
+/// Check the front pickup against the stated belt configuration, before building its pickup stock. The inserter's hand is
+/// checked with its items (`front_end_hand_refusal`). Without
 /// `admit_belt_pickups` (`build_of_any_belt_pickup`) every inserter, hand, belt and belt stack passes.
 fn assert_front_end_pickups(config: &Config, admit_belt_pickups: bool) -> Res<()> {
     for (index, inserter) in config.inserters.iter().enumerate() {
@@ -1281,13 +1286,6 @@ fn assert_front_end_pickups(config: &Config, admit_belt_pickups: bool) -> Res<()
         }
         if belt.lanes.iter().any(|lane| lane.stack_size != 4.0) {
             return Err(refusal("This front pickup requires stacks of four on both belt lanes."));
-        }
-        if inserter.prototype.as_deref().unwrap_or("stack-inserter") != "stack-inserter"
-            || inserter.quality.as_deref().unwrap_or("legendary") != "legendary" {
-            return Err(refusal("This front pickup requires a legendary stack inserter."));
-        }
-        if inserter.stack_size.unwrap_or(16.0) != 16.0 {
-            return Err(refusal("This front pickup requires a hand of 16."));
         }
     }
     Ok(())
@@ -1774,6 +1772,38 @@ mod tests {
                 world_of(&build, &data, &RadiusTable::builtin(), false).unwrap_or_else(|why| panic!("{layout} {kind}: {why}"));
             }
         }
+    }
+
+    /// At the end of a straight belt every inserter takes with the hand of all the research, off a turbo belt with stacks
+    /// of 4 whose two lanes have a dead end and are kept fed. An item that stacks to less cuts the hand
+    #[test]
+    fn the_end_of_a_straight_belt_takes_every_inserter_within_its_limits() {
+        let data = game_data();
+        let refused = |kind: &str, quality: &str, hand: u32, item: &str, change: &dyn Fn(&mut Config)| {
+            let item = ItemRef::normal(item);
+            let mut config = quality_pickup_config(&[item.clone(), item.clone()], &[item.clone()],
+                json!({"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "storage_size": 48, "item_filter": item}),
+                (kind, quality, hand), "front-straight-end", "dead_end");
+            let source = &mut config.inserters[0].source;
+            (source.near_lane, source.front_end_supply) = (Some(2), Some("kept_fed".into()));
+            change(&mut config);
+            build_of(&config, &data).and_then(|build| world_of(&build, &data, &RadiusTable::builtin(), false).map(|_| ())).err()
+        };
+        let at = |message: &str| Some(format!("Inserter 7, Belt 1. {message}"));
+        for (kind, hand) in [("inserter", 4), ("long-handed-inserter", 4), ("fast-inserter", 4), ("bulk-inserter", 12), ("stack-inserter", 16)] {
+            for quality in ["normal", "uncommon", "rare", "epic", "legendary"] {
+                assert_eq!(refused(kind, quality, hand, "iron-plate", &|_| {}), None, "{quality} {kind}");
+                assert_eq!(refused(kind, quality, hand - 1, "iron-plate", &|_| {}), at(&format!("This front pickup requires a hand of {hand}.")), "{quality} {kind}");
+            }
+        }
+        let bulk = |change: &dyn Fn(&mut Config)| refused("bulk-inserter", "legendary", 12, "iron-plate", change);
+        assert_eq!(bulk(&|config| config.belts[0].kind = "express-transport-belt".into()), at("This front pickup requires a turbo belt."));
+        assert_eq!(bulk(&|config| config.belts[0].lanes[1].stack_size = 3.0), at("This front pickup requires stacks of four on both belt lanes."));
+        assert_eq!(bulk(&|config| config.belts[0].lanes[1].lane_end.as_mut().expect("an end").kind = "infinite".into()), at("Both lanes must declare a dead end."));
+        assert_eq!(bulk(&|config| config.inserters[0].source.front_end_supply = Some("moving".into())), at("A front pickup from an under-fed belt lane is unsupported."));
+        assert_eq!(refused("bulk-inserter", "legendary", 12, "water-barrel", &|_| {}), at("This front pickup requires a hand of 12."));
+        assert_eq!(refused("stack-inserter", "legendary", 16, "water-barrel", &|_| {}), None, "judged by its own hand");
+        assert!(refused("burner-inserter", "normal", 4, "iron-plate", &|_| {}).is_some());
     }
 
     /// Every inserter in front of a belt and at a bend brings its hands to a machine that nothing empties. Once the machine

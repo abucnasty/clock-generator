@@ -54,6 +54,9 @@ const BEND: Place = Place {
 };
 /// A bend where the belt ends
 const BEND_END: Place = Place { backed: &[true], ..BEND };
+/// In front of the last tile of a straight belt the belt ends. It was recorded as a bend is: the hand of all the research,
+/// a turbo belt, belt stacks of 4
+const STRAIGHT_END: Place = Place { layout: "front-straight-end", ..BEND_END };
 
 /// The recorded places, one entry for each layout and lane use
 const PLACES: &[Place] = &[
@@ -100,6 +103,10 @@ const PLACES: &[Place] = &[
     Place { layout: "bend-left-upstream", lanes: "far", ..BEND },
     Place { layout: "bend-left-open-side", lanes: "far", ..BEND },
     Place { layout: "bend-left-terminal", lanes: "far", ..BEND_END },
+    Place { lanes: "both", ..STRAIGHT_END },
+    Place { lanes: "near", ..STRAIGHT_END },
+    Place { lanes: "far", ..STRAIGHT_END },
+    Place { lanes: "two-items", ..STRAIGHT_END },
 ];
 
 /// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted. One of two
@@ -379,6 +386,15 @@ fn bend_hand_refusal(hand: f64) -> String {
     format!("This bend pickup requires a hand of {hand}.")
 }
 
+/// The refusal of a pickup at the end of a straight belt by an inserter without the hand of all the research; None where the
+/// hand is right, or the kind was not recorded. `hand` is the inserter's own and `hands` the one for each item, which the
+/// item's stack size cuts. The legendary stack inserter is judged by its own hand, as before the others were recorded.
+pub(super) fn front_end_hand_refusal(kind: &str, quality: &str, hand: f64, hands: &[f64]) -> Option<String> {
+    let hands = if is_legendary_stack_inserter(kind, quality) { &[] } else { hands };
+    let full = hands_of_kind(kind).into_iter().max_by(f64::total_cmp)?;
+    std::iter::once(&hand).chain(hands).any(|&at| at != full).then(|| format!("This front pickup requires a hand of {full}."))
+}
+
 /// The one bend pickup without the limits of the others: the unmirrored legendary stack inserter opposite the way out of a
 /// right bend. It runs on a turbo belt with any hand, belt stacks, items and lane ends. The reason: builds have used this
 /// pickup since before the other bends were recorded, and all its recordings match the game, two items included. The
@@ -549,7 +565,7 @@ mod tests {
     fn unrecorded_pickups_are_refused_and_recorded_one_lane_pickups_run() {
         let base = || pickup("bulk-inserter", "normal", 12.0, Some(true));
         let mut layout = base();
-        layout.layout = "front-straight-end";
+        layout.layout = "a layout with no recording";
         let mut tier = base();
         tier.belt_speed = 75.0;
         let mut stack = base();
@@ -643,7 +659,10 @@ mod tests {
         let mut ends = two_items("bulk-inserter", "legendary", [12.0; 2], "side-straight");
         ends.lanes[1].2 = Some(false);
         assert!(refusal(&stacks).is_some() && refusal(&ends).is_some());
-        assert!(refusal(&two_items("bulk-inserter", "legendary", [12.0; 2], "front-straight-end")).is_some());
+        // at the end of a straight belt with the hand of all the research alone
+        let end = |hand| refusal(&two_items("bulk-inserter", "legendary", [hand; 2], "front-straight-end"));
+        assert_eq!(end(12.0), None);
+        assert!(end(10.0).is_some());
     }
 
     /// In line with an underground belt: in front of its entrance and of its exit, and over the hood of its exit

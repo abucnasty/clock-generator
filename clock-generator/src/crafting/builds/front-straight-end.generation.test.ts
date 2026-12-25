@@ -22,8 +22,13 @@ test.each([
     expect(runBackendCounts()).toEqual(runs);
 });
 
-test("the kept-fed straight end earns a selected stable clock that enables its front inserter", () => {
-    const generated = generateClockAlternatives(ConfigSchema.parse(sample()), { logger: quiet });
+test.each([
+    ["stack-inserter", "legendary"], ["bulk-inserter", "legendary"], ["bulk-inserter", "normal"],
+])("the kept-fed straight end earns a selected stable clock that enables its front inserter, a %s of %s quality", (prototype, quality) => {
+    const input = sample();
+    Object.assign(input.inserters[0], { prototype, quality });
+    delete input.inserters[0].stack_size;
+    const generated = generateClockAlternatives(ConfigSchema.parse(input), { logger: quiet });
     const selected = generated.alternatives[generated.selected_index];
     expect(selected.result.stability_check.holds).toBe(true);
     expect((selected.result.subtick ?? selected.result).schedule.inserter_combinators.flatMap(it => it.inserter_ids)).toContain(1);
