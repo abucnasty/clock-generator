@@ -22,7 +22,7 @@ import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
- * Belt pickup by every inserter kind, against the game: each trace of the fixture (27,812 recordings of Factorio:
+ * Belt pickup by every inserter kind, against the game: each trace of the fixture (49,242 recordings of Factorio:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
  * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
@@ -76,6 +76,12 @@ describe("the fixture", () => {
             expect(new Set(kindTraces(set).map(trace => trace.key.layout)), set).toEqual(new Set(["side-straight", "side-entrance", "side-exit"]));
             expect(kindTraces(set).every(trace => trace.key.lanes === "two-items" && (trace.keep !== null) === (set === "two-items-keep")), set).toBe(true);
         }
+        for (const set of ["in-line-one-item", "in-line-two-items", "in-line-two-items-keep"]) {
+            expect(new Set(kindTraces(set).map(trace => trace.key.layout)), set).toEqual(new Set(["front-entrance", "front-exit", "over-hood-exit"]));
+            expect(kindTraces(set).every(trace => (trace.keep ?? null) !== null === (set === "in-line-two-items-keep")), set).toBe(true);
+            expect(kindTraces(set).every(trace => trace.key.layout !== "front-exit" || trace.key.supply === "backed"), `${set}: the belt ends in front of an exit`).toBe(true);
+        }
+        expect(kindTraces("in-line-two-items-keep").filter(trace => trace.settings.mirrored).length, "a mirrored game of each place").toBe(165);
         expect(new Set(kindTraces("start-phase").map(trace => trace.settings.warmup))).toEqual(new Set([400, 401, 402, 403, 404, 405, 406, 407]));
         expect(kindTraces("sparse").every(trace => trace.settings.feed_every > 1)).toBe(true);
     });
@@ -115,10 +121,10 @@ describe("two items on the two lanes", () => {
     const lanesOfHands = (trace: KindTrace) => trace.hands.map(([, , , delivery]) => trace.in_hand![delivery - 1] === trace.near ? "N" : "f").join("");
 
     test("the hand goes to the far lane, and back, when the sink stops taking the near lane's item", () => {
-        for (const trace of kindTraces("two-items-keep")) expect(lanesOfHands(trace), `${trace.id}: ${keyText(trace.key)}`).toMatch(/N+f+N/);
+        for (const trace of ["two-items-keep", "in-line-two-items-keep"].flatMap(kindTraces)) expect(lanesOfHands(trace), `${trace.id}: ${keyText(trace.key)}`).toMatch(/N+f+N/);
     });
     test("a sink that takes both gets the near lane's item only, so these recordings do not test the far lane", () => {
-        for (const trace of kindTraces("two-items")) expect(lanesOfHands(trace), trace.id).toMatch(/^N+$/);
+        for (const trace of ["two-items", "in-line-two-items"].flatMap(kindTraces)) expect(lanesOfHands(trace), trace.id).toMatch(/^N+$/);
     });
 });
 
@@ -167,7 +173,7 @@ describe("the recorder and the cutter", () => {
             const config = configOfKey({ kind, quality: "normal", hand, belt: "fast-transport-belt", stack: 2, supply: "backed", layout, lanes: "both" }, 0);
             const { build } = askPartsOfConfig(config, [], { any_belt_pickup: true });
             expect(build.inserters[0].belt_pickup!.lengths, `${kind}, ${layout}`).toHaveLength(2);
-            if (!layout.startsWith("side-")) expect(() => askPartsOfConfig(config, []), `${kind}, ${layout}`).toThrow(/requires a|is not supported yet|for turbo belts only/);
+            if (layout === "front-straight-end" || layout.startsWith("bend-")) expect(() => askPartsOfConfig(config, []), `${kind}, ${layout}`).toThrow(/requires a|is not supported yet|for turbo belts only/);
         }
     });
 });
@@ -307,6 +313,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
         expect(only_moving.map(beltPickupKeyText)).toEqual([
             "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far", "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
             "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, two-items", "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
+            ...[["bulk-inserter", 10], ["bulk-inserter", 12], ["stack-inserter", 15], ["stack-inserter", 16]].map(([kind, hand]) => `uncommon ${kind} hand ${hand}, transport-belt stack 1, backed, front-entrance, both`),
         ]);
     });
 
@@ -516,7 +523,13 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ["the far lane alone, where the recording differs", config({ kind: "inserter", hand: 4, belt: "transport-belt", lanes: "far" }), false, "refused"],
             ["both lanes at an underground exit, where the recording differs", config({ kind: "inserter", hand: 4, belt: "transport-belt", stack: 1, layout: "side-exit" }), false, "refused"],
             ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1]!.stack_size = 2; }), false, "refused"],
-            ["a layout that was not recorded for this inserter", config({}, made => { inserter(made).source.pickup_layout = "front-exit"; inserter(made).source.pickup_length = 0.5; }), false, "refused"],
+            ["a moving belt in front of an underground exit", config({}, made => { inserter(made).source.pickup_layout = "front-exit"; inserter(made).source.pickup_length = 0.5; }), false, "refused"],
+            ["in front of an underground exit, where the belt ends", config({ supply: "backed", layout: "front-exit" }), true, "admitted"],
+            ["the same with a long-handed inserter and a belt that goes on", config({ kind: "long-handed-inserter", hand: 4, layout: "front-exit" }), false, "refused"],
+            ["the same with two unknown lane ends", config({ supply: "backed", layout: "front-exit" }, made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), false, "refused"],
+            ["a belt and belt stack that were not recorded in front of an underground belt", config({ belt: "express-transport-belt", stack: 3, layout: "front-entrance" }), false, "refused"],
+            ["the legendary stack inserter there", config({ kind: "stack-inserter", quality: "legendary", hand: 16, belt: "express-transport-belt", stack: 3, layout: "front-entrance" }), true, "legacy"],
+            ["over the hood of an underground exit, where the recording differs", config({ kind: "inserter", quality: "rare", hand: 4, belt: "fast-transport-belt", stack: 1, layout: "over-hood-exit" }), false, "refused"],
             ["an underground side with a rare inserter", config({ quality: "rare", layout: "side-exit" }), true, "admitted"],
             ["rare long-handed with mixed lane ends", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
                 made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
@@ -549,7 +562,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
 
         test("a lane that states no end: the generator judges both supplies, and the core gets the end that the lane's role gives", () => {
             const unstated = (fields: Partial<KindKey>) => config(fields, made => { made.belts[0].lanes.forEach(lane => { delete lane.lane_end; }); });
-            for (const fields of [{}, { kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }]) {
+            for (const fields of [{}, { kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }, { layout: "front-exit" }] as Partial<KindKey>[]) {
                 const runs = unstated(fields);
                 expect(generatorRuns(runs)).toBe(true);
                 // the raw build has no end for the lane; the config the core is sent states it (configForSimulator)

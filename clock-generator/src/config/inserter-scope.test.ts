@@ -187,9 +187,21 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         const told = (config: Config) => refusedAs(cellOf(config, config.inserters[0]));
         // belt stack: no belt stack of 8
         expect(told(fed({ prototype: "fast-inserter" }, [lane("iron-plate", 8), lane("iron-plate", 8)]))).toEqual(["not recorded", expect.stringContaining("(no belt stack of 8). The nearest supported combination: a legendary fast-inserter with hand 4 on belt stack 4 of a turbo-transport-belt")]);
-        // layout: only a straight belt and the two sides of an underground belt
-        expect(told(fed({ prototype: "bulk-inserter", source: { type: "belt", id: 1, pickup_layout: "front-exit", pickup_length: 0.5 } }))).toEqual(
-            ["layout", expect.stringContaining('(no pickup layout "front-exit" for this inserter). take from this belt with a legendary stack inserter')]);
+        // layout: no recording in front of a straight belt's end; in front of an underground exit none with a belt that goes on
+        expect(refusedAs(cellOfFacts(facts({ layout: "front-straight-end" })))).toEqual(
+            ["layout", expect.stringContaining('(no pickup layout "front-straight-end" for this inserter). take from this belt with a legendary stack inserter')]);
+        const front_exit = { id: 1, type: "belt", pickup_layout: "front-exit", pickup_length: 0.5 };
+        for (const prototype of ["bulk-inserter", "long-handed-inserter"]) {
+            expect(told(fed({ prototype, source: front_exit }))).toEqual(
+                ["not recorded", expect.stringContaining('(no pickup layout "front-exit" for this inserter). take from this belt with a legendary stack inserter')]);
+            // a belt that ends there, and a lane that states no end
+            for (const end of ["dead_end", null] as const) expect(told(fed({ prototype, source: front_exit }, [lane("iron-plate", 4, end), lane("iron-plate", 4, end)]))).toEqual(["admitted"]);
+        }
+        // a belt with a belt stack that was not recorded in front of an underground belt
+        const entrance = { layout: "front-entrance", belt: "express-transport-belt" };
+        const plates = (stack: number) => ({ lanes: [1, 2].map(() => ({ item: itemRef("iron-plate"), stack, end: "infinite" as const })) });
+        expect(refusedAs(cellOfFacts(facts({ ...entrance, ...plates(3) })))).toEqual(["not recorded", expect.stringContaining("(no belt stack of 3). The nearest supported combination: ")]);
+        expect(refusedAs(cellOfFacts(facts({ ...entrance, ...plates(2) })))).toEqual(["admitted"]);
         // mixed lanes: two belt stack sizes
         expect(told(fed({ prototype: "fast-inserter" }, [lane("iron-plate", 2), lane("iron-plate", 4)]))).toEqual(["mixed lanes", expect.stringContaining("(hand 4, belt stack 2 and 4, turbo-transport-belt)")]);
         // kind, belt tier, and a build that does not say which belt it is

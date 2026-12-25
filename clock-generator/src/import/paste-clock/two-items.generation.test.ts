@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
 import { pastedTwoItems, TAKER } from "../../../tests/import/paste-clock/two-items";
+import { IN_LINE_PLACES } from "../../../tests/import/paste-clock/in-line";
 import { ConfigSchema } from "../../config/schema";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { generateClockForConfig } from "../../crafting/generate-clock";
 import { itemRef } from "../../data/item-ref";
 
-it.each((["straight", "entrance", "exit"] as const).flatMap(place => (["nutrients", "bioflux"] as const).map(near => [place, near] as const)))(
+it.each((["straight", "entrance", "exit", ...IN_LINE_PLACES] as const).flatMap(place => (["nutrients", "bioflux"] as const).map(near => [place, near] as const)))(
     "clocks a pasted legendary bulk inserter that takes nutrients and bioflux off the two lanes: %s, %s near", (place, near) => {
         const build = pastedTwoItems({ prototype: "bulk-inserter", quality: "legendary", place, near });
         const id = build.entities.find(entity => entity.entity_number === TAKER)?.row?.id;

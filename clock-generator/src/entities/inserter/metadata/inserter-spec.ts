@@ -172,7 +172,7 @@ export interface BeltPickupKey {
 
 /**
  * One recorded place: where the inserter takes from the belt, on which lanes the item lies, and what was recorded there.
- * The recordings of a place hold every combination of its values.
+ * The recordings of a place hold every combination of its values, but for the belts and belt stacks in `without`.
  */
 export interface BeltPickupPlace {
     readonly layout: string;
@@ -183,6 +183,8 @@ export interface BeltPickupPlace {
     readonly belts: readonly string[];
     readonly stacks: readonly number[];
     readonly supplies: readonly BeltPickupSupply[];
+    /** The belts with a belt stack that was not recorded here */
+    readonly without?: readonly { readonly belt: string; readonly stack: number }[];
     /** What a refusal says was recorded, for a place with fewer qualities, belts or belt stacks than the straight belt with both lanes */
     readonly limits?: string;
     /**
@@ -208,6 +210,12 @@ const EVERY_COMBINATION = {
     hands: EVERY_HAND, qualities: ["normal", "uncommon", "rare", "epic", "legendary"], belts: BELT_PICKUP_BELTS, stacks: [1, 2, 3, 4], supplies: ["moving", "backed"],
 } as const;
 
+/** In line with an underground belt: in front of its entrance, and behind its exit, over the hood */
+const IN_LINE = { ...EVERY_COMBINATION, without: [{ belt: "express-transport-belt", stack: 3 }], clears_not_tested_warning: true } as const;
+
+/** In front of an underground belt's exit the belt ends, so its lanes are backed up */
+const FRONT_EXIT = { ...IN_LINE, supplies: ["backed"] } as const;
+
 /**
  * The belt pickups recorded in the game for every inserter, one entry for each layout and lane use. The recordings and
  * their replay: tests/core/replays/belt-pickup-kinds.test.ts.
@@ -228,6 +236,18 @@ export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
     { layout: "side-straight", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-entrance", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-exit", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-entrance", lanes: "both", ...IN_LINE },
+    { layout: "front-entrance", lanes: "near", ...IN_LINE },
+    { layout: "front-entrance", lanes: "far", ...IN_LINE },
+    { layout: "front-entrance", lanes: "two-items", ...IN_LINE },
+    { layout: "front-exit", lanes: "both", ...FRONT_EXIT },
+    { layout: "front-exit", lanes: "near", ...FRONT_EXIT },
+    { layout: "front-exit", lanes: "far", ...FRONT_EXIT },
+    { layout: "front-exit", lanes: "two-items", ...FRONT_EXIT },
+    { layout: "over-hood-exit", lanes: "both", ...IN_LINE },
+    { layout: "over-hood-exit", lanes: "near", ...IN_LINE },
+    { layout: "over-hood-exit", lanes: "far", ...IN_LINE },
+    { layout: "over-hood-exit", lanes: "two-items", ...IN_LINE },
 ];
 
 export function beltPickupKeyText(key: BeltPickupKey): string {
@@ -312,6 +332,108 @@ export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "rare long-handed-inserter hand 1, transport-belt stack 4, moving, side-exit, two-items",
     "uncommon inserter hand 4, fast-transport-belt stack 2, moving, side-exit, two-items",
     "uncommon inserter hand 4, fast-transport-belt stack 3, moving, side-exit, two-items",
+    "epic inserter hand 4, transport-belt stack 1, moving, front-entrance, both",
+    "uncommon bulk-inserter hand 10, transport-belt stack 1, backed, front-entrance, both",
+    "uncommon bulk-inserter hand 12, transport-belt stack 1, backed, front-entrance, both",
+    "uncommon stack-inserter hand 15, transport-belt stack 1, backed, front-entrance, both",
+    "uncommon stack-inserter hand 16, transport-belt stack 1, backed, front-entrance, both",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, both",
+    "normal fast-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, both",
+    "rare inserter hand 4, transport-belt stack 1, moving, over-hood-exit, both",
+    "rare inserter hand 4, transport-belt stack 2, moving, over-hood-exit, both",
+    "rare inserter hand 4, transport-belt stack 3, moving, over-hood-exit, both",
+    "rare inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "epic inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "normal fast-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "normal bulk-inserter hand 10, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "normal bulk-inserter hand 12, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "normal stack-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "normal stack-inserter hand 16, fast-transport-belt stack 1, moving, over-hood-exit, both",
+    "rare inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, both",
+    "epic inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, both",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, both",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, both",
+    "normal bulk-inserter hand 12, fast-transport-belt stack 2, moving, over-hood-exit, both",
+    "normal stack-inserter hand 15, fast-transport-belt stack 2, moving, over-hood-exit, both",
+    "normal stack-inserter hand 16, fast-transport-belt stack 2, moving, over-hood-exit, both",
+    "rare inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, both",
+    "epic inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, both",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, both",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, both",
+    "normal bulk-inserter hand 10, fast-transport-belt stack 3, moving, over-hood-exit, both",
+    "normal bulk-inserter hand 12, fast-transport-belt stack 3, moving, over-hood-exit, both",
+    "normal stack-inserter hand 16, fast-transport-belt stack 3, moving, over-hood-exit, both",
+    "normal stack-inserter hand 15, fast-transport-belt stack 4, moving, over-hood-exit, both",
+    "normal stack-inserter hand 16, fast-transport-belt stack 4, moving, over-hood-exit, both",
+    "rare inserter hand 4, transport-belt stack 2, moving, over-hood-exit, near",
+    "rare inserter hand 4, transport-belt stack 3, moving, over-hood-exit, near",
+    "rare inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, near",
+    "epic inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, near",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, near",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, near",
+    "rare inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, near",
+    "epic inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, near",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, near",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, near",
+    "rare inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, near",
+    "epic inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, near",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, near",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, near",
+    "rare inserter hand 4, transport-belt stack 2, moving, over-hood-exit, far",
+    "rare inserter hand 4, transport-belt stack 3, moving, over-hood-exit, far",
+    "rare inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, far",
+    "epic inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, far",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, far",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, far",
+    "rare inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, far",
+    "epic inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, far",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, far",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, far",
+    "rare inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, far",
+    "epic inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, far",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, far",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, far",
+    "rare inserter hand 4, transport-belt stack 2, moving, over-hood-exit, two-items",
+    "epic inserter hand 4, transport-belt stack 2, moving, over-hood-exit, two-items",
+    "rare inserter hand 4, transport-belt stack 3, moving, over-hood-exit, two-items",
+    "epic inserter hand 4, transport-belt stack 3, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 1, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
+    "rare inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
+    "epic inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 1, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "rare inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "epic inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 1, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "rare inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "epic inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "rare long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "epic long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 1, fast-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 4, fast-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 4, express-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
+    "epic inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
+    "normal long-handed-inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 1, turbo-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "epic inserter hand 1, turbo-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "epic inserter hand 4, turbo-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "normal long-handed-inserter hand 1, turbo-transport-belt stack 2, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 1, turbo-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "epic inserter hand 1, turbo-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "epic inserter hand 4, turbo-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "normal long-handed-inserter hand 1, turbo-transport-belt stack 3, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 1, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "epic inserter hand 1, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "epic inserter hand 4, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "normal long-handed-inserter hand 1, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "normal long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
 ];
 
 /** A recording of the legendary stack inserter in which the simulator differs from the game */
@@ -346,6 +468,142 @@ export const BELT_PICKUP_KNOWN_MISMATCHES: readonly BeltPickupMismatch[] = [
     { key: "legendary stack-inserter hand 16, transport-belt stack 2, moving, side-exit, both", trace: "underground-both-lanes/transport-s2-moving-lboth-exit/52", sample: 8, what: "held count" },
     { key: "legendary stack-inserter hand 16, transport-belt stack 3, backed, side-exit, both", trace: "underground-both-lanes/transport-s3-backed-lboth-exit/52", sample: 18, what: "held count" },
     { key: "legendary stack-inserter hand 16, transport-belt stack 3, moving, side-exit, both", trace: "underground-both-lanes/transport-s3-moving-lboth-exit/52", sample: 8, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 1, moving, front-entrance, both", trace: "in-line-one-item/transport-s1-moving-lboth-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 1, moving, front-entrance, both", trace: "in-line-one-item/transport-s1-moving-lboth-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 1, moving, front-entrance, both", trace: "in-line-one-item/transport-s1-moving-lboth-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 2, moving, front-entrance, both", trace: "in-line-one-item/transport-s2-moving-lboth-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 2, moving, front-entrance, both", trace: "in-line-one-item/transport-s2-moving-lboth-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 2, moving, front-entrance, both", trace: "in-line-one-item/transport-s2-moving-lboth-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 3, moving, front-entrance, both", trace: "in-line-one-item/transport-s3-moving-lboth-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 3, moving, front-entrance, both", trace: "in-line-one-item/transport-s3-moving-lboth-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 3, moving, front-entrance, both", trace: "in-line-one-item/transport-s3-moving-lboth-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 4, moving, front-entrance, both", trace: "in-line-one-item/transport-s4-moving-lboth-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 4, moving, front-entrance, both", trace: "in-line-one-item/transport-s4-moving-lboth-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 4, moving, front-entrance, both", trace: "in-line-one-item/transport-s4-moving-lboth-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, both", trace: "in-line-one-item/fast-s1-moving-lboth-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 1, moving, front-entrance, both", trace: "in-line-one-item/fast-s1-moving-lboth-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 1, moving, front-entrance, both", trace: "in-line-one-item/fast-s1-moving-lboth-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 2, moving, front-entrance, both", trace: "in-line-one-item/fast-s2-moving-lboth-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 2, moving, front-entrance, both", trace: "in-line-one-item/fast-s2-moving-lboth-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 2, moving, front-entrance, both", trace: "in-line-one-item/fast-s2-moving-lboth-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 3, moving, front-entrance, both", trace: "in-line-one-item/fast-s3-moving-lboth-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 3, moving, front-entrance, both", trace: "in-line-one-item/fast-s3-moving-lboth-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 3, moving, front-entrance, both", trace: "in-line-one-item/fast-s3-moving-lboth-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 4, moving, front-entrance, both", trace: "in-line-one-item/fast-s4-moving-lboth-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 4, moving, front-entrance, both", trace: "in-line-one-item/fast-s4-moving-lboth-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 4, moving, front-entrance, both", trace: "in-line-one-item/fast-s4-moving-lboth-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, both", trace: "start-phase/turbo-s4-moving-lboth-front-entrance-w401/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, both", trace: "start-phase/turbo-s4-moving-lboth-front-entrance-w403/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, both", trace: "start-phase/turbo-s4-moving-lboth-front-entrance-w405/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, both", trace: "start-phase/turbo-s4-moving-lboth-front-entrance-w407/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 1, moving, front-entrance, near", trace: "in-line-one-item/transport-s1-moving-l1-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 1, moving, front-entrance, near", trace: "in-line-one-item/transport-s1-moving-l1-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 1, moving, front-entrance, near", trace: "in-line-one-item/transport-s1-moving-l1-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 2, moving, front-entrance, near", trace: "in-line-one-item/transport-s2-moving-l1-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 2, moving, front-entrance, near", trace: "in-line-one-item/transport-s2-moving-l1-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 2, moving, front-entrance, near", trace: "in-line-one-item/transport-s2-moving-l1-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 3, moving, front-entrance, near", trace: "in-line-one-item/transport-s3-moving-l1-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 3, moving, front-entrance, near", trace: "in-line-one-item/transport-s3-moving-l1-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 3, moving, front-entrance, near", trace: "in-line-one-item/transport-s3-moving-l1-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 4, moving, front-entrance, near", trace: "in-line-one-item/transport-s4-moving-l1-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 4, moving, front-entrance, near", trace: "in-line-one-item/transport-s4-moving-l1-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 4, moving, front-entrance, near", trace: "in-line-one-item/transport-s4-moving-l1-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, near", trace: "in-line-one-item/fast-s1-moving-l1-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 1, moving, front-entrance, near", trace: "in-line-one-item/fast-s1-moving-l1-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 1, moving, front-entrance, near", trace: "in-line-one-item/fast-s1-moving-l1-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 2, moving, front-entrance, near", trace: "in-line-one-item/fast-s2-moving-l1-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 2, moving, front-entrance, near", trace: "in-line-one-item/fast-s2-moving-l1-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 2, moving, front-entrance, near", trace: "in-line-one-item/fast-s2-moving-l1-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 3, moving, front-entrance, near", trace: "in-line-one-item/fast-s3-moving-l1-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 3, moving, front-entrance, near", trace: "in-line-one-item/fast-s3-moving-l1-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 3, moving, front-entrance, near", trace: "in-line-one-item/fast-s3-moving-l1-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 4, moving, front-entrance, near", trace: "in-line-one-item/fast-s4-moving-l1-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 4, moving, front-entrance, near", trace: "in-line-one-item/fast-s4-moving-l1-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 4, moving, front-entrance, near", trace: "in-line-one-item/fast-s4-moving-l1-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, near", trace: "start-phase/turbo-s4-moving-l1-front-entrance-w401/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, near", trace: "start-phase/turbo-s4-moving-l1-front-entrance-w403/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, near", trace: "start-phase/turbo-s4-moving-l1-front-entrance-w405/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, near", trace: "start-phase/turbo-s4-moving-l1-front-entrance-w407/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 1, moving, front-entrance, far", trace: "in-line-one-item/transport-s1-moving-l2-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 1, moving, front-entrance, far", trace: "in-line-one-item/transport-s1-moving-l2-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 1, moving, front-entrance, far", trace: "in-line-one-item/transport-s1-moving-l2-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 2, moving, front-entrance, far", trace: "in-line-one-item/transport-s2-moving-l2-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 2, moving, front-entrance, far", trace: "in-line-one-item/transport-s2-moving-l2-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 2, moving, front-entrance, far", trace: "in-line-one-item/transport-s2-moving-l2-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 3, moving, front-entrance, far", trace: "in-line-one-item/transport-s3-moving-l2-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 3, moving, front-entrance, far", trace: "in-line-one-item/transport-s3-moving-l2-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 3, moving, front-entrance, far", trace: "in-line-one-item/transport-s3-moving-l2-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 4, moving, front-entrance, far", trace: "in-line-one-item/transport-s4-moving-l2-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 4, moving, front-entrance, far", trace: "in-line-one-item/transport-s4-moving-l2-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 4, moving, front-entrance, far", trace: "in-line-one-item/transport-s4-moving-l2-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, far", trace: "in-line-one-item/fast-s1-moving-l2-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 1, moving, front-entrance, far", trace: "in-line-one-item/fast-s1-moving-l2-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 1, moving, front-entrance, far", trace: "in-line-one-item/fast-s1-moving-l2-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 2, moving, front-entrance, far", trace: "in-line-one-item/fast-s2-moving-l2-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 2, moving, front-entrance, far", trace: "in-line-one-item/fast-s2-moving-l2-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 2, moving, front-entrance, far", trace: "in-line-one-item/fast-s2-moving-l2-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 3, moving, front-entrance, far", trace: "in-line-one-item/fast-s3-moving-l2-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 3, moving, front-entrance, far", trace: "in-line-one-item/fast-s3-moving-l2-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 3, moving, front-entrance, far", trace: "in-line-one-item/fast-s3-moving-l2-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 4, moving, front-entrance, far", trace: "in-line-one-item/fast-s4-moving-l2-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 4, moving, front-entrance, far", trace: "in-line-one-item/fast-s4-moving-l2-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 4, moving, front-entrance, far", trace: "in-line-one-item/fast-s4-moving-l2-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, far", trace: "start-phase/turbo-s4-moving-l2-front-entrance-w401/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, far", trace: "start-phase/turbo-s4-moving-l2-front-entrance-w403/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, far", trace: "start-phase/turbo-s4-moving-l2-front-entrance-w405/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, far", trace: "start-phase/turbo-s4-moving-l2-front-entrance-w407/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s1-moving-ltwo-front-entrance-k1of240in480/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s1-moving-ltwo-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s1-moving-ltwo-front-entrance-k1of240in480/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s1-moving-ltwo-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s1-moving-ltwo-front-entrance-k1of240in480/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s1-moving-ltwo-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s2-moving-ltwo-front-entrance-k1of240in480/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s2-moving-ltwo-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s2-moving-ltwo-front-entrance-k1of240in480/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s2-moving-ltwo-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s2-moving-ltwo-front-entrance-k1of240in480/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s2-moving-ltwo-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s3-moving-ltwo-front-entrance-k1of240in480/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s3-moving-ltwo-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s3-moving-ltwo-front-entrance-k1of240in480/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s3-moving-ltwo-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s3-moving-ltwo-front-entrance-k1of240in480/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s3-moving-ltwo-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s4-moving-ltwo-front-entrance-k1of240in480/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s4-moving-ltwo-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s4-moving-ltwo-front-entrance-k1of240in480/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s4-moving-ltwo-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items-keep/transport-s4-moving-ltwo-front-entrance-k1of240in480/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items/transport-s4-moving-ltwo-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s1-moving-ltwo-front-entrance-k1of240in480/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s1-moving-ltwo-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s1-moving-ltwo-front-entrance-k1of240in480/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s1-moving-ltwo-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s1-moving-ltwo-front-entrance-k1of240in480/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 1, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s1-moving-ltwo-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s2-moving-ltwo-front-entrance-k1of240in480/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s2-moving-ltwo-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s2-moving-ltwo-front-entrance-k1of240in480/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s2-moving-ltwo-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s2-moving-ltwo-front-entrance-k1of240in480/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 2, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s2-moving-ltwo-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s3-moving-ltwo-front-entrance-k1of240in480/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s3-moving-ltwo-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s3-moving-ltwo-front-entrance-k1of240in480/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s3-moving-ltwo-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s3-moving-ltwo-front-entrance-k1of240in480/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 3, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s3-moving-ltwo-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s4-moving-ltwo-front-entrance-k1of240in480/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 4, fast-transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s4-moving-ltwo-front-entrance/54", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s4-moving-ltwo-front-entrance-k1of240in480/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s4-moving-ltwo-front-entrance/53", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items-keep/fast-s4-moving-ltwo-front-entrance-k1of240in480/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 4, moving, front-entrance, two-items", trace: "in-line-two-items/fast-s4-moving-ltwo-front-entrance/52", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, two-items", trace: "start-phase/turbo-s4-moving-ltwo-front-entrance-w401/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, two-items", trace: "start-phase/turbo-s4-moving-ltwo-front-entrance-w403/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, two-items", trace: "start-phase/turbo-s4-moving-ltwo-front-entrance-w405/9", sample: 1, what: "held count" },
+    { key: "legendary stack-inserter hand 16, turbo-transport-belt stack 4, moving, front-entrance, two-items", trace: "start-phase/turbo-s4-moving-ltwo-front-entrance-w407/9", sample: 1, what: "held count" },
 ];
 
 /** The recorded place of a layout and lane use, undefined where nothing was recorded */
@@ -366,7 +624,8 @@ export function beltPickupRecordedHands(kind: string, layout: string, lanes: Bel
 /** Whether the recordings of a place hold this pickup */
 export function beltPickupPlaceHolds(place: BeltPickupPlace, key: BeltPickupKey): boolean {
     return place.layout === key.layout && place.lanes === key.lanes && (place.hands[key.kind] ?? []).includes(key.hand)
-        && place.qualities.includes(key.quality) && place.belts.includes(key.belt) && place.stacks.includes(key.stack) && place.supplies.includes(key.supply);
+        && place.qualities.includes(key.quality) && place.belts.includes(key.belt) && place.stacks.includes(key.stack) && place.supplies.includes(key.supply)
+        && !place.without?.some(({ belt, stack }) => belt === key.belt && stack === key.stack);
 }
 
 /** Whether the game recordings hold this pickup */
@@ -381,9 +640,10 @@ export function beltPickupKeyAdmitted(key: BeltPickupKey, not_admitted: readonly
 
 /** Every recorded pickup, each once */
 export function beltPickupRecordedKeys(places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupKey[] {
-    return places.flatMap(({ layout, lanes, hands, qualities, belts, stacks, supplies }) => Object.entries(hands).flatMap(([kind, of_kind]) =>
-        qualities.flatMap(quality => of_kind.flatMap(hand => belts.flatMap(belt => stacks.flatMap(stack =>
-            supplies.map(supply => ({ kind, quality, hand, belt, stack, supply, layout, lanes }))))))));
+    return places.flatMap(place => Object.entries(place.hands).flatMap(([kind, of_kind]) =>
+        place.qualities.flatMap(quality => of_kind.flatMap(hand => place.belts.flatMap(belt => place.stacks.flatMap(stack =>
+            place.supplies.map((supply): BeltPickupKey => ({ kind, quality, hand, belt, stack, supply, layout: place.layout, lanes: place.lanes }))))))
+            .filter(key => beltPickupPlaceHolds(place, key))));
 }
 
 /**

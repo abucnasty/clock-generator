@@ -8,8 +8,9 @@ import { itemRef } from "../../data/item-ref";
 it.each([
     ["legendary", "entrance", "near"], ["legendary", "entrance", "far"], ["legendary", "exit", "near"], ["legendary", "exit", "far"],
     ["rare", "straight", "near"], ["rare", "straight", "far"], ["rare", "entrance", "both"], ["rare", "exit", "both"],
-] as const)("clocks a pasted %s bulk inserter that takes plates: %s, %s", (quality, place, lanes) => {
-    const build = pastedOneItem({ prototype: "bulk-inserter", quality, place, lanes });
+    ["rare", "front-entrance", "both"], ["rare", "front-exit", "both", true], ["rare", "over-hood-exit", "far", true],
+] as const)("clocks a pasted %s bulk inserter that takes plates: %s, %s", (quality, place, lanes, mirrored = false) => {
+    const build = pastedOneItem({ prototype: "bulk-inserter", quality, place, lanes, mirrored });
     const id = build.entities.find(entity => entity.entity_number === TAKER)?.row?.id;
     const items_per_second = 2;
     const config = ConfigSchema.parse({
