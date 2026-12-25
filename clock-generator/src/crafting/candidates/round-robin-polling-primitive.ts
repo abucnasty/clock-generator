@@ -15,7 +15,7 @@ import { OutputCyclePlan, plannedTerminalSwingCount } from "../sequence/cycle/ou
 import { EntityTransferCountMap, outputPathOf, type SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
-import { canonicalVerificationJson } from "../verification-signature";
+import { canonicalVerificationJson } from "../search/verification/verification-signature";
 import { ClockWindowCycleLimitError, periodOverBudget, SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { windowRecords } from "../installation";
 import { roundRobinPollingCycles, roundRobinPollingPlan, RoundRobinPollingHandLimitError, RoundRobinPollingNotApplicable, type RoundRobinPollingComposition, type RoundRobinPollingHandLimit, type RoundRobinPollingOptions } from "./round-robin-polling-plan";

@@ -15,7 +15,7 @@ import { KEPLER_RULE } from "../clock-strategy";
 import { chestProtocol, requirements, type Chest, type VerificationRequest } from "../search/verification/requirements";
 import type { ComparisonWork } from "./ledger";
 import { startPhaseProofOn } from "../trial-core";
-import { canonicalVerificationJson as canonical } from "../verification-signature";
+import { canonicalVerificationJson as canonical } from "../search/verification/verification-signature";
 
 // One copy with one output arm and no shared lane. The ordinary checker owns topology and wait qualification.
 // Pin this family's full coverage so a shorter search or sampled proof cannot silently qualify.

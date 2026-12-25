@@ -16,7 +16,7 @@ import { timeStudyWindowsClock } from './candidates/time-study-windows';
 import { terminalCountForAlternativePlanning } from './generate-clock';
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from './plan/clock-window-cycle-limit';
 import { swingCountsListed } from './plan/allocation';
-import { verificationPlanningConfigOf } from './round-robin-polling-primitive-policy';
+import { verificationPlanningConfigOf } from './candidates/round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import { collectingParts, type CheckedGroupedPart, type CoordinatedSourcesPart } from './candidates/coordinated-sources-parts';
 import { fractionalStartOf } from './plan/fractional-starts';

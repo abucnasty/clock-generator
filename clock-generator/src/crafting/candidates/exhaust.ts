@@ -1,15 +1,15 @@
-import { ItemSet, compareItems, isItemRef, sameItem } from "../data/item-ref";
-import assert from "../common/assert";
-import { sharedHandText } from "../config";
-import { Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../entities";
-import { fullHandOf } from "../entities/traits/hand";
-import { FactorioDataService, ItemName } from "../data";
-import type { Ingredient } from "../data";
-import { OpenRange } from "../data-types";
-import { weightUnits, weightUnitsOf } from "../common/item-weight";
+import { ItemSet, compareItems, isItemRef, sameItem } from "../../data/item-ref";
+import assert from "../../common/assert";
+import { sharedHandText } from "../../config";
+import { Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
+import { fullHandOf } from "../../entities/traits/hand";
+import { FactorioDataService, ItemName } from "../../data";
+import type { Ingredient } from "../../data";
+import { OpenRange } from "../../data-types";
+import { weightUnits, weightUnitsOf } from "../../common/item-weight";
 import { countDistribution, RANDOM_MARGIN_LEVEL, rollsPerCraft } from "./random-margins";
-import { rotateRanges } from "./clock";
-import { textWords } from "./names/entity-name";
+import { rotateRanges } from "../clock";
+import { textWords } from "../names/entity-name";
 
 /**
  * Windows for results that come by small chances (a recycler on scrap: twelve results, each from 1% to 20% of a roll),
