@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { Config, ConfigSchema } from "../config/schema";
+import { laneCapacityIssues, laneLoadsWithSides, lanesSharedByCopies, sidesOverfilledByOneCopy } from "../config/lane-capacity-validator";
 import { checkedLanesOf } from "./checked-lanes";
 import { buildLanesOf, CheckedLanes, CheckedLanesInput } from "./checked-lanes-types";
 import { withOtherClocks } from "./other-clocks";
@@ -197,21 +198,112 @@ describe("the rows of a build that states its output belt", () => {
 });
 
 describe("the rows of a build whose copies drop onto one side of a belt", () => {
-    it("say the copies drop more than the lane carries on a belt with the item on lane 1 only, and fit on a belt with it on both lanes", async () => {
-        // utility science 320: each copy drops 53.33 a second onto belt 3, which carries the packs on both lanes, and onto lane 1 of belt 4
+    const more = "The 3 copies together drop more than this lane carries.";
+    const full = { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies: 3 } } };
+
+    it("say the copies drop more than the lane carries on the side their drops land on, as the warning does, with the item on both lanes too", async () => {
+        // utility science 320: each copy drops 53.33 a second onto lane 2 of belt 3, which carries the packs on both lanes, and onto lane 1 of belt 4
         const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS) as Config;
         const lanes = checked({ config });
         const output = lanes.rows.filter(row => row.belt_id === 3 || row.belt_id === 4);
         const fits = "The 3 copies together drop no more than this lane carries. Not simulated: a copy that drops onto a belt that already carries the other copies' items.";
         expect(output.map(row => [`${row.belt_id}/${row.lane}`, row.state, row.label, row.sentence, row.together])).toEqual([
-            ...[1, 2].map(lane => [`3/${lane}`, { kind: "rate_fits", drop_per_second: 160, carries_per_second: 240 }, "Rate fits", fits,
-                { kind: "drop", items_per_second: 160, lanes: [1, 2], carries_per_second: 240 }]),
-            ["4/1", { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies: 3 } } }, "Not checked",
-                "The 3 copies together drop more than this lane carries.", { kind: "drop", items_per_second: 160, lanes: [1], carries_per_second: 120 }],
+            ["3/1", { kind: "rate_fits", drop_per_second: 0, carries_per_second: 120 }, "Rate fits", fits,
+                { kind: "drop", items_per_second: 0, lanes: [1], carries_per_second: 120 }],
+            ["3/2", full, "Not checked", more, { kind: "drop", items_per_second: 160, lanes: [2], carries_per_second: 120 }],
+            ["4/1", full, "Not checked", more, { kind: "drop", items_per_second: 160, lanes: [1], carries_per_second: 120 }],
         ]);
-        // belt 3 is checked by the sum of its drops alone
+        expect(overfilledRows(config)).toEqual(["3/2", "4/1"]);
+        expect(warnedLanes(config)).toEqual(["3/2", "4/1"]);
+        // lane 1 of belt 3 is checked by the sum of its drops alone
         expect(lanes.line.plain_output_belts).toBe(1);
         expect(lanes.line.sentence).toBe("Checked with all 3 copies on the lanes they share. Every copy gets its items. On the output belt, only the sum of the drops is checked.");
+    });
+});
+
+/** The lanes whose row says the drops are more than the lane carries, and those the warnings name */
+const overfilledRows = (config: Config) => checked({ config }).rows
+    .filter(row => row.state.kind === "not_checked" && row.state.reason.code === "drops_more_than_lane_carries").map(row => `${row.belt_id}/${row.lane}`).sort();
+const warnedLanes = (config: Config) => [...lanesSharedByCopies(config), ...sidesOverfilledByOneCopy(config)]
+    .flatMap(issue => issue.lanes.map(lane => `${issue.belt_id}/${lane}`)).sort();
+
+describe("the rows and the warnings of a belt with its item on both lanes, by the sides the drops land on", () => {
+    // beside belt 2, which runs north: an inserter that faces east drops on lane 1, one that faces west on lane 2, one with no direction on a side not known
+    const facing = { 1: 4, 2: 12 };
+    const sided = (sides: (1 | 2 | null)[], items_per_second: number, copies = 3) => {
+        const { setpoint, ...build } = gears({ copies, inserters: [take(1, 1), ...sides.map((side, index) => ({ ...put(index + 2, 2),
+            ...(side !== null && { direction: facing[side], sink: { type: "belt" as const, id: 2, belt_direction: 0 } }) }))] as Config["inserters"] });
+        return { ...build, setpoint: { ...setpoint, items_per_second }, machines: build.machines.map(machine => ({ ...machine, crafting_speed: 1000 })) } as Config;
+    };
+    const figures = (config: Config) => checked({ config }).rows.filter(row => row.belt_id === 2)
+        .map(row => [row.lane, row.state.kind, row.together!.items_per_second, row.together!.lanes, row.together!.carries_per_second]);
+
+    it("agree where each side fits, where one is over, and where a drop of unknown side leaves both lanes over", () => {
+        const fits = sided([1, 2], 200);
+        expect(figures(fits)).toEqual([[1, "rate_fits", 100, [1], 120], [2, "rate_fits", 100, [2], 120]]);
+        expect(warnedLanes(fits)).toEqual([]);
+        for (const side of [1, 2] as const) {
+            const over = sided([side], 150);
+            expect(figures(over)).toEqual([1, 2].map(lane => lane === side ? [lane, "not_checked", 150, [lane], 120] : [lane, "rate_fits", 0, [lane], 120])
+                .sort((a, b) => Number(a[0]) - Number(b[0])));
+            expect(overfilledRows(over)).toEqual([`2/${side}`]);
+            expect(warnedLanes(over)).toEqual([`2/${side}`]);
+        }
+        // no side known: both lanes together, as before
+        const unknown = sided([null], 200);
+        expect(figures(unknown)).toEqual([[1, "rate_fits", 200, [1, 2], 240], [2, "rate_fits", 200, [1, 2], 240]]);
+        expect(warnedLanes(unknown)).toEqual([]);
+        // 125 on each side: both lanes over, each by itself
+        expect(overfilledRows(sided([1, 2], 250))).toEqual(["2/1", "2/2"]);
+        expect(warnedLanes(sided([1, 2], 250))).toEqual(["2/1", "2/2"]);
+    });
+
+    it("agree for a build of one copy whose inserters drop on one side", () => {
+        const one = sided([1, 1], 130, 1);
+        expect(overfilledRows(one)).toEqual(["2/1"]);
+        expect(warnedLanes(one)).toEqual(["2/1"]);
+        expect(checked({ config: one }).rows.find(row => row.belt_id === 2 && row.lane === 2)!.state).toEqual({ kind: "rate_fits", drop_per_second: 0, carries_per_second: 120 });
+    });
+
+    it("put a drop of unknown side on the lane with room where the other is over by itself", () => {
+        // 130 on lane 1, 65 of unknown side: they fit on lane 2
+        const fits = sided([1, 1, null], 195);
+        expect(figures(fits)).toEqual([[1, "not_checked", 130, [1], 120], [2, "rate_fits", 65, [2], 120]]);
+        expect(warnedLanes(fits)).toEqual(["2/1"]);
+        // 80 on lane 1, 240 of unknown side: only both lanes together are over
+        const both = sided([1, null, null, null], 320);
+        expect(figures(both)).toEqual([[1, "not_checked", 320, [1, 2], 240], [2, "not_checked", 320, [1, 2], 240]]);
+    });
+
+    it("name the same belts over, and every lane the warnings name, for each mix of sides, rates and copies", () => {
+        const sides = [1, 2, null] as const;
+        const mixes = sides.flatMap(a => [[a], ...sides.flatMap(b => [[a, b], ...sides.map(c => [a, b, c])])]);
+        let over = 0;
+        for (const mix of mixes) for (const copies of [1, 3]) for (const rate of [100, 130, 170, 235, 250, 330]) {
+            // what one copy cannot drop on the two lanes together is refused before there is a table; what it takes does not matter here
+            const config = sided(mix, rate, copies);
+            if (laneCapacityIssues(config).some(issue => issue.kind === "drop")) continue;
+            // a table of one copy lists the lanes that two or more of its inserters drop on
+            if (copies * mix.length < 2) continue;
+            const warned = warnedLanes(config), rows = overfilledRows(config);
+            expect(rows.length > 0, JSON.stringify({ mix, copies, rate, warned, rows })).toBe(warned.length > 0);
+            expect(rows).toEqual(expect.arrayContaining(warned));
+            // a lane more only where a drop of unknown side has to use it, as the other one is over by itself
+            if (!mix.includes(null)) expect(rows).toEqual(warned);
+            if (warned.length > 0) over++;
+        }
+        expect(over).toBeGreaterThan(20);
+    });
+
+    it("weigh a lane that nothing lands on by its own stack size", () => {
+        const config = sided([1], 100);
+        const small = { ...config, belts: config.belts.map(belt => belt.id !== 2 ? belt : { ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], stack_size: 1 }] }) } as Config;
+        expect(figures(small)).toEqual([[1, "rate_fits", 100, [1], 120], [2, "rate_fits", 0, [2], 30]]);
+    });
+
+    it("keep both lanes together on an output belt the config states", () => {
+        const stated = { ...sided([1], 150), output_belt: {} } as unknown as Config;
+        expect(laneLoadsWithSides(stated).side_loads.filter(load => load.kind === "drop").map(load => load.lanes)).toEqual([[1, 2]]);
     });
 });
 
