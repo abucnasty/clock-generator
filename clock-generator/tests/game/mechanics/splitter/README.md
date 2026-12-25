@@ -247,6 +247,8 @@ What is not measured, or not the same as in the game:
   [drop timing recordings](../belt-drop-timing/README.md) 33 lanes whose last drop is in the log were one line again, each
   3,002 ticks or more after that drop. Lanes on which the drops or the side belt's stacks went on stayed cut. What makes the
   game join a lane is not known.
+- A stretch that a config states as one long line counts as straight belts. The config does not say where its turns and
+  undergrounds lie, so the simulator's cut can lie at another place than the game's.
 - In three forms the simulator makes the cut at another belt than the game. The game's places are from the drop timing
   recordings. Those lanes have no splitter, so this takes for granted that a splitter does not move the cut.
   [cut-places.test.ts](cut-places.test.ts) checks both places.
