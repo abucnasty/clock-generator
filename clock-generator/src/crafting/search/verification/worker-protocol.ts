@@ -3,7 +3,7 @@ import type { ClockAlternative, ClockAlternativeContext, SmallerTimeStudyAllowan
 import { shouldRecordProof } from "../../alternatives-types";
 import { userForcedTerminalSwingCount, type OutputSwingListing, type OutputSwingPass } from "../../output-swing-pass";
 import type { findContextOf } from "../rank";
-import { canonicalVerificationJson as canonical, deeperVerificationSignature } from "../../verification-signature";
+import { canonicalVerificationJson as canonical, deeperVerificationSignature } from "./verification-signature";
 import { recording } from "./record";
 import { ordinaryOutputControls, snapshot, type Json, type OutputControls } from "./worker-controls";
 

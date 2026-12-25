@@ -19,8 +19,8 @@ import {
     SubtickClock, windowMap, withWitnessDeciderOrder, type TurnGroup,
 } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
-import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from '../random-margins';
-import { EXHAUST_CHECK_WINDOW_CYCLES } from '../exhaust';
+import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from '../candidates/random-margins';
+import { EXHAUST_CHECK_WINDOW_CYCLES } from '../candidates/exhaust';
 import type { WindowTransferHistory } from '../sequence/inventory-transfer-history';
 import { default_logger, type Logger } from '../../common/logger';
 import { FuelPlan, fuelPlan } from '../fuel-view';

@@ -10,7 +10,7 @@ import { generateClockForConfig } from "../../generate-clock";
 import { computeMachineTargetRates } from "../../machine-target-rates";
 import { assertBuildChecks } from "../unclocked-run-build";
 import { validateConfig } from "../validate-config";
-import { sharedHandRefusal } from "../../exhaust";
+import { sharedHandRefusal } from "../../candidates/exhaust";
 import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
 import { Entity } from "../../../entities";
 

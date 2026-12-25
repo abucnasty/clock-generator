@@ -21,7 +21,7 @@ import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobin
 import { meteredTakersClock } from './candidates/metered-takers';
 import { primitiveRoundRobinPollingConfigSupported } from './candidates/round-robin-polling-primitive';
 import { otherSwingCountsOffered } from './plan/allocation';
-import { secondaryPlanningCountOf, withSecondaryPlanningProvenance } from './round-robin-polling-primitive-policy';
+import { secondaryPlanningCountOf, withSecondaryPlanningProvenance } from './candidates/round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { OutputCyclePlan, usesMachineOutputShares } from './sequence/cycle/output-cycle';

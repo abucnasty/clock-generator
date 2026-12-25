@@ -2,7 +2,7 @@
 import { admitPlanner, ordinaryPlanner } from "../crafting/search/routing";
 import type { Owner } from "../crafting/search/lifetime";
 import { ORDINARY_MODEL_VERSION } from "../crafting/search";
-import { canonicalVerificationJson } from "../crafting/verification-signature";
+import { canonicalVerificationJson } from "../crafting/search/verification/verification-signature";
 export { ordinaryAdvance, ordinaryOutcome, routeSearch } from "../crafting/search/routing";
 export { addWork, checkedWork, type Work } from "../crafting/search/lifetime";
 

@@ -3,7 +3,7 @@ import { CIRCUIT_LATENCY_TICKS } from "../../../common/rule-constants";
 import { proposeChest, type Proposal } from "../../kepler/propose";
 import { AS_BUILT_START_PHASES } from "../../trial-core";
 import { startShiftsOf } from "../../trial-start-phases";
-import { canonicalVerificationJson as canonical } from "../../verification-signature";
+import { canonicalVerificationJson as canonical } from "./verification-signature";
 
 export type Chest = Extract<Proposal, { kind: "proposal" }>;
 export type VerificationRequest = Readonly<{

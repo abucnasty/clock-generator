@@ -67,7 +67,7 @@ export {
 } from "../crafting/search";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/fill-report";
 export { REGION_LAYER_LABEL } from "../crafting/region-layer-task";
-export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/verification-signature";
+export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";
 
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";
 

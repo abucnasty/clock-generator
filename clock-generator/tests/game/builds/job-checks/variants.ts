@@ -19,7 +19,7 @@ import { clockSeamInputs, withExportedWiring } from '../../../../src/crafting/tr
 import { disturbanceTrialsOf } from '../../../../src/crafting/disturbance-trial';
 import { createEntityRegistryFromConfig } from '../../../../src/crafting/sequence/config-registry';
 import { fractionalSwingsOf } from '../../../../src/crafting/plan/unclocked-run-types';
-import { verificationPlanningConfigOf } from '../../../../src/crafting/round-robin-polling-primitive-policy';
+import { verificationPlanningConfigOf } from '../../../../src/crafting/candidates/round-robin-polling-primitive-policy';
 import { currentRunBackend, requestOf } from '../../../../src/crafting/plan/run-backend';
 import { lossOutcomeOf, membersAsked } from '../../../../src/crafting/plan/core-result-stock';
 import { OpenRange } from '../../../../src/data-types/open-range';

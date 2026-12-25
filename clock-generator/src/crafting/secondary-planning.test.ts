@@ -6,7 +6,7 @@ import type { Config } from "../config";
 import { fraction } from "../data-types/fraction";
 import { runClockAlternativeTask } from "./alternatives-plan";
 import * as generation from "./generate-clock";
-import { SecondaryPlanningInvariantError, secondaryPlanningCountOf, verificationPlanningConfigOf, verificationTerminalCountOf, withSecondaryPlanningProvenance } from "./round-robin-polling-primitive-policy";
+import { SecondaryPlanningInvariantError, secondaryPlanningCountOf, verificationPlanningConfigOf, verificationTerminalCountOf, withSecondaryPlanningProvenance } from "./candidates/round-robin-polling-primitive-policy";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "./sequence/cycle/output-cycle";
