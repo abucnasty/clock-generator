@@ -11,7 +11,7 @@ import {simulateOrder} from "./simulation";
  */
 const recordings = {loaders: loadRecording("loaders"), order: loadRecording("order")};
 const inserters = (cell: OrderCell) => cell.built.filter(id => id !== "drill");
-const ON = "working", OFF = "disabled_by_control_behavior", SPACE = "waiting_for_space_in_destination";
+const ON = "working", OFF = "disabled_by_control_behavior";
 
 interface Difference {id: string; row: number; game: string; simulated: string; hand: number}
 
@@ -30,19 +30,10 @@ function differencesOf(run: keyof typeof recordings, cell: OrderCell, end: numbe
 const opens = (cell: OrderCell, {id, row, game, simulated}: Difference) =>
     game === ON && simulated === OFF && [cell.arms[id].held, cell.arms[id].switched?.on].includes(row);
 
-/**
- * An empty hand that comes back from a full car, wagon or silo works and then waits for source items in the game. The
- * simulator shows it waiting for space all the way: that rule was read at machines.
- */
-const comesBack = (cell: OrderCell, {id, simulated, hand}: Difference) =>
-    cell.container !== "steel-chest" && cell.contents > 0 && cell.arms[id].role === "load" && hand === 0 && simulated === SPACE;
-
 const cells = [...CELLS.map(cell => ["loaders", orderCell(cell), LOADERS.end] as const), ...ORDER_CELLS.map(cell => ["order", cell, ORDER.end] as const)];
 
 test.each(cells.filter(([, {drill}]) => !drill).map(([run, cell, end]) => ({name: cell.name, run, cell, end})))("$name: every state is the game's", ({run, cell, end}) => {
-    const differences = differencesOf(run, cell, end).filter(it => !opens(cell, it));
-    expect(differences.filter(it => !comesBack(cell, it))).toEqual([]);
-    expect(differences.length > 0).toBe(cell.container !== "steel-chest" && cell.contents > 0);
+    expect(differencesOf(run, cell, end).filter(it => !opens(cell, it))).toEqual([]);
 });
 
 test.each(ORDER_CELLS.filter(({drill}) => drill))("$name: every state is the game's a tick later, as the drill's drop is", cell => {
