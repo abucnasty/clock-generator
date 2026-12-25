@@ -88,6 +88,41 @@ export interface LabCell {
     out?: {from: number; filter?: string};
 }
 
+/**
+ * Labs in a row from left to right, a tile apart, with a legendary stack inserter between each two that takes from the left one
+ * (probe.lua). Lab 1 gets its packs from a full belt
+ */
+export interface LabRow {
+    name: string;
+    force: string;
+    lab: "lab" | "biolab";
+    /** The quality of the labs, normal without it */
+    quality?: "legendary";
+    /** Legendary modules in every lab */
+    modules?: {name: string; count: number};
+    /** A line of legendary beacons above and one below the row: 10 reach every biolab, 6 every lab of three tiles */
+    beacons?: boolean;
+    labs: number;
+    hand: number;
+    /** The packs under test: the first two come on a belt left of lab 1, one on each lane, the next two on one above it */
+    kinds: string[];
+    source: "belt" | "none";
+    /** An inserter takes from the last lab into a chest */
+    sink?: boolean;
+    /** Packs of every kind under test in each lab at the start; without it the labs start empty */
+    fill?: number;
+    /** The packs of each lab at the start */
+    fills?: Record<string, number>[];
+    /** What is left of the started packs under test at the start, 1 without it */
+    bar?: number;
+    /** Legendary packs of every other kind in each lab, enough for the whole run */
+    others?: number;
+    /** The last tick of the log */
+    until?: number;
+    /** The log has the started packs up to this tick */
+    bars?: number;
+}
+
 export interface LabClock {
     cycle: [number, number];
     window: number;
@@ -124,6 +159,7 @@ export interface LabRun {
     clock_delay?: number;
     forces: LabForce[];
     cells: LabCell[];
+    rows?: LabRow[];
 }
 
 /** An infinite research of 60 seconds a unit with 4 kinds of packs: 1,000 units more a level, 1,000 at level 3 */
@@ -360,6 +396,55 @@ const stuck = [
         out: {from: 300, ...(filter && {filter})}, events: [{t: 100, op: "insert", count: 60, spoils: 102}, {t: 900, op: "spoil", spoils: 901}]})),
 ];
 
+/** The four kinds of packs of the 60 second research, in the order of the slots of a lab */
+export const FOUR_KINDS = ["automation-science-pack", SECOND, "chemical-science-pack", "production-science-pack"];
+const ALL_KINDS = [FOUR_KINDS[0], SECOND, "military-science-pack", "chemical-science-pack", "production-science-pack", "utility-science-pack",
+    "space-science-pack", "metallurgic-science-pack", SPOILS, "electromagnetic-science-pack", "cryogenic-science-pack", "promethium-science-pack"];
+
+/**
+ * The labs of the rows. start60 and start120: the count written down before the game as the highest at which a hand starts, 1.166 x speed /
+ * seconds rounded up. fast: the speed of 16 beacons, for which a row has no room, from the bonus of the force alone
+ */
+export const ROW_LABS = {
+    fast: {lab: "biolab", quality: "legendary", modules: PRODUCTIVITY, force: "fast", start60: 9, start120: 5},
+    beaconed: {lab: "biolab", quality: "legendary", modules: PRODUCTIVITY, beacons: true, force: "s", start60: 7, start120: 4},
+    normal: {lab: "lab", quality: "legendary", modules: {...PRODUCTIVITY, count: 2}, beacons: true, force: "s", start60: 3, start120: 2},
+    plain: {lab: "lab", force: "s", start60: 1, start120: 1},
+} as const;
+type RowLab = keyof typeof ROW_LABS;
+
+/** A row that starts empty, and with `filled` the same with one pack over that count and a whole started pack in every lab */
+function rowOf(kind: RowLab, seconds: 60 | 120, labs: number, hand: number, kinds: string[], filled: boolean): LabRow {
+    const {force, start60, start120, ...build} = ROW_LABS[kind];
+    return {name: `${kind}-${seconds}-${labs}-h${hand}${kinds.length > 1 ? `-k${kinds.length}` : ""}-${filled ? "filled" : "empty"}`, ...build,
+        force: `${force}${seconds}`, labs, hand, kinds, source: "belt", others: OTHERS, ...(filled && {fill: (seconds === 60 ? start60 : start120) + 1})};
+}
+const both = (...args: [RowLab, 60 | 120, number, number, string[]]): LabRow[] => [rowOf(...args, false), rowOf(...args, true)];
+const LENGTHS: [number, number][] = [[3, 16], [3, 4], [3, 1], [6, 16], [6, 4], [6, 1], [10, 16]];
+const ONE_KIND = [FOUR_KINDS[0]];
+
+const each = (count: number): Record<string, number> => Object.fromEntries(ALL_KINDS.map(name => [name, count]));
+/** One lab full of every kind, and an inserter that takes from it into a chest or into a second lab */
+const single = (name: string, force: string, more: Partial<LabRow>): LabRow => ({name, lab: "biolab", quality: "legendary", modules: PRODUCTIVITY, force,
+    labs: 1, hand: 16, kinds: ALL_KINDS, source: "none", fills: [each(40), each(0)], bar: 0.5, until: 900, bars: 900, ...more});
+/** Below the count at which a hand starts for every kind, with and without a research: the kinds differ in slot, count and need */
+const MIXED = {...each(4), [FOUR_KINDS[0]]: 6, [FOUR_KINDS[1]]: 2, [FOUR_KINDS[2]]: 0, [FOUR_KINDS[3]]: 5};
+
+const rows: LabRow[] = [
+    ...([60, 120] as const).flatMap(seconds => LENGTHS.flatMap(([labs, hand]) => both("fast", seconds, labs, hand, ONE_KIND))),
+    ...([60, 120] as const).flatMap(seconds => LENGTHS.flatMap(([labs, hand]) => both("normal", seconds, labs, hand, ONE_KIND))),
+    ...LENGTHS.flatMap(([labs, hand]) => both("plain", 60, labs, hand, ONE_KIND)),
+    ...([60, 120] as const).flatMap(seconds => [3, 10].map(labs => rowOf("beaconed", seconds, labs, 16, ONE_KIND, false))),
+    ...(["fast", "plain"] as const).flatMap(kind => [2, 4].flatMap(kinds => both(kind, 60, 3, 16, FOUR_KINDS.slice(0, kinds)))),
+    ...both("fast", 60, 10, 16, FOUR_KINDS),
+    ...([["60", "fast60"], ["none", "none"]] as const).flatMap(([name, force]) => [
+        single(`one-${name}-chest-h16`, force, {sink: true}),
+        single(`one-${name}-chest-h1`, force, {sink: true, hand: 1}),
+        single(`one-${name}-lab-h16`, force, {labs: 2}),
+        single(`one-${name}-mixed-h4`, force, {labs: 2, hand: 4, fills: [each(40), MIXED]}),
+    ]),
+];
+
 export const LAB_RUNS: LabRun[] = [{
     name: "limit-and-pack",
     ticks: 6000,
@@ -545,4 +630,23 @@ export const LAB_RUNS: LabRun[] = [{
     spoiling: {control: "automation-science-pack"},
     forces: TIMES.map(time => ({name: `s${time}`, research: [RESEARCH[time]], levels: FAR})),
     cells: stuck,
+}, {
+    name: "rows",
+    ticks: 12000,
+    columns: 1,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    technologies: [SIXTY, HUNDRED_TWENTY],
+    forces: [
+        // the speed of 16 beacons from the bonus of the force alone: 5 x 0.4 x (1 + 221.25) = 444.5. Levels that do not end in the run
+        {name: "fast60", research: [SIXTY], levels: {[SIXTY]: 5000, [HUNDRED_TWENTY]: 40}, speed: 221.25},
+        {name: "fast120", research: [HUNDRED_TWENTY], levels: {[SIXTY]: 200, [HUNDRED_TWENTY]: 50}, speed: 221.25},
+        {name: "s60", research: [SIXTY], levels: {[SIXTY]: 5000, [HUNDRED_TWENTY]: 40}},
+        {name: "s120", research: [HUNDRED_TWENTY], levels: LONG},
+        {name: "none", levels: LONG, speed: 221.25},
+    ],
+    cells: [],
+    rows,
 }];
