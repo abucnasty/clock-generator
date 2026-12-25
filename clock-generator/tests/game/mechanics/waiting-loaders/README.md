@@ -98,7 +98,35 @@ How far this goes:
   tick after the take. `place-afterwards` has one build order.
 - For a switched or released inserter one row decides, row 25. The shorter game shows that both hands arrive in the right tick.
 
+## A loader that is switched off with a part of its hand left
+
+A third game (`switched-off`, 84 ticks, recorded once in Factorio 2.1.24) has five builds, listed in
+[switched-off-cases.ts](switched-off-cases.ts): three steel chests and two cargo wagons with room for 8 more items. The loader,
+a stack inserter of normal quality, drops 8 of its 16 in tick 12 and keeps 8. In three builds a circuit switches it off and never
+on again. The takers take 4 items in tick 67 and 16 in tick 76. [switched-off.test.ts](switched-off.test.ts) checks the game
+offline.
+
+**Every take lets it drop once more, one tick later, although it is switched off.**
+
+| Build | Switched off, first seen in row | Its hand in rows 13, 68, 69, 77 and 78 |
+| --- | --- | --- |
+| `chest-part-off-before` | 9, before it drops | 8, 8, 4, 4, 0 |
+| `wagon-part-off-with` | 13, the row after the drop | 8, 8, 4, 4, 0 |
+| `chest-part-off-after` | 31, while it waits | 8, 8, 4, 4, 0 |
+| `chest-part-on`, `wagon-part-on` | never | 8, 8, 4, 4, 0 |
+
+- The takes show in rows 68 and 77, its drops in rows 69 and 78. A loader that looks in every tick would drop in the tick of the take,
+  because the takers were set free after it and act first.
+- The status stays "disabled by control behavior" from the switch to the end, also in the rows after the takes. The two loaders that
+  are never switched off are "working" there.
+- The first take was planned for tick 60. The plain inserter was set free then, and its hand needed 7 more ticks to reach the
+  container.
+- Not recorded: a loader with an empty hand that is switched off, a car, a tank or a rocket silo, and a take whose room another
+  inserter fills first.
+
 ## Against the simulator
+
+The first two games only.
 
 [simulation.test.ts](simulation.test.ts) runs every build. Its controls are a circuit's, which the simulator knows a tick ahead.
 
@@ -110,9 +138,9 @@ How far this goes:
 
 ## Not recorded
 
-- A tank with several inserters. A rocket silo with more than one loader or taker is not part of these two games.
+- A tank with several inserters. A rocket silo with more than one loader or taker is not part of these games.
 - Several inserters that wait at a full car or an empty wagon.
-- Inserters that wait at a machine or a belt.
+- Inserters that wait at a machine. For those at a belt see [What wakes a waiting inserter](../waiting-inserters/README.md).
 - A drill beside other inserters that wait at an empty chest.
 - A cargo wagon, a rocket silo or a fast inserter with one loader that is built first.
 
@@ -121,4 +149,4 @@ WAITING_LOADERS_CAPTURE_DIR=.scratch/waiting-loaders-run \
   npm run test:game -- tests/game/mechanics/waiting-loaders/loaders.game.test.ts -t 'loaders: loaders$'
 ```
 
-The game of several inserters is `-t 'loaders: order$'`.
+The game of several inserters is `-t 'loaders: order$'`, the one of the loader that is switched off `-t 'loaders: switched-off$'`.
