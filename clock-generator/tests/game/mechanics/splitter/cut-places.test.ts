@@ -102,21 +102,24 @@ describe.each(SHAPES)("$name", shape => {
     test(`the join model cuts it at ${shape.model}`, () => expect(modelCut(shape)).toBe(shape.model));
 });
 
-test("a lane can be one line again about 3,000 ticks after its last drop; none is while the drops or a side belt's stacks go on", () => {
-    const again: number[] = [], cut_to_the_end: string[] = [];
-    for (const [name, { lane, hands }] of Object.entries(recordingOf("bends-turbo").scenarios)) {
-        const joins = lane!.joins!, whole = joins.findIndex(([, digits]) => !digits.includes("0"));
-        if (whole < 0 || !joins.slice(whole).some(([, digits]) => digits.includes("0"))) continue;
-        const [tick, digits] = joins.at(-1)!;
-        if (digits.includes("0")) {
-            cut_to_the_end.push(name);
-            continue;
-        }
-        expect(name).not.toMatch(/-long$|-loaded-.*-by-d\d/);
-        again.push(tick - Math.max(...hands.flatMap(({ drops }) => drops.map(([at]) => at))));
-    }
-    expect(again).toHaveLength(48);
-    expect(Math.min(...again)).toBe(3002);
-    expect(cut_to_the_end.filter(name => /-long$/.test(name))).toHaveLength(9);
-    expect(cut_to_the_end.filter(name => /-loaded-.*-by-d\d/.test(name))).toHaveLength(49);
+/** The lanes of a run that were one line, then cut: `again` the tick from which on one is one line again, if it is */
+const cutLanes = (run: string) => Object.entries(recordingOf(run).scenarios).flatMap(([name, { lane, hands }]) => {
+    const joins = lane!.joins!, whole = joins.findIndex(([, digits]) => !digits.includes("0"));
+    if (whole < 0 || !joins.slice(whole).some(([, digits]) => digits.includes("0"))) return [];
+    const [tick, digits] = joins.at(-1)!;
+    return [{ name, again: digits.includes("0") ? undefined : tick, drops: hands.flatMap(hand => hand.drops) }];
+});
+
+test("33 lanes whose last drop is in the log were one line again, 3,002 ticks or more after it", () => {
+    // the chest has 64 items: with fewer put down, the log ends before the last drop
+    const after_the_last_drop = ["bends-turbo", "ends-turbo"].flatMap(cutLanes).flatMap(({ again, drops }) =>
+        again !== undefined && drops.reduce((sum, drop) => sum + drop[4], 0) === 64 ? [again - drops.at(-1)![0]] : []);
+    expect(after_the_last_drop).toHaveLength(33);
+    expect(Math.min(...after_the_last_drop)).toBe(3002);
+});
+
+test("a lane stays cut while the drops or the side belt's stacks go on", () => {
+    const ofLanes = (pattern: RegExp) => cutLanes("bends-turbo").filter(({ name }) => pattern.test(name)).map(({ again }) => again);
+    expect(ofLanes(/-long$/)).toEqual(Array(9).fill(undefined));
+    expect(ofLanes(/-loaded-.*-by-d\d/)).toEqual(Array(49).fill(undefined));
 });

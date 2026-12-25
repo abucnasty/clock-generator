@@ -243,9 +243,10 @@ What is not measured, or not the same as in the game:
 - At an output that still moves, a front stack of the input without the priority waits also when a stack on the other input is
   near enough to free it. This is not recorded.
 - Stacks before another splitter upstream do not count. This is not recorded.
-- A lane that is cut stays cut. The game can make it one line again. In the run `bends-turbo` of the
-  [drop timing recordings](../belt-drop-timing/README.md) 48 lanes were one line again, each 3,002 ticks or more after its last
-  drop. Lanes on which the drops or the side belt's stacks went on stayed cut. What makes the game join a lane is not known.
+- A lane that is cut stays cut. The game can make it one line again. In the runs `bends-turbo` and `ends-turbo` of the
+  [drop timing recordings](../belt-drop-timing/README.md) 33 lanes whose last drop is in the log were one line again, each
+  3,002 ticks or more after that drop. Lanes on which the drops or the side belt's stacks went on stayed cut. What makes the
+  game join a lane is not known.
 - In three forms the simulator makes the cut at another belt than the game. The game's places are from the drop timing
   recordings. Those lanes have no splitter, so this takes for granted that a splitter does not move the cut.
   [cut-places.test.ts](cut-places.test.ts) checks both places.
