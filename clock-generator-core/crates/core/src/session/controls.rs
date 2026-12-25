@@ -118,6 +118,45 @@ mod tests {
         assert!(pattern.read(&format!("{text}x")).is_none());
     }
 
+    /// Every value below `value`, by its JSON pointer
+    fn pointers(value: &serde_json::Value, at: String, into: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(o) => o.iter().for_each(|(k, v)| pointers(v, format!("{at}/{k}"), into)),
+            serde_json::Value::Array(a) => a.iter().enumerate().for_each(|(i, v)| pointers(v, format!("{at}/{i}"), into)),
+            _ => {}
+        }
+        into.push(at);
+    }
+
+    #[test]
+    fn a_config_changed_anywhere_but_in_an_inserters_control_is_parsed_again() {
+        let mut base: serde_json::Value = serde_json::from_str(&input()).unwrap();
+        base["inserters"][1]["overrides"]["enable_control"] = json!({"mode": "CLOCKED", "window_cycle_ticks": 10, "ranges": [{"start": 3, "end": 5}]});
+        base["belts"] = json!([{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": {"name": "iron-plate"}, "stack_size": 4}, {"stack_size": 4}]}]);
+        let mut all = vec![];
+        pointers(&base, String::new(), &mut all);
+        let (mut reused, mut parsed) = (0, 0);
+        for at in &all {
+            for change in [json!(null), json!(7), json!("changed"), json!({"mode": "NEVER"}), json!({"~": "u"})] {
+                let mut changed = base.clone();
+                *changed.pointer_mut(at).unwrap() = change;
+                if changed == base { continue; }
+                let mut builds = Builds::default();
+                builds.read(&base.to_string()).unwrap();
+                let text = changed.to_string();
+                let taken = builds.controls.as_mut().unwrap().read(&text);
+                let steps: Vec<&str> = at.split('/').collect();
+                let in_a_control = matches!(steps.as_slice(), ["", "inserters", _, "overrides", "enable_control", ..]);
+                assert!(in_a_control || taken.is_none(), "{at}");
+                if taken.is_some() { reused += 1 } else { parsed += 1 }
+                // either way the answer is that of a session that never saw the other config
+                let read = |builds: &mut Builds| builds.read(&text).map(|build| build.world_key.clone());
+                assert_eq!(read(&mut builds), read(&mut Builds::default()), "{at}");
+            }
+        }
+        assert!(reused > 0 && parsed > reused, "{reused} reused, {parsed} parsed");
+    }
+
     #[test]
     fn a_pattern_does_not_keep_evicted_builds_alive() {
         let mut builds = Builds::default();

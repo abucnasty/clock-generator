@@ -664,6 +664,57 @@ mod tests {
         serde_json::to_value(Periodic::Numbers(&xs.iter().copied().collect())).unwrap()
     }
 
+    /// The form's definition: a plain period and, in a counter, a stepped one, the cheaper that holds first
+    fn defined(pairs: &[(Val, u64)]) -> Value {
+        let m = pairs.len();
+        if m == 0 {
+            return json!([]);
+        }
+        let runs = |ps: &[(Val, u64)]| Value::Array(ps.iter().flat_map(|(v, n)| [serde_json::to_value(v).unwrap(), json!(n)]).collect());
+        let mut choices = Vec::new();
+        let (cost, s, p, r) = best_period(&pairs.iter().map(|&(v, n)| (v.bits(), n)).collect::<Vec<_>>());
+        if cost < m {
+            choices.push((cost, s, p, r, 0.0));
+        }
+        let numbers: Option<Vec<f64>> = pairs.iter().map(|&(v, _)| if let Val::Num(x) = v { x.is_finite().then_some(x) } else { None }).collect();
+        if let Some(xs) = numbers.filter(|xs| xs.windows(2).all(|w| w[1] >= w[0])) {
+            let diffs: Vec<Option<(u64, u64)>> = (0..m).map(|i| (i > 0).then(|| ((xs[i] - xs[i - 1]).to_bits(), pairs[i].1))).collect();
+            let (cost, s, p, r) = best_period(&diffs);
+            if cost < m && (xs[s + p] - xs[s]).is_finite() {
+                let step = xs[s + p] - xs[s];
+                choices.push((cost, s, p, r, if step == 0.0 { 0.0 } else { step }));
+            }
+        }
+        choices.sort_by_key(|c| c.0);
+        for (_, s, p, r, step) in choices {
+            if copies_hold(pairs, s, p, r, step) {
+                return json!([runs(&pairs[..s]), runs(&pairs[s..s + p]), r, Val::Num(step), runs(&pairs[s + r * p..])]);
+            }
+        }
+        json!([runs(pairs), [], 0, 0, []])
+    }
+
+    #[test]
+    fn every_short_series_is_written_as_the_form_defines_it() {
+        let mut stepped = 0;
+        // every series of up to seven ticks over the values, some as they are and some summed into a counter
+        for values in [[0.0, -0.0, 1.0], [0.0, 0.1, 1.0], [0.0, 1.0, f64::MAX], [0.0, 2.0, f64::NAN]] {
+            for len in 0..=7u32 {
+                for code in 0..3usize.pow(len) {
+                    let plain: Vec<f64> = (0..len).map(|i| values[code / 3usize.pow(i) % 3]).collect();
+                    let summed: Vec<f64> = plain.iter().scan(0.0, |sum, x| { *sum += x; Some(*sum) }).collect();
+                    for xs in [plain, summed] {
+                        let written = numbers(&xs);
+                        let pairs = pairs_of(&xs.iter().copied().collect(), Val::Num);
+                        assert_eq!(written.to_string(), defined(&pairs).to_string(), "{xs:?}");
+                        stepped += usize::from(written.get(3).is_some_and(|step| step.as_f64().is_some_and(|step| step > 0.0)));
+                    }
+                }
+            }
+        }
+        assert!(stepped > 100, "{stepped} stepped periods");
+    }
+
     #[test]
     fn the_periodic_form_of_edge_series() {
         // empty; no period; a constant (one pair, a period of one tick)
