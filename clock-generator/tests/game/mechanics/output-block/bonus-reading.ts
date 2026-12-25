@@ -25,7 +25,7 @@ export function payoutsOf(rows: Row[], products: string[], removed: string[]): P
     rows.slice(1).forEach((row, k) => {
         const before = rows[k];
         const craft = row.progress < before.progress, bar = row.bonus < before.bonus;
-        const gained = Object.fromEntries(products.map(name =>
+        const gained: Record<string, number> = Object.fromEntries(products.map(name =>
             [name, row[`out:${name}`] - (removed.includes(name) ? 0 : before[`out:${name}`])]).filter(([, count]) => count !== 0));
         if (craft || bar) payouts.push({t: row.t, by: craft && bar ? "both" : craft ? "craft" : "bar", gained});
         else if (Object.values(gained).some(count => count > 0)) throw new Error(`products without a payout at tick ${row.t}: ${JSON.stringify(gained)}`);

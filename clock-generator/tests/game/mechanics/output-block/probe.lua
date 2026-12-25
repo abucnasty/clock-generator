@@ -179,6 +179,8 @@ for index, spec in ipairs(options.crafts) do
     if spec.bonus then run.entity.bonus_progress = spec.bonus end
     if spec.ticks then
         table.insert(facts.columns, "bonus")
+        -- the save has research for some recipes: the modules alone give the bonus
+        force.recipes[spec.recipe].productivity_bonus = 0
         facts.recipe_productivity = force.recipes[spec.recipe].productivity_bonus
     end
     run.log = {}
