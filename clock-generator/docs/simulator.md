@@ -469,9 +469,11 @@ the runs of this build reach it:
   has that shape.
 - In the ticks after a build, the game can put a stack one step (32) off at a cut between two of its lines. The run of the
   copies starts with no build. So this is a limit of the recordings, not of the run.
-- Not measured: a stack of the receiving lane at 68 to 70 at a join onto an underground exit. Not measured: a contest
-  onto an underground entrance. The generation of this build makes 968,144 landings onto an exit and 230,539 onto the
-  entrance, the trials included. No landing onto an exit has a stack at 68 to 70, in the generation or in the blockage.
+- Not measured: a stack of the receiving lane at 68 to 70 at a join onto an underground exit. A contest onto an
+  underground entrance agrees with the game in every tick of the seven recorded copies. Not measured there: a side head
+  that lands at its first try from position 0 of its line. The generation of this build makes 968,144 landings onto an
+  exit and 230,539 onto the entrance, the trials included. No landing onto an exit has a stack at 68 to 70, in the
+  generation or in the blockage.
 - The runs reach a contest onto the entrance: 6,756 landings in the generation, and 806 in the blockage, have a stack of
   the receiving lane behind the side head's own spot. The layout has no line that feeds the entrance's lane from
   upstream. So each such stack is an earlier stack of the same lane change, in a lane that is full.
