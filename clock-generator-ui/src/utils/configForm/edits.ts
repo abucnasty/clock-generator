@@ -1,4 +1,5 @@
 import { ChestType, drillStopMarginForResearch, remapSplitterFeeds, sameItem } from 'clock-generator/light';
+import { containerSlotCount, withBlockedPast, withoutBlockedPast } from '../containerSlotFilters';
 import { INSERTER_HANDS } from '../researchProfiles';
 import {
     BELT_FORM_DEFAULT_STACK_SIZE,
@@ -9,6 +10,7 @@ import {
     type EntityKind,
     type ContainerChestFormData,
     type ContainerSettingsMemory,
+    type SlotContainerFormData,
     isContainerChest,
     isRocketSilo,
 } from './formData';
@@ -252,15 +254,23 @@ function containerMemory(chest: ContainerChestFormData): ContainerSettingsMemory
     if (isRocketSilo(chest)) {
         return { ...memory, recipe_quality: chest.recipe_quality, crafting_speed: chest.crafting_speed, productivity: chest.productivity, silo_contents: chest.contents };
     }
-    return { ...memory, slot_filters: chest.slot_filters, slot_contents: chest.contents,
+    const count = containerSlotCount(chest);
+    // blocked slots left out at the switch to this type are still meant, unless a wagon has had another quality since
+    const unchanged = chest.type !== ChestType.CARGO_WAGON || count === containerSlotCount({ type: chest.type, quality: memory.quality });
+    const slot_filters = withBlockedPast(chest.slot_filters, count, unchanged ? memory.slot_filters ?? [] : []);
+    return { ...memory, slot_filters, slot_contents: chest.contents,
         ...(chest.type === ChestType.CARGO_WAGON ? { quality: chest.quality } : {}) };
 }
 
-/** The fields of a car, a tank, a cargo wagon or a rocket silo from what was set on it before, none left undefined */
+/**
+ * The fields of a car, a tank, a cargo wagon or a rocket silo from what was set on it before, none left undefined.
+ * Blocked slots past the last one stay in the memory only, as the generator refuses a filter there.
+ */
 function containerFromMemory(type: ChestType, id: number, uuid: string, memory: ContainerSettingsMemory): Record<string, unknown> {
     const fields: Record<string, unknown> = type === ChestType.ROCKET_SILO
         ? { recipe_quality: memory.recipe_quality, crafting_speed: memory.crafting_speed, productivity: memory.productivity, contents: memory.silo_contents }
-        : { slot_filters: memory.slot_filters, contents: memory.slot_contents, ...(type === ChestType.CARGO_WAGON ? { quality: memory.quality } : {}) };
+        : { slot_filters: memory.slot_filters && withoutBlockedPast(memory.slot_filters, containerSlotCount({ type: type as SlotContainerFormData['type'], quality: memory.quality })),
+            contents: memory.slot_contents, ...(type === ChestType.CARGO_WAGON ? { quality: memory.quality } : {}) };
     return { type, id, _uuid: uuid, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) };
 }
 

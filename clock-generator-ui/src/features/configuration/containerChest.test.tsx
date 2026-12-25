@@ -20,7 +20,7 @@ import {
     type OutputTransferSummary,
 } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
-import { addChest, switchedChest, updateChest } from '@/utils/configForm/edits';
+import { addChest, switchChestType, switchedChest, updateChest } from '@/utils/configForm/edits';
 import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from '@/utils/configForm/formData';
 import { readSavedConfig, serializeConfig } from './build/savedBuild';
 import { encodeShareLink } from '@/test/shareLink';
@@ -41,6 +41,9 @@ import { entityOptionsOf } from '@/utils/inserterOptions';
 import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { InfinityChestSettings } from './fields/InfinityChestSettings';
+import { configurationActions, configured } from '@/test/configured';
+import { EntityEditDialog } from './editor/EntityEditDialog';
+import { ChestsForm } from './list/ChestsForm';
 
 installBrowserSimulatorForTests(installRunBackend);
 
@@ -449,6 +452,123 @@ describe('a cargo wagon whose last slots are blocked, at another quality', () =>
         const form = formOf('normal');
         const painted = updateChest(form, 0, { slot_filters: paintSlotFilters([], [40], fixtureItem('deconstruction-planner')) } as Partial<ChestFormData>);
         expect((await choose(painted, ['uncommon'])).steps[0]).toEqual(slotRange(40, 50).map(slot => ({ slot, blocked: true, _marker: 'deconstruction-planner' })));
+    });
+
+    describe('switched to a type with fewer slots', () => {
+        const switched = (form: ConfigFormData, ...types: ChestType[]) => types.reduce((next, type) => switchChestType(next, 0, type), form);
+        const reloaded = (form: ConfigFormData) => readSavedConfig(serializeConfig(form))!;
+        const filters = (form: ConfigFormData) => filtersOf(containerOf(form));
+        const painted = (form: ConfigFormData, slots: number[], item: Parameters<typeof paintSlotFilters>[2]) =>
+            updateChest(form, 0, { slot_filters: paintSlotFilters(filters(form) ?? [], slots, item) } as Partial<ChestFormData>);
+
+        it.each([ChestType.CAR, ChestType.TANK])('is accepted as a %s after its quality was raised, and has its slots again as a wagon', async type => {
+            const { form: wagon } = await choose(formOf('normal', [iron(1), ...blocked(21, 40)]), ['legendary']);
+            expect(filters(wagon)).toEqual([iron(1), ...blocked(21, 100)]);
+            const smaller = switched(wagon, type);
+            accepted(smaller);
+            expect(filters(smaller)).toEqual([iron(1), ...blocked(21, 80)]);
+            for (const form of [smaller, reloaded(smaller)]) {
+                const back = switched(form, ChestType.CARGO_WAGON);
+                expect(containerOf(back)).toMatchObject({ type: ChestType.CARGO_WAGON, quality: 'legendary' });
+                expect(filters(back)).toEqual(filters(wagon));
+                accepted(back);
+            }
+        });
+
+        it('is accepted after any way there, and has its slots again after any way back', () => {
+            const { CAR, TANK, CARGO_WAGON, ROCKET_SILO, BUFFER_CHEST, INFINITY_CHEST } = ChestType;
+            const markers = paintSlotFilters([iron(1)], slotRange(81, 100), fixtureItem('deconstruction-planner'));
+            for (const slot_filters of [[iron(1), ...blocked(21, 100)], blocked(81, 100), [...blocked(21, 60), ...blocked(90, 95)], markers]) {
+                const wagon = formOf('legendary');
+                (containerOf(wagon) as { slot_filters?: Filters }).slot_filters = slot_filters;
+                for (const way of [[CAR], [CAR, TANK], [ROCKET_SILO, CAR], [BUFFER_CHEST, TANK], [INFINITY_CHEST, CAR], [CAR, ROCKET_SILO, TANK], [CAR, BUFFER_CHEST, INFINITY_CHEST, CAR]]) {
+                    const smaller = switched(wagon, ...way);
+                    expect(filters(smaller)).toEqual(slot_filters.filter(filter => filter.slot <= 80));
+                    accepted(smaller);
+                    for (const back of [[CARGO_WAGON], [ROCKET_SILO, CARGO_WAGON], [BUFFER_CHEST, CARGO_WAGON]]) {
+                        expect(filters(switched(smaller, ...back))).toEqual(slot_filters);
+                        expect(filters(switched(reloaded(smaller), ...back))).toEqual(slot_filters);
+                    }
+                }
+            }
+        });
+
+        it('keeps what was changed in between, and the slots that the smaller type does not have', () => {
+            const car = switched(formOf('legendary', blocked(21, 100)), ChestType.CAR);
+            const changed = painted(painted(car, [21, 22], null), [80], fixtureItem('iron-plate'));
+            for (const form of [changed, reloaded(changed)]) {
+                expect(filters(switched(form, ChestType.CARGO_WAGON))).toEqual([...blocked(23, 79), iron(80), ...blocked(81, 100)]);
+            }
+            const cleared = updateChest(car, 0, { slot_filters: [] } as Partial<ChestFormData>);
+            expect(filters(switched(cleared, ChestType.CARGO_WAGON))).toEqual(blocked(81, 100));
+        });
+
+        it('forgets the slots that were opened as a wagon', () => {
+            const wagon = switched(formOf('legendary', blocked(21, 100)), ChestType.CAR, ChestType.CARGO_WAGON);
+            const opened = painted(wagon, slotRange(61, 100), null);
+            expect(filters(switched(opened, ChestType.CAR, ChestType.CARGO_WAGON))).toEqual(blocked(21, 60));
+        });
+
+        it('keeps a filter with an item past the last slot, which the generator refuses until it is removed', async () => {
+            const wagon = formOf('legendary', [...blocked(21, 89), iron(90), ...blocked(91, 100)]);
+            const car = switched(wagon, ChestType.CAR);
+            expect(filters(car)).toEqual([...blocked(21, 80), iron(90)]);
+            expect(() => validateConfig(ConfigSchema.parse(formDataToConfig(car)))).toThrow('slot filter 90 is past its 80 slots');
+            expect(filters(switched(car, ChestType.CARGO_WAGON))).toEqual(filters(wagon));
+
+            const onChange = vi.fn();
+            const { user } = show(<ChestFields chest={containerOf(car)} item_names={['iron-plate']} onSwitchType={vi.fn()} onChange={onChange} />);
+            await user.click(screen.getByRole('button', { name: 'Remove filter for slot 90' }));
+            const removed = updateChest(car, 0, onChange.mock.calls[0][0] as Partial<ChestFormData>);
+            accepted(removed);
+            expect(filters(switched(removed, ChestType.CARGO_WAGON))).toEqual([...blocked(21, 80), ...blocked(81, 89), ...blocked(91, 100)]);
+        });
+
+        it('is accepted when a car whose last slots are blocked becomes a wagon with fewer slots, and the car has them again', async () => {
+            const car = configToFormData(build({ type: ChestType.CAR, slot_filters: blocked(31, 80) }));
+            const wagon = switched(car, ChestType.CARGO_WAGON);
+            accepted(wagon);
+            expect(filters(wagon)).toEqual(blocked(31, 40));
+            for (const form of [wagon, reloaded(wagon)]) expect(filters(switched(form, ChestType.TANK))).toEqual(blocked(31, 80));
+            // raised, opened and lowered again as a wagon: the slots the car had are no longer meant
+            const { form: raised } = await choose(wagon, ['legendary']);
+            const { form: lowered } = await choose(painted(raised, slotRange(35, 100), null), ['rare']);
+            expect(filters(switched(lowered, ChestType.CAR))).toEqual(blocked(31, 34));
+        });
+
+        it.each(['list', 'dialog'])('is accepted when it is switched in the %s, and has its slots again', async place => {
+            const wagon = formOf('legendary', [iron(1), ...blocked(21, 100)]);
+            let current = wagon;
+            function Page() {
+                const [form, setForm] = useState(wagon);
+                const edit = (next: ConfigFormData) => { current = next; setForm(next); };
+                const mocks = configurationActions();
+                const actions = { ...mocks,
+                    updateChest: (index: number, updates: Partial<ChestFormData>) => edit(updateChest(current, index, updates)),
+                    undoable: { ...mocks.undoable, switchChestType: (index: number, type: ChestType) => edit(switchChestType(current, index, type)) } };
+                const [opened, setOpened] = useState(false);
+                return configured(place === 'list' ? <ChestsForm chests={form.chests.slice(0, 1)} item_names={['iron-plate']} />
+                    : <><button onClick={() => setOpened(true)}>Open</button>
+                        <EntityEditDialog open={opened} onClose={() => setOpened(false)} entity_type="chest" entity_id={1} onDelete={vi.fn()} /></>,
+                { config: form, actions });
+            }
+            const { user } = show(<Page />);
+            const chooseType = async (...names: string[]) => {
+                if (place === 'dialog') await user.click(await screen.findByRole('button', { name: 'Open' }));
+                for (const name of names) {
+                    await user.click(screen.getByRole('combobox', { name: /^Chest type/ }));
+                    await user.click(screen.getByRole('option', { name }));
+                }
+                if (place === 'dialog') await user.click(screen.getByRole('button', { name: 'Save' }));
+            };
+            await chooseType('Tank');
+            expect(containerOf(current).type).toBe(ChestType.TANK);
+            expect(filters(current)).toEqual([iron(1), ...blocked(21, 80)]);
+            accepted(current);
+            await chooseType('Car', 'Rocket silo', 'Cargo wagon');
+            expect(containerOf(current)).toMatchObject({ type: ChestType.CARGO_WAGON, quality: 'legendary' });
+            expect(filters(current)).toEqual(filters(wagon));
+        });
     });
 });
 
