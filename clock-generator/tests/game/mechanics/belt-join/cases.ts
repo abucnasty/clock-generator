@@ -101,6 +101,8 @@ export interface JoinCopy {
     streams: Stream[];
     /** The inserter's chest gets a hand at `t`, and again each time it is empty, `hands` times in all */
     hands?: { t: number; hands: number };
+    /** The line that the inserter drops onto, on another shape than `curve` */
+    drop_line?: string;
     ends?: EndAction[];
     /** The splitter's input and output priority */
     priority?: [SplitterSide, SplitterSide];

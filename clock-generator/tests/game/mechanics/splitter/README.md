@@ -72,7 +72,8 @@ that stands at 0, it goes from a distance of 95, and at 96 it waits one tick mor
 When the next stack is 64 behind already, later gaps do
 not count: the front stack goes and lands at 45 plus its own distance to 0.
 
-**All belts before the splitter count.** A front stack stood for 64 ticks and waited for a stack that was eight belts away.
+**All belts before the splitter count,** until some time after a
+[side load or an inserter's drop](#side-loads-drops-and-an-output-that-still-moves). A front stack stood for 64 ticks and waited for a stack that was eight belts away.
 A stack that has not come onto the first belt yet does not count.
 
 **How far it is checked.** One game of 12 copies of 900 ticks (Factorio 2.1.24, 2026-12-24), beside two copies of the belt join
@@ -97,10 +98,8 @@ with the next one 64 behind, 169 with none behind, and 119 because the stacks be
 
 **Not recorded:**
 
-- an output with the priority that is not free and still moves. In these copies no front stack met one, also not in a
-  calculation in which the shut loader opens during the run.
 - slower belts, a belt with a circuit connection or another splitter before the splitter. Whether they stop the count is not known.
-- inserters that take stacks from the belts before the splitter, or put stacks on them
+- inserters that take stacks from the belts before the splitter
 - filters, and stacks of fewer than 4
 
 ### Turns, underground belts, side belts and the other input
@@ -117,7 +116,7 @@ underground belt.
 | An underground belt with 3 hidden tiles; stacks in the hidden part count | no | 4 of 4 | 2 of 2 |
 | The belts of `automation-240`, with the other input empty or fed | no | 2 of 2 | |
 | Straight belts, both inputs fed | no | 4 of 4 | 2 of 2 |
-| A side belt onto one lane | at first no, later yes | 0 of 4 | 0 of 2 |
+| A side belt onto one lane | at first no, later yes | 0 of 4, with a measured cut 4 of 4 | 0 of 2, with a measured cut 2 of 2 |
 
 **The other input.** Add two distances: from the front stack of the other input to the downstream edge of that input line,
 and from the last stack on the shut output to the output's upstream edge. When the sum is at most 96, the waiting stack
@@ -133,21 +132,98 @@ the last stack at 64 from 32. Otherwise a stack on the other input changes nothi
 | It frees it from 95, whatever the shut output holds | 4 |
 | The sum of 96, but only for the input with the priority, or only for the other one | 6 and 7 |
 
-**A side belt is not solved.** Stacks still on the side belt never count. The lane beside the one with the side load
-follows the rule in every tick of all six copies. So does the lane with the side load at first, also after stacks have
-come onto it from the side. From some tick on (340 to 1035, another one in each copy) it does not:
+**A side belt.** Stacks still on the side belt never count. The lane beside the one with the side load follows the rule in
+every tick of all six copies. So does the lane with the side load at first, also after stacks have come onto it from the
+side. From some tick on it follows the rule only with a cut, which the next section describes. With that cut
+(`SIDE_BELT_CUTS` in [shut-priority-shape-cases.ts](shut-priority-shape-cases.ts)) the rule gives every row of the six
+copies. Ten copies of this game are kept, two of them with a side belt.
 
-- A lone front stack stays at 0 with no other stack on the belts. Before that tick it goes.
-- A stack that is far behind no longer counts for the closing up.
+### Side loads, drops and an output that still moves
 
-This description was made after the game, and no other copy has checked it: from that tick on the lane is as if cut in two
-in front of the side-load tile. Stacks further from the splitter than the cut are not counted, and the front stack goes
-only when the next stack, on whichever side of the cut, is within 64 or the closing up brings it there. With one free
-number for each copy, the tick, this gives every row of the six copies. The cut is between 224 and 896 from the downstream
-edge of the splitter's input line, and the side-load tile begins at 947. What sets the tick is not known: it is neither
-the first side load nor a fixed time after one. The reference keeps the rule without the cut.
+A third game of 34 copies (Factorio 2.1.24, 2026-12-24): 24 of 1,200 ticks with a side belt or an inserter, 10 of 700 ticks
+with an output that still moves. The two control copies are equal again. The rule, 21 others and the rows of each were stored
+before the game. The [copies](side-load-cases.ts) have 13 known shapes and 21 held-out ones that are drawn from seeds.
 
-Ten of the copies are kept, two of them with a side belt. Their test holds the first tick that differs.
+**The cut.** Some time after the first stack comes onto a lane from the side, or from an inserter, the stacks far from the
+splitter stop to count on that lane:
+
+- Only the stacks between the splitter and the cut count and close up.
+- With none there, a front stack that has no room waits at 0, however long the belts stay empty. It goes when the next stack,
+  from beyond the cut, is within 64.
+- **The place.** After a side load the cut is one belt nearer to the splitter than the tile that takes the side load. When
+  the lane next to that tile is the inner lane of a turn, it is one belt further, before that turn. After an inserter's drop
+  it is two belts nearer than the tile.
+- **No cut** came with a side load onto the last belt before the splitter, nor with a drop one belt before it. All belts
+  keep counting there.
+- **The tick** is another one in each copy: from at most 30 to at least 571 ticks after the first side load or drop. More
+  side loads on the same tile do not change it. There is no rule for it here: the ticks are measured, copy by copy.
+- A later side load nearer to the splitter brings a second cut, nearer too.
+- No lane was seen to go back to the longer count. `side-load-drawn-2` has one side load, at tick 312, and its cut by
+  tick 405. All belts do not count again there up to tick 1169.
+
+So for a splitter that runs for a long time, count only the stacks up to the cut.
+
+| Between the splitter's input line and the tile | Copies | Cut, from the downstream edge of the input line |
+| --- | --- | --- |
+| Side load, no belt | 2 | none |
+| Side load, 1 belt | 3 | 179, the upstream edge of the input line |
+| Side load, 2 belts | 2 | 435 |
+| Side load, 3 belts | 5, and the 6 of the second game | 691 |
+| Side load, 5 belts | 1 | 1203 |
+| Side load, 2 or 3 belts and the inner lane of a turn | 1 and 1 | 435 and 691 |
+| Side load, 2 belts and the outer lane of a turn | 2 | 691 |
+| Side load, 5 belts, then another with 2 or 3 belts | 1 and 1 | 1203, then 435 or 691 |
+| Drop, 1 belt | 2 | none |
+| Drop, 3 belts | 2 | 435 |
+| Drop, 4 belts | 1 | 691 |
+
+`SIDE_LOAD_CUTS` in [side-load-cases.ts](side-load-cases.ts) has the ticks for each copy, as the earliest and the latest that
+give its rows. In 16 of the 20 copies with a cut the rows are others with the cut one line nearer or further, at each of nine
+ticks 30 apart. In the other four the stacks do not tell two of the lines apart.
+
+**An output that still moves.** A front stack is refused there when it has no room, as on a full output:
+
+- The input with the priority is refused only by a stack at the far upstream spot (127) of the output. The rule is then the
+  same as for a shut output. On an output that drains, that stack stood in every tick in which it refused one, less than 64
+  behind the stack ahead of it.
+- The input without the priority is refused already while the last stack is too near. While that last stack is more than 64
+  behind the one ahead of it, the front stack waits, also with the next one 64 behind it or with none behind it. There are
+  35 such lane-ticks, and 11 of them tell this from the rule for a shut output. Once the two are 64 apart or less, the rule is the
+  same as for a shut output.
+- Not recorded: such a wait while a stack on the other input is near enough to free it (the sum of 96 above).
+
+**How far it is checked.** The rows stored before the game, against the game's:
+
+| | Agree | Fail | Not decided |
+| --- | --- | --- | --- |
+| 21 held-out copies | 13 | 2 | 6 |
+| 13 other copies | 12 | 0 | 1 |
+
+"Not decided" is a copy that first differs away from a choice at the splitter: a stack is one step further on or back where
+two belts join, or on the output with the priority. The two copies that fail (`moving-slow-both-inputs-drawn-1` and `-2`) differ in
+a tick in which the output starts to move again. The splitter chooses there as if the output still stood, which is
+*input-first* of the [two orders](#two-splitters-that-feed-the-same-belts-from-the-sides) below.
+
+After the game, each tick was worked out once more from the game's rows of the tick before. The rule then has no wrong choice
+in any copy when an output that starts to move again may have either order. There are 158 such lane-ticks: 74 follow only
+output-first, 55 only input-first, 29 both and none neither. All are where the output goes onto another belt from the side.
+In two copies a lane changes from one order to the other during the run.
+Each other rule has wrong choices in both orders:
+
+| Other rule | Held-out copies with a wrong choice | Other copies |
+| --- | --- | --- |
+| No cut | 12 of 14 | 8 of 10 |
+| The cut is at the tile itself | 13 of 14 | 10 of 10 |
+| The cut is always one line nearer than the tile, also for a drop and at a turn's inner lane | 5 of 14 | 4 of 10 |
+| A second side load nearer to the splitter changes nothing | 1 of 14 | 1 of 10 |
+| All belts count again 300 ticks after the cut | 12 of 14 | 8 of 10 |
+| A drop never cuts | 2 of 14 | 1 of 10 |
+| An output that still moves is like a shut one for both inputs | 3 of 21 | 2 of 13 |
+| An output that still moves sends the front stack to the other output at once | 7 of 21 | 2 of 13 |
+| No front stack goes to the other output while the output with the priority still drains | 7 of 21 | 3 of 13 |
+
+Twelve of the copies are kept in [side-load-recordings/](side-load-recordings), and [side-load.test.ts](side-load.test.ts)
+replays them with the measured cuts.
 
 ## Run it again
 
@@ -163,8 +239,9 @@ npm test -- tests/game/mechanics/splitter
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-01 npm run test:game -- tests/game/mechanics/splitter/splitter.game.test.ts
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-02 npm run test:game -- tests/game/mechanics/splitter/held-out.game.test.ts
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-03 npm run test:game -- tests/game/mechanics/splitter/every-phase.game.test.ts
-# record the splitter with priorities whose output with the priority is shut
+# record the splitter with priorities whose output with the priority is shut, then the side loads, the drops and the output that still moves
 SPLITTER_CAPTURE_DIR=.scratch/splitter/shut-priority npm run test:game -- tests/game/mechanics/splitter/shut-priority.game.test.ts
+SPLITTER_CAPTURE_DIR=.scratch/splitter/side-load npm run test:game -- tests/game/mechanics/splitter/side-load.game.test.ts
 ```
 
 A game run writes its recordings and comparison.json, with every difference from the rule. `recordings/` has all copies of
@@ -277,7 +354,8 @@ second run: the output has room only if it had room a tick before.
 | second run: `crossed-full-shut-and-opened`, two choices | 652, 654 | 0 | output-first |
 
 Neither order gives all of them, and no choice follows neither. The choices that are not the rule's are those that follow
-input-first. What decides the order is not known. It was seen only where the output goes onto another belt from the side.
+input-first. What decides the order is not known. It was seen only where the output goes onto another belt from the side,
+also with [priorities](#side-loads-drops-and-an-output-that-still-moves).
 
 **Landings from the side.** The join model, given each tick's recorded stacks of the second run, differs from the game on 30
 of 4,643 landings. 26 are one step (32) further on: the first landings on an empty lane, and one at tick 452 in both half-full
