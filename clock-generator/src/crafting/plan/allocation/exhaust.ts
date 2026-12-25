@@ -62,7 +62,10 @@ export function destroyedTargetBasisOf(
     return { item, machines, hand, ticks_per_hand, base_hands, forced: config_overrides.terminal_swing_count };
 }
 
-/** Refuse the same shared result hand in a planned cycle and before sending a destroyed-target run. */
+/**
+ * Refuse a shared result hand in a planned cycle and before sending a destroyed-target run. Rule S2 of the feasibility
+ * pass refuses the same builds first (a FeasibilityError): only a caller that plans without that pass gets this error.
+ */
 export function assertSeparateResultHands(machines: readonly Machine[], registry: ReadableEntityRegistry, logger?: Logger): void {
     for (const machine of machines) {
         const refusal = sharedHandRefusal(machine, registry);
@@ -74,8 +77,8 @@ export function assertSeparateResultHands(machines: readonly Machine[], registry
 }
 
 /**
- * The decision of a destroyed target: windows of results or whole hands, with its terms. Throws where an inserter takes
- * several results out of where a machine places them, which can stop the build for good.
+ * The decision of a destroyed target: windows of results or whole hands, with its terms. Throws where an inserter that
+ * waits for a full hand takes several results out of where a machine places them, which can stop the build for good.
  */
 export function exhaustDecisionOf(
     target_production_rate: TargetProductionRate,

@@ -2,6 +2,7 @@ import { ItemSet, compareItems, isItemRef, sameItem } from "../data/item-ref";
 import assert from "../common/assert";
 import { sharedHandText } from "../config";
 import { Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../entities";
+import { fullHandOf } from "../entities/traits/hand";
 import { FactorioDataService, ItemName } from "../data";
 import type { Ingredient } from "../data";
 import { OpenRange } from "../data-types";
@@ -31,8 +32,11 @@ import { textWords } from "./entity-name";
  *   on for the longest window ("shared"), which keeps the other takers waiting at the container while the busiest one
  *   takes its hands.
  *
- * An inserter that takes several of the results is refused (sharedHandRefusal): holding part of a hand of one, it
- * takes only more of that one while the others fill the container. What the container holds is measured as the game limits it: a rocket silo's rocket inventory by the weight the
+ * An inserter that waits for a full hand and takes several of the results is refused (sharedHandRefusal): holding part of
+ * a hand of one, it takes only more of that one while the others fill the container. Any other inserter may take several:
+ * its window is made for the count of all of them, each counted as independent.
+ *
+ * What the container holds is measured as the game limits it: a rocket silo's rocket inventory by the weight the
  * rocket lifts, a container of slots by its slots (an item's own filtered slots first, the free slots shared). Its share
  * is the quantile of the sum over the results, each counted as independent (results of one roll exclude each other, so
  * their counts are negatively correlated and the sum spreads less than this assumes).
@@ -198,6 +202,19 @@ function containerMeasureOf(chest: Chest): ContainerMeasure | null {
     return null;
 }
 
+/** The distribution of what `rolls` rolls give of several results together, each counted as independent */
+function countOfAll(results: readonly Ingredient<ItemName>[], rolls: number): { counts: number[]; probabilities: number[] } {
+    const [first, ...others] = results.map(result => countDistribution(result, rolls));
+    return others.reduce((sum, one) => {
+        const together = new Map<number, number>();
+        sum.counts.forEach((count, a) => one.counts.forEach((more, b) => {
+            together.set(count + more, (together.get(count + more) ?? 0) + sum.probabilities[a] * one.probabilities[b]);
+        }));
+        const counts = [...together.keys()].sort((a, b) => a - b);
+        return { counts, probabilities: counts.map(count => together.get(count)!) };
+    }, first);
+}
+
 /** The smallest count whose cumulative probability reaches `level` */
 function countAtLevel(distribution: { counts: number[]; probabilities: number[] }, level: number): number {
     let cumulative = 0;
@@ -256,12 +273,15 @@ function heldAtLevel(measure: ContainerMeasure, results: readonly { item: ItemNa
 }
 
 /**
- * The refusal of an inserter that takes several of the results a machine places into a container, or null where none
- * does. An inserter that waits for a full hand and holds part of one takes only more of that item (recorded on a car,
+ * The refusal of an inserter that waits for a full hand and takes several of the results a machine places into a
+ * container, or null where none does. Such an inserter that holds part of a hand takes only more of that item (recorded on a car,
  * and on scrap into a rocket silo), so its other results pile up in the container, and once it is full the item it
  * waits for cannot come in: the build stops for good. Recorded in Factorio on a recycler on scrap placing into a rocket silo with the
  * processing units, low density structure and holmium ore on one filter stack inserter: after 47 minutes it held the
- * same part hand at 284 openings in a row with the silo full, and no scrap came in again.
+ * same part hand at 284 openings in a row with the silo full, and no scrap came in again. An inserter that does not wait
+ * swings the part hand and is free for the next result: recorded on a recycler placing copper cable and iron plate into
+ * a chest and into a car, where a bulk inserter with both on its filters went on for as long as the recording ran, and a
+ * stack inserter beside it stopped. Rule S2 (plan/feasibility/traps.ts) asks the same of the same trait.
  */
 export function sharedHandRefusal(machine: Machine, registry: Pick<ReadableEntityRegistry, "getAll">): string | null {
     const target = machine.result_target;
@@ -270,7 +290,8 @@ export function sharedHandRefusal(machine: Machine, registry: Pick<ReadableEntit
     }
     const results = machine.outputs.map(output => output.item_name);
     const entities = registry.getAll();
-    for (const inserter of entities.filter(Entity.isInserter).filter(it => it.source.entity_id.id === target.id)) {
+    for (const inserter of entities.filter(Entity.isInserter).filter(it =>
+        it.source.entity_id.id === target.id && fullHandOf(it.metadata.type).at_placing_source)) {
         const taken = results.filter(item => inserter.filtered_items.has(item));
         if (taken.length > 1) {
             return sharedHandText(inserter.entity_id.number, taken,
@@ -450,14 +471,15 @@ function planExhaust(input: ExhaustInput): ExhaustPlan {
     const rolls = crafts * rollsPerCraft(machine);
     const openings = openingsOf(input.kind, groups.length, window_cycle_ticks);
     const windows = groups.map((group, index): ExhaustWindow => {
-        const items_at_level = countAtLevel(countDistribution(group.results[0], rolls), level);
+        const items_at_level = countAtLevel(countOfAll(group.results, rolls), level);
         const expected = group.items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal() * crafts, 0);
         // a lost output leaves the container full of them: drained at the window's room over their expected count
         const backlog_items = Math.max(...group.items.map(item => measure.mostOf(item)))
             + group.items.reduce((sum, item) => sum + FactorioDataService.findItemOrThrow(item).stack_size, 0);
         const taken = Math.max(items_at_level, expected + backlog_items / EXHAUST_RECOVERY_WINDOW_CYCLES);
-        // each taker may hold a part hand from the window before, which the window fills first
-        const left_over = group.takers * (group.hand - 1);
+        // each taker may hold a part hand from the window before, which the window fills first, and each result past the
+        // first may take a part hand more
+        const left_over = (group.takers + group.items.length - 1) * (group.hand - 1);
         const hands = Math.max(1, Math.ceil((taken + left_over) / (group.takers * group.hand)));
         const window_ticks = (hands - 1) * group.swing_ticks + 1;
         assert(window_ticks < window_cycle_ticks, `${name}: ${group.items.map(textWords().item).join(", ")} need an enable window of ${window_ticks} ticks a window cycle of ${window_cycle_ticks}, which is no enable window`);
