@@ -181,6 +181,8 @@ The [Node adapter](clock-generator/src/node/index.ts) opens native jobs and inst
 Keep it out of browser, light, worker and coordinator graphs. The
 [engine build](clock-generator/scripts/engine-boundaries.js) checks source imports and follows emitted
 dependencies for cycles. UI lint checks resolved engine imports, including types.
+A new file of `src/crafting/` goes into the folder of the part of the engine that it belongs to, and the build fails when
+it does not. The table [engine-areas.json](clock-generator/scripts/engine-areas.json) lists what is still loose there.
 
 Only a context’s `index.ts` may forward an imported name. Other callers import the definition
 directly. The engine build and UI lint check both direct exports and imported aliases.
