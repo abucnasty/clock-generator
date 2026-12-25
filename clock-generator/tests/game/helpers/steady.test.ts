@@ -2,7 +2,7 @@ import {readFile} from "node:fs/promises";
 import path from "node:path";
 import {describe, expect, it} from "vitest";
 import {LuaFactory} from "wasmoon";
-import {judgeBaseline} from "./run-judgement";
+import {judgeBaseline, runHolds} from "./run-judgement";
 
 // A clock of 324 ticks whose final machine finishes 48 batches of 12 products a cycle (576: 6,400 a minute). A minute is 11 cycles
 // and 36 ticks, so the trailing minute is 6,336 and the batches of the last 36 ticks: 4 of them (6,384) where the clock stands at
@@ -20,9 +20,10 @@ function made(sizes: number[], t: number) {
     return Math.floor(t / PERIOD) * per_cycle + within;
 }
 
-// helpers/lua/steady.lua run tick by tick in Lua against a stub of the game: one final machine with a constant output stock of
-// 5, the clock standing at (tick mod 324) + 1, and no disturbance
-async function runSteady(sizes: number[]) {
+// helpers/lua/steady.lua run tick by tick in Lua against a stub of the game: one final machine and the clock standing at
+// (tick mod 324) + 1. `stock` is the machine's output stock, a Lua expression of the tick `t` and of the ticks since the last
+// release `since` (nil before one); each of the `losses` stops the machine from its start to its release
+async function runSteady(sizes: number[], {stock = "5", losses = 0, cap = 54_000, expected = 6400}: {stock?: string; losses?: number; cap?: number; expected?: number} = {}) {
     const factory = new LuaFactory();
     await factory.mountFile("steady.lua", await readFile(path.join(__dirname, "lua/steady.lua")));
     const lua = await factory.createEngine();
@@ -40,16 +41,26 @@ async function runSteady(sizes: number[]) {
             script = {on_nth_tick = function(_, f) handler = f end}
             helpers = {write_file = function() end, table_to_json = function() return "" end}
             capture = {clock_value = function() return game.tick % period + 1 end}
-            local output = {get_item_count = function() return 5 end}
+            local cut, released = false, nil
+            local output = {get_item_count = function()
+                local t, since = game.tick, released and game.tick - released
+                return ${stock}
+            end}
+            local disturbances = {}
+            for k = 1, ${losses} do
+                disturbances[k] = {kind = "stop", start = function() cut = true end, release = function(t) cut, released = false, t end}
+            end
             local machine = {products_finished = 0, get_output_inventory = function() return output end}
             local report = {}
             dofile("steady.lua").run({
                 finals = {{entity = machine, worth = 1, unit_number = 1, recipe = "r", item = "i"}},
-                clock = {}, expected = 6400, steady_bound = 14000, report = report, output = "run.json",
+                clock = {}, expected = ${expected}, steady_bound = 14000, cap = ${cap}, disturbances = disturbances, report = report, output = "run.json",
             })
-            while handler ~= nil and game.tick < 20000 do
+            local function made(t) return (t // period) * per_cycle + within[t % period] end
+            machine.products_finished = made(0)
+            while handler ~= nil and game.tick < 60000 do
                 game.tick = game.tick + 1
-                machine.products_finished = (game.tick // period) * per_cycle + within[game.tick % period]
+                if not cut then machine.products_finished = machine.products_finished + made(game.tick) - made(game.tick - 1) end
                 handler()
             end
             return report.protocol
@@ -81,5 +92,66 @@ describe("steady.lua: steady state at any place of the clock", () => {
         const protocol = await runSteady(SHORT);
         expect(protocol.steady).toBeUndefined();
         expect(protocol.result).toBe("no steady state within 14000 ticks");
+    });
+});
+
+// The output stock climbs through the baseline (32, 48, 64) and the loss empties it: at the tick of the recovery, 3,600 ticks or
+// more after the release, it is back at 25 and still climbing. The clock makes 6,400 a minute against a target of 6,300: a stock
+// that climbs keeps some of what is made
+describe("steady.lua: the output stock a loss leaves below the baseline's lowest (#691)", () => {
+    const BASELINE = "since == nil and (t < 8000 and 32 or t < 9000 and 48 or 64)";
+    const judged = async (after: string, options: {losses?: number; cap?: number} = {}) => {
+        const protocol = await runSteady(FULL, {stock: `${BASELINE} or ${after}`, losses: 1, expected: 6300, ...options});
+        const {baseline, stock} = judgeBaseline(protocol, 6300 / 60);
+        const disturbances = protocol.disturbances as {kind: string; start: number; recovered?: number}[];
+        return {protocol, stock, recovered: disturbances[disturbances.length - 1]?.recovered,
+            holds: runHolds({result: protocol.result!, baseline, disturbances, stock})};
+    };
+
+    it("goes on until a stock that is still climbing back has settled, and holds", async () => {
+        const {protocol, stock, recovered, holds} = await judged("math.min(69, 5 + since // 180)");
+        expect(protocol.tail).toEqual({from: recovered, ticks: 14_400});
+        expect(stock?.after?.stock[0]).toBeLessThan(32);
+        expect(stock).toMatchObject({lowest: 32, end: 69, holds: true, after: {settled: {last: 69, falling: false}}});
+        expect(stock!.after!.settled!.lowest).toBeGreaterThanOrEqual(32);
+        expect(holds).toBe(true);
+    });
+
+    it("fails a stock that drains, and one that settles below the baseline's lowest", async () => {
+        const drains = await judged("math.max(0, 28 - since // 1000)");
+        expect(drains.stock).toMatchObject({lowest: 32, holds: false, after: {settled: {falling: true}}});
+        expect(drains.holds).toBe(false);
+        const lower = await judged("25");
+        expect(lower.stock).toMatchObject({lowest: 32, end: 25, holds: false, after: {settled: {lowest: 25, falling: false}}});
+        expect(lower.holds).toBe(false);
+    });
+
+    it("fails a stock that climbs back above the baseline's lowest and then drains", async () => {
+        const {stock, holds} = await judged("since < 9000 and 5 + since // 180 or 55 - (since - 9000) // 1000");
+        expect(stock).toMatchObject({lowest: 32, holds: false, after: {settled: {falling: true}}});
+        expect(stock!.after!.settled!.lowest).toBeGreaterThan(32);
+        expect(holds).toBe(false);
+    });
+
+    it("ends at the recovery, as before, where the stock is no lower than the baseline's lowest", async () => {
+        const {protocol, stock, recovered, holds} = await judged("32");
+        expect(protocol.tail).toBeUndefined();
+        expect(protocol.ended).toBe(recovered);
+        expect(stock).toEqual({lowest: 32, end: 32, holds: true});
+        expect(holds).toBe(true);
+    });
+
+    it("ends at the recovery and fails where the cap leaves no room to go on", async () => {
+        const {protocol, stock, recovered, holds} = await judged("math.min(69, 5 + since // 180)", {cap: 25_000});
+        expect(protocol).toMatchObject({result: "holds", ended: recovered});
+        expect(protocol.tail).toBeUndefined();
+        expect(stock).toMatchObject({lowest: 32, holds: false});
+        expect(holds).toBe(false);
+    });
+
+    it("does not go on after a run with no disturbance", async () => {
+        const protocol = await runSteady(FULL, {stock: "t < 10760 and 32 or 25"});
+        expect(protocol.tail).toBeUndefined();
+        expect(protocol.ended).toBe(10_764);
     });
 });

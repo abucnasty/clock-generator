@@ -15,7 +15,7 @@ export const configurationActions = () => ({
     updateInsertersUndoable: vi.fn(), addBelt: vi.fn(), updateBelt: vi.fn(), addChest: vi.fn(), updateChest: vi.fn(),
     addDrill: vi.fn(), updateDrill: vi.fn(), fixOutputRoute: vi.fn(), editOutputInserter: vi.fn(),
     undoable: {
-        switchChestType: vi.fn(), enableChestRemoval: vi.fn(),
+        switchChestType: vi.fn(), setRate: vi.fn(), enableChestRemoval: vi.fn(),
         removeMachine: vi.fn(), removeInserter: vi.fn(), removeBelt: vi.fn(), removeChest: vi.fn(), removeDrill: vi.fn(),
         reorderMachines: vi.fn(), reorderInserters: vi.fn(), reorderBelts: vi.fn(), reorderChests: vi.fn(), reorderDrills: vi.fn(),
     },

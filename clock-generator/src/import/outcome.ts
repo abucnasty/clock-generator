@@ -1,5 +1,5 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
-import type { ItemRef } from "../data/item-ref";
+import type { ItemRef, RecipeRef } from "../data/item-ref";
 import type { BeltConfig, ChestConfig } from "../config/schema";
 import type { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBlock } from "../config/research-block";
@@ -21,6 +21,8 @@ export interface ImportInputs {
     research: ImportResearch;
     /** The answers so far, by question key; an answer to a key that is not asked is ignored */
     answers: Readonly<Record<string, string | ItemRef | null>>;
+    /** Fixed recipes chosen for wired machines without a stored recipe, by blueprint entity number. */
+    circuit_recipes?: Readonly<Record<number, RecipeRef | null>>;
     /** Edits to circuit-set filters by blueprint entity number. An empty list uses automatic filtering. */
     inserterFilters?: Readonly<Record<number, readonly ItemRef[]>>;
     /** The dialog's own setpoint fields: a drill's ore can settle through the item; the sharing of a belt is asked when copies is above 1 */
@@ -43,8 +45,12 @@ export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sha
 
 export type LaneItemQuestionReason = "outside-feed" | "fuel";
 
-/** A known feed into a pickup whose item disagrees with the lane answer. */
-export type LaneFeedConflict = { entity_number: number; item: ItemRef; source: "inserter" | "loader" | "belt" };
+/**
+ * A known feed into a pickup whose item disagrees with the lane answer. `both_reach`: two items, in the order of the
+ * candidates, that the blueprint alone proves to reach the lane at one piece where an inserter takes from it, so that no
+ * answer can be right.
+ */
+export type LaneFeedConflict = { entity_number: number; item: ItemRef; source: "inserter" | "loader" | "belt"; both_reach?: readonly [ItemRef, ItemRef] };
 
 export interface ImportQuestion {
     /** `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`, `output-end:<entrance>`: entity numbers of the blueprint, never an id */
@@ -95,10 +101,12 @@ export const NOTE_CODES = [
     "geometry:no-vectors", "geometry:bad-direction", "geometry:no-box", "geometry:bad-orientation", "geometry:folded-lane-tie",
     ...GEOMETRY_NOTE_FIELDS.map(field => `unread:${field}` as const),
     ...GEOMETRY_NOTE_FIELDS.map(field => `default:${field}` as const),
+    // the paste as a whole had circuit wires or combinators, which the import takes out
+    "circuit:removed",
     // the flows: values with no game read, what a circuit sets (a
     // recipe with no wire: the blueprint's; a recipe a wire sets: the machine is not read), the drills and recyclers left out
     "flows:mirrored-recycler", "flows:infinity-loader", "flows:drop-lane-outside-pin",
-    "circuit:recipe", "circuit:wired-recipe", "circuit:filters", "circuit:enable",
+    "circuit:recipe", "circuit:wired-recipe", "circuit:filters",
     "drill:no-target", "drill:two-targets", "drill:onto-belt", "drill:no-ore-item", "drill:no-data",
     "recycler:no-target", "recycler:two-targets", "recycler:no-data",
     // a furnace with no recipe whose output inserters do not show what it makes
@@ -106,8 +114,10 @@ export const NOTE_CODES = [
     // a crafting machine that gets no row: it has no recipe, or the numbering rule leaves it out (other than the crusher)
     "machine:no-recipe", "machine:no-clock",
     // the speeds: values with no game read, and its problems
-    "speeds:beacon-mix", "speeds:quality", "speeds:rounding-tie", "speeds:effect-limit", "speeds:receiver-flags", "speeds:allowed-effects",
+    "speeds:beacon-mix", "speeds:quality", "speeds:effect-limit", "speeds:receiver-flags", "speeds:allowed-effects",
     "speeds:module-request", "speeds:consumption-not-read",
+    // a machine, drill or silo with quality modules: its speed is right, but the products of better quality are not modelled
+    "speeds:quality-modules",
     "speeds-problem:not-placed", "speeds-problem:no-data", "speeds-problem:beacon-not-square", "speeds-problem:unknown-quality",
     // the ids: where the import differs from the Sidecar's export, what is left out, and its problems
     "ids:crusher", "ids:splitter-drop", "ids:splitter-or-loader-lane",
@@ -137,6 +147,7 @@ export type NoteCode = (typeof NOTE_CODES)[number];
 
 /** The codes of a value that rests on no read of the game, or that the blueprint cannot show: the dialog marks them "please check" */
 export function isPleaseCheck(code: NoteCode): boolean {
+    if (code === "speeds:quality-modules") return false;
     return code === "circuit:filters" || code === "geometry:folded-lane-tie" || code === "inserter-left-out:splitter-supply"
         || ["unread:", "default:", "flows:", "speeds:", "filter-no-item:"].some((prefix) => code.startsWith(prefix));
 }
@@ -239,6 +250,15 @@ export type NotClockedCode = (typeof NOT_CLOCKED_CODES)[number];
  */
 export type LayoutNotClocked = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: NotClockedCode };
 
+/** The codes of the one reason a mining drill gets no row */
+export type LeftOutDrillCode = Extract<NoteCode, `drill:${string}` | `drill-left-out:${string}`>;
+
+/**
+ * A mining drill of the blueprint that the import leaves out: as the blueprint places it, with the code of the one note that
+ * gives the reason. A drill whose ore is still asked is not left out.
+ */
+export type LayoutLeftOutDrill = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: LeftOutDrillCode };
+
 /** What the layout view can draw; nothing of it is written into the configuration */
 export interface ImportLayout {
     /** By inserter */
@@ -256,6 +276,8 @@ export interface ImportLayout {
     held_back: LayoutHeldBack;
     /** By entity number: every crafting machine that gets no row */
     not_clocked: LayoutNotClocked[];
+    /** By entity number: every mining drill that is left out */
+    left_out_drills: LayoutLeftOutDrill[];
     /** All placed belt-network pieces of the whole paste, sorted by entity_number. Display-only. */
     route_pieces?: LayoutRoutePiece[];
     /** Sorted entity numbers of unpaired underground entrances ending walked output lines (from `output-walk.ts`, before `outputEndAnswers` filtering). */
@@ -332,7 +354,7 @@ export interface ImportCutLane {
     lane: 1 | 2;
     /** The item of the lane, null while its item is asked or the lane is empty. */
     item: ItemRef | null;
-    /** Present, and true, where the lane is settled empty: no question asks its item and no wired drop reaches it */
+    /** Present, and true, where the lane is settled empty: answered with nothing, or no question asks its item and no wired drop reaches it */
     empty?: true;
     /** Present when this blank lane is reached by ore from a drill with an open question. */
     awaits_drill_ore?: true;
@@ -350,6 +372,19 @@ export interface ImportCutLane {
     terminal_lanes?: { place: number; lane: number; capacity: number }[];
 }
 
+/** A lane that is imported with one item while the whole blueprint drops others onto it too */
+export interface SharedLane {
+    /** The first piece of the belt line */
+    line: number;
+    /** The line's "Belt N" of the whole paste */
+    place: number;
+    lane: 1 | 2;
+    /** The item the lane is imported with, the only one the clock counts */
+    item: ItemRef;
+    /** Sorted; at least one */
+    others: ItemRef[];
+}
+
 /** What a selection took, as the engine normalised it */
 export interface ImportSelection {
     /** The selected terminal item, even where it takes all the units of the paste. */
@@ -362,9 +397,10 @@ export interface ImportSelection {
     lanes: ImportCutLane[];
 }
 
-/** An installed quality module and the original blueprint numbers used to check a cut. */
-type QualityModuleCause = {
-    code: "quality-module";
+/** A machine whose recipe the game data does not have, and the original blueprint numbers used to check a cut. */
+type UnknownRecipeCause = {
+    code: "unknown-recipe";
+    recipe: string;
     entity_number: number;
     dependencies: number[];
     unresolved: number[];
@@ -389,7 +425,7 @@ export type MixedLaneCause = {
     pieces: number[];
 };
 
-type PasteCause = QualityModuleCause | PasteFilterCause | MixedLaneCause;
+type PasteCause = UnknownRecipeCause | PasteFilterCause | MixedLaneCause;
 
 /** An inserter left out because its pickup or drop reaches empty ground. */
 export interface GroundInserter {
@@ -435,6 +471,8 @@ export interface ImportBuild {
     paste_causes: PasteCause[];
     /** Blueprint entity numbers of wired recipe-setting machines with no stored recipe, across the whole paste. */
     missing_circuit_recipes?: number[];
+    /** Whole-paste choices stay editable after an answer or a change of section. */
+    circuit_recipe_choices?: { entity_number: number; options: string[] }[];
     /** Requester chests whose affected routes cannot be modelled in this selection. */
     requester_blockers?: RequesterBlocker[];
     /** The five lists, in the configuration's own types, each sorted by id */
@@ -469,6 +507,8 @@ export interface ImportBuild {
     /** The entities the import does not read, by prototype name */
     ignored: { name: string; count: number }[];
     layout: ImportLayout;
+    /** By line, then lane, of this view of the paste; absent where no lane is shared */
+    shared_lanes?: SharedLane[];
     /** The accepted entries of the blueprint, by entity number: what the notes and questions name them by */
     entities: ImportEntity[];
     /** By list (machines, drills, chests), then id */
@@ -480,6 +520,8 @@ export interface ImportBuild {
     products?: ImportProduct[];
     /** Null for the whole paste */
     selection: ImportSelection | null;
+    /** The entity numbers a selection or product took out of the paste, sorted, those of units not on offer included; empty for the whole paste */
+    removed_entities: number[];
     /** Null for the whole paste; with a selection, every other field is the cut's and this holds the whole paste's lists */
     whole: ImportWhole | null;
 }

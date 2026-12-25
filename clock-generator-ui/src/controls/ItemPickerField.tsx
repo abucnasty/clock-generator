@@ -1,4 +1,4 @@
-import { ArrowDropDown } from '@mui/icons-material';
+import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import { Box, Button, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, OutlinedInput, Tooltip, Typography } from '@mui/material';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';
@@ -11,12 +11,13 @@ import { SUGGESTION_LIMIT } from '@/utils/itemSuggestions';
 const itemKey = (item: ItemRef) => `${item.name}:${item.quality}`;
 /** The width a labelled suggestion's column takes at most: a box narrower than all of them wraps the suggestions */
 const SUGGESTION_COLUMN_PX = 150;
+const CONFLICTS = 'conflicts with its feed';
 
 /**
  * The first eight suggested items, each applied immediately at its offered quality. `labelled` names each with its icon,
  * quality pip and full name, in the column `columns` gives it (so the same item lines up across rows), with its state in words.
  */
-export function ItemPickerSuggestions({ options, value, onChange, labelFor = label => label, labelled = false, columns, inferred, conflict }: {
+export function ItemPickerSuggestions({ options, value, onChange, labelFor = label => label, labelled = false, columns, inferred, conflict, nothing }: {
     options: readonly ItemRef[];
     value: ItemRef | null | undefined;
     onChange: (item: ItemRef) => void;
@@ -29,6 +30,8 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
     inferred?: ItemRef | null;
     /** The item that conflicts with what feeds the lane */
     conflict?: ItemRef | null;
+    /** The labelled choice of no item, in a column after the items; shown without suggestions too */
+    nothing?: { label: string; selected: boolean; conflict: boolean; onChoose: () => void };
 }) {
     const { itemLabel } = useGameNames();
     const shown = options.slice(0, SUGGESTION_LIMIT);
@@ -41,23 +44,24 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
             </IconButton>;
         });
     }
-    if (shown.length === 0) return null;
+    if (shown.length === 0 && nothing === undefined) return null;
     const order = columns ?? shown;
     const columnOf = (item: ItemRef) => {
         const at = order.findIndex(candidate => sameItem(candidate, item));
         return at < 0 ? undefined : at + 1;
     };
+    const width = Math.max(order.length + (nothing === undefined ? 0 : 1), 1);
     const more = options.length - shown.length;
     // in a box too narrow for every column (a phone), the suggestions wrap in rows of their own width rather than overlap;
     // the box that measures it takes the whole row, as a size container has no width of its own
-    const wraps = `@container (max-width: ${Math.max(order.length, 1) * SUGGESTION_COLUMN_PX}px)`;
+    const wraps = `@container (max-width: ${width * SUGGESTION_COLUMN_PX}px)`;
     return <Box sx={{ containerType: 'inline-size', width: '100%', minWidth: 0 }}><Box role="group" aria-label={labelFor('Suggested items')} sx={{
-        display: 'grid', gridAutoFlow: 'row dense', gridTemplateColumns: `repeat(${Math.max(order.length, 1)}, max-content)`, gap: 0.5, alignItems: 'center',
+        display: 'grid', gridAutoFlow: 'row dense', gridTemplateColumns: `repeat(${width}, max-content)`, gap: 0.5, alignItems: 'center',
         [wraps]: { display: 'flex', flexWrap: 'wrap', '& > *': { gridColumn: 'auto' } },
     }}>
         {shown.map(item => {
             const selected = sameItem(value, item);
-            const states = [selected ? 'selected' : null, sameItem(inferred, item) ? 'inferred' : null, sameItem(conflict, item) ? 'conflicts with its feed' : null].filter(Boolean);
+            const states = [selected ? 'selected' : null, sameItem(inferred, item) ? 'inferred' : null, sameItem(conflict, item) ? CONFLICTS : null].filter(Boolean);
             const column = columnOf(item);
             return <Button key={itemKey(item)} size="small" variant={selected ? 'contained' : 'outlined'} color={sameItem(conflict, item) ? 'error' : 'inherit'}
                 aria-label={[labelFor(itemLabel(item)), ...states].join(', ')} aria-pressed={selected} data-column={column}
@@ -66,7 +70,10 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
                 {itemLabel(item.name)}
             </Button>;
         })}
-        {more > 0 && <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1', flexBasis: '100%' }}>{more} more in Another item</Typography>}
+        {nothing && <Button size="small" variant={nothing.selected ? 'contained' : 'outlined'} color={nothing.conflict ? 'error' : 'inherit'}
+            aria-label={[labelFor(nothing.label), nothing.selected ? 'selected' : null, nothing.conflict ? CONFLICTS : null].filter(Boolean).join(', ')} aria-pressed={nothing.selected}
+            data-column={width} onClick={nothing.onChoose} sx={{ gridColumn: width, justifyContent: 'flex-start', textTransform: 'none', whiteSpace: 'nowrap' }}>{nothing.label}</Button>}
+        {more > 0 && <Typography variant="caption" color="textSecondary" sx={{ gridColumn: '1 / -1', flexBasis: '100%' }}>{more} more in Another item</Typography>}
     </Box></Box>;
 }
 

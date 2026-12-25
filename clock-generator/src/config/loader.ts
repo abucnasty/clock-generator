@@ -33,7 +33,7 @@ export async function parseConfig(json_string: string): Promise<ParsedConfig> {
     try {
         parsed = JSON.parse(json_string);
     } catch (error) {
-        throw new Error(`The configuration is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`The configuration is not valid JSON: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
     const result = ConfigSchema.safeParse(parsed);
     if (!result.success) {

@@ -9,7 +9,6 @@ pub(crate) mod control;
 mod drill;
 pub(crate) mod inserter;
 mod machine;
-pub(crate) use machine::PROGRESS_EPSILON;
 
 pub use container::{Container, ContainerKind, SlotCell, SlotFilter};
 pub use control::{
@@ -93,6 +92,9 @@ pub struct World {
 mod machine_pass_tests;
 
 #[cfg(test)]
+mod machine_visit_tests;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     mod physical_slots;
@@ -133,23 +135,23 @@ pub(crate) mod tests {
         let calcite = world.items.iter().position(|item| item.name == "calcite").unwrap();
         let m = &mut world.machines[0];
         let mut sched = no_scheduling();
-        for _ in 0..480 { m.crafting_tick(&mut sched); }
+        for _ in 0..480 { m.work(&mut sched); }
         assert_eq!(m.total_crafted, 0.0);
         m.inventory.add(ore, 50.0);
         m.inventory.add(calcite, 1.0);
-        for _ in 0..479 { m.crafting_tick(&mut sched); }
+        for _ in 0..479 { m.work(&mut sched); }
         assert_eq!(m.total_crafted, 0.0);
         // Progress is accumulated in seconds. Check both ticks at the floating-point boundary.
         for _ in 0..2 {
-            m.crafting_tick(&mut sched);
+            m.work(&mut sched);
             assert_eq!(m.total_crafted, if m.craft_count == 0 { 0.0 } else { 500.0 });
         }
         assert_eq!(m.total_crafted, 500.0);
-        for _ in 0..480 { m.crafting_tick(&mut sched); }
+        for _ in 0..480 { m.work(&mut sched); }
         assert_eq!(m.total_crafted, 500.0);
         m.inventory.add(ore, 50.0);
         m.inventory.add(calcite, 1.0);
-        for _ in 0..481 { m.crafting_tick(&mut sched); }
+        for _ in 0..481 { m.work(&mut sched); }
         assert_eq!(m.total_crafted, 1500.0);
     }
 
@@ -182,7 +184,7 @@ pub(crate) mod tests {
                 stock.record(world);
             }
         };
-        let fluid = |stock: &crate::stock::Stock| *stock.machines[0].fluid_produced.as_ref().unwrap().last().unwrap();
+        let fluid = |stock: &crate::stock::Stock| stock.machines[0].fluid_produced.as_ref().unwrap().last().unwrap();
         advance(&mut world, &mut stock, 8_000);
         let machine = &world.machines[0];
         assert!(machine.output_blocked());
@@ -325,7 +327,8 @@ pub(crate) mod tests {
         for _ in 0..7 {
             world.run_tick().unwrap();
         }
-        let value = world.copies_record.take().unwrap().value(&world.items);
+        let record = world.copies_record.take().unwrap();
+        let value = serde_json::to_value(record.member(&world.items, Default::default())).unwrap();
         assert_eq!((value["last_tick"].as_i64(), value["run_last_tick"].as_i64()), (Some(0), Some(7)));
         assert_eq!(world.tick, 7);
     }
@@ -339,7 +342,7 @@ pub(crate) mod tests {
 
     pub(super) fn electric_machine() -> Machine {
         Machine {
-            bonus_margin_index: None,
+            bonus_margin: None,
             inventory: Inventory { records: vec![(1, 0.0), (0, 0.0), (2, 0.0)], constant: false, writes: 0 },
             fuel_inventory: Inventory { records: vec![], constant: false, writes: 0 },
             self_inventory: Inventory { records: vec![], constant: false, writes: 0 },
@@ -347,11 +350,11 @@ pub(crate) mod tests {
             recipe_seconds: 10.0, crafting_speed: 90.372, powered_share: 1.0, burner: None,
             craft_needs: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
             craft_takes: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
-            pending_output: 0.0, products_finished: 0, bonus_progress: 0.0, carry: vec![-1.0], output_item: Some(2), output_amount: 1.0,
+            pending_output: 0.0, products_finished: 0, bonus_progress: 0.0, carry: vec![-1.0], output_item: Some(2), output_near: 2, output_amount: 1.0,
             output_stack_size: 100.0, amount_per_bonus: 1.0, bonus_per_craft: 3.0, ingredients_blocked_at: 12.0,
             output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![], fluid_byproduct: None, casting_input: None,
             target: None, counts_own_output: false,
-            inputs: vec![InputView { item: 1, limit: 240.0, self_kept: false }, InputView { item: 0, limit: 24.0, self_kept: false }],
+            inputs: vec![InputView { item: 1, limit: 240.0, self_kept: false, near: 0 }, InputView { item: 0, limit: 24.0, self_kept: false, near: 0 }],
             output_views: vec![(2, 12.0)], slots: vec![Slot::Ingredient(0), Slot::Ingredient(1)], slot_of: vec![(1, 0), (0, 1)], self_ingredients: vec![],
             output_blocked_after_last_tick: false, finished_craft_in_last_tick: false, started_craft_in_last_tick: false,
             window_opening_take_decider: None, crafts_seen: 0, starts_seen: 0, results_placed: 0.0,
@@ -364,16 +367,16 @@ pub(crate) mod tests {
     }
 
     // ---- mirrored from src/simulation/components/energy.test.ts ("BurnerEnergy") ----
-    // a tick of work takes 1/120 MJ; a nutrient (item 3) is 2 MJ. The crafting's answers: a craft underway keeps the
+    // a tick of work takes 1/120 MJ (in joules here); a nutrient (item 3) is 2 MJ. The crafting's answers: a craft underway keeps the
     // machine working; with none underway and no ingredients it does not
-    pub(super) const PER_TICK: f64 = 1.0 / 120.0;
+    pub(super) const PER_TICK: f64 = 1e6 / 120.0;
     pub(super) const BUFFER_TICKS: f64 = 16.0 / 15.0;
 
     pub(super) fn burner_machine(nutrients: f64) -> Machine {
         let mut m = electric_machine();
         m.fuel_inventory.add(3, nutrients);
         m.burner = Some(Burner {
-            energy_remaining_mj: 0.0, energy_buffer_mj: 0.0, fuel_taken: 0.0, fuel_put_in: 0.0, fuel_item: 3, fuel_value_mj: 2.0,
+            energy_remaining_j: 0.0, energy_buffer_j: 0.0, fuel_taken: 0.0, fuel_put_in: 0.0, fuel_item: 3, fuel_value_j: 2e6,
             energy_per_tick: PER_TICK, buffer_ticks: BUFFER_TICKS, fuel_limit: 2.0,
         });
         m
@@ -393,7 +396,7 @@ pub(crate) mod tests {
         m.craft_takes = m.craft_needs.clone();
         m.output_item = Some(1);
         m.bonus_per_craft = productivity / 100.0;
-        m.inputs = vec![InputView { item: 0, limit: 4.0, self_kept: false }];
+        m.inputs = vec![InputView { item: 0, limit: 4.0, self_kept: false, near: 0 }];
         m.output_views = vec![(1, 6.0)];
         m.slots = vec![Slot::Ingredient(0)];
         m.slot_of = vec![(0, 0)];
@@ -562,7 +565,7 @@ pub(crate) mod tests {
         assert_ne!(key(&mut one_empty), key(&mut two_empty));
     }
 
-    fn world_of(machines: Vec<Machine>, containers: Vec<Container>) -> World {
+    pub(super) fn world_of(machines: Vec<Machine>, containers: Vec<Container>) -> World {
         World {
             casting: None,
             tick: 0, items: vec![], containers, machines, inserters: vec![], world_inserter_order: vec![], drills: vec![],

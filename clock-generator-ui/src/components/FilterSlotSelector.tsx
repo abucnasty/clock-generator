@@ -58,10 +58,10 @@ export function FilterSlotSelector({ first_ref, priority, filters, compact,
                 </FilterSlotTrigger>;
             })}
         </Box>
-        {automatic && inferred_filters.length === 0 && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+        {automatic && inferred_filters.length === 0 && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
             No items inferred. Choose an item to set an explicit filter.
         </Typography>}
-        {automatic && inferred_filters.length > max_slots && <Typography variant="caption" color="text.secondary">+{inferred_filters.length - max_slots} inferred items</Typography>}
+        {automatic && inferred_filters.length > max_slots && <Typography variant="caption" color="textSecondary">+{inferred_filters.length - max_slots} inferred items</Typography>}
         {picker && <FilterItemPicker anchor={picker.anchor} label="Choose an inserter filter" initial_item={displayed[picker.slot] ?? null}
             item_names={item_names} priority={priority && { label: priority.label, items: priority.ids.filter(item => item !== null) }} onClose={close}
             onClear={displayed[picker.slot] ? () => remove(picker.slot) : undefined}

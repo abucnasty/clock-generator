@@ -2,7 +2,6 @@
 use super::controls::{always, control_of};
 use super::{Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
-use crate::fraction::Fraction;
 use crate::config::{FactorioGameData, RadiusTable};
 use crate::scheduling::{Member, Scheduling};
 use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, Pickup, Slot, SlotCell, SlotFilter, Target, World};
@@ -650,26 +649,17 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 .iter()
                 .map(|n| Ok((item(n), m.limits[r.ingredients.iter().position(|(i, _)| i == n).ok_or("a looping ingredient that is no ingredient")?])))
                 .collect::<Res<Vec<_>>>()?;
-            // Energy.of: a tick of work burns the MJ a craft times the crafts a tick (CraftingRate's Fraction path)
-            let burner = match &m.burner {
-                None => None,
-                Some(b) => {
-                    let p = Fraction::parse;
-                    let ticks_per_craft = p(r.energy_required)?.div(&p(m.crafting_speed)?)?.mul(&p(60.0)?)?;
-                    let crafts_per_tick = p(1.0)?.div(&ticks_per_craft)?.to_decimal();
-                    Some(Burner {
-                        energy_remaining_mj: 0.0,
-                        energy_buffer_mj: 0.0,
-                        fuel_taken: 0.0,
-                        fuel_put_in: 0.0,
-                        fuel_item: item(&b.item),
-                        fuel_value_mj: b.fuel_value_mj,
-                        energy_per_tick: b.energy_per_craft_mj * crafts_per_tick,
-                        buffer_ticks: 16.0 / 15.0,
-                        fuel_limit: b.slot_limit,
-                    })
-                }
-            };
+            let burner = m.burner.as_ref().map(|b| Burner {
+                energy_remaining_j: 0.0,
+                energy_buffer_j: 0.0,
+                fuel_taken: 0.0,
+                fuel_put_in: 0.0,
+                fuel_item: item(&b.item),
+                fuel_value_j: b.fuel_value_j,
+                energy_per_tick: b.energy_per_tick_j,
+                buffer_ticks: 16.0 / 15.0,
+                fuel_limit: b.slot_limit,
+            });
             // Ingress: a slot each ingredient (fuel and ingredient where the fuel is one), then the fuel's own slot
             let fuel_item = m.burner.as_ref().map(|b| &b.item);
             let mut slots: Vec<Slot> = r.ingredients.iter().enumerate().map(|(k, (i, _))| if Some(i) == fuel_item { Slot::FuelAndIngredient(k) } else { Slot::Ingredient(k) }).collect();
@@ -680,8 +670,11 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     slots.push(Slot::Fuel);
                 }
             }
+            let place = |records: &[(usize, f64)], it: usize| records.iter().position(|&(i, _)| i == it).unwrap_or(0);
+            let near: Vec<usize> = r.ingredients.iter().map(|(i, _)| place(if is_self(i) { &self_records } else { &inventory }, item(i))).collect();
+            let output_near = out.map_or(0, |out| place(&inventory, out));
             machine_states.push(MachineState {
-                bonus_margin_index: None,
+                bonus_margin: None,
                 inventory: Inventory { records: inventory, constant: false, writes: 0 },
                 fuel_inventory,
                 self_inventory: Inventory { records: self_records, constant: false, writes: 0 },
@@ -701,6 +694,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 bonus_progress: 0.0,
                 carry: vec![-1.0; carry_names.len()],
                 output_item: out,
+                output_near,
                 output_amount: main.amount + if main.extra > 0.0 { 1.0 } else { 0.0 },
                 output_stack_size: main.stack.unwrap_or_default(),
                 amount_per_bonus: (if expected_is_amount { main.amount } else { main.expected }) - main.ignored,
@@ -715,7 +709,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 fluid_byproduct: r.fluid_byproduct.as_ref().map(|o| crate::world::FluidByproduct {
                     normal: o.amount, bonus: o.amount - o.ignored, produced: 0.0,
                 }),
-                inputs: r.ingredients.iter().zip(&m.limits).map(|((i, _), l)| InputView { item: item(i), limit: *l, self_kept: is_self(i) }).collect(),
+                inputs: r.ingredients.iter().zip(&m.limits).zip(near).map(|(((i, _), l), near)| InputView { item: item(i), limit: *l, self_kept: is_self(i), near }).collect(),
                 // Ingress (ingress.ts 137): a machine that places its results views every output at its stack, any other
                 // only its main product, which blocks by its rule
                 output_views: if m.places_results {

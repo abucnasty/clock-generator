@@ -616,7 +616,7 @@ export type LaneFlowKind = 'take' | 'drop';
 export interface LaneCapacityIssue {
     kind: LaneFlowKind;
     belt_id: number;
-    /** The lanes, by place in the belt's `lanes` (1 or 2), ascending; both for a drop onto a belt that lists one */
+    /** The lanes, by place in the belt's `lanes` (1 or 2), ascending; both for a drop that can land on either */
     lanes: number[];
     /** The inserters of one unit that take from, or drop onto, only these lanes */
     inserter_ids: number[];

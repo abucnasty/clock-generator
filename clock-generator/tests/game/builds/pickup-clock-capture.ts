@@ -11,12 +11,12 @@ import { GeneratedClock } from "../../../src/harness/factorio-harness-checks";
 import {recipesMaking} from "../../../src/harness/recording-output";
 import {Recording} from "../../../src/verification/recording";
 import {FixtureBeltSpeed, speedCapture} from "../helpers/belt-speed-fixtures";
-import {withSearchFromEveryStart} from "../helpers/search-switch";
 import {composeProbeSource} from "../helpers/probe-source";
 import {assertPickupClockHardware} from "./pickup-clock-speed-hardware";
 import {judgeBaseline, judgeBaselineOfFinals, RunRecord} from "../helpers/run-judgement";
 import {matchCopies} from "../../../src/verification/entity-copies";
-import {clockHash, clockToRun, expectedNativeSummary, NativeRunSummary} from "./clock-controls";
+import {clockHash} from "../../../src/crafting/clock-identity";
+import {clockToRun, expectedNativeSummary, NativeRunSummary} from "./clock-controls";
 
 /** One lane of a belt tile an inserter picks up from, as a probe read it: its stacks by item and the unique ids of the stacks with their places */
 export interface FeedLane {length: number; items: Record<string, number> | never[]; stacks: number; ids: string}
@@ -94,10 +94,8 @@ export interface PickupClockScenario {
      * (`options.staged`, `options.finals`): its final machines are found once they have a recipe (steady.after_finals).
      */
     staged?: boolean;
-    /** The staged start is ruling 60's start (`staged_start.backpressure`): the part of the build no clock controls fills first, and the lock opens at the clock's first tick */
+    /** The staged start is the backpressure start (`staged_start.backpressure`): the part of the build no clock controls fills first, and the lock opens at the clock's first tick */
     backpressure?: boolean;
-    /** The clock is the one the generator makes with CLOCK_SEARCH_FROM_EVERY_START on (tests/game/helpers/search-switch.ts); the record, made with it off, does not select it */
-    from_every_start?: boolean;
     probe: {family: string; machine_name?: string; ingredients?: readonly [string, string]; output_to_belt?: boolean;
         trace_ticks?: number; stackSize?: number; assemblers?: number; tail?: number;
         /** The car probe's per-tick series (iron-plate-80-car-chest-series-prelude.lua), with the clock's window cycle in ticks */
@@ -147,7 +145,7 @@ async function prepare(scenario: PickupClockScenario): Promise<Prepared> {
         generated.set(key, kept);
         return kept;
     }
-    const alternatives = withSearchFromEveryStart(scenario.from_every_start === true, () => generateClockAlternatives(config, {logger: quiet}));
+    const alternatives = generateClockAlternatives(config, {logger: quiet});
     const selected = scenario.alternative === undefined ? alternatives.alternatives[alternatives.selected_index]
         : alternatives.alternatives.find(alternative => alternative.id === scenario.alternative);
     if (!selected) throw new Error(`No alternative ${scenario.alternative} for ${scenario.name}`);

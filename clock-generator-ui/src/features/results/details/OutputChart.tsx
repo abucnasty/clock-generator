@@ -93,10 +93,10 @@ export function OutputChart({ facts, copies }: { facts: OscillationFacts; copies
     const chart = outputChartOf(facts);
     const one_copy = copies > 1 ? OUTPUT_CHART_COPY.oneCopy : '';
     return <Box ref={ref} component="figure" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }} data-oscillation="">
-        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>{OUTPUT_CHART_COPY.title(facts.proven, facts.window_cycles_per_bin)}</Typography>
+        <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 600 }}>{OUTPUT_CHART_COPY.title(facts.proven, facts.window_cycles_per_bin)}</Typography>
         {chart.kind === 'bars' ? <>
             <Bars bars={chart.bars} expected={chart.expected} width={width} label={OUTPUT_CHART_COPY.label(chart.bars.length, chart.expected, chart.bars.filter(bar => bar.off))} />
-            <Typography component="figcaption" variant="caption" color="text.secondary">{OUTPUT_CHART_COPY.caption(chart.tolerance)}{one_copy}</Typography>
+            <Typography component="figcaption" variant="caption" color="textSecondary">{OUTPUT_CHART_COPY.caption(chart.tolerance)}{one_copy}</Typography>
             <Disclosure summary={OUTPUT_CHART_COPY.readAsText} sx={{ borderTop: 1, borderColor: 'divider', pt: 0.5 }} data-read-as-text="">
                 <BarsTable bars={chart.bars} expected={chart.expected} />
             </Disclosure>

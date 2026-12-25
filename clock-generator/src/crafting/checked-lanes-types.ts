@@ -7,6 +7,7 @@ import { withoutOutsideSupply } from '../config/outside-supply';
 import { heaviestLoad, laneLoads } from '../config/lane-capacity-validator';
 import { isEitherLaneBelt } from '../entities/inserter/inserter';
 import { carriedItemsOf, laneFactsOfConfig } from '../entities/traits/build-traits';
+import { withByProductLanes } from '../config/by-product-lanes';
 import { beltLaneFactsOf, LaneEnd, LaneSharing } from '../entities/traits/lane-facts';
 import type { LaneRole } from '../entities/traits/lane-role';
 import { fractionOf, Ratio } from '../entities/traits/ratio';
@@ -362,7 +363,8 @@ function endGivenBy(config: Config, belt: Config["belts"][number], index: number
 
 
 /** Every lane the belts of a config state, belt by belt and lane 1 first: what the result lists once, whatever the copies */
-export function buildLanesOf(config: Config): BuildLane[] {
+export function buildLanesOf(given: Config): BuildLane[] {
+    const config = withByProductLanes(given);
     const facts = laneFactsOfConfig(config);
     const roles = { of: (belt_id: number, lane: 1 | 2) => facts.of(belt_id, lane).role };
     return beltLaneFactsOf(config, roles).map(lane => {

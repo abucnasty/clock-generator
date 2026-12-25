@@ -1,31 +1,34 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { openNativeSession } from "../node";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
+import { gearsOfThree } from "../../tests/configs/gears-of-three";
 import { generateClockAlternatives } from "../index";
 import { generateQuietClockAlternatives } from "./alternatives";
+import * as generation from "./generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import type { GenerateClockOptions, GenerationProgress } from "./plan/unclocked-run-types";
 import { observeFills, type FillReport } from "./fill-report";
+import { withRunMemo } from "./plan/run-memo";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 
 const shiftedWorkOf = (ledger: TickLedgerCount) => ledger.rows
-    .filter(row => row.maker === "fractional" && row.purpose === "start_phase")
+    .filter(row => row.purpose === "start_phase")
     .map(({ loop, runs, ticks }) => ({ loop, runs, ticks }));
 
-it("keeps the better ghost wakeup retry in the quiet listing without repeating the losing trial's shifted start", async () => {
+it("keeps the better ghost wakeup retry without repeating the losing trial's shifted start", async () => {
     const config = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
-    const generate = () => {
-        const events: MakerLogEvent[] = [];
+    // Euclidean Swings alone, as the quiet generation makes it
+    const generate = (progressIsUnobserved: () => boolean) => {
         let ledger: TickLedgerCount | undefined;
+        const events: MakerLogEvent[] = [];
         const close = openNativeSession();
         try {
-            const result = withTickLedger(count => { ledger = count; }, () => withMakerLog(
-                event => { if (event.event !== "seconds") events.push(event); },
-                () => generateQuietClockAlternatives(config),
-            ));
-            return { result, events, ledger: ledger! };
+            const result = withTickLedger(count => { ledger = count; }, () => withMakerLog(event => { events.push(event); },
+                () => withRunMemo(() => generation.generateClockWithSwingBackoff(config, { logger: quiet, verify_as_built: true, fractional_swings: true },
+                    (given, options) => generation.generateClockForQuietFractionalAlternative(given, options, progressIsUnobserved)))));
+            return { result, events, work: shiftedWorkOf(ledger!), memo_hits: ledger!.memo_hits };
         } finally {
             close();
         }
@@ -36,31 +39,60 @@ it("keeps the better ghost wakeup retry in the quiet listing without repeating t
     const stopObserving = observeFills(report => { fills.push(report); });
     let observed: ReturnType<typeof generate>;
     try {
-        observed = generate();
+        observed = generate(() => true);
     } finally {
         stopObserving();
     }
-    const unobserved = generate();
+    const unobserved = generate(() => true);
 
     expect(fills.length).toBeGreaterThan(0);
+    // the windows of one of the two shaped inserters are kept, those of the other wake no fewer
+    expect(unobserved.result.ghost_wakeup_windows?.map(it => it.inserter_id)).toEqual(["inserter:2", "inserter:2"]);
     expect(unobserved.result).toEqual(observed.result);
-    expect(unobserved.events).toEqual(observed.events);
-    expect(unobserved.ledger.memo_hits).toEqual(observed.ledger.memo_hits);
-    expect(shiftedWorkOf(observed.ledger)).toEqual([
+    // but for the seconds, which no two runs share
+    const untimed = (events: MakerLogEvent[]) => events.filter(event => event.event !== "seconds");
+    expect(untimed(unobserved.events).length).toBeGreaterThan(0);
+    expect(untimed(unobserved.events)).toEqual(untimed(observed.events));
+    expect(unobserved.memo_hits).toEqual(observed.memo_hits);
+    expect(observed.work).toEqual([
         { loop: "prepare_step", runs: 48, ticks: 736 },
         { loop: "warmup_step", runs: 24, ticks: 198_720 },
         { loop: "simulate_step", runs: 24, ticks: 19_872 },
     ]);
     // The fill observer causes one extra request, which reuses a completed native answer.
-    expect(shiftedWorkOf(unobserved.ledger)).toEqual([
+    expect(unobserved.work).toEqual([
         { loop: "prepare_step", runs: 46, ticks: 736 },
         { loop: "warmup_step", runs: 23, ticks: 198_720 },
         { loop: "simulate_step", runs: 23, ticks: 19_872 },
     ]);
+
+    // progress asked for after the first check and before the retries: every start is run and reported again
+    let asked = 0;
+    const late = generate(() => asked++ === 0);
+    expect(asked).toBeGreaterThan(1);
+    expect(late.work).toEqual(observed.work);
+    expect(late.result).toEqual(observed.result);
 });
 
+it("makes Euclidean Swings with the quiet retry only where the generation owns its options", async () => {
+    const config = await gearsOfThree();
+    const make = vi.spyOn(generation, "generateClockForQuietFractionalAlternative");
+    try {
+        generateQuietClockAlternatives(config);
+        expect(make.mock.calls.length).toBeGreaterThan(0);
+        for (const [, , progressIsUnobserved] of make.mock.calls) expect(progressIsUnobserved()).toBe(true);
+        make.mockClear();
+        generateClockAlternatives(config, { logger: quiet });
+        expect(make).not.toHaveBeenCalled();
+    } finally {
+        make.mockRestore();
+    }
+});
+
+const isGhostRound = (report: GenerationProgress) => report.step === "Euclidean Swings" && report.detail?.startsWith("Ghost round 1") === true;
+
 it("reports every shifted start to a callback supplied by the options object", async () => {
-    const config = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
+    const config = await gearsOfThree();
     const reports: GenerationProgress[] = [];
     const report = (progress: GenerationProgress) => { reports.push(progress); };
     const options = new Proxy({ logger: quiet }, {
@@ -69,20 +101,33 @@ it("reports every shifted start to a callback supplied by the options object", a
         },
     });
     generateClockAlternatives(config, options);
-    // The LCM 18 repeat adds 16 progress reports after the Euclidean Swings checks.
-    expect(reports).toHaveLength(84);
+    expect(reports).toHaveLength(35);
+    expect(reports.filter(it => isGhostRound(it) && it.detail!.endsWith("Checking clock-only output, clock start 2/12"))).toHaveLength(1);
     expect(reports.at(-1)?.step).toBe("Done");
 });
 
 it("reports shifted starts to a progress callback registered during generation", async () => {
-    const config = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
-    const reports: GenerationProgress[] = [];
+    const config = await gearsOfThree();
+    // the generation with a callback from the start: at which fill its ghost round begins
+    const all: GenerationProgress[] = [];
+    let fills = 0, round_at_fill = 0;
+    const stopCounting = observeFills(() => { fills++; });
+    try {
+        generateClockAlternatives(config, { logger: quiet, onProgress: progress => {
+            if (round_at_fill === 0 && isGhostRound(progress)) round_at_fill = fills;
+            all.push(progress);
+        } });
+    } finally {
+        stopCounting();
+    }
+    expect(round_at_fill).toBeGreaterThan(0);
+
+    const late: GenerationProgress[] = [];
     const options: GenerateClockOptions = { logger: quiet };
-    let fills = 0;
-    // The three Takt hand-validation replays precede Euclidean Swings. Register at its first fill.
+    fills = 0;
     const stopObserving = observeFills(() => {
-        if (++fills !== 53) return;
-        options.onProgress = progress => { reports.push(progress); };
+        if (++fills !== round_at_fill) return;
+        options.onProgress = progress => { late.push(progress); };
         stopObserving();
     });
     try {
@@ -90,10 +135,8 @@ it("reports shifted starts to a progress callback registered during generation",
     } finally {
         stopObserving();
     }
-    expect(reports).toHaveLength(40);
-    expect(reports[0]).toMatchObject({ step: "Euclidean Swings", detail: expect.stringContaining("Ghost round 1") });
-    expect(reports.filter(report => report.step === "Euclidean Swings"
-        // the ghost rounds' checks say which round they belong to before the check's own caption
-        && report.detail?.endsWith("Checking clock-only output, clock start 2/12") === true))
-        .toHaveLength(3);
+    expect(late.length).toBeGreaterThan(0);
+    expect(late.length).toBeLessThan(all.length);
+    expect(late.some(isGhostRound)).toBe(true);
+    expect(late).toEqual(all.slice(-late.length));
 });

@@ -3,7 +3,7 @@
 // every container config and every variant (a sample with the options a test or a game recording sets: belts backed up,
 // an ingredient left out of the window cycle) (the record, clock-generator/record/, holds one file for each), and hash every alternative's
 // exported clock (the way the controls files of the game tests pin one)
-// (clock_sha256: sha256 of its identity, clockIdentity of subtick ?? result: the blueprint without its text or metadata,
+// (clock_sha256: clockHash of subtick ?? result: the blueprint without its text or metadata,
 // and the schedule; text_sha256: sha256 of {blueprint, schedule} with the text, which moves with any description;
 // results_sha256 and results: the digest of what the clock hash leaves out, see blast.digest.ts). Run by
 // scripts/blast/blast.sh, which installs it into the worktree's tests/game/builds/.scratch/ (gitignored), where its
@@ -14,21 +14,21 @@
 // (folder shared by parallel processes, default <BLAST_OUT>/.claims: a job is claimed by creating <claims>/<job>),
 // BLAST_MODE (generate, the default, or jobs: write _jobs.json only), BLAST_ONLY (comma list of job names),
 // BLAST_GROUPS (default config,fluid; also pickup,overhood,front,blocked,containers,variants), BLAST_SKIP (comma list of
-// jobs to leave out; none by default), BLAST_FUNCTIONS (1: record the functions each job runs; off by default; see below), BLAST_ONE (1:
-// the process runs the first job nobody has claimed and stops, and leaves <BLAST_OUT>/.drained when none is left: blast.sh
+// jobs to leave out; none by default), BLAST_ONE (1:
+// the process runs the first job nobody has claimed and stops, and leaves <BLAST_OUT>/.drained when none is left: blast.slot.mjs
 // starts a process for every job, so that no job meets what an earlier one left in the engine's memory, a memo for one),
 // BLAST_LEDGER (a file: the process appends `<job> <pid>` for each job it claims; blast.sh's claims check reads it),
 // BLAST_ORDER (a file of seconds by job that orders the jobs before ci/record-durations.json does; see measuredSeconds),
 // CLOCK_STAGES, CLOCK_COVERAGE and CLOCK_STAGED_POLICY (set by blast.sh --stages and --coverage, never by the caller: the staged generation,
 // `generateStaged` in src/crafting/staged.ts, with every per-job option; the job file keeps the legacy fields under their keys and adds `staged`,
 // the manifest and the tick ledger by layer and pass, and with exhaustive the waits and the comparison of picks; with BLAST_LOG the maker log also holds the staged events, the pool among them. key.py keys
-// all three, so a staged run never shares a cache entry with a default one),
+// all three, so a staged run never resumes the folder of a default one),
 // CLOCK_EXPLORE (1: generate with `explore_strategies`, the explore mode; every job file then also holds `explored`, see below; key.py
-// keys it, so the run has an entry of its own and never mixes with the normal ones),
+// keys it, so the run never mixes with a normal one in a folder),
 // BLAST_LOG (1: also write the maker log of each job to <BLAST_OUT>/maker-log/<job>.jsonl, see MAKER-LOG.md; it changes no job file, so it is not keyed),
 // BLAST_REPEAT_CHECK (1, with BLAST_LOG: the log also holds the repeat check of each listed clock; it changes no job file, so it is not keyed),
 // BLAST_OVERRIDES (a JSON object merged into each config's `overrides` before it is generated: the side of a flag pair that is on, e.g.
-// {"judged_start":"backpressure"}; it is not in the job list's config hashes, and not keyed, so a run with it is never stored: use --no-store),
+// {"judged_start":"backpressure"}; it is not in the job list's config hashes, and not keyed: use a new folder),
 // BLAST_FILL_LOG (a folder: one JSON line a run that asked for the fill of the backpressure start, with the job's key, written to
 // <folder>/<pid>.jsonl; none in a worktree from before the fill),
 // BLAST_DUMP (a folder: the whole result the entry returned for each job, as canonical JSON compressed with zstd, <folder>/<job>.result.json.zst,
@@ -37,23 +37,14 @@
 //
 // With CLOCK_EXPLORE=1 every job file also holds `explored`: the clock the shipped strategies selected and the best clock of the explored
 // strategies, each with its strategy, verdict and wake-ups a minute, whether the best beats the selected one by the ranking, and every explored
-// clock (explore.py lists them). The job files of a normal run have no such field.
-//
-// With BLAST_FUNCTIONS=1, in generate mode every job also leaves <BLAST_OUT>/.functions/<job>.json: the byte ranges of the functions of the engine's
-// build (dist/) that ran during the job, and the files of dist/ loaded so far in this process (V8 binary precise coverage,
-// stopped and started again around every job, so that a job's record holds what it ran and not what an earlier job did),
-// and <BLAST_OUT>/.functions/.startup.json: what ran before the first job (blast.recorder.ts starts the coverage before
-// the engine loads), which every job counts as its own. scripts/blast/functions.js turns these into the job's footprint;
-// blast.sh uses footprints to rerun only the jobs a change reaches.
-import fs from 'fs'; import path from 'path'; import type { Profiler } from 'node:inspector';
+// clock. The job files of a normal run have no such field.
+import fs from 'fs'; import path from 'path';
 import { createHash } from 'crypto';
 import { zstdCompressSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { generateClockAlternatives } from '../../../../src/crafting/alternatives';
 import type { GenerateClockOptions } from '../../../../src/crafting/plan/unclocked-run-types';
-import { encodeBlueprintFile } from '../../../../src/blueprints/serde';
-import { clockIdentity } from '../../../../src/crafting/clock-identity';
+import { clockHash } from '../../../../src/crafting/clock-identity';
 import * as playerDescription from '../../../../src/blueprints/components/player-description';
 import { loadConfigFromFile } from '../../../../src/config/loader';
 import * as configPaths from '../../../../src/config/config-paths';
@@ -63,10 +54,11 @@ import { digestAlternative, digestJob, type ExpandHistory } from './blast.digest
 import type { JobLoopLedger } from '../blast-log';
 import type { MakerLogSink } from '../../../../src/crafting/maker-log';
 
-/** The job file format; blast.sh puts it in the cache key, so a change here never hits an older cache entry. 2: clock_sha256
+/** The job file format, which the hash of the job list holds. 2: clock_sha256
  * is the hash of the clock's identity, without its text (1 hashed the text too). 3: results_sha256 and results, the digest
- * of what the clock hash leaves out, for each alternative and for the job */
-const FORMAT = 't1-blast-4';
+ * of what the clock hash leaves out, for each alternative and for the job. 5: clock_sha256 and text_sha256 hash the blueprint as JSON
+ * (before, the encoded string, whose bytes depend on the compression library) */
+const FORMAT = 't1-blast-5';
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const OUT = process.env.BLAST_OUT;
 const CLAIMS = process.env.BLAST_CLAIMS || (OUT && path.join(OUT, '.claims'));
@@ -163,35 +155,6 @@ export async function loadJobs(): Promise<Job[]> {
 }
 export const keyOf = (job: Job) => `${job.group}-${job.name}`;
 
-/** Records the functions of dist/ that run between two takes (V8 coverage that blast.recorder.ts started before the engine
- * loaded; none unless BLAST_FUNCTIONS is 1 and the inspector is there) */
-function functionRecorder() {
-    const coverage = (globalThis as any).__blastCoverage as { post: (method: string, params?: object) => Promise<any> } | undefined;
-    if (process.env.BLAST_FUNCTIONS !== '1' || !coverage) return undefined;
-    const { post } = coverage;
-    const dist = path.resolve(__dirname, '../../../..', 'dist') + path.sep;
-    const loaded = new Set<string>();
-    const start = () => post('Profiler.startPreciseCoverage', { callCount: false, detailed: false });
-    return {
-        /** What ran since the last take (or since the recorder started): { loaded, executed } with paths relative to dist/ */
-        async take() {
-            const { result } = await post('Profiler.takePreciseCoverage');
-            await post('Profiler.stopPreciseCoverage'); await start();
-            const executed: Record<string, number[][]> = {};
-            for (const script of result as Profiler.ScriptCoverage[]) {
-                if (!script.url.startsWith('file://')) continue;
-                const file = fileURLToPath(script.url);
-                if (!file.startsWith(dist) || !file.endsWith('.js')) continue;
-                const rel = path.relative(dist, file).split(path.sep).join('/');
-                loaded.add(rel);
-                const ran = script.functions.filter(fn => fn.ranges[0].count > 0).map(fn => [fn.ranges[0].startOffset, fn.ranges[0].endOffset]);
-                if (ran.length) executed[rel] = ran;
-            }
-            return { loaded: [...loaded].sort(), executed };
-        },
-    };
-}
-
 const sha = (x: unknown) => createHash('sha256').update(typeof x === 'string' ? x : JSON.stringify(x)).digest('hex');
 /** JSON with every object's keys sorted; anything that is not plain data is named, so that it cannot hash as {} */
 function canonical(x: unknown): unknown {
@@ -240,7 +203,7 @@ function writeDump(key: string, result: unknown, kind = 'result') {
     fs.renameSync(tmp, file);
 }
 
-/** The job list and each job's input, which blast.sh puts in the cache key (rewritten, atomically, when it differs): its config, and with
+/** The job list and each job's input (rewritten, atomically, when it differs): its config, and with
  * it its options where the job sets any, so that a job without options keeps the hash of its config alone */
 async function writeJobList(jobs: Job[]) {
     const file = path.join(OUT!, '_jobs.json');
@@ -352,12 +315,12 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
         listed: generated.alternatives.map((clock: any) => ({ id: clock.id, result_key: staged!.valueKeyOf(clock.result) })) }, 'staged');
     const summary = (a: any) => {
         const exported = a.result.subtick ?? a.result;
-        const with_text = { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule };
+        const with_text = { blueprint: { blueprint: exported.blueprint }, schedule: exported.schedule };
         return {
             id: a.id, ...(a.maker !== undefined && { maker: a.maker }), verdict: a.verdict, holds: a.assessment.holds, rate: a.assessment.items_per_second,
             supply: a.belt?.kind ?? null, window_cycle_ticks: a.result.subtick?.clock.window_cycle_ticks ?? a.result.simulation_duration.ticks,
             wake_ups: a.assessment.wake_ups?.wake_ups_per_minute ?? a.result.stability_check?.as_built?.wake_ups?.wake_ups_per_minute ?? null,
-            clock_sha256: sha(clockIdentity(exported)), text_sha256: sha(with_text), descriptions_cut: descriptionsCut(a.result), windows_sha256: sha(a.result.clock_windows), windows: a.result.clock_windows,
+            clock_sha256: clockHash(exported), text_sha256: sha(with_text), descriptions_cut: descriptionsCut(a.result), windows_sha256: sha(a.result.clock_windows), windows: a.result.clock_windows,
             // the cut of the clock's check, where the confirmation cut checked the dozen (never with CLOCK_CONFIRM_CUT=0)
             ...(a.result.stability_check?.as_built?.confirmation_cut !== undefined && { confirmation_cut: a.result.stability_check.as_built.confirmation_cut }),
             ...digestAlternative(a, expand),
@@ -370,7 +333,7 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
     const picked = (a: any) => {
         const exported = a.result.subtick ?? a.result;
         return { id: a.id, strategy: a.strategy.id ?? a.strategy.routing.router, tuning_method: a.strategy.tuning_method, verdict: a.verdict,
-            meets_target_rate: a.ranking.meets_target_rate, wake_ups_per_minute: a.ranking.wake_ups_per_minute, clock_sha256: sha(clockIdentity(exported)) };
+            meets_target_rate: a.ranking.meets_target_rate, wake_ups_per_minute: a.ranking.wake_ups_per_minute, clock_sha256: clockHash(exported) };
     };
     const explored = generated.explored === undefined ? undefined : {
         selected: generated.alternatives[generated.selected_index] === undefined ? null : picked(generated.alternatives[generated.selected_index]),
@@ -415,16 +378,8 @@ test.skipIf(!OUT)('blast', async () => {
     const job_checks = await jobChecksModule();
     const maker_log = await makerLogModule();
     const staged = await stagedModule();
-    const recorder = functionRecorder();
     const fills = await fillLog();
     const openCore = await runCore();
-    if (recorder) {
-        // what ran before the first job: the engine loading and the job list. Every job depends on it, so it is a record of its own
-        const startup = path.join(OUT!, '.functions', '.startup.json');
-        fs.mkdirSync(path.dirname(startup), { recursive: true });
-        fs.writeFileSync(`${startup}.${process.pid}.tmp`, JSON.stringify(await recorder.take()));
-        fs.renameSync(`${startup}.${process.pid}.tmp`, startup);
-    }
     for (const job of jobs) {
         const key = keyOf(job);
         // the claim: mkdir(2) makes the folder for one process only. Only "exists" is another's claim; any other error stops this process
@@ -433,7 +388,6 @@ test.skipIf(!OUT)('blast', async () => {
         // a line a claim, appended (one write each, so the lines of processes side by side never mix): blast.sh checks at the end that
         // no job was claimed twice in the run
         if (LEDGER) fs.appendFileSync(LEDGER, `${key} ${process.pid}\n`);
-        await recorder?.take();
         const started = Date.now();
         let body: any;
         let loop_ledger: JobLoopLedger | undefined;
@@ -442,7 +396,7 @@ test.skipIf(!OUT)('blast', async () => {
             const config = withExtraOverrides(await job.config());
             if (fills) fills.job = key;
             // the maker log, only where BLAST_LOG asks for it: a generation with no sink builds no event and times nothing. It is written
-            // before the job's result, as the footprint is: a result without its log is not made, and a log without a result is overwritten
+            // before the job's result: a result without its log is not made, and a log without a result is overwritten
             // the checks after the generation are counted to their own purpose (blast-log.ts `jobChecked`)
             const generate = (sink?: MakerLogSink, repeat_check = false, checked?: <T>(work: () => T) => T) =>
                 clocksOf(config, job.options, expand, key, properties, job_checks, sink, repeat_check, checked, staged);
@@ -456,12 +410,6 @@ test.skipIf(!OUT)('blast', async () => {
         }
         if (loop_ledger) body.loop_ledger = loop_ledger;
         body.seconds = (Date.now() - started) / 1000;
-        if (recorder) {
-            // before the job's result: a result without its record cannot be carried forward, a record without a result is overwritten
-            const footprint = path.join(OUT!, '.functions', `${key}.json`);
-            fs.writeFileSync(`${footprint}.${process.pid}.tmp`, JSON.stringify(await recorder.take()));
-            fs.renameSync(`${footprint}.${process.pid}.tmp`, footprint);
-        }
         const tmp = path.join(OUT!, `.${key}.json.${process.pid}.tmp`);
         fs.writeFileSync(tmp, JSON.stringify(body));
         fs.renameSync(tmp, path.join(OUT!, `${key}.json`));

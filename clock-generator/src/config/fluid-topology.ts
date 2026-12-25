@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isRatePair } from "./setpoint-rate";
 import type { ItemRef } from "../data/item-ref";
+import { pairOf, strictObject } from "./zod-issues";
 
 const point = z.object({ x: z.number(), y: z.number() });
 const id = z.string().min(1);
@@ -13,7 +14,7 @@ const capacity = z.discriminatedUnion("kind", [
         version: z.string().optional(),
         build: z.number().int().positive().optional(),
         observation: z.string().optional(),
-        ticks: z.tuple([z.number().int(), z.number().int()]).optional(),
+        ticks: pairOf(z.number().int()).optional(),
     }),
     z.object({ kind: z.literal("unresolved"), reason: z.enum(["effective-machine-volume", "storage-volume"]) }),
 ]);
@@ -107,7 +108,7 @@ export const FluidTopologySchema = z.object({
         id,
         pool: id,
         direction: z.enum(["input", "output"]),
-        units_per_second: z.union([z.number().nonnegative(), z.strictObject({
+        units_per_second: z.union([z.number().nonnegative(), strictObject({
             numerator: z.number().int().positive(),
             denominator: z.number().int().positive(),
         }).refine(isRatePair, "Use a reduced positive fraction.")]),

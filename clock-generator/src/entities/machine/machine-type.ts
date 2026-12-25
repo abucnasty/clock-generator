@@ -6,7 +6,7 @@ import { EntityType } from "../entity-type";
  * stack. BIOCHAMBER: the crafting rule, and it burns nutrients while crafting. Internal to the engine: a machine's rule
  * is derived from its prototype's game data (machine-rule.ts), and no config field names or sets it.
  *
- * A label only (decision D13): no behaviour branches on it. A machine reads what the rule names from its traits
+ * A label only: no behaviour branches on it. A machine reads what the rule names from its traits
  * (entities/traits): the output block from its RecipeSelection (the prototype's class), the fuel from its Energy trait.
  * Readers: the facts' `type`, the copies key and debug output.
  */

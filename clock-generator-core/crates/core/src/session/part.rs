@@ -615,7 +615,7 @@ impl Parts {
             "machine" => {
                 let a = &world.machines[m];
                 let (buffer, remaining, fuel) = match &a.burner {
-                    Some(b) => (json!(b.energy_buffer_mj), json!(b.energy_remaining_mj), json!(a.fuel_inventory.get(b.fuel_item))),
+                    Some(b) => (json!(b.energy_buffer_j / 1e6), json!(b.energy_remaining_j / 1e6), json!(a.fuel_inventory.get(b.fuel_item))),
                     None => (Value::Null, Value::Null, Value::Null),
                 };
                 let mut read = json!({"status": a.status as u8, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
@@ -639,7 +639,7 @@ impl Parts {
             }
             "energy" => {
                 let b = world.machines[m].burner.as_mut().ok_or_else(|| format!("part: {} burns nothing", labels.machines[m]))?;
-                b.energy_remaining_mj = number(args, "remaining")?;
+                b.energy_remaining_j = number(args, "remaining")? * 1e6;
                 world.machines_changed();
                 Ok(Value::Null)
             }

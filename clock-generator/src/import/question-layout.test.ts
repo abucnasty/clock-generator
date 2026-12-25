@@ -5,7 +5,7 @@
  * questions come too.
  */
 import fs from "fs";
-import pako from "pako";
+import * as pako from "pako";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { itemRef, type ItemRef } from "../data/item-ref";
@@ -284,6 +284,32 @@ describe("the pieces of the layout", () => {
     });
 });
 
+describe("the suggestions of a belt's two lanes", () => {
+    /** A belt running north that nothing puts items on, with a taker into a machine that makes rails and the machine's own output belt */
+    const railBelt = (): string => {
+        const column = (first: number, x: number) => [0.5, 1.5, 2.5, 3.5].map((y, i) => ({ entity_number: first + i, name: "turbo-transport-belt", position: { x, y } }));
+        return pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [
+            ...column(1, 0.5), ...column(8, 6.5),
+            { entity_number: 5, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 12 },
+            { entity_number: 6, name: "assembling-machine-3", position: { x: 3.5, y: 1.5 }, recipe: "rail" },
+            { entity_number: 7, name: "stack-inserter", position: { x: 5.5, y: 1.5 }, direction: 12 },
+        ] } });
+    };
+
+    it("suggests an item on lane 2 after it is answered on lane 1, and takes it on both", () => {
+        const [stick, steel, stone] = ["iron-stick", "steel-plate", "stone"].map((name): ItemRef => ({ name, quality: "normal" }));
+        const at = (answers: Answers) => buildOf(importBlueprint(railBelt(), byHand(answers), DATA), "a rail belt");
+        const laneQuestions = (build: ImportBuild) => build.questions.filter((q) => q.kind === "lane-item").map((q) => [q.subject.lane, q.candidates]);
+        const none = at({});
+        expect(laneQuestions(none)).toEqual([[1, [stick, steel, stone]], [2, [stick, steel, stone]]]);
+        const [lane1, lane2] = none.questions.filter((q) => q.kind === "lane-item").map((q) => q.key);
+        expect(laneQuestions(at({ [lane1]: stone }))).toEqual([[2, [stick, steel, stone]]]);
+        const both = at({ [lane1]: stone, [lane2]: stone });
+        expect(laneQuestions(both)).toEqual([]);
+        expect(both.belts.map((b) => b.lanes.map((l) => l.ingredient))).toContainEqual([stone, stone]);
+    });
+});
+
 describe("the rows the questions hold back", () => {
     it("a line whose other lane the import fills is a belt of the lists after one answer, with no row held back", () => {
         const text = twoLanesAsked();
@@ -302,6 +328,33 @@ describe("the rows the questions hold back", () => {
     it("a lane the import fills from its sibling's answer is listed as filled, and not as drop-fed", () => {
         const filled = buildOf(importBlueprint(twoLanesAsked(), byHand({ "lane-item:1:1": { name: "inserter", quality: "normal" } }), DATA), "two lanes asked");
         expect(filled.layout.lines.map((l) => [l.filled_lanes, l.drop_fed_lanes])).toEqual([[[2], undefined]]);
+    });
+
+    it("a lane filled from its sibling's answer stays listed as filled in a selected section, until it is answered itself", () => {
+        const { blueprint } = JSON.parse(pako.inflate(Buffer.from(twoLanesAsked().slice(1), "base64"), { toText: true })) as { blueprint: { entities: { entity_number: number; position: Point }[] } };
+        // with an output, and the same build again apart from it, so that a section is less than the paste
+        const row = [...blueprint.entities,
+            { entity_number: 9, name: "stack-inserter", position: { x: 5.5, y: 0.5 }, direction: 12 },
+            { entity_number: 10, name: "transport-belt", position: { x: 6.5, y: 0.5 }, direction: 8 }];
+        const again = row.map((e) => ({ ...e, entity_number: e.entity_number + 20, position: { x: e.position.x + 20, y: e.position.y } }));
+        const text = pack({ blueprint: { ...blueprint, entities: [...row, ...again] } });
+        const inserter: ItemRef = { name: "inserter", quality: "normal" };
+        const cutOf = (answers: Answers) => buildOf(importBlueprint(text, { ...byHand(answers), selection: [6] }, DATA), "a section");
+        const first = (build: ImportBuild) => build.layout.lines.find((l) => l.first === 1)!;
+
+        const asked = cutOf({});
+        expect(asked.selection!.units.length).toBeLessThan(asked.units!.length);
+        expect(asked.questions.map((q) => q.key)).toEqual(expect.arrayContaining(["lane-item:1:1", "lane-item:1:2"]));
+        expect(first(asked).filled_lanes).toBeUndefined();
+
+        const one = cutOf({ "lane-item:1:1": inserter });
+        expect(one.questions.map((q) => q.key)).not.toContain("lane-item:1:2");
+        expect(first(one).filled_lanes).toEqual([2]);
+
+        // the user's own answer wins over the filled item, the same item on both lanes included
+        const both = cutOf({ "lane-item:1:1": inserter, "lane-item:1:2": inserter });
+        expect(first(both).filled_lanes).toBeUndefined();
+        expect(both.belts.find((b) => b.id === first(both).belt)!.lanes.map((l) => l.ingredient)).toEqual([inserter, inserter]);
     });
 
     it("a lane that a drop feeds is listed as drop-fed, and not as filled", () => {

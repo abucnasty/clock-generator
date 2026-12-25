@@ -44,6 +44,6 @@ export function InserterKindFields({ value, label, compact, onChange }: {
                 onChange={quality => { if (quality !== value.quality) onChange({ quality }); }} />
         </Box>
         {(value.prototype === undefined || value.quality === undefined) &&
-            <Typography variant="caption" color="text.secondary">{INSERTER_TIMING_ASSUMPTION}</Typography>}
+            <Typography variant="caption" color="textSecondary">{INSERTER_TIMING_ASSUMPTION}</Typography>}
     </Box>;
 }

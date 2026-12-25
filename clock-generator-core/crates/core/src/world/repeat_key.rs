@@ -184,6 +184,25 @@ pub(crate) fn loss_certificate_key_into(world: &mut World, key: &mut StateKey, b
     project_loss(world, key, &mut ProgressProjection::ShortClock { bonus, tolerate_bonus })
 }
 
+/// Read bonus bars separately without cloning `world`.
+/// Caller must have already advanced all belts and shared lanes to `world.tick` (e.g., via `key_into` or `loss_key_into`).
+pub(crate) fn certificate_key_from_advanced(
+    world: &World,
+    loss: bool,
+    key: &mut StateKey,
+    bonus: &mut Vec<f64>,
+    template: Option<&StateKey>,
+) -> Result<(), String> {
+    bonus.clear();
+    let tolerate_bonus = world.casting.is_none();
+    let mut raw = ProgressProjection::ShortClock { bonus, tolerate_bonus };
+    project_advanced(world, false, true, key, &mut raw, template)?;
+    if loss {
+        apply_loss_drill_delays(world, key, &mut raw);
+    }
+    Ok(())
+}
+
 /// Loss recovery compares belt-fed drill progress at the same precision as machine progress.
 /// Keep the number of working ticks to the next stone exact even near a mining threshold.
 pub(crate) fn loss_key_into(world: &mut World, key: &mut StateKey) -> Result<(), String> {
@@ -196,14 +215,18 @@ pub(crate) fn cut_key_into(world: &mut World, key: &mut StateKey, raw: &mut Vec<
     project_loss(world, key, &mut ProgressProjection::RoundedWithRaw(raw))
 }
 
-fn project_loss(world: &mut World, key: &mut StateKey, raw: &mut ProgressProjection<'_>) -> Result<(), String> {
-    project(world, false, true, key, raw)?;
+fn apply_loss_drill_delays(world: &World, key: &mut StateKey, raw: &mut ProgressProjection<'_>) {
     for (drill, row) in world.drills.iter().zip(&mut key.drills) {
         if let Some(delay) = belt_drill_mining_delay(drill) {
             row.progress = project_progress(raw, drill.progress, drill.mining_time);
             row.next_mine = Some(delay);
         }
     }
+}
+
+fn project_loss(world: &mut World, key: &mut StateKey, raw: &mut ProgressProjection<'_>) -> Result<(), String> {
+    project(world, false, true, key, raw)?;
+    apply_loss_drill_delays(world, key, raw);
     Ok(())
 }
 
@@ -246,12 +269,30 @@ fn project_progress(projection: &mut ProgressProjection<'_>, progress: f64, scal
 }
 
 fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, raw: &mut ProgressProjection<'_>) -> Result<(), String> {
+    let tick = world.tick;
+    world.belts.advance_to(tick);
+    if controls {
+        world.belts.advance_lanes_to(tick);
+    }
+    project_advanced(world, fill, controls, key, raw, None)
+}
+
+/// Caller must have already advanced belts (and shared lanes when `controls` is true) to `world.tick`.
+fn project_advanced(
+    world: &World,
+    fill: bool,
+    controls: bool,
+    key: &mut StateKey,
+    raw: &mut ProgressProjection<'_>,
+    template: Option<&StateKey>,
+) -> Result<(), String> {
     let exact = matches!(raw, ProgressProjection::ShortClock { .. });
     let word: fn(f64) -> u64 = if exact { f64::to_bits } else { word };
     let json_word: fn(f64) -> u64 = if exact { f64::to_bits } else { json_word };
     let tick = world.tick;
+    debug_assert!(world.belts.is_advanced_to(tick, controls), "project_advanced called before advancing belts to tick {tick}");
     key.belts.clear();
-    world.belts.key_into_with(tick, &mut key.belts, word, json_word)?;
+    world.belts.key_into_advanced(tick, &mut key.belts, word, json_word)?;
     key.containers.clear();
     key.containers.extend(world.containers.iter().map(|c| {
         let sorted = |items: &[Item]| {
@@ -305,7 +346,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
             output_blocked: m.output_blocked_after_last_tick,
             finished: m.finished_craft_in_last_tick,
             started: m.started_craft_in_last_tick,
-            burner: m.burner.as_ref().map(|b| [word(b.energy_remaining_mj), word(b.energy_buffer_mj)]),
+            burner: m.burner.as_ref().map(|b| [word(b.energy_remaining_j), word(b.energy_buffer_j)]),
         }
     }));
     key.hands.clear();
@@ -362,29 +403,33 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
         attempted_drop: d.attempted_drop,
         last_update_blocked: d.last_update_blocked,
     }));
-    let s = &world.sched;
-    key.scheduler = SchedulerKey {
-        active: s.active_order().into_iter().map(|m| (m, s.is_pending(m))).collect(),
-        remaining: s.remaining_updates().map(<[usize]>::to_vec),
-        channels: s
-            .channels
-            .iter()
-            .enumerate()
-            .filter(|(_, channel)| channel.size > 0)
-            .map(|(i, _)| (i, s.waiters(i)))
-            .collect(),
-        leaving: s.members.iter().enumerate().filter_map(|(i, m)| m.leaving.then_some(i)).collect(),
-        updating: s.updating.map(|i| {
-            (
-                i,
-                world.inserters[s.members[i].inserter].items_picked_up > s.updating_pickups_before,
-            )
-        }),
-    };
+    if let Some(tpl) = template {
+        key.scheduler = tpl.scheduler.clone();
+    } else {
+        let s = &world.sched;
+        key.scheduler = SchedulerKey {
+            active: s.active_order().into_iter().map(|m| (m, s.is_pending(m))).collect(),
+            remaining: s.remaining_updates().map(<[usize]>::to_vec),
+            channels: s
+                .channels
+                .iter()
+                .enumerate()
+                .filter(|(_, channel)| channel.size > 0)
+                .map(|(i, _)| (i, s.waiters(i)))
+                .collect(),
+            leaving: s.members.iter().enumerate().filter_map(|(i, m)| m.leaving.then_some(i)).collect(),
+            updating: s.updating.map(|i| {
+                (
+                    i,
+                    world.inserters[s.members[i].inserter].items_picked_up > s.updating_pickups_before,
+                )
+            }),
+        };
+    }
     key.controls.clear();
     key.probe = None;
     if controls {
-        world.belts.lanes_key_into_with(tick, &mut key.controls, word);
+        world.belts.lanes_key_into_advanced(tick, &mut key.controls, word);
         let controls = world.inserters.iter().map(|ins| (&ins.control.kind, ins.items_picked_up))
             .chain(world.drills.iter().map(|drill| (&drill.control.kind, 0.0)));
         for (control, picked_up) in controls {
@@ -400,9 +445,13 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
         }
     }
     key.disturbances.clear();
-    key.disturbances.extend(world.disturb.iter()
-        .filter(|&&(at, _, _)| at > tick)
-        .map(|&(at, lane, open)| (at - tick, lane, open)));
+    if let Some(tpl) = template {
+        key.disturbances.extend_from_slice(&tpl.disturbances);
+    } else {
+        key.disturbances.extend(world.disturb.iter()
+            .filter(|&&(at, _, _)| at > tick)
+            .map(|&(at, lane, open)| (at - tick, lane, open)));
+    }
     Ok(())
 }
 
@@ -1190,5 +1239,371 @@ mod proof_ledger_tests {
         world.inserters[0].window_opened = true;
         loss_key_into(&mut world, &mut second).unwrap();
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn advanced_certificate_key_matches_cloned_key_field_by_field() {
+        use crate::fluid::pacing::{CastingPool, CastingPort, CastingStock};
+        use crate::shared_lane::{Feeder, Ratio, SharedLane, SharedLaneArgs};
+        use crate::world::belts::{
+            output_belt::{End, Ends, JoinLine, JoinStack, OutputBelt},
+            Arm, Belt, Lane, Motion, Stock, Traffic, TurningArm,
+        };
+        use crate::world::{
+            Burner, Control, Drill, Drop, FloatClock, Inventory, Node, Pickup, SuppliedBurner, Target,
+        };
+        use crate::world::scheduling::{Member, Scheduling};
+        use crate::world::tests::{belt_machine, game_clock, slot_chest};
+
+        let assert_exact_match = |world: &mut World, loss: bool| {
+            let mut rounded = StateKey::default();
+            if loss {
+                loss_key_into(world, &mut rounded).unwrap();
+            } else {
+                key_into(world, false, &mut rounded).unwrap();
+            }
+
+            let mut expected = StateKey::default();
+            let mut expected_bonus = Vec::new();
+            let mut cloned = world.clone();
+            if loss {
+                loss_certificate_key_into(&mut cloned, &mut expected, &mut expected_bonus).unwrap();
+            } else {
+                certificate_key_into(&mut cloned, &mut expected, &mut expected_bonus).unwrap();
+            }
+
+            let mut actual = StateKey::default();
+            let mut actual_bonus = Vec::new();
+            certificate_key_from_advanced(world, loss, &mut actual, &mut actual_bonus, Some(&rounded)).unwrap();
+
+            assert_eq!(actual.belts, expected.belts, "belts mismatch (loss={loss})");
+            assert_eq!(actual.fluid_stock, expected.fluid_stock, "fluid_stock mismatch (loss={loss})");
+            assert_eq!(actual.containers, expected.containers, "containers mismatch (loss={loss})");
+            assert_eq!(actual.machines, expected.machines, "machines mismatch (loss={loss})");
+            assert_eq!(actual.hands, expected.hands, "hands mismatch (loss={loss})");
+            assert_eq!(actual.drills, expected.drills, "drills mismatch (loss={loss})");
+            assert_eq!(actual.scheduler, expected.scheduler, "scheduler mismatch (loss={loss})");
+            assert_eq!(actual.controls, expected.controls, "controls mismatch (loss={loss})");
+            assert_eq!(actual.disturbances, expected.disturbances, "disturbances mismatch (loss={loss})");
+            assert_eq!(actual.probe, expected.probe, "probe mismatch (loss={loss})");
+            assert_eq!(actual, expected, "StateKey mismatch (loss={loss})");
+            assert_eq!(
+                actual_bonus.iter().map(|b| b.to_bits()).collect::<Vec<_>>(),
+                expected_bonus.iter().map(|b| b.to_bits()).collect::<Vec<_>>(),
+                "bonus mismatch (loss={loss})"
+            );
+        };
+
+        for casting in [false, true] {
+            let mut world = belt_machine("iron-gear-wheel", 16);
+            world.tick = 15;
+
+            // Every kind of belt, traffic, output belt, lane motion, stock, and shared lane.
+            let mut plain_lane = SharedLane::empty_from_producer(32.0, 4.0, 4096.0);
+            plain_lane.feeders.push(Feeder {
+                spot: 0.0,
+                hand_items: 4.0,
+                rotation_ticks: 4.0,
+                away_ticks: 8.0,
+                hand: 2.0,
+                away: 3.0,
+            });
+            plain_lane.supply_bank = 12.0;
+            plain_lane.infinite_end_bank = 5.0;
+            plain_lane.entry_closed = true;
+            assert!(plain_lane.place_produced_stack(0, 0.0, 4.0));
+
+            let mut cut_lane = SharedLane::new(SharedLaneArgs {
+                speed: 32.0,
+                stack_size: 4.0,
+                length_tiles: 8.0,
+                supply: Ratio { numerator: 1.0, denominator: 1.0 },
+                feeders: vec![],
+                infinite_end: None,
+                cuts_tiles: Some(vec![4.0]),
+            });
+            cut_lane.take_at(0, 4.0);
+            cut_lane.put_on_at.push(128.0);
+
+            world.belts.shared_lanes.push(plain_lane);
+            world.belts.shared_lanes.push(cut_lane);
+
+            world.belts.belts.push(Belt {
+                inventory: Inventory { records: vec![(0, 4.0), (1, 2.0)], constant: false, writes: 1 },
+                withheld: vec![true, false],
+                refused: vec![false, true],
+                lanes: vec![0],
+            });
+            world.belts.lanes.push(Lane {
+                item: Some(0),
+                stack_size: 4.0,
+                shared: 0,
+                motion: Motion { tracked: true, speed: 32.0, gap: 64.0, moving: true, at: 5 },
+            });
+            world.belts.traffics.push(Traffic {
+                positions: vec![64.0, 128.0],
+                tick: 5,
+                last_spot_units: 256.0,
+                speed: 32.0,
+                end_units: None,
+                output_drop: None,
+            });
+            world.belts.traffics.push(Traffic {
+                positions: vec![],
+                tick: 0,
+                last_spot_units: f64::NEG_INFINITY,
+                speed: 32.0,
+                end_units: None,
+                output_drop: Some(1),
+            });
+            world.belts.output_belt = Some(OutputBelt {
+                done: 5,
+                resting: false,
+                next_id: 2,
+                put: vec![(0, 96)],
+                put_cap: 4,
+                order: vec![1, 0],
+                lines: vec![
+                    JoinLine {
+                        length: 256,
+                        feeds: Some(1),
+                        end: End::None,
+                        side: None,
+                        splitter_input: None,
+                        ups: vec![],
+                        senders: vec![],
+                        stacks: vec![JoinStack { id: 1, position: 64 }].into(),
+                        cap: 8,
+                    },
+                    JoinLine {
+                        length: 128,
+                        feeds: None,
+                        end: End::Loader,
+                        side: None,
+                        splitter_input: None,
+                        ups: vec![0],
+                        senders: vec![],
+                        stacks: Default::default(),
+                        cap: 8,
+                    },
+                ],
+                splitters: vec![],
+                drops: vec![(1, 0, 128)],
+                ends: Ends {
+                    loaders: vec![1],
+                    cuts: vec![(1, End::Shut)],
+                    pending: vec![(1, End::Opening)],
+                    item: None,
+                    sections: vec![],
+                },
+                hands: Default::default(),
+            });
+            world.belts.stocks.extend([
+                Stock::Backpressure {
+                    stock: vec![(0.0, 4.0), (64.0, 3.0)],
+                    speed: 32.0,
+                    length: 128.0,
+                    stack_size: 4.0,
+                    head_offset: 0.0,
+                    tick: 5,
+                    last_take_tick: 15.0,
+                },
+                Stock::Moving {
+                    remaining: vec![(0.0, 2.0), (20.0, 3.0)],
+                    speed: 32.0,
+                    length: 128.0,
+                    stack_size: 4.0,
+                    phase: 0.0,
+                    last_take_tick: 15.0,
+                },
+                Stock::Reach { lane: 0, edge: 256.0, length: 128.0, last_take_tick: 15.0 },
+                Stock::Fed {
+                    stacks: vec![(32.0, 4.0), (96.0, 2.0)],
+                    speed: 32.0,
+                    length: 128.0,
+                    dead_end: true,
+                    tick: 5,
+                    seeded_at: 0,
+                    last_take_tick: 15.0,
+                },
+            ]);
+
+            // Containers: slot chest and weight silo.
+            world.containers.push(slot_chest(vec![(Some(0), 12.0), (None, 0.0)]));
+            world.containers[0].withheld = vec![0];
+            world.containers[0].refused = vec![1];
+            world.containers.push(crate::world::Container {
+                kind: ContainerKind::Weight(crate::silo::WeightSlots {
+                    slots: vec![],
+                    stack_sizes: vec![50],
+                    weights: vec![Some(2500.0 * 65536.0)],
+                    lift: 1_000_000.0 * 65536.0,
+                    used: 0.0,
+                    put_in: vec![0],
+                    gives: vec![0],
+                    slot_cap: 0,
+                }),
+                inventory: Inventory { records: vec![(0, 0.0)], constant: false, writes: 0 },
+                withheld: vec![],
+                refused: vec![],
+            });
+
+            // Machines: crafting progress, bonus, carry, self_inventory, fuel, burner, and optional casting.
+            {
+                let m = &mut world.machines[0];
+                m.inventory.add(0, 6.0);
+                m.self_inventory.add(0, 2.0);
+                m.fuel_inventory.add(0, 5.0);
+                m.seconds = 0.25;
+                m.bonus_progress = 0.375;
+                m.pending_output = 2.0;
+                m.carry = vec![-1.0, 0.5];
+                m.output_blocked_after_last_tick = true;
+                m.finished_craft_in_last_tick = true;
+                m.started_craft_in_last_tick = true;
+                m.crafts_started = 2;
+                m.burner = Some(Burner {
+                    energy_remaining_j: 1.5,
+                    energy_buffer_j: 0.8,
+                    fuel_taken: 1.0,
+                    fuel_put_in: 5.0,
+                    fuel_item: 0,
+                    fuel_value_j: 4.0,
+                    energy_per_tick: 0.1,
+                    buffer_ticks: 16.0 / 15.0,
+                    fuel_limit: 5.0,
+                });
+            }
+            if casting {
+                world.casting = Some(CastingStock {
+                    ports: vec![Some(CastingPort::Consumer { pool: 0, amount: 10.0, free: false })],
+                    pools: vec![CastingPool::test_pool(12.5, 3.25)],
+                    phase_fixed: vec![false],
+                    dry: vec![false],
+                    denied_pickups: 0,
+                });
+            }
+
+            // Inserters: timed machine pickup with first_take, target-full drop, partial arm, turning arm, controls.
+            world.inserters[0].phase = InserterPhase::Pickup;
+            world.inserters[0].pickup = Pickup::Machine { machine: 0, offered: vec![0] };
+            world.inserters[0].window_opened = true;
+            world.inserters[0].ticks_in_pickup = 0;
+            world.inserters[0].held = Some((0, 1.0));
+            world.inserters[0].arm = Some(Arm { extension: 0.05, radius: Some(1.1), last_move_tick: 15.0 });
+            world.inserters[0].control = game_clock(120, vec![0], vec![60], 2);
+
+            world.inserters[1].phase = InserterPhase::TargetFull;
+            world.inserters[1].drop = Drop::Container { container: 0 };
+            world.inserters[1].drop_ticks = 9;
+            world.inserters[1].swing_entered_tick = Some(10);
+            world.inserters[1].swing_from = Some(InserterPhase::Swing);
+            world.inserters[1].turning = Some(TurningArm {
+                turn: 0.014,
+                extension: 0.03,
+                reach: 1.0,
+                drop: 1.2,
+                origin: 128.0,
+                near_lane: 0,
+                angle: 0.25,
+                radius: 1.15,
+                turned: -1.0,
+                lock: Some((0, 96.0)),
+                since_grab: 3,
+                shut: 1,
+                at: Some(12),
+            });
+            world.inserters[1].control = Control {
+                kind: crate::world::ControlKind::FloatClock(FloatClock {
+                    period: 60.0,
+                    ranges: vec![(0.0, 30.0)],
+                    offset: 1,
+                    dark_until: 20,
+                }),
+                ..Control::always()
+            };
+
+            let mut latched_ins = world.inserters[1].clone();
+            latched_ins.index = 2;
+            latched_ins.control = Control {
+                kind: crate::world::ControlKind::Planned(vec![
+                    Node::Latched { latched: true, base: 1, release: 2 },
+                    Node::Fixed(true),
+                    Node::SpanBudget { items: 2.0, span_ticks: 10.0, exact_span: None, slack: 0.0, span: Some(5.0), allowed: 1.0, start: 0 },
+                ]),
+                ..Control::always()
+            };
+            world.inserters.push(latched_ins);
+            world.world_inserter_order.push(2);
+
+            // Drills: belt-fed electric drill (triggers belt_drill_mining_delay on loss) and burner drill.
+            world.drills.extend([
+                Drill {
+                    item: 0,
+                    status: 0,
+                    held: Inventory { records: vec![(0, 1.0)], constant: false, writes: 0 },
+                    progress: 0.75,
+                    bonus: 0.125,
+                    mining_time: 1.0,
+                    step: 0.25,
+                    bonus_step: 0.0,
+                    results_placed: 0.0,
+                    target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
+                    control: Control::always(),
+                    energy: None,
+                    attempted_drop: true,
+                    last_update_blocked: false,
+                    reports_chest_refusal: false,
+                },
+                Drill {
+                    item: 0,
+                    status: 2,
+                    held: Inventory { records: vec![], constant: false, writes: 0 },
+                    progress: 0.3,
+                    bonus: 0.2,
+                    mining_time: 1.0,
+                    step: 0.25,
+                    bonus_step: 0.05,
+                    results_placed: 1.0,
+                    target: Target::Container { container: 0 },
+                    control: Control::always(),
+                    energy: Some(SuppliedBurner { per_tick: 0.05, buffer: 0.04 }),
+                    attempted_drop: false,
+                    last_update_blocked: true,
+                    reports_chest_refusal: true,
+                },
+            ]);
+
+            // Scheduler with active order, pending, channel waiters, leaving, and updating.
+            let mut sched = Scheduling::new(
+                vec![
+                    Member::new(0, Some(0), None, false, vec![], vec![], vec![]),
+                    Member::new(1, None, Some(0), false, vec![], vec![], vec![]),
+                    Member::new(2, None, Some(0), true, vec![], vec![], vec![]),
+                ],
+                2,
+                3,
+                &[1, 0],
+                4,
+                true,
+                true,
+            );
+            sched.register_entry(0, &[0]);
+            sched.begin_updates();
+            let _ = sched.next_update_node();
+            sched.activate_node(2);
+            sched.members[0].leaving = true;
+            sched.updating = Some(1);
+            sched.updating_pickups_before = world.inserters[1].items_picked_up - 1.0;
+            world.sched = sched;
+
+            // Disturbances: expired (<= tick) and pending (> tick).
+            world.disturb = vec![(10, 0, false), (20, 0, false), (25, 1, true)];
+
+            for loss in [false, true] {
+                let mut w = world.clone();
+                assert_exact_match(&mut w, loss);
+            }
+        }
     }
 }

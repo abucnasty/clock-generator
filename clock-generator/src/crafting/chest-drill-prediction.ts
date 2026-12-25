@@ -72,8 +72,8 @@ export class ChestDrillPrediction {
                 `Drill ${drill.entity_id.id} mines ${itemLabel(drill.item.name)} into buffer chest ${chest.entity_id.id}, which holds ${itemLabel(chest.item_filter)}`);
         }
         this.mining_time = drill.resource.minable.mining_time;
-        this.step = drill.crafting_rate.amount_per_tick * this.mining_time;
-        this.bonus_step = this.step * drill.productivity.normalized;
+        this.step = drill.mining_step;
+        this.bonus_step = drill.bonus_step;
         this.powered = burnerEnergyPerTick(drillEnergy(FactorioDataService.getMiningDrillSpec(drill.meta.type))) === null;
     }
 
@@ -92,7 +92,7 @@ export class ChestDrillPrediction {
             return;
         }
         this.progress += this.step;
-        if (this.progress >= this.mining_time) {
+        while (this.progress >= this.mining_time) {
             this.progress -= this.mining_time;
             this.held++;
         }

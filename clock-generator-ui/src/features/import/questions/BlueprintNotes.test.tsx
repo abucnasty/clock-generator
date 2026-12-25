@@ -18,12 +18,12 @@ const hidden = [
 const pasted = {
     entities: [{ entity_number: 7, name: 'turbo-transport-belt', row: { list: 'belts', id: 2 } }],
     belts: [{ id: 2, lanes: [{ ingredient: null, stack_size: 1, sharing: 'shared', lane_end: { kind: 'unknown' } }, { ingredient: null, stack_size: 1 }], flow_direction: 4 }],
-    inserters: [], chests: [], copy_offset: null, layout: { lines: [] },
+    inserters: [], chests: [], copy_offset: null, layout: { lines: [], inserter_lines: [] },
 } satisfies Omit<ComponentProps<typeof BlueprintNotes>['pasted'], 'notes'>;
 
 describe('the import notes list', () => {
     it('shows a real value with its chip and leaves other notes in order', () => {
-        const notes = [...hidden, note('unread:flow-direction', 7), note('circuit:enable', 8), note('circuit:enable', 9)];
+        const notes = [...hidden, note('unread:flow-direction', 7), note('chest:linked', 8)];
         render(<BlueprintNotes pasted={{ ...pasted, notes }} />);
 
         const list = within(screen.getByRole('region', { name: 'Notes' }));
@@ -31,7 +31,7 @@ describe('the import notes list', () => {
         expect(rows).toHaveLength(2);
         expect(within(rows[0]).getByText('Belt 2: items flow east. Check Flow direction in the Layout view.')).toBeDefined();
         expect(within(rows[0]).getByText('please check')).toBeDefined();
-        expect(rows[1].textContent).toBe('Dropped the circuit conditions from 2 inserters upon import. The generated clock controls them.');
+        expect(rows[1].textContent).toContain('left out: the site does not read a linked chest.');
         expect(list.getAllByText('please check')).toHaveLength(1);
     });
 
@@ -47,7 +47,7 @@ describe('the import notes list', () => {
         const result = {
             ...pasted,
             copy_offset: { x: 1, y: 0 },
-            layout: { lines: [{ first: 7, place: 2, belt: 2, lane_lines: [1], pieces: [] }] },
+            layout: { inserter_lines: [], lines: [{ first: 7, place: 2, belt: 2, lane_lines: [1], pieces: [] }] },
             notes: [note('unread:copy-offset'), { ...note('unread:sharing', 7), lane: 1 }],
         } satisfies ComponentProps<typeof BlueprintNotes>['pasted'];
         const { rerender } = render(<BlueprintNotes pasted={result} copies={2} />);
@@ -62,7 +62,7 @@ describe('the import notes list', () => {
     it('shows one unknown-end note when physical lanes do not map to editor lanes', () => {
         const result = {
             ...pasted,
-            layout: { lines: [{ first: 7, place: 2, belt: 2, lane_lines: null, pieces: [] }] },
+            layout: { inserter_lines: [], lines: [{ first: 7, place: 2, belt: 2, lane_lines: null, pieces: [] }] },
             notes: [{ ...note('unread:lane-end', 7), lane: 1 }, { ...note('unread:lane-end', 7), lane: 2 }],
         } satisfies ComponentProps<typeof BlueprintNotes>['pasted'];
         render(<BlueprintNotes pasted={result} />);

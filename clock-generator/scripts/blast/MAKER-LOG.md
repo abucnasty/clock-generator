@@ -8,7 +8,7 @@ bash scripts/blast/blast.sh run .. <out> --log            # writes <out>/maker-l
 bash scripts/blast/blast.sh run .. <out> --repeat-check   # the log, with the repeat check of each listed clock
 ```
 
-- The switch is `BLAST_LOG=1`, which `--log` sets. It turns selection off, so every job is generated and has a log.
+- The switch is `BLAST_LOG=1`, which `--log` sets. Every job then has a log.
 - A log has one JSON line for each event. The first key of a line is `job`, the blast's job key.
 - The record compares the clocks and results with or without the log. The job file reports the generation's loop work in both modes.
 - A file is written whole when its job ends. A job that failed to generate has no log.
@@ -75,7 +75,7 @@ What the config states of its lanes and its copies, from the config alone. `outp
 | Field | Meaning |
 | --- | --- |
 | `id`, `maker`, `verdict`, `holds`, `window_cycle_ticks` | as in the record |
-| `used_terminal_swing_count` | the number of output swings used by a listed short clock |
+| `used_terminal_swing_count` | the number of output swings the clock was made at |
 | `listed_index`, `selected` | the place in the result, and whether it is the selected clock |
 | `meets_target_rate` | the ranking's goal 1 figure |
 | `wake_ups` | the record's wakeups a minute; null where the clock has none |
@@ -320,7 +320,7 @@ The ticks of all the rows add up to every tick the job simulated. The rows are i
 | Field | Meaning |
 | --- | --- |
 | `maker` | the key of `seconds.makers` of the maker that asked for the run; null where no maker did (the repeat check is one) |
-| `purpose` | why the run was made: `planning`, `first_span`, `long_run`, `taker_order`, `start_phase`, `quick_trial`, `trial_one_copy`, `trial_copies`, `shared_lane_check`, `repeat_check`, `start_dependence`, `wakeups_from_starts`, `margin_check`, `window_derivation`, `pitch_pickups`, `fuel_view`, `config_check`, `job_check`. `job_check` holds every run of the blast's properties and job checks after the generation, with no maker. `no_purpose` is a fault of the log. The blast has none. A check with more than one kind of run (`quick_trial`, `trial_copies`) has all its runs in its own row |
+| `purpose` | why the run was made: `planning`, `first_span`, `long_run`, `start_phase`, `quick_trial`, `trial_one_copy`, `trial_copies`, `shared_lane_check`, `repeat_check`, `start_dependence`, `wakeups_from_starts`, `margin_check`, `window_derivation`, `pitch_pickups`, `fuel_view`, `config_check`, `job_check`. `job_check` holds every run of the blast's properties and job checks after the generation, with no maker. `no_purpose` is a fault of the log. The blast has none. A check with more than one kind of run (`quick_trial`, `trial_copies`) has all its runs in its own row |
 | `stage` | `prepare`, `warm_up` or `judged`: where in the run the ticks fell |
 | `loop` | the tick loop that made them: `prepare_step`, `warmup_step`, `simulate_step`, `loss_trials` or `phase_proof`. The `stage` follows from the `loop`. `judged` also holds `loss_trials` and `phase_proof`. For the ticks of the recorded run alone, take `simulate_step` |
 | `runs`, `ticks` | the loops that were run, and their ticks. A warm-up that stops at its repeat counts the ticks it made, not the ticks asked for |
@@ -343,7 +343,7 @@ Only a staged generation (`blast.sh run --stages full`, `generateStaged` in `src
 
 `stage_ticks` holds the ticks of `ticks` by layer and pass and by maker: a row for each `bucket` and `maker` that simulated, with `runs` and `ticks`.
 A `bucket` is `layer<1|2>:<pass>`. A pass is `wait:<ticks>` (an output-wait pass), `unrestricted` (the pass with no wait, and the one pass of a build with
-no output swing limit), `short_attempt` (the short-period attempt, once a job) or `outside` (the work before and after the passes: the shared preflight and
+no output swing limit) or `outside` (the work before and after the passes: the shared preflight and
 the selected clock's proof). The buckets do not overlap. The ticks of the rows add up to the generation's ticks, both by bucket and by maker: the
 ticks of `ticks` less its `job_check` rows (the blast's checks after the generation, which `stage_ticks` does not count).
 
@@ -389,10 +389,10 @@ The runs of the rows of one `maker` and `purpose` add up to the `runs` of its `w
 | `runs` | the warm-up runs with these values |
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"shadow","rows":[{"maker":"derived","purpose":"planning","outcome":"found","cycle":3,"stays":false,"ran":10,"asked":10,"runs":1},{"maker":"derived","purpose":"first_span","outcome":"found","cycle":5,"stays":false,"ran":7,"asked":10,"runs":1},{"maker":"derived","purpose":"taker_order","outcome":"found","cycle":6,"stays":true,"ran":10,"asked":10,"runs":14},{"maker":"fractional","purpose":"planning","outcome":"none","cycle":null,"stays":false,"ran":10,"asked":10,"runs":2}]}
+{"job":"config-ACCUMULATOR_320","event":"shadow","rows":[{"maker":"derived","purpose":"planning","outcome":"found","cycle":3,"stays":false,"ran":10,"asked":10,"runs":1},{"maker":"derived","purpose":"first_span","outcome":"found","cycle":5,"stays":false,"ran":7,"asked":10,"runs":1},{"maker":"fractional","purpose":"planning","outcome":"none","cycle":null,"stays":false,"ran":10,"asked":10,"runs":2}]}
 ```
 
-The example is shortened: four rows.
+The example is shortened: three rows.
 
 ### `seconds`: the seconds of the job
 
@@ -406,7 +406,7 @@ When both sides of a comparison were made with `--log`, `blast.sh compare` repor
 A check that makers share is counted where it was first made. The figures are wall-clock seconds. The example shows three clock rows.
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"seconds","clocks":[{"id":"round_robin_polling","holds":true,"seconds":0.696},{"id":"round_robin_polling_per_hand","holds":true,"seconds":0.842},{"id":"time_division_windows","holds":true,"seconds":2.047}],"makers":{"primary-planning":0.658,"planned-belt-slack":0.472,"fractional":0.521,"even-hands":0.364,"swings-2":0.094,"swings-3":0.035,"swings-4":0.065,"lcm-18":0.012,"lcm-27":0.018,"derived":0.678,"shifted-swings":0.27,"per-branch":4.568,"tighten-selected":11.318},"shared_lane_check_seconds":0.001,"copies_trial_seconds":0,"loss_trials_one_copy_seconds":0.296,"timetable_seconds":0.833,"repeat_check_seconds":1.077}
+{"job":"config-ACCUMULATOR_320","event":"seconds","clocks":[{"id":"round_robin_polling","holds":true,"seconds":0.696},{"id":"round_robin_polling_per_hand","holds":true,"seconds":0.842},{"id":"time_division_windows","holds":true,"seconds":2.047}],"makers":{"primary-planning":0.658,"planned-belt-slack":0.472,"fractional":0.521,"even-hands":0.364,"swings-2":0.094,"swings-4":0.065,"derived":0.678,"shifted-swings":0.27,"per-branch":4.568,"tighten-selected":11.318},"shared_lane_check_seconds":0.001,"copies_trial_seconds":0,"loss_trials_one_copy_seconds":0.296,"timetable_seconds":0.833,"repeat_check_seconds":1.077}
 ```
 
 The example is of a run with the repeat check.
@@ -429,7 +429,6 @@ The list is `MAKER_REASON_CODES` in `src/crafting/maker-log.ts`. A test checks t
 | `time_study_smaller_refused` | `terminal_swing_count`, `lcm`, `cause` | `not_made`: the smaller Time Study trial could not be made, verified, or listed |
 | `takt_output_hands` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `inserter`, `item`, `allowed_hands`, `allowed_items`, `started`, `picked`, `dropped`, `first_excess_tick` | `not_made`: Takt physical output exceeded the item target. The tick and inserter identify the drop that crossed the target. The remaining counts describe that arm and its planner allocation for diagnosis. Also used for Pitch Pickups reusing that schedule and for grouped Takt |
 | `takt_output_trace` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `cause` | The same events when the reference ledger exceeds the setpoint or the observation is incomplete or disagrees with the simulator |
-| `lcm_repeat_plan_changed` | `expected_ticks`, `planned_ticks`, `expected_swings`, `planned_swings`, `expected_computed_lcm`, `planned_computed_lcm` | `not_made`: an LCM repeat plan changed the expected window cycle, output swing count or computed LCM |
 | `window_cycle_not_whole`, `recommended_not_a_part`, `plans_on_other_window_cycle`, `no_source_has_choice`, `keeps_recommended_clock` | `window_cycle_ticks`; none; `planned_ticks`, `recommended_ticks`; none; none | `not_made`: Coordinated Sources had nothing to compose |
 | `no_metered_takers` | `target_machines` (the machines that make the target) | `not_made`: Round-Robin Polling with metered takers needs a machine that hands an ingredient to two or more of the machines that make the target |
 | `metered_window_unproved` | `inserter`, `cause` (control, hand, shared_route, rotation, return, cycle_edge or overlap) | `not_made`: the metered enable window cannot be bounded for this route or turn placement |

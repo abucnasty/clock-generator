@@ -1,5 +1,7 @@
 import { itemRef, type ItemRef, BLOCKED_SLOT_MARKERS } from "clock-generator/light";
-import { Block, ContentCopy, DeleteOutline } from '@mui/icons-material';
+import Block from '@mui/icons-material/Block';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import DeleteOutline from '@mui/icons-material/DeleteOutlineOutlined';
 import { Box, Button, Typography, alpha } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -98,13 +100,13 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
         containerType: 'inline-size', containerName: 'inventory-filters' }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1 }}>
             <Typography variant="subtitle2">Filtered slots</Typography>
-            <Typography variant="caption" color="text.secondary">{slotCountsText(counts)}{counts.free > 0 ? ' · Unfiltered slots accept any item' : ''}</Typography>
+            <Typography variant="caption" color="textSecondary">{slotCountsText(counts)}{counts.free > 0 ? ' · Unfiltered slots accept any item' : ''}</Typography>
         </Box>
-        <Typography id={help_id} variant="caption" color="text.secondary">
+        <Typography id={help_id} variant="caption" color="textSecondary">
             Choose an item, then click or drag across slots. Middle-click a slot to set its filter, as in the game. Shift + right-click copies;
             Shift + click pastes. Right-click or Delete clears.
         </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
             No item and Deconstruction planner block a slot so inserters cannot fill it.
         </Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
@@ -174,7 +176,7 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
                 </FilterSlotTrigger>;
             })}
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             <ContentCopy sx={{ fontSize: 14 }} /> Arrow keys move between slots. Ctrl/Cmd + C copies; Ctrl/Cmd + V pastes.
         </Typography>
         {outside.length > 0 && <Box>

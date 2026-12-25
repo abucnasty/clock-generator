@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ImportInputs, ImportQuestion } from 'clock-generator/browser';
 import type { ItemRef } from 'clock-generator/light';
 import {
-    advance, blockingDraftKeys, canGoBack, draftKey, goBack, jump, nextStop, openVisit, reconcileSeen, sessionRows, stopsOf, updateVisit, withDraft, withoutDraft,
+    advance, blockingDraftKeys, canGoBack, draftKey, goBack, jump, nextStop, openVisit, reconcileSeen, sessionRows, withLanesSeenElsewhere, stopsOf, updateVisit, withDraft, withoutDraft,
     type DraftStore, type RateDraft, type SessionSource, type Stop,
 } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
@@ -68,7 +68,7 @@ export function useImportSession({ pasted, answers, selection_key, paste_key, st
         passed.current = dropping;
         onStaleAnswers?.(dropping);
     }, [dropping, onStaleAnswers]);
-    const rows = sessionRows(source, kept, answers);
+    const rows = sessionRows(source, withLanesSeenElsewhere(kept, seen_by.values(), source, answers), answers);
 
     const [drafts, setDrafts] = useState<DraftStore>(new Map());
     const context = useMemo(() => ({ paste: paste_key, scope: selection_key }), [paste_key, selection_key]);

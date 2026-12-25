@@ -1,6 +1,7 @@
 // The per-job checks of the record (tests/game/builds/record-job-checks.ts): a check that throws is written into the job's report with the
 // values it holds, one that does not is not, and every job a check names is a job of the record. No generation.
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { fluidClockJobs } from '../game/builds/fluid-clock-fixtures';
@@ -97,15 +98,31 @@ describe('the checks of the record jobs', () => {
         }
     });
 
-    it('hash the module\'s files by name, so that a changed or added check is another version', () => {
-        const files = moduleFiles().map(file => path.relative(path.resolve(__dirname, '../game/builds'), file));
-        expect(files[0]).toBe('record-job-checks.ts');
-        expect(files.slice(1)).toEqual([
-            'job-checks/fixtures.ts',
-            'job-checks/fluid-recordings.ts',
-            'job-checks/samples.ts',
-            'job-checks/variants.ts',
-        ]);
-        expect(moduleSha256()).toMatch(/^[0-9a-f]{64}$/);
+    it('are another version when a check file is changed or added', () => {
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'job-checks-'));
+        const write = (file: string, text: string) => fs.writeFileSync(path.join(folder, file), text);
+        try {
+            fs.mkdirSync(path.join(folder, 'job-checks'));
+            write('record-job-checks.ts', 'module');
+            write('job-checks/b.ts', 'b');
+            const first = moduleSha256(folder);
+            write('job-checks/notes.md', 'no check');
+            expect(moduleSha256(folder)).toBe(first);
+            write('job-checks/b.ts', 'b, changed');
+            const changed = moduleSha256(folder);
+            expect(changed).not.toBe(first);
+            write('job-checks/a.ts', 'a');
+            expect([first, changed]).not.toContain(moduleSha256(folder));
+            expect(moduleFiles(folder).map(file => path.relative(folder, file)))
+                .toEqual(['record-job-checks.ts', 'job-checks/a.ts', 'job-checks/b.ts']);
+        } finally {
+            fs.rmSync(folder, { recursive: true, force: true });
+        }
+    });
+
+    it('are found beside the real module', () => {
+        const builds = path.resolve(__dirname, '../game/builds');
+        const files = moduleFiles().map(file => path.relative(builds, file));
+        expect(files).toEqual(expect.arrayContaining(['record-job-checks.ts', 'job-checks/samples.ts']));
     });
 });

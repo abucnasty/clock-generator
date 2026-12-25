@@ -305,18 +305,19 @@ fn write_row(world: &World, cap: usize, out: &mut Vec<f64>) {
         assert!(o.put.len() <= o.put_cap, "output belt puts beyond their slots");
         out.extend_from_slice(&[o.done as f64, o.next_id as f64, o.put.len() as f64]);
         for k in 0..o.put_cap {
-            let (line, position) = o.put.get(k).map(|&(l, p)| (l as f64, p as f64)).unwrap_or((-1.0, -1.0));
+            let (line, position) = o.put.get(k).map(|&p| o.recorded_put(p)).map(|(l, p)| (l as f64, p as f64)).unwrap_or((-1.0, -1.0));
             out.push(line);
             out.push(position);
         }
         // the run's cuts and the model's pending end changes (`run.ends.length`, `model.pending.length`)
         out.extend_from_slice(&[o.ends.cuts.len() as f64, o.ends.pending.len() as f64]);
-        for l in &o.lines {
-            assert!(l.stacks.len() <= l.cap, "a join line of {} stacks beyond its {} slots", l.stacks.len(), l.cap);
+        for (index, l) in o.lines.iter().enumerate() {
+            let mut stacks = o.recorded_stacks(index);
+            assert!(stacks.len() <= l.cap, "a join line of {} stacks beyond its {} slots", stacks.len(), l.cap);
             out.push(l.end.code());
-            out.push(l.stacks.len() as f64);
-            for k in 0..l.cap {
-                let (id, position) = l.stacks.get(k).map(|s| (s.id as f64, s.position as f64)).unwrap_or((-1.0, -1.0));
+            out.push(stacks.len() as f64);
+            for _ in 0..l.cap {
+                let (id, position) = stacks.next().map(|s| (s.id as f64, s.position as f64)).unwrap_or((-1.0, -1.0));
                 out.push(id);
                 out.push(position);
             }
@@ -342,7 +343,7 @@ fn write_row(world: &World, cap: usize, out: &mut Vec<f64>) {
         out.push(m.products_finished as f64);
         out.push(m.results_placed);
         if let Some(burner) = &m.burner {
-            out.extend_from_slice(&[burner.energy_remaining_mj, burner.energy_buffer_mj, burner.fuel_taken, burner.fuel_put_in]);
+            out.extend_from_slice(&[burner.energy_remaining_j / 1e6, burner.energy_buffer_j / 1e6, burner.fuel_taken, burner.fuel_put_in]);
         }
     }
     for ins in &world.inserters {

@@ -1,8 +1,8 @@
-import { sameItem, type ItemRef, compareRateToCapacity, isPositiveRate, rateDecimal, rateText, fraction, entityLabel } from 'clock-generator/light';
+import { sameItem, type ItemRef, compareRateToCapacity, isAboveCapacity, isPositiveRate, rateDecimal, fraction, entityLabel } from 'clock-generator/light';
 import type { Ratio, SetpointRate } from 'clock-generator/light';
 import { copiesProblem } from './copiesProblem';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
-import { formatNumberText } from './numberText';
+import { ALL_DECIMALS, formatNumberText } from './numberText';
 import type { TargetCounts } from './targetCounts';
 import type { InserterFormData, MachineFormData } from './configForm/formData';
 
@@ -42,8 +42,7 @@ export function rateMaxOf(machines: MachinesMax | null, feasible: FeasibleMax, r
     const same = machines !== null && Math.abs(machines.per_copy - found.per_copy_per_second) <= 1e-9 * found.per_copy_per_second;
     const parts = machines && capacityParts(machines);
     if (typeof rate === 'object' && parts) {
-        const compared = compareRateToCapacity(found.per_copy, parts, 1);
-        if (compared.above || compared.equal) return machines;
+        if (!compareRateToCapacity(found.per_copy, parts, 1).below) return machines;
     } else if (same && machines) {
         if (typeof rate === 'object') {
             return { ...machines, per_copy: found.per_copy_per_second, per_copy_ratio: found.per_copy };
@@ -172,7 +171,7 @@ export function totalMachineCapacity(max: MachinesMax, copies: number): number |
     }
 }
 
-/** Same comparison as planOutputCycle for supported values; unsupported arithmetic must not crash the editable form. */
+/** Same comparison as planOutputCycle for supported values (isAboveCapacity); unsupported arithmetic must not crash the editable form. */
 export function isTargetAboveMax(items_per_second: SetpointRate, copies: number, max: MachinesMax | null): boolean {
     if (!max || !isPositiveRate(items_per_second) || copiesProblem(copies)) return false;
     const parts = capacityParts(max);
@@ -181,10 +180,10 @@ export function isTargetAboveMax(items_per_second: SetpointRate, copies: number,
     }
     const capacity = totalMachineCapacity(max, copies);
     if (capacity === null) return false;
-    if (typeof items_per_second !== 'number') return rateDecimal(items_per_second) > capacity;
+    if (typeof items_per_second !== 'number') return isAboveCapacity(rateDecimal(items_per_second), capacity);
     try {
         const target = fraction(items_per_second).divide(60).multiply(60).toDecimal();
-        return Number.isFinite(target) && target > capacity;
+        return Number.isFinite(target) && isAboveCapacity(target, capacity);
     } catch {
         // The existing Check/Generate worker reports its validation error without losing the imported or saved form.
         return false;
@@ -194,8 +193,9 @@ export function isTargetAboveMax(items_per_second: SetpointRate, copies: number,
 /** Display-only nudge prevents a binary representation of 0.29 rounding down to 0.28. */
 const EPSILON = 1e-9;
 
-/** `rate` rounded down: to 2 decimals, or under 0.01 to 2 significant digits */
+/** `rate` rounded down: to 2 decimals, or under 0.01 to 2 significant digits. 0 where it is not above 0 */
 function roundedDown(rate: number): number {
+    if (!(rate > 0)) return 0;
     const decimals = rate >= 0.01 ? 2 : 1 - Math.floor(Math.log10(rate));
     const scale = 10 ** decimals;
     // the nudge keeps 0.29, held as 0.28999…, at 0.29
@@ -207,7 +207,27 @@ function roundedDown(rate: number): number {
  * than the machines make
  */
 export function maxRateText(rate: number, locale?: Intl.LocalesArgument, fluid = false): string {
-    return `${formatNumberText(roundedDown(rate), { locale })}${fluid ? ' fluid/s' : '/s'}`;
+    // every digit left: rounding again would print 0.0099 as 0.01
+    return `${formatNumberText(roundedDown(rate), { locale, max_decimals: ALL_DECIMALS })}${fluid ? ' fluid/s' : '/s'}`;
+}
+
+/**
+ * Source of truth: the highest rounded setpoint under a most, for the button beside the problem line and for an import.
+ * Down to a whole number from 10 on, to one decimal from 1, to two from 0.01, and to 2 significant digits below. A most
+ * that is round but for float noise (120.99999999999999) is that round number, as the check of a target allows it
+ * (isAboveCapacity). 0 only where the most is not above 0.
+ */
+export function highestRoundedRate(most: number): number {
+    if (!(most > 0)) return 0;
+    const decimals = most >= 10 ? 0 : most >= 1 ? 1 : most >= 0.01 ? 2 : 1 - Math.floor(Math.log10(most));
+    const scale = 10 ** decimals;
+    const nearest = Math.round(most * scale);
+    return (isAboveCapacity(nearest / scale, most) ? nearest - 1 : nearest) / scale;
+}
+
+/** The highest rounded setpoint for all copies of a build; null while the most is not known, or not above 0 */
+export function highestSetpointOf(max: MachinesMax | null, copies: number): number | null {
+    return (max && highestRoundedRate(totalMachineCapacity(max, copies) ?? 0)) || null;
 }
 
 /** "Machine 1", "Machines 1 and 2", "Machines 1, 2 and 3" */
@@ -239,13 +259,7 @@ export function targetRateLineOf(
     }
     const capacity = totalMachineCapacity(max, copies);
     if (capacity === null) return null;
-    const unit = fluid ? 'fluid/s' : 'items/s';
     const maximum = (rate: number) => maxRateText(rate, locale, fluid);
-    const parts = capacityParts(max);
-    if (typeof items_per_second !== 'number' && parts && rateDecimal(items_per_second) === capacity) {
-        const bound = compareRateToCapacity(items_per_second, parts, copies).bound;
-        return `At most ${bound} ${unit}. Lower the rate from ${rateText(items_per_second)} ${unit} or raise Copies.`;
-    }
     if (max.other_limit !== undefined) {
         const total = maximum(capacity);
         if (max.other_limit === '') return `At most ${total}. Lower the rate or raise Copies. Describe only one copy of the build.`;

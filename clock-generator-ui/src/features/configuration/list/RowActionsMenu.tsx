@@ -1,4 +1,4 @@
-import { MoreVert } from '@mui/icons-material';
+import MoreVert from '@mui/icons-material/MoreVert';
 import { IconButton, Menu, MenuItem } from '@mui/material';
 import { useMenuAnchor } from '@/hooks/useMenuAnchor';
 import { rowActionsName } from '@/utils/a11yLabels';

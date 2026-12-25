@@ -7,13 +7,13 @@ difference fails with a table of job, field, before and after.
 It holds what `blast.sh` computes for the job and nothing else: no seconds, no path, no machine, and no hash of a clock's text (the job files of a blast hold `text_sha256`, so that `blast.sh compare` can count the clocks whose text alone changed; the record does not). A change of a description, or a version bump, moves no record file. A job is one of the blast's eight groups
 (`config`, `pickup`, `overhood`, `front`, `blocked`, `containers`, `variants`, `fluid`). The sample configs are used as they are. The variants set options such as belts under backpressure or an ingredient left out of the window cycle. The fluid fixtures exercise foundry chains with iron and copper setpoints.
 
-## Fields (format `clock-record-3`)
+## Fields (format `clock-record-4`)
 
-A field's name and meaning do not change; a new field, a field less or a changed meaning is a new format number (`clock-record-4`) and rewrites every file. `clock-record-1` named the window cycle time `period`; `clock-record-2` names it `window_cycle_ticks`; `clock-record-3` leaves out `text_sha256`, the hash of the exported blueprint with its text. `record.py worse` still reads a base record in `clock-record-1` and in `clock-record-2`.
+A field's name and meaning do not change; a new field, a field less or a changed meaning is a new format number (`clock-record-5`) and rewrites every file. `clock-record-1` named the window cycle time `period`; `clock-record-2` names it `window_cycle_ticks`; `clock-record-3` leaves out `text_sha256`, the hash of the exported blueprint with its text; in `clock-record-4` the `clock_sha256` hashes the blueprint as JSON, where the formats before hashed the encoded blueprint string, whose bytes depend on the compression library. A hash of an older format names no clock of this one: compare such clocks by `windows_sha256` and `results_sha256`. `record.py worse` still reads a base record in each older format.
 
 | Field | Meaning |
 | --- | --- |
-| `format` | `clock-record-3` |
+| `format` | `clock-record-4` |
 | `job`, `group`, `name` | the blast's job key (`config-ACCUMULATOR_320`), its group and its name |
 | `config_sha256` | the hash of the job's config as the blast loads it: it says whether a moved result comes with a moved config |
 | `job_results_sha256` | the digest of what belongs to the job and to no single clock: why it is not stable, the selected index, the clocks' ids |
@@ -34,7 +34,7 @@ A clock in `alternatives`:
 | `window_cycle_ticks` | the window cycle time in ticks |
 | `wake_ups` | inserter wakeups a minute, to three decimals; null where the clock has none |
 | `descriptions_cut` | how many descriptions Factorio's 500-byte limit cut (0 in all but one clock of the first record) |
-| `clock_sha256` | the hash of the exported clock's identity (what its combinators do: the blueprint without its text, and the schedule): the hash a game recording is tied to. A change of a description, or of the engine's version, does not move it |
+| `clock_sha256` | the hash of the exported clock's identity (what its combinators do: the blueprint without its text, and the schedule, as JSON; `clockHash` in `src/crafting/clock-identity.ts`): the hash a game recording is tied to. A change of a description, or of the engine's version, does not move it |
 | `windows_sha256` | the hash of all this clock's windows (the selected one's are in `selected_windows`) |
 | `results_sha256` | the digest of what the clock hash leaves out: label, description, insights, verdict, assessment, the simulation's histories, the clock-only run, the fuel view and, where available, the native and as-built fluid verdicts. It does not move with the "Made by" line or the version either |
 
@@ -51,14 +51,14 @@ difference. A pin of a game test (`selection.id`) is of the record's ids: its cl
 ```bash
 # all eight groups, every job, then write the files
 BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid bash scripts/blast/blast.sh run .. <out>
-bash scripts/blast/blast.sh record write <out>          # or the cache entry's key, as `blast.sh list` prints it
+bash scripts/blast/blast.sh record write <out>
 bash scripts/blast/blast.sh record check <out>          # the table of differences against the committed files; exit 1 on any
 ```
 
 CI runs the jobs in two shards and joins them (`blast.sh run <worktree> <out> --shard i/2`, then `python3 scripts/blast/shard.py merge <whole> <shard folders>`;
 `shard.py plan` prints the split), then runs `record check` on the joined folder.
 
-A run that is cached (the key of the engine and the job list) writes the record in seconds. After a rename of jobs, `record check --map <renames.txt>`
+After a rename of jobs, `record check --map <renames.txt>`
 takes the blast's rename map (`old-job-key new-job-key` a line) and compares a renamed job with its new name.
 
 ## The properties
@@ -81,7 +81,7 @@ values. The seven properties:
 
 A property states what a result must satisfy; the record pins the values. A property that fails on a job is a finding about that job's
 result, and is not loosened to pass: a job that cannot satisfy one for a reason of its own goes in `EXCEPTIONS` of the module, with the
-reason, and the pull request says so. A job file made before the module, or carried by a selective run from one, has no `properties` (or
+reason, and the pull request says so. A job file made before the module has no `properties` (or
 those of another version of the module): `record check` fails on it, and `blast.sh run --full` makes it again (`--allow-unchecked` lists
 such jobs and goes on).
 

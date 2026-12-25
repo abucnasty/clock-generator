@@ -11,6 +11,7 @@ import { beltSpeedOf, laneItemsPerSecond } from '../entities/belt/belt-speed';
 import { applyResearch } from './apply-research';
 import type { BlueprintEntityRead } from './blueprint-entities';
 import type { DecodeOutcome } from './decode';
+import { askExportRates, byProductLanesOf, withExports } from './export-lanes';
 import { fluidTopologyOf } from './fluid-topology';
 import { modeledFluidProducts } from '../config/setpoint-refusal';
 import { flowsOf } from './flows';
@@ -23,11 +24,12 @@ import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, 
 import { placesOf, questionLayoutOf } from './question-layout';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
 import { speedsOf, type SpeedData, type SpeedResult } from './speeds';
+import type { LaneDrops } from './shared-lanes';
 import { splitterFeedsOf } from './splitter-feeds';
 import { throttlesOf } from './throttles';
 import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
-import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_DRILL_ID_NOTES, LEFT_OUT_DRILL_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, notClockedOf, own, position, qualityModuleCauses, speedDataOf, worstOf } from './assemble-data';
+import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, leftOutDrillsOf, notClockedOf, own, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
@@ -35,7 +37,7 @@ export function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     paste_notes: readonly ImportNote[], inserter_filters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut,
-): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string> }
+): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops }
     | Extract<ImportOutcome, { kind: "problem" }> {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometry_data: GeometryData = geometryDataOf(data);
@@ -148,27 +150,15 @@ export function assemble(
         }
         questions.push({ key, kind: "lane-sharing", subject: { label: `Belt ${belt_places.get(first)}`, entity_number: first }, candidates: [...SHARING_ANSWERS] });
     }
-    // the lanes that a throttle empties: each asks how many items a second leave it; an answer above 0 makes the lane an export at that rate.
+    // the lanes that a throttle empties: each but a by-product's asks how many items a second leave it; an answer above 0 makes the lane an export at that rate.
     // Only a lane whose one item is known is asked: not while its item is asked or depends on an answer, nor an empty lane
     const export_lanes = cut === undefined ? throttles
         : cut.discovering_products ? [] : cut_lanes.filter(l => l.role === "drops" && !sameItem(l.item, cut_target));
     const throttle_lanes = [...new Set(export_lanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2])
         .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== null);
     const rate_of = new Map<string, number>();
-    for (const [first, lane] of throttle_lanes) {
-        const key = `lane-export:${first}:${lane}`;
-        const text = own(answers, key);
-        const answer = !isItemRef(text) && typeof text === "string" ? Number(text) : NaN;
-        if (Number.isFinite(answer) && answer > 0) {
-            rate_of.set(`${first}:${lane}`, answer);
-            continue;
-        }
-        const item = knownLaneItem(flows, first, lane);
-        assert(item !== null, "An export rate requires an item");
-        questions.push({ key, kind: "lane-export", subject: { label: `Belt ${belt_places.get(first)}`, entity_number: first, lane, item }, candidates: [] });
-    }
+    const by_product_lanes = new Set<string>();
     const asksRate = (first: number, lane: number) => throttle_lanes.some(([f, l]) => f === first && l === lane);
-    questions.sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
 
     // ------------------------------------------------ drills (g)
     const drill_flow = new Map(flows.drills.map((d) => [d.entity_number, d]));
@@ -204,9 +194,7 @@ export function assemble(
         const lanes = b.lanes.map((lane, index) => {
             const line = b.lane_lines?.[index] ?? null;
             const out: Record<string, unknown> = { ingredient: lane.ingredient, stack_size: 1 };
-            const rate = line === null ? undefined : lines.map((l) => rate_of.get(`${l.first}:${line}`)).find((r) => r !== undefined);
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
-            if (rate !== undefined && lane.ingredient !== null) out.consumption_per_second = rate;
             const takes = line !== null && cut_lanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
             // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an
             // empty lane, nor one whose item the selected pickup's filters block
@@ -227,13 +215,12 @@ export function assemble(
             }
             return out;
         });
-        return {
+        return withExports({
             id: b.id,
             type: first.belt_type.value,
             ...(flow !== null && { flow_direction: flow }),
             lanes,
-            ...(lanes.some((l) => l.consumption_per_second !== undefined) && { strategy: "export" }),
-        } as unknown as BeltConfig;
+        } as unknown as BeltConfig, b, rate_of, by_product_lanes);
     };
     const belts: BeltConfig[] = ids.belts.map(beltRow);
 
@@ -374,11 +361,6 @@ export function assemble(
         if (ends) notes.based(ends.basis, "inserter-ends", i.entity_number);
         const filter = inserter_filters.get(i.entity_number);
         if (filter?.missing_item) notes.add("filter-no-item:filters", i.entity_number);
-        const control = e.control_behavior;
-        const condition = control?.circuit_condition;
-        if (control?.circuit_enabled === true && typeof condition === "object" && condition !== null && !Array.isArray(condition)) {
-            notes.add("circuit:enable", i.entity_number);
-        }
         // a spoil priority changes no row: the clock does not model spoiling, so the inserter only gets a note; any other value gets none
         if (e.spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
         if (e.spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
@@ -461,7 +443,7 @@ export function assemble(
             notes.based(line.belt_type.basis, "belt-type", n);
             if (line.flow_direction) notes.based(line.flow_direction.basis, "flow-direction", n);
             for (const p of line.pickups) {
-                // a lane that a throttle empties is asked its rate, and has no end to note
+                // a lane that a throttle empties has no end to note: it is asked its rate or, for a by-product, has an infinite end
                 for (const lane of [1, 2] as const) {
                     if (asksRate(n, lane)) continue;
                     const { basis, value } = p.lane_ends[lane - 1];
@@ -484,7 +466,6 @@ export function assemble(
     for (const p of geometry.problems) notes.add(GEOMETRY_NOTES[p.code], p.entity_number);
     for (const u of flows.unread) notes.add(FLOWS_UNREAD_NOTES[u.code], u.entity_number, u.lane === undefined ? {} : { lane: u.lane });
     for (const c of flows.circuit_set) notes.add(c.sets === "recipe" && c.wired ? "circuit:wired-recipe" : CIRCUIT_NOTES[c.sets], c.entity_number);
-    for (const d of flows.left_out_drills) notes.add(LEFT_OUT_DRILL_NOTES[d.reason], d.entity_number);
     for (const r of flows.recyclers) if (r.reason !== null) notes.add(RECYCLER_NOTES[r.reason], r.entity_number);
     for (const n of flows.no_product) notes.add("furnace:no-product", n);
     for (const row of speeds.rows) for (const u of row.unread) notes.add(SPEED_UNREAD_NOTES[u.reason], row.entity_number, { field: u.field });
@@ -549,6 +530,19 @@ export function assemble(
     const terminal = cut !== undefined && inputs.product !== undefined
         ? products.find(product => sameItem(product.item, inputs.product))
         : !picked_fluid && products.length === 1 ? products[0] : undefined;
+    // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
+    const numbered = questionLayoutOf({
+        world, geometry, flows, ids, places, entity_of, kept_inserters, kept_chests, omitted_inserters: omitted_supplies,
+        include_route_geometry: cut === undefined && inputs.omitRouteGeometry !== true,
+    });
+    // a rate is asked where the lane's item is a demand of the setpoint's item (by-product-lanes.ts): the rates can only lower the
+    // suggested rate, so the item that the import suggests is known without them
+    const export_target = cut_target ?? (needs_product || (products.length === 0 && fluid_products.length === 0) ? null
+        : terminal?.item ?? O.toNullable(inferSuggestedTarget(listed.machines, flows.internal_items, undefined, fluid_products))?.item ?? null);
+    const isByProduct = byProductLanesOf(listed, numbered, flows, i => inserterRow(i, new Notes()), export_target);
+    questions.push(...askExportRates(throttle_lanes, { flows, answers, belt_places, isByProduct }, rate_of, by_product_lanes));
+    questions.sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
+    listed.belts = listed.belts.map((belt, index) => withExports(belt, ids.belts[index], rate_of, by_product_lanes));
     const outputs = {
         inserters: listed.inserters, belts: listed.belts,
         ...(terminal !== undefined && { target_producers: new Set(terminal.producers.map(producer => producer.id)) }),
@@ -638,11 +632,6 @@ export function assemble(
     const drop_positions: DropPosition[] = geometry.drops.map((d) => ({ inserter: d.inserter, x: ends_of.get(d.inserter)!.drop.x, y: ends_of.get(d.inserter)!.drop.y }));
     const output_firsts = [...new Set(geometry.drops.map((d) => line_of_piece.get(d.piece)).filter((n): n is number => n !== undefined))].sort(byNumber);
     const output_lines: OutputLine[] = output_firsts.map((first) => ({ first, pieces: [...line_of.get(first)!.pieces] }));
-    // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
-    const numbered = questionLayoutOf({
-        world, geometry, flows, ids, places, entity_of, kept_inserters, kept_chests, omitted_inserters: omitted_supplies,
-        include_route_geometry: cut === undefined && inputs.omitRouteGeometry !== true,
-    });
     // what the ids leave out gets its note at each ask, also while a question is open, unless an open question holds it back.
     // A drill can be waiting even when its target has no row to draw in the layout.
     const held_inserters = new Set(numbered.held.inserters.map((i) => i.entity_number));
@@ -682,10 +671,8 @@ export function assemble(
         ground_ends.set(i.entity_number, { end, pickup, drop, connected_number });
         leaveOut(`inserter-left-out:ground-${end}`, i.entity_number);
     }
-    for (const d of ids.left_out_drills) {
-        if (d.reason === "no-ore" && ore_asked.has(d.entity_number)) continue;
-        notes.add(LEFT_OUT_DRILL_ID_NOTES[d.reason], d.entity_number);
-    }
+    const left_out_drills = leftOutDrillsOf(world, flows, ids, ore_asked);
+    for (const { entity_number, code } of left_out_drills) notes.add(code, entity_number);
     const unlisted = new Notes();
     const held_back = {
         belts: numbered.held.belts.map((b) => beltRow({ id: b.place, lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] })),
@@ -700,6 +687,8 @@ export function assemble(
     for (const i of kept_inserters) row_of.set(i.entity_number, { list: "inserters", id: i.id });
     for (const c of kept_chests) row_of.set(c.entity_number, { list: "chests", id: c.id });
     for (const b of ids.belts) for (const n of b.lines) for (const piece of line_of.get(n)?.pieces ?? []) if (!row_of.has(piece)) row_of.set(piece, { list: "belts", id: b.id });
+    // the speeds also have entities that get no row, which their own notes tell of
+    for (const n of speeds.quality_module_owners ?? []) if (row_of.has(n)) notes.add("speeds:quality-modules", n);
     const ground_inserters: GroundInserter[] = [...ground_ends].sort(([a], [b]) => a - b).map(([entity_number, ground]) => {
         const { name, quality, position } = entity_of.get(entity_number)!;
         const { pickup, drop } = ends_of.get(entity_number)!;
@@ -736,7 +725,7 @@ export function assemble(
     const build: ImportBuild = {
         kind: "build",
         paste_causes: cut === undefined ? [
-            ...qualityModuleCauses(speeds.quality_module_owners ?? [], world, geometry, flows, flows_data, fluid_topology, paste_notes),
+            ...unknownRecipeCauses(unknownRecipesOf(listed.machines, machine_number, data), world, geometry, flows, flows_data, fluid_topology, paste_notes),
             ...entities.flatMap(e => world.entity(e.entity_number)?.prototype === "inserter"
                 ? inserter_filters.get(e.entity_number)?.causes ?? [] : []),
             ...flows.mixed_lanes,
@@ -764,7 +753,7 @@ export function assemble(
         ignored: [...ignored.entries()].sort((a, b) => compareText(a[0], b[0])).map(([name, count]) => ({ name, count })),
         layout: {
             drop_lanes, drop_positions, output_lines, lines: numbered.lines, drills: numbered.drills,
-            inserter_lines: numbered.inserter_lines, held_back, not_clocked,
+            inserter_lines: numbered.inserter_lines, held_back, not_clocked, left_out_drills,
             ...(numbered.route_pieces !== undefined && { route_pieces: numbered.route_pieces }),
             unpaired_output_entrances: lines.unpaired_entrances,
         },
@@ -772,6 +761,7 @@ export function assemble(
         speeds: import_speeds,
         units: [],
         parts: [],
+        removed_entities: [],
         selection: cut === undefined ? null : {
             units: [], parts: [],
             lanes: cut_lanes.map(l => ({
@@ -789,12 +779,12 @@ export function assemble(
         },
         whole: null,
     };
-    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys };
+    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops };
     const { units, parts } = partsOf(build, world, geometry, flows, data);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys };
+    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops };
 }

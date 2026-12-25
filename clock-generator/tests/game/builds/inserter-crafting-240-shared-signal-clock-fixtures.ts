@@ -46,7 +46,7 @@ export interface InserterCraftingClockCase {
     alternative?: string;
     /** The config has its belts backed up (a dead end on each lane of the config that states no end) and the sample's scaffold of one copy is the build */
     backed_up_one_copy?: boolean;
-    /** The run starts from ruling 60's start (the harness's backpressure start, `staged_start.backpressure`), not from a free warm-up */
+    /** The run starts from the backpressure start (`staged_start.backpressure`), not from a free warm-up */
     staged?: boolean;
     backpressure?: boolean;
 }

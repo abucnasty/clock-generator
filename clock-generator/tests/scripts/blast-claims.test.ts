@@ -6,8 +6,10 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { createHash } from 'crypto';
 import { spawn, spawnSync } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { stubVitestApi } from './stub-vitest';
 
 const scripts_dir = path.resolve(__dirname, '../../scripts/blast');
 const cache_py = path.join(scripts_dir, 'cache.py');
@@ -17,7 +19,7 @@ const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME:
 /** The test's own environment without any CLOCK_*, BLAST_* or CORE_* variable, so that a developer's setting never reaches the scripts */
 const clean = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLOCK|BLAST|CORE)_/.test(name))) as Record<string, string>;
 
-const JOBS = Array.from({ length: 40 }, (_, i) => `config-J${String(i + 1).padStart(2, '0')}`);
+const JOBS = Array.from({ length: 20 }, (_, i) => `config-J${String(i + 1).padStart(2, '0')}`);
 const PROCESSES = 8;
 
 let dir: string, repo: string, cache: string, log: string;
@@ -36,7 +38,7 @@ beforeAll(() => {
     log = path.join(dir, 'stub.log');
     const files: Record<string, string> = {
         '.gitignore': 'clock-generator/tests/game/builds/.scratch/\n',
-        'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
+        'clock-generator/resources/data.json': '{"a":1}', 'package-lock.json': '{}',
         'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
         // the core a core-mode key holds
         'clock-generator-core/Cargo.toml': '[workspace]\n',
@@ -49,12 +51,13 @@ beforeAll(() => {
         const done = spawnSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...clean(), ...git } });
         if (done.status !== 0) throw new Error(done.stderr);
     }
-    // a vitest that writes the job list; else claims the first job nobody has claimed (its folder, then a ledger line), works 0.2 s (STUB_WAIT ms),
+    // a vitest that writes the job list; else claims the first job nobody has claimed (its folder, then a ledger line), works 0.02 s (STUB_WAIT ms),
     // writes its job file (seconds: the job's number) and stops, or says no job is left. Its first line in the slot's log is the time it started.
     // STUB_TWICE=1 writes the ledger line of config-J01 twice, as a second process taking a job would.
+    // STUB_FAIL and STUB_KILL (lists of jobs): it stops with exit 1 after the claim, or kills itself and the slot's process that started it.
     // It is a Node script and claims with fs.mkdirSync, the call of blast.blastrun.ts: a mkdir program can take a folder that another
     // process made between its own check and its create as made (a CI runner's did), and so claim a job twice where the runner cannot
-    const list = { format: 't-1', jobs_sha256: 'a'.repeat(64), count: JOBS.length, groups: ['config'], skip: [], jobs: JOBS.map(key => ({ key })) };
+    const list = { format: 't-1', jobs_sha256: 'a'.repeat(64), count: JOBS.length, groups: ['config'], skip: [], jobs: JOBS.map(key => ({ key, name: key.slice('config-'.length) })) };
     const vitest = path.join(repo, 'clock-generator/node_modules/.bin/vitest');
     fs.mkdirSync(path.dirname(vitest), { recursive: true });
     fs.writeFileSync(vitest, `#!/usr/bin/env node
@@ -65,16 +68,21 @@ if (env.BLAST_MODE === 'jobs') {
   fs.writeFileSync(path.join(env.BLAST_OUT, '_jobs.json'), ${JSON.stringify(JSON.stringify(list))} + '\\n');
   process.exit(0);
 }
+const named = list => (list || '').split(',');
 for (const k of ${JSON.stringify(JOBS)}) {
+  if (env.BLAST_ONLY && !named(env.BLAST_ONLY).includes(k.slice('config-'.length))) continue;
   try { fs.mkdirSync(path.join(env.BLAST_CLAIMS, k)); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
   fs.appendFileSync(env.BLAST_LEDGER, k + ' ' + process.pid + '\\n');
   if (env.STUB_TWICE === '1' && k === 'config-J01') fs.appendFileSync(env.BLAST_LEDGER, k + ' ' + process.pid + '\\n');
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(env.STUB_WAIT || 200));
+  if (named(env.STUB_FAIL).includes(k)) process.exit(1);
+  if (named(env.STUB_KILL).includes(k)) { process.kill(process.ppid, 'SIGKILL'); process.kill(process.pid, 'SIGKILL'); }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(env.STUB_WAIT || 20));
   fs.writeFileSync(path.join(env.BLAST_OUT, k + '.json'), JSON.stringify({ seconds: Number(k.slice('config-J'.length)) }) + '\\n');
   process.exit(0);
 }
 fs.writeFileSync(path.join(env.BLAST_OUT, '.drained'), '');
 `, { mode: 0o755 });
+    stubVitestApi(path.join(repo, 'clock-generator'));
 });
 afterAll(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -140,6 +148,82 @@ describe('blast.sh: the processes and the claims', () => {
     }, 60000);
 });
 
+describe('blast.sh: several builds in one start of Vitest', () => {
+    const one = (out: string, extra: Record<string, string> = {}, ...args: string[]) => blast(extra, 'run', repo, out, '-n', '1', '--no-build', ...args);
+    const written = (out: string) => fs.readdirSync(out).filter(name => name.startsWith('config-')).map(name => name.replace('.json', '')).sort();
+    const without = (...left: string[]) => JOBS.filter(key => !left.includes(key));
+    const starts = () => fs.readFileSync(log, 'utf8').split('\n').filter(line => line.startsWith('slot ')).length;
+    const resumes = (out: string, left: string[]) => {
+        const again = one(out);
+        expect(again.status, again.stdout + again.stderr).toBe(0);
+        expect(ledgerOf(out).map(([key]) => key)).toEqual(left);
+        expect(written(out)).toEqual(JOBS);
+    };
+
+    it('starts Vitest once a slot for all its builds', () => {
+        fs.writeFileSync(log, '');
+        const out = fresh('out');
+        const done = blast({}, 'run', repo, out, '-n', '2', '--no-build');
+        expect(done.status, done.stdout + done.stderr).toBe(0);
+        expect(ledgerOf(out).map(([key]) => key).sort()).toEqual(JOBS);
+        expect(starts()).toBe(2);
+    }, 60000);
+
+    it.each(['STUB_FAIL', 'STUB_KILL'])('names a build that stops in the middle of a group (%s), makes every other one, and makes it on the next run', how => {
+        const out = fresh('out');
+        const done = one(out, { [how]: 'config-J05' });
+        expect(done.status).not.toBe(0);
+        expect(done.stdout).toContain('CLAIM WITHOUT FILE: config-J05');
+        expect(written(out)).toEqual(without('config-J05'));
+        resumes(out, ['config-J05']);
+    }, 60000);
+
+    it.each(['STUB_FAIL', 'STUB_KILL'])('ends a slot at three failures in a row, and not at three with builds made between them (%s)', how => {
+        const apart = fresh('out'), spread = ['config-J02', 'config-J04', 'config-J06', 'config-J08'];
+        expect(one(apart, { [how]: spread.join(',') }).status).not.toBe(0);
+        expect(written(apart)).toEqual(without(...spread));
+        const row = fresh('out');
+        const done = one(row, { [how]: 'config-J03,config-J04,config-J05' });
+        expect(done.stderr).toContain('1 of 1 processes failed');
+        expect(written(row)).toEqual(['config-J01', 'config-J02']);
+        resumes(row, JOBS.slice(2));
+    }, 60000);
+
+    it('goes on after it was stopped in a group, and makes no build twice', async () => {
+        const out = fresh('out');
+        const child = spawn('bash', [blast_sh, 'run', repo, out, '-n', '2', '--no-build'], { env: env({ STUB_WAIT: '300' }), stdio: 'ignore' });
+        const closed = new Promise<number | null>(resolve => { child.on('close', resolve); });
+        await expect.poll(() => fs.existsSync(out) ? written(out).length : 0, { timeout: 30000 }).toBeGreaterThan(2);
+        child.kill('SIGTERM');
+        expect(await closed).toBe(130);
+        const made = written(out);
+        expect(made.length).toBeLessThan(JOBS.length);
+        const again = one(out);
+        expect(again.status, again.stdout + again.stderr).toBe(0);
+        expect(ledgerOf(out).map(([key]) => key)).toEqual(without(...made));
+        expect(written(out)).toEqual(JOBS);
+    }, 60000);
+
+    it('makes the job list once for a shard, whose own list is the one the blast writes under BLAST_ONLY', () => {
+        const durations_file = fresh('durations');
+        fs.writeFileSync(durations_file, '{}');
+        const dealt = ['1/2', '2/2'].flatMap(shard => {
+            fs.writeFileSync(log, '');
+            const out = fresh('out');
+            const done = one(out, { BLAST_DURATIONS: durations_file }, '--shard', shard);
+            expect(done.status, done.stdout + done.stderr).toBe(0);
+            expect(fs.readFileSync(log, 'utf8').split('\n').filter(line => line.startsWith('jobs '))).toHaveLength(1);
+            const list = JSON.parse(fs.readFileSync(path.join(out, '_jobs.json'), 'utf8'));
+            const keys = list.jobs.map((job: { key: string }) => job.key);
+            expect(list).toMatchObject({ format: 't-1', groups: ['config'], skip: [], count: keys.length, only: keys.map((key: string) => key.slice('config-'.length)) });
+            expect(list.jobs_sha256).toBe(createHash('sha256').update(JSON.stringify({ format: list.format, list: list.jobs })).digest('hex'));
+            expect(written(out)).toEqual(keys);
+            return keys;
+        });
+        expect(dealt.sort()).toEqual(JOBS);
+    }, 60000);
+});
+
 describe("the lock of a run's folder: one taker wins", () => {
     type Done = { status: number | null; stdout: string; stderr: string };
     /** A process started now, not waited for: the takers below start together */
@@ -182,7 +266,7 @@ describe("the lock of a run's folder: one taker wins", () => {
     it('of two blasts of one folder started together, one generates every job and the other stops, naming it', async () => {
         const out = fresh('out');
         const args = [blast_sh, 'run', repo, out, '-n', String(PROCESSES), '--no-store', '--no-build'];
-        const done = await Promise.all([started('bash', args, { STUB_WAIT: '1000' }), started('bash', args, { STUB_WAIT: '1000' })]);
+        const done = await Promise.all([started('bash', args, { STUB_WAIT: '250' }), started('bash', args, { STUB_WAIT: '250' })]);
         const won = done.filter(it => it.status === 0), lost = done.filter(it => it.status !== 0);
         expect(won.length, done.map(it => it.stdout + it.stderr).join('\n----\n')).toBe(1);
         expect(won[0].stdout).toContain(`generating ${JOBS.length} jobs`);

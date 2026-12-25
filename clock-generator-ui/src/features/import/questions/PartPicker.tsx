@@ -6,7 +6,7 @@ import { isItemRef, RecipeSet, sameItem, type ItemRef } from 'clock-generator/li
 import { useGameNames } from '@/hooks/useGameNames';
 import { beltLaneLabel, entityListLabel } from '@/utils/entityLabel';
 import { regionColour } from '@/utils/layoutColours';
-import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '@/utils/blueprintPaste';
+import { IMPORT_CAUSE_WORDS, NOTHING, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '@/utils/blueprintPaste';
 import type { DraftAccess } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import type { PastedBlueprint } from '@/worker/types';
@@ -64,10 +64,39 @@ function Swatch({ part }: { part: number }) {
 export type CutLaneAsk = 'drill' | 'item';
 const ASK_WORDS: Record<CutLaneAsk, string> = { drill: 'Waiting for drill', item: 'Item needed' };
 
+interface SupplyFieldProps {
+    lane: ImportCutLane & { supply_key: string };
+    answer: string | ItemRef | null | undefined;
+    onAnswer: (key: string, value: string) => void;
+    onClearAnswer?: (key: string) => void;
+    drafts?: DraftAccess;
+}
+
+const hasSupply = (lane: ImportCutLane): lane is SupplyFieldProps['lane'] => lane.supply_key !== undefined;
+
+/** The supply the user can state for a lane; until then the lane's capacity, marked to check. The caller lays its pieces out. */
+export function SupplyField({ lane, answer, onAnswer, onClearAnswer, drafts }: SupplyFieldProps) {
+    const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
+    const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
+    return <>
+        <LaneRateField label="Supply, items a second" sx={{ width: 190 }} value={stated ? typed : lane.capacity} input_aria_label={`Supply of ${laneText(lane)}`}
+            {...drafts && { draft: drafts.get(lane.supply_key, lane.item), onDraftChange: draft => drafts.set(lane.supply_key, lane.item, draft) }}
+            onChange={value => {
+                if (value !== undefined) onAnswer(lane.supply_key, String(value));
+                else if (onClearAnswer) onClearAnswer(lane.supply_key);
+                else onAnswer(lane.supply_key, '');
+            }} />
+        {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
+        {!stated && <Typography variant="caption" color="textSecondary">the lane's capacity; what feeds it is not in the selection</Typography>}
+    </>;
+}
+
 /** One lane where the selection is cut: where items come in (with the supply the user can state) or go out */
-function CutLane({ lane, asked, answer, onAnswer, onClearAnswer, onOpen, drafts }: {
+function CutLane({ lane, asked, nothing, answer, onAnswer, onClearAnswer, onOpen, drafts }: {
     lane: PartCutLane;
     asked: CutLaneAsk | null;
+    /** The user answered that the lane is empty */
+    nothing: boolean;
     answer: string | ItemRef | null | undefined;
     onAnswer: (key: string, value: string) => void;
     onClearAnswer?: (key: string) => void;
@@ -75,32 +104,19 @@ function CutLane({ lane, asked, answer, onAnswer, onClearAnswer, onOpen, drafts 
     onOpen?: (asked: CutLaneAsk) => void;
     drafts?: DraftAccess;
 }) {
-    const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
-    const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
-    const shown = stated ? typed : lane.capacity;
-    const blank = lane.empty || asked === null ? <Typography variant="body2" color="text.secondary">{lane.empty ? 'empty' : 'item unknown'}</Typography>
+    const blank = lane.empty || asked === null ? <Typography variant="body2" color="textSecondary">{!lane.empty ? 'item unknown' : nothing ? NOTHING : 'empty'}</Typography>
         : onOpen ? <Link component="button" type="button" variant="body2" onClick={() => onOpen(asked)}>{ASK_WORDS[asked]}</Link>
-        : <Typography variant="body2" color="text.secondary">{ASK_WORDS[asked]}</Typography>;
+        : <Typography variant="body2" color="textSecondary">{ASK_WORDS[asked]}</Typography>;
     const item = lane.item === null ? blank : <>
         <ItemIcon item={lane.item} size={20} alt="" /><Typography variant="body2" sx={{ minWidth: 120 }}><GameName id={lane.item} with_quality_pip /></Typography></>;
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
         {item}
-        {lane.role === 'takes' && lane.supply_key !== undefined && <>
-            <LaneRateField label="Supply, items a second" sx={{ width: 190 }} value={shown} input_aria_label={`Supply of ${laneText(lane)}`}
-                {...drafts && { draft: drafts.get(lane.supply_key, lane.item), onDraftChange: draft => drafts.set(lane.supply_key!, lane.item, draft) }}
-                onChange={value => {
-                    if (value !== undefined) onAnswer(lane.supply_key!, String(value));
-                    else if (onClearAnswer) onClearAnswer(lane.supply_key!);
-                    else onAnswer(lane.supply_key!, '');
-                }} />
-            {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
-            {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
-        </>}
-        {lane.terminal_lanes?.map(terminal => <Typography key={`${terminal.place}/${terminal.lane}`} variant="caption" color="text.secondary">
+        {lane.role === 'takes' && hasSupply(lane) && <SupplyField lane={lane} answer={answer} onAnswer={onAnswer} onClearAnswer={onClearAnswer} drafts={drafts} />}
+        {lane.terminal_lanes?.map(terminal => <Typography key={`${terminal.place}/${terminal.lane}`} variant="caption" color="textSecondary">
             {laneText(terminal)} carries {formatNumberText(terminal.capacity)} a second
         </Typography>)}
-        {lane.role === 'drops' && lane.target && <Typography variant="caption" color="text.secondary">the setpoint of this section</Typography>}
+        {lane.role === 'drops' && lane.target && <Typography variant="caption" color="textSecondary">the setpoint of this section</Typography>}
     </Box>;
 }
 
@@ -115,6 +131,7 @@ export function CutLanes({ lanes, questions, answers, onAnswer, onClearAnswer, o
         {lanes.map(lane => <CutLane key={`${lane.role}:${lane.line}:${lane.lane}`} lane={lane}
             asked={lane.awaits_drill_ore === true ? 'drill'
                 : questions.some(question => question.kind === 'lane-item' && question.subject.entity_number === lane.line && question.subject.lane === lane.lane) ? 'item' : null}
+            nothing={answers[`lane-item:${lane.line}:${lane.lane}`] === null}
             answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} onClearAnswer={onClearAnswer}
             onOpen={onOpenLane && (asked => onOpenLane(lane, asked))} drafts={drafts} />)}
     </Box>;
@@ -133,7 +150,7 @@ export function ProductPicker({ pasted, answers, onAnswer, onClearAnswer, onOpen
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         {regions.includes('products') && <>
         <Typography variant="subtitle2">{heading}</Typography>
-        {selected === null && <Typography variant="caption" color="text.secondary">{within_section ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product}</Typography>}
+        {selected === null && <Typography variant="caption" color="textSecondary">{within_section ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product}</Typography>}
         <RadioGroup aria-label={heading} value={selected_index} onChange={(_, value) => onSelect(pasted.products?.[Number(value)]?.item ?? null)}>
             {pasted.products?.map((product, index) => <FormControlLabel key={index} value={index} control={<Radio size="small" />}
                 disabled={product.unavailable !== undefined}
@@ -206,7 +223,7 @@ export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onOpenLan
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         {regions.includes('sections') && <>
         <Typography variant="subtitle2">Section to clock</Typography>
-        <Typography variant="caption" color="text.secondary">Pick a section here or on the layout. A box takes each group or copy with a machine centre inside.</Typography>
+        <Typography variant="caption" color="textSecondary">Pick a section here or on the layout. A box takes each group or copy with a machine centre inside.</Typography>
         <RadioGroup aria-label="Section to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
             <FormControlLabel value={WHOLE} control={<Radio size="small" />} label={`The whole paste (${machinesText(total)})`} />
             {parts.map((part, index) => <FormControlLabel key={part.key} value={`part:${part.key}`} control={<Radio size="small" />}
@@ -222,13 +239,13 @@ export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onOpenLan
         </Typography>
         </>}
         {regions.includes('groups') && <>
-        <Typography variant="caption" color="text.secondary">Inserters join machines in a group. A belt does not join groups.</Typography>
+        <Typography variant="caption" color="textSecondary">Inserters join machines in a group. A belt does not join groups.</Typography>
         {parts.map((part, index) => <Disclosure key={part.key} summary={`${part.copies === undefined ? 'Groups' : 'Copies'} in section ${index + 1}`}>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
                 <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)}
                     slotProps={{ input: { 'aria-describedby': last_unit === unit.key ? note_id : undefined } }} />}
                     label={part.copies === undefined ? `Group ${ordinal + 1}: ${machineNames(machineIds(unit))}` : `Copy ${ordinal + 1} of ${part.copies}`} />
-                {last_unit === unit.key && <Typography id={note_id} variant="caption" color="text.secondary">{LAST_UNIT_NOTE}</Typography>}
+                {last_unit === unit.key && <Typography id={note_id} variant="caption" color="textSecondary">{LAST_UNIT_NOTE}</Typography>}
             </Box>)}
         </Disclosure>)}
         </>}

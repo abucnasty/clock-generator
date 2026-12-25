@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, Option } from "clock-generator/light";
-import { fireEvent, within, screen } from '@testing-library/react';
+import { act, fireEvent, within, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeBlueprintFileBrowser, importBlueprint, installRunBackend, validateConfig, FactorioDataService, ConfigSchema, type Config, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
@@ -11,8 +11,9 @@ import researchJson from 'clock-generator/test-data/import/parts/all-research.js
 import { show } from '@/test/fixtures';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import type { PastedBlueprint } from '@/worker/types';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ContextType } from 'react';
 import { BlueprintImportPanel as Panel, BlueprintNotes } from './BlueprintImportPanel';
+import { PictureLinksContext } from './usePictureLinks';
 import { ImportProvider, useImportActions, useImportState, type ImportPanelActions, type ImportPanelState } from '@/features/import';
 import { BlueprintMachineValues } from '../preview/ImportChoices';
 import { settledMadeBuild, workerAnswerOfEntities } from '@/test/madeBuild';
@@ -76,6 +77,7 @@ function pastedOf({ places = [1, 2], questions = [], written = false, drill = fa
                 drills: drill ? [{ id: 2, type: 'electric-mining-drill', mined_item_name: null, speed_bonus: 0, productivity: 0, target: { type: 'machine', id: 1 }, position: { x: 20, y: 0 }, direction: 0 }] : [],
             },
             not_clocked: [],
+            left_out_drills: [],
         },
     } as unknown as PastedBlueprint;
 }
@@ -98,8 +100,8 @@ it('draws the proof numbered unit of a plan on the whole paste, without a questi
 type ImportProps = Pick<ComponentProps<typeof BlueprintImportPanel>, 'answers' | 'onAnswer'>;
 
 /** The panel under its provider, from one flat list of what a test sets */
-function BlueprintImportPanel({ settings, footer, narrow, short, onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange, ...state }:
-    ImportPanelState & ImportPanelActions & ComponentProps<typeof Panel>) {
+function BlueprintImportPanel({ settings, footer, narrow, short, onProfileChange, onAnswer, onClearAnswer = () => {}, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange, ...state }:
+    ImportPanelState & Omit<ImportPanelActions, 'onClearAnswer'> & Partial<Pick<ImportPanelActions, 'onClearAnswer'>> & ComponentProps<typeof Panel>) {
     return <ImportProvider state={state} actions={{ onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange }}>
         <Panel settings={settings} footer={footer} narrow={narrow} short={short} />
     </ImportProvider>;
@@ -114,12 +116,27 @@ it('sends an answer only to the current profile after the import changes', () =>
     }
     const form = (profile_id: string, onAnswer: ImportPanelActions['onAnswer']) =>
         <ImportProvider state={{ pasted: pastedOf(), profiles: PROFILES, profile_id, answers: {}, item_names: ITEMS }}
-            actions={{ onProfileChange: vi.fn(), onAnswer }}><Answer /></ImportProvider>;
+            actions={{ onProfileChange: vi.fn(), onAnswer, onClearAnswer: vi.fn() }}><Answer /></ImportProvider>;
     const { rerender } = show(form('old', previous));
     rerender(form('new', current));
     fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
     expect(current).toHaveBeenCalledWith('profile', 'new');
     expect(previous).not.toHaveBeenCalled();
+});
+
+it('gives the dialog its jumps to the first open question and to the picture, and takes them back when it closes', () => {
+    const first_blocker: NonNullable<ImportPanelState['first_blocker']> = { current: null };
+    const links: NonNullable<ContextType<typeof PictureLinksContext>> = { placeOf: () => null, show: { current: null } };
+    const { unmount } = show(<PictureLinksContext value={links}>
+        <BlueprintImportPanel pasted={pastedOf({ questions: LANES() })} profiles={PROFILES} profile_id="none" onProfileChange={() => {}}
+            answers={{}} onAnswer={() => {}} item_names={ITEMS} first_blocker={first_blocker} />
+    </PictureLinksContext>);
+    act(() => first_blocker.current!());
+    expect(document.activeElement).toBe(within(question()).getByRole('heading', { level: 3 }));
+    expect(links.show.current).toBeTypeOf('function');
+    unmount();
+    expect(first_blocker.current).toBeNull();
+    expect(links.show.current).toBeNull();
 });
 
 function draw(pasted: PastedBlueprint, props: Partial<ImportProps> = {}) {
@@ -241,18 +258,27 @@ describe('the layout view of the import dialog', () => {
         expect(row(container, 'lane-item:14:2')!.getAttribute('data-answered')).toBeNull();
     });
 
-    it('does not unlock or change a filled lane through stale questions asked under another selection', () => {
+    it('keeps an answered lane and the lane it filled changeable after the section changes, and answers neither', () => {
         const under = (units: number[], pasted: PastedBlueprint): PastedBlueprint => ({ ...pasted, selection: { units, parts: [1], lanes: [] } } as PastedBlueprint);
         const { container, onAnswer, again } = draw(under([1], pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] })));
         const filled = under([2], pastedOf({ written: true, questions: [laneQuestion(38, 2, 1)] }));
         filled.layout.lines[0] = { ...filled.layout.lines[0], filled_lanes: [2] };
         again(filled, { 'lane-item:14:1': fixtureItem('inserter') });
         pickOnDrawing(container, 'Belt 1');
-        expect(row(container, 'lane-item:14:2')).toBeNull();
-        const lane2 = within(question()).getByRole('group', { name: /lane 2, screen left/ });
-        expect(lane2.getAttribute('aria-label')).toBe('Belt 1, south, lane 2, screen left, transport-belt, fixed');
-        expect(within(lane2).queryByRole('button')).toBeNull();
+        expect(row(container, 'lane-item:14:1')!.getAttribute('data-answered')).toBe('');
+        const lane2 = row(container, 'lane-item:14:2')!;
+        expect(lane2.getAttribute('data-answered')).toBeNull();
+        expect(within(lane2).getAllByRole('button').length).toBeGreaterThan(0);
         expect(onAnswer).not.toHaveBeenCalled();
+    });
+
+    it('keeps a lane fixed after the section changes where the import did not fill it from an answer', () => {
+        const under = (units: number[], pasted: PastedBlueprint): PastedBlueprint => ({ ...pasted, selection: { units, parts: [1], lanes: [] } } as PastedBlueprint);
+        const { container, again } = draw(under([1], pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] })));
+        again(under([2], pastedOf({ written: true, questions: [laneQuestion(38, 2, 1)] })), { 'lane-item:14:1': fixtureItem('inserter') });
+        pickOnDrawing(container, 'Belt 1');
+        expect(row(container, 'lane-item:14:2')).toBeNull();
+        expect(within(question()).getByRole('group', { name: /lane 2, screen left/ }).getAttribute('aria-label')).toBe('Belt 1, south, lane 2, screen left, transport-belt, fixed');
     });
 
     it('keeps a fixed (never-asked or drop-fed) lane read-only with no row', () => {
@@ -486,6 +512,11 @@ describe('the machines that are not clocked', () => {
         expect(view(container)).not.toBeNull();
     });
 
+    it('gives a machine without a row no number that another machine has', () => {
+        const { container } = draw(workerAnswerOfEntities([{ ...MIXED_UNIT[0], entity_number: 3 }, { ...MIXED_UNIT[2], entity_number: 1 }, { ...MIXED_UNIT[3] }]));
+        expect(notClocked(container)).toEqual(['Machine 3, not clocked: it has no recipe.']);
+    });
+
     it('draws a standalone machine without a row without giving it a selectable section', () => {
         const onSelectUnits = vi.fn();
         const pasted = workerAnswerOfEntities([MIXED_UNIT[0], MIXED_UNIT[3],
@@ -514,6 +545,35 @@ describe('the machines that are not clocked', () => {
         ], [[1, 1, 2, 1]]));
         expect(notClocked(container)).toEqual(['Machine 1, not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.']);
         expect(notClocked(container).join('')).not.toMatch(/not read/);
+    });
+
+    /** Drill 3 drops onto the belt 5, drill 2 onto the ground, and the ore of drill 6 is asked */
+    const LEFT_OUT_DRILLS = [
+        { entity_number: 1, name: 'assembling-machine-2', position: { x: 40.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+        { entity_number: 4, name: 'assembling-machine-2', position: { x: 46.5, y: 1.5 } },
+        { entity_number: 3, name: 'electric-mining-drill', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 5, name: 'transport-belt', position: { x: 1.5, y: 2.5 }, direction: 4 },
+        { entity_number: 2, name: 'electric-mining-drill', position: { x: 20.5, y: 4.5 } },
+        { entity_number: 6, name: 'electric-mining-drill', position: { x: 30.5, y: 4.5 } },
+        { entity_number: 7, name: 'electric-furnace', position: { x: 30.5, y: 1.5 } },
+    ];
+
+    it('lists the drills the import leaves out below the machines that are not clocked, each with its reason', () => {
+        const { container } = draw(workerAnswerOfEntities(LEFT_OUT_DRILLS));
+        const list = container.querySelector('[aria-label="Left out drills"]');
+        expect([...list?.querySelectorAll('li') ?? []].map(item => item.textContent)).toEqual([
+            'Drill 2, left out: it drops into nothing the site reads.',
+            'Drill 3, left out: it drops onto a belt, which the site does not take from a mining drill. The site assumes this belt lane is full unless you set its supply rate.',
+        ]);
+        expect(notClocked(container)).toEqual([
+            'Machine 4, not clocked: it has no recipe.', expect.stringMatching(/^Machine 7, not clocked: /),
+        ]);
+        expect(list!.previousElementSibling?.getAttribute('aria-label')).toBe('Not clocked');
+    });
+
+    it('shows no list of left out drills where the import leaves none out', () => {
+        const { container } = draw(workerAnswerOfEntities(NO_RECIPE));
+        expect(container.querySelector('[aria-label="Left out drills"]')).toBeNull();
     });
 
     /** The checker's probe: a chest shares the machine's entity number, and the world keeps the first entity of a number, the machine */
@@ -585,55 +645,6 @@ it('identifies omitted supply inserters by blueprint number and explains both re
     expect(screen.getByText('please check')).toBeTruthy();
 });
 
-describe('the note on dropped circuit conditions', () => {
-    /**
-     * `count` rows of a chest, an inserter with a circuit condition and a machine, four tiles apart; the inserters of the
-     * rows in `spoiled` also take spoiled items first, which gives each of them a note of its own after its circuit note
-     */
-    const enabledRows = (count: number, spoiled: readonly number[] = []) => Array.from({ length: count }, (_, row) => {
-        const x = row * 4 + 1.5;
-        return [
-            { entity_number: row * 3 + 1, name: 'wooden-chest', position: { x, y: 0.5 } },
-            { entity_number: row * 3 + 2, name: 'inserter', position: { x, y: 1.5 }, direction: 0, ...(spoiled.includes(row) && { spoil_priority: 'spoiled-first' }),
-                control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'iron-plate' }, comparator: '>', constant: 0 } } },
-            { entity_number: row * 3 + 3, name: 'assembling-machine-2', position: { x, y: 3.5 }, recipe: 'iron-gear-wheel' },
-        ];
-    }).flat();
-    const enableLines = (container: HTMLElement) => [...container.querySelectorAll('[data-note="circuit:enable"]')];
-
-    it('says once how many inserters lost their circuit condition, where the first of their notes stood', () => {
-        const pasted = workerAnswerOfEntities(enabledRows(5, [0, 2]));
-        expect(pasted.notes.filter(note => note.code === 'circuit:enable')).toHaveLength(5);
-        const { container } = show(<BlueprintNotes pasted={pasted} />);
-        const lines = enableLines(container);
-        expect(lines).toHaveLength(1);
-        expect(lines[0].textContent).toBe('Dropped the circuit conditions from 5 inserters upon import. The generated clock controls them.');
-        // one inserter icon, with its quality badge
-        expect([...lines[0].querySelectorAll('img')].map(icon => icon.getAttribute('alt'))).toEqual(['inserter', '']);
-        // the engine's notes: circuit 2, spoiled 2, circuit 5, circuit 8, spoiled 8, circuit 11, circuit 14
-        expect(pasted.notes.map(note => note.code)).toEqual(['circuit:enable', 'inserter:spoiled-first', 'circuit:enable', 'circuit:enable',
-            'inserter:spoiled-first', 'circuit:enable', 'circuit:enable']);
-        expect([...container.querySelectorAll('[data-note]')].map(line => line.getAttribute('data-note')))
-            .toEqual(['circuit:enable', 'inserter:spoiled-first', 'inserter:spoiled-first']);
-    });
-
-    it('shows a plain inserter icon when the inserters differ in type', () => {
-        const rows = enabledRows(3).map(entity => entity.entity_number === 2 ? { ...entity, name: 'fast-inserter' } : entity);
-        const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(rows)} />);
-        const lines = enableLines(container);
-        expect(lines).toHaveLength(1);
-        expect(lines[0].textContent).toBe('Dropped the circuit conditions from 3 inserters upon import. The generated clock controls them.');
-        expect([...lines[0].querySelectorAll('img')].map(icon => icon.getAttribute('alt'))[0]).toBe('inserter');
-        expect(lines[0].querySelector('img[alt="fast-inserter"]')).toBeNull();
-    });
-
-    it('says it in the singular for one inserter', () => {
-        const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(enabledRows(1))} />);
-        expect(enableLines(container).map(line => line.textContent))
-            .toEqual(['Dropped the circuit condition from 1 inserter upon import. The generated clock controls it.']);
-    });
-});
-
 describe('the Paste from Factorio guide', () => {
     it('says how to copy a blueprint, and leads to no mod', () => {
         show(<PasteFromFactorioDialog prompt={null} prompt_id={0} onSubmit={vi.fn()} onClose={vi.fn()} />);
@@ -677,7 +688,7 @@ it('commits a paste lane rate with Enter (13)', async () => {
     expect(onAnswer).toHaveBeenLastCalledWith(question.key, '2.5');
 });
 
-it('names the confirmation choices for the lane sharing question (15)', async () => {
+it('names the confirmation choices for the lane sharing question', async () => {
     const question = sharingQuestion(38, 2);
     const onAnswer = vi.fn();
     const { user, container } = draw(pastedOf({ questions: [question] }), { onAnswer });
@@ -853,10 +864,10 @@ describe('the paired editor below the picture', () => {
     const editor = () => screen.getByRole('region', { name: 'Question' });
     const laneGroups = () => within(editor()).getAllByRole('group').filter(group => /, lane \d/.test(group.getAttribute('aria-label') ?? ''));
 
-    it('shows both lanes of the first open belt together, in the order of its southbound stretch, and no other belt', () => {
+    it('shows both lanes of the first open belt together, lane 1 first on its southbound stretch, and no other belt', () => {
         const { container } = drawWith(pastedOf({ questions: LANES() }));
         expect(within(editor()).getByRole('group', { name: 'Belt 1, south' }).tagName).toBe('FIELDSET');
-        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 2, screen left, open', 'Belt 1, south, lane 1, screen right, open']);
+        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 1, screen right, open', 'Belt 1, south, lane 2, screen left, open']);
         expect(within(editor()).getAllByText('Open')).toHaveLength(2);
         expect(row(container, 'lane-item:38:1')).toBeNull();
         expect(container.querySelector('[data-lane-editor]')).toBeNull();
@@ -913,6 +924,11 @@ describe('the paired editor below the picture', () => {
         expect(editor().querySelector('[data-question="lane-export:14:2"]')).not.toBeNull();
     });
 
+    it('shows the export rate of lane 1 above that of lane 2 on a southbound belt', () => {
+        drawWith(pastedOf({ written: true, questions: [exportQuestion(14, 1, 1), exportQuestion(14, 1, 2)] }));
+        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 1, screen right, iron-plate, open', 'Belt 1, south, lane 2, screen left, iron-plate, open']);
+    });
+
     it('says one underground entrance a recheck took away is gone while another on the belt stays', async () => {
         const withEntrances = (pasted: PastedBlueprint, entrances: number[]) => {
             Object.assign(pasted.layout, { output_lines: [{ first: 14, pieces: [14, 15, 16] }], unpaired_output_entrances: entrances });
@@ -948,7 +964,7 @@ describe('the paired editor below the picture', () => {
         expect(onStaleAnswers).toHaveBeenCalledTimes(1);
     });
 
-    it('orders the pair by the stretch clicked on a bent belt, and by its first stretch before that', () => {
+    it('names the sides by the stretch clicked on a bent belt, and by its first stretch before that, lane 1 always first', () => {
         framing.camera = { x: 0, y: 0, zoom: 1 };
         try {
             const pasted = pastedOf({ questions: LANES() });
@@ -960,13 +976,13 @@ describe('the paired editor below the picture', () => {
                 { entity_number: 38, name: 'transport-belt', line: 38, kind: 'belt', x: 10.5, y: 0.5, width: 1, height: 1, direction: 8, shape: 'straight' },
             ];
             const { container } = drawWith(pasted);
-            expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 2, screen left, open', 'Belt 1, south, lane 1, screen right, open']);
+            expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 1, screen right, open', 'Belt 1, south, lane 2, screen left, open']);
             const surface = view(container)!.querySelector('[data-route-surface]')!;
             const at = { clientX: -2.5 * 24, clientY: 2.5 * 24, pointerId: 1, button: 0 };
             fireEvent.pointerDown(surface, at);
             fireEvent.pointerUp(surface, at);
             expect(within(editor()).getByRole('group', { name: 'Belt 1, west' })).toBeDefined();
-            expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, west, lane 2, top, open', 'Belt 1, west, lane 1, bottom, open']);
+            expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, west, lane 1, bottom, open', 'Belt 1, west, lane 2, top, open']);
         } finally {
             framing.camera = null;
         }
@@ -975,7 +991,7 @@ describe('the paired editor below the picture', () => {
     it('stays on the belt after an answer, and Next then moves to the next open belt; Back returns without undoing the answer', async () => {
         const { user, again, onAnswer } = drawWith(pastedOf({ questions: LANES() }));
         expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Next/ }).disabled).toBe(true);
-        await user.click(within(laneGroups()[1]).getByRole('button', { name: 'inserter' }));
+        await user.click(within(laneGroups()[0]).getByRole('button', { name: 'inserter' }));
         expect(onAnswer).toHaveBeenLastCalledWith('lane-item:14:1', fixtureItem('inserter'));
         again(pastedOf({ questions: LANES().slice(2), written: true }), { 'lane-item:14:1': fixtureItem('inserter'), 'lane-item:14:2': fixtureItem('transport-belt') });
         // the answer moves nothing
@@ -995,7 +1011,7 @@ describe('the paired editor below the picture', () => {
         const filled = pastedOf({ written: true, questions: [] });
         filled.layout.lines[0] = { ...filled.layout.lines[0], filled_lanes: [2] };
         again(filled, { 'lane-item:14:1': fixtureItem('inserter') });
-        const [lane2, lane1] = laneGroups();
+        const [lane1, lane2] = laneGroups();
         expect(lane1.getAttribute('aria-label')).toBe('Belt 1, south, lane 1, screen right, inserter, answered');
         expect(lane2.getAttribute('aria-label')).toBe('Belt 1, south, lane 2, screen left, transport-belt, inferred');
         expect(within(lane2).getByText('Inferred')).toBeDefined();
@@ -1030,6 +1046,198 @@ describe('the paired editor below the picture', () => {
         expect(within(screen.getByRole('region', { name: 'Review all' })).getByRole<HTMLInputElement>('radio', { name: /Defaults/ }).checked).toBe(true);
         await user.click(screen.getByRole('button', { name: 'Resume at first open' }));
         expect(within(editor()).getByRole('group', { name: 'Belt 1, south' })).toBeDefined();
+    });
+
+    /** The paste cut at these lanes of its belts; a lane with an item has a supply field unless told otherwise */
+    const cutAt = (pasted: PastedBlueprint, lanes: { first?: number; place?: number; lane: 1 | 2; item: string | null; supply?: boolean }[]): PastedBlueprint => ({
+        ...pasted, selection: { units: [1], parts: [1], lanes: lanes.map(({ first = 14, place = 1, lane, item, supply = item !== null }) => ({
+            line: first, place, lane, item: item === null ? null : fixtureItem(item), role: 'takes', capacity: 15, target: false,
+            ...(supply && { supply_key: `lane-supply:${first}:${lane}` }),
+        })) },
+    } as unknown as PastedBlueprint);
+    const supplyField = (lane: 1 | 2, place = 1) => within(editor()).queryByRole<HTMLInputElement>('spinbutton', { name: `Supply of Belt ${place}, lane ${lane}` });
+    const heading = () => within(editor()).getByRole('heading', { level: 3 }).textContent;
+    const BOTH_SUPPLIES = [{ lane: 1, item: 'inserter' }, { lane: 2, item: 'transport-belt' }] as const;
+
+    it('has the supply of a belt on the screen of its items, with no part of its own', () => {
+        drawWith(cutAt(pastedOf({ questions: [laneQuestion(14, 1, 2), exportQuestion(14, 1, 1)] }), [{ lane: 1, item: 'inserter' }]));
+        expect(heading()).toBe('Belt 1');
+        expect(supplyField(1)?.value).toBe('15');
+        const parts = within(editor()).getByRole('navigation', { name: 'Parts of belt 1' });
+        expect(within(parts).getAllByRole('button')).toHaveLength(2);
+        expect(within(parts).queryByRole('button', { name: /^Supply/ })).toBeNull();
+    });
+
+    it('counts only the fields that hold up Next in the line that says so and in the words of a move', async () => {
+        const questions = [laneQuestion(14, 1, 2), laneQuestion(38, 2, 1)];
+        const { user, again } = drawWith(cutAt(pastedOf({ questions: [laneQuestion(14, 1, 1), ...questions] }), []));
+        expect(within(editor()).getByText('Next waits for the open fields here.')).toBeDefined();
+        again(cutAt(pastedOf({ questions }), [{ lane: 1, item: 'inserter' }]), { 'lane-item:14:1': fixtureItem('inserter') });
+        expect(supplyField(1)).not.toBeNull();
+        expect(within(editor()).getByText('Next waits for the open field here.')).toBeDefined();
+        await user.click(screen.getByRole('button', { name: 'Review all' }));
+        await user.click(screen.getByRole('button', { name: 'Resume at first open' }));
+        expect(screen.getByText('Moved to Belt 1, 2 open answers')).toBeDefined();
+    });
+
+    it('opens the screen of a belt with only supplies, also where the picture has no such belt, and passes it by with Next', async () => {
+        for (const place of [1, 9]) {
+            const lanes = BOTH_SUPPLIES.map(lane => ({ ...lane, place, first: place === 1 ? 14 : 99 }));
+            const { user, unmount } = drawWith(cutAt(pastedOf({ questions: [laneQuestion(38, 2, 1)] }), lanes));
+            expect(heading()).toBe('Belt 2');
+            await user.click(screen.getByRole('button', { name: 'Review all' }));
+            await user.click(screen.getByRole('button', { name: `Edit Belt ${place}` }));
+            expect(heading()).toBe(`Belt ${place}`);
+            expect([supplyField(1, place)?.value, supplyField(2, place)?.value]).toEqual(['15', '15']);
+            expect(within(editor()).queryByText(/^Next waits/)).toBeNull();
+            expect(within(editor()).queryByRole('status')).toBeNull();
+            await user.click(screen.getByRole('button', { name: 'Next: Belt 2' }));
+            expect(heading()).toBe('Belt 2');
+            unmount();
+        }
+    });
+
+    it('leads to the belt\'s screen for a supply with a mistake, which keeps Import off, and keeps the entry across Next and Back', async () => {
+        const onRateDraftsChange = vi.fn();
+        const { user } = drawWith(cutAt(pastedOf(), BOTH_SUPPLIES.map(lane => ({ ...lane }))), { onRateDraftsChange });
+        await user.click(screen.getByRole('button', { name: 'Review all' }));
+        await user.click(screen.getByRole('button', { name: 'Edit Belt 1' }));
+        await user.clear(supplyField(2)!);
+        await user.type(supplyField(2)!, '1/0');
+        await user.tab();
+        expect(onRateDraftsChange).toHaveBeenLastCalledWith(1);
+        expect(within(editor()).getByText('Next waits for the open field here.')).toBeDefined();
+        await user.click(screen.getByRole('button', { name: 'Review all' }));
+        await user.click(screen.getByRole('button', { name: 'Resume at first open' }));
+        expect(heading()).toBe('Belt 1');
+        expect(supplyField(2)?.value).toBe('1/0');
+        expect(supplyField(2)?.getAttribute('aria-invalid')).toBe('true');
+    });
+
+    it('comes back to the belt\'s items and supply with Back after a change', async () => {
+        const { user, again, onAnswer } = drawWith(cutAt(pastedOf({ questions: LANES() }), []));
+        const answers = { 'lane-item:14:1': fixtureItem('inserter'), 'lane-item:14:2': fixtureItem('transport-belt') };
+        const pasted = cutAt(pastedOf({ written: true, questions: LANES().slice(2) }), BOTH_SUPPLIES.map(lane => ({ ...lane })));
+        again(pasted, answers);
+        await user.clear(supplyField(1)!);
+        await user.type(supplyField(1)!, '12');
+        await user.tab();
+        expect(onAnswer).toHaveBeenLastCalledWith('lane-supply:14:1', '12');
+        again(pasted, { ...answers, 'lane-supply:14:1': '12' });
+        await user.click(screen.getByRole('button', { name: 'Next: Belt 2' }));
+        await user.click(screen.getByRole('button', { name: 'Back' }));
+        expect(heading()).toBe('Belt 1');
+        expect([supplyField(1)?.value, supplyField(2)?.value]).toEqual(['12', '15']);
+        expect(onAnswer).toHaveBeenCalledTimes(1);
+    });
+
+    const laneBox = (lane: 1 | 2) => editor().querySelector<HTMLElement>(`[data-lane="${lane}"]`)!;
+
+    it('shows in each lane\'s box its item first and its supply below, with one state mark, on a phone too', () => {
+        for (const narrow of [false, true]) {
+            const pasted = cutAt(pastedOf({ written: true, questions: [laneQuestion(14, 1, 2)] }), [{ lane: 1, item: 'inserter' }]);
+            const { container, again, unmount } = drawWith(pasted, { narrow });
+            const fixed = laneBox(1);
+            expect(fixed.getAttribute('aria-label')).toBe('Belt 1, south, lane 1, screen right, inserter, fixed');
+            expect(within(fixed).getAllByText('inserter')).toHaveLength(1);
+            expect(fixed.querySelectorAll('[data-state]')).toHaveLength(1);
+            expect(fixed.contains(supplyField(1))).toBe(true);
+            expect(within(fixed).getByText('please check')).toBeDefined();
+            expect(within(fixed).getByText('the lane\'s capacity; what feeds it is not in the selection')).toBeDefined();
+            expect(within(laneBox(2)).queryByRole('spinbutton')).toBeNull();
+            again(cutAt(pastedOf({ written: true }), BOTH_SUPPLIES.map(lane => ({ ...lane }))), { 'lane-item:14:2': fixtureItem('transport-belt'), 'lane-supply:14:2': '12' });
+            const answered = laneBox(2);
+            expect(answered.querySelectorAll('[data-state]')).toHaveLength(1);
+            expect(answered.querySelector('[data-state]')?.getAttribute('data-state')).toBe('answered');
+            expect(supplyField(2)?.value).toBe('12');
+            expect(within(answered).queryByText('please check')).toBeNull();
+            expect(within(answered).getByRole('button', { name: /^transport-belt/ }).compareDocumentPosition(within(answered).getByRole('spinbutton'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+            expect(within(editor()).queryByText(/^Takes from/)).toBeNull();
+            expect(within(editor()).queryByText(/^Where the selection is cut/)).toBeNull();
+            // lane 1 stands above lane 2, in a wide window and on a phone
+            expect(getComputedStyle(laneBox(1).parentElement!).flexDirection).toBe('column');
+            expect([...container.querySelectorAll('[data-lane]')].map(box => box.getAttribute('data-lane'))).toEqual(['1', '2']);
+            unmount();
+        }
+    });
+
+    it('shows the known item and the supply of a lane where the picture has no such belt', async () => {
+        const { user } = drawWith(cutAt(pastedOf(), BOTH_SUPPLIES.map(lane => ({ ...lane, place: 9, first: 99 }))));
+        await user.click(screen.getByRole('button', { name: 'Review all' }));
+        await user.click(screen.getByRole('button', { name: 'Edit Belt 9' }));
+        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 9, lane 1, inserter, fixed', 'Belt 9, lane 2, transport-belt, fixed']);
+        for (const lane of [1, 2] as const) expect(laneBox(lane).contains(supplyField(lane, 9))).toBe(true);
+    });
+
+    it('keeps a lane with a supply and no known item where the picture has no such belt', async () => {
+        const { user } = drawWith(cutAt(pastedOf(), [{ lane: 1, item: 'inserter', place: 9, first: 99 }, { lane: 2, item: null, supply: true, place: 9, first: 99 }]));
+        await user.click(screen.getByRole('button', { name: 'Review all' }));
+        await user.click(screen.getByRole('button', { name: 'Edit Belt 9' }));
+        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 9, lane 1, inserter, fixed', 'Belt 9, lane 2, no item']);
+        expect(laneBox(2).contains(supplyField(2, 9))).toBe(true);
+    });
+
+    it('keeps the focus on the chosen item when the supply field appears after the recheck', async () => {
+        const { user, again } = drawWith(cutAt(pastedOf({ questions: LANES() }), []));
+        const choice = within(laneBox(1)).getByRole('button', { name: 'inserter' });
+        await user.click(choice);
+        expect(document.activeElement).toBe(choice);
+        again(cutAt(pastedOf({ questions: LANES().slice(1) }), [{ lane: 1, item: 'inserter' }]), { 'lane-item:14:1': fixtureItem('inserter') });
+        expect(laneBox(1).contains(supplyField(1))).toBe(true);
+        expect(document.activeElement).toBe(choice);
+    });
+
+    it('names the link to the belt\'s items by whether it has a supply field', () => {
+        const questions = [laneQuestion(14, 1, 2), exportQuestion(14, 1, 1)];
+        const { again } = drawWith(cutAt(pastedOf({ questions }), [{ lane: 1, item: 'inserter' }]));
+        const links = () => within(within(editor()).getByRole('navigation', { name: 'Parts of belt 1' })).getAllByRole('button').map(link => link.firstChild?.textContent);
+        expect(links()).toEqual(['Items and supply', 'Export rates']);
+        // the supply of another belt does not count
+        again(cutAt(pastedOf({ questions }), [{ lane: 1, item: 'inserter', first: 38, place: 2 }]));
+        expect(links()).toEqual(['Items', 'Export rates']);
+        expect(heading()).toBe('Belt 1');
+    });
+
+    describe('a supply field a recheck took away', () => {
+        const asked = [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)];
+        const answered = { 'lane-item:14:1': fixtureItem('inserter'), 'lane-item:14:2': fixtureItem('transport-belt') };
+        const written = (questions: ImportQuestion[] = []) => pastedOf({ written: true, questions });
+        const start = () => {
+            const shown = drawWith(cutAt(pastedOf({ questions: asked }), []));
+            shown.again(cutAt(written(), BOTH_SUPPLIES.map(lane => ({ ...lane }))), answered);
+            expect(supplyField(1)).not.toBeNull();
+            return shown;
+        };
+
+        it('is not said to be gone where the user changed or cleared the item of its lane', () => {
+            for (const answer of [fixtureItem('transport-belt'), null, undefined]) {
+                const { again, unmount } = start();
+                const answers: ImportProps['answers'] = { 'lane-item:14:2': answered['lane-item:14:2'], ...(answer !== undefined && { 'lane-item:14:1': answer }) };
+                // the answer shows first, and the reply that takes the field away comes after it
+                again(cutAt(written(), BOTH_SUPPLIES.map(lane => ({ ...lane }))), answers);
+                again(cutAt(written(answer === null ? [] : [asked[0]]), [{ lane: 1, item: null }, { lane: 2, item: 'transport-belt' }]), answers);
+                expect(supplyField(1)).toBeNull();
+                expect(supplyField(2)).not.toBeNull();
+                expect(within(editor()).queryByRole('status')).toBeNull();
+                unmount();
+            }
+        });
+
+        it('is said to be gone, by the name of its supply, where the item stayed: one of two, and the last one', () => {
+            const { again } = start();
+            again(cutAt(written(), [{ lane: 1, item: 'inserter', supply: false }, { lane: 2, item: 'transport-belt' }]), answered);
+            expect(within(editor()).getByRole('status').textContent).toMatch(/^Belt 1, supply, lane 1 has nothing to answer in the selected scope.*the last check took it away\./);
+            again(cutAt(written(), []), answered);
+            expect(within(editor()).getByRole('status').textContent).toMatch(/^Belt 1, supply, lane 1; Belt 1, supply, lane 2 have nothing to answer in the selected scope/);
+        });
+
+        it('is said to be gone where it was the only field of its belt', async () => {
+            const { user, again } = drawWith(cutAt(written(), [{ lane: 1, item: 'inserter' }]));
+            await user.click(screen.getByRole('button', { name: 'Review all' }));
+            await user.click(screen.getByRole('button', { name: /^Edit Belt 1/ }));
+            again(cutAt(written(), []));
+            expect(within(editor()).getByRole('status').textContent).toMatch(/^Belt 1, supply.* has nothing to answer in the selected scope/);
+        });
     });
 
     it('marks Import settings with the count of circuit filters to check, and holds those filters there', async () => {

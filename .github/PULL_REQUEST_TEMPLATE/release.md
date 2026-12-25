@@ -1,19 +1,22 @@
 ## Overview
 
-{two to four lines: what this release changes for the user, by area (simulation, generation, blueprint, ui)}
+{two to four whole sentences: what this release changes for the user, in the order simulation, generation, blueprint, ui}
 
 ## Shipped
 
-{one line per merged pull request, from `git log --first-parent --format='- %s' <last tag>..`}
+{one line per merged pull request, from `git log --first-parent --format='- %s' <last tag>..`. An urgent fix: only the fixes}
 
-**Version and date:** {generator version, the changelog section dated}
+**Version and date:** {generator version, the dated changelog section}
 
 ## Checklist
 
-- [ ] UAT on the preview of `master`: {who tested which builds, and when}
+- [ ] Into `prod`, from {the commit of `master` | `prod`}, and with these fixes copied after it: {commits, or none}
+- [ ] The branch contains `prod`: `git merge-base --is-ancestor origin/prod HEAD`
+- [ ] UAT on the preview of that commit or of this branch: {address, who tested which builds, and when}
 - [ ] Generator bumped in `clock-generator` and `clock-generator-ui`, with both lock files
-- [ ] Changelog section dated
-- [ ] Record unchanged: the pull request changes no file in `clock-generator/record/`
+- [ ] Dated changelog section written from the entries of the pull requests
+- [ ] Record: no file in `clock-generator/record/` differs from the commit this branch was made from
+- [ ] Merge with a merge commit, then return `prod` to `master` the same way, with `Closes #n` there for: {issues, or none}
 
 ## Impact
 

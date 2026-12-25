@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, canCaptureReplay, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
@@ -137,17 +137,6 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         const assigned = new Set([...generation.tickets.values()].map(({ ticket }) => ticket.id));
         const ticket = search.pending.find(t => t.kind === 'execute' && !assigned.has(t.id));
         if (!ticket) break;
-        if (ticket.id === SHORT_PERIOD_CLOCK_ID) {
-            const task = { id: ticket.id, label: 'Short-period clock', only_when_needed: false };
-            const kept = fillsAreObserved() ? undefined : generation.resume?.short_period;
-            if (kept && reuseTask(generation, task, kept)) {
-                reportProgress(progress_store, generation, task);
-                continueGeneration(deps, generation);
-                return;
-            }
-            dispatchTask(generation, task, base => ({ type: 'short-period', ...base }), true);
-            continue;
-        }
         if (ticket.id === TIGHTEN_SELECTED_MAKER) {
             const combined = rankedGeneration(generation);
             generation.tightening_target = combined.alternatives[combined.selected_index];
@@ -216,10 +205,11 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     user_selection_ref.current = null;
     const recommended = pass === undefined ? recommendedIndexOf(made) : search.result!.display ?? recommendedIndexOf(made);
     const picked = selectionAfterRun(made, null, recommended).index;
-    updateResults({ pick_gone: null, selected_alternative_index: picked });
+    // pick_gone stays: a pick that the list lost during the run is named after it.
+    updateResults({ selected_alternative_index: picked });
     keepShown({ results: keptResultsOf(generation, false), pick: null });
     const selected = made[picked];
-    const identity = selected?.id !== SHORT_PERIOD_CLOCK_ID && proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
+    const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
     const recipes = identity === undefined ? undefined : generation.reused_proofs.get(identity);
     const ledger = selected?.assessment.proof_ledger;
@@ -233,7 +223,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     // publishAlternatives just recorded recommendationOf the final merged listing, even on resume.
     if (generation.onQualifiedCompletion && picked === results_view_ref.current.recommendation
         && selected?.qualification?.qualifies && selected.qualification.failed_clause === undefined
-        && selected.verdict === 'stable' && canRecommendClock(selected.id) && isListedOrdinaryClock(selected)
+        && selected.verdict === 'stable' && isListedOrdinaryClock(selected)
         && selected.outputSwingQualified !== false && (pass === undefined || selected.outputSwingQualified === true)) {
         generation.onQualifiedCompletion(selected);
     }

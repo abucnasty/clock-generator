@@ -6,7 +6,7 @@
 #
 #   replay.sh record <worktree> <blast-jobs> [-n N] [--losses] [--out DIR]
 #                     builds the worktree, writes every job's input (its config, and the windows and period of the
-#                     blast's selected clock, from <blast-jobs>: a blast's jobs folder or cache entry of the same job
+#                     blast's selected clock, from <blast-jobs>: a blast's jobs folder of the same job
 #                     list, BLAST_GROUPS as the blast's) and replays them into DIR (default
 #                     <main checkout>/clock-generator/.scratch/replay/base-<HEAD>), which becomes the base (`base` beside it
 #                     links to it)
@@ -24,7 +24,7 @@
 # folder to start over). Each run also records its milliseconds, ticks per second and scavenges (V8's GC profiler); the
 # speed run (the as-built run with nothing recorded) is the one compare.js sets against the base's, as a median ratio.
 # The scripts are this checkout's, whichever worktree they replay: the hashes are made the same way on both sides.
-# What it cannot see: the candidate search, other taker orders, rounded or rotated trials, loop windows, start-dependence
+# What it cannot see: the candidate search, rounded or rotated trials, loop windows, start-dependence
 # runs, insights and descriptions (the blast's and the results digest's).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P)
@@ -38,7 +38,9 @@ say() { echo "== $*"; }
 worktree() {
   [ -n "${1:-}" ] && [ -d "$1/clock-generator" ] || die "not a worktree with clock-generator/: ${1:-<none>}"
   W=$(cd "$1" && pwd -P); E="$W/clock-generator"
-  [ -x "$E/node_modules/.bin/vitest" ] || die "no node_modules in $E: run scripts/worktree/setup.sh $W"
+  # npm puts vitest in the engine's folder or, when the page has the same version, in the root's
+  VITEST="$E/node_modules/.bin/vitest"; [ -x "$VITEST" ] || VITEST="$W/node_modules/.bin/vitest"
+  [ -x "$VITEST" ] || die "no vitest for $E: run scripts/worktree/setup.sh $W"
   REV=$(git -C "$W" rev-parse --short=8 HEAD)
   DIRTY=$(git -C "$W" status --porcelain -- clock-generator/src clock-generator/resources | head -1)
 }
@@ -93,7 +95,7 @@ case "$cmd" in
       && cp "$BLAST/vitest.dist.config.ts" "$E/$SCRATCH/vitest.scratch-dist.config.ts" || die "could not install the scratch files"
     say "writing the inputs from $JOBS"
     (cd "$E" && env -u BLAST_OUT NO_COLOR=1 REPLAY_JOBS="$JOBS" REPLAY_INPUTS="$OUT/inputs" SCRATCH_INCLUDE=$SCRATCH/replay.configs.ts \
-      ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-dist.config.ts > "$OUT/inputs.log" 2>&1) \
+      "$VITEST" run --config $SCRATCH/vitest.scratch-dist.config.ts > "$OUT/inputs.log" 2>&1) \
       || die "the inputs pass failed ($OUT/inputs.log)"
     replay_all "$OUT/inputs" "$OUT/results" "$LOSSES"
     node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({rev:process.argv[2],jobs:process.argv[3],losses:process.argv[4]==="--losses",node:process.version,recorded:new Date().toISOString()},null,1))' \

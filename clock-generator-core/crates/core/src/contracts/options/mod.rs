@@ -65,13 +65,15 @@ pub struct RunOptions {
     pub fuel_levels: Option<bool>,
     /// The span stops at a repeated state at a bin boundary (`provenRepeatBin`), with more than one window cycle
     pub detect_repeat: Option<bool>,
+    /// With `detect_repeat` and `machine_stock`: where the span stops at its repeat, the stock and the timetable go on for
+    /// the repeat after it and one tick more, as a run made for that long records them. A copy of the world makes these
+    /// ticks, so every other member is the run's without this option; the stock's `ticks` past `recorded_ticks` are theirs.
+    /// Not read with `prove_repeat_cycles`, whose stock ends at the proof
+    pub record_next_repeat: Option<bool>,
     /// Record exact equality at the existing rounded repeat boundaries.
     pub observe_repeat_proof: Option<bool>,
     /// Certify the span from its ordinary end, up to this many window cycles from its origin.
     pub prove_repeat_cycles: Option<f64>,
-    /// Look for a bounded repeat certificate within the requested span.
-    #[serde(skip)]
-    pub certify_repeat: Option<bool>,
     /// Judge whole repeats, stop warm-up on the matching boundary, and size loss holds by the undisturbed orbit.
     pub orbit_judging: Option<bool>,
     /// Skip whole, exact repeats in an unobserved loss cut (default true).
@@ -100,9 +102,11 @@ pub struct RunOptions {
     pub pickup_start: Option<String>,
     /// Hold the output inserters whose hand is filled late to their planned hand alone, and count the output over the
     /// warm-up's repeat (`RunOptions.fill_late_output_hands`): only `true`
-    /// is asked. Refused by name: a chest-fed input on its latch alone, the count over a proven repeat, a run that is
-    /// not a planning run
+    /// is asked. Refused by name in a run that is not a planning run
     pub fill_late_output_hands: Option<bool>,
+    /// With `fill_late_output_hands`, also run the belt-fed inputs that one window cannot feed on their latch alone
+    /// (`RunOptions.belt_inputs_on_latch`): only `true` is asked. Refused by name without `fill_late_output_hands`
+    pub belt_inputs_on_latch: Option<bool>,
     /// The output machines keep their main product at the start (`RunOptions.keep_output_buffers`, `setUpTheStart`,
     /// unclocked-run.ts 1102-1120): read in a planning run only; a cold run that asks it is refused by name (no run does)
     pub keep_output_buffers: Option<bool>,
@@ -126,8 +130,6 @@ pub struct RunOptions {
     /// Pruning is enabled only in a pass that supplies a wait tolerance.
     pub output_swing_wait: Option<u64>,
     pub internal_terminal_swing_count: Option<bool>,
-    #[serde(skip)]
-    pub short_period: Option<bool>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -167,19 +169,12 @@ impl RunOptions {
     /// The options' codec text: the undefined marker is an absent member, any other marker is refused
     pub fn parse(text: &str) -> Res<RunOptions> {
         let mut value = OrderedJsonValue::options(text)?;
-        let mut certify_repeat = None;
-        let mut short_period = None;
         if let OrderedJsonValue::Object(o) = &mut value {
             if o.remove("on_context").is_some_and(|v| !matches!(v,OrderedJsonValue::Scalar(Value::Null))) {
                 o.insert("align_fill",OrderedJsonValue::Scalar(Value::Bool(true)));
             }
-            certify_repeat = o.remove("certify_repeat").map(|value| value.decode::<Option<bool>>()).transpose()?.flatten();
-            short_period = o.remove("short_period").map(|value| value.decode::<Option<bool>>()).transpose()?.flatten();
         }
-        let mut options: Self = value.decode().map_err(|e| format!("run option: {}", e.split(", expected").next().unwrap_or_default()))?;
-        options.certify_repeat = certify_repeat;
-        options.short_period = short_period;
-        Ok(options)
+        value.decode().map_err(|e| format!("run option: {}", e.split(", expected").next().unwrap_or_default()))
     }
 }
 
@@ -194,21 +189,12 @@ pub struct PrepareOptions {
     pub fractional_swings: Option<bool>,
     /// The core's own plan on the prepare's crafts, as `validateConfig` returns it (`plan_facts`)
     pub plan: Option<bool>,
-    #[serde(skip)]
-    pub short_period: Option<bool>,
 }
 
 impl PrepareOptions {
     /// The options' codec text: the undefined marker is an absent member
     pub fn parse(text: &str) -> Result<PrepareOptions, String> {
-        let mut value = OrderedJsonValue::options(text)?;
-        let short_period = if let OrderedJsonValue::Object(o) = &mut value {
-            o.remove("short_period").map(|value| value.decode::<Option<bool>>()).transpose()?.flatten()
-        } else {
-            None
-        };
-        let mut options: Self = value.decode().map_err(|e| format!("prepare_only option: {}", e.split(", expected").next().unwrap_or_default()))?;
-        options.short_period = short_period;
-        Ok(options)
+        let value = OrderedJsonValue::options(text)?;
+        value.decode().map_err(|e| format!("prepare_only option: {}", e.split(", expected").next().unwrap_or_default()))
     }
 }

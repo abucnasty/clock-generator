@@ -148,7 +148,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
                 onClick={() => { setMenu(null); onEnableRemoval?.(index); }} sx={{ whiteSpace: 'normal', py: 1 }}>
                 <Box>
                     <Typography variant="body2">Enable “Also remove unfiltered items” on {chestLabel(chest)}</Typography>
-                    <Typography variant="caption" color="text.secondary">Accepts these results directly · no inserter added</Typography>
+                    <Typography variant="caption" color="textSecondary">Accepts these results directly · no inserter added</Typography>
                 </Box>
             </MenuItem>)}
             {menu?.choices.map(repair => {
@@ -156,7 +156,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
                 return <MenuItem key={repair.key} aria-label={actionLabel(repair)} aria-disabled={Boolean(problem)} onClick={() => apply(repair)} sx={{ whiteSpace: 'normal', py: 1 }}>
                     <Box>
                         <Box sx={{ mb: 0.25 }}>{actionContent(repair)}</Box>
-                        <Typography variant="caption" color="text.secondary">{problem ?? detail(repair)}</Typography>
+                        <Typography variant="caption" color="textSecondary">{problem ?? detail(repair)}</Typography>
                     </Box>
                 </MenuItem>;
             })}

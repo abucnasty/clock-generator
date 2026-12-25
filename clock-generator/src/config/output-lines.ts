@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { OUTPUT_LINE_FALLBACK_CAUSES } from "./output-line-advisories";
+import { strictObject } from "./zod-issues";
 import { SIDE_LOAD_POINT } from "../entities/belt/join/join-rules";
 
 /**
@@ -46,7 +47,7 @@ const PRIORITIES = ["left", "right", "none"] as const;
 const lineId = (what: string) => z.string().min(1).describe(what);
 const lanePair = (what: string) => z.tuple([lineId("The line of lane 1."), lineId("The line of lane 2.")]).describe(what);
 
-const LineSchema = z.strictObject({
+const LineSchema = strictObject({
     id: lineId("The id of the line. The import writes `<entity number>/<transport line index>`; a drain it adds is `drain/<entity number>/<transport line index>`."),
     length: z.number().int().positive().describe("The length of the line, in 1/256 tile, as the game has it: 256 for a straight belt."),
     feeds: lineId("The line that this line feeds in-line.").optional(),
@@ -56,21 +57,21 @@ const LineSchema = z.strictObject({
     line: z.number().int().positive().optional().describe("The index of the transport line on that belt piece."),
 });
 
-const SideLoadSchema = z.strictObject({
+const SideLoadSchema = strictObject({
     sender: lineId("The last line of the sender lane."),
     receiver: lineId("The line of the receiving lane that the sender lane goes onto."),
     side: z.enum(SIDES).describe("The side of the receiving belt that the sender lane comes from: downstream or upstream."),
     onto: z.enum(ONTO).describe("The belt entity of the receiving lane: belt, underground-exit or underground-entrance."),
 });
 
-const SplitterSchema = z.strictObject({
-    inputs: z.strictObject({ left: lanePair("The left input."), right: lanePair("The right input.") }).describe("The input lines of the splitter."),
-    outputs: z.strictObject({ left: lanePair("The left output."), right: lanePair("The right output.") }).describe("The output lines of the splitter."),
+const SplitterSchema = strictObject({
+    inputs: strictObject({ left: lanePair("The left input."), right: lanePair("The right input.") }).describe("The input lines of the splitter."),
+    outputs: strictObject({ left: lanePair("The left output."), right: lanePair("The right output.") }).describe("The output lines of the splitter."),
     input_priority: z.enum(PRIORITIES).describe("The input priority, as it is set in the game: left, right or none."),
     output_priority: z.enum(PRIORITIES).describe("The output priority, as it is set in the game: left, right or none."),
 });
 
-const DropSchema = z.strictObject({
+const DropSchema = strictObject({
     inserter: z.number().int().positive().describe("The id of the inserter in the config (its place in `inserters`, from 1, where it has no id)."),
     copy: z.number().int().positive().describe("The copy of the inserter, from 1."),
     entity: z.number().int().positive().nullable().describe("The entity number of the inserter in the blueprint, or null."),
@@ -78,14 +79,14 @@ const DropSchema = z.strictObject({
     spot: z.number().int().nonnegative().describe("Where the inserter puts its stacks down, in 1/256 tile from the end of the line."),
 });
 
-const TerminalLaneSchema = z.strictObject({
+const TerminalLaneSchema = strictObject({
     line: lineId("A line with an end."),
     belt: z.number().int().positive().describe("The id of the config belt that the line is a lane of."),
     lane: z.number().int().positive().describe("The entry of that belt's `lanes`, from 1, whose item the line carries."),
     physical: z.literal([1, 2]).describe("The transport line of the belt, 1 or 2."),
 });
 
-const FallbackSchema = z.strictObject({
+const FallbackSchema = strictObject({
     inserter: z.number().int().positive().describe("The id of the inserter in the config."),
     copy: z.number().int().positive().describe("The copy of the inserter, from 1."),
     entity: z.number().int().positive().nullable().describe("The entity number of the inserter in the blueprint, or null."),
@@ -94,7 +95,7 @@ const FallbackSchema = z.strictObject({
     cause: z.enum(OUTPUT_LINE_FALLBACK_CAUSES).optional().describe("The specific cause where more than one shares a rule."),
 });
 
-const GraphSchema = z.strictObject({
+const GraphSchema = strictObject({
     lines: z.array(LineSchema).describe("The lines, each one transport line of one belt entity."),
     side_loads: z.array(SideLoadSchema).describe("The side loads: a sender lane that goes onto a receiving lane from the side."),
     splitters: z.array(SplitterSchema).describe("The splitters, by their lines."),
@@ -104,7 +105,7 @@ const GraphSchema = z.strictObject({
     fallbacks: z.array(FallbackSchema).describe("The inserters whose drops are not on the lines, each with its rule."),
 });
 
-const FallbacksOnlySchema = z.strictObject({
+const FallbacksOnlySchema = strictObject({
     fallbacks: z.array(FallbackSchema).describe("The inserters whose drops are not on the lines, each with its rule."),
 });
 

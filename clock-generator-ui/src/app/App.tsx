@@ -2,7 +2,8 @@ import { KeplerComparison } from '@/components/KeplerComparison';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AppBar, Box, CircularProgress, Container, CssBaseline, Typography, Alert, useMediaQuery } from '@mui/material';
-import { Abc, Code } from '@mui/icons-material';
+import Abc from '@mui/icons-material/Abc';
+import Code from '@mui/icons-material/Code';
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
@@ -38,7 +39,7 @@ import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
-import { applyInserterFix, inserterFixProblem } from '@/utils/configForm/inserterFix';
+import { inserterFixProblem } from '@/utils/configForm/inserterFix';
 import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
@@ -102,7 +103,7 @@ function App() {
         load_notice,
         dismissLoadNotice,
         library,
-        setConfig,
+        replaceConfig,
         captureBuildMutation,
         commitBuildReplacement,
         updateSetpoint,
@@ -123,13 +124,15 @@ function App() {
         addDrill,
         updateDrill,
         updateOverrides,
+        applyResearch,
+        applyInserterFix,
         importConfig,
         engine_config,
         exportable_config,
         resetConfig,
     } = useConfigForm(page_builds);
 
-    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, setConfig, is_config_loaded, library.current_id);
+    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id);
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
@@ -268,19 +271,19 @@ function App() {
         closeDiagramFullscreen();
         chooseSection('all');
         const before = captureBuildMutation().form;
-        const next = applyInserterFix(before, issue, fix);
+        applyInserterFix(issue, fix);
+        const next = captureBuildMutation().form;
         if (next === before) return;
         offerUndo(fix.type === 'fill_empty_lane' ? `Put the item on the empty lane of ${entityLabel('belt', fix.belt_id)}.` : `Added a connection for ${entityLabel('machine', issue.machine_id)}.`, { snapshot: before });
-        setConfig(next);
         if (fix.type === 'fill_empty_lane') requestFocus(next.belts.find(row => row.id === fix.belt_id)?._uuid, 'belt');
         else requestFocus(next.inserters.at(-1)?._uuid, 'source');
-    }, [fixUnavailable, closeDiagramFullscreen, chooseSection, captureBuildMutation, offerUndo, setConfig, requestFocus, focusInserter]);
+    }, [fixUnavailable, closeDiagramFullscreen, chooseSection, captureBuildMutation, offerUndo, applyInserterFix, requestFocus, focusInserter]);
 
     // another research profile on the build, as one step that Undo takes back
     const applyResearchProfile = useCallback((next: ConfigFormData, message: string) => {
         offerUndo(message, { snapshot: captureBuildMutation().form });
-        setConfig(next);
-    }, [captureBuildMutation, offerUndo, setConfig]);
+        applyResearch(next);
+    }, [captureBuildMutation, offerUndo, applyResearch]);
     const changelog = useState(false);
 
     const config_key = useMemo(() => configKeyOf(engine_config), [engine_config]);
@@ -387,7 +390,7 @@ function App() {
         build_id: library.current_id, input_key: context_form_key, alternatives, selected_alternative_index, recommended_index,
         is_running, blueprint_string, generated_for, stale_for, validation, check_status, selectAlternative,
     });
-    const { clocks_are_for_this_build, layout_install, selected_clock, selected_name, copy_label, copied, workflow_blueprint, show_disabled_best, workflow_rate_warning,
+    const { clocks_are_for_this_build, layout_install, selected_clock, selected_name, copy_label, copied, workflow_blueprint, workflow_rate_warning,
         workflow_label, workflow_copied, checked_plan, rule_timing, copy, workflow_copy } = clock_copy;
 
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
@@ -449,7 +452,7 @@ function App() {
         config, engine_config, config_key, is_initialized, is_running,
         run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
         chest_issues, output_generation_issues, game_names,
-        resource_names, item_names, getRecipeInfo, blank_build, built_by_hand: builtByHand, blueprint_string,
+        resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
         offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
@@ -465,7 +468,7 @@ function App() {
     }, [checked_coverage, validation_issues, chest_issues, config.inserters, closeDiagramFullscreen, editOutputInserter, goToTarget]);
 
     const { undoable, duplicate, updateInsertersUndoable } = useUndoableActions({
-        offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters,
+        offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters, updateSetpoint,
     });
     const drill_configs = useMemo(() => config.drills?.configs ?? [], [config.drills]);
     // the build as the install dialog draws it, a small picture beside each row of its wiring reference
@@ -476,8 +479,9 @@ function App() {
     const selectEntity = (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: context_form_key });
     const setDiagramDetailed = (diagram_detailed: boolean) => patchContext({ diagramDetailed: diagram_detailed });
 
+    const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, blank_build, itemLabel, retireConversion, saveDeparture,
+        library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
@@ -555,7 +559,7 @@ function App() {
                             config={exportable_config}
                             target={config.setpoint}
                             onImport={importConfig}
-                            onApplyPaste={setConfig}
+                            onApplyPaste={replaceConfig}
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}
                             onUndoable={offerUndoOfBuild}
@@ -576,7 +580,7 @@ function App() {
                                         is_loading: is_running, generation_failed: error !== null, progress_store,
                                         primary_action: conversion_is_next_step ? null : primary_action, invalid_rate, busy, checking, check_status, checked_for_generate,
                                         chip: checkChipOf({ check_status, clocks_are_for_this_build }),
-                                        blueprint_string: workflow_blueprint, copy_disabled: show_disabled_best, selected_label: selected_name,
+                                        blueprint_string: workflow_blueprint, selected_label: selected_name,
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
                                         stale_for, copied: workflow_copied, problems, refused, note,

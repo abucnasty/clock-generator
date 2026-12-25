@@ -1,4 +1,6 @@
-import { ContentCopy, Check, Warning } from '@mui/icons-material';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import Check from '@mui/icons-material/Check';
+import Warning from '@mui/icons-material/Warning';
 import {
     Alert,
     Box,
@@ -46,7 +48,7 @@ export function BlueprintOutput({ blueprint_string, simulation_duration_ticks, r
     return (
         <Box>
             {simulation_duration_ticks !== undefined && (
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
                     {CLOCK_WINDOW_CYCLE_LABEL} {durationText(simulation_duration_ticks)}
                 </Typography>
             )}
@@ -55,7 +57,7 @@ export function BlueprintOutput({ blueprint_string, simulation_duration_ticks, r
             )}
             {stale_for ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                         {STALE_BLUEPRINT_NOTE}
                     </Typography>
                     <Button
@@ -93,7 +95,7 @@ export function BlueprintOutput({ blueprint_string, simulation_duration_ticks, r
                 </Box>
             )}
             {!stale_for && (
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+                <Typography variant="caption" color="textSecondary" sx={{ mt: 1, display: 'block' }}>
                     {STRING_CAPTION}
                 </Typography>
             )}

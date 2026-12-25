@@ -125,8 +125,8 @@ describe("the output a setpoint counts for a recipe", () => {
             usable += 1;
             expect(output, name).toMatchObject({ kind: "output", item: counted });
         }
-        // 57 of the 629 name an item that the game data lacks, which no machine can be set to make
-        expect(usable).toBe(572);
+        // 31 of the 629 name an item that the game data lacks, which no machine can be set to make
+        expect(usable).toBe(598);
     });
 
     it("lists item results that count and offers fluid among mixed results only for the two lava recipes", () => {

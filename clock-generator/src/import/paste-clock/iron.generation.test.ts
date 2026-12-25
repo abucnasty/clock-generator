@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import pako from "pako";
+import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { compareItems, itemRef, type ItemRef } from "../../data/item-ref";
@@ -25,7 +25,7 @@ const LEFT_OUT: LeftOut = {};
 const DROPPED: Dropped = { chest: [2] };
 
 describe("a pasted blueprint of the iron plate 80 sample", () => {
-    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT, dropped: DROPPED, paired: { moved: false } });
+    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT, dropped: DROPPED });
 });
 
 const plate = "iron-plate";

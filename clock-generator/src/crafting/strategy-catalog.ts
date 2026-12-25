@@ -2,9 +2,9 @@ import type { AlwaysOnReason } from "./enable-control-router";
 import type { ClockStrategy, ListedStrategyId, StrategyId } from "./clock-strategy";
 
 /**
- * The words of every enable control strategy and router: one source for the engine's own text and the site (step 5.1,
- * packages/s5-per-part-clock/CATALOG.md and DECISIONS.md, questions 9-31). An enable control strategy is how an entity the clock
- * enables (an inserter or a mining drill) is controlled; a router gives each such entity either a strategy or its always-on reason.
+ * The words of every enable control strategy and router: one source for the engine's own text and the site. An enable control
+ * strategy is how an entity the clock enables (an inserter or a mining drill) is controlled; a router gives each such entity
+ * either a strategy or its always-on reason.
  * A strategy is identified by its id and its tuning method (the two Takt Batches); a row is found by both.
  */
 
@@ -105,7 +105,7 @@ const fastPercent = (share: number): string => share * 100 < 0.005 ? "under 0.01
 
 /**
  * The chip words of the settings of a clock, in the order of the fields. A clock with the whole window cycle and no other setting has
- * the output count only. The words are CATALOG.md's "Clock settings".
+ * the output count only.
  */
 export function settingChipsOf(settings: ClockSettings): SettingChip[] {
     const chips: SettingChip[] = [];

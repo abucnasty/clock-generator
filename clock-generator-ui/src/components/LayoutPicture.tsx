@@ -1,14 +1,15 @@
 import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
 import { isItemRef, type ItemRef, entityLabel } from "clock-generator/light";
+import { createPortal } from 'react-dom';
 import { memo, useId, useState, type KeyboardEvent, type ReactNode, type SVGProps } from 'react';
 import type { GroundInserter } from 'clock-generator/browser';
-import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter, LayoutNotClocked } from '../utils/layoutOf';
+import { NO_ROW_STATUS, type Layout, type LayoutBeltTile, type LayoutBox, type LayoutInserter, type LayoutNotClocked } from '../utils/layoutOf';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX as PX } from '../utils/layoutBounds';
 import { badgeBox, MARK_HEIGHT, px, type Box, type LayoutMarks } from '../utils/layoutMarks';
 import { combinatorColour, COMBINATOR_INK } from '../utils/combinatorColours';
 import type { LayoutCombinator } from '../utils/layoutCombinators';
-import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
+import { BADGE_FILL, beltColour, BOX_COLOURS, LAYOUT_GROUND, LAYOUT_MARKS, NOT_CLOCKED_COLOURS, regionColour } from '../utils/layoutColours';
 import type { RegionTints } from '../utils/layoutRegions';
 import { useGameNames } from '../hooks/useGameNames';
 import { groundInserterLine } from '../utils/blueprintPaste';
@@ -17,19 +18,12 @@ import { WithQuality } from '@/controls/QualityBadge';
 
 /** The colours of the picture: it is drawn on its own dark ground, so they hold in either theme */
 const INK = '#1a1a1a';
-/** The selection and the keyboard focus, each in a colour no belt, region or box has */
-const SELECTED = '#e6007e';
-const FOCUS = '#ffffff';
 const WARNING = '#ff6b5e';
 const HAND = '#f5c400';
 /** The stroke of a unit that the selection takes, the colour of the box that is drawn */
 const TAKEN = '#4fc3f7';
 /** An outline that shows on the dark ground */
 const RIM = '#e4e4e4';
-const BOX_COLOURS = { machine: '#8fbf8f', drill: '#c9b48a', chest: '#b9b9c9' } as const;
-/** The grey and its hatch of a machine that is not clocked */
-const NOT_CLOCKED = '#8a8a8a';
-const NOT_CLOCKED_HATCH = '#5c5c5c';
 const DIRECTION_VECTOR: Record<number, [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
 
 interface LayoutPictureProps {
@@ -65,11 +59,43 @@ export interface LayoutPlayback {
     /** The pointer entered an entity, or left it (null) */
     onPoint?(entity: EntitySelection | null): void;
 }
-const ON_FILL = '#F0E442';
 const OUTLINE = '#FFA600';
 
+/** The focus runs this far outside an entity, in tiles: clear of the selection, which is on the edge itself */
+const FOCUS_GAP = 6.5 / PX;
+
+/**
+ * The focus or the selection along a rectangle of the picture, in picture units: a light stroke on a wider dark one, so that
+ * one of the two shows on whatever is beside it. A dash is the light stroke's only.
+ */
+function MarkStrokes({ mark, dash, ...rect }: { mark: keyof typeof LAYOUT_MARKS; dash?: string; rx?: number } & Box) {
+    const { light, dark } = LAYOUT_MARKS[mark];
+    return (
+        <g pointerEvents="none" data-layout-mark={mark}>
+            <rect {...rect} fill="none" stroke={dark} strokeWidth={6} />
+            <rect {...rect} fill="none" stroke={light} strokeWidth={3} strokeDasharray={dash} />
+        </g>
+    );
+}
+
+/** A rectangle given by its middle and size in tiles, in picture units */
+const boxAround = (x: number, y: number, width: number, height: number): Box => ({ x: px(x - width / 2), y: px(y - height / 2), width: px(width), height: px(height) });
+
+interface PickableProps {
+    label: string;
+    description?: string;
+    selected: boolean;
+    /** The middle and size of the entity in tiles, which the focus is drawn round */
+    place: { x: number; y: number; width: number; height: number };
+    /** Where the focus is drawn: over all entities, so that none beside this one covers it */
+    focus_layer: SVGGElement | null;
+    onPick(): void;
+    onPoint?(on: boolean): void;
+    children: ReactNode;
+}
+
 /** An entity of the picture that a click or Enter selects */
-function Pickable({ label, description, selected, onPick, onPoint, children }: { label: string; description?: string; selected: boolean; onPick(): void; onPoint?(on: boolean): void; children: ReactNode }) {
+function Pickable({ label, description, selected, place, focus_layer, onPick, onPoint, children }: PickableProps) {
     const onKeyDown = (event: KeyboardEvent<SVGGElement>) => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick(); }
     };
@@ -80,8 +106,10 @@ function Pickable({ label, description, selected, onPick, onPoint, children }: {
             onFocus={event => setFocused(event.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
             onMouseEnter={onPoint && (() => onPoint(true))} onMouseLeave={onPoint && (() => onPoint(false))}
             data-focused={focused ? '' : undefined}
-            style={{ cursor: 'pointer', outline: focused ? `3px solid ${FOCUS}` : 'none', outlineOffset: 3 }}>
+            style={{ cursor: 'pointer', outline: 'none' }}>
             {children}
+            {focused && focus_layer && createPortal(
+                <MarkStrokes mark="focus" {...boxAround(place.x, place.y, place.width + 2 * FOCUS_GAP, place.height + 2 * FOCUS_GAP)} rx={4} />, focus_layer)}
         </g>
     );
 }
@@ -140,20 +168,24 @@ function TakenFrames({ layout, taken }: { layout: Layout; taken: ReadonlyMap<str
 }
 
 function Rect({ x, y, width, height, ...props }: { x: number; y: number; width: number; height: number } & SVGProps<SVGRectElement>) {
-    return <rect x={px(x - width / 2)} y={px(y - height / 2)} width={px(width)} height={px(height)} {...props} />;
+    return <rect {...boxAround(x, y, width, height)} {...props} />;
 }
 
 function Footprint({ box, tint, selected }: { box: LayoutBox; tint: number | undefined; selected: boolean }) {
-    const outline = selected ? { stroke: SELECTED, strokeWidth: 3.5 } : { stroke: INK, strokeWidth: 1.5 };
+    const outline = { stroke: INK, strokeWidth: 1.5 };
+    const mark = (width: number, height: number, dash?: string) => selected && <MarkStrokes mark="selection" {...boxAround(box.x, box.y, width, height)} dash={dash} />;
     const halo = tint === undefined ? null : <Rect x={box.x} y={box.y} width={box.width + 1} height={box.height + 1} fill={regionColour(tint)} rx={6} />;
     if (box.free_facing) {
         // no orientation in the config: both footprints, drawn as outlines, and the place of its middle
         return (
             <>
                 {halo && <Rect x={box.x} y={box.y} width={Math.max(box.width, box.height) + 1} height={Math.max(box.width, box.height) + 1} fill={regionColour(tint!)} rx={6} />}
-                <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={BOX_COLOURS.chest} fillOpacity={0.25} strokeDasharray="4 3" {...outline} stroke={selected ? SELECTED : RIM} />
-                {box.width !== box.height && <Rect x={box.x} y={box.y} width={box.height} height={box.width} fill={BOX_COLOURS.chest} fillOpacity={0.25} strokeDasharray="4 3" {...outline} stroke={selected ? SELECTED : RIM} />}
+                <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={BOX_COLOURS.chest} fillOpacity={0.25} strokeDasharray="4 3" {...outline} stroke={RIM} />
+                {mark(box.width, box.height, '4 3')}
+                {box.width !== box.height && <Rect x={box.x} y={box.y} width={box.height} height={box.width} fill={BOX_COLOURS.chest} fillOpacity={0.25} strokeDasharray="4 3" {...outline} stroke={RIM} />}
+                {box.width !== box.height && mark(box.height, box.width, '4 3')}
                 <Rect x={box.x} y={box.y} width={0.8} height={0.8} fill={BOX_COLOURS.chest} {...outline} />
+                {mark(0.8, 0.8)}
             </>
         );
     }
@@ -161,32 +193,33 @@ function Footprint({ box, tint, selected }: { box: LayoutBox; tint: number | und
         <>
             {halo}
             <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={BOX_COLOURS[box.kind]} {...outline} />
+            {mark(box.width, box.height)}
         </>
     );
 }
 
 /**
- * A machine of the paste that is not clocked: a grey hatched box with its paste entity number and status.
+ * A machine of the paste that is not clocked, or a drill that is left out: a grey hatched box with its number and status.
  * Its accessible name and hover text also give the reason. It is no entity of the lists, so it cannot be picked.
  */
-function NotClockedBox({ box }: { box: LayoutNotClocked }) {
+function NotClockedBox({ box, entity = 'machine' }: { box: LayoutNotClocked; entity?: keyof typeof NO_ROW_STATUS }) {
     const hatch = useId();
-    const machine = entityLabel('machine', box.entity_number);
-    const label = `${machine}, ${box.words}`;
+    const name = entityLabel(entity, box.number);
+    const label = `${name}, ${box.words}`;
     const font_size = Math.min(box.width, box.height) >= 3 ? 10 : 7;
     return (
-        <g role="img" aria-label={label} data-not-clocked={box.entity_number}>
+        <g role="img" aria-label={label} data-not-clocked={entity === 'machine' ? box.entity_number : undefined}>
             <title>{label}</title>
             <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={`url(#${hatch})`} stroke={RIM} strokeWidth={1.5} strokeDasharray="4 3" />
             <defs>
                 <pattern id={hatch} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                    <path d="M0 0H8V8H0Z" fill={NOT_CLOCKED} />
-                    <path d="M0 0V8" stroke={NOT_CLOCKED_HATCH} strokeWidth={3} />
+                    <path d="M0 0H8V8H0Z" fill={NOT_CLOCKED_COLOURS.grey} />
+                    <path d="M0 0V8" stroke={NOT_CLOCKED_COLOURS.hatch} strokeWidth={3} />
                 </pattern>
             </defs>
             <text x={px(box.x)} y={px(box.y) - font_size / 2} textAnchor="middle" dominantBaseline="middle" fontSize={font_size} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
-                <tspan>{machine}</tspan>
-                <tspan x={px(box.x)} dy={font_size + 2}>not clocked</tspan>
+                <tspan>{name}</tspan>
+                <tspan x={px(box.x)} dy={font_size + 2}>{NO_ROW_STATUS[entity]}</tspan>
             </text>
         </g>
     );
@@ -275,11 +308,12 @@ function Arrow({ direction, size, fill }: { direction: number; size: number; fil
     return <polygon points={`0,${-size} ${size * 0.8},${size * 0.7} ${-size * 0.8},${size * 0.7}`} transform={`rotate(${direction * 22.5})`} fill={fill} stroke={INK} strokeWidth={1} />;
 }
 
-function BeltTile({ tile, onPick, description, selected, onPoint }: { tile: LayoutBeltTile; onPick(): void; description?: string; selected: boolean; onPoint?(on: boolean): void }) {
+function BeltTile({ tile, focus_layer, onPick, description, selected, onPoint }: { tile: LayoutBeltTile; focus_layer: SVGGElement | null; onPick(): void; description?: string; selected: boolean; onPoint?(on: boolean): void }) {
     const colour = beltColour(tile.belt_id);
     return (
-        <Pickable label={entityLabel('belt', tile.belt_id)} description={description} selected={selected} onPick={onPick} onPoint={onPoint}>
-            <Rect x={tile.x} y={tile.y} width={1} height={1} fill={colour} stroke={selected ? SELECTED : RIM} strokeWidth={selected ? 3.5 : 1.5} />
+        <Pickable label={entityLabel('belt', tile.belt_id)} description={description} selected={selected} place={{ x: tile.x, y: tile.y, width: 1, height: 1 }} focus_layer={focus_layer} onPick={onPick} onPoint={onPoint}>
+            <Rect x={tile.x} y={tile.y} width={1} height={1} fill={colour} stroke={RIM} strokeWidth={1.5} />
+            {selected && <MarkStrokes mark="selection" {...boxAround(tile.x, tile.y, 1, 1)} />}
             {tile.direction !== null && (
                 <g transform={`translate(${px(tile.x)} ${px(tile.y)})`}><Arrow direction={tile.direction} size={PX * 0.3} fill="#ffffff" /></g>
             )}
@@ -320,7 +354,7 @@ function GroundInserterMark({ inserter, badge }: { inserter: GroundInserter; bad
         <g role="img" aria-label={label} data-ground-inserter={inserter.entity_number}>
             <title>{label}</title>
             <g transform={`translate(${px(position.x)} ${px(position.y)})`}>
-                <rect x={-6} y={-6} width={12} height={12} rx={3} fill={NOT_CLOCKED_HATCH} stroke={NOT_CLOCKED} strokeWidth={1.5} strokeDasharray="3 2" />
+                <rect x={-6} y={-6} width={12} height={12} rx={3} fill={NOT_CLOCKED_COLOURS.hatch} stroke={NOT_CLOCKED_COLOURS.grey} strokeWidth={1.5} strokeDasharray="3 2" />
                 <line x1={from.x * 10} y1={from.y * 10} x2={to.x * 8} y2={to.y * 8} stroke={hand} strokeWidth={2.5} />
                 <circle cx={from.x * 10} cy={from.y * 10} r={2.5} fill={hand} stroke={INK} />
                 <g transform={`translate(${to.x * 9} ${to.y * 9})`}><Arrow direction={direction} size={4.5} fill={hand} /></g>
@@ -336,8 +370,9 @@ function InserterBadge({ inserter, twins, selected, on = false }: { inserter: La
     const { x, y, badge_width: width } = badgeBox(inserter, twins);
     return (
         <g pointerEvents="none">
-            <rect x={x} y={y} width={width} height={15} rx={5} fill={on ? ON_FILL : '#ffffff'} stroke={selected ? SELECTED : INK} strokeWidth={selected ? 3.5 : 1.5} data-inserter-badge data-on={on ? '' : undefined} />
-            {on && <circle cx={x + 1} cy={y + 1} r={3.2} fill={INK} stroke={ON_FILL} strokeWidth={1.3} />}
+            <rect x={x} y={y} width={width} height={15} rx={5} fill={on ? BADGE_FILL.on : BADGE_FILL.off} stroke={INK} strokeWidth={1.5} data-inserter-badge data-on={on ? '' : undefined} />
+            {selected && <MarkStrokes mark="selection" x={x} y={y} width={width} height={15} rx={5} />}
+            {on && <circle cx={x + 1} cy={y + 1} r={3.2} fill={INK} stroke={BADGE_FILL.on} strokeWidth={1.3} />}
             <text x={x + width / 2} y={y + 11.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={INK}>{text}</text>
             {twins !== undefined && twins.length > 0 && (
                 <text x={x + width + 2} y={y + 11} fontSize={9.5} fontWeight={700} fill="#f4f4f4" stroke={INK} strokeWidth={2.5} paintOrder="stroke" data-twin-label>{`=${twins.join(',')}`}</text>
@@ -352,11 +387,13 @@ function InserterBadge({ inserter, twins, selected, on = false }: { inserter: La
  */
 function CombinatorTagMark({ box, entity, combinator, selected }: { box: Box; entity: string; combinator: LayoutCombinator; selected: boolean }) {
     const { letter, round } = combinator.letter;
+    const rx = round ? MARK_HEIGHT / 2 : 3;
     return (
         <g pointerEvents="none" data-combinator-tag={letter} data-tag-for={entity} data-tag-shape={round ? 'round' : 'square'}>
             <title>{`Combinator ${letter}`}</title>
-            <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={round ? MARK_HEIGHT / 2 : 3} fill={combinatorColour(combinator.letter)}
-                stroke={selected ? SELECTED : COMBINATOR_INK} strokeWidth={selected ? 3.5 : 1.5} />
+            <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={rx} fill={combinatorColour(combinator.letter)}
+                stroke={COMBINATOR_INK} strokeWidth={1.5} />
+            {selected && <MarkStrokes mark="selection" x={box.x} y={box.y} width={box.width} height={box.height} rx={rx} />}
             <text x={box.x + box.width / 2} y={box.y + 11.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={COMBINATOR_INK}>{letter}</text>
         </g>
     );
@@ -390,6 +427,7 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
     const marked = (same_place: readonly unknown[]) => same_place.length > 0;
     const selected = selection === null || combinators === null ? undefined : combinators.get(`${selection.kind}:${selection.id}`);
     const { itemLabel } = useGameNames();
+    const [focus_layer, setFocusLayer] = useState<SVGGElement | null>(null);
     return (
         <g>
             {/* halos first, so no region tint covers an entity */}
@@ -398,14 +436,18 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                 return tint === undefined ? null : <Rect key={`halo-${index}`} x={inserter.x} y={inserter.y} width={1.5} height={1.5} fill={regionColour(tint)} rx={6} />;
             })}
             {layout.not_clocked.map(box => <NotClockedBox key={`not-clocked-${box.entity_number}`} box={box} />)}
+            {layout.left_out_drills.map(box => <NotClockedBox key={`left-out-drill-${box.entity_number}`} box={box} entity="drill" />)}
             {layout.boxes.map(box => {
                 const key = `${box.kind}:${box.id}`;
                 const name: BoxName = names.get(key) ?? { title: entityLabel(box.kind, box.id), id: box.id, icon: box.name };
                 const item = !name.recipe && isItemRef(name.icon) ? itemLabel(name.icon) : undefined;
                 const detail = item ?? name.detail;
+                // a box with no orientation is drawn both ways
+                const side = Math.max(box.width, box.height);
+                const place = box.free_facing ? { x: box.x, y: box.y, width: side, height: side } : box;
                 const described = item ? [item, description].filter(Boolean).join('. ') : description;
                 return (
-                    <Pickable key={key} label={name.title} description={described} selected={isSelected(box.kind, box.id)} onPick={() => onSelect(box.kind, box.id)} onPoint={point(box.kind, box.id)}>
+                    <Pickable key={key} label={name.title} description={described} selected={isSelected(box.kind, box.id)} place={place} focus_layer={focus_layer} onPick={() => onSelect(box.kind, box.id)} onPoint={point(box.kind, box.id)}>
                         <title>{detail ? `${name.title}: ${detail}` : name.title}</title>
                         <Footprint box={box} tint={tintOf(box.kind, box.id)} selected={isSelected(box.kind, box.id)} />
                         <BoxLabel box={box} name={name} />
@@ -414,11 +456,12 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                 );
             })}
             {layout.belt_tiles.map(tile => (
-                <BeltTile key={`${tile.belt_id}|${tile.x}|${tile.y}`} tile={tile} selected={isSelected('belt', tile.belt_id)} onPick={() => onSelect('belt', tile.belt_id)} description={description}
+                <BeltTile key={`${tile.belt_id}|${tile.x}|${tile.y}`} tile={tile} focus_layer={focus_layer} selected={isSelected('belt', tile.belt_id)} onPick={() => onSelect('belt', tile.belt_id)} description={description}
                     onPoint={point('belt', tile.belt_id)} />
             ))}
             {layout.inserters.map((inserter, index) => (
-                <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} description={description} selected={isSelected('inserter', inserter.id)} onPick={() => onSelect('inserter', inserter.id)} onPoint={point('inserter', inserter.id)}>
+                <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} description={description} selected={isSelected('inserter', inserter.id)} place={{ x: inserter.x, y: inserter.y, width: 1, height: 1 }} focus_layer={focus_layer}
+                    onPick={() => onSelect('inserter', inserter.id)} onPoint={point('inserter', inserter.id)}>
                     <rect x={px(inserter.x) - PX * 0.5} y={px(inserter.y) - PX * 0.5} width={PX} height={PX} fill="transparent" />
                     <InserterBody inserter={inserter} />
                     {marked(inserter.same_place) && <Rect x={inserter.x} y={inserter.y} width={1} height={1} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}
@@ -437,6 +480,8 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                     <Rect key={`o-i-${inserter.id}-${index}`} x={inserter.x} y={inserter.y} width={1.16} height={1.16} fill="none" stroke={OUTLINE} strokeWidth={4} rx={4} />
                 ))}
             </g>}
+            {/* the focus: over the entities and, as the outlines, under the number badges */}
+            <g ref={setFocusLayer} pointerEvents="none" data-focus-layer="" />
             {layout.inserters.map((inserter, index) => (
                 <InserterBadge key={`badge-${index}`} inserter={inserter} twins={combinators === null ? tints?.twins.get(inserter.id) : undefined} selected={isSelected('inserter', inserter.id)} on={playback?.on.has(inserter.id)} />
             ))}

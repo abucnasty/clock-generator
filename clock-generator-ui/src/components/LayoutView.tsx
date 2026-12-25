@@ -4,7 +4,10 @@ import { escapeIsAbove } from '../utils/escapeOrder';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import CenterFocusStrong from '@mui/icons-material/CenterFocusStrong';
+import HighlightAlt from '@mui/icons-material/HighlightAlt';
+import Remove from '@mui/icons-material/Remove';
 import type { FoundOrbit } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {
@@ -50,6 +53,8 @@ interface LayoutViewProps {
     drills: DrillFormData[];
     /** The machines of a pasted blueprint that are not clocked: each is drawn as a marked box that nothing selects */
     not_clocked?: readonly NotClockedRow[];
+    /** The drills of a pasted blueprint that the import leaves out: each is drawn as the same marked box */
+    left_out_drills?: readonly NotClockedRow[];
     ground_inserters?: readonly GroundInserterNote[];
     /** What the engine found of the copied regions: null while it loads, where there is none and where it could not tell */
     orbits: FoundOrbit[] | null;
@@ -219,8 +224,8 @@ function routePicturesOf(machines: readonly MachineFormData[], drills: readonly 
 }
 
 /** The import's full-route picture of the paste: its boxes and inserters from the lists, its belts from the route pieces */
-function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, unit_outline = null, part_tints = null, taken = null, height = 640, box, zoom_slot, route }: LayoutViewProps & { route: LayoutRouteMode }) {
-    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, ground_inserters]);
+function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_clocked, left_out_drills, ground_inserters, orbits, unit_outline = null, part_tints = null, taken = null, height = 640, box, zoom_slot, route }: LayoutViewProps & { route: LayoutRouteMode }) {
+    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters]);
     // as the SVG picture: the units' frames are the outline's (or the found regions'), the fill is the parts' where they are given
     const outline = useMemo(() => unit_outline ?? regionTintsOf(orbits), [unit_outline, orbits]);
     const fill = (part_tints ?? outline)?.of ?? null;
@@ -233,9 +238,9 @@ function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_cl
     );
 }
 
-function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, part_tints = null, box, taken = null, editable = false, playback = null }: LayoutViewProps & { editable?: boolean }) {
+function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, left_out_drills, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, part_tints = null, box, taken = null, editable = false, playback = null }: LayoutViewProps & { editable?: boolean }) {
     const { recipeLabel } = useGameNames();
-    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, ground_inserters]);
+    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters]);
     const tints = useMemo(() => unit_outline ?? regionTintsOf(orbits), [orbits, unit_outline]);
     // the fill is the part's where parts are given, else the tints' own
     const fill = part_tints ?? tints;

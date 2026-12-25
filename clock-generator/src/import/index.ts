@@ -13,6 +13,7 @@ import { assembleImport } from "./assemble";
 import type { ImportInputs, ImportOutcome } from "./outcome";
 
 export * from "./outcome";
+export { storedBlueprint } from "./stored-blueprint";
 
 /** The build of a pasted blueprint, or why there is none */
 export function importBlueprint(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {

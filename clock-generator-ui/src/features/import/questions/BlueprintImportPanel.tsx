@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Box, Button, Chip, Typography } from '@mui/material';
 import type { ImportCutLane, ImportEntity, ImportNote } from 'clock-generator/browser';
@@ -9,16 +9,18 @@ import { useImportSession } from './useImportSession';
 import { escapeIsAbove } from '@/utils/escapeOrder';
 import {
     duplicateNoteText, entitiesByNumber, entityName, GROUPED_NOTE, noteText, NOTES_HEADING, PLEASE_CHECK, questionText,
-    circuitEnableNote, type BlueprintNoteValues,
+    type BlueprintNoteValues,
 } from '@/utils/blueprintPaste';
 import { sentenceStart } from '@/utils/entityLabel';
-import { beltPair, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '@/utils/importSessionModel';
+import { beltPair, openRowsOf, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { WithQuality } from '@/controls/QualityBadge';
 import { PartPicker, ProductPicker, type CutLaneAsk } from './PartPicker';
 import { partTintsOf } from '@/utils/partTints';
-import { entityAtPicture, outlineToWhole, pictureKeyOf } from '@/utils/selectionIds';
+import { announceText } from '@/utils/announcer';
+import { namesOfEnds, type NamedEntity } from '@/utils/entityMentions';
+import { entityAtPicture, lineUnderHand, outlineToWhole, pictureKeyOf, toEntityNumber, type MessageEntity } from '@/utils/selectionIds';
 import { LayoutView } from '@/components/LayoutView';
 import type { LayoutRouteMode } from '@/components/LayoutRouteView';
 import { ResearchProfileSelect } from '@/components/ResearchProfileSelect';
@@ -26,6 +28,8 @@ import { ImportReviewPanel } from './ImportReviewPanel';
 import { ImportSettingsButton, ImportSettingsPanel } from './ImportSettingsPanel';
 import { circuitFilterRows, HEADING_ARROW, PART_WORDS } from './importPanelWords';
 import { fixedBeltsOf, reviewSummariesOf, routeAnswersOf, SUBJECT_HEADING, useImportPicture } from './importPicture';
+import { LinkedText, PictureLink } from './PictureLink';
+import { PictureLinksContext } from './usePictureLinks';
 import { DefaultsList, Editor, FindBelt, ImportPictureArea, SubjectHeading } from './ImportPanelParts';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 
@@ -56,7 +60,6 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
         ground_inserters, requested_product, product_scope, paste_key = '', checking = false, copies } = useImportState();
     const { onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange } = useImportActions();
     const { itemLabel } = useGameNames();
-    const clearAnswer = onClearAnswer ?? ((key: string) => onAnswer(key, null));
     const section_units = product_scope ?? pasted.selection?.units ?? [];
     const scope_key = section_units.join(',');
     const selection_key = JSON.stringify([scope_key, pasted.selection?.product]);
@@ -90,6 +93,22 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
         }
     }, [rows, itemLabel]);
 
+    // the entity of the link followed last, marked in the picture until the user moves on; each following is a request of its own
+    const links = useContext(PictureLinksContext);
+    const [followed, setFollowed] = useState<{ entity: MessageEntity; request: number } | null>(null);
+    const requests = useRef(0);
+    const mark = useMemo(() => {
+        const place = followed === null ? null : links?.placeOf(followed.entity) ?? null;
+        return place === null ? null : { place, request: followed!.request };
+    }, [followed, links]);
+    useImperativeHandle(links?.show, () => (entity, name) => {
+        setFollowed({ entity, request: ++requests.current });
+        if (short) setMapOpen(true);
+        // on a phone Find a belt covers the picture
+        if (narrow) setFindOpen(false);
+        announceText(live.current, `Moved to ${name}`);
+    }, [short, narrow]);
+
     // a deliberate move puts the focus on the subject's heading and says where it went; an answer or a recheck moves nothing
     const moved = useRef(false);
     const go = (move: () => void) => { moved.current = true; move(); };
@@ -97,8 +116,9 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
     useEffect(() => {
         if (!moved.current) return;
         moved.current = false;
+        setFollowed(null);
         document.getElementById(SUBJECT_HEADING)?.focus();
-        const open = stops.filter(state => state.open).reduce((count, state) => count + state.keys.length, 0);
+        const open = openRowsOf(rows, session.blocking_drafts).length;
         if (live.current) live.current.textContent = `Moved to ${nameOf(current)}, ${open} open ${open === 1 ? 'answer' : 'answers'}`;
     }, [stop_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -143,6 +163,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             const keys = unitsOfMachines(ids);
             // a box that holds no machine keeps the selection
             if (keys.length === 0) return;
+            setFollowed(null);
             setBoxed(keys.join(','));
             selectUnits(keys);
         },
@@ -150,10 +171,11 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
     const counted_units = preview ?? (boxed !== null && boxed === scope_key ? section_units : null);
     const shown_units = choosing_product && !sameItem(pasted.selection?.product, requested_product) ? product_scope : pasted.selection?.units;
     const taken_units = preview ?? shown_units ?? [];
+    const taken_keys = taken_units.join(',');
     const taken = useMemo(() => (picking || choosing_product) && taken_units.length > 0 ? new Map(pasted.units.filter(unit => taken_units.includes(unit.key)).flatMap(unit =>
         [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters].flatMap(number => { const key = pictureKeyOf(picture, number); return key === null ? [] : [[key, unit.key] as const]; }))) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [picking, choosing_product, taken_units.join(','), paste_key, pasted.units]);
+    [picking, choosing_product, taken_keys, paste_key, pasted.units]);
     const pickSection = (section: number) => {
         if (picking) {
             const part = pasted.parts[section - 1];
@@ -181,7 +203,9 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             ...(navigation.current.reference !== null && { reference: navigation.current.reference }),
         },
         answers: answers_map, view: navigation.current.view, onViewChange: view => session.update({ view }),
+        mark, onFocusMove: () => setFollowed(null),
         onActivate: (subject, pick) => {
+            setFollowed(null);
             if (subject.kind === 'section' && subject.id !== undefined) { pickSection(subject.id); return; }
             if (subject.kind === 'machine' && subject.id !== undefined) { if (view === 'scope') pickMachine(subject.id); return; }
             if (subject.kind === 'drill') { go(() => session.goTo({ kind: 'drill', place: subject.order })); return; }
@@ -200,15 +224,11 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
     const toggleReview = () => go(() => current.kind === 'review' && session.back ? session.back() : session.goTo({ kind: 'review' }));
     const back_to_review = navigation.history.at(-1)?.stop.kind === 'review';
 
-    useEffect(() => {
-        if (first_blocker === undefined) return;
-        first_blocker.current = () => {
-            const stop = session.first_open;
-            if (stop === null) return;
-            if (JSON.stringify(stop) === stop_id) document.getElementById(SUBJECT_HEADING)?.focus();
-            else go(() => session.goTo(stop));
-        };
-        return () => { first_blocker.current = null; };
+    useImperativeHandle(first_blocker, () => () => {
+        const stop = session.first_open;
+        if (stop === null) return;
+        if (JSON.stringify(stop) === stop_id) document.getElementById(SUBJECT_HEADING)?.focus();
+        else go(() => session.goTo(stop));
     });
 
     // Escape closes Find a belt first, wherever the focus is in the dialog (the footer's Cancel too), before the dialog
@@ -253,23 +273,23 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             <a href="#import-find" onClick={event => { event.preventDefault(); setFindOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>('#import-find input')?.focus()); }}>Find by name</a>
         </Box>
         <ImportPictureArea folded={map_folded} grows={!lower_grows} title={nameOf(current)} arrow={active_pair?.heading ? HEADING_ARROW[active_pair.heading] : undefined}
-            onExpand={() => setMapOpen(open => !open)} expanded={map_open} short={short}
+            onExpand={() => setMapOpen(open => !open)} expanded={map_open} short={short} shown={followed?.request}
             find={find_open ? <FindBelt id="import-find" lines={lines} stops={stops} onPick={place => { openBelt(place); if (narrow) setFindOpen(false); }} onClose={() => setFindOpen(false)} /> : null}
             narrow={narrow}>
             {height => <LayoutView unit_outline={outline} part_tints={part_tints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts}
-                chests={feed.chests} drills={feed.drills} not_clocked={feed.not_clocked} ground_inserters={ground} orbits={null}
+                chests={feed.chests} drills={feed.drills} not_clocked={feed.not_clocked} left_out_drills={feed.left_out_drills} ground_inserters={ground} orbits={null}
                 selection={null} onSelectionChange={() => {}} height={height} route={route} />}
         </ImportPictureArea>
         <Box id={EDITOR_ID} sx={{ flex: lower_grows ? '1 1 0' : '0 1 auto', minHeight: 0, maxHeight: lower_grows ? undefined : '55%', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1, pr: 0.5 }}>
             <Box ref={live} aria-live="polite" sx={VISUALLY_HIDDEN} />
             {view === 'scope' && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                 <SubjectHeading text="Section to clock" back={session.back ? () => go(session.back!) : null} />
-                {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onClearAnswer={clearAnswer} onOpenLane={openLane} drafts={session.drafts} onSelect={onSelectUnits} counted={counted_units} product_scope={product_scope} />}
-                {choosing_product && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onClearAnswer={clearAnswer} onOpenLane={openLane} drafts={session.drafts} onSelect={onSelectProduct} requested={requested_product ?? null} within_section={product_scope !== undefined} />}
+                {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} onOpenLane={openLane} drafts={session.drafts} onSelect={onSelectUnits} counted={counted_units} product_scope={product_scope} />}
+                {choosing_product && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} onOpenLane={openLane} drafts={session.drafts} onSelect={onSelectProduct} requested={requested_product ?? null} within_section={product_scope !== undefined} />}
                 {session.first_open && <Box><Button size="small" variant="outlined" onClick={() => go(() => session.goTo(session.first_open!))}>Go to {nameOf(session.first_open)}</Button></Box>}
             </Box>}
-            {view === 'editor' && <Editor stop={current} rows={rows} pasted={pasted} nameOf={nameOf} pair={active_pair} answers={answers} onAnswer={onAnswer} onClearAnswer={clearAnswer}
-                item_names={item_names} mined_item_names={mined_item_names} session={session} narrow={narrow} onFocusLane={setFocusedLane}
+            {view === 'editor' && <Editor stop={current} rows={rows} pasted={pasted} nameOf={nameOf} pair={active_pair} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer}
+                item_names={item_names} mined_item_names={mined_item_names} session={session} onFocusLane={setFocusedLane}
                 back={session.back ? () => go(session.back!) : null} back_to_review={back_to_review}
                 onGo={stop => go(() => session.goTo(stop))} next_waits={current_open} />}
             {view === 'review' && <>
@@ -284,7 +304,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             </>}
             {/* mounted while hidden: an entry it holds (a bad setpoint rate) keeps Import off from any subject */}
             <Box hidden={view !== 'settings'}>
-                <ImportSettingsPanel pasted={pasted} filter_edits={filter_edits} onFilterEdit={onFilterEdit} item_names={item_names} not_clocked={feed.not_clocked}
+                <ImportSettingsPanel pasted={pasted} filter_edits={filter_edits} onFilterEdit={onFilterEdit} item_names={item_names} not_clocked={feed.not_clocked} left_out_drills={feed.left_out_drills}
                     heading={<SubjectHeading text={nothing_open && !session.back && !blocked ? 'Ready to import' : 'Import settings'} active={view === 'settings'}
                         back={session.back && current.kind === 'settings' ? () => go(session.back!) : null} />}>
                     {change_scope}
@@ -304,7 +324,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
  * dialog already gives as a cause at its top is not said again here.
  */
 export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed = false }: {
-    pasted: BlueprintNoteValues & { entities: readonly ImportEntity[]; notes: readonly ImportNote[] };
+    pasted: BlueprintNoteValues & Parameters<typeof lineUnderHand>[0] & { entities: readonly ImportEntity[]; notes: readonly ImportNote[] };
     copies?: number;
     shown_as_causes?: ReadonlySet<ImportNote>;
     /** Only the count at first, then the notes grouped by kind, a page at a time: a paste with thousands opens at once */
@@ -325,38 +345,32 @@ export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed 
             if (lane_ends_shown.has(key)) return [];
             lane_ends_shown.add(key);
         }
-        return [{ note, text }];
+        const inserter = note.code === 'unread:inserter-ends' ? pasted.inserters.find(({ id }) => entity?.row?.list === 'inserters' && id === entity.row.id) : undefined;
+        return [{ note, text, names: inserter === undefined ? [] : namesOfEnds(inserter, pasted.chests, (slot, row) => {
+            const entity_number = toEntityNumber(pasted, row);
+            return lineUnderHand(pasted, note.entity_number, slot) ?? (entity_number === null ? null : { entity_number });
+        }) }];
     });
     if (notes.length === 0) return null;
-    // the inserters whose circuit condition was dropped get one line, where the first of their notes stands
-    const enables = notes.flatMap(({ note }) => note.code === 'circuit:enable' ? [note] : []);
-    const enabled = new Set(enables.map(note => note.entity_number)).size;
-    const shown = notes.filter(({ note }) => note.code !== 'circuit:enable' || note === enables[0]);
-    // its icon is the inserters' own where they all share a type and quality, else a plain inserter
-    const enable_entities = enables.map(note => entity_of.get(note.entity_number));
-    const first = enable_entities[0];
-    const same_kind = first !== undefined && enable_entities.every(e => e?.name === first.name && e?.quality === first.quality);
-    const enable_icon: ImportEntity | undefined = enables.length === 0 ? undefined
-        : same_kind ? first : { entity_number: enables[0].entity_number, name: 'inserter' };
-    const line = ({ note, text }: (typeof shown)[number], index: number) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} text={text} enabled={enabled}
-        entity={note.code === 'circuit:enable' ? enable_icon : note.subject_name === undefined ? entity_of.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />;
+    const line = ({ note, text, names }: (typeof notes)[number], index: number) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} text={text} names={names}
+        entity={note.subject_name === undefined ? entity_of.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />;
     if (!collapsed) return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
-        <Box component="ul" sx={{ pl: 2.5, my: 0 }}>{shown.map(line)}</Box>
+        <Box component="ul" sx={{ pl: 2.5, my: 0 }}>{notes.map(line)}</Box>
     </Alert>;
     // grouped by kind, in the order each kind first comes; a page at a time
-    const kinds = [...new Set(shown.map(({ note }) => note.code.split(':')[0]))];
-    const ordered = kinds.flatMap(kind => shown.filter(({ note }) => note.code.split(':')[0] === kind));
+    const kinds = [...new Set(notes.map(({ note }) => note.code.split(':')[0]))];
+    const ordered = kinds.flatMap(kind => notes.filter(({ note }) => note.code.split(':')[0] === kind));
     const visible = open ? ordered.slice(0, pages * NOTES_PAGE) : [];
     const groups = kinds.map(kind => ({ kind, all: ordered.filter(({ note }) => note.code.split(':')[0] === kind).length, notes: visible.filter(({ note }) => note.code.split(':')[0] === kind) }))
         .filter(group => group.notes.length > 0);
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="subtitle2">{NOTES_HEADING}: {shown.length}</Typography>
-            <Button size="small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide notes' : `Show ${shown.length === 1 ? 'the note' : `${shown.length} notes`}`}</Button>
+            <Typography variant="subtitle2">{NOTES_HEADING}: {notes.length}</Typography>
+            <Button size="small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide notes' : `Show ${notes.length === 1 ? 'the note' : `${notes.length} notes`}`}</Button>
         </Box>
         {groups.map(group => <Box key={group.kind} component="section" aria-label={`${group.kind} notes`}>
-            <Typography variant="caption" color="text.secondary">{sentenceStart(group.kind.replace(/-/g, ' '))} ({group.all})</Typography>
+            <Typography variant="caption" color="textSecondary">{sentenceStart(group.kind.replace(/-/g, ' '))} ({group.all})</Typography>
             <Box component="ul" sx={{ pl: 2.5, my: 0 }}>{group.notes.map(line)}</Box>
         </Box>)}
         {open && visible.length < ordered.length && <Button size="small" onClick={() => setPages(pages + 1)}>
@@ -365,8 +379,7 @@ export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed 
     </Alert>;
 }
 
-/** `enabled`: how many inserters the one circuit-condition line stands for */
-function NoteLine({ note, text, entity, enabled }: { note: ImportNote; text: string; entity: ImportEntity | undefined; enabled: number }) {
+function NoteLine({ note, text, names, entity }: { note: ImportNote; text: string; names: readonly NamedEntity[]; entity: ImportEntity | undefined }) {
     const { itemLabel } = useGameNames();
     const { duplicate } = note;
     if (duplicate !== undefined) {
@@ -380,8 +393,9 @@ function NoteLine({ note, text, entity, enabled }: { note: ImportNote; text: str
     }
     const supply_omission = note.code === 'inserter-left-out:unused-supply' || note.code === 'inserter-left-out:splitter-supply';
     const name = supply_omission ? `Inserter ${note.entity_number} in the blueprint` : entityName(entity, itemLabel);
-    const words = note.code === 'circuit:enable' ? circuitEnableNote(enabled)
-        : note.code === 'unread:copy-offset' ? sentenceStart(text) : `${name}: ${text}`;
+    // an entry the import does not read can have the number of one it reads
+    const named = entity !== undefined && note.subject_name === undefined ? <PictureLink name={name} entity={{ entity_number: note.entity_number }} /> : name;
+    const words = note.code === 'unread:copy-offset' ? sentenceStart(text) : <>{named}: <LinkedText text={text} names={names} /></>;
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>

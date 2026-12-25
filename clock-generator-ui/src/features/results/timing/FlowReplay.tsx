@@ -1,9 +1,10 @@
 import { isItemRef, type ItemRef, entityLabel } from 'clock-generator/light';
 import { Box, Button, LinearProgress, Typography } from '@mui/material';
-import { SkipNext, SkipPrevious } from '@mui/icons-material';
+import SkipNext from '@mui/icons-material/SkipNext';
+import SkipPrevious from '@mui/icons-material/SkipPrevious';
 import { useTheme } from '@mui/material/styles';
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Controls, ReactFlow, ReactFlowProvider, useStore, type Node, type NodeProps, type EdgeMarker } from '@xyflow/react';
+import { Controls, ReactFlow, ReactFlowProvider, useViewportStore, type Node, type NodeProps, type EdgeMarker } from '@xyflow/react';
 import type { Config, TimelineEvent, TimelineRecording } from 'clock-generator/browser';
 import { buildFlowGraph, type EntityNodeData, type InserterNodeData, type DrillNodeData, ENTITY_NODE_WIDTH, INSERTER_NODE_WIDTH, INSERTER_NODE_CHIP_WIDTH, DRILL_NODE_WIDTH } from '@/utils/buildFlowGraph';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -43,7 +44,7 @@ type ReplayData = (EntityNodeData | InserterNodeData | DrillNodeData) & {
 function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     const tokens = themeTokens(useTheme());
     const { itemLabel, recipeLabel } = useGameNames();
-    const zoom = useStore(state => state.transform[2]);
+    const zoom = useViewportStore(state => state.transform[2]);
     const compact = zoom < 0.65;
     const entity = 'entity_type' in data ? data : null;
     const ins = 'inserter_id' in data ? data : null;
@@ -172,7 +173,7 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
     const measured = useMeasuredFlowNodes(nodes);
     const routes = useFlowRoutes(graph.nodes, graph.edges, measured.measurements);
     const fitGraph = useFlowFitBounds(graph.nodes, routes, measured.measurements, false);
-    const geometry = useStore(state => state.width > 0 && state.height > 0 ? `${state.width}x${state.height}` : '');
+    const geometry = useViewportStore(state => state.width > 0 && state.height > 0 ? `${state.width}x${state.height}` : '');
     const measured_count = Object.keys(measured.measurements).length;
     useEffect(() => {
         if (geometry && measured_count) void fitGraph();
@@ -206,7 +207,7 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
             <Box component="li" sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}><Box aria-hidden sx={{ width: 28, borderTop: `2px dotted ${tokens.role.green.main}` }} /><Typography variant="caption">Recent activity · no quantity</Typography></Box>
             <Box component="li" sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}><Box aria-hidden sx={{ width: 12, height: 10, border: `1px solid ${tokens.control.border}`, outline: `2px solid ${tokens.role.orange.main}`, outlineOffset: 2, mr: 0.25 }} /><Typography variant="caption">Selected entity outline</Typography></Box>
         </Box>
-        <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 0.5 }}>Entity states</Typography>
+        <Typography variant="caption" color="textSecondary" component="p" sx={{ mb: 0.5 }}>Entity states</Typography>
         <Box component="ul" aria-label="Flow replay legend" sx={{ m: 0, mb: 1, p: 0, display: 'flex', gap: 1.5, flexWrap: 'wrap', listStyle: 'none' }}>
             {states.map(state => <Box component="li" key={state} sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}><Box aria-hidden sx={{ width: 18, height: 10, border: '1px solid var(--studio-control)', ...timingPaint(timelineStateStyle(state)) }} /><Typography variant="caption">{timelineStateLabel(state)}</Typography></Box>)}
         </Box>
@@ -269,6 +270,7 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
             '& .react-flow__controls-button': { bgcolor: tokens.surface.panel, color: tokens.text.primary, borderColor: tokens.control.border, '& svg': { fill: 'currentColor' } },
         }}>
             <ReactFlow nodes={measured.nodes} onNodesChange={measured.onNodesChange} edges={edges} nodeTypes={node_types} edgeTypes={FLOW_EDGE_TYPES} nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
+                elevateEdgesOnSelect={false} forceColorMode="light"
                 minZoom={MIN_ZOOM} maxZoom={2}
                 onNodeClick={(_, node) => chooseNode(node)} onNodeMouseEnter={(_, node) => setHovered(flowEntityKey(node))} onNodeMouseLeave={() => setHovered(null)}
                 onPaneClick={showAllRoutes}

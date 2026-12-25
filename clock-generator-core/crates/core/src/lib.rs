@@ -51,6 +51,7 @@ pub mod fraction;
 pub mod fluid;
 pub use recording::fuel;
 mod game_data;
+pub(crate) mod hash;
 /// Planned windows derived from recorded inserter transfers. [`final_history`](crate::history::final_history) maps
 /// those transfers onto the plan in `clock-generator-core/crates/core/src/execution/history.rs`.
 /// The TypeScript transfer and range operations are in `clock-generator/src/crafting/sequence/inventory-transfer-history.ts`.
@@ -80,9 +81,10 @@ pub mod output_belt {
     };
 }
 pub mod output_belt_config {
+    pub(crate) use crate::build::output_belt::lines_member;
     pub use crate::build::output_belt::{
         DropStatus, DropTile, Installed, Outcome, Point, Section, SideBelt, SideBeltOf, SideLoadConfig, SplitterConfig, Status,
-        Stretch, graph_copies_refused, install_copies, install_one_copy, judged_window, lines_member, preflight, preflight_text, rule_word, section_of,
+        Stretch, graph_copies_refused, install_copies, install_one_copy, judged_window, preflight, preflight_text, rule_word, section_of,
     };
 }
 pub mod output_belt_hands {
@@ -164,14 +166,14 @@ pub use recording::state_record::run;
 #[cfg(test)]
 mod default_build {
     /// The counters of measuring builds (`wakecount`) are off in the default build, and no crate of the workspace turns
-    /// them or check mode (`wakecheck`) on: the add-on, the site's module and the batch call compile neither
+    /// them or check mode (`wakecheck`) on: the add-on, and the site's module compile neither
     #[test]
     fn has_no_counters_and_no_crate_turns_them_on() {
         assert!(!cfg!(feature = "wakecount"), "the counters are on in this build");
         let dir = env!("CARGO_MANIFEST_DIR");
         let own = std::fs::read_to_string(format!("{dir}/Cargo.toml")).expect("the engine's manifest");
         assert!(!own.lines().any(|l| l.trim_start().starts_with("default")), "the engine turns a feature on by default");
-        for other in ["node", "batch", "wasm-session"] {
+        for other in ["node", "job", "wasm-session"] {
             let text = std::fs::read_to_string(format!("{dir}/../{other}/Cargo.toml")).expect("a crate's manifest");
             for feature in ["wakecount", "wakecheck"] {
                 assert!(!text.contains(feature), "crates/{other} turns {feature} on");

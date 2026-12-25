@@ -11,6 +11,40 @@ use serde_json::json;
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/src/import/fixtures/output-lines");
 
 #[test]
+fn kept_output_lines_go_in_as_a_fresh_install_puts_them() {
+    let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+    let mut sample: Value = serde_json::from_str(include_str!(
+        "../../../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-480.json"
+    )).unwrap();
+    for member in ["format", "research"] { sample.as_object_mut().unwrap().remove(member); }
+    let config = crate::config::config_of_value(sample).unwrap();
+    let build = crate::config::build_of(&config, &data).unwrap();
+    let radius = crate::config::RadiusTable::builtin();
+    let kept = OneCopyLines::default();
+    // the first install fills the store, and each later one takes a copy at the tick its own world stands at
+    for (tick, record) in [(0, false), (700, true), (0, true), (90, false)] {
+        let installed = |install: &dyn Fn(&mut World, &mut Labels) -> Option<Vec<DropStatus>>| {
+            let (mut world, mut labels) = crate::config::world_of(&build, &data, &radius, false).unwrap();
+            world.tick = tick;
+            let statuses = install(&mut world, &mut labels);
+            assert!(world.belts.output_belt.as_ref().is_some_and(|belt| belt.done == tick && belt.hands.evidence.is_some()));
+            // later runs move and join only their own copy
+            let state = format!("{:?} {:?}", world.belts, labels.output_belt_lines);
+            let belt = world.belts.output_belt.as_mut().unwrap();
+            belt.hands.evidence = None;
+            belt.join_paths();
+            assert!(!belt.ends.sections.is_empty());
+            belt.put_down(belt.drops[0].0, tick + 1);
+            belt.advance_to(tick + 2);
+            (state, statuses.map(|statuses| format!("{statuses:?}")))
+        };
+        let fresh = installed(&|world, labels| install_one_copy(world, labels, &config).unwrap().statuses.filter(|_| record));
+        let copied = installed(&|world, labels| kept.install(world, labels, &config, record).unwrap());
+        assert_eq!(copied, fresh, "tick {tick}, record {record}");
+    }
+}
+
+#[test]
 fn a_front_drop_on_a_shut_output_line_matches_the_turbo_stack_four_recording() {
     let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
     let config = crate::config::config_of_value(json!({
@@ -216,7 +250,7 @@ fn the_member_of_two_belts_of_fixture_i_gives_each_hand_the_terminal_lane_of_its
     let records = hands(&mut belt, &numbers, 96, 3000);
     let statuses: Vec<DropStatus> = graph.drops.iter().map(|d| DropStatus { inserter: d.inserter, copy: d.copy, status: Status::Graph }).collect();
     let window = judged_window(3000, 96.0);
-    let member = lines_member(&statuses, window, &records, 0, &ids, &config);
+    let member = serde_json::to_value(lines_member(&statuses, window, &records, 0, &ids, &config)).unwrap();
     assert_eq!(member["window"], serde_json::json!([window.0, window.1]));
     assert_eq!(member["statuses"].as_array().unwrap().len(), 16);
     let hands = member["hands"].as_array().unwrap();

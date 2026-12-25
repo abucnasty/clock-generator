@@ -9,7 +9,7 @@ import { sha256 } from "../../common/sha256";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { openNativeSession } from "../../node";
 import { generateClockAlternatives } from "../alternatives";
-import { clockIdentityInput } from "../clock-identity-input";
+import { clockIdentity } from "../clock-identity";
 import { currentRunBackend, freshRunBackend } from "../plan/run-backend";
 import * as backends from "../plan/run-backend";
 import { completeProof, replaysPlain } from "./verify";
@@ -27,6 +27,17 @@ function request(config: ReturnType<typeof parseConfigFromObject>) {
 }
 afterEach(() => { vi.restoreAllMocks(); });
 
+const ordinary_cache = new Map<string, ReturnType<typeof generateClockAlternatives>>();
+function ordinaryOf(config: ReturnType<typeof parseConfigFromObject>) {
+    const key = JSON.stringify(config);
+    let made = ordinary_cache.get(key);
+    if (!made) {
+        made = generateClockAlternatives(config, { logger: new CollectingLogger() });
+        ordinary_cache.set(key, made);
+    }
+    return made;
+}
+
 const native_variants: typeof variants = [...variants, ["UI mapped", () => {}, { iron: 1, cable: 3, product: 4 }]];
 test.each(native_variants)("native comparison and exact plain export for %s", (name, edit, arms) => {
     const raw = sample();
@@ -37,7 +48,7 @@ test.each(native_variants)("native comparison and exact plain export for %s", (n
         Object.assign(config.machines[0], { energy_consumption_bonus: undefined });
     }
     const before = structuredClone(config);
-    const ordinary = generateClockAlternatives(config, { logger: new CollectingLogger() });
+    const ordinary = ordinaryOf(config);
     const winner = ordinary.alternatives[ordinary.selected_index];
     const snapshot = JSON.stringify(ordinary);
     const binding = request(config);
@@ -54,7 +65,7 @@ test.each(native_variants)("native comparison and exact plain export for %s", (n
         const [cost] = costs;
         expect(costs).toHaveLength(1);
         expect(cost).toMatchObject({ attempts: core.mock.calls.length, dispatches: core.mock.calls.length,
-            batch_members: 0, refused: 0, unknown: 0, outcome: "verified" });
+            refused: 0, unknown: 0, outcome: "verified" });
         expect(cost.ledger!.rows.reduce((sum, row) => sum + row.ticks, 0)).toBe(wire.stepped);
         core.mockRestore();
         console.log(JSON.stringify({ name, cost, wire }));
@@ -80,7 +91,7 @@ test.each(native_variants)("native comparison and exact plain export for %s", (n
         expect(JSON.stringify(decodeBlueprintFileBrowser(plain))).toBe(JSON.stringify({ blueprint: other.result.blueprint }));
         console.log(JSON.stringify({ name, outcome, trace, ordinary: winner.id, ranking: winner.ranking,
             controls: clock.result.clock_windows, verdict: clock.verdict, qualification: clock.qualification,
-            behavior: sha256(JSON.stringify(clockIdentityInput(clock.result))), schedule: bytes.schedule,
+            behavior: sha256(JSON.stringify(clockIdentity(clock.result))), schedule: bytes.schedule,
             decoded: sha256(JSON.stringify(decodeBlueprintFileBrowser(bytes.blueprint))) }));
         result.clear();
         expect(result.resolve(binding, ref, key)).toBeUndefined();
@@ -93,7 +104,6 @@ test("loaded misses make zero native calls", async () => {
     const capped = await isolatedPair();
     const backend = currentRunBackend()!;
     const run = vi.spyOn(backend.core, "run");
-    const batch = vi.spyOn(backend.core, "batch");
     function abstains(config: typeof capped, reason: string) {
         const report = vi.fn();
         expect(compareKepler(request(config), versions, undefined, report).reply.outcome).toEqual({ kind: "abstain", reason });
@@ -106,12 +116,11 @@ test("loaded misses make zero native calls", async () => {
     }
     abstains(capped, "unsupported");
     expect(run).not.toHaveBeenCalled();
-    expect(batch).not.toHaveBeenCalled();
 });
 
 test("native failures, incomplete coverage and altered exports never publish", () => {
     const config = parseConfigFromObject(sample());
-    const ordinary = generateClockAlternatives(config, { logger: new CollectingLogger() });
+    const ordinary = ordinaryOf(config);
     const winner = ordinary.alternatives[ordinary.selected_index];
     const before = JSON.stringify(ordinary);
     const binding = request(config);
@@ -172,15 +181,17 @@ test("native failures, incomplete coverage and altered exports never publish", (
     const routing = { kind: "rejected", reason: "routing" };
     const rejectReplay = (encoded: string, problem: string) => {
         expect.soft(replaysPlain(encoded, candidate, proposal), problem).toBe(false);
-        check(compare(() => encoded), costs, routing, 20);
+        check(compare(() => encoded), costs, routing, 19);
     };
     rejectReplay(book, "book");
-    for (const problem of ["extra arm", "missing description", "delay", "missing nested tags"]) {
+    for (const problem of ["extra arm", "missing description", "delay", "missing nested tags", "mixed wire colours"]) {
         const blueprint = structuredClone(original);
         const arm = blueprint.entities.find(e => e.tags?.clock_generator.inserters)!;
         if (problem === "extra arm") arm.tags!.clock_generator.inserters!.push(2);
         if (problem === "missing description") delete arm.player_description;
         if (problem === "missing nested tags") Object.assign(arm, { tags: {} });
+        // joins two outputs that nothing reads, so only the wire itself is wrong
+        if (problem === "mixed wire colours") blueprint.wires.push([arm.entity_number, 3, arm.entity_number, 4]);
         if (problem === "delay") {
             for (const condition of arm.control_behavior!.decider_conditions!.conditions!) {
                 if (condition.constant !== undefined) Object.assign(condition, { constant: condition.constant + 1 });
@@ -195,9 +206,9 @@ test("native failures, incomplete coverage and altered exports never publish", (
             return run;
         });
         check(compare(), costs, name === "exception" ? { kind: "error", reason: "engine" }
-            : name === "route" ? routing : { kind: "rejected", reason: "incomplete" }, 20);
+            : name === "route" ? routing : { kind: "rejected", reason: "incomplete" }, 19);
     }
-    check(compare(() => encodeBlueprintFile({ blueprint: winner.result.blueprint })), costs, routing, 20);
+    check(compare(() => encodeBlueprintFile({ blueprint: winner.result.blueprint })), costs, routing, 19);
     const error = { kind: "error", reason: "engine" };
     const stale = { kind: "rejected", reason: "stale" };
     function check(result: ReturnType<typeof compare>, reports: ComparisonCost[], expected: { kind: string; reason: string },
@@ -205,7 +216,7 @@ test("native failures, incomplete coverage and altered exports never publish", (
         expect.soft(result.resolve(binding, ref, key), expected.reason).toBeUndefined();
         expect.soft(result.reply.outcome).toEqual(expected);
         expect.soft(reports).toHaveLength(1);
-        expect.soft(reports[0]).toMatchObject({ attempts: calls, dispatches: calls, batch_members: 0,
+        expect.soft(reports[0]).toMatchObject({ attempts: calls, dispatches: calls,
             outcome: cancelled ? "cancelled" : expected.kind, reason: expected.reason,
             refused: failure === "refusal" ? 1 : 0, unknown: failure ? 1 : 0, ...(failure && { failure }) });
     }
@@ -217,7 +228,7 @@ test("native failures, incomplete coverage and altered exports never publish", (
     const unpriced: ComparisonCost[] = [];
     const rejected = compareKepler(binding, versions, winner, cost => unpriced.push(cost));
     corrupt.mockRestore();
-    expect(unpriced[0]).toMatchObject({ unknown: 1, refused: 0, dispatches: 20 });
+    expect(unpriced[0]).toMatchObject({ unknown: 1, refused: 0, dispatches: 19 });
     expect(rejected.reply.outcome).toEqual(error);
     expect(rejected.resolve(binding, ref, key)).toBeUndefined();
     for (const at of [1, 18]) {

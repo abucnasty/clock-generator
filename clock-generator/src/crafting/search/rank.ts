@@ -3,7 +3,7 @@ import type { ClockAlternative, ClockAlternativeRun } from "../alternatives-type
 import type { SerializableClockWindows } from "../clock";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../output-swing-pass";
-import { selectableAsStable, SHORT_PERIOD_CLOCK_ID, type ClockRanking, type FindQualification } from "./verification/eligibility";
+import { selectableAsStable, type ClockRanking, type FindQualification } from "./verification/eligibility";
 
 type FindListingClock = Pick<ClockAlternative, "ranking" | "qualification" | "judged_output_wait" | "verdict">;
 
@@ -418,8 +418,6 @@ export function nearerWithoutWindows(rankings: readonly ClockRanking[], selected
 export const SMALLER_TIME_STUDY_MAKER = "time_study_smaller";
 
 /** A listed ordinary clock has enable windows, regardless of its verdict. */
-export function isListedOrdinaryClock(clock: Pick<ClockAlternative, "id"> & {
-    ranking: Pick<ClockRanking, "no_enable_windows">;
-}): boolean {
-    return clock.id !== SHORT_PERIOD_CLOCK_ID && !clock.ranking.no_enable_windows;
+export function isListedOrdinaryClock(clock: { ranking: Pick<ClockRanking, "no_enable_windows"> }): boolean {
+    return !clock.ranking.no_enable_windows;
 }

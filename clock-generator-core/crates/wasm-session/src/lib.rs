@@ -11,7 +11,7 @@
 //! - `open_builtin_job(handle)`: the input holds only the game data. The job computes its pickup distances.
 //! - `open_job(data_len, handle)`: the input holds the game data text (`data_len` bytes) and then the pickup radius table
 //!   text; the answer `{"ok":true,"handle":n}` or a refusal. The host reads the files (the add-on takes their paths).
-//! - `run_job(handle)`: the input holds the request text (the add-on's `runJob`: `engine_batch::run_at`); the answer text. A
+//! - `run_job(handle)`: the input holds the request text (the add-on's `runJob`: `engine_job::run_at`); the answer text. A
 //!   request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`), one with `"kind":
 //!   "part"` the steps of one part of the build (`Session::part`).
 //! - `close_job(handle)` 1 or 0, `job_sizes(handle)` (answer text), `panic_for_test()`.
@@ -22,7 +22,7 @@
 //! buffer. After a trap the instance's state is not to be trusted (a borrow left open): the host makes a new instance and
 //! opens its jobs again (the session's caches change no answer).
 //!
-//! No `unsafe` block; the unsafe_code lint is not forbidden here only because it counts `#[no_mangle]`.
+//! No `unsafe` block; the unsafe_code lint is not forbidden here only because it counts `#[unsafe(no_mangle)]`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -76,7 +76,7 @@ fn answer(text: String) -> usize {
 }
 
 /// A buffer of `len` bytes for the next text in; its address in the module's memory
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn input_alloc(len: usize) -> *mut u8 {
     hooked();
     INPUT.with(|i| {
@@ -87,13 +87,13 @@ pub extern "C" fn input_alloc(len: usize) -> *mut u8 {
 }
 
 /// The address of the last answer
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_ptr() -> *const u8 {
     OUT.with(|o| o.borrow().as_ptr())
 }
 
 /// Gives the last answer's memory back to the allocator
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_free() {
     OUT.with(|o| *o.borrow_mut() = String::new());
 }
@@ -111,7 +111,7 @@ fn open(data_text: &str, radius_text: Option<&str>, handle: u32) -> Result<Strin
 }
 
 /// Opens a job on just the game data in the input buffer.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn open_builtin_job(handle: u32) -> usize {
     hooked();
     let input = take_input();
@@ -125,7 +125,7 @@ pub extern "C" fn open_builtin_job(handle: u32) -> usize {
 /// Opens a job: the input holds the game data text (its first `data_len` bytes) and then the radius table text. `handle`
 /// 0 takes the next handle (as the add-on's `openJob`); another number opens the job under that handle (the host's
 /// reopening of its jobs in a new instance after a trap, so that a job keeps its handle)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn open_job(data_len: usize, handle: u32) -> usize {
     hooked();
     let input = take_input();
@@ -143,7 +143,7 @@ pub extern "C" fn open_job(data_len: usize, handle: u32) -> usize {
 
 /// One run: the input holds the request text; the answer's length (the add-on's `runJob`: a bad request is refused as such
 /// before the job is looked up)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn run_job(handle: u32) -> usize {
     hooked();
     let text = match String::from_utf8(take_input()) {
@@ -160,7 +160,7 @@ pub extern "C" fn run_job(handle: u32) -> usize {
 }
 
 /// The output lines' preflight of the config text in the input (the add-on's `outputLinesPreflight`; the answer's length)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn output_lines_preflight() -> usize {
     hooked();
     let text = match String::from_utf8(take_input()) {
@@ -170,20 +170,20 @@ pub extern "C" fn output_lines_preflight() -> usize {
     answer(text)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn close_job(handle: u32) -> u32 {
     JOBS.with(|jobs| jobs.borrow_mut().open.remove(&handle).is_some() as u32)
 }
 
 /// Configs parsed and worlds prepared (the answer's length)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn job_sizes(handle: u32) -> usize {
     let text = JOBS.with(|jobs| engine::request::job_sizes(jobs.borrow().open.get(&handle).map(Session::sizes), handle));
     answer(text)
 }
 
 /// A panic, as `panicCaughtForTest` raises one: here the module traps, and `take_panic` gives the refusal
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn panic_for_test() {
     hooked();
     panic!("a test panic");
@@ -191,7 +191,7 @@ pub extern "C" fn panic_for_test() {
 
 /// After a trap: the refusal the panic hook kept, moved to the answer (its length; 0 where no panic was kept, as for a
 /// trap that was not a panic: memory exhausted, the stack overflowed)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn take_panic() -> usize {
     let kept = PANIC.with(|p| p.try_borrow_mut().ok().and_then(|mut p| p.take()));
     match kept {

@@ -15,9 +15,10 @@ import { FluidTopologySchema } from './fluid-topology';
 import { ResearchBlockSchema } from './research-block';
 import { withoutOutletWords } from './infinite-end';
 import { beltBufferItemsOf, isBeltChestOfNoItem } from './belt-buffer';
+import { withReadablePastedBuild } from './readable-pasted-build';
 import { drillBeltProblems } from './drill-belt';
 import { dropSpotLaneOf } from '../common/belt-drop-spot';
-import { DrillsConfigSchema, InserterConfigSchema, ItemQualitySchema, ItemRefSchema, MachineConfigurationSchema, MapPositionSchema, TargetProductionRateConfigSchema, resultsTrappedInSilo } from './schema-entities';
+import { DrillsConfigSchema, EntityNumberSchema, InserterConfigSchema, ItemQualitySchema, ItemRefSchema, MachineConfigurationSchema, MapPositionSchema, TargetProductionRateConfigSchema } from './schema-entities';
 import type { InserterConfig, TargetProductionRateConfig } from './schema-entities';
 
 
@@ -110,6 +111,7 @@ const NormalBeltConfigSchema = z.object({
     type: BeltTypeSchema.describe("The prototype name of the belt."),
     strategy: z.literal(BeltStrategy.NORMAL).optional().describe("normal (default): only the build takes items off the belt."),
     flow_direction: BeltFlowDirectionConfigSchema.optional().describe("The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused."),
+    entity_number: EntityNumberSchema.optional().describe("The lowest number of the belt's pieces in the blueprint of pasted_build."),
     lanes: z.tuple([BeltLaneConfigSchema, BeltLaneConfigSchema])
         .describe("The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has a null ingredient.")
 });
@@ -120,6 +122,7 @@ const ExportBeltConfigSchema = z.object({
     type: BeltTypeSchema.describe("The prototype name of the belt."),
     strategy: z.literal(BeltStrategy.EXPORT).describe("export: entities outside the configuration also take items off the belt."),
     flow_direction: BeltFlowDirectionConfigSchema.optional().describe("The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused."),
+    entity_number: EntityNumberSchema.optional().describe("The lowest number of the belt's pieces in the blueprint of pasted_build."),
     lanes: z.tuple([ExportBeltLaneConfigSchema, ExportBeltLaneConfigSchema])
         .describe("The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has a null ingredient.")
 });
@@ -149,6 +152,7 @@ export const BufferChestConfigSchema = z.object({
     prototype: z.string().optional().describe("The prototype name of the chest in the game data, for example \"steel-chest\"."),
     /** Where the chest stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the chest is in the game, in tiles, from the blueprint."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the chest in the blueprint of pasted_build."),
 });
 
 
@@ -185,6 +189,7 @@ export const InfinityChestConfigSchema = z.object({
     remove_unfiltered_items: z.boolean().optional().describe("Whether the chest removes the items that are not in its filters."),
     /** Where the chest stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the chest is in the game, in tiles, from the blueprint."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the chest in the blueprint of pasted_build."),
 });
 
 
@@ -244,6 +249,7 @@ const slot_container_fields = {
     storage_size: storage_size_refused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
     /** Where it stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the entity is in the game, in tiles, from the blueprint."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the entity in the blueprint of pasted_build."),
 };
 
 
@@ -298,6 +304,7 @@ export const RocketSiloConfigSchema = z.object({
     storage_size: storage_size_refused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
     /** Where it stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the rocket silo is in the game, in tiles, from the blueprint."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the rocket silo in the blueprint of pasted_build."),
 });
 
 
@@ -459,6 +466,11 @@ const config_fields = z.object({
         + "A config states output_belt or output_lines, not both."),
     fluid_topology: FluidTopologySchema.optional(),
     research: ResearchBlockSchema.optional().describe("The research that the values of the build were made with. Nothing reads it when the clock is made."),
+    /** The blueprint the build was pasted from (pasted-build.ts), which the site keeps with the build */
+    pasted_build: z.object({
+        blueprint: z.string().describe("The blueprint string, without circuits."),
+        changed: z.literal(true).optional().describe("true when the build is not the same as the blueprint."),
+    }).optional().describe("The blueprint from which the build was pasted. Nothing reads it when the clock is made. A blueprint that cannot be read is ignored."),
 });
 
 
@@ -571,15 +583,6 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
                 message: `Machine ${machine.id}${machine.prototype === undefined ? " names no prototype, so it" : ` (${machine.prototype})`} `
                     + "does not place its results itself: only a machine that does (a recycler) has a `result_target`; "
                     + "an inserter takes the results out of any other" });
-        }
-        const silo = machine.result_target.type === "chest" ? config.chests?.find(chest => chest.id === chest_id) : undefined;
-        const trapped = silo?.type === ChestType.ROCKET_SILO && FactorioDataService.isAvailable() ? resultsTrappedInSilo(machine, silo) : [];
-        if (silo?.type === ChestType.ROCKET_SILO && trapped.length > 0) {
-            context.addIssue({ code: "custom", path: ["chests", config.chests!.findIndex(chest => chest.id === chest_id), "recipe_quality"],
-                message: `Machine ${machine.id} places ${trapped.map(item => FactorioDataService.itemErrorLabel(item)).join(" and ")} into rocket silo ${chest_id}, whose rocket part recipe takes `
-                    + `${trapped.length === 1 ? "it" : "them"} at ${silo.recipe_quality ?? "normal"} quality: ${trapped.length === 1 ? "it goes" : "they go"} into the silo's input slots, `
-                    + "where no inserter takes them out, and once those are full the machine stops for good. Set the silo's `recipe_quality` "
-                    + "to another quality, so that every result goes into its rocket inventory." });
         }
     });
     config.drills?.configs.forEach((drill, index) => {
@@ -724,12 +727,12 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
 }
 
 
-export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, config_fields.superRefine(validateConfigFields));
+export const ConfigSchema = z.preprocess(withReadablePastedBuild, z.preprocess(normalizePickupCaptureConfig, config_fields.superRefine(validateConfigFields)));
 
 
 /** Validate pasted build rows before a setpoint is chosen for a repeat. */
-export const RepeatedUnitConfigSchema = z.preprocess(normalizePickupCaptureConfig,
-    config_fields.omit({ output_belt: true }).partial({ setpoint: true }).superRefine(validateConfigFields));
+export const RepeatedUnitConfigSchema = z.preprocess(withReadablePastedBuild, z.preprocess(normalizePickupCaptureConfig,
+    config_fields.omit({ output_belt: true }).partial({ setpoint: true }).superRefine(validateConfigFields)));
 
 
 /** Parsed configs have explicit pickup geometry on every belt source. */

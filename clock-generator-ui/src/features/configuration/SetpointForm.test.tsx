@@ -32,21 +32,23 @@ const form = ({ setpoint, state, updateSetpoint: onEdit = vi.fn() }: FormOptions
 const countsField = () => screen.getByRole('combobox', { name: COUNTS_TEXT.label });
 
 /** The form as the page holds it: each edit goes through `updateSetpoint` and renders back through the provider. */
-function StatefulSetpoint({ initial, onEdit, item_names = ['grenade'] }: {
+function StatefulSetpoint({ initial, onEdit, item_names = ['grenade'], machines_max = null }: {
     initial?: Partial<ConfigFormData['setpoint']>;
     onEdit?: ConfigurationActions['updateSetpoint'];
     item_names?: string[];
+    machines_max?: ConfigurationState['machines_max'];
 }) {
     const [config, setConfig] = useState(() => build({ setpoint: { ...base_setpoint, ...initial } }));
     return configured(<SetpointForm />, {
         config,
-        state: { item_names_composite: item_names },
+        state: { item_names_composite: item_names, machines_max },
         actions: {
             ...configurationActions(),
             updateSetpoint: (field, value) => {
                 setConfig(prev => updateSetpoint(prev, field, value));
                 onEdit?.(field, value);
             },
+            undoable: { setRate: rate => setConfig(prev => updateSetpoint(prev, 'items_per_second', rate)) },
         },
     });
 }
@@ -139,6 +141,63 @@ describe('what the rate counts', () => {
         });
         // the line is read with the field
         expect(screen.getByRole('textbox', { name: 'Items per Second', description: line })).toBeDefined();
+    });
+});
+
+describe('the button for the highest rounded setpoint', () => {
+    const makes = (per_copy: number, more: Partial<NonNullable<ConfigurationState['machines_max']>> = {}) => ({ machine_ids: [1], per_copy, ...more });
+    const offer = () => screen.queryByRole('button', { name: /^Use / });
+    const rateField = (name = 'Items per Second') => screen.getByRole<HTMLInputElement>('textbox', { name });
+
+    it.each([
+        { case: 'an item', initial: { copies: 1 }, max: makes(121.33), typed: '500', most: 'At most 121.33/s', label: 'Use 121/s', rate: '121' },
+        { case: 'a fluid', initial: { item: fixtureItem('molten-iron'), copies: 1 }, max: makes(121.33), typed: '500', most: 'At most 121.33 fluid/s', label: 'Use 121 fluid/s', rate: '121' },
+        { case: 'several copies', initial: { copies: 7 }, max: makes(1.3), typed: '1000/3', most: 'At most 9.1/s', label: 'Use 9.1/s', rate: '9.1' },
+        { case: 'a very small most', initial: { copies: 1 }, max: makes(0.00999), typed: '1', most: 'At most 0.0099/s', label: 'Use 0.0099/s', rate: '0.0099' },
+        { case: 'an item destroyed', initial: { copies: 1, counts: 'destroyed' as const }, max: makes(40.5), typed: '50', most: 'At most 40.5/s', label: 'Use 40/s', rate: '40' },
+        { case: 'another limit than the machines', initial: { copies: 1 }, max: makes(60.5, { other_limit: 'The belt is full.' }), typed: '61', most: 'At most 60.5/s: The belt is full.', label: 'Use 60/s', rate: '60' },
+    ])('sets it by one press, and gives the focus to the rate field: $case', async ({ initial, max, typed, most, label, rate }) => {
+        const { user } = show(<StatefulSetpoint initial={{ ...initial, items_per_second: 0.001 }} machines_max={max} />, { names: names({ 'molten-iron': 'Molten iron' }) });
+        const field = rateField(label.endsWith('fluid/s') ? 'Fluid per Second' : undefined);
+        expect(offer()).toBeNull();
+        await user.clear(field);
+        await user.type(field, typed);
+        expect(screen.getByText(text => text.startsWith(most))).toBeDefined();
+        expect(offer()?.textContent).toBe(label);
+        await user.click(offer()!);
+        expect(field.value).toBe(rate);
+        expect(screen.queryByText(/^At most/)).toBeNull();
+        expect(offer()).toBeNull();
+        expect(document.activeElement).toBe(field);
+    });
+
+    it.each([
+        { most: 0, line: 'At most 0/s: Machine 1 makes 0/s.' },
+        { most: 0.00999, line: 'At most 0.0099/s: Machine 1 makes 0.0099/s.' },
+    ])('stands beside a most that is a number and not less than it: $most', ({ most, line }) => {
+        form({ setpoint: { items_per_second: 5, copies: 1 }, state: { machines_max: makes(most) } });
+        expect(screen.getByText(text => text.startsWith(line))).toBeDefined();
+    });
+
+    it('is reached and pressed by the keyboard from the rate field', async () => {
+        const { user } = show(<StatefulSetpoint initial={{ items_per_second: 500, copies: 1 }} machines_max={makes(121.33)} />);
+        await user.click(rateField());
+        await user.tab();
+        expect(document.activeElement).toBe(offer());
+        await user.keyboard('{Enter}');
+        expect(rateField().value).toBe('121');
+        expect(document.activeElement).toBe(rateField());
+    });
+
+    it.each([
+        ['the limit is 0', { items_per_second: 5, copies: 1 }, makes(0)],
+        ['the limit is below 0', { items_per_second: 5, copies: 1 }, makes(-1)],
+        ['the rate is the most', { items_per_second: 121.33, copies: 1 }, makes(121.33)],
+        ['the most is not known', { items_per_second: 500, copies: 1 }, null],
+        ['another problem of the rate is shown', { items_per_second: { numerator: 9007199254740991, denominator: 2 }, copies: 2.25 }, makes(121.33)],
+    ])('is not there while %s', (_when, setpoint, machines_max) => {
+        form({ setpoint, state: { machines_max } });
+        expect(offer()).toBeNull();
     });
 });
 

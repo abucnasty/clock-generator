@@ -16,7 +16,7 @@ pub use turning_arm::{TurningArm, PART_HAND_WAIT};
 use crate::keys::word;
 use crate::world::repeat_key::{inventory_words_with, json_word};
 use crate::output_belt::OutputBelt;
-use crate::shared_lane::{reach_peek, reach_take, SharedLane};
+use crate::shared_lane::SharedLane;
 use crate::world::{Inventory, Item};
 
 /// The room one stack takes on a lane, and how far behind its spot a stack may land (lane-traffic.ts)
@@ -90,13 +90,22 @@ impl Traffic {
     }
 
     fn landing_at(&mut self, tick: i64, spot_ticks: f64) -> Option<f64> {
-        self.register_spot(spot_ticks);
-        self.advance_to(tick);
         let spot = self.spot_units(spot_ticks);
+        self.last_spot_units = libm::fmaximum(self.last_spot_units, spot);
+        let advanced = self.tick < tick && self.speed != 0.0;
+        self.advance_to(tick);
         let mut landing = libm::fminimum(spot + self.speed, self.end_units.unwrap_or(f64::INFINITY));
-        let mut ahead = self.positions.clone();
-        sort_descending(&mut ahead);
-        for a in ahead {
+        // Movement leaves the stacks in descending order. Only placements
+        // later in the same tick can require sorting a temporary list.
+        let mut sorted;
+        let ahead = if advanced || self.positions.windows(2).all(|pair| pair[0] >= pair[1]) {
+            &self.positions
+        } else {
+            sorted = self.positions.clone();
+            sort_descending(&mut sorted);
+            &sorted
+        };
+        for &a in ahead {
             if a >= landing - self.speed {
                 landing = libm::fminimum(landing, a - STACK_SPACING);
             }
@@ -115,10 +124,23 @@ impl Traffic {
         if travel == 0.0 {
             return;
         }
+        if self.positions.is_empty() {
+            self.tick = tick;
+            return;
+        }
         let mut limit = self.end_units.unwrap_or(f64::INFINITY);
-        sort_descending(&mut self.positions);
+        if !self.positions.windows(2).all(|pair| pair[0] >= pair[1]) {
+            sort_descending(&mut self.positions);
+        }
         for p in self.positions.iter_mut() {
-            let moved = libm::fmaximum(*p, libm::fminimum(*p + travel, limit));
+            let full = *p + travel;
+            let moved = full.min(limit).max(*p);
+            // Preserve IEEE maximum/minimum for signed zero and exceptional inputs.
+            let moved = if moved == 0.0 || full.is_nan() || limit.is_nan() {
+                libm::fmaximum(*p, libm::fminimum(full, limit))
+            } else {
+                moved
+            };
             limit = moved - STACK_SPACING;
             *p = moved;
         }
@@ -154,7 +176,14 @@ struct Standing<'a> {
     length: f64,
     last_take_tick: &'a mut f64,
     refill: Option<f64>,
-    head_offset: Option<f64>,
+}
+
+/// The next stack a hand reaches: its place in the stock (an index, or the bits of a moving stock's stack id), its position and count
+#[derive(Clone, Copy)]
+pub struct Reached {
+    at: u64,
+    pub position: f64,
+    count: f64,
 }
 
 impl Stock {
@@ -167,18 +196,38 @@ impl Stock {
         }
     }
 
-    /// The next reachable stack, (position, count), without taking it; a reach brings its shared lane up to the tick
-    pub fn peek_with(&mut self, tick: i64, shared: &mut [SharedLane]) -> Option<(f64, f64)> {
+    /// The next reachable stack with its place, for `take_reached` in the same tick; the stock moves to the tick
+    pub fn reached(&mut self, tick: i64, shared: &mut [SharedLane]) -> Option<Reached> {
         match self {
-            Stock::Reach { lane, edge, length, .. } => reach_peek(&mut shared[*lane], *edge, *length, tick),
-            _ => self.peek(tick),
+            Stock::Reach { lane, edge, length, .. } => {
+                let lane = &mut shared[*lane];
+                lane.advance_to(tick);
+                lane.reachable(*edge, *length).map(|index| Reached { at: index as u64, position: *edge - lane.stacks[index].0, count: lane.stacks[index].1 })
+            }
+            Stock::Moving { .. } => self.candidate(tick).map(|(id, position, count)| Reached { at: id.to_bits(), position, count }),
+            Stock::Backpressure { .. } | Stock::Fed { .. } => {
+                self.advance_to(tick);
+                let standing = self.standing_mut();
+                let index = standing.stacks.iter().rposition(|s| s.0 < standing.length)?;
+                let (position, count) = standing.stacks[index];
+                Some(Reached { at: index as u64, position, count })
+            }
         }
     }
 
-    pub fn take_with(&mut self, tick: i64, capacity: f64, shared: &mut [SharedLane]) -> f64 {
+    /// Takes up to `capacity` from the stack `reached` gave in this tick, in which nothing was taken yet
+    fn take_reached(&mut self, tick: i64, stack: Reached, capacity: f64, shared: &mut [SharedLane]) -> f64 {
+        debug_assert!(!self.has_taken_at(tick), "one stack a tick");
+        if capacity <= 0.0 {
+            return 0.0;
+        }
         match self {
-            Stock::Reach { lane, edge, length, last_take_tick } => reach_take(&mut shared[*lane], *edge, *length, last_take_tick, tick, capacity),
-            _ => self.take(tick, capacity),
+            Stock::Reach { lane, last_take_tick, .. } => {
+                *last_take_tick = tick as f64;
+                shared[*lane].take_at(stack.at as usize, capacity)
+            }
+            Stock::Moving { .. } => self.take_moving(tick, f64::from_bits(stack.at), stack.count, capacity),
+            Stock::Backpressure { .. } | Stock::Fed { .. } => self.take_standing(tick, stack.at as usize, capacity),
         }
     }
 
@@ -233,7 +282,7 @@ impl Stock {
     /// The next reachable stack of a stock that stands alone (not a reach)
     pub fn peek(&mut self, tick: i64) -> Option<(f64, f64)> {
         match self {
-            Stock::Reach { .. } => panic!("a reach is asked through peek_with"),
+            Stock::Reach { .. } => panic!("a reach is asked through reached"),
             Stock::Moving { .. } => self.candidate(tick).map(|(_, position, count)| (position, count)),
             Stock::Backpressure { .. } | Stock::Fed { .. } => {
                 self.advance_to(tick);
@@ -246,7 +295,7 @@ impl Stock {
     /// Takes up to `capacity` from the stack furthest upstream in reach; the stock moves to the tick before the checks
     pub fn take(&mut self, tick: i64, capacity: f64) -> f64 {
         match self {
-            Stock::Reach { .. } => panic!("a reach is taken from through take_with"),
+            Stock::Reach { .. } => panic!("a reach is taken from through take_reached"),
             Stock::Moving { .. } => {
                 if self.has_taken_at(tick) || capacity <= 0.0 {
                     return 0.0;
@@ -266,31 +315,52 @@ impl Stock {
         }
     }
 
+    fn advance_with(&mut self, tick: i64, shared: &mut [SharedLane]) {
+        let now = tick as f64;
+        match self {
+            Stock::Moving { remaining, speed, phase, .. } => {
+                let first = ((now * *speed - *phase) / 64.0).ceil();
+                remaining.retain(|e| e.0 >= first);
+            }
+            // SharedLaneReach.stateKey: the lane brought up to the tick; its words are keyed once by `lanes_key_into`
+            Stock::Reach { lane, .. } => {
+                shared[*lane].advance_to(tick);
+            }
+            Stock::Backpressure { .. } | Stock::Fed { .. } => {
+                self.advance_to(tick);
+            }
+        }
+    }
+
     /// `stateKey(tick)` (backpressure-pickup-lane.ts 58-61, belt-pickup-lane.ts 78-83): a backpressure stock brought up
     /// to the tick, a moving one rid of the stacks that have passed (`forgetPassed`), then their words
+    #[cfg(test)]
     fn key_into(&mut self, tick: i64, shared: &mut [SharedLane], out: &mut Vec<u64>, word: fn(f64) -> u64) -> Result<(), String> {
+        self.advance_with(tick, shared);
+        self.key_into_advanced(tick, out, word)
+    }
+
+    fn key_into_advanced(&self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) -> Result<(), String> {
         let now = tick as f64;
         match self {
             Stock::Moving { remaining, speed, phase, last_take_tick, .. } => {
                 let first = ((now * *speed - *phase) / 64.0).ceil();
-                remaining.retain(|e| e.0 >= first);
-                let mut holes = remaining.clone();
+                let mut holes: Vec<_> = remaining.iter().copied().filter(|e| e.0 >= first).collect();
                 holes.sort_by(|a, b| a.0.partial_cmp(&b.0).expect("a stack id is NaN"));
                 out.extend([word(((now * *speed - *phase) % 64.0 + 64.0) % 64.0), (*last_take_tick == now) as u64, holes.len() as u64]);
                 out.extend(holes.iter().flat_map(|h| [word(h.0 - first), word(h.1)]));
             }
-            // SharedLaneReach.stateKey (shared-lane.ts 499-503): the lane brought up to the tick, the reach's own take;
-            // the lane's words are keyed once, by the lane (`Belts::lanes_key_into`)
-            Stock::Reach { lane, last_take_tick, .. } => {
-                shared[*lane].advance_to(tick);
+            Stock::Reach { last_take_tick, .. } => {
                 out.push((*last_take_tick == now) as u64);
             }
-            Stock::Backpressure { .. } | Stock::Fed { .. } => {
-                self.advance_to(tick);
-                let standing = self.standing_mut();
-                out.extend(standing.head_offset.map(word));
-                out.extend([(*standing.last_take_tick == now) as u64, standing.stacks.len() as u64]);
-                out.extend(standing.stacks.iter().flat_map(|s| [word(s.0), word(s.1)]));
+            Stock::Backpressure { stock, head_offset, last_take_tick, .. } => {
+                out.push(word(*head_offset));
+                out.extend([(*last_take_tick == now) as u64, stock.len() as u64]);
+                out.extend(stock.iter().flat_map(|s| [word(s.0), word(s.1)]));
+            }
+            Stock::Fed { stacks, last_take_tick, .. } => {
+                out.extend([(*last_take_tick == now) as u64, stacks.len() as u64]);
+                out.extend(stacks.iter().flat_map(|s| [word(s.0), word(s.1)]));
             }
         }
         Ok(())
@@ -299,10 +369,10 @@ impl Stock {
     /// The standing stacks of a backpressure or a fed stock, as they stand (no move to a tick)
     fn standing_mut(&mut self) -> Standing<'_> {
         match self {
-            Stock::Backpressure { stock, length, stack_size, head_offset, last_take_tick, .. } => {
-                Standing { stacks: stock, length: *length, last_take_tick, refill: Some(*stack_size), head_offset: Some(*head_offset) }
+            Stock::Backpressure { stock, length, stack_size, last_take_tick, .. } => {
+                Standing { stacks: stock, length: *length, last_take_tick, refill: Some(*stack_size) }
             }
-            Stock::Fed { stacks, length, last_take_tick, .. } => Standing { stacks, length: *length, last_take_tick, refill: None, head_offset: None },
+            Stock::Fed { stacks, length, last_take_tick, .. } => Standing { stacks, length: *length, last_take_tick, refill: None },
             Stock::Moving { .. } | Stock::Reach { .. } => unreachable!("only a backpressure or a fed stock has standing stacks"),
         }
     }
@@ -405,7 +475,7 @@ impl Stock {
 
     /// A moving stock at the tick: the stacks that have passed forgotten (`forgetPassed`), then the first and the last
     /// stack id the reach holds, and the position of a stack id
-    fn moving_window(&mut self, tick: i64) -> (f64, f64, impl Fn(f64) -> f64) {
+    fn moving_window(&mut self, tick: i64) -> (f64, f64, impl Fn(f64) -> f64 + use<>) {
         let Stock::Moving { remaining, speed, length, phase, .. } = self else { panic!("a moving stock's stacks asked of another") };
         let travelled = tick as f64 * *speed;
         let first = ((travelled - *phase) / 64.0).ceil();
@@ -492,14 +562,10 @@ fn tracked_express_belt_gaps_that_round_to_the_same_tick_stay_distinct() {
 }
 
 impl Lane {
-    /// BeltLane.take: a take that empties the stack it takes from sets a tracked line moving
-    pub fn take(&mut self, stock: &mut Stock, shared: &mut [SharedLane], tick: i64, limit: f64) -> f64 {
-        if !self.motion.tracked {
-            return stock.take_with(tick, limit, shared);
-        }
-        let stack = stock.peek_with(tick, shared).map(|s| s.1).unwrap_or(0.0);
-        let taken = stock.take_with(tick, limit, shared);
-        if taken > 0.0 && taken == stack {
+    /// BeltLane.take of the stack in reach: a take that empties it sets a tracked line moving
+    pub fn take(&mut self, stock: &mut Stock, shared: &mut [SharedLane], tick: i64, stack: Reached, limit: f64) -> f64 {
+        let taken = stock.take_reached(tick, stack, limit, shared);
+        if self.motion.tracked && taken > 0.0 && taken == stack.count {
             self.motion.taken(tick, 1.0);
         }
         taken
@@ -598,7 +664,61 @@ impl Belts {
         self.key_into_with(tick, out, word, json_word)
     }
 
+    pub(crate) fn advance_to(&mut self, tick: i64) {
+        for t in &mut self.traffics {
+            if t.output_drop.is_some() {
+                self.output_belt.as_mut().expect("an output belt drop without its run").advance_to(tick);
+                break;
+            }
+        }
+        for t in &mut self.traffics {
+            if t.output_drop.is_none() {
+                t.advance_to(tick);
+            }
+        }
+        for s in &mut self.stocks {
+            s.advance_with(tick, &mut self.shared_lanes);
+        }
+        for l in &mut self.lanes {
+            if l.motion.tracked {
+                l.motion.advance_to(tick);
+            }
+        }
+    }
+
+    pub(crate) fn advance_lanes_to(&mut self, tick: i64) {
+        for lane in &mut self.shared_lanes {
+            lane.advance_to(tick);
+        }
+    }
+
+    pub(crate) fn is_advanced_to(&self, tick: i64, lanes_too: bool) -> bool {
+        let now = tick as f64;
+        let traffics_ok = self.traffics.iter().all(|t| match t.output_drop {
+            Some(_) => self.output_belt.as_ref().is_some_and(|b| b.done == tick),
+            None => t.tick == tick,
+        });
+        let stocks_ok = self.stocks.iter().all(|s| match s {
+            Stock::Backpressure { tick: at, .. } | Stock::Fed { tick: at, .. } => *at == tick,
+            Stock::Reach { lane, .. } => self.shared_lanes[*lane].tick == tick,
+            Stock::Moving { remaining, speed, phase, .. } => {
+                let first = ((now * *speed - *phase) / 64.0).ceil();
+                remaining.iter().all(|e| e.0 >= first)
+            }
+        });
+        let motion_ok = self.lanes.iter().all(|l| !l.motion.tracked || l.motion.at == tick);
+        let lanes_ok = !lanes_too || self.shared_lanes.iter().all(|l| l.tick == tick);
+        traffics_ok && stocks_ok && motion_ok && lanes_ok
+    }
+
     pub(crate) fn key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64, inventory_word: fn(f64) -> u64) -> Result<(), String> {
+        self.advance_to(tick);
+        self.key_into_advanced(tick, out, word, inventory_word)
+    }
+
+    /// Caller must have already called `Belts::advance_to(tick)` so every belt part and reach lane stands at `tick`.
+    pub(crate) fn key_into_advanced(&self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64, inventory_word: fn(f64) -> u64) -> Result<(), String> {
+        debug_assert!(self.is_advanced_to(tick, false), "Belts::key_into_advanced called before advancing belts to tick {tick}");
         for b in &self.belts {
             inventory_words_with(&b.inventory, out, inventory_word);
             out.extend(b.withheld.iter().chain(&b.refused).map(|&x| x as u64));
@@ -606,28 +726,26 @@ impl Belts {
         // an OutputBeltDrop's key is the run's on one drop and "" on the others: the run's
         // words once, at the first drop traffic, and no words of the drop traffics' own
         let mut run_keyed = false;
-        for t in &mut self.traffics {
+        for t in &self.traffics {
             if t.output_drop.is_some() {
                 if !run_keyed {
                     run_keyed = true;
-                    self.output_belt.as_mut().expect("an output belt drop without its run").key_into(tick, out);
+                    self.output_belt.as_ref().expect("an output belt drop without its run").key_into_advanced(out);
                 }
                 continue;
             }
             // LaneTraffic.stateKey: 1 - position / speed, ascending
-            t.advance_to(tick);
             let mut values: Vec<f64> = t.positions.iter().map(|p| 1.0 - p / t.speed).collect();
             values.sort_by(|a, b| a.partial_cmp(b).expect("a lane position is NaN"));
             out.push(values.len() as u64);
             out.extend(values.into_iter().map(word));
         }
-        for s in &mut self.stocks {
-            s.key_into(tick, &mut self.shared_lanes, out, word)?;
+        for s in &self.stocks {
+            s.key_into_advanced(tick, out, word)?;
         }
-        for l in &mut self.lanes {
+        for l in &self.lanes {
             // The next pickup adds to the gap in belt units, before rounding it to ticks.
             if l.motion.tracked {
-                l.motion.advance_to(tick);
                 out.extend([word(l.motion.gap), u64::from(l.motion.moving)]);
             }
         }
@@ -664,9 +782,16 @@ impl Belts {
     }
 
     pub(crate) fn lanes_key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
+        self.advance_lanes_to(tick);
+        self.lanes_key_into_advanced(tick, out, word);
+    }
+
+    /// Caller must have already called `Belts::advance_lanes_to(tick)` so every shared lane stands at `tick`.
+    pub(crate) fn lanes_key_into_advanced(&self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
+        debug_assert!(self.is_advanced_to(tick, true), "Belts::lanes_key_into_advanced called before advancing shared lanes to tick {tick}");
         out.push(self.shared_lanes.len() as u64);
-        for lane in &mut self.shared_lanes {
-            lane.key_into_with(tick, out, word);
+        for lane in &self.shared_lanes {
+            lane.key_into_advanced(out, word);
         }
     }
 
@@ -895,6 +1020,75 @@ mod tests {
         assert_eq!(lane.positions, vec![-24000.0]); // key "751"
         lane.advance_to(10);
         assert!(lane.positions.is_empty());
+    }
+
+    /// The lane as it moved and landed stacks before it relied on their order: it sorted them each time
+    fn sorted_advance(lane: &mut Traffic, tick: i64) {
+        let travel = (tick - lane.tick) as f64 * lane.speed;
+        if travel == 0.0 {
+            return;
+        }
+        let mut limit = lane.end_units.unwrap_or(f64::INFINITY);
+        sort_descending(&mut lane.positions);
+        for p in lane.positions.iter_mut() {
+            *p = libm::fmaximum(*p, libm::fminimum(*p + travel, limit));
+            limit = *p - STACK_SPACING;
+        }
+        if lane.end_units.is_none() {
+            let last = lane.last_spot_units + OPEN_LANE_TAIL;
+            lane.positions.retain(|&p| p <= last);
+        }
+        lane.tick = tick;
+    }
+
+    fn sorted_place(lane: &mut Traffic, tick: i64, spot_ticks: f64) -> bool {
+        lane.register_spot(spot_ticks);
+        sorted_advance(lane, tick);
+        let spot = lane.spot_units(spot_ticks);
+        let mut landing = libm::fminimum(spot + lane.speed, lane.end_units.unwrap_or(f64::INFINITY));
+        let mut ahead = lane.positions.clone();
+        sort_descending(&mut ahead);
+        for a in ahead {
+            if a >= landing - lane.speed {
+                landing = libm::fminimum(landing, a - STACK_SPACING);
+            }
+        }
+        let refused = landing <= spot - DROP_REACH || lane.end_units.is_some_and(|end| spot >= end - 256.0 && landing < end - 256.0);
+        if !refused {
+            lane.positions.push(landing);
+        }
+        !refused
+    }
+
+    #[test]
+    fn a_lane_moves_and_lands_stacks_as_one_that_sorts_them_each_time() {
+        let mut seed = 0x9e37_79b9_u64;
+        let mut below = |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let bits = |lane: &Traffic| (lane.positions.iter().map(|p| p.to_bits()).collect::<Vec<_>>(), lane.tick, lane.last_spot_units.to_bits());
+        let (mut placed, mut refused, mut unordered) = (0, 0, 0);
+        for case in 0..600 {
+            let mut lane = Traffic::new([8.0, 24.0, 32.0, 0.0][case % 4]);
+            // a line's end at 0 stops stacks at a zero whose sign the key of a state would show
+            lane.end_units = [None, Some(0.0), Some(256.0), Some(1024.0)][case / 4 % 4];
+            let mut sorted = lane.clone();
+            let mut tick = 0;
+            for _ in 0..120 {
+                tick += below(4) as i64;
+                // several hands on one lane drop at spots of their own, also in the same tick
+                let spot = below(40) as f64 - 20.0;
+                let landed = lane.try_place(tick, spot);
+                assert_eq!(landed, sorted_place(&mut sorted, tick, spot), "case {case}, tick {tick}, spot {spot}");
+                assert_eq!(bits(&lane), bits(&sorted), "case {case}, tick {tick}, spot {spot}");
+                if landed { placed += 1 } else { refused += 1 }
+                unordered += usize::from(lane.positions.windows(2).any(|pair| pair[0] < pair[1]));
+            }
+        }
+        assert!(placed > 1_000 && refused > 1_000 && unordered > 100, "{placed} placed, {refused} refused, {unordered} out of order");
     }
 
     fn backpressure(speed: f64, length_tiles: f64, stack_size: f64) -> Stock {
@@ -1131,5 +1325,52 @@ mod tests {
         assert_eq!(lane.take(2, 4.0), 4.0);
         let Stock::Moving { remaining, .. } = &lane else { unreachable!() };
         assert_eq!(remaining, &vec![(2.0, 0.0), (4.0, 0.0)]);
+    }
+
+    /// A stack found once and then taken (`reached`, `take_reached`) against finding it again for the take, over random
+    /// ticks and capacities on every kind of stock
+    #[test]
+    fn a_stack_found_once_is_the_stack_a_new_search_takes() {
+        use crate::shared_lane::{reach_peek, reach_take, Ratio, SharedLane, SharedLaneArgs};
+        let mut seed = 0x9e37_79b9u64;
+        let mut next = |n: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % n
+        };
+        let never = f64::NEG_INFINITY;
+        let full = |n: usize| (0..n).map(|i| (i as f64 * 64.0, 4.0)).collect::<Vec<_>>();
+        for kind in 0..4 {
+            let mut taken_in_all = 0.0;
+            for _ in 0..50 {
+                let mut once = match kind {
+                    0 => Stock::Backpressure { stock: full(5), speed: 32.0, length: 256.0, stack_size: 4.0, head_offset: 0.0, tick: 0, last_take_tick: never },
+                    1 => Stock::Moving { remaining: vec![], speed: 32.0, length: 256.0, stack_size: 4.0, phase: next(64) as f64, last_take_tick: never },
+                    2 => fed(&full(40), false),
+                    _ => Stock::Reach { lane: 0, edge: 512.0, length: 256.0, last_take_tick: never },
+                };
+                let supply = Ratio { numerator: 30.0, denominator: 1.0 };
+                let mut lanes = [SharedLane::new(SharedLaneArgs { speed: 32.0, stack_size: 4.0, supply, infinite_end: None, length_tiles: 4.0, feeders: vec![], cuts_tiles: None })];
+                let (mut again, mut other_lanes) = (once.clone(), lanes.clone());
+                let mut tick = 0;
+                for _ in 0..60 {
+                    tick += 1 + next(3) as i64;
+                    let capacity = next(6) as f64;
+                    let found = once.reached(tick, &mut lanes);
+                    let (peeked, plain) = match &mut again {
+                        Stock::Reach { edge, length, last_take_tick, .. } => {
+                            (reach_peek(&mut other_lanes[0], *edge, *length, tick), reach_take(&mut other_lanes[0], *edge, *length, last_take_tick, tick, capacity))
+                        }
+                        stock => (stock.peek(tick), stock.take(tick, capacity)),
+                    };
+                    assert_eq!(found.map(|s| (s.position, s.count)), peeked, "kind {kind} tick {tick}");
+                    let taken = found.map_or(0.0, |stack| once.take_reached(tick, stack, capacity, &mut lanes));
+                    assert_eq!(taken, plain, "kind {kind} tick {tick} capacity {capacity}");
+                    assert_eq!(format!("{once:?}"), format!("{again:?}"), "kind {kind} tick {tick}");
+                    assert_eq!(format!("{lanes:?}"), format!("{other_lanes:?}"), "kind {kind} tick {tick}");
+                    taken_in_all += taken;
+                }
+            }
+            assert!(taken_in_all > 500.0, "kind {kind} took only {taken_in_all}");
+        }
     }
 }

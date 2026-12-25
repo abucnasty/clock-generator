@@ -39,7 +39,7 @@ describe("the explored clocks of a generation", () => {
 describe("the option with every strategy shipped", () => {
     it("reports no explored clock and leaves the generation as it is", async () => {
         expect(Object.values(STRATEGY_STATUS)).not.toContain("explored");
-        const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
+        const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
         const without = generateClockAlternatives(config, options);
         const { explored, ...with_option } = generateClockAlternatives(config, { ...options, explore_strategies: true });
         expect(explored).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [] });
@@ -54,10 +54,12 @@ describe("a strategy that is explored", () => {
     const shipped_status = STRATEGY_STATUS.time_study_windows;
     const identityOf = (alternative: ClockAlternative) => JSON.stringify(clockIdentity(alternative.result.subtick ?? alternative.result));
     let config: Awaited<ReturnType<typeof loadConfigFromFile>>;
+    let without: ReturnType<typeof generateClockAlternatives>;
 
     beforeAll(async () => {
-        config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
+        config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
         STRATEGY_STATUS.time_study_windows = "explored";
+        without = generateClockAlternatives(config, options);
     });
     afterAll(() => { STRATEGY_STATUS.time_study_windows = shipped_status; });
 
@@ -71,7 +73,7 @@ describe("a strategy that is explored", () => {
         const plan = planClockAlternatives(config, options);
         expect(plan.tasks.map(task => task.id)).not.toContain("derived");
         expect(() => runClockAlternativeTask(config, plan.context, "derived", options)).toThrow("Unknown clock task");
-        expect(generateClockAlternatives(config, options).explored).toBeUndefined();
+        expect(without.explored).toBeUndefined();
     }, 120_000);
 
     it("is planned, run and reported with the option, and the selection is the one without it", () => {
@@ -80,7 +82,6 @@ describe("a strategy that is explored", () => {
         expect(plan.tasks.filter(task => task.explored === true).map(task => task.id)).toEqual(["derived"]);
         expect(runClockAlternativeTask(config, plan.context, "derived", { ...options, explore_strategies: true })).not.toBeNull();
 
-        const without = generateClockAlternatives(config, options);
         const explore = generateClockAlternatives(config, { ...options, explore_strategies: true });
         const { explored, ...selection } = explore;
         expect(explored).toBeDefined();

@@ -1,5 +1,5 @@
-import { entityLabel } from 'clock-generator/light';
-import { WarningAmber } from '@mui/icons-material';
+import { entityLabel, unknownRecipeText } from 'clock-generator/light';
+import WarningAmber from '@mui/icons-material/WarningAmber';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
@@ -15,7 +15,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import {
-    craftingMachineOf, craftingSpeedHint, MACHINE_QUALITY_HELP, machineChoicePatch, machineSpeedText, prototypeSourceText,
+    burnsFuel, craftingMachineOf, craftingSpeedHint, FUEL_NO_QUALITY, fuelsOf, isUnknownRecipe, MACHINE_QUALITY_HELP, machineChoicePatch, machineSpeedText, prototypeSourceText,
     recipeNotMadeText, recipePatch,
 } from '@/utils/machinePrototype';
 
@@ -79,7 +79,7 @@ export function MachineIconPicker({ machine, onPatch, button_name, row_name, chi
 
 /**
  * The row's recipe among those its machine makes. The List row and the dialog pick it alike: a new recipe may also
- * choose the machine for it.
+ * choose the machine for it. A recipe that the game data does not have is marked.
  */
 export function MachineRecipeField({ machine, recipe_names, onPatch, input_aria_label, input_id, sx }: {
     machine: MachineFormData; recipe_names: string[]; onPatch: Patch; input_aria_label: string; input_id?: string; sx?: ComponentProps<typeof ItemPickerField>['sx'];
@@ -87,14 +87,15 @@ export function MachineRecipeField({ machine, recipe_names, onPatch, input_aria_
     const crafting_machines = useCraftingMachines();
     const recipes = useMachineRecipeOptions(machine.prototype, recipe_names);
     return <ItemPickerField kind="recipe" input_id={input_id} sx={sx} options={recipes.options} search_only_ids={recipes.search_only} value={machine.recipe}
-        onChange={value => onPatch(recipePatch(machine, value, crafting_machines))} label="Recipe" input_aria_label={input_aria_label} allow_custom />;
+        onChange={value => onPatch(recipePatch(machine, value, crafting_machines))} label="Recipe" input_aria_label={input_aria_label} allow_custom
+        error_text={machine.recipe && isUnknownRecipe(machine.recipe, crafting_machines) ? unknownRecipeText(machine.recipe) : undefined} />;
 }
 
 /** The hint under the Crafting Speed field: the machine's speed at its quality, and that modules and beacons change it */
 function CraftingSpeedHint({ machine, sx }: { machine: Pick<MachineFormData, 'prototype' | 'quality'>; sx?: SxProps<Theme> }) {
     const data = useCraftingMachines();
     const { itemLabel } = useGameNames();
-    return <Typography variant="caption" color="text.secondary" sx={sx}>{craftingSpeedHint(machine, data, itemLabel)}</Typography>;
+    return <Typography variant="caption" color="textSecondary" sx={sx}>{craftingSpeedHint(machine, data, itemLabel)}</Typography>;
 }
 
 /** What a row says when its machine cannot make its recipe; nothing when it can */
@@ -122,17 +123,30 @@ function MachineQualityField({ machine, onPatch, input_aria_label, sx }: {
     </Box>;
 }
 
+/**
+ * What a burner machine burns, among its burner's fuels. Without one, the engine burns the first of them that the build
+ * brings to the machine.
+ */
+function MachineFuelField({ machine, onPatch, input_aria_label, sx }: {
+    machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: ComponentProps<typeof ItemPickerField>['sx'];
+}) {
+    const data = useCraftingMachines();
+    return <ItemPickerField label={SELECT_NAMES.machineFuel} input_aria_label={input_aria_label} value={machine.fuel ?? null} options={fuelsOf(machine, data)}
+        placeholder="Automatic" no_quality={FUEL_NO_QUALITY} onChange={fuel => onPatch({ fuel: fuel ?? undefined })} sx={sx} />;
+}
+
 /** A machine's settings: in a List row (names that say whose) and in the dialog (one wrapping line) */
-export function MachineSettingsFields({ machine, onChange, onPatch, dialog = false, nutrients = false }: {
+export function MachineSettingsFields({ machine, onChange, onPatch, dialog = false }: {
     machine: MachineFormData; onChange: (field: 'crafting_speed' | 'productivity' | 'energy_consumption_bonus', value: number) => void;
     onPatch: Patch; dialog?: boolean;
-    /** The machine burns nutrients (a biochamber), so its energy consumption counts */
-    nutrients?: boolean;
 }) {
+    const data = useCraftingMachines();
+    // a burner's energy consumption and fuel count; the dialog leaves both to the List row
+    const burner = !dialog && burnsFuel(machine, data);
     const field_sx = dialog ? { flex: 1 } : { minWidth: 0, width: '100%' };
     const ownerName = (name: string) => dialog ? name : `${name}, ${entityLabel('machine', machine.id)}`;
     return <Box sx={dialog ? { display: 'flex', flexWrap: 'wrap', gap: 2 } : {
-        display: 'grid', gap: 1, gridTemplateColumns: `repeat(${nutrients ? 3 : 2}, minmax(0, 1fr))`,
+        display: 'grid', gap: 1, gridTemplateColumns: `repeat(${burner ? 4 : 2}, minmax(0, 1fr))`,
         '@container machine-row (max-width: 520px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
         '@container machine-row (max-width: 360px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
     }}>
@@ -146,8 +160,9 @@ export function MachineSettingsFields({ machine, onChange, onPatch, dialog = fal
             defaultValue={0} sx={field_sx} />
         <CraftingSpeedField value={machine.crafting_speed} onValueChange={value => onChange('crafting_speed', value ?? 1)}
             defaultValue={1} sx={field_sx} />
-        {!dialog && nutrients && <NumberField label="Energy Consumption (%)" value={machine.energy_consumption_bonus ?? 0}
+        {burner && <NumberField label="Energy Consumption (%)" value={machine.energy_consumption_bonus ?? 0}
             onValueChange={value => onChange('energy_consumption_bonus', value ?? 0)} min={-80} step={1} defaultValue={0} sx={field_sx} size="small" />}
+        {burner && <MachineFuelField machine={machine} onPatch={onPatch} input_aria_label={ownerName(SELECT_NAMES.machineFuel)} sx={field_sx} />}
         <CraftingSpeedHint machine={machine} sx={{ gridColumn: '1 / -1', width: dialog ? '100%' : undefined, minWidth: 0 }} />
     </Box>;
 }

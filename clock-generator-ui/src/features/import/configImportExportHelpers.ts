@@ -1,6 +1,8 @@
 import type { StorageLike } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined } from '@mui/icons-material';
+import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
+import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
+import BrightnessAutoOutlined from '@mui/icons-material/BrightnessAutoOutlined';
 import { canonicalRate, withConfigFormat } from 'clock-generator/light';
 import type { ReactNode, Ref } from 'react';
 import type { Config, LayoutRoutePiece } from 'clock-generator/browser';
@@ -58,6 +60,8 @@ export interface BuildEntryHandle {
     pasteFromFactorio: () => void;
     openExamples: () => void;
     retireEntry: () => void;
+    /** Stops an Import that waits for its stored blueprint; its dialog stays open */
+    stopImport: () => void;
 }
 
 

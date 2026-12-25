@@ -20,10 +20,23 @@ The generated blueprints use circuit network clocks to control when inserters ar
 ## Installation
 
 ```bash
-npm install
+npm ci   # the engine's packages only: it removes those of the page. In the root folder it installs both
 npm run build:core-addon
-npm run build   # tsc and scripts/engine-boundaries.js, into dist/
+npm run build   # compiles into dist/ and runs scripts/engine-boundaries.js
 ```
+
+`tsc` is TypeScript 7 (`@typescript/native`), here and in `../clock-generator-ui`. ESLint and the scripts that use the
+compiler's API load version 6 (`typescript`, which is `@typescript/typescript6`).
+
+| Settings | Read by |
+|----------|---------|
+| `tsconfig.build.json` | the build: the sources without their tests, into `dist/`; Knip, to find the source of a built file |
+| `tsconfig.page.json` | the production build of the page ([page-build.cjs](ci/page-build.cjs)), which compiles the engine once more, as ES modules, into `dist-page/` |
+| `tsconfig.tests.json` | `npm run test:typecheck`: the sources and all tests |
+| `tsconfig.json` | ESLint and editors, which look for this name: every TypeScript file of the folder |
+
+No build empties `dist/` or `dist-page/`. The build of a source that was deleted or renamed stays there until you remove the folder;
+the next build writes it anew.
 
 The native add-on requires the Rust toolchain described in the [core build instructions](../clock-generator-core/README.md#install-rust).
 
@@ -32,12 +45,14 @@ The native add-on requires the Rust toolchain described in the [core build instr
 | Script | What it does |
 |--------|--------------|
 | `npm run build` | Compiles `src/` into `dist/` and checks package boundaries ([engine-boundaries.js](scripts/engine-boundaries.js)) |
+| `npm run compile` | Only compiles. It writes all of `dist/` when a source is newer than the build or a file of it is missing, and nothing when the build is current. The scripts that need the build start with it |
 | `npm run lint` | Runs ESLint and [item-ref-guard.js](scripts/item-ref-guard.js) |
-| `npm test` | The `unit` and `core-replay` projects ([vitest.config.ts](vitest.config.ts)) |
+| `npm run checks` | Runs the code checks of this folder and of `../clock-generator-ui` side by side ([code-checks.js](scripts/ci/code-checks.js)); needs both installed |
+| `npm test` | Compiles, then runs the `unit`, `unit-source`, `core-replay` and `core-replay-source` projects ([vitest.config.ts](vitest.config.ts)) |
 | `npm run test:typecheck` | Type-check simulator and game tests without running Factorio |
 | `npm run probe -- --help` | Retained raw mechanic captures using shared Lua helpers |
 | `npm run test:generation` | The generation tests (`*.generation.test.ts`): the clocks of whole samples, a few minutes |
-| `npm run test:all` | All three Vitest projects |
+| `npm run test:all` | All Vitest projects |
 | `npm run test:game -- <file>` | Selected game mechanic or clock-build checks; requires Factorio |
 | `npm run test:game:watch` | Sample scaffold clock checks with the game open to watch |
 | `npm run record` | Records a blueprint in a headless Factorio (see below) |
@@ -148,7 +163,7 @@ main().catch(console.error);
 3. Build and run it:
 
 ```bash
-npx tsc && node dist/<your file>.js
+npm run compile && node dist/<your file>.js
 ```
 
 4. Copy the output blueprint string and import it into Factorio
@@ -189,9 +204,10 @@ itself is still whole, with identical units, no inserter between them and shared
 fraction, so it must be a whole number or a short decimal (a reduced denominator of at most 1000); 0.3333333333333333 is
 refused.
 
-A configuration starts with the key `"format": 1`. Every writer of a configuration puts it first: the site's saved builds,
-build files and share links, and the files of this repository. A configuration without it was made before 0.33.0 and is
-refused. A configuration with a `format` above 1 was made by a newer version and is refused too. The command line's file
+A configuration starts with the key `"format": 2`. Every writer of a configuration puts it first: the site's saved builds,
+build files and share links, and the files of this repository. A configuration without it, or with a
+lower number, was made before 0.34.0 and is refused. A configuration with a higher number was made by a newer version
+and is refused too. The command line's file
 reader and the site's doors for a file, a share link and a saved build make the check (`configFormatProblem` in
 `src/config/format.ts` gives `old` or `newer`). The schema does not declare `format`, so a parsed configuration carries
 none. A later breaking change to the configuration raises the number.
@@ -204,21 +220,21 @@ without its blueprint. Generation does not read it. Its fields are in
 
 ### Configuration Example (JSON)
 
-Here is a complete configuration for a utility science pack build. Recipe names are Factorio recipe names; a machine's crafting speed comes from hovering it in Factorio and running `/c game.print(game.player.selected.crafting_speed)`.
+Here is a complete configuration for a utility science pack build. An item and a recipe are objects with a `name` and an optional `quality`, normal when left out. Recipe names are Factorio recipe names; a machine's crafting speed comes from hovering it in Factorio and running `/c game.print(game.player.selected.crafting_speed)`.
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "belts": [
     {
       "id": 1,
       "lanes": [
         {
-          "ingredient": "low-density-structure",
+          "ingredient": { "name": "low-density-structure" },
           "stack_size": 4
         },
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit" },
           "stack_size": 4
         }
       ],
@@ -228,11 +244,11 @@ Here is a complete configuration for a utility science pack build. Recipe names 
       "id": 2,
       "lanes": [
         {
-          "ingredient": "low-density-structure",
+          "ingredient": { "name": "low-density-structure" },
           "stack_size": 4
         },
         {
-          "ingredient": "flying-robot-frame",
+          "ingredient": { "name": "flying-robot-frame" },
           "stack_size": 4
         }
       ],
@@ -242,8 +258,8 @@ Here is a complete configuration for a utility science pack build. Recipe names 
   "inserters": [
     {
       "filters": [
-        "low-density-structure",
-        "processing-unit"
+        { "name": "low-density-structure" },
+        { "name": "processing-unit" }
       ],
       "sink": {
         "id": 1,
@@ -257,8 +273,8 @@ Here is a complete configuration for a utility science pack build. Recipe names 
     },
     {
       "filters": [
-        "low-density-structure",
-        "flying-robot-frame"
+        { "name": "low-density-structure" },
+        { "name": "flying-robot-frame" }
       ],
       "sink": {
         "id": 1,
@@ -272,7 +288,7 @@ Here is a complete configuration for a utility science pack build. Recipe names 
     },
     {
       "filters": [
-        "utility-science-pack"
+        { "name": "utility-science-pack" }
       ],
       "sink": {
         "id": 1,
@@ -290,13 +306,13 @@ Here is a complete configuration for a utility science pack build. Recipe names 
       "crafting_speed": 68.90625,
       "id": 1,
       "productivity": 100,
-      "recipe": "utility-science-pack"
+      "recipe": { "name": "utility-science-pack" }
     }
   ],
   "setpoint": {
     "copies": 7,
     "items_per_second": 120,
-    "item": "utility-science-pack"
+    "item": { "name": "utility-science-pack" }
   }
 }
 ```
@@ -308,7 +324,7 @@ Here is a complete configuration for a utility science pack build. Recipe names 
 The `generateClockForConfig` function executes three distinct steps:
 
 #### 1. **Prepare Phase**
-- Simulates until all machines reach output-blocked state
+- Simulates until all machines reach output-blocked state (a machine whose recipe takes no ingredient, until its output holds a whole stack)
 - Establishes steady-state inventory levels
 - Determines the crafting cycle baseline
 
@@ -383,7 +399,7 @@ and its `productivity`, in percent (its mining productivity research and its pro
     {
       "id": 1,
       "type": "electric-mining-drill",
-      "mined_item_name": "stone",
+      "mined_item_name": { "name": "stone" },
       "speed_bonus": 2.5,
       "productivity": 500,
       "target": { "type": "machine", "id": 1 }
@@ -402,7 +418,7 @@ A buffer chest has a number of inventory slots (`storage_size`) and the one item
 
 ```json
 "chests": [
-  { "type": "buffer-chest", "id": 1, "storage_size": 1, "item_filter": "iron-ore" }
+  { "type": "buffer-chest", "id": 1, "storage_size": 1, "item_filter": { "name": "iron-ore" } }
 ]
 ```
 
@@ -593,7 +609,7 @@ Both overrides are optional; `window_cycle_ticks` defaults to the output cycle d
     {
       "id": 1,
       "type": "electric-mining-drill",
-      "mined_item_name": "iron-ore",
+      "mined_item_name": { "name": "iron-ore" },
       "speed_bonus": 0.5,
       "productivity": 500,
       "target": { "type": "machine", "id": 1 },
@@ -615,14 +631,13 @@ Both overrides are optional; `window_cycle_ticks` defaults to the output cycle d
 - `window_cycle_ticks` (optional): The window cycle time in ticks. If not specified, uses the output cycle duration.
 
 For a moving belt input, set `pickup_length` on the inserter's `source`: `1` for the exposed line on a straight
-belt or `0.5` at either underground endpoint. Sidecar 0.9.0 exports this automatically for inserters beside those
+belt or `0.5` at either underground endpoint. Sidecar exports this automatically for inserters beside those
 pieces. Omitted `pickup_length` defaults to `1`, including in older configs. Moving supply uses reachable-stack
 timing; a dead end on each input lane (`lane_end`) selects supply with backpressure independently of the physical geometry. See [pickup timing](docs/simulator.md#picking-up-from-moving-belts-and-underground-endpoints).
 
 ### Configuration Overrides
 
 - `terminal_swing_count`: force the output swings per cycle, instead of the count the plan works out
-- `lcm`: override the LCM calculation for the cycle length
 - `search_for_fewer_wake_ups`: run the four searches for every build (default false)
 - `check_start_dependence`: try every clock from other starts than the cold start too, and name the clocks that reach their target from some starts only (default false; see [docs/stability.md](docs/stability.md), "Start dependence")
 - `judged_start`: the start every clock is judged from, `"backpressure"` (the part of the build that no clock controls is filled until it settles, then the clock starts) or `"cold"` (machines, buffers and hands empty); default `"backpressure"` (see [docs/stability.md](docs/stability.md), "How a clock is started")
@@ -633,7 +648,6 @@ timing; a dead end on each input lane (`lane_end`) selects supply with backpress
 ```json
 "overrides": {
   "terminal_swing_count": 4,
-  "lcm": 12,
   "search_for_fewer_wake_ups": true
 }
 ```
@@ -734,12 +748,14 @@ resources/
 ### Running Tests
 
 ```bash
-npm test                 # the `unit` and `core-replay` projects: under a minute
+npm test                 # the `unit` and `core-replay` projects and their `-source` parts: about a minute
 npm run test:generation  # the `generation` project: the clocks of whole samples, a few minutes
 npm run test:all         # all projects in vitest.config.ts
 ```
 
-The generation tests are the files named `*.generation.test.ts` ([vitest.config.ts](vitest.config.ts)). They generate every clock of a sample and check what is selected, so they take as long as the slowest sample (most of it one test of agricultural science). They run the engine as tsc builds it into `dist/`, which `npm run test:generation` and `npm run test:all` build first: run from the TypeScript as Vite transforms it for the tests, they take 1.8 times as long. A run of `npx vitest` on a generation test stops and asks for `npm run build` when `dist/` is older than `src/`. Pull requests run the `unit` and `core-replay` projects; pull requests to master run the generation tests too (`.github/workflows/test.yml`). Run `npm run test:all` before opening one.
+The generation tests are the files named `*.generation.test.ts` ([vitest.config.ts](vitest.config.ts)). They generate every clock of a sample and check what is selected, so they take as long as the slowest sample (most of it one test of agricultural science). Pull requests run the projects of `npm test`; pull requests to master run the generation tests too (`.github/workflows/test.yml`). Run `npm run test:all` before opening one.
+
+The tests run the engine as tsc builds it into `dist/`, which the three commands above build first: run from the TypeScript as Vite transforms it for the tests, the generation tests take 1.8 times as long. A run of `npx vitest` stops and asks for `npm run build` when `dist/` is missing or older than `src/` or `tsconfig.build.json`. Only the projects `unit-source` and `core-replay-source` run the TypeScript of `src/`: the few tests that replace a module or load the engine again ([ci/source-tests.ts](ci/source-tests.ts)).
 
 ### Recording a Build in Factorio
 

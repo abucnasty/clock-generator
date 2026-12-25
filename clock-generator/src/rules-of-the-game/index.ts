@@ -144,13 +144,15 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups";
  * before the inserters. Drills feeding chests or belts still update before inserters in the simulator.
  * In its update, an enabled drill first drops what it
  * holds (into a machine up to its limit, 3; into a chest by 16); while it still holds anything it waits, its bars
- * still; else it mines: its mining bar moves by its crafting rate a tick, its bonus bar by that times its mining
+ * still; else it mines: its mining bar moves by (speed bonus + 1) x mining speed x
+ * 0.016666666666666666 a tick, in doubles in this order, its bonus bar by that times its mining
  * productivity (its own: the research, 10% a level, and its productivity modules together, as the game's
- * `productivity_bonus`), a wrap of either is an item, and what it mines is dropped in the next tick.
+ * `productivity_bonus`), each whole mining time in either is an item (several in a tick from a drill over 60 items a
+ * second), and what it mines is dropped in the next tick.
  * The sink is not checked before mining. A drill disabled by its circuit keeps what it holds and both bars. The bars
  * are doubles summed tick by tick, as in the game, in the game's units (0 to the resource's mining time). Near a whole
  * item the bonus bar has the game's tolerance (`bonusBarTick`): within 0.0001 below it makes the item, and after an
- * item a remainder under 0.001 is dropped; from 2 mining times it keeps the fraction of a mining time in its own units.
+ * item a remainder of 0.001 or less is dropped; from 2 mining times it keeps the fraction of a mining time in its own units.
  * Cases: `simulation/archetypes/mining-drill.test.ts`, `simulation/components/mining.test.ts`; against the game,
  * `tests/game/mechanics/drills` (0.0167 to 1.35 items a tick into a car and into a machine, built last, moved and
  * circuit-disabled, one with productivity modules; the bonus bar set near a whole item on iron ore, scrap and tungsten

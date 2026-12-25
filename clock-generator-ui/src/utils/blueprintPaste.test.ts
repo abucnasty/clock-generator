@@ -2,7 +2,7 @@ import { itemRef as fixtureItem, type ItemRef, RESEARCH_TEMPLATES as TEMPLATES }
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
+    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutDrillText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
 import { idsText } from './pasteText';
@@ -31,7 +31,7 @@ describe('the blueprint paste\'s words', () => {
     it('has words for every other code, with no code or coordinates in them', () => {
         for (const code of NOTE_CODES) {
             const text = noteText({ code, value: 3 });
-            if (code.startsWith('unread:')) {
+            if (code.startsWith('unread:') || code === 'circuit:removed') {
                 expect(text, code).toBe('');
                 continue;
             }
@@ -110,6 +110,15 @@ describe('the blueprint paste\'s words', () => {
         expect(notClockedText('circuit:wired-recipe')).toBe('not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.');
     });
 
+    it('gives a left out drill the words of its note, and says what a belt it drops onto is taken for', () => {
+        expect(leftOutDrillText('drill:no-target')).toBe('left out: it drops into nothing the site reads.');
+        expect(leftOutDrillText('drill-left-out:target-has-no-id')).toBe('left out: what it drops into is left out.');
+        expect(leftOutDrillText('drill:onto-belt')).toBe('left out: it drops onto a belt, which the site does not take from a mining drill. '
+            + 'The site assumes this belt lane is full unless you set its supply rate.');
+        // the notes themselves keep their words
+        expect(noteText({ code: 'drill:onto-belt' })).toBe('left out: it drops onto a belt, which the site does not take from a mining drill.');
+    });
+
     it('names in what is not read a recycler that is not clocked by its recycler note, and not one that has a row', () => {
         const entities = [{ entity_number: 1, name: 'recycler' }, { entity_number: 2, name: 'recycler', row: { list: 'machines' as const, id: 1 } }];
         const notes = [{ code: 'recycler:no-target' as NoteCode, entity_number: 1 }, { code: 'recycler:no-target' as NoteCode, entity_number: 2 }];
@@ -180,6 +189,8 @@ describe('the blueprint paste\'s words', () => {
 
     it('names entity rows and condenses contiguous selections into ranges', () => {
         expect(entityName({ entity_number: 4, name: 'stack-inserter', row: { list: 'inserters', id: 7 } }, name)).toBe('Inserter 7');
+        expect(entityName({ entity_number: 6, name: 'rocket-silo', row: { list: 'chests', id: 1 } }, name)).toBe('Rocket silo 1');
+        expect(entityName({ entity_number: 7, name: 'steel-chest', row: { list: 'chests', id: 2 } }, name)).toBe('Chest 2');
         expect(entityName({ entity_number: 5, name: 'beacon' }, name)).toBe('Beacon');
         expect(entityName(undefined, name)).toBe('The build');
         expect(idsText([1, 2, 3, 5, 7, 8])).toBe('1 to 3, 5, 7 and 8');
@@ -227,9 +238,9 @@ it.each([
     expect(noteText({ code })).toBe(words);
 });
 
-it('tells the user how to fix a quality module on its original blueprint entity', () => {
-    expect(IMPORT_CAUSE_WORDS.paste({ code: 'quality-module', entity_number: 42, dependencies: [], unresolved: [] }, name))
-        .toBe('Remove the quality modules from Machine 42 in Factorio, then paste again.');
+it('tells the user how to fix an unknown recipe on its original blueprint entity', () => {
+    expect(IMPORT_CAUSE_WORDS.paste({ code: 'unknown-recipe', recipe: 'modded-plate', entity_number: 42, dependencies: [], unresolved: [] }, name))
+        .toBe('Machine 42 uses recipe “modded-plate”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.');
 });
 
 it('preserves capitals in names of items requested at an unsupported quality', () => {

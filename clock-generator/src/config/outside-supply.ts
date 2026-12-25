@@ -1,11 +1,12 @@
+import { withByProductLanes, withDemandsKept } from './by-product-lanes';
 import type { Config } from './schema';
 
 /**
  * Outside supply: what puts items onto a belt from outside the build. It is an inserter that takes from a chest nothing
  * drops into (no inserter, no machine that places its results into it, no drill) and drops onto a belt, in no machine's
- * subsystem. A chest that is not a buffer chest (an infinity chest, a car, a tank, a cargo wagon, a rocket silo) is never
- * part of a subsystem, so every such inserter from it is outside supply. A buffer chest is: it is outside the build only
- * when every inserter that takes from it drops onto a belt. A chest something drops into is part of the build's flow, and
+ * subsystem. Every such inserter from a chest that is not a buffer chest (an infinity chest, a car, a tank, a cargo wagon,
+ * a rocket silo) is outside supply. A buffer chest is part of a subsystem: it is outside the build only when every inserter
+ * that takes from it drops onto a belt. A chest something drops into is part of the build's flow, and
  * an inserter from it is a member of the build.
  *
  * The conversion to one copy leaves outside supply out of the one copy (repeated-unit-conversion.ts), and a run of the
@@ -49,14 +50,16 @@ export function outsideSupplyOf(config: SupplyConfig): OutsideSupply {
  * number (an inserter without an id is given the one its place gave it), so the clock's windows and texts name the
  * inserters as the configuration does; a chest that only the inserters left out took from is left out with them. The inserters
  * left out get no enable window and no combinator: in the game they stay as built, always enabled. The configuration itself, as
- * the same object, where it has no outside supply.
+ * the same object, where it has no outside supply. What is left out can decide that a lane's rate is a demand, so the lanes are
+ * read before (by-product-lanes.ts).
  */
-export function withoutOutsideSupply<C extends Config>(config: C): C {
-    const supply = outsideSupplyOf(config);
-    if (supply.inserters.size === 0) return config;
+export function withoutOutsideSupply<C extends Config>(given: C): C {
+    const supply = outsideSupplyOf(given);
+    if (supply.inserters.size === 0) return given;
+    const config = withByProductLanes(given);
     const inserters = config.inserters.flatMap((inserter, index) => supply.inserters.has(index) ? [] : [{ ...inserter, id: inserter.id ?? index + 1 }]);
     const referenced = new Set(inserters.flatMap(inserter => [inserter.source, inserter.sink].flatMap(end => end.type === 'chest' ? [end.id] : [])));
     const left = new Set(config.inserters.flatMap((inserter, index) => supply.inserters.has(index) && inserter.source.type === 'chest' ? [inserter.source.id] : []));
     const chests = config.chests?.filter(chest => !(left.has(chest.id) && supply.chests.has(chest.id) && !referenced.has(chest.id)));
-    return { ...config, inserters, ...(chests !== undefined && { chests }) };
+    return withDemandsKept({ ...config, inserters, ...(chests !== undefined && { chests }) });
 }

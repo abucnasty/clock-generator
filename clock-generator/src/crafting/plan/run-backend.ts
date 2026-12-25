@@ -1,4 +1,4 @@
-import { countedCore, deliver, emptyDispatchCounts, requireSynchronous, synchronousResult, type DispatchCounts } from "./dispatch-counts";
+import { countedCore, deliver, emptyDispatchCounts, readReply, requireSynchronous, synchronousResult, type DispatchCounts } from "./dispatch-counts";
 /** Simulator job binding, wire requests and result adapters shared by Node and browser workers. */
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { configForSimulator } from "./core-config";
@@ -7,7 +7,7 @@ import type { BuildRun, RunOptions } from "./unclocked-run-types";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
-import { tickLedgerOn } from "../tick-ledger";
+import { withTickPurpose } from "../tick-ledger";
 import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, madeAtEndsOf, outputBeltOf } from "./core-result";
 import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, type BudgetInputs, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../maker-log";
@@ -25,10 +25,8 @@ export class SimulatorExecutionError extends Error {
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
 export interface CoreCall {
     run(request: string): string;
-    /**
-     * The Node binding can evaluate independent requests together and returns each answer in request order.
-     */
-    batch?(requests: string[]): { answers: string[]; memberMs: number[] };
+    /** The same request, answered with the parsed value of its reply: a counted core has parsed it already. */
+    read?(request: string): unknown;
 }
 
 export interface ProofCacheCounts {
@@ -97,9 +95,6 @@ let installs = Symbol();
 export function backendBinding() {
     return { installation: installs, lazy: !backend, opener: backend ? undefined : openDefault };
 }
-function noPrefetch(): void { /* no pending batch */ }
-let finishPrefetch: () => void = noPrefetch;
-
 export type TaskCounts = RunCounts & DispatchCounts;
 let scoped: { owner: RunBackend; totals: DispatchCounts; proof_started: boolean; cleanup: unknown[] } | undefined;
 
@@ -136,7 +131,7 @@ export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (co
     assertBackendUnbound();
     if (currentRunMemo()) throw new Error("Cannot enter a simulator task inside a run memo.");
     if (owner === backend || owner.core === backend?.core) throw new Error("A simulator owner cannot borrow the installed job.");
-    const saved = { backend, counts, prefetched, unread_scope, installs, finishPrefetch };
+    const saved = { backend, counts, unread_scope, installs };
     requireSynchronous(work);
     const totals = emptyDispatchCounts();
     const task = { owner, totals, proof_started: false, cleanup: [] as unknown[] };
@@ -144,11 +139,9 @@ export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (co
     const errors: unknown[] = [];
     let result!: T;
     let snapshot: TaskCounts | undefined;
-    finishPrefetch = noPrefetch;
     scoped = task;
     backend = bound;
     counts = emptyCounts();
-    prefetched = undefined;
     unread_scope = false;
     installs = Symbol();
     try {
@@ -158,11 +151,6 @@ export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (co
             errors.push(error);
         }
         errors.push(...task.cleanup);
-        try {
-            drainPrefetch();
-        } catch (error) {
-            errors.push(error);
-        }
         if (report) {
             try {
                 snapshot = { ...runBackendCounts()!, ...totals };
@@ -175,10 +163,8 @@ export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (co
     } finally {
         backend = saved.backend;
         counts = saved.counts;
-        prefetched = saved.prefetched;
         unread_scope = saved.unread_scope;
         installs = saved.installs;
-        finishPrefetch = saved.finishPrefetch;
         scoped = undefined;
     }
     deliver(report, snapshot, errors);
@@ -192,7 +178,7 @@ export function assertBackendCanOpen(): void {
 
 /**
  * Borrow the caller's synchronous job without opening it, changing memo or
- * proof epochs, or acquiring its pending batch. Only the dispatch view is
+ * proof epochs. Only the dispatch view is
  * temporary. The owner's cumulative counters remain live across fresh().
  */
 export function withInstalledTask<T>(work: () => T, report?: (counts: TaskCounts) => void): T {
@@ -242,17 +228,6 @@ function taskBackend(owner: RunBackend, totals: DispatchCounts): RunBackend {
     };
 }
 
-function countUnused(table: Map<string, string>, totals: DispatchCounts | undefined): void {
-    if (!totals || totals !== (scoped ?? installed)?.totals) return;
-    for (const text of table.values()) {
-        if (typeof text === "string") totals.unused++;
-    }
-}
-
-function drainPrefetch(): void {
-    finishPrefetch();
-}
-
 function emptyCounts(): RunCounts {
     return { answered: { seam: 0, copies: 0, alone: 0, span: 0, takes: 0, ladder: 0, observation: 0 }, panics: 0, core_ms: 0 };
 }
@@ -284,7 +259,6 @@ export function currentRunBackend(): RunBackend | undefined {
 
 let counts: RunCounts | undefined;
 const now = () => performance.now();
-let prefetched: Map<string, string> | undefined;
 
 let unread_scope = false;
 
@@ -301,19 +275,16 @@ export function withMembersUnread<T>(work: () => T): T {
 }
 
 /**
- * Starts the backend a fresh job (`RunBackend.fresh`) and drops the answers prefetched from the old one: the work after it is new work
+ * Starts the backend a fresh job (`RunBackend.fresh`): the work after it is new work
  * that no answer of the work before it reaches. False where the backend cannot; throws inside an open run memo.
  */
 export function freshRunBackend(): boolean {
     if (currentRunMemo() !== undefined) throw new Error("A fresh backend job is started only between generations, never inside one.");
     if (backend?.fresh === undefined) return false;
-    drainPrefetch();
     try {
         backend.fresh();
     } finally {
         if (scoped) scoped.proof_started = false;
-        prefetched = undefined;
-        finishPrefetch = noPrefetch;
         installs = Symbol();
     }
     return true;
@@ -325,8 +296,6 @@ export function installRunBackend(next: RunBackend | undefined): void {
     endBackendProofCache();
     backend = next;
     installs = Symbol();
-    prefetched = undefined;
-    finishPrefetch = noPrefetch;
     counts = next && emptyCounts();
     try {
         beginBackendProofCache();
@@ -382,7 +351,7 @@ export function withBackendMemo<T>(create: () => RunMemo, generate: () => T): T 
     }
 }
 
-/** Discard this owner's prefetched answers without replacing a job another caller installed. */
+/** Replace this owner's job, never a job another caller installed. */
 export function replaceOwnedRunBackend(owner: RunBackend, next: RunBackend | undefined): void {
     if (backend === owner) installRunBackend(next);
 }
@@ -425,74 +394,19 @@ export function requestOf(config: Config, options: RunOptions, members?: Record<
  * the shadow reads that warm-up too (MAKER-LOG.md `shadow`: the runs add up to the `warmup_step` runs)
  */
 function ask(to: RunBackend, counted: RunCounts, request: string): any {
-    const ahead = prefetched?.get(request);
     let answer;
     const started = now();
     try {
-        const text = ahead ?? to.core.run(request);
-        prefetched?.delete(request);
-        answer = JSON.parse(text);
+        answer = readReply(to.core, request);
     } catch (error) {
         throw new SimulatorExecutionError(`Simulator request failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
-        if (ahead === undefined) counted.core_ms += now() - started;
+        counted.core_ms += now() - started;
     }
     if (typeof answer?.ok !== "boolean") throw new SimulatorExecutionError("Malformed simulator response: expected an ok flag.");
     if (answer.panic === true) counted.panics++;
     if (answer.ok) recordWork(answer);
     return answer;
-}
-
-/** Batch independent trials in Node. The generator may stop before consuming every prefetched answer. */
-export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, RunOptions, boolean?])[]): { end(): void } | undefined {
-    const to = currentRunBackend();
-    if (!to?.core.batch || prefetched !== undefined) return undefined;
-    const unique = new Set<string>();
-    // A candidate option can be refused while forming the trial. Let the ordinary trial report that refusal in order.
-    try {
-        for (const [config, options, unread] of inputs()) {
-            const request = requestOf(config, options, membersAsked(options, unread === true, to.periodic_stock));
-            if (!request.live.length) unique.add(request.text);
-        }
-    } catch {
-        return undefined;
-    }
-    const requests = [...unique];
-    if (!requests.length) return undefined;
-    const started = now();
-    let answers;
-    try {
-        answers = to.core.batch(requests).answers;
-    } catch (error) {
-        throw new SimulatorExecutionError(`Simulator batch failed: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-        if (counts) counts.core_ms += now() - started;
-    }
-    if (!Array.isArray(answers) || answers.length !== requests.length || !answers.every(text => typeof text === "string")) {
-        throw new SimulatorExecutionError("Malformed simulator batch: expected one answer per request.");
-    }
-    const table = new Map(requests.map((request, index) => [request, answers[index]]));
-    const totals = (scoped ?? installed)?.totals;
-    prefetched = table;
-    function end() {
-        if (prefetched !== table) return;
-        prefetched = undefined;
-        finishPrefetch = noPrefetch;
-        countUnused(table, totals);
-        if (!tickLedgerOn()) return;
-        for (const text of table.values()) {
-            let answer;
-            try {
-                answer = JSON.parse(text);
-            } catch (error) {
-                if (error instanceof SyntaxError) continue;
-                throw error;
-            }
-            if (answer?.ok === true) recordWork(answer);
-        }
-    }
-    finishPrefetch = end;
-    return { end };
 }
 
 function session() {
@@ -561,9 +475,13 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
     unread_scope = false;
     const first = requestOf(config, options, membersAsked(options, unread, to.periodic_stock));
     if (first.live.length) throw new SimulatorExecutionError(`Cannot send ${first.live.join(", ")} to the simulator.`);
-    // what the refusal mapping reads, taken at this ask: a caller may change the config in place before a history is read
-    const asked_options: RunOptions = unread ? { ...options } : options;
-    const budget = unread ? budgetInputsOf(config, options) : undefined;
+    const section = config.output_lines;
+    // the lines of several copies run with the copies alone: a run of one copy has none to ask for
+    const lines_left_out = options.without_output_lines === true && section !== undefined && !("copies" in section && section.copies > 1);
+    // what a later ask reads, taken at this one: a caller may change the config in place before a history or the lines are read
+    const asked_later = unread || lines_left_out;
+    const asked_options: RunOptions = asked_later ? { ...options } : options;
+    const budget = asked_later ? budgetInputsOf(config, options) : undefined;
     const inputs = () => budget ?? budgetInputsOf(config, options);
     // the whole request of this ask: its texts with the histories asked, sent if a history is read
     const whole = () => JSON.stringify({ config: first.config_text, options: first.options_text, members: membersAsked(asked_options, false, to.periodic_stock) });
@@ -602,7 +520,16 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         }
         return complete;
     };
-    const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer));
+    // The same run with its output lines, for the one caller that reads them. Like a history it asks the job that made the run.
+    const linesAnswer = () => {
+        if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
+        const lined = withTickPurpose("first_span", () => ask(currentRunBackend()!, counted, JSON.stringify({
+            config: first.config_text, options: first.options_text, members: { shadow: true, output_lines: true } })));
+        requireAnswer(lined, inputs);
+        counted.answered.seam++;
+        return lined.output_lines;
+    };
+    const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer, lines_left_out ? linesAnswer : undefined));
     if (result.repeat_proof !== undefined && currentRunMemo()?.record_proof !== false) rememberProofRequest(result.repeat_proof, answered_request);
     if (result.disturbance_trial !== undefined) rememberLossProofRequests(result.disturbance_trial, answered_request);
     if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {
@@ -634,8 +561,8 @@ function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last
 
 function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSeamInput | AloneSeamInput, read: (answer: any, request: string) => T): T {
     const { to, counted } = session();
-    const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, shadow: true })
-        : copiesRequestOf(input, kind === "copies" ? { shadow: true } : { copies: true, shadow: true });
+    const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, shadow: true, output_lines: false })
+        : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false } : { copies: true, shadow: true });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
     const answer = ask(to, counted, request.text);
     requireAnswer(answer, () => budgetInputsOf(input.config, input.options));

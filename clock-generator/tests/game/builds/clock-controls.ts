@@ -1,9 +1,7 @@
 import fs from "fs";
 import path from "path";
-import {createHash} from "crypto";
 import type {Config} from "../../../src/config/schema";
 import {recipeRef} from "../../../src/data/item-ref";
-import {clockIdentity} from "../../../src/crafting/clock-identity";
 import {runHolds as judgedRunHolds} from "../helpers/run-judgement";
 
 /** The config captured with the lane-phase control, before recipe quality was part of a recipe reference. */
@@ -25,7 +23,7 @@ interface RecordingIdentity {
     /** What changed in the entry after the recording, such as a verdict a later PR corrected */
     note?: string;
     /**
-     * The sha256 of the identity (`clockIdentity`) of the clock the game ran for the entry's `native` summary. A game test
+     * The hash (`clockHash`) of the clock the game ran for the entry's `native` summary. A game test
      * refuses to run on another clock, and `pinMismatches` finds a pin that moved without a new recording
      */
     clock_sha256?: string;
@@ -101,7 +99,7 @@ export interface NativeBaseline {
      * the stock gained: what left them), against the target over those ticks; absent where no cycle fits in the baseline. A
      * build judged by a count has no stock, and its net output is the count. Where what each final machine puts out in a cycle
      * repeats every `repeat_cycles` cycles and the baseline holds no whole number of them, the span is cut to a whole number of
-     * repeats (helpers/run-judgement.js wholeRepeats, decision 988); the field is absent where nothing was cut
+     * repeats (helpers/run-judgement.js wholeRepeats); the field is absent where nothing was cut
      */
     measured?: {ticks: number; items: number; expected: number; stock_start?: number; stock_end?: number; net: number; repeat_cycles?: number};
     /** The baseline holds (abucnasty): the net output of its whole clock cycles makes the target, 100% or more */
@@ -111,14 +109,15 @@ export interface NativeBaseline {
 /**
  * The output stock guard (abucnasty): the final machines' output stock at the end of the run (after the last recovery)
  * is no lower than the lowest it was at any tick of the baseline's whole cycles, so a slowly draining stock (underproduction
- * the output inserters would hide) fails the run; for a run with a tail, the stock it has settled to after the last recovery
+ * the output inserters would hide) fails the run; for a run with a tail, the stock it has settled to after the last recovery. A
+ * run that ends its last recovery below that lowest goes on for a tail by itself (helpers/lua/steady.lua)
  */
 export interface NativeStockGuard {
     lowest: number;
     end: number | null;
     holds: boolean;
     /**
- * Only in a run that asked for a tail (helpers/lua/steady.lua `tail`): the output stock after the last recovery, at
+ * Only in a run with a tail (helpers/lua/steady.lua: asked for with `tail`, or automatic): the output stock after the last recovery, at
  * each whole clock cycle (`t` the tick, `stock` the total, `low` the lowest tick since the cycle before). `holds` is then
  * judged on what it settles to (`settled`, read in the last half of the tail: never below the baseline's lowest, not
  * falling), and not on the tick the run ended; null `settled`: the run ended before that half. Where the change of the
@@ -159,8 +158,6 @@ export interface GenerationPin {
     verdict: string;
     selection: {id: string; holds: boolean; rate: number; supply: string | null};
     clock_sha256: string;
-    /** Where the pin also holds the model's own evidence of the selection (its `stability_check.as_built`), apart from the native recording: the fields a generation test finds in it */
-    as_built?: Record<string, unknown>;
     /** The cause the generation gives of why its selection does not meet goal 1 (see whyNotStable); absent where it does */
     why_not_stable?: string;
 }
@@ -233,11 +230,6 @@ export function expectedNativeSummary(controls: string, name: string): AnyNative
         return Array.isArray(entry) ? undefined : entry?.native;
     }
     return (Array.isArray(entry) ? entry : [entry]).find(it => it?.recorded.pr === Number(pr))?.native;
-}
-
-/** sha256 of the identity of an exported clock: the hash the pins use */
-export function clockHash(clock: Parameters<typeof clockIdentity>[0]): string {
-    return createHash("sha256").update(JSON.stringify(clockIdentity(clock))).digest("hex");
 }
 
 /**
@@ -328,7 +320,7 @@ export function historicalPinMismatches(history: ClockHistory["cases"], current:
     return found;
 }
 
-/** An alternative of a record job (`record/<job>.json`, format clock-record-3): the fields a control's pin is checked against */
+/** An alternative of a record job (`record/<job>.json`, format clock-record-4): the fields a control's pin is checked against */
 export interface RecordAlternative {
     id: string;
     verdict: string;
@@ -373,41 +365,6 @@ export function fixtureAlternativeMismatches(cases: Record<string, ClockControl>
         named[name] === undefined ? [`${name}: has a generation pin and its fixture names no alternative`]
             : named[name] === control.generation!.selection.id ? []
                 : [`${name}: the fixture records ${named[name]} and the pin is of ${control.generation!.selection.id}`]);
-}
-
-/** The id the region layer gives a lifted clock: the id of the clock it lifts with this suffix (src/crafting/alternatives.ts) */
-const REGION_SUFFIX = "_region";
-
-interface SearchPickJob {
-    job: string;
-    region_deferred?: true;
-}
-
-/**
- * The entries of the controls of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1) whose pin the record, made with the
- * switch off, contradicts: the pin is the clock the record's job selects (the switch does not move it), or it is of an alternative the
- * job does not list. The region layer's lift of a listed strategy (`<id>_region`) counts as listed where the job lists a region
- * alternative or the fixture names a deferred region search. The record is made with the switch off, and the region step lists a lift only where the
- * cut group's clock is its recommended one or a stable one with fewer wakeups than the whole build's (`clocksToLift`,
- * src/crafting/region-layer.ts), the lifted clock is stable, and it is not a clock listed before (`runRegionLayerTask`,
- * src/crafting/alternatives.ts): so the switch-on lift need not be in the record. Which clock the switch on makes is tied by the generation test of the picks
- * (src/crafting/filled-start-search.generation.test.ts). `jobs` names each entry's record job. Lines to read.
- */
-export function searchPickMismatches(cases: Record<string, ClockControl>, jobs: ReadonlyMap<string, SearchPickJob>, record: (job: string) => RecordJob | undefined = readRecordJob): string[] {
-    const found: string[] = [];
-    for (const [name, control] of Object.entries(cases)) {
-        const job = jobs.get(name);
-        const made = job === undefined ? undefined : record(job.job);
-        if (made === undefined) { found.push(`${name}: record job ${job?.job} has no result in the record`); continue; }
-        const selected = made.alternatives.find(it => it.id === made.selected)!;
-        if (control.generation!.clock_sha256 === selected.clock_sha256) found.push(`${name}: the pin is the clock the record selects for ${made.job}: the switch does not move it`);
-        const id = control.generation!.selection.id;
-        const listed = (of: string) => made.alternatives.some(it => it.id === of);
-        const lift = id.endsWith(REGION_SUFFIX) && listed(id.slice(0, -REGION_SUFFIX.length))
-            && (job?.region_deferred === true || made.alternatives.some(it => it.id.endsWith(REGION_SUFFIX)));
-        if (!listed(id) && !lift) found.push(`${name}: record job ${made.job} lists no alternative ${id}`);
-    }
-    return found;
 }
 
 /**

@@ -53,10 +53,8 @@
    ],
    "read": 2.575875,
    "beacons_count": 2,
-   "value_compared": true,
    "expected_unread": [
-    "beacon-mix",
-    "rounding-tie"
+    "beacon-mix"
    ]
   },
   {
@@ -128,7 +126,6 @@
    ],
    "read": 2.8736249999999997,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": [
     "beacon-mix"
    ]
@@ -270,7 +267,6 @@
    ],
    "read": 6.21,
    "beacons_count": 7,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -478,10 +474,7 @@
    ],
    "read": 4.9811250000000005,
    "beacons_count": 11,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "T05",
@@ -705,7 +698,6 @@
    ],
    "read": 5.146125,
    "beacons_count": 12,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -913,7 +905,6 @@
    ],
    "read": 7.468500000000001,
    "beacons_count": 11,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -985,10 +976,7 @@
    ],
    "read": 4.497375,
    "beacons_count": 3,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "T08",
@@ -1076,7 +1064,6 @@
    ],
    "read": 5.0,
    "beacons_count": 4,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -1216,10 +1203,7 @@
    ],
    "read": 9.516625,
    "beacons_count": 7,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "T10",
@@ -1375,7 +1359,6 @@
    ],
    "read": 10.0875,
    "beacons_count": 8,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -1498,7 +1481,6 @@
    ],
    "read": 10.817250000000001,
    "beacons_count": 6,
-   "value_compared": true,
    "expected_unread": [
     "beacon-mix"
    ]
@@ -1674,10 +1656,7 @@
    ],
    "read": 10.624125,
    "beacons_count": 9,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "T13",
@@ -1867,7 +1846,6 @@
    ],
    "read": 11.131250000000001,
    "beacons_count": 10,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -2058,7 +2036,6 @@
    ],
    "read": 18.54225,
    "beacons_count": 10,
-   "value_compared": true,
    "expected_unread": [
     "beacon-mix"
    ]
@@ -2268,10 +2245,7 @@
    ],
    "read": 11.614125,
    "beacons_count": 11,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "T16",
@@ -2495,7 +2469,6 @@
    ],
    "read": 12.0725,
    "beacons_count": 12,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -2686,10 +2659,8 @@
    ],
    "read": 13.601624999999999,
    "beacons_count": 10,
-   "value_compared": true,
    "expected_unread": [
-    "beacon-mix",
-    "rounding-tie"
+    "beacon-mix"
    ]
   },
   {
@@ -2897,7 +2868,6 @@
    ],
    "read": 14.205125,
    "beacons_count": 11,
-   "value_compared": true,
    "expected_unread": [
     "beacon-mix"
    ]
@@ -3022,10 +2992,8 @@
    ],
    "read": 14.644124999999999,
    "beacons_count": 6,
-   "value_compared": true,
    "expected_unread": [
-    "beacon-mix",
-    "rounding-tie"
+    "beacon-mix"
    ]
   },
   {
@@ -3165,7 +3133,6 @@
    ],
    "read": 15.7165,
    "beacons_count": 7,
-   "value_compared": true,
    "expected_unread": [
     "beacon-mix"
    ]
@@ -3222,10 +3189,7 @@
    ],
    "read": 7.8790000000000004,
    "beacons_count": 2,
-   "value_compared": false,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "T22",
@@ -3296,7 +3260,6 @@
    ],
    "read": 9.36825,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -3351,7 +3314,6 @@
    ],
    "read": 12.2985,
    "beacons_count": 2,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -3525,7 +3487,6 @@
    ],
    "read": 6.8745,
    "beacons_count": 9,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -3597,7 +3558,6 @@
    ],
    "read": 6.662249999999999,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -3635,7 +3595,6 @@
    ],
    "read": 3.125,
    "beacons_count": 1,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -3690,7 +3649,6 @@
    ],
    "read": 3.901625,
    "beacons_count": 2,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -3779,7 +3737,6 @@
    ],
    "read": 5.0,
    "beacons_count": 4,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -3834,10 +3791,7 @@
    ],
    "read": 2.575875,
    "beacons_count": 2,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "E05",
@@ -3925,7 +3879,6 @@
    ],
    "read": 3.125,
    "beacons_count": 4,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -4082,7 +4035,6 @@
    ],
    "read": 3.90125,
    "beacons_count": 8,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -4128,10 +4080,7 @@
    ],
    "read": 2.575875,
    "beacons_count": 2,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "E08",
@@ -4201,7 +4150,6 @@
    ],
    "read": 3.125,
    "beacons_count": 4,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -4322,7 +4270,6 @@
    ],
    "read": 3.90125,
    "beacons_count": 8,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -4373,7 +4320,6 @@
    ],
    "read": 3.2387500000000005,
    "beacons_count": 2,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -4454,7 +4400,6 @@
    ],
    "read": 4.0625,
    "beacons_count": 4,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -4595,7 +4540,6 @@
    ],
    "read": 5.226875,
    "beacons_count": 8,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -4650,10 +4594,7 @@
    ],
    "read": 2.575875,
    "beacons_count": 2,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "P02",
@@ -4707,10 +4648,7 @@
    ],
    "read": 2.575875,
    "beacons_count": 2,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "P03",
@@ -4832,7 +4770,6 @@
    ],
    "read": 3.546125,
    "beacons_count": 6,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -4955,7 +4892,6 @@
    ],
    "read": 3.546125,
    "beacons_count": 6,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -5010,7 +4946,6 @@
    ],
    "read": 6.77425,
    "beacons_count": 2,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -5065,7 +5000,6 @@
    ],
    "read": 6.77425,
    "beacons_count": 2,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -5188,7 +5122,6 @@
    ],
    "read": 10.817250000000001,
    "beacons_count": 6,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -5311,7 +5244,6 @@
    ],
    "read": 10.817250000000001,
    "beacons_count": 6,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -5400,10 +5332,7 @@
    ],
    "read": 6.9840875,
    "beacons_count": 3,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "Q02",
@@ -5491,10 +5420,7 @@
    ],
    "read": 8.5958,
    "beacons_count": 3,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "Q03",
@@ -5582,10 +5508,7 @@
    ],
    "read": 10.2075125,
    "beacons_count": 3,
-   "value_compared": true,
-   "expected_unread": [
-    "rounding-tie"
-   ]
+   "expected_unread": []
   },
   {
    "id": "Q04",
@@ -5673,7 +5596,6 @@
    ],
    "read": 5.805249999999999,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -5762,7 +5684,6 @@
    ],
    "read": 6.238250000000001,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -5851,7 +5772,6 @@
    ],
    "read": 6.67125,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -5940,7 +5860,6 @@
    ],
    "read": 6.721500000000001,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6029,7 +5948,6 @@
    ],
    "read": 8.07075,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6118,7 +6036,6 @@
    ],
    "read": 9.419875,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6207,7 +6124,6 @@
    ],
    "read": 22.78965,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6296,7 +6212,6 @@
    ],
    "read": 28.0488,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6385,7 +6300,6 @@
    ],
    "read": 33.30795,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6474,7 +6388,6 @@
    ],
    "read": 33.001875000000005,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6563,7 +6476,6 @@
    ],
    "read": 35.7078125,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6652,10 +6564,7 @@
    ],
    "read": 38.4134375,
    "beacons_count": 3,
-   "value_compared": false,
-   "expected_unread": [
-    "quality"
-   ]
+   "expected_unread": []
   },
   {
    "id": "Q16",
@@ -6743,7 +6652,6 @@
    ],
    "read": 23.8396875,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6832,7 +6740,6 @@
    ],
    "read": 28.836250000000003,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6921,7 +6828,6 @@
    ],
    "read": 33.832812499999996,
    "beacons_count": 3,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6958,7 +6864,6 @@
    "beacons": [],
    "read": 0.5,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -6995,7 +6900,6 @@
    "beacons": [],
    "read": 3.75,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -7032,7 +6936,6 @@
    "beacons": [],
    "read": 1.6,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -7069,7 +6972,6 @@
    "beacons": [],
    "read": 12.0,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -7110,7 +7012,6 @@
    "beacons": [],
    "read": 0.5,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -7151,7 +7052,6 @@
    "beacons": [],
    "read": 7.0,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -7192,7 +7092,6 @@
    "beacons": [],
    "read": 0.5,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -7245,7 +7144,6 @@
    "beacons": [],
    "read": 10.0,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -7282,7 +7180,6 @@
    "beacons": [],
    "read": 0.4,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   },
   {
@@ -7319,7 +7216,6 @@
    "beacons": [],
    "read": 1.5,
    "beacons_count": 0,
-   "value_compared": true,
    "expected_unread": []
   }
  ]

@@ -5,7 +5,7 @@ use crate::config::{self, Config, Labels, RadiusTable};
 use crate::keys;
 use crate::plan;
 use crate::world::{
-    Base, ContainerKind, Control, Drop, Item, Leads, MachineStatus, Pickup, Target, Transfers, World,
+    Base, ContainerKind, Control, Drop, Item, Leads, Pickup, Target, Transfers, World,
 };
 use crate::contracts::options::RunOptions;
 use crate::contracts::request::Members;
@@ -41,6 +41,7 @@ pub struct Prepared {
     pub plan: plan::Plan,
     /// The prepared planned build itself, with the counters it was made with (a planning run goes on from it)
     pub planned: Option<(World, config::Labels)>,
+    pub(crate) output_lines: crate::build::output_belt::OneCopyLines,
 }
 
 /// A planning history without warm-up begins with the game states last observed during preparation.
@@ -54,7 +55,6 @@ pub fn tracks_prepare_states(options: &RunOptions, members: &Members) -> bool {
 pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&str, &World)) -> Res<Prepared> {
     let (setpoint, mut overrides) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
     overrides.equal_output_shares = input.options.equal_output_shares == Some(true);
-    overrides.short_period = input.options.short_period == Some(true);
     if setpoint.destroyed {
         // planned by arithmetic, with no crafts counted: the planned build is made with its counters (recordedBuildOf) and
         // not prepared (unclocked-run.ts 832-836); a planning run goes on from it as it was made
@@ -62,7 +62,7 @@ pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut 
         planned.leads = if input.options.pickup_leads()? { Some(Leads::of(&planned)) } else { None };
         planned.transfers = Some(Transfers::of(&planned));
         let plan = plan::destroyed_plan_of(&build.plan_build(), &setpoint, &overrides)?;
-        return Ok(Prepared { ticks: None, backpressure_ticks: None, plan, planned: Some((planned, labels)) });
+        return Ok(Prepared { ticks: None, backpressure_ticks: None, plan, planned: Some((planned, labels)), output_lines: Default::default() });
     }
     let (mut planned, labels) = input.options.world_of(build, input.data, input.radius, false, &[])?;
     // the counters of the recorded build (recordedBuildOf), on before the prepare: a planning run goes on from this build
@@ -93,7 +93,7 @@ pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut 
         }
     }
     let plan = plan::plan_of(&plan_build, &setpoint, &overrides, &crafts, fractional_swings, &mut backpressure)?;
-    Ok(Prepared { ticks: Some(ticks), backpressure_ticks, plan, planned: Some((planned, labels)) })
+    Ok(Prepared { ticks: Some(ticks), backpressure_ticks, plan, planned: Some((planned, labels)), output_lines: Default::default() })
 }
 
 /// `craftsWithBackpressure` (unclocked-run.ts 3024-3032): the config with every lane a dead end
@@ -416,8 +416,8 @@ fn prepare_control_of(world: &World, k: usize) -> Res<Control> {
 const PREPARE_TICK_LIMIT: i64 = 1_000_000;
 
 /// `PrepareStep` (prepare-step.ts): every inserter on the preparation's control (drills keep theirs), then ticks until
-/// every machine is output full and every buffer chest that a hand fills and a hand empties is full. Returns the ticks
-/// run. Made on a World before its first tick (`SimulationContext.fromConfig`).
+/// every machine is output full (`Machine::output_is_full`) and every buffer chest that a hand fills and a hand empties
+/// is full. Returns the ticks run. Made on a World before its first tick (`SimulationContext.fromConfig`).
 pub fn prepare(world: &mut World) -> Res<u64> {
     prepare_controls(world)?;
     prepare_ticks(world, |_| {})
@@ -493,7 +493,7 @@ pub fn prepare_ticks(world: &mut World, mut after_tick: impl FnMut(&World)) -> R
         if world.tick > PREPARE_TICK_LIMIT {
             return Err("Simulation exceeded 1,000,000 ticks without reaching ready state".into());
         }
-        if world.machines.iter().any(|m| m.output_item.is_some() && m.status != MachineStatus::FullOutput) {
+        if world.machines.iter().any(|m| m.output_item.is_some() && !m.output_is_full()) {
             continue;
         }
         if buffers.iter().any(|&c| !world.containers[c].is_full()) {
@@ -513,5 +513,30 @@ mod tests {
         assert!(kick_start_allowed(&[(0, 0, 10.0, 50.0)], 200.0).is_ok());
         assert!(kick_start_allowed(&[(0, 0, 10.0, 50.0)], -1.0).is_err_and(|e| e.contains("Cannot set negative amount")));
         assert!(kick_start_allowed(&[(0, 0, 10.0, 50.0)], f64::NAN).is_err());
+    }
+
+    /// Bioflux from a chest, and the eggs through a chest that another inserter empties, so the first egg hand waits on
+    /// the spawner's latch and the second is off until the chest is full
+    #[test]
+    fn a_world_with_a_spawner_reaches_the_end_of_the_preparation() {
+        let config = config::config_of_value(serde_json::json!({
+            "setpoint": {"item": {"name": "biter-egg", "quality": "normal"}, "items_per_second": 0.5, "copies": 1},
+            "machines": [{"id": 1, "recipe": {"name": "biter-egg", "quality": "normal"}, "prototype": "captive-biter-spawner", "crafting_speed": 1, "productivity": 0}],
+            "belts": [],
+            "chests": [
+                {"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "bioflux", "quality": "normal"}, "request_count": 50}]},
+                {"id": 2, "type": "buffer-chest", "storage_size": 1, "item_filter": {"name": "biter-egg", "quality": "normal"}},
+                {"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}
+            ],
+            "inserters": [
+                {"id": 1, "source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1}, "stack_size": 1},
+                {"id": 2, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 2}, "stack_size": 5},
+                {"id": 3, "source": {"type": "chest", "id": 2}, "sink": {"type": "chest", "id": 3}, "stack_size": 5}
+            ]
+        })).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let (_, crafts) = prepare_only(&config, &data, &RadiusTable::builtin(), false).unwrap();
+        // two stacks of 100 eggs, one in the chest and one in the spawner, at 5 a craft
+        assert!(crafts[0].1 >= 40, "{crafts:?}");
     }
 }

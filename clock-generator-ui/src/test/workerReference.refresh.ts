@@ -1,6 +1,7 @@
 // `npm run refresh:worker-reference`: makes the three examples' worker results and Checks again and refreshes the files of
 // worker-reference/ that changed (CONTRIBUTING.md, "The UI's worker references"). It runs in Vitest, as the tests that read
 // the files do, through its own configuration (vitest.refresh.config.ts): no other test command runs it.
+import { referenceMessage } from './ordinaryReference';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import chemicalSample from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
 import electromagneticSample from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
@@ -40,8 +41,8 @@ it('refreshes the worker references that changed', async () => {
     const fresh: FreshReference[] = [];
     for (const [name, sample] of examples) {
         const check = await checkOf(sample);
-        // as src/worker/core.samples.test.ts generates it
-        const generation = (await generate(example(sample), { module }, 1)).results[0];
+        // as src/worker/core.samples.test.ts and src/worker/coreUtility.samples.test.ts generate and compare it, without the output bindings
+        const generation = (await generate(example(sample), { module }, 1)).results[0].map(referenceMessage);
         fresh.push({ name, generation, check });
     }
     const folder = decodeURIComponent(new URL('./worker-reference', import.meta.url).pathname);

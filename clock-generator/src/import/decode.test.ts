@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import pako from "pako";
+import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import { BlueprintBookBuilder, FactorioBlueprint, FactorioBlueprintFile } from "../blueprints/blueprint";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../blueprints/serde-browser";

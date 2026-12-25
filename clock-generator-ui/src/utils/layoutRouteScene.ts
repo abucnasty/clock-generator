@@ -1,5 +1,5 @@
 import type { GroundInserter, LayoutRoutePiece } from 'clock-generator/browser';
-import type { Layout, LayoutBox, LayoutInserter, LayoutNotClocked } from './layoutOf';
+import type { Layout, LayoutBox, LayoutInserter, LayoutNotClocked, NO_ROW_STATUS } from './layoutOf';
 
 /** The side of one cell of the spatial index, in tiles */
 export const ROUTE_GRID_TILES = 16;
@@ -11,11 +11,13 @@ export interface TileRect { min_x: number; min_y: number; max_x: number; max_y: 
 export type RoutePiece = Pick<LayoutRoutePiece, 'entity_number' | 'line' | 'kind' | 'x' | 'y' | 'width' | 'height' | 'direction'>
     & Partial<Pick<LayoutRoutePiece, 'name' | 'shape' | 'end' | 'partner' | 'inputs' | 'outputs' | 'reached'>>;
 
-/** A box of the scene: a machine, drill or chest of the lists, or a machine that is not clocked */
+/** A box of the scene: a machine, drill or chest of the lists, or a machine that is not clocked or a drill that is left out */
 export interface SceneBox {
-    /** The picture key: "machine:3", "drill:1", "chest:2", "not-clocked:<entity number>" */
+    /** The picture key: "machine:3", "drill:1", "chest:2", "not-clocked:<entity number>", "left-out-drill:<entity number>" */
     key: string;
+    /** A drill that is left out is of the kind of a machine that is not clocked: `no_row` tells them apart */
     kind: LayoutBox['kind'] | 'not-clocked';
+    no_row?: keyof typeof NO_ROW_STATUS;
     id: number;
     name: string;
     x: number;
@@ -28,7 +30,7 @@ export interface SceneBox {
     icon?: string;
     /** The small picture at its lower right: a machine's recipe or a drill's ore, with its quality */
     corner?: { name: string; quality?: string; recipe: boolean };
-    /** Why a machine that is not clocked has no row */
+    /** Why a machine that is not clocked or a drill that is left out has no row */
     words?: string;
 }
 
@@ -82,7 +84,7 @@ export interface RouteSceneInput {
     pieces?: readonly RoutePiece[];
     lines: readonly (SceneLine & { pieces?: readonly LinePiece[] })[];
     entrances?: readonly number[];
-    layout?: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked'> & Partial<Pick<Layout, 'ground_inserters'>>;
+    layout?: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked'> & Partial<Pick<Layout, 'ground_inserters' | 'left_out_drills'>>;
     pictures?: ScenePictures;
     /** The section or region of each entity by its picture key */
     tints?: ReadonlyMap<string, number> | null;
@@ -114,15 +116,18 @@ function gridOf(items: readonly SceneItem[]): RouteGrid {
     return { cells, seen: new Uint32Array(items.length), query: 0 };
 }
 
-const boxOf = (box: LayoutBox | LayoutNotClocked, tints: ReadonlyMap<string, number> | null | undefined, pictures: ScenePictures | undefined): SceneBox => {
-    const key = 'kind' in box ? `${box.kind}:${box.id}` : `not-clocked:${box.entity_number}`;
+const boxOf = (box: LayoutBox, tints: ReadonlyMap<string, number> | null | undefined, pictures: ScenePictures | undefined): SceneBox => {
+    const key = `${box.kind}:${box.id}`;
     const tint = tints?.get(key);
     const picture = pictures?.get(key);
-    return 'kind' in box
-        ? { key, kind: box.kind, id: box.id, name: box.name, x: box.x, y: box.y, width: box.width, height: box.height, ...(tint === undefined ? {} : { tint }),
-            icon: picture?.icon ?? box.name, ...(picture?.corner === undefined ? {} : { corner: picture.corner }) }
-        : { key, kind: 'not-clocked', id: box.entity_number, name: box.name, x: box.x, y: box.y, width: box.width, height: box.height, icon: box.name, words: box.words };
+    return { key, kind: box.kind, id: box.id, name: box.name, x: box.x, y: box.y, width: box.width, height: box.height, ...(tint === undefined ? {} : { tint }),
+        icon: picture?.icon ?? box.name, ...(picture?.corner === undefined ? {} : { corner: picture.corner }) };
 };
+
+const noRowBoxOf = (no_row: keyof typeof NO_ROW_STATUS) => (box: LayoutNotClocked): SceneBox => ({
+    key: `${no_row === 'drill' ? 'left-out-drill' : 'not-clocked'}:${box.entity_number}`, kind: 'not-clocked', no_row, id: box.number,
+    name: box.name, x: box.x, y: box.y, width: box.width, height: box.height, icon: box.name, words: box.words,
+});
 
 /**
  * The scene of a whole paste: its route pieces (or, without them, the reached pieces of its lines), its boxes and inserters,
@@ -144,7 +149,11 @@ export function routeSceneOf({ pieces, lines, entrances = [], layout, tints, dri
         else list.push(it);
     }
     for (const list of by_line.values()) list.sort((a, b) => a.entity_number - b.entity_number);
-    const boxes = [...(layout?.boxes ?? []), ...(layout?.not_clocked ?? [])].filter(placed).map(box => boxOf(box, tints, pictures));
+    const boxes = [
+        ...(layout?.boxes ?? []).filter(placed).map(box => boxOf(box, tints, pictures)),
+        ...(layout?.not_clocked ?? []).filter(placed).map(noRowBoxOf('machine')),
+        ...(layout?.left_out_drills ?? []).filter(placed).map(noRowBoxOf('drill')),
+    ];
     const inserters = (layout?.inserters ?? []).filter(placed);
     const ground_inserters = (layout?.ground_inserters ?? []).filter(it => placed(it.position));
     const items: SceneItem[] = [

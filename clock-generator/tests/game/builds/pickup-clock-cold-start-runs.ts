@@ -4,14 +4,15 @@ import type { GeneratedClock } from "../../../src/harness/factorio-harness-check
 import {expect} from "vitest";
 import {SerializableClockWindows} from "../../../src/crafting/clock";
 import {Config} from "../../../src/config";
-import {clockHash, readControls} from "./clock-controls";
+import {clockHash} from "../../../src/crafting/clock-identity";
+import {readControls} from "./clock-controls";
 import {pickupClockConfig, pickupClockSpeedCases} from "./pickup-clock-speed-coverage";
 import {overHoodClockCases, overHoodClockConfig} from "./over-hood-clock-fixtures";
 
 interface ColdStartClockCommon {
     period: number;
     clock_windows: SerializableClockWindows;
-    /** sha256 of the exported clock's identity (`clockIdentity`: no text or metadata), as the blast and the other pins hash it */
+    /** The exported clock's hash (`clockHash`: no text or metadata), as the blast and the other pins hash it */
     clock_sha256: string;
     /** The same hash of the clock the runs were recorded on (the game test refuses another); a unit test requires the two equal */
     recorded_clock_sha256: string;

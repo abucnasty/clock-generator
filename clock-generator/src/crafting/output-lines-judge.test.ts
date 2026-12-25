@@ -340,7 +340,7 @@ describe("a queue after placement, read by the graph judge", () => {
     });
 });
 
-describe("the manager's rulings on the graph's losses, by a judged run of two copies whose every hand of inserter 2 is held at its merge", () => {
+describe("the losses the output line graph finds, by a judged run of two copies whose every hand of inserter 2 is held at its merge", () => {
     // two copies, each with its own buffer side-loading onto the line into a loader; inserter 2 of each drops on its buffer
     const section: OutputLines = {
         lines: [{ id: "buffer 1", length: 512 }, { id: "buffer 2", length: 512 }, { id: "line", length: 256, feeds: "drain" }, { id: "drain", length: 128, end: "loader" }],

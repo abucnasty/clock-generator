@@ -15,6 +15,7 @@ import { withUnstatedLaneEnds } from '../../../src/entities/traits/lane-ends';
 import { loadConfigFromFile } from '../../../src/config/loader';
 import { productionScienceSharedPickup } from '../../../src/crafting/generate-blueprint-test-helpers';
 import { steelHub } from '../../crafting/container-output.fixture';
+import { gearsOfTwoPlateHands } from '../../configs/gears-of-two-plate-hands';
 import { withJellyHandsOf15 } from '../../configs/rocket-fuel-hands';
 import { circuitPlantChain } from './advanced-circuit-240-circuit-plant-chain';
 
@@ -50,7 +51,7 @@ const partCopyOnInfiniteEnds = (config: Config): Config => {
 };
 
 /**
- * The Super Capacitor build of the takt output witness (takt-output-witness.generation.test.ts) at 960/11 items a second, the setpoint
+ * The Super Capacitor build of the takt output witness at 960/11 items a second, the setpoint
  * whose selected clock is the witness: one decider per clocked arm, fed through the witness's feed gates
  */
 const superCapacitorWitness = async (): Promise<Config> => {
@@ -82,6 +83,8 @@ export function variantJobs(): VariantJob[] {
             qualifies: 'per-job checks (job-checks/variants.ts): one pickup for the two input items, the fractional swings alternative' },
         { name: 'STEEL_HUB_26_CONTAINER_OUTPUT', config: async () => steelHub(),
             qualifies: 'container-output.generation.test.ts (a product that leaves through a container)' },
+        { name: 'IRON_GEAR_WHEEL_BULK_TWO_PLATE_HANDS', config: gearsOfTwoPlateHands,
+            qualifies: 'alternate-cycle-plan.generation.test.ts: a planning run that moves its output only every other window cycle' },
         // a path of the generator no sample takes
         { name: 'INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS', config: sample(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, partCopyOnInfiniteEnds),
             qualifies: 'per-job checks (job-checks/variants.ts): the run twice as long of the lane check, where the rate judge leaves a part copy to the run of one copy alone' },
@@ -93,6 +96,6 @@ export function variantJobs(): VariantJob[] {
         { name: 'ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN', config: circuitPlantChain,
             qualifies: 'per-job checks (job-checks/variants.ts): a full-period clock that holds on a window cycle of 121 output cycles, and a supply cut that runs to the cap while part of the build works on' },
         { name: 'SUPERCAPACITOR_960_11_WITNESS', config: superCapacitorWitness,
-            qualifies: 'per-job checks (job-checks/variants.ts) and takt-output-witness.generation.test.ts: the takt output witness and its feed gates, selected and holding' },
+            qualifies: 'per-job checks (job-checks/variants.ts): the takt output witness and its feed gates, selected and holding' },
     ];
 }

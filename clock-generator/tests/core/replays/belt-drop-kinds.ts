@@ -11,6 +11,8 @@ import type { TrimmedHand } from "../../game/mechanics/belt-drop-timing/recordin
 
 const IRON = itemRef("iron-plate"), OTHER = itemRef("copper-plate");
 export const INSERTER = "inserter:1", CHEST = "chest:1";
+const TICK_STEP: PartStep = { tick: {} };
+const HAND_STEP: PartStep = { hand: { inserter: INSERTER } };
 /** 1/256 tile */
 const UNITS = 256;
 
@@ -53,9 +55,9 @@ function replayed(config: Config, last: number, first: PartStep[], writes: (u: n
     for (let u = 0; u < last; u++) {
         steps.push(...writes(u));
         tick_at.push(steps.length);
-        steps.push({ tick: {} });
+        steps.push(TICK_STEP);
         hand_at.push(steps.length);
-        steps.push({ hand: { inserter: INSERTER } });
+        steps.push(HAND_STEP);
     }
     steps.push({ drops: { inserter: INSERTER } });
     const { answers } = askPartsOfConfig(config, steps);

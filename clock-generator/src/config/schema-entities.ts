@@ -7,23 +7,8 @@ import { MiningDrillType } from '../common/entity-types';
 import { EnableControlMode, EntityReference, ComparisonOperator, ValueReferenceType, RuleOperator, TargetType } from '../common/enable-control-types';
 import { MachineStatus } from '../state/entity-status';
 import { COPIES_DECIMAL_ERROR, isShortDecimalCopies } from './copies-value';
-import { FactorioDataService } from '../data/factorio-data-service';
-import { ITEM_QUALITIES, itemRef, ItemSet, type ItemQuality, type ItemRef, type RecipeRef } from '../data/item-ref';
-import type { RocketSiloConfig } from './schema';
-
-/**
- * A machine's results are trapped in a silo's input slots when they match its fixed recipe's ingredient and quality.
- */
-export function resultsTrappedInSilo(machine: MachineConfiguration, chest: RocketSiloConfig): ItemRef[] {
-    const silo_recipe = FactorioDataService.findRecipeOrThrow(FactorioDataService.findRocketSiloOrThrow(chest.type).fixed_recipe);
-    const ingredients = new ItemSet(silo_recipe.ingredients.map(ingredient => itemRef(ingredient.name.name, chest.recipe_quality)));
-    const recipe = FactorioDataService.findRecipe(machine.recipe);
-    if (recipe === null) return []; // an unknown recipe is refused where recipes are read
-    const quality = machine.recipe.quality;
-    return recipe.results.filter(result => result.type !== "fluid")
-        .map(result => itemRef(result.name, quality)).filter(name => ingredients.has(name));
-}
-
+import { strictObject } from './zod-issues';
+import { ITEM_QUALITIES, type ItemQuality, type ItemRef, type RecipeRef } from '../data/item-ref';
 
 // ============================================================================
 // Machine Configuration
@@ -40,20 +25,24 @@ export const MapPositionSchema = z.object({ x: z.number().describe("The x coordi
 const DirectionSchema = z.number().int().min(0).max(15);
 
 
+/** The number of the entity a row stands for in the blueprint of `pasted_build` (pasted-build.ts); no clock reads it */
+export const EntityNumberSchema = z.number().int().positive();
+
+
 /** The qualities of the game, for the fields that name one */
 export const ItemQualitySchema = z.enum(ITEM_QUALITIES);
 
 const MachineQualitySchema = ItemQualitySchema;
 
 
-export const ItemRefSchema: z.ZodType<ItemRef, { name: string; quality?: ItemQuality }> = z.strictObject({
+export const ItemRefSchema: z.ZodType<ItemRef, { name: string; quality?: ItemQuality }> = strictObject({
     name: z.string().min(1).regex(/^[^/]+$/, "Item name must not contain '/'.")
         .describe("The prototype name of the item or fluid in the game data, for example \"iron-plate\"."),
     quality: ItemQualitySchema.default("normal").describe("The quality of the item; \"normal\" when left out."),
 });
 
 
-export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: ItemQuality }> = z.strictObject({
+export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: ItemQuality }> = strictObject({
     name: z.string().min(1).regex(/^[^/]+$/, "Recipe name must not contain '/'.")
         .describe("The prototype name of the recipe in the game data, for example \"iron-gear-wheel\". It cannot contain \"/\"."),
     quality: ItemQualitySchema.default("normal").describe("The quality of the recipe; \"normal\" when left out."),
@@ -90,14 +79,15 @@ export const MachineConfigurationSchema = z.preprocess((input, ctx) => {
  */
     prototype: z.string().optional().describe("The prototype name of the machine in the game data, for example \"assembling-machine-3\"."),
     /**
- * The machine's quality, which its crafting speed already counts; kept for labels, it changes nothing the engine
- * simulates. Sidecar exports it.
+ * The machine's quality, which its crafting speed already counts; kept for labels. The engine reads it only to tell which
+ * of the game's speeds a rounded one is (game-speeds.ts). Sidecar exports it.
  */
     quality: MachineQualitySchema.optional().describe("The quality of the machine, for labels only: the crafting speed already includes it."),
     /** Where the machine stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west)."),
     mirror: z.boolean().optional().describe("Whether the machine is mirrored in the blueprint."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the machine in the blueprint of pasted_build."),
     /**
      * The machine or container a machine that places its results itself (a recycler, by its prototype's game data) puts them
      * into: the one that stands at its result spot, as a drill's `target`. Each tick the machine puts what waits in its
@@ -150,7 +140,7 @@ export type TargetCounts = typeof TARGET_COUNTS[number];
 
 export const TargetProductionRateConfigSchema = z.object({
     item: ItemRefSchema.describe("The item or fluid that the setpoint counts."),
-    items_per_second: z.union([z.number().positive(), z.strictObject({
+    items_per_second: z.union([z.number().positive(), strictObject({
         numerator: z.number().int().positive().describe("A positive whole number, in lowest terms with the denominator."),
         denominator: z.number().int().positive().describe("The positive whole number that divides the numerator."),
     }).refine(isRatePair, "Use a reduced positive fraction.")]).describe("The rate of the setpoint for all copies together, in items per second, as a positive number or a reduced fraction. For a fluid, the rate is fluid units per second across all copies."),
@@ -188,8 +178,11 @@ export type TargetProductionRateConfig = z.infer<typeof TargetProductionRateConf
  * Range for clocked enable control.
  */
 export const EnableControlRangeSchema = z.object({
-    start: z.number().int().min(0).describe("The tick of the window cycle at which the enable window starts."),
-    end: z.number().int().positive().describe("The tick of the window cycle at which the enable window ends.")
+    start: z.number().int().min(0).describe("First enabled tick in the window cycle, counting from 0."),
+    end: z.number().int().min(0).describe("Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window.")
+}).refine(({ start, end }) => end !== 0 || start === 0, {
+    // Keep previously accepted positive ends unchanged, including reversed pairs.
+    path: ["end"], message: "A window ending at tick 0 must start at tick 0.",
 });
 
 
@@ -453,6 +446,7 @@ export const MiningDrillConfigSchema = z.object({
     /** Where the drill stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar exports them. */
     position: MapPositionSchema.optional().describe("Where the drill is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction that the drill faces: 0 north, 4 east, 8 south, 12 west."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the drill in the blueprint of pasted_build."),
 });
 
 
@@ -497,10 +491,10 @@ const InserterBeltDropConfigSchema = z.object({
 const sideLoadedPickupField = (field: string) => z.custom<never>(() => false, { error: sideLoadedPickupRefusal(field) }).optional();
 
 
-const BeltPathPositionSchema = z.object({
+const BeltPathPositionSchema = strictObject({
     "1": z.number().finite().nonnegative().optional(),
     "2": z.number().finite().nonnegative().optional(),
-}).strict().refine(position => position["1"] !== undefined || position["2"] !== undefined);
+}).refine(position => position["1"] !== undefined || position["2"] !== undefined);
 
 
 const path_position_on_pickup_only = z.never({ error: "Path position belongs on a belt pickup." }).optional();
@@ -643,6 +637,7 @@ export const InserterConfigSchema = z.object({
     /** Where the inserter stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar exports them. */
     position: MapPositionSchema.optional().describe("Where the inserter is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction that the inserter faces: 0 north, 4 east, 8 south, 12 west."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the inserter in the blueprint of pasted_build."),
 });
 
 

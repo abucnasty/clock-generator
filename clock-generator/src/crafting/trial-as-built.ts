@@ -8,22 +8,18 @@ import { carryFindPreview, observeFindProduction, withdrawFindCheck } from './fi
 import { currentReusableShortStarts } from './plan/run-memo';
 import { canonicalKey } from './plan/canonical-key';
 import { confirmationCutOf } from './confirmation-cut';
-import { beginPrefetchedRuns, orbitJudgingOn, withMembersUnread, currentRunMemo } from './plan/run-backend';
+import { orbitJudgingOn, withMembersUnread, currentRunMemo } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
-import type { FractionalSwings, RunOptions } from './plan/unclocked-run-types';
-import { measureSampledStart, measureShortStart, seamOptionsOf, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
+import type { FractionalSwings } from './plan/unclocked-run-types';
+import { measureSampledStart, measureShortStart, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
 import { movingPickupPhaseStarts } from './moving-pickup-phase-starts';
 import { withChestDrillWindows } from './chest-drill-windows';
-import type { FullOutputChest } from './full-output-chests';
-import type { ExportShortfall } from './export-delivery';
-import { TakerOrder, takerOrderName } from './taker-order';
 import { makerLogOn } from './maker-log';
 import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, competingTakersOf, firstClockSpan, otherTakerOrdersOf, startPhaseProofOn } from './trial-core';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
 import { clock_run_proof, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
-import type { ClockTrialOptions } from './trial-core';
-import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from './search/verification/coverage';
 import { bindJudgment, belongsToJudgment, inheritedInterval } from './search/verification/provenance';
@@ -53,19 +49,14 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
     start_phases?: number, report?: (checked: number, total: number) => void, long_run_ticks?: number,
     passed?: { run: AsBuiltRun; long_run_ticks: number }, pickup_phase_cycles?: boolean, stock_detail?: StockDetail, swings?: FractionalSwings];
 
-// Placement and margin use the verdict alone. A sampled candidate reads the full check and stock only on success.
-// Full confirmation, proof, published diagnostics and choices by output amount use the original order.
-type LoopScreen = "loop-placement" | "loop-margin" | "loop-candidate";
+/** Told of the wake-ups and the run once the long run holds, before any start phase: true ends the check there */
+type LongRunDiscard = (wakeups: number, run: AsBuiltRun) => boolean;
 
-type LongRunDiscard = (wakeups: number) => boolean;
+type CheckThrough = "long-run" | "starts" | LongRunDiscard;
 
-type TighteningScreen = { screen: "tightening"; discardAfterLongRun: LongRunDiscard };
+export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through: LongRunDiscard]): AsBuiltRun | null;
 
-type CheckThrough = "long-run" | "starts" | LoopScreen | LongRunDiscard | TighteningScreen;
-
-export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through: LongRunDiscard | TighteningScreen]): AsBuiltRun | null;
-
-export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts" | LoopScreen]): AsBuiltRun;
+export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): AsBuiltRun;
 
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     return executeAsBuiltCheck(undefined, ...args);
@@ -73,7 +64,7 @@ export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: Check
 
 /** Internal opt-in entry for the verifier. Use instead of, never after, the ordinary call. */
 type Observation<T = AsBuiltRun | null> = { run: T; trace: StartTrace };
-export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts" | LoopScreen]): Observation<AsBuiltRun>;
+export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): Observation<AsBuiltRun>;
 export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): Observation;
 export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): Observation {
     const [, , cycle, , requested = AS_BUILT_START_PHASES, , ticks = FREE_RUNNING_CHECK_TICKS,
@@ -116,9 +107,9 @@ function executeAsBuiltCheck(
     /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
     swings: FractionalSwings = {},
     /**
-     * "long-run" stops after the long run, before the other taker orders and the start phases: a check that holds there is
+     * "long-run" stops after the long run, before the start phases: a check that holds there is
      * finished by `completedAsBuiltCheck`, with the same result as this check run through. "starts" (the default) runs it all.
-     * A named screen defers local taker orders until the sampled starts hold.
+     * A function stops after a long run whose wake-ups it discards.
      */
     through: CheckThrough = "starts",
 ): AsBuiltRun | null {
@@ -196,7 +187,6 @@ function executeAsBuiltCheck(
                 check.long_run_cycle_window_cycles = passed.run.check.long_run_cycle_window_cycles;
             }
             copyDefined(check, passed.run.check, ["start_up_shortfall"]);
-            copyDefined(check, passed.run.check, ["repeat_certification"]);
             check[clock_run_proof] = passed.run.check[clock_run_proof] ?? check[clock_run_proof];
         } else {
             // for the maker log only: the timetable and the ledger of the run whose wakeups are counted, read and never changed
@@ -213,7 +203,7 @@ function executeAsBuiltCheck(
             if (long_run && stock) {
                 const rates = long_run.rateObservation();
                 const counted = wakeUpsAndCountersOfStock(rates.stock, config, rates.from_tick, rates.to_tick);
-                for_log?.keep(counted.wake_ups, { ...rates.stock, ticks: rates.to_tick }, rates.from_tick);
+                for_log?.keep(counted.wake_ups, rates.stock, rates.from_tick, rates.to_tick);
                 if (trace) trace.interval = rateInterval(rates.from_tick, rates.to_tick, rates.stock.ticks);
                 check.wake_ups = counted.wake_ups;
                 check.counters = counted.counters;
@@ -225,7 +215,6 @@ function executeAsBuiltCheck(
                 }
             }
             copyDefined(check, long_run, ["start_up_shortfall"]);
-            copyDefined(check, long_run, ["repeat_certification"]);
             if (long_run !== null) check[clock_run_proof] = long_run.proof;
             if (long_run && !long_run.keeps_up) {
                 check.holds = false;
@@ -247,9 +236,9 @@ function executeAsBuiltCheck(
         return { result, check, stock };
     }
     const wakeups = check.wake_ups?.wake_ups_per_minute;
-    const discard = typeof through === "function" ? through : typeof through === "object" ? through.discardAfterLongRun : undefined;
+    const discard = typeof through === "function" ? through : undefined;
     if (discard !== undefined && passed === undefined && check.holds && stock !== undefined
-        && wakeups !== undefined && Number.isFinite(wakeups) && discard(wakeups)) {
+        && wakeups !== undefined && Number.isFinite(wakeups) && discard(wakeups, { result, check, stock })) {
         if (trace) trace.mode = "discarded";
         withdrawFindCheck(check, "dropped");
         return null;
@@ -281,10 +270,8 @@ function executeAsBuiltCheck(
         if (long_run_ticks === 0 && start_phases === AS_BUILT_START_PHASES && passed === undefined) sampled_start_owner = result;
         if (long_run_ticks > 0 && start_phases === FULL_CHECK_START_PHASES && passed_ticks === 0) sampled_start_owner = result;
     }
-    const screen = through !== "starts" && through !== "long-run" && typeof through !== "function";
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-        { result, check, stock }, passed !== undefined && passed_ticks === long_run_ticks ? passed.run.check : undefined, swings,
-        sampled_start_owner, screen, trace);
+        { result, check, stock }, swings, sampled_start_owner, trace);
 }
 
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
@@ -295,7 +282,7 @@ function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCyc
 
 /**
  * Finishes a check that `runAsBuiltCheck` stopped after its long run (`through` "long-run") on the same config, windows,
- * window cycle and long run: the other taker orders and the start phases, as the check run through makes them. The result
+ * window cycle and long run: the start phases, as the check run through makes them. The result
  * is the one the check run through gives; `run` is left as it is.
  */
 export function completedAsBuiltCheck(
@@ -371,13 +358,13 @@ function finishCheck(
     const check = { ...run.check };
     carryFindPreview(run.check, check);
     return afterTheLongRun(config, withChestDrillWindows(config, decider_windows, window_cycle_ticks), window_cycle_ticks, logger, start_phases, undefined,
-        long_run_ticks, { ...run, check }, undefined, swings, undefined, false, trace);
+        long_run_ticks, { ...run, check }, swings, undefined, trace);
 }
 
 /**
- * What a check makes after its long run (see runAsBuiltCheck): where it holds, the other taker orders, then the start phases
- * (or the proof of every phase, with CLOCK_PROOF_PHASES=1 or `prove_start_phases`), each stopping at the first that fails. `decider_windows` are the
- * check's own (with the drills into chests); `orders_passed` is a check handed over that made the other taker orders.
+ * What a check makes after its long run (see runAsBuiltCheck): where it holds, the start phases
+ * (or the proof of every phase, with CLOCK_PROOF_PHASES=1 or `prove_start_phases`), stopping at the first that fails. `decider_windows` are the
+ * check's own (with the drills into chests).
  */
 function afterTheLongRun(
     config: Config,
@@ -388,10 +375,8 @@ function afterTheLongRun(
     report: ((checked: number, total: number) => void) | undefined,
     long_run_ticks: number,
     { result, check, stock }: AsBuiltRun,
-    orders_passed: AsBuiltStabilityCheck | undefined,
     swings: FractionalSwings,
     sampled_start_owner?: TrialRun,
-    screen = false,
     trace?: StartTrace,
 ): AsBuiltRun {
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
@@ -402,23 +387,6 @@ function afterTheLongRun(
     if (trace) {
         trace.effective_phases = start_phases;
         trace.exhaustive_requested = prove_phases;
-    }
-    const orders = check.holds && strict ? otherTakerOrdersOf(config, decider_windows, window_cycle_ticks) : [];
-    const judge = (orders: readonly TakerOrder[]) => judgeOtherTakerOrders(config, decider_windows, window_cycle_ticks, logger, check,
-        result.stability_check.expected_output_items, long_run_ticks, swings, orders);
-    let local_start = -1;
-    if (orders.length > 0) {
-        if (orders_passed !== undefined) {
-            check.taker_orders_checked = orders_passed.taker_orders_checked;
-            check.competing_takers = orders_passed.competing_takers;
-        } else {
-            check.taker_orders_checked = 1;
-            check.competing_takers = competingTakersOf(config);
-            if (screen && !prove_phases) {
-                local_start = orders.findIndex(order => typeof order === "object" && "source_orders" in order);
-            }
-            judge(local_start < 0 ? orders : orders.slice(0, local_start));
-        }
     }
     if (!check.holds) {
         check.failed_start_offset = 0;
@@ -491,20 +459,11 @@ function afterTheLongRun(
             break;
         }
     }
-    if (check.holds && local_start >= 0) {
-        judge(orders.slice(local_start));
-        if (!check.holds) {
-            withdrawFindCheck(check, "start failed");
-            // A taker-order failure reports the unshifted clock.
-            check.failed_start_offset = 0;
-            check.start_phases_checked = 1;
-        }
-    }
     return { result, check, stock };
 }
 
 /**
- * A check that failed from another start or taker order: what its unshifted long run judged names no replay of the
+ * A check that failed from another start: what its unshifted long run judged names no replay of the
  * failure, so it is dropped (settled replays start at the judged clock tick, `clock_tick_at_first_judged`).
  */
 function clearJudgedClock(check: AsBuiltStabilityCheck): void {
@@ -539,7 +498,7 @@ function copyDefined<K extends keyof AsBuiltStabilityCheck>(
 }
 
 /**
- * A check that failed from another lane phase, start or taker order: it reports that run (its output, its repeat, the
+ * A check that failed from another lane phase or start: it reports that run (its output, its repeat, the
  * measurement under the strict amount where there is one), what failed (`failed`) and the run's fields where it has them,
  * and drops what its unshifted long run judged.
  */
@@ -547,7 +506,7 @@ function recordFailure(
     check: AsBuiltStabilityCheck,
     run: Pick<AsBuiltStabilityCheck, "actual_output_items" | "repeat_window_cycles" | "repeat_output_items">,
     amount: ReturnType<typeof measuredAmountOf> | null,
-    failed: Pick<AsBuiltStabilityCheck, "failed_pickup_phases"> | Pick<AsBuiltStabilityCheck, "failed_start_offset"> | Pick<AsBuiltStabilityCheck, "failed_taker_order">,
+    failed: Pick<AsBuiltStabilityCheck, "failed_pickup_phases"> | Pick<AsBuiltStabilityCheck, "failed_start_offset">,
     fields: Pick<AsBuiltStabilityCheck, "fluid_balance" | "full_output_chests" | "export_shortfalls">,
 ): void {
     check.holds = false;
@@ -559,97 +518,6 @@ function recordFailure(
     check.repeat_window_cycles = run.repeat_window_cycles;
     check.repeat_output_items = run.repeat_output_items;
 }
-
-/**
- * The unshifted clock and its long run under the supplied taker orders. The caller counts the default order before this
- * and may ask for the global and local orders separately. Other sampled starts still use the default order alone.
- */
-function judgeOtherTakerOrders(
-    config: Config,
-    decider_windows: Map<string, OpenRange[]>,
-    window_cycle_ticks: number,
-    logger: Logger,
-    check: AsBuiltStabilityCheck,
-    expected_output_items: number,
-    long_run_ticks: number,
-    swings: FractionalSwings,
-    orders: readonly TakerOrder[],
-): void {
-    // the runs of an order, its long run too, are counted to the order
-    const underOrder = <T>(work: () => T): T => withTickPurpose("taker_order", work, { claim: true });
-    // with the core's batch call (run-backend.ts), every order's runs are made at once ahead of the loop, which takes their
-    // answers in its own order and stops where it did; without it, the loop as it is
-    const prefetched = beginPrefetchedRuns(() => takerOrderSeamInputs(config, decider_windows, window_cycle_ticks, logger, long_run_ticks, swings, orders));
-    try {
-    for (const order of orders) {
-        check.taker_orders_checked = (check.taker_orders_checked ?? 0) + 1;
-        // only its stability check is read (below): made with no final history and no transitions where the run backend can leave them out
-        const run = underOrder(() => withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
-            { ...swings, factorio_states: false, competing_takers_order: order, without_output_lines: true })));
-        let failed: { actual_output_items: number; full_output_chests?: FullOutputChest[]; export_shortfalls?: ExportShortfall[];
-            repeat_window_cycles?: number; repeat_output_items?: number } | null = run.stability_check.holds ? null : run.stability_check;
-        let amount: ReturnType<typeof measuredAmountOf> | null = null;
-        if (failed === null && long_run_ticks > 0) {
-            const long_run = underOrder(() => longRunOfFreeRunningBuild(config, decider_windows, window_cycle_ticks, expected_output_items, logger, long_run_ticks, { ...swings, competing_takers_order: order }, "hands"));
-            if (long_run !== null && !long_run.keeps_up) {
-                failed = { actual_output_items: long_run.output_items_per_window_cycle, full_output_chests: long_run.full_output_chests, export_shortfalls: long_run.export_shortfalls };
-                if (long_run.target_production !== undefined) {
-                    amount = { target_production: long_run.target_production, output_basis: "long-run mean" };
-                }
-            } else if (long_run === null) {
-                // a window cycle too long for a long run: this order's final check has the span it measured
-                const measured = measuredAmountOf(run.stability_check);
-                if (!measured.target_production.valid) {
-                    failed = run.stability_check;
-                    amount = measured;
-                }
-            }
-        }
-        if (failed !== null) {
-            logger.log(`Competing takers served ${takerOrderName(order)}: the clock moves ${failed.actual_output_items} of ${expected_output_items}`);
-            recordFailure(check, failed, amount, { failed_taker_order: takerOrderName(order) },
-                { full_output_chests: failed.full_output_chests, export_shortfalls: failed.export_shortfalls });
-            return;
-        }
-    }
-    } finally {
-        // Batch work after a failed order still ran and counts to the taker-order purpose.
-        underOrder(() => prefetched?.end());
-    }
-}
-
-/**
- * The seam inputs of the runs `judgeOtherTakerOrders` makes for each order, for the batch call (run-backend.ts
- * `beginPrefetchedRuns`): its span, built as `firstClockSpan` builds it (a whole counter's options) through
- * `runClockOnBuild`, and its long run where the check makes one, built as `longRunOfFreeRunningBuild` builds its first run
- * (`longRunWindowCyclesOf`, no run for one window cycle or less; the options of its `runOf`); both through `clockBuildInputs`
- * and the start rule (`clockSeamInputs`). Not the run-on of a long run short by a hand. A run whose input this does not
- * name exactly is asked alone, as without the batch.
- */
-function takerOrderSeamInputs(
-    config: Config,
-    decider_windows: Map<string, OpenRange[]>,
-    window_cycle_ticks: number,
-    logger: Logger,
-    long_run_ticks: number,
-    swings: FractionalSwings,
-    orders: readonly TakerOrder[],
-): [Config, RunOptions, boolean][] {
-    const inputs: [Config, RunOptions, boolean][] = [];
-    for (const order of orders) {
-        const span: ClockTrialOptions = { ...swings, factorio_states: false, competing_takers_order: order, without_output_lines: true };
-        const repeat = wholeCounterOf(window_cycle_ticks, span.exact_window_cycle);
-        // the span is made inside `withMembersUnread` (the loop above): so is its request
-        inputs.push([...clockSeamInputs(config, decider_windows, window_cycle_ticks, logger, repeat === null ? span
-            : { ...span, simulate_window_cycles: repeat.scale, observation_ticks: repeat.window_cycle_ticks, counter_runs_through: true, machine_stock: true, stock_detail: "hands" }), true]);
-        if (long_run_ticks <= 0) continue;
-        const long = longRunInputsOf(config, decider_windows, window_cycle_ticks, logger, long_run_ticks,
-            { ...swings, competing_takers_order: order }, "hands");
-        if (long !== null) inputs.push([long.built, seamOptionsOf(long.built, long.first), false]);
-    }
-    return inputs;
-}
-
 
 function controlSnapshot(windows: AsBuiltCheckInputs[1], cycle: WindowCycle, swings: FractionalSwings = {}, pickup = false) {
     // executeAsBuiltCheck installs the supplied exact cycle over any swing override.
@@ -669,7 +537,7 @@ function confirmedBuildOf(config: Config, windows: AsBuiltCheckInputs[1], cycle:
 }
 
 type Kind = OrdinaryPass["kind"];
-export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts" | LoopScreen]): AsBuiltRun;
+export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): AsBuiltRun;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     const owner = recording();
@@ -687,10 +555,9 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
     const same_build = from_confirmation ? confirmed_build != null && source?.confirmed_build === confirmed_build : source?.config === config;
     const proposal = prior && same_build && source?.controls === controls ? prior.plan.proposal
         : Object.freeze({ cycle, exact_window_cycle: swings?.exact_window_cycle, pickup_phase_cycles: pickup,
-            short_period: owner.short, pickups: () => movingPickupPhaseStarts(config), controls });
+            pickups: () => movingPickupPhaseStarts(config), controls });
     const flags = { wait: activeOutputSwingPass(config)?.wait, suppress_cut: !confirmationCutActive(),
-        discard_after_long_run: typeof through === "object" || typeof through === "function",
-        defer_orders: typeof through === "object" || (typeof through === "string" && through.startsWith("loop-")) };
+        discard_after_long_run: typeof through === "function" };
     const pass: OrdinaryPass = kind === "quick" || kind === "confirm" || kind === "planned" ? { kind, ...flags }
         : { kind: through === "long-run" ? "capture" : kind, phases, ticks, ...flags };
     const plan = ordinaryPlan(requestForCheck(owner), owner.stage, pass, proposal, prior);

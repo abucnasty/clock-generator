@@ -91,6 +91,8 @@ export type BlueprintEntityRead = {
     request_filters?: LogisticRequestsRead;
     /** Sorted by index */
     filters: FilterRead[];
+    /** The EE loader requires explicit qualities even though ordinary filters default to normal. */
+    explicit_filter_qualities?: true;
     use_filters: boolean;
     filter_mode?: string;
     override_stack_size?: number;

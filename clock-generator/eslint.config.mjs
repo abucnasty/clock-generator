@@ -130,7 +130,8 @@ function baseNamingRules() {
 }
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // .scratch: files that a local blast generates; Git ignores them too
+  globalIgnores(['dist', 'dist-page', '**/.scratch']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -138,10 +139,11 @@ export default defineConfig([
       tseslint.configs.recommended,
     ],
     languageOptions: {
-      ecmaVersion: 2020,
+      ecmaVersion: 2022,
       globals: globals.node,
       parserOptions: {
-        project: './tsconfig.eslint.json',
+        // the types come from the nearest tsconfig.json. A second one below this folder makes ESLint load the engine twice
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },

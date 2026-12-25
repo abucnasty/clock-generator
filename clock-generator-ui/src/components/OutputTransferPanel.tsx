@@ -1,5 +1,7 @@
 import { sameItem, type ItemRef, infinityBeltVerdict, entityLabel } from "clock-generator/light";
-import { ArrowForward, ExpandLess, ExpandMore } from '@mui/icons-material';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { useId, useState, type ReactNode } from 'react';
 import type { MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary, SerializableMachineFacts } from 'clock-generator/browser';
@@ -25,8 +27,8 @@ function OutputTransferSection({ control, children, collapsible, count, missing,
             <Button size="small" color="inherit" startIcon={expanded ? <ExpandLess /> : <ExpandMore />}
                 aria-expanded={expanded} aria-controls={details_id} onClick={() => setExpanded(value => !value)}
                 sx={{ p: 0, minHeight: 28, textTransform: 'none' }}>Output routes ({count})</Button>
-            {missing > 0 && <Typography variant="caption" color="warning.main">{missing} {missing === 1 ? 'output needs' : 'outputs need'} a route</Typography>}
-            {status && <Typography variant="caption" color="text.secondary">{status}</Typography>}
+            {missing > 0 && <Typography variant="caption" color="warning">{missing} {missing === 1 ? 'output needs' : 'outputs need'} a route</Typography>}
+            {status && <Typography variant="caption" color="textSecondary">{status}</Typography>}
         </Box>}
         {collapsible ? <Box id={details_id} hidden={!expanded}>{expanded && children}</Box> : children}
     </PanelSection>;
@@ -56,15 +58,15 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
     if (!summary) {
         const items = output_facts.length ? output_facts.map(output => output.item_name) : fallback_items;
         return section(<>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>{loading ? 'Checking output routes…' : 'Output routes unavailable'}</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 0.5 }}>{loading ? 'Checking output routes…' : 'Output routes unavailable'}</Typography>
             {items.map((item, index) => {
                 const fact = output_facts.find(output => sameItem(output.item_name, item));
                 return <Box key={index} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
                     <ItemIcon item={item} size={26} alt="" />
                     <Box sx={{ minWidth: 0 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}><GameName id={item} with_quality_pip /></Typography>
-                        {fact && <Typography variant="caption" color="text.secondary" component="div">{fact.stochastic ? 'Expected ' : ''}{formatNumberText(fact.amount_per_craft)} per craft · {fact.stochastic ? 'Expected capacity' : 'Capacity'}: {formatRateText(fact.rate_per_second, { product_kind: fact.product_kind })}</Typography>}
-                        <Typography variant="body2" color="text.secondary">Output routes unavailable</Typography>
+                        {fact && <Typography variant="caption" color="textSecondary" component="div">{fact.stochastic ? 'Expected ' : ''}{formatNumberText(fact.amount_per_craft)} per craft · {fact.stochastic ? 'Expected capacity' : 'Capacity'}: {formatRateText(fact.rate_per_second, { product_kind: fact.product_kind })}</Typography>}
+                        <Typography variant="body2" color="textSecondary">Output routes unavailable</Typography>
                     </Box>
                 </Box>;
             })}
@@ -78,11 +80,11 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
     const can_enable_removal = target_chest && isInfinityChest(target_chest) && !target_chest.remove_unfiltered_items
         && infinityBeltVerdict({ inserters, belts }, target_chest) === null;
     return section(<>
-        {summary.status === 'unavailable' && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Output routes unavailable</Typography>}
+        {summary.status === 'unavailable' && <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>Output routes unavailable</Typography>}
         {summary.mechanism === 'result-placement' && summary.results.length > 0 && summary.results.every(result => result.direct === 'rejected') && (
             <Box sx={{ mb: 1 }}>
-                <Typography variant="body2" color="text.secondary">This target currently takes none of these results. Change the target or its settings, or remove the results with inserters.</Typography>
-                {can_enable_removal && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                <Typography variant="body2" color="textSecondary">This target currently takes none of these results. Change the target or its settings, or remove the results with inserters.</Typography>
+                {can_enable_removal && <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                     On {direct_target_label}, enable “Also remove unfiltered items” to accept these results directly.
                 </Typography>}
             </Box>
@@ -102,14 +104,14 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
                 <ItemIcon item={result.item_name} size={26} alt="" />
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}><GameName id={result.item_name} with_quality_pip /></Typography>
-                    {fact && <Typography variant="caption" color="text.secondary" component="div">
+                    {fact && <Typography variant="caption" color="textSecondary" component="div">
                         {fact.stochastic ? 'Expected ' : ''}{formatNumberText(fact.amount_per_craft)} per craft · {at_target_rate === undefined
                             ? `${fact.stochastic ? 'Expected capacity' : 'Capacity'}: ${formatRateText(fact.rate_per_second, { product_kind: fact.product_kind })}`
                             : `${fact.stochastic ? 'Expected at target' : 'At target'}: ${formatRateText(at_target_rate, { product_kind: fact.product_kind })}`}
                     </Typography>}
-                    {at_target && fact && at_target_rate === undefined && <Typography variant="caption" color="text.secondary" component="div">Rate at the setpoint unavailable</Typography>}
-                    {direct && <Typography variant="body2" color="text.secondary">{direct}</Typography>}
-                    {result.direct === 'accepted' && result.inserters.length > 0 && <Typography variant="caption" color="text.secondary" component="div">
+                    {at_target && fact && at_target_rate === undefined && <Typography variant="caption" color="textSecondary" component="div">Rate at the setpoint unavailable</Typography>}
+                    {direct && <Typography variant="body2" color="textSecondary">{direct}</Typography>}
+                    {result.direct === 'accepted' && result.inserters.length > 0 && <Typography variant="caption" color="textSecondary" component="div">
                         The target takes this item directly. Inserters can take what remains in the machine output.
                     </Typography>}
                     {result.inserters.map(inserter => onEditInserter
@@ -117,10 +119,10 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
                             onClick={() => onEditInserter(inserter.inserter_id)} aria-label={`Edit ${entityLabel('inserter', inserter.inserter_id)}`}>
                             <ArrowForward sx={{ fontSize: 14, mr: 0.5 }} />{entityLabel('inserter', inserter.inserter_id)} → {labelOf(inserter.target)}
                         </Button>
-                        : <Typography key={inserter.inserter_id} variant="body2" color="text.secondary">{entityLabel('inserter', inserter.inserter_id)} → {labelOf(inserter.target)}</Typography>)}
-                    {result.coverage === 'missing' && <Box><Typography variant="body2" color="warning.main">No route for this item</Typography>
+                        : <Typography key={inserter.inserter_id} variant="body2" color="textSecondary">{entityLabel('inserter', inserter.inserter_id)} → {labelOf(inserter.target)}</Typography>)}
+                    {result.coverage === 'missing' && <Box><Typography variant="body2" color="warning">No route for this item</Typography>
                         {onFix && <Button size="small" onClick={() => onFix(result.item_name)}>Fix output route</Button>}</Box>}
-                    {result.coverage === 'unknown' && direct !== 'Output routes unavailable' && <Typography variant="body2" color="text.secondary">Output routes unavailable</Typography>}
+                    {result.coverage === 'unknown' && direct !== 'Output routes unavailable' && <Typography variant="body2" color="textSecondary">Output routes unavailable</Typography>}
                 </Box>
             </Box>;
         })}

@@ -1,0 +1,127 @@
+name: Preview a release branch
+
+# Uploads a branch release/<slug> as a preview of the site, to try it before it is merged into `prod`. Start it by hand on master:
+#
+#   gh workflow run preview-release.yml -f branch=release/<slug>
+#
+# The address is release-<slug>-clock-generator.<account subdomain>.workers.dev. It keeps what it shows until this workflow is
+# started again for the same branch: pushes to master, `prod` or the branch itself do not change it.
+#
+# Two jobs. `build` checks out the branch and builds it, without secrets. `upload` has the secrets of the environment
+# `cloudflare`, and runs nothing of the branch: it takes the built files as data, and the configuration of the Worker from
+# master. clock-generator/tests/scripts/preview-release-workflow.test.ts checks that.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: The branch to preview, release/<slug>
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# one at a time for each branch, so that the last start is the one the address shows
+concurrency:
+  group: preview-${{ inputs.branch }}
+  cancel-in-progress: false
+
+env:
+  # as in release.yml
+  WRANGLER_VERSION: 4.177.0
+
+jobs:
+  build:
+    name: Build the branch
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      alias: ${{ steps.branch.outputs.alias }}
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      # an alias is a part of a host name: with `-clock-generator` it has at most 63 characters
+      - name: Check the name of the branch
+        id: branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          if [[ ! $BRANCH =~ ^release/[a-z0-9]+(-[a-z0-9]+)*$ ]] || [ ${#BRANCH} -gt 47 ]; then
+            echo "::error::The branch has to be release/<slug>, the slug in kebab case, with at most 47 characters in all."
+            exit 1
+          fi
+          echo "alias=${BRANCH/\//-}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/heads/${{ inputs.branch }}
+          persist-credentials: false
+
+      - name: Commit of the branch
+        id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # no cache here: this run belongs to master, and so would every entry it saves
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Rust 1.101.0
+        run: rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.101.0
+
+      # PREVIEW_COMMIT puts a banner with the commit on this build
+      - name: Build
+        working-directory: clock-generator-ui
+        env:
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        run: |
+          npm ci
+          PREVIEW_COMMIT="${COMMIT::7}" npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: clock-generator-ui/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  upload:
+    name: Upload the preview
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudflare
+    steps:
+      # master, for wrangler.jsonc
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # outside the checkout, so that no file of the branch takes the place of one of master
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+
+      - name: Install wrangler
+        run: npm install --global "wrangler@$WRANGLER_VERSION"
+
+      # A version of the Worker that is not deployed: production keeps serving its own
+      - name: Upload
+        working-directory: clock-generator-ui
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.json
+          BRANCH: ${{ inputs.branch }}
+          ALIAS: ${{ needs.build.outputs.alias }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          wrangler versions upload --assets "$RUNNER_TEMP/site" --preview-alias "$ALIAS" --message "$BRANCH at ${COMMIT::7}"
+          URL=$(jq -r 'select(.type == "version-upload") | .preview_alias_url // empty' "$WRANGLER_OUTPUT_FILE_PATH" | tail -n 1)
+          echo "Preview of $BRANCH at ${COMMIT::7}: ${URL:-no address (are Version URLs on for the Worker?)}" >> "$GITHUB_STEP_SUMMARY"

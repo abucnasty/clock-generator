@@ -8,7 +8,7 @@ pub const DRILL_WORKING: u8 = 0;
 pub const DRILL_DISABLED_BY_CONTROL_BEHAVIOR: u8 = 1;
 pub const DRILL_WAITING_FOR_SPACE: u8 = 2;
 
-/// components/mining.ts: a bonus bar that makes an item and keeps less than this is emptied; one this close below a
+/// components/mining.ts: a bonus bar that makes an item and keeps this or less is emptied; one this close below a
 /// whole mining time makes the item
 const BONUS_REMAINDER_DROPPED: f64 = 0.001;
 const BONUS_WRAP_TOLERANCE: f64 = 0.0001;
@@ -69,21 +69,23 @@ fn move_bonus_bar(bar: &mut f64, step: f64, mining_time: f64) -> f64 {
         next -= mining_time;
         items += 1.0;
     }
-    if items > 0.0 && next < BONUS_REMAINDER_DROPPED {
+    if items > 0.0 && next <= BONUS_REMAINDER_DROPPED {
         next = 0.0;
     }
     *bar = next;
     items
 }
 
-/// The ordinary mining bar advances by one paid working tick.
-pub(crate) fn advance_bar(progress: &mut f64, step: f64, mining_time: f64) -> bool {
+/// The ordinary mining bar advances by one paid working tick; returns the items it made. The game takes one mining time
+/// off after another, so a drill faster than an item a tick makes several, whatever room its target has.
+pub(crate) fn advance_bar(progress: &mut f64, step: f64, mining_time: f64) -> f64 {
     *progress += step;
-    if *progress >= mining_time {
+    let mut items = 0.0;
+    while *progress >= mining_time {
         *progress -= mining_time;
-        return true;
+        items += 1.0;
     }
-    false
+    items
 }
 
 impl Drill {
@@ -154,7 +156,7 @@ impl Drill {
             None => 1.0,
             Some(e) => libm::fminimum(1.0, e.buffer / e.per_tick),
         };
-        let mut mined = if advance_bar(&mut self.progress, self.step * share, self.mining_time) { 1.0 } else { 0.0 };
+        let mut mined = advance_bar(&mut self.progress, self.step * share, self.mining_time);
         mined += move_bonus_bar(&mut self.bonus, self.bonus_step * share, self.mining_time);
         // spend(true, this): a tick of work draws a tick of energy; a drill keeps working, so the buffer is topped up
         if let Some(e) = self.energy.as_mut() {
@@ -179,6 +181,21 @@ impl Drill {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Items of each tick from an empty bar at a mining time of 1, just under, at and well over one item a tick
+    #[test]
+    fn the_mining_bar_makes_every_whole_mining_time_it_holds() {
+        for (step, items, left) in [
+            (0.9375, [0.0, 1.0, 1.0, 1.0], 0.75),
+            (1.0, [1.0, 1.0, 1.0, 1.0], 0.0),
+            (1.5625, [1.0, 2.0, 1.0, 2.0], 0.25),
+            (8.25, [8.0, 8.0, 8.0, 9.0], 0.0),
+        ] {
+            let mut bar = 0.0;
+            assert_eq!([(); 4].map(|()| advance_bar(&mut bar, step, 1.0)), items, "{step} a tick");
+            assert_eq!(bar, left, "{step} a tick");
+        }
+    }
 
     /// Raw bar, step, mining time, resulting bar and items recorded in the drill remainder probes.
     #[test]
@@ -335,6 +352,17 @@ mod tests {
         for t in 1..=4 {
             bar = tick(bar, 0.0005, 1.0).0;
             assert!((bar - 0.0005 * t as f64).abs() < 5e-16);
+        }
+    }
+
+    /// 0.001 over a mining time is no double at the game's mining times (0.5 s and up): one of 1/512 holds it exactly
+    #[test]
+    fn a_bonus_bar_drops_a_rest_of_exactly_a_thousandth() {
+        let (time, bit) = (1.0 / 512.0, f64::powi(2.0, -61));
+        for (rest, kept) in [(0.001 - bit, 0.0), (0.001, 0.0), (0.001 + bit, 0.001 + bit)] {
+            let mut bar = rest;
+            assert_eq!(move_bonus_bar(&mut bar, time, time), 1.0, "{rest}");
+            assert_eq!(bar, kept, "{rest}");
         }
     }
 }

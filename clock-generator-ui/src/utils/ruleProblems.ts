@@ -22,8 +22,6 @@ export const PROBLEM_TEXT = {
     enterTick: 'Enter a tick.',
     wholeTick: 'Enter a whole number, 0 or more.',
     endBeforeStart: (start: number) => `The end must not be before the start (${start}).`,
-    // the config file holds a window's end as a number above 0, so a window can't end at tick 0
-    endAtZero: "The end must be tick 1 or later: an enable window can't end at tick 0.",
     pastWindowCycle: (window_cycle_ticks: number) => `Past the end of the ${window_cycle_ticks}-tick window cycle: the last tick is ${window_cycle_ticks - 1}.`,
     repeat: 'Enter a whole number of ticks, 1 or more, or leave it empty.',
     pickItem: 'Pick an item.',
@@ -128,7 +126,6 @@ export function ruleProblemsOf(draft: EnableControlDraft, { entity_type, timing,
             const end = wholeTicksOf(window.end);
             if (end_problem) add('end', end_problem);
             else if (end !== null && start !== null && end < start) add('end', PROBLEM_TEXT.endBeforeStart(start));
-            else if (end === 0) add('end', PROBLEM_TEXT.endAtZero);
             else if (window_cycle_ticks !== null && end !== null && end > window_cycle_ticks - 1) add('end', PROBLEM_TEXT.pastWindowCycle(window_cycle_ticks));
         });
         if (draft.window_cycle_duration.trim() !== '' && repeatTicksOf(draft.window_cycle_duration) === null) {

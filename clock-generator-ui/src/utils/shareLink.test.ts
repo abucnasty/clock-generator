@@ -14,6 +14,8 @@ import {
     MAX_LINK_CHARS,
     readShareHash,
     shareLinkNotice,
+    shareLongLinkWarning,
+    shareLongMessage,
     sharedBuildSummary,
 } from './shareLink';
 
@@ -108,6 +110,14 @@ describe('share links: round trips', () => {
         expect(Object.keys((decoded as { config: object }).config)[0]).toBe('format');
     });
 
+    it('opens a stored link', async () => {
+        const stored = `${BASE}#build=1.` + 'lZBLboMwEECvEs3aRAUpXfgCvUMrhBwzwChgk_HQKkU-SLvuMbrLTXqSykCldJnVaH7vjWYGZwYEDU98_Xa4ezad4-tXjbz7-fwABda7hlrQMz'
+            + 'SeByOgCwUBZfTkJJVJcEhx4xB7l7VoOHvrEHtQcJ5MT3IBDS4ReohqWQrViFwFtN7VoIv9IclGwgA6jwoGYztyKXuZgWrQuQJGSyPebRvZ15MV'
+            + 'el0aDwosm0bItVUYERN6XxxiqYBcQBbkVRr8xHaxySVZ_04Ctd4TFQRyp5sB22GQ27YYe6oCvSPo_DEZjthLopdqHV5N2_pxahrk7B8lQTybFj'
+            + 'dMsT6vaqgX5DtfEcsYfwE';
+        expect(await decodeShareLink(partsOf(stored))).toEqual({ kind: 'build', name: 'Grüne Zahnräder ⚙', config: { format: 2, ...smallBuild() } });
+    });
+
     it('writes base64url without padding, at every length', async () => {
         const lengths = new Set<number>();
         for (let extra = 0; extra < 12; extra++) {
@@ -133,6 +143,12 @@ describe('share links: size', () => {
 
     it('says when a link is long for chats, or too long to make', () => {
         expect([2_000, 2_001, 64_000, 64_001].map(shareLinkNotice)).toEqual(['ok', 'long', 'long', 'too-long']);
+    });
+
+    it('warns about the length of a long link, copied or not', () => {
+        const rest = 'characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.';
+        expect(shareLongMessage(12_345)).toBe(`Share link copied. It is 12,345 ${rest}`);
+        expect(shareLongLinkWarning(12_345)).toBe(`The link is 12,345 ${rest}`);
     });
 
     it('refuses a link that inflates past the limit, without inflating it all', async () => {

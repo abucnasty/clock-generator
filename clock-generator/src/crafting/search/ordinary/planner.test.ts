@@ -18,8 +18,8 @@ const row = (proof: string, qualifies = true): Row => ({
         wake_ups_per_minute: 3, window_count: 1 },
     qualification: { qualifies, labels: [] }, verdict: "stable", assessment: { holds: true },
 });
-/** The request with no tasks of its own and no short period attempt: only the primary is issued */
-const bare = { ...request, tasks: [], short: null };
+/** The request with no tasks of its own: only the primary is issued */
+const bare = { ...request, tasks: [] };
 /** An output swing limit at a wait of 2 ticks */
 const limit = { wait: 2, swing_ticks: 7, through_count: 1,
     placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } };
@@ -38,14 +38,14 @@ const ids = (s: State) => s.pending.map(t => t.id);
 
 describe("ordinary arrivals", () => {
     it("records the trigger separately from a winning row already in the pool", () => {
-        const s = open({ ...request, short: null });
+        const s = open({ ...request });
         s.runs[1] = { signature: "earlier", alternatives: [row("winner")] };
         reply(s, ticket(s, "b"), row("arrival", false));
         expect(s.found).toMatchObject({ id: "b", slot: 2, winner: { task: "a", slot: 1, proof: "winner" } });
     });
 
     it("collects recursive signatures for composition and freezes the search cut at the gate", () => {
-        const s = open({ ...request, short: null, tasks: [task("derived", { only_when_needed: true }),
+        const s = open({ ...request, tasks: [task("derived", { only_when_needed: true }),
             task("compose", { coordinated_sources: true })] });
         advance(s, { kind: "reply", ticket: ticket(s, "primary"), work: 0, run: {
             signature: "p", alternatives: [row("primary")], also: [{ signature: "shared", alternatives: [row("child")] }] } });
@@ -55,7 +55,7 @@ describe("ordinary arrivals", () => {
         expect(dispatchInput(s, ticket(s, "compose")).assessed_signatures).toEqual(["p", "shared", "derived"]);
     });
     it.each(["node", "browser"] as const)("dispatches recursive signatures after an unrealized primary on %s", host => {
-        const s = open({ ...request, host, short: null, primary_signature: "planned",
+        const s = open({ ...request, host, primary_signature: "planned",
             tasks: [task("a"), task("compose", { coordinated_sources: true })] });
         reply(s, ticket(s, "primary"));
         advance(s, { kind: "reply", ticket: ticket(s, "a"), work: 0, run: {
@@ -86,7 +86,6 @@ describe("ordinary arrivals", () => {
         reply(s, ticket(s, "b"), row("first"));
         reply(s, ticket(s, "a"), row("winner"));
         reply(s, ticket(s, "primary"));
-        reply(s, ticket(s, "short_period"));
         expect(s.found?.winner.proof).toBe("first");
         expect(s.result?.occurrences[s.result.recommendation!].proof).toBe("winner");
     });
@@ -94,7 +93,7 @@ describe("ordinary arrivals", () => {
 
 describe("ordinary decisions across hosts", () => {
     it.each(["node", "browser"] as const)("skips a belt fallback for a qualifying uncounted clock on %s", host => {
-        const s = open({ ...request, host, short: null, tasks: [
+        const s = open({ ...request, host, tasks: [
             task("belt", { only_when_needed: true, fallback: true }),
             task("long", { only_when_needed: true, fallback: true, wake_less_fallback: true }),
         ] });
@@ -107,7 +106,7 @@ describe("ordinary decisions across hosts", () => {
     });
 
     it("reports why a node fallback was skipped after the primary ended Find", () => {
-        const s = open({ ...request, host: "node", stage: "find", short: null,
+        const s = open({ ...request, host: "node", stage: "find",
             tasks: [task("belt", { only_when_needed: true, fallback: true })] });
         reply(s, ticket(s, "primary"), row("winner"));
         expect(ids(s)).toEqual([]);
@@ -120,7 +119,6 @@ describe("ordinary decisions across hosts", () => {
         expect(ids(s)).toEqual(["primary", "swings-1", "derived", "other"]);
         expect(ticket(s, "swings-1").slot).toBe(3);
         reply(s, ticket(s, "primary"), row("p"));
-        expect(ids(s)[0]).toBe("short_period");
     });
 
     it("keeps listing slots, ties and distinct evidence under reordered cloned replies", () => {
@@ -130,7 +128,6 @@ describe("ordinary decisions across hosts", () => {
                 s = structuredClone(s);
                 reply(s, ticket(s, id), id === "primary" ? undefined : row(id, false));
             }
-            reply(s, ticket(s, "short_period"));
             expect(s.status).toBe("complete");
             return s.result!;
         }
@@ -151,8 +148,6 @@ describe("ordinary decisions across hosts", () => {
         expect(s.found).toBeUndefined();
         reply(s, ticket(s, "b"), row("b"));
         expect(s.found).toMatchObject({ id: "b", slot: 2, winner: { proof: "b" } });
-        expect(ids(s)).toEqual(["short_period"]);
-        reply(s, ticket(s, "short_period"));
         expect(s.result?.recommendation).toBe(0);
         expect(stagesFor("find+improve")).toEqual(["find", "improve"]);
         expect(stagesFor("full")).toEqual(["find", "full"]);
@@ -253,7 +248,6 @@ describe("ordinary decisions across hosts", () => {
             task("last", { only_when_needed: true, fallback: true, wake_less_fallback: true }),
         ], witness: task("takt-witness") });
         reply(s, ticket(s, "primary"), row("original"));
-        reply(s, ticket(s, "short_period"));
         expect(s.batches.find(b => b.group === "lower")?.skipped).toMatchObject([
             { id: "lower", status: "attempted", made: false, reason: null },
         ]);
@@ -263,7 +257,7 @@ describe("ordinary decisions across hosts", () => {
         expect(s.result?.recommendation).toBe(0);
     });
 
-    it("does not repeat a short attempt or consume a late reply in the next pass", () => {
+    it("does not consume a late reply in the next pass", () => {
         const s = open({ ...bare, output: { wait: 0, limit } });
         const old = ticket(s, "primary");
         reply(s, old);
@@ -278,17 +272,13 @@ describe("pass identity and terminal decisions", () => {
     const plan = { tasks: [task("derived")], cycle: 12 };
     const allowance = { decided: true, tried: ["a"] };
 
-    it("retains the short occurrence through witness and unrestricted fallback", () => {
+    it("keeps the pass state through witness and unrestricted fallback", () => {
         const s = open({ ...request, ...plan, output: { wait: 0, limit }, skipped: [1],
             witness: task("takt-witness") });
         const old = ticket(s, "derived");
         advance(s, { kind: "reply", ticket: old, work: 4, allowance, run: null });
         reply(s, ticket(s, "primary"), { ...row("p"), assessment: { holds: false } });
-        reply(s, ticket(s, "short_period"), { ...row("short"), id: "short_period" });
-        const short = listing(s).occurrences[1];
-        expect(short).toMatchObject({ slot: -1, pass: 0, task: "short_period" });
         reply(s, ticket(s, "takt-witness"));
-        expect(listing(s).occurrences[1]).toEqual(short);
         expect(() => continuePass(s, plan)).toThrow();
         const next = continuePass(s, { ...plan, witness: undefined, output: { wait: 2, limit }, skipped: [3] });
         expect(next.request.skipped).toEqual([1, 3]);
@@ -303,9 +293,9 @@ describe("pass identity and terminal decisions", () => {
         const last = continuePass(next, { tasks: [], cycle: 12 });
         reply(last, ticket(last, "primary"));
         expect(last.output?.report?.wait).toBeNull();
-        expect(last.result?.occurrences).toEqual([short]);
+        expect(last.result?.occurrences).toEqual([]);
         expect(last.result?.preferred).toBeNull();
-        expect(last.work).toBe(16);
+        expect(last.work).toBe(14);
     });
 
     it("keeps ordinary nested work without Find context, smaller, region or witness", () => {
@@ -351,7 +341,7 @@ describe("pass identity and terminal decisions", () => {
 
     it("resolves applicability even after Find and distinguishes host witness omissions", () => {
         for (const host of ["node", "browser"] as const) {
-            const s = open({ ...request, host, stage: "find", short: null, tasks: [task("region", { region_layer: true })] });
+            const s = open({ ...request, host, stage: "find", tasks: [task("region", { region_layer: true })] });
             reply(s, ticket(s, "primary"), { ...row("p"), assessment: { holds: false } });
             const t = ticket(s, "region");
             expect(reply(s, t)).toBe(false);
@@ -521,7 +511,7 @@ describe("resume identity", () => {
         plan: "p", signatures: [], rows: [evidence] };
     const target: Binding = { ...saved, stage: "improve", run: "fresh", pass: 1 };
 
-    it("keys primary and promoted derived tasks by exact wait, with a build-wide short slot", () => {
+    it("keys primary and promoted derived tasks by exact wait", () => {
         expect(rebind(saved, target)).toEqual(target);
         expect(rebind(saved, { ...target, wait: 5 })).toBeUndefined();
         expect(rebind(saved, { ...target, pass: 3, listing: "b" })).toBeUndefined();
@@ -529,11 +519,6 @@ describe("resume identity", () => {
         const to = { ...target, task: task("derived"), slot: 1, listed_ids: [] };
         expect(rebind(from, to, null)).toEqual(to);
         expect(rebind(from, { ...to, task: task("other") })).toBeUndefined();
-        const short = { slot: -1, task: task("short_period"), wait: null };
-        const deeper = { ...target, ...short, listing: "different" };
-        expect(rebind({ ...saved, ...short }, deeper)).toEqual(deeper);
-        expect(rebind({ ...saved, ...short }, { ...deeper, slot: 0 })).toBeUndefined();
-        expect(rebind({ ...saved, ...short }, { ...deeper, wait: 4 })).toBeUndefined();
     });
 
     it("checks smaller study collisions when a primary arrives before the replay", () => {
@@ -616,7 +601,7 @@ describe("invocation preferences", () => {
             if (!s.omissions.some(o => o.id === "region")) calls++;
             return reverse.compare(a, b);
         } };
-        const s: State = open({ ...request, model: model.version, short: null,
+        const s: State = open({ ...request, model: model.version,
             tasks: [task("derived", { only_when_needed: true }), task("region", { region_layer: true })] }, model);
         advance(s, { kind: "reply", ticket: ticket(s, "primary"), run: pair(), work: 0 });
         expect(ticket(s, "derived").incumbent?.id).toBe("costly");

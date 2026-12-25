@@ -16,13 +16,18 @@ import { core_assets } from '@/test/coreWasm';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
-import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
 import type { ResultsStore } from '@/features/results/storage/keptResults';
+import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { encodeShareLink } from '@/utils/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
+import '@/test/fastPage';
+import { partOf } from '@/test/testPart';
+
+const part = partOf('App', 'edits');
 
 // These tests mount the full page and can switch builds and generate several times on a shared CI runner.
 vi.setConfig({ testTimeout: 20_000 });
@@ -36,8 +41,6 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let answerQuery: ((query: EngineQuery) => Promise<unknown>) | undefined;
 let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
 let planned_view: ClockAlternativeView | undefined;
-let planned_short_view: ClockAlternativeView | undefined;
-let publishOrdinary: (() => void) | undefined;
 const saveClock = vi.hoisted(() => vi.fn());
 let failPlan: (() => void) | undefined;
 let finishProof: (() => void) | undefined;
@@ -78,23 +81,9 @@ vi.mock('@/worker/engineClient', () => ({
                 if (message.type === 'priced-proof') {
                     finishProof = () => send({ type: 'priced-proof-completed', runId: message.runId, identity: message.identity, proof });
                 }
-                if (message.type === 'short-period') {
-                    send({ type: 'short-period-completed', runId: message.runId,
-                        run: planned_short_view ? { signature: 'short', alternatives: [planned_short_view] } : null });
-                }
                 if (message.type === 'plan') {
                     planBuild(message);
                     failPlan = () => send({ type: 'error', runId: message.runId, message: 'Held plan failed' });
-                    if (planned_short_view) {
-                        publishOrdinary = () => {
-                            const ordinary = { ...clock(false), id: 'ordinary', blueprintString: 'ordinary-blueprint' };
-                            send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
-                                context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
-                                assumptions: { startDependenceRequested: false },
-                                tasks: [{ id: 'pending', label: 'Pending clock', only_when_needed: false }] });
-                            send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [ordinary] } });
-                        };
-                    }
                     if (planned_view) {
                         send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
                             context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
@@ -150,8 +139,6 @@ beforeEach(() => {
     sessionStorage.clear();
     answerQuery = undefined;
     planned_view = undefined;
-    planned_short_view = undefined;
-    publishOrdinary = undefined;
     validate = request => ({ type: 'validated', requestId: request.requestId, validation: VALIDATION });
     validateBuild.mockClear();
     planBuild.mockClear();
@@ -196,7 +183,8 @@ const click = (element: Element) => act(async () => { fireEvent.click(element); 
 const openMenu = () => document.querySelector<HTMLElement>('[role="menu"]')!;
 const generate = () => click(header().getByText('Generate', { selector: 'button' }));
 const showResults = () => click(screen.getByRole('button', { name: 'Results' }));
-const undo = async () => click(await screen.findByRole('button', { name: 'Undo' }));
+// a dialog that closes hides the page from the query until its transition ends, which can take over a second on a busy runner
+const undo = async () => click(await screen.findByRole('button', { name: 'Undo' }, { timeout: 5000 }));
 /** The build this tab has open, and that build as saved */
 const activeBuild = () => sessionStorage.getItem(TAB_BUILD_KEY);
 const savedBuild = () => JSON.parse(localStorage.getItem(buildKey(activeBuild()!))!);
@@ -227,7 +215,7 @@ const installGuide = () => screen.queryByRole('button', { name: 'Install guide' 
 const copyAction = () => Array.from(document.querySelectorAll('button, [role="button"]'))
     .filter(button => /^Copy/.test(button.textContent ?? '') && !isInaccessible(button));
 
-describe('the page\'s blueprint of a selected clock with no enable windows', () => {
+if (part === 'main') describe('the page\'s blueprint of a selected clock with no enable windows', () => {
     it('is not offered: no Install guide, no Copy', async () => {
         await generated(clock(true));
         expect({ installGuide: installGuide() !== null, copy: copyAction().length > 0 }).toEqual({ installGuide: false, copy: false });
@@ -240,28 +228,12 @@ describe('the page\'s blueprint of a selected clock with no enable windows', () 
     });
 });
 
-it('copies the best ordinary clock from the bar while the short clock is open', async () => {
-    saveGearBuild();
-    planned_short_view = { ...clock(false), id: 'short_period', label: 'Short-period clock (simulator only)', blueprintString: 'short-blueprint' };
-    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    await mountApp();
-    await generate();
-    const best = () => header().getByRole<HTMLButtonElement>('button', { name: 'Copy current best' });
-    expect(screen.queryByRole('option', { name: /Short-period clock/ })).toBeNull();
-
-    await act(async () => { publishOrdinary?.(); });
-    await click(screen.getByRole('option', { name: /Short-period clock/ }));
-    expect(best().disabled).toBe(false);
-    await click(best());
-    expect(write).toHaveBeenCalledExactlyOnceWith('ordinary-blueprint');
-});
-
 async function switchBuild(label: string) {
     await click(header().getByLabelText(/^Build: /));
     await click(within(openMenu()).getByText(label));
 }
 
-it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', async action => {
+if (part === 'main') it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', async action => {
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     await generated({ ...clock(false), blueprintString: 'uncached-clock' });
     if (action === 'Delete') {
@@ -300,7 +272,7 @@ async function holdClockRead(kept: ResultsStore, at: 'first read' | 'retry') {
     return { reads, release: () => release() };
 }
 
-it('cannot mark a clock shown after a new mount moved to a blank build', async () => {
+if (part === 'main') it('cannot mark a clock shown after a new mount moved to a blank build', async () => {
     const { page_results: markers } = await vi.importActual<typeof import('./pageResults')>('./pageResults');
     vi.spyOn(page_results, 'writeShownMarker').mockImplementation(markers.writeShownMarker);
     const kept = await generateAndStoreClock();
@@ -319,7 +291,7 @@ it('cannot mark a clock shown after a new mount moved to a blank build', async (
     expect(touch).not.toHaveBeenCalled();
 });
 
-it('keeps the saved Results view until the startup retry resolves', async () => {
+if (part === 'main') it('keeps the saved Results view until the startup retry resolves', async () => {
     const kept = await generateAndStoreClock();
     cleanup();
     const savedView = () => readBuildViewContext(localStorage, 'default').view;
@@ -347,7 +319,7 @@ async function generateDuringRestore() {
     return { reads, release, id, before };
 }
 
-it('retries a superseded read exactly once on empty cancellation', async () => {
+if (part === 'main') it('retries a superseded read exactly once on empty cancellation', async () => {
     const { reads, release } = await generateDuringRestore();
     expect(reads).toHaveBeenCalledOnce();
     await click(header().getByRole('button', { name: 'Cancel' }));
@@ -356,7 +328,7 @@ it('retries a superseded read exactly once on empty cancellation', async () => {
     expect(clockName()).not.toBeNull();
 });
 
-it.each(['before', 'after'])('keeps a generation failure when a held read returns %s the failure', async order => {
+if (part === 'main') it.each(['before', 'after'])('keeps a generation failure when a held read returns %s the failure', async order => {
     const { reads, release, id, before } = await generateDuringRestore();
     if (order === 'before') await act(async () => release());
     await act(async () => failPlan!());
@@ -375,7 +347,7 @@ it.each(['before', 'after'])('keeps a generation failure when a held read return
     expect(document.body.textContent).not.toContain('Held plan failed');
 });
 
-it('leaves a new build without clocks when Undo returns from a build with stored results', async () => {
+if (part === 'main') it('leaves a new build without clocks when Undo returns from a build with stored results', async () => {
     await generateAndStoreClock();
     await switchBuild('New build');
     const blank = activeBuild();
@@ -390,7 +362,48 @@ it('leaves a new build without clocks when Undo returns from a build with stored
     expect(clockName()).toBeNull();
 });
 
-it('ignores an outstanding file after Reset and Undo return to identical build data', async () => {
+if (part === 'main') describe('the notice that another tab changed the build', () => {
+    const copies = () => document.getElementById(ELEMENT_IDS.targetCopies) as HTMLInputElement;
+    const rate = () => document.getElementById(ELEMENT_IDS.targetRate) as HTMLInputElement;
+    const editCopies = (value: string) => act(async () => {
+        fireEvent.change(copies(), { target: { value } });
+        fireEvent.blur(copies());
+    });
+
+    /** This tab has 5 copies; another tab then saves the build with a rate of 7 and its old copies */
+    async function changedInBothTabs() {
+        saveGearBuild();
+        await mountApp();
+        const other = savedBuild();
+        other.setpoint.items_per_second = 7;
+        await editCopies('5');
+        expect(savedBuild().setpoint.copies).toBe(5);
+        const key = buildKey(activeBuild()!), text = JSON.stringify(other);
+        localStorage.setItem(key, text);
+        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: text })); });
+        await click(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL }));
+    }
+
+    it('loads the version of the other tab when its action is clicked, and Undo brings this tab\'s back', async () => {
+        await changedInBothTabs();
+        expect([rate().value, copies().value]).toEqual(['7', '1']);
+        expect(document.querySelector('[data-message]')?.textContent).toContain(LOADED_OTHER_TAB_MESSAGE);
+        await undo();
+        expect([rate().value, copies().value]).toEqual(['1', '5']);
+        expect(savedBuild().setpoint).toMatchObject({ items_per_second: 1, copies: 5 });
+    });
+
+    it('saves the next edit on top of the version it loaded', async () => {
+        await changedInBothTabs();
+        await editCopies('3');
+        cleanup();
+        await mountApp();
+        expect(savedBuild().setpoint).toMatchObject({ items_per_second: 7, copies: 3 });
+        expect([rate().value, copies().value]).toEqual(['7', '3']);
+    });
+});
+
+if (part === 'main') it('ignores an outstanding file after Reset and Undo return to identical build data', async () => {
     await generated(clock(false));
     const initial = clockName()!.textContent;
     let release: (() => void) | undefined;
@@ -409,7 +422,7 @@ it('ignores an outstanding file after Reset and Undo return to identical build d
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
 
-it('restores a sampled clock on Reset and Undo without accepting a late proof or saving it', async () => {
+if (part === 'main') it('restores a sampled clock on Reset and Undo without accepting a late proof or saving it', async () => {
     const view = clock(false);
     const sample = { ...view, proofIdentity: { id: view.id, clock_sha256: 'original' },
         assessment: { ...view.assessment, proof_ledger: [
@@ -438,7 +451,7 @@ it('restores a sampled clock on Reset and Undo without accepting a late proof or
     expect(saveClock.mock.calls.at(-1)![0].alternatives[0].assessment.proof_ledger).toEqual(proof.proof_ledger);
 });
 
-it('shows the qualified setpoint as a pip in the Results header', async () => {
+if (part === 'main') it('shows the qualified setpoint as a pip in the Results header', async () => {
     const item = { name: 'iron-gear-wheel', quality: 'uncommon' } as const;
     localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
         setpoint: { item, items_per_second: 1, copies: 1 },
@@ -450,7 +463,7 @@ it('shows the qualified setpoint as a pip in the Results header', async () => {
     expect(summary?.textContent).toMatch(/Uncommon iron gear wheel/i);
 });
 
-describe('the page footer', () => {
+if (part === 'main') describe('the page footer', () => {
     it.each(['Paste', 'Configure', 'Results'])('offers changelog, credits and support on %s', async (stage) => {
         if (stage === 'Results') {
             await generated(clock(false));
@@ -469,7 +482,7 @@ describe('the page footer', () => {
     });
 });
 
-describe('the blank build introduction', () => {
+if (part === 'main') describe('the blank build introduction', () => {
     it.each(['Build by hand', 'Hide this introduction'])('reveals Build check when choosing %s', async (action) => {
         const { container } = await mountApp();
         const intro = screen.getByRole('region', { name: 'Make a clock for your build' });
@@ -562,7 +575,7 @@ const assetOf = (kind: string, grade: string) => [`${kind}, ${grade[0].toUpperCa
 const keysOf = (row: SavedInserter) => ({ prototype: 'prototype' in row, quality: 'quality' in row });
 
 // each case drives the whole page; under the full suite's load one takes several seconds
-describe('a build file whose inserters omit kind and quality', () => {
+if (part === 'edits') describe('a build file whose inserters omit kind and quality', () => {
     beforeEach(captureDownloads);
 
     it('saves them omitted after an unrelated edit', async () => {
@@ -609,7 +622,7 @@ describe('a build file whose inserters omit kind and quality', () => {
     });
 });
 
-describe('the Build check after an inserter edit', () => {
+if (part === 'edits') describe('the Build check after an inserter edit', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         validate = validateBuild;
@@ -664,6 +677,7 @@ describe('the Build check after an inserter edit', () => {
         expect(issue(refusal)).not.toBeNull();
         expect(within(buildCheck()!).getByText('1 error')).toBeDefined();
         await generate();
+        expect(document.activeElement).toBe(issue(refusal));
         expect(validateBuild).not.toHaveBeenCalled();
         expect(planBuild).not.toHaveBeenCalled();
 
@@ -675,6 +689,17 @@ describe('the Build check after an inserter edit', () => {
         await checkPasses();
         const feeder = validateBuild.mock.lastCall![0].config.inserters[0];
         expect([feeder.prototype, feeder.quality, feeder.stack_size]).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('moves the focus to Build check when the check that Generate starts refuses the build', async () => {
+        validate = request => ({ type: 'validation-failed', requestId: request.requestId, message: 'This build cannot be clocked.' });
+        await opened();
+        await generate();
+        await advance(200);
+        expect(buildCheck()).not.toBeNull();
+        expect(within(buildCheck()!).getByText(/This build cannot be clocked/)).toBeDefined();
+        expect(document.activeElement).toBe(buildCheck());
+        expect(planBuild).not.toHaveBeenCalled();
     });
 
     it('shows and clears the Normal bulk pickup advisory and permits Check with it present', async () => {
@@ -704,7 +729,101 @@ describe('the Build check after an inserter edit', () => {
     });
 });
 
-it.each([
+if (part === 'edits') describe('machines whose recipe the game data does not have', () => {
+    beforeEach(() => {
+        captureDownloads();
+        validate = validateBuild;
+        answerQuery = query => queryWorker(query);
+    });
+
+    const foobar = { name: 'foobar-mod', quality: 'normal' } as const;
+    const rare = { ...foobar, quality: 'rare' } as const;
+    /** The gear build with these recipes, a machine each */
+    const buildOf = (recipes: readonly { name: string; quality: 'normal' | 'rare' }[]) =>
+        ({ ...FILE, machines: recipes.map((recipe, index) => ({ ...FILE.machines[0], id: index + 1, recipe })) });
+    const textOf = (name: string) => `${name} is not in the game data. Choose another recipe.`;
+    const recipeField = (id: number) => screen.getByRole('button', { name: `Recipe, Machine ${id}` });
+    const markOf = (field: HTMLElement) => document.getElementById(`${field.id}-error`)?.textContent;
+    const buildCheck = () => document.getElementById('build-validation');
+    const problems = () => [...buildCheck()?.querySelectorAll('[role="group"]') ?? []].map(group => group.getAttribute('aria-label'));
+
+    async function openFrom(source: string, file: ReturnType<typeof buildOf>) {
+        if (source === 'file') await opened(file);
+        else {
+            localStorage.setItem(LEGACY_BUILD_KEY, JSON.stringify(file));
+            await mountApp();
+            showView('List view');
+        }
+        await advance(220);
+    }
+
+    describe.each(['saved build', 'file'])('from a %s', source => {
+        it.each([
+            { why: 'one', recipes: [foobar] },
+            { why: 'two, of one name and two qualities', recipes: [foobar, rare] },
+            { why: 'one named as a fluid is', recipes: [{ ...foobar, name: 'heavy-oil' }] },
+        ])('marks $why, leads to each and does not generate', async ({ recipes }) => {
+            await openFrom(source, buildOf(recipes));
+            const texts = recipes.map(({ name }, index) => `Machine ${index + 1} recipe: ${textOf(name)}`);
+            expect(problems()).toEqual(texts);
+            for (const [index, { name }] of recipes.entries()) {
+                expect(markOf(recipeField(index + 1))).toBe(textOf(name));
+                await click(within(within(buildCheck()!).getByRole('group', { name: texts[index] })).getByRole('button', { name: 'Review setting' }));
+                await advance(200);
+                expect(document.activeElement).toBe(recipeField(index + 1));
+            }
+            await generate();
+            await chooseMenuItem('Check only');
+            expect(validateBuild).not.toHaveBeenCalled();
+            expect(planBuild).not.toHaveBeenCalled();
+            expect(problems()).toEqual(texts);
+        });
+    });
+
+    it('marks it in the edit dialog', async () => {
+        await openFrom('file', buildOf([foobar]));
+        fireEvent.click(buildPanel().getByLabelText('Diagram view'));
+        fireEvent.click(document.querySelector('.react-flow__node[data-id="machine-1"]')!);
+        const dialog = screen.getByRole('dialog', { name: 'Machine 1' });
+        expect(markOf(within(dialog).getByRole('button', { name: 'Recipe' }))).toBe(textOf('foobar-mod'));
+    });
+
+    it('removes the mark at once for a known recipe, and then generates', async () => {
+        await openFrom('file', buildOf([foobar]));
+        expect(markOf(recipeField(1))).toBe(textOf('foobar-mod'));
+        await click(recipeField(1));
+        const picker = within(screen.getByRole('dialog'));
+        await act(async () => { fireEvent.change(picker.getByRole('textbox', { name: 'Search recipes' }), { target: { value: 'iron gear wheel' } }); });
+        await click(picker.getByRole('button', { name: 'Iron gear wheel' }));
+        await click(picker.getByRole('button', { name: 'Apply' }));
+        expect(markOf(recipeField(1))).toBeUndefined();
+        expect(problems()).toEqual([]);
+        await advance(220);
+        await generate();
+        await advance(0);
+        expect(planBuild).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the name through a save and a new visit', async () => {
+        const file = buildOf([foobar, rare]);
+        await openFrom('file', file);
+        await saved();
+        expect((JSON.parse(await blobs.at(-1)!.text()) as typeof file).machines.map(machine => machine.recipe)).toEqual([foobar, rare]);
+        cleanup();
+        await mountApp();
+        await advance(220);
+        expect(savedBuild().machines.map((machine: { recipe: object }) => machine.recipe)).toEqual([foobar, rare]);
+        expect(problems()).toHaveLength(2);
+    });
+
+    it('does not hold the other machines to the whole target', async () => {
+        const file = buildOf([{ name: 'iron-gear-wheel', quality: 'normal' }, foobar]);
+        await openFrom('file', { ...file, setpoint: { ...file.setpoint, items_per_second: 4 } });
+        expect(problems()).toEqual([`Machine 2 recipe: ${textOf('foobar-mod')}`]);
+    });
+});
+
+if (part === 'edits') it.each([
     ['iron-gear-wheel', 'The simulator can’t run basic oil processing yet. Leave its section out.'],
     ['petroleum-gas', 'Basic oil processing uses fluid inputs. This recipe’s petroleum gas can’t be counted yet. Leave its section out.'],
 ])('explains the oil refinery refusal in Build check for %s', async (name, message) => {
@@ -732,7 +851,7 @@ it.each([
     expect(await panel.findByRole('group', { name: `Item: ${message}` })).toBeDefined();
 });
 
-describe('qualified items', () => {
+if (part === 'edits') describe('qualified items', () => {
     const normal = { name: 'iron-plate', quality: 'normal' } as const;
     const uncommon = { name: 'iron-plate', quality: 'uncommon' } as const;
     const co_product = { name: 'jellynut-seed', quality: 'uncommon' } as const;
@@ -890,7 +1009,53 @@ describe('qualified items', () => {
     });
 });
 
-it('withdraws a comparison when switching to a duplicate of the same build', async () => {
+if (part === 'edits') describe('Undo of the highest rounded setpoint', () => {
+    /** Opens a build whose machine makes 121.33 gear wheels a second, with this rate as its setpoint */
+    async function openTooHigh(items_per_second: Config['setpoint']['items_per_second']) {
+        answerQuery = async query => ['lookups', 'config-file', 'machine-facts'].includes(query.kind) ? queryWorker(query) : new Promise(() => {});
+        await mountApp();
+        await importFile({
+            format: 2, setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second, copies: 1 },
+            machines: [{ id: 1, recipe: recipeRef('iron-gear-wheel'), prototype: 'assembling-machine-3', crafting_speed: 60.665, productivity: 0 }],
+            belts: [], inserters: [], chests: [],
+        });
+        return screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
+    }
+    const offer = () => screen.findByRole('button', { name: 'Use 121/s' }, { timeout: 5000 });
+
+    it('brings back the fraction that stood there', async () => {
+        const field = await openTooHigh({ numerator: 2000, denominator: 7 });
+        await click(await offer());
+        expect(field.value).toBe('121');
+        expect(savedBuild().setpoint.items_per_second).toBe(121);
+        await undo();
+        expect(field.value).toBe('2000/7');
+        expect(savedBuild().setpoint.items_per_second).toEqual({ numerator: 2000, denominator: 7 });
+        expect(await offer()).toBeDefined();
+    });
+
+    it.each([['500', '500'], ['2000/14', '1000/7']])('brings back %s, typed just before without leaving the field, as %s', async (typed, restored) => {
+        const field = await openTooHigh(300);
+        await offer();
+        act(() => field.focus());
+        await act(async () => { fireEvent.change(field, { target: { value: typed } }); });
+        await click(await offer());
+        expect(field.value).toBe('121');
+        expect(document.activeElement).toBe(field);
+        await undo();
+        expect(field.value).toBe(restored);
+    });
+
+    it('keeps what is typed right after the press as another step', async () => {
+        const field = await openTooHigh(300);
+        await click(await offer());
+        await act(async () => { fireEvent.change(field, { target: { value: '12' } }); });
+        await undo();
+        expect(field.value).toBe('121');
+    });
+});
+
+if (part === 'main') it('withdraws a comparison when switching to a duplicate of the same build', async () => {
     vi.stubEnv('VITE_KEPLER_COMPARE', '1');
     try {
         await generated({ ...clock(false), qualification: { qualifies: true, labels: [] } });

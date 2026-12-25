@@ -6,6 +6,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { stubVitestApi } from './stub-vitest';
 
 const scripts_dir = path.resolve(__dirname, '../../scripts/blast');
 const cache_py = path.join(scripts_dir, 'cache.py');
@@ -63,7 +64,6 @@ describe('blast.sh: the lock and the temporary files', () => {
     let repo: string, cache: string, log: string, locked: string;
     const env = (extra: Record<string, string> = {}) => ({ ...clean(), BLAST_CACHE: cache, STUB_LOG: log, TMPDIR: dir, ...extra });
     const blast = (extra: Record<string, string>, ...args: string[]) => spawnSync('bash', [blast_sh, ...args], { encoding: 'utf8', env: env(extra) });
-    const as_root = process.getuid?.() === 0;
 
     beforeAll(() => {
         repo = path.join(dir, 'repo');
@@ -72,7 +72,7 @@ describe('blast.sh: the lock and the temporary files', () => {
         locked = path.join(dir, 'locked');
         const files: Record<string, string> = {
             '.gitignore': 'clock-generator/tests/game/builds/.scratch/\n',
-            'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
+            'clock-generator/resources/data.json': '{"a":1}', 'package-lock.json': '{}',
             'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
         };
         for (const [name, text] of Object.entries(files)) {
@@ -84,12 +84,13 @@ describe('blast.sh: the lock and the temporary files', () => {
             if (done.status !== 0) throw new Error(done.stderr);
         }
         // a vitest that writes the job list (two jobs), then claims and writes one job a call, then says no job is left
-        const vitest = path.join(repo, 'clock-generator/node_modules/.bin/vitest');
+        // in the root's node_modules; blast-claims.test.ts has it in the engine's
+        const vitest = path.join(repo, 'node_modules/.bin/vitest');
         fs.mkdirSync(path.dirname(vitest), { recursive: true });
         fs.writeFileSync(vitest, `#!/bin/bash
 echo "$BLAST_MODE $BLAST_OUT" >> "$STUB_LOG"
 if [ "$BLAST_MODE" = jobs ]; then
-  echo '{"format":"t-1","jobs_sha256":"${'a'.repeat(64)}","count":2,"groups":["config"],"skip":[],"jobs":[{"key":"config-A"},{"key":"config-B"}]}' > "$BLAST_OUT/_jobs.json"
+  echo '{"format":"t-1","jobs_sha256":"${'a'.repeat(64)}","count":2,"groups":["config"],"skip":[],"jobs":[{"key":"config-A","name":"A"},{"key":"config-B","name":"B"}]}' > "$BLAST_OUT/_jobs.json"
   exit 0
 fi
 for k in config-A config-B; do
@@ -97,14 +98,16 @@ for k in config-A config-B; do
 done
 touch "$BLAST_OUT/.drained"
 `, { mode: 0o755 });
+        stubVitestApi(repo);
         fs.mkdirSync(locked);
         fs.chmodSync(locked, 0o555);
     });
 
-    it('locks the output folder of its own by default, and leaves the cache without a lock', () => {
+    it('locks the output folder of its own by default, leaves the cache without a lock and records the settings of the run', () => {
         const out = fresh('out');
-        const done = blast({}, 'run', repo, out, '-n', '1', '--no-store', '--no-build');
+        const done = blast({ CLOCK_ORBIT_JUDGING: '1' }, 'run', repo, out, '-n', '1', '--no-store', '--no-build');
         expect(done.status, done.stdout + done.stderr).toBe(0);
+        expect(JSON.parse(fs.readFileSync(path.join(out, '.env.json'), 'utf8'))).toEqual({ CLOCK_ORBIT_JUDGING: '1' });
         expect(fs.existsSync(path.join(out, '.generate.lock'))).toBe(true);
         expect(fs.existsSync(path.join(cache, '.generate.lock'))).toBe(false);
         expect(done.stdout).toContain('generating 2 jobs');
@@ -119,17 +122,33 @@ touch "$BLAST_OUT/.drained"
         expect(fs.existsSync(path.join(out, '.generate.lock'))).toBe(false);
     }, 60000);
 
-    it.skipIf(as_root)('makes the work folder of the key and of select under the cache, with TMPDIR not writable', () => {
+    it('makes the job list that --shard deals out under the cache, with TMPDIR not writable', () => {
         fs.writeFileSync(log, '');
-        const key = blast({ TMPDIR: locked }, 'key', repo);
-        expect(key.status, key.stdout + key.stderr).toBe(0);
-        const select = blast({ TMPDIR: locked }, 'select', repo, '--no-build');
-        expect(select.status, select.stdout + select.stderr).toBe(0);
-        const worked = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => line.split(' ')[1]);
+        const out = fresh('out');
+        const done = blast({ TMPDIR: locked }, 'run', repo, out, '-n', '1', '--no-build', '--shard', '1/1');
+        expect(done.status, done.stdout + done.stderr).toBe(0);
+        expect(JSON.parse(fs.readFileSync(path.join(out, '_shard.json'), 'utf8')).jobs).toEqual(['config-A', 'config-B']);
+        const worked = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => line.split(' ')[1]).filter(folder => folder !== out);
         expect(worked.length).toBeGreaterThan(0);
         for (const folder of worked) expect(folder.startsWith(path.join(cache, '.blast-key.'))).toBe(true);
         // nothing is left behind
         expect(fs.readdirSync(cache).filter(name => name.startsWith('.blast-'))).toEqual([]);
         expect(fs.readdirSync(locked)).toEqual([]);
     }, 60000);
+
+    it.each([{ options: [] }, { options: ['--full'] }, { options: ['--no-store'] }, { options: ['--no-store', '--full'] }])('generates every job and stores nothing with $options', ({ options }) => {
+        fs.mkdirSync(path.join(cache, 'a-key'), { recursive: true });
+        const done = blast({}, 'run', repo, fresh('out'), '-n', '1', '--no-build', ...options);
+        expect(done.stdout, done.stderr).toContain('2 claimed in this run');
+        expect([done.status, ...fs.readdirSync(cache).sort()]).toEqual([0, 'a-key', 'durations']);
+    }, 60000);
+
+    it.each([
+        ...['key', 'before', 'store', 'select', 'list', 'slowed', 'explore'].map(command => ({ args: [command, '.', '.'], status: 2, said: `unknown command ${command}` })),
+        ...['--base', '--note', '--made-under'].map(option => ({ args: ['run', '.', 'out', option, 'x'], status: 1, said: `unknown option ${option}` })),
+        ...[['compare', 'a-key', 'a-key'], ['same', 'a-key', 'a-key'], ['record', 'check', 'a-key']].map(args => ({ args, status: 1, said: 'a-key is not a folder' })),
+    ])('ends $args with an error that names what is gone', ({ args, status, said }) => {
+        const done = blast({}, ...args);
+        expect([done.status, done.stderr]).toEqual([status, `blast.sh: ${said}\n`]);
+    });
 });

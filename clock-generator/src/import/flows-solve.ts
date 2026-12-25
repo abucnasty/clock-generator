@@ -5,6 +5,7 @@ import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
 import { PHYSICAL_LANES, compareText, intersect, laneKey, listOf, own, sortedOf } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
+import { laneDropsOf } from './shared-lanes';
 import { classifyReadLines, findSectionSupplies, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 
 /**
@@ -217,7 +218,8 @@ export function solveFlows(
         const need = ingredients(ins.sink.entity_number);
         if (need === null || !requesterPickup(ins)) return need;
         const fuels = listOf(own(data.crafting_machines, ins.sink.name)?.burner_fuels);
-        const fuel = soleFuelOf(fuels, need);
+        // a recipe that takes no item leaves the machine its fuel alone, where it burns one
+        const fuel = need.size === 0 && fuels.length === 1 ? fuels[0] : soleFuelOf(fuels, need);
         if (fuel !== null) need.add(fuel);
         return need;
     };
@@ -632,5 +634,6 @@ export function solveFlows(
         return feeds.some(item => bases.has(item.name)) && !feeds.some(item => lets(ins, item));
     })?.n;
     const sectionSupplies = (): SectionSupplies => findSectionSupplies(ctx, drop_hands, ingredients);
-    return { flows, fills, conflicts, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies };
+    const laneDrops = () => laneDropsOf(ctx, handItems, products);
+    return { flows, fills, conflicts, proven_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops };
 }

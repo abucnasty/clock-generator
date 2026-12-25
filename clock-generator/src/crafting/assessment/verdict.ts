@@ -5,7 +5,6 @@ import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import type { ExportShortfall } from "../export-delivery";
 import type { FullOutputChest } from "../full-output-chests";
 import type { InserterCounters } from "../inserter-counters";
-import type { RepeatCertificate } from "../plan/unclocked-run-build";
 import type { SimulationStabilityCheck } from "../plan/unclocked-run-types";
 import type { ResultsTaken } from "../results-taken";
 import type { StartDependence } from "../start-dependence";
@@ -157,18 +156,6 @@ export interface AsBuiltStabilityCheck {
     pickup_phase_starts_checked?: number;
     /** Lane phases of the first failing stock start, by inserter id, in 1/32-tile units. */
     failed_pickup_phases?: Record<string, readonly [number, number]>;
-    /**
-     * Orders of the inserters that take one product from one machine the clock was checked under, the default one
-     * included (see `otherTakerOrdersOf`); absent where no machine has two such takers
-     */
-    taker_orders_checked?: number;
-    /**
-     * The order of those inserters under which the unshifted clock or its long run fell short ("ascending",
-     * "rotated by 1"), after it held under the default order; `competing_takers` names the inserters
-     */
-    failed_taker_order?: string;
-    /** The inserters that take one product from one machine, by machine and product, where the clock was checked under their orders: [["inserter:6", "inserter:7"]] */
-    competing_takers?: string[][];
     /** Window cycles after which the reported run repeats, when the simulation found the repeat; see SimulationStabilityCheck */
     repeat_window_cycles?: number;
     /** Output items of the reported run over its repeat_window_cycles window cycles; set when repeat_window_cycles is more than 1 */
@@ -179,8 +166,6 @@ export interface AsBuiltStabilityCheck {
      * made no long run; false when the long run ran its full length without a state coming up again.
      */
     long_run_proven?: boolean;
-    /** The margin and drift evidence for an exact-output short repeat. */
-    repeat_certification?: RepeatCertificate;
     /** Why orbit judging used a sample. */
     long_run_limit?: LongRunLimit;
     /**
@@ -192,7 +177,7 @@ export interface AsBuiltStabilityCheck {
      * The tick the clocks of the game stand at, counted from the cold start through the warm-up, at `first_judged_tick`:
      * where a replay from the cold start shows the state the long run judged (`RecordTimelineRequest.settle_ticks`). Only
      * where every clock of the long run ran on through its warm-up (clocks of whole ticks:
-     * `BuildRun.every_clock_runs_through`); absent otherwise, and where the check failed from another start or order.
+     * `BuildRun.every_clock_runs_through`); absent otherwise, and where the check failed from another start.
      */
     clock_tick_at_first_judged?: number;
     /** Clock window cycles in the repeating cycle the proven long run was judged on */
@@ -201,8 +186,8 @@ export interface AsBuiltStabilityCheck {
      * Why the check failed where no rate says it, as a code with its numbers (`OutputReason`, long-run.ts): `oscillation`
      * where the check's own long run failed with its mean output at the expected output and one or more bins off it by
      * more than its tolerance. A report: no verdict, ranking or selection reads it, and the verification signature leaves
-     * it out. Absent on any other check: one that failed before its long run (its first check, a start phase), under
-     * another taker order, or whose long run failed otherwise.
+     * it out. Absent on any other check: one that failed before its long run (its first check, a start phase),
+     * or whose long run failed otherwise.
      */
     output_reason?: OutputReason;
     /**

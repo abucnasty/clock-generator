@@ -32,6 +32,10 @@ The flow direction is a fact of the belt, not of each lane: `flow_direction` on 
 An export lane can have a secondary setpoint (`consumption_per_second`). That rate tells what goes off the end of the
 lane. Thus the lane states no lane end, and its end is an infinite end.
 
+The secondary setpoint of a by-product has no effect: the generator reads that lane as one with an infinite end and no
+rate. An item is a by-product when inserters take it straight from machines that also make an item that the setpoint needs, it is not
+the main result of these machines, and no machine of the build takes it in. The import asks no rate for such a lane.
+
 ## The end of a lane that states none
 
 The generator finds the role of each lane from the inserters, item by item
@@ -43,7 +47,7 @@ The generator finds the role of each lane from the inserters, item by item
 | Buffer | Inserters drop the item of the lane on it and take it from it. | Dead end |
 | Output | An inserter drops the item of the lane on it. No inserter takes that item from it. | Infinite end |
 
-A lane with no item (`"ingredient": ""`) has the role and the end of the other lane of its belt. A lane that no
+A lane with no item (`"ingredient": null`, or no `ingredient`) has the role and the lane end of the other lane of its belt. A lane that no
 inserter takes from or drops on has no role, and its end is an infinite end. The generator never gives an unknown end.
 
 Thus a build that states no lane end has dead ends on its input lanes: the generator makes
@@ -58,7 +62,7 @@ To find the end, follow the lane downstream from the last inserter of the config
 
 ## A lane with no item
 
-Every belt in `belts[].lanes` states two lanes. A lane with `"ingredient": ""` carries no item. Its lane end is the
+Every belt in `belts[].lanes` states two lanes. A lane with `"ingredient": null`, or with no `ingredient`, carries no item. Its lane end is the
 one that it states or that of the other lane. A lane with a secondary setpoint (`consumption_per_second`) does not take
 the lane end of the other lane: its lane end is an infinite end.
 

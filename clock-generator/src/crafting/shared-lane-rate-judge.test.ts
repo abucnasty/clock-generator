@@ -26,7 +26,15 @@ const dead_end = { lane_end: { kind: "dead_end" } };
 /** One clock recorded in the game on a build whose copies share lanes, and what the game did */
 interface Recorded { name: string; holds_in_game: boolean; config: Config; windows: SerializableClockWindows; window_cycle_ticks: number }
 
-const byRate = (it: Pick<Recorded, "config" | "windows" | "window_cycle_ticks">) => judgeSharedLanes(it.config, it.windows, it.window_cycle_ticks, quiet, { by_rate: true });
+const rate_cache = new WeakMap<Pick<Recorded, "config" | "windows" | "window_cycle_ticks">, ReturnType<typeof judgeSharedLanes>>();
+const byRate = (it: Pick<Recorded, "config" | "windows" | "window_cycle_ticks">) => {
+    let judged = rate_cache.get(it);
+    if (!judged) {
+        judged = judgeSharedLanes(it.config, it.windows, it.window_cycle_ticks, quiet, { by_rate: true });
+        rate_cache.set(it, judged);
+    }
+    return judged;
+};
 
 // the clocks recorded in the game on builds whose copies share lanes, as counts them (17). Two are not here: the
 // Round-Robin Polling clocks with 4 swings (48 ticks) and 2 swings (24 ticks) recorded on the inserter build of three copies

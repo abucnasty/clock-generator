@@ -163,4 +163,13 @@ describe("a drill's bonus bar near a whole item", () => {
             expect(bar).toBeCloseTo(0.0005 * tick, 15);
         }
     });
+
+    // 0.001 over a mining time is no double at the game's mining times (0.5 s and up): one of 1/512 holds it exactly
+    it.each([
+        ["a little less than", 0.001 - 2 ** -61, 0],
+        ["exactly", 0.001, 0],
+        ["a little more than", 0.001 + 2 ** -61, 0.001 + 2 ** -61],
+    ])("leaves %s 0.001 after an item: %s becomes %s", (_, rest, kept) => {
+        expect(bonusBarTick(rest, 1 / 512, 1 / 512)).toEqual({ bar: kept, items: 1 });
+    });
 });

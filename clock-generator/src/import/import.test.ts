@@ -11,7 +11,7 @@
  */
 import fs from "fs";
 import path from "path";
-import pako from "pako";
+import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { ConfigSchema } from "../config/schema";
@@ -746,18 +746,12 @@ describe("input lane ends at the blueprint edge", () => {
     });
 });
 
-describe("installed quality modules in a paste", () => {
-    const items = (inventory: number, name = "quality-module", quality = "normal") => [
-        { id: { name, quality }, items: { in_inventory: [{ inventory, stack: 0 }] } },
-    ];
-    const machine = (number: number, x: number, y: number, recipe: string, extra: Raw = {}) =>
-        at(number, "assembling-machine-2", x, y, { recipe, ...extra });
+describe("the machines an unknown recipe reaches in a paste", () => {
+    const machine = (number: number, x: number, y: number, recipe: string) => at(number, "assembling-machine-2", x, y, { recipe });
     const arm = (number: number, x: number, y: number) => at(number, "fast-inserter", x, y, { direction: 0 });
-    const read = (entities: Raw[], inputs: Partial<ImportInputs> = {}) => importRaw(entities, "installed quality modules", inputs);
-    const owner = machine(73, 0.5, 0.5, "copper-cable", { items: items(4) });
-    const independent = [
-        at(91, "steel-chest", 20.5, -2.5), arm(92, 20.5, -1.5), machine(93, 20.5, 0.5, "iron-gear-wheel"),
-    ];
+    const read = (entities: Raw[], inputs: Partial<ImportInputs> = {}) => importRaw(entities, "unknown recipe", inputs);
+    const owner = machine(73, 0.5, 0.5, "modded-cable");
+    const cause = { code: "unknown-recipe", recipe: "modded-cable", entity_number: 73 };
 
     it("follows the owner through a belt and a buffer to its downstream consumer", () => {
         const build = read([
@@ -767,49 +761,99 @@ describe("installed quality modules in a paste", () => {
             arm(77, 1.5, 4.5), at(78, "steel-chest", 1.5, 5.5),
             arm(79, 1.5, 6.5), machine(80, 1.5, 8.5, "electronic-circuit"),
         ]);
-        expect(build).toMatchObject({ paste_causes: [{
-            code: "quality-module", entity_number: 73, dependencies: [74, 75, 76, 77, 78, 79, 80],
-        }] });
+        expect(build).toMatchObject({ paste_causes: [{ ...cause, dependencies: [74, 75, 76, 77, 78, 79, 80] }] });
     });
 
     it("retains whole-paste evidence when a unit cut removes the owner", () => {
-        const build = read([owner, ...independent], { ...NO_RESEARCH, selection: [93] });
+        const build = read([owner, at(91, "steel-chest", 20.5, -2.5), arm(92, 20.5, -1.5), machine(93, 20.5, 0.5, "iron-gear-wheel")], { selection: [93] });
         expect(build.selection?.units).toEqual([93]);
         expect(build.entities.map(e => e.entity_number)).toEqual([91, 92, 93]);
-        const paste_causes = [{ code: "quality-module", entity_number: 73, dependencies: [] }];
+        const paste_causes = [{ ...cause, dependencies: [] }];
         expect(build).toMatchObject({ paste_causes, whole: { paste_causes } });
     });
+});
 
-    it.each([
-        ["legendary quality module", items(4, "quality-module", "legendary"), true],
-        ["legendary speed module", items(4, "speed-module", "legendary"), false],
-        ["module out of inventory 4", items(1), false],
-    ] as const)("reads module category and inventory for a %s", (_name, requests, blocks) => {
-        const build = read([machine(73, 0.5, 0.5, "copper-cable", { items: requests })]);
-        expect(build).toMatchObject({ paste_causes: blocks ? [{ code: "quality-module", entity_number: 73 }] : [] });
+describe("installed quality modules in a paste", () => {
+    type Held = readonly [name: string, quality?: string];
+    /** The module request of an entity: one module a slot of the inventory (4 of a machine, 2 of a drill, 1 of a silo or a beacon) */
+    const modules = (inventory: number, held: readonly Held[]) => ({
+        items: held.map(([name, quality = "normal"], stack) => ({ id: { name, quality }, items: { in_inventory: [{ inventory, stack }] } })),
+    });
+    const QUALITY: Held = ["quality-module"];
+    const arm = (number: number, x: number, y: number) => at(number, "fast-inserter", x, y, { direction: 0 });
+    const stock = (number: number, x: number, y: number, name: string) =>
+        at(number, "infinity-chest", x, y, { infinity_settings: { filters: [{ index: 1, name, count: 50, mode: "at-least" }] } });
+    /** A crafting machine that takes from a chest and fills one; the machine is the third entity */
+    const line = (first: number, x: number, material: string, recipe: string, extra: Raw = {}) => [
+        stock(first, x, -2.5, material), arm(first + 1, x, -1.5),
+        at(first + 2, "assembling-machine-2", x, 0.5, { recipe, ...extra }), arm(first + 3, x, 2.5), at(first + 4, "steel-chest", x, 3.5),
+    ];
+    const cable = (extra: Raw = {}) => line(71, 0.5, "copper-plate", "copper-cable", extra);
+    const gear = line(91, 20.5, "iron-plate", "iron-gear-wheel");
+    const read = (entities: Raw[], inputs: Partial<ImportInputs> = {}) => importRaw(entities, "installed quality modules", inputs);
+    const qualityNotes = (build: ImportBuild) => build.notes.filter(n => n.code === "speeds:quality-modules");
+    const noteOf = (entity_number: number) => ({ code: "speeds:quality-modules", entity_number, please_check: false });
+
+    // assembling machine 2: speed 0.75, two slots; a quality module of any tier and quality: speed -0.05
+    it.each<[string, Held[], Raw[], number]>([
+        ["two modules", [QUALITY, QUALITY], [], 0.675], // 0.75 x (1 - 2 x 0.05)
+        ["a tier 3 module", [["quality-module-3"]], [], 0.7125], // 0.75 x (1 - 0.05)
+        ["a legendary module", [["quality-module", "legendary"]], [], 0.7125], // 0.75 x (1 - 0.05)
+        ["a speed module beside it", [QUALITY, ["speed-module"]], [], 0.8625], // 0.75 x (1 - 0.05 + 0.2)
+        // one beacon, efficiency 1.5, two speed modules: 0.75 x (1 - 2 x 0.05 + 1.5 x 2 x 0.2)
+        ["a beacon in reach", [QUALITY, QUALITY], [at(80, "beacon", 4.5, 0.5, modules(1, [["speed-module"], ["speed-module"]]))], 1.125],
+    ])("imports a crafting machine at the speed of %s, with one note", (_name, held, beacons, speed) => {
+        const build = read([...cable(modules(4, held)), ...beacons]);
+        expect(build.paste_causes).toEqual([]);
+        expect(build.machines).toHaveLength(1);
+        expect(build.machines[0].crafting_speed).toBeCloseTo(speed, 9);
+        expect(qualityNotes(build)).toEqual([noteOf(73)]);
     });
 
-    it("does not treat a transported quality module as an installed module", () => {
+    it("imports a mining drill at its negative speed bonus, with one note beside the one on its quality", () => {
         const build = read([
-            at(1, "infinity-chest", 0.5, 0.5, { infinity_settings: { filters: [{ index: 1, name: "quality-module", count: 10, mode: "at-least" }] } }),
-            arm(2, 0.5, 1.5), at(3, "steel-chest", 0.5, 2.5), ...independent,
+            at(1, "electric-mining-drill", 1.5, 4.5, { direction: 0, ...modules(2, [QUALITY, QUALITY, QUALITY]) }),
+            at(2, "electric-furnace", 1.5, 1.5, { recipe: "iron-plate" }),
         ]);
-        expect(build).toMatchObject({ paste_causes: [] });
+        expect(build.paste_causes).toEqual([]);
+        expect(build.drills.map(drill => drill.speed_bonus)).toEqual([-0.15]); // 3 x -0.05
+        expect(qualityNotes(build)).toEqual([noteOf(1)]);
+        expect(notesOf(build, "speeds:quality")).toEqual([1]);
     });
 
-    it.each([
-        ["electric-mining-drill", 2],
-        ["rocket-silo", 1],
-    ] as const)("recognizes the module inventory of a %s", (name, inventory) => {
-        const build = read([at(73, name, 0.5, 0.5, { items: items(inventory) }), ...independent]);
-        expect(build).toMatchObject({ paste_causes: [{ code: "quality-module", entity_number: 73 }] });
+    it("imports a rocket silo at its slower speed, with one note beside the one on its allowed effects", () => {
+        const build = read([
+            stock(1, 4.5, -1.5, "low-density-structure"), arm(2, 4.5, -0.5),
+            at(3, "rocket-silo", 4.5, 4.5, { recipe: "rocket-part", ...modules(1, [QUALITY, QUALITY, QUALITY, QUALITY]) }), ...gear,
+        ]);
+        expect(build.paste_causes).toEqual([]);
+        expect(chestRow(build, 3)).toMatchObject({ type: "rocket-silo", crafting_speed: 0.8 }); // 1 x (1 - 4 x 0.05)
+        expect(qualityNotes(build)).toEqual([noteOf(3)]);
+        expect(notesOf(build, "speeds:allowed-effects")).toEqual([3]);
     });
 
-    it("recognizes a drawn module owner without a machine row", () => {
-        const build = read([at(73, "assembling-machine-2", 0.5, 0.5, { items: items(4) }), ...independent]);
-        expect(build.entities.find(e => e.entity_number === 73)?.row).toBeUndefined();
-        expect(build.layout.not_clocked).toContainEqual(expect.objectContaining({ entity_number: 73 }));
-        expect(build).toMatchObject({ paste_causes: [{ code: "quality-module", entity_number: 73 }] });
+    it.each<[string, Raw[]]>([
+        ["a legendary speed module", cable(modules(4, [["speed-module", "legendary"]]))],
+        ["a quality module outside the module slots", cable(modules(1, [QUALITY]))],
+        ["a quality module that an inserter carries between chests", [stock(1, 0.5, 0.5, "quality-module"), arm(2, 0.5, 1.5), at(3, "steel-chest", 0.5, 2.5), ...gear]],
+        ["a machine without a recipe", [at(73, "assembling-machine-2", 0.5, 0.5, modules(4, [QUALITY])), ...gear]],
+        ["a drill that is left out", [at(1, "electric-mining-drill", 1.5, 4.5, { direction: 0, ...modules(2, [QUALITY]) }), ...gear]],
+    ])("gives no note and no cause for %s", (_name, entities) => {
+        const build = read(entities);
+        expect(build.paste_causes).toEqual([]);
+        expect(qualityNotes(build)).toEqual([]);
+    });
+
+    it("gives only the notes of the chosen section or product", () => {
+        const entities = [...cable(modules(4, [QUALITY, QUALITY])), ...gear];
+        expect(qualityNotes(read(entities))).toEqual([noteOf(73)]);
+        expect(qualityNotes(read(entities, { selection: [73] }))).toEqual([noteOf(73)]);
+        expect(qualityNotes(read(entities, { selection: [93] }))).toEqual([]);
+        const productOf = (name: string) => read(entities, { product: itemRef(name) });
+        expect(productOf("copper-cable").selection?.product).toEqual(itemRef("copper-cable"));
+        expect(qualityNotes(productOf("copper-cable"))).toEqual([noteOf(73)]);
+        expect(productOf("iron-gear-wheel").selection?.product).toEqual(itemRef("iron-gear-wheel"));
+        expect(qualityNotes(productOf("iron-gear-wheel"))).toEqual([]);
     });
 });
 
@@ -1077,6 +1121,13 @@ describe("the other lane of a line that no drop or loader feeds", () => {
         expect(one.layout.lines.map((l) => l.filled_lanes)).toEqual([[2]]);
         const unmarked = { ...one, layout: { ...one.layout, lines: one.layout.lines.map(({ filled_lanes: _filled, ...l }) => l) } };
         expect(unmarked).toEqual(at({ "lane-item:1:1": { name: "inserter", quality: "normal" }, "lane-item:1:2": { name: "transport-belt", quality: "normal" } }));
+    });
+
+    it("imports a lane with candidates empty when it is answered with nothing, beside the item of the other lane", () => {
+        expect(at({ "lane-item:1:1": null }).questions.map(q => q.key)).toEqual(["lane-item:1:2"]);
+        const build = at({ "lane-item:1:1": null, "lane-item:1:2": itemRef("inserter") });
+        expect(build.questions).toEqual([]);
+        expect(build.belts.map(b => b.lanes.map(l => l.ingredient))).toEqual([[null, itemRef("inserter")]]);
     });
 });
 
@@ -1472,6 +1523,79 @@ describe("fuel lane choices in an encoded paste", () => {
         expect(saved(agreed)).toEqual([{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }]);
     });
 
+    it("reports the same conflict for the answer of nothing, and none where another item has none", () => {
+        const answers = (item: ItemRef | null) => ({ [keys[0]]: item, [keys[1]]: null });
+        const both = [...line, ...taker(20, 2.5), ...taker(30, 7.5), ...feed(4.5)];
+        const conflict = questions(paste(both, { answers: answers(itemRef("nutrients")) }));
+        expect(conflict).toMatchObject([{ key: keys[0], feed_conflict: { entity_number: 41 } }]);
+        expect(questions(paste(both, { answers: answers(null) }))).toEqual(conflict);
+        // the drop is after the only pickup: no conflict, and both lanes are empty as answered
+        const after = [...line, ...taker(20, 2.5), ...feed(4.5)];
+        expect(questions(paste(after, { answers: answers(itemRef("nutrients")) }))).toEqual([]);
+        const empty = paste(after, { answers: answers(null) });
+        expect(questions(empty)).toEqual([]);
+        expect(saved(empty)).toBeUndefined();
+    });
+
+    describe("two items on one lane, which no answer settles", () => {
+        const dropper = (first: number, y: number, name: string, quality = "normal", east = false) => [
+            at(first, "infinity-chest", east ? 2.5 : -1.5, y, { infinity_settings: { filters: [{ index: 1, name, quality, count: 50, mode: "at-least" }] } }),
+            at(first + 1, "stack-inserter", east ? 1.5 : -0.5, y, { direction: east ? 4 : 12 }),
+        ];
+        const [jellynut, nutrients, spoilage] = ["jellynut", "nutrients", "spoilage"].map(name => itemRef(name));
+        const conflictOf = (entities: Raw[], answer: ItemRef | null, inputs: Partial<ImportInputs> = {}, key = keys[0]) =>
+            paste(entities, { ...inputs, answers: { ...inputs.answers, [key]: answer } }).questions.find(q => q.key === key)?.feed_conflict;
+        const two = [...line, ...taker(30, 7.5), ...dropper(40, 3.5, "nutrients"), ...dropper(42, 4.5, "jellynut")];
+
+        it.each([["one of them", jellynut], ["the other one", nutrients], ["a third item", spoilage], ["Nothing", null]] as const)(
+            "names both for the answer of %s", (_, answer) => {
+                expect(conflictOf(two, answer)?.both_reach).toEqual([jellynut, nutrients]);
+            });
+
+        it("names both in a section of the build", () => {
+            const entities = [...two, at(50, "assembling-machine-3", 10.5, 2.5, { recipe: "iron-gear-wheel" })];
+            expect(conflictOf(entities, jellynut, { selection: [31] })?.both_reach).toEqual([jellynut, nutrients]);
+        });
+
+        it("names an item with its quality", () => {
+            const entities = [...line, ...taker(30, 7.5), ...dropper(40, 3.5, "nutrients"), ...dropper(42, 4.5, "nutrients", "rare")];
+            expect(conflictOf(entities, nutrients)?.both_reach).toEqual([nutrients, itemRef("nutrients", "rare")]);
+        });
+
+        it("names of three items the picked one and the one it conflicts with, else the first two", () => {
+            const three = [...two, ...dropper(44, 5.5, "spoilage")];
+            const conflict = conflictOf(three, spoilage);
+            expect(conflict?.item).toEqual(nutrients);
+            expect(conflict?.both_reach).toEqual([nutrients, spoilage]);
+            expect(conflictOf(three, itemRef("iron-plate"))?.both_reach).toEqual([jellynut, nutrients]);
+        });
+
+        it("names no second item where one item is dropped", () => {
+            const one = [...line, ...taker(20, 2.5), ...taker(30, 7.5), ...dropper(40, 3.5, "jellynut")];
+            for (const answer of [nutrients, null]) expect(conflictOf(one, answer)).toEqual({ entity_number: 41, item: jellynut, source: "inserter" });
+        });
+
+        it("names no second item where one of them comes through a filtered splitter", () => {
+            const split = [...line.filter(e => e.entity_number !== 6), at(6, "turbo-splitter", 1, 5.5, { direction: 8, filter: { name: "jellynut", quality: "normal", comparator: "=" }, output_priority: "left" }),
+                ...taker(30, 8.5), ...dropper(40, 4.5, "jellynut"), ...dropper(42, 6.5, "nutrients")];
+            const key = paste(split).questions.find(q => q.reason === "fuel" && q.subject.lane === 1)!.key;
+            // both items are known there, and each one refuses the answer of the other
+            expect(conflictOf(split, nutrients, {}, key)).toEqual({ entity_number: 41, item: jellynut, source: "inserter" });
+            expect(conflictOf(split, jellynut, {}, key)).toEqual({ entity_number: 43, item: nutrients, source: "inserter" });
+        });
+
+        it("names no item that only the user's own answer brings back by a loop", () => {
+            // the furnace takes the answered ore from the lane and drops its plates back onto it, beside the nutrients that are dropped there
+            const loop = [...line, ...dropper(40, 0.5, "nutrients", "normal", true), at(50, "stone-furnace", 3, 3),
+                at(51, "fast-inserter", 1.5, 2.5, { direction: 4 }), ...taker(60, 8.5),
+                at(52, "fast-inserter", 1.5, 3.5, { direction: 12, use_filters: true, filters: [{ index: 1, name: "iron-ore", quality: "normal", comparator: "=" }] })];
+            const answers = { [keys[0]]: null };
+            const conflict = conflictOf(loop, itemRef("iron-ore"), { answers }, keys[1]);
+            expect(conflict).toMatchObject({ source: "inserter" });
+            expect(conflict).not.toHaveProperty("both_reach");
+        });
+    });
+
     it("keeps the physical questions and the answered fuel role in a section cut", () => {
         const entities = [...line, ...taker(20, 2.5), at(50, "assembling-machine-3", 10.5, 2.5, { recipe: "iron-gear-wheel" })];
         const selection = [21];
@@ -1786,7 +1910,7 @@ describe("circuit-controlled inserters in an encoded paste", () => {
     });
     const predicate = { first_signal: { type: "item", name: "iron-plate" }, comparator: ">", constant: 0 };
 
-    it("drops only the active inserter enable predicate and notes it once", () => {
+    it("reads an inserter as without its circuit condition, and gives the condition no note of its own", () => {
         const build = (behavior: Raw, wired = true) => run(blueprintOf([
             at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate"])),
             at(20, "fast-inserter", 0.5, 0.5, { direction: 0, control_behavior: behavior }),
@@ -1794,12 +1918,9 @@ describe("circuit-controlled inserters in an encoded paste", () => {
             at(40, "constant-combinator", 10.5, 0.5),
         ], wired ? [[20, 1, 40, 1]] : []));
         const active = build({ circuit_enabled: true, circuit_condition: predicate });
-        const note = (b: ImportBuild) => b.notes.filter(n => String(n.code) === "circuit:enable").map(n => n.entity_number);
         expect(inserterRow(active, 20)).toBeDefined();
         expect(inserterRow(active, 20)).toEqual(inserterRow(build({}, false), 20));
-        expect(note(active)).toEqual([20]);
-        expect(note(build({ circuit_enabled: false, circuit_condition: predicate }))).toEqual([]);
-        expect(note(build({ circuit_read_hand_contents: true }))).toEqual([]);
+        expect(active.notes.filter(n => n.entity_number === 20)).toEqual(build({}).notes.filter(n => n.entity_number === 20));
     });
 
     const chestTransfer = (filters: Raw) => blueprintOf([
@@ -2472,6 +2593,53 @@ describe("outside-fed lane questions", () => {
         expect(choices(importLine(extra, { selection: [20], answers: { [key(1)]: itemRef("raw-fish") } }))).toEqual([]);
     });
 
+    it.each([[1, 2], [2, 1]])("imports lane %i empty when it is answered with nothing, and still asks lane %i", (empty, other) => {
+        const answers = { [key(empty)]: null };
+        expect(choices(importLine([], { answers }))).toMatchObject([outside(other)]);
+        const settled = importLine([], { answers: { ...answers, [key(other)]: itemRef("raw-fish") } });
+        expect(choices(settled)).toEqual([]);
+        expect(physicalItems(settled)).toEqual([1, 2].map(lane => [lane, lane === empty ? null : itemRef("raw-fish")]));
+    });
+
+    describe("in a section", () => {
+        // the chest of the belt's taker supplies a gear machine, so the belt is where the section of that machine is cut
+        const sections = [at(12, "stack-inserter", 3.5, 1.5, { direction: 12 }), at(13, "assembling-machine-3", 5.5, 1.5, { recipe: "iron-gear-wheel" }),
+            at(30, "assembling-machine-3", 20.5, 0.5, { recipe: "copper-cable" })];
+        const section = (answers: ImportInputs["answers"]) => {
+            const cut = importLine(sections, { selection: [13], answers });
+            expect(cut.selection?.units).toEqual([13]);
+            return cut;
+        };
+
+        it("keeps the answer of nothing, and still asks the other lane", () => {
+            const cut = section({ [key(1)]: null, [key(2)]: itemRef("iron-plate") });
+            expect(choices(cut)).toEqual([]);
+            expect(physicalItems(cut)).toEqual([[1, null], [2, itemRef("iron-plate")]]);
+            expect(choices(section({ [key(1)]: null }))).toMatchObject([outside(2)]);
+        });
+
+        it("says that the cut lane is empty when both lanes are answered with nothing", () => {
+            const cut = section({ [key(1)]: null, [key(2)]: null });
+            expect(choices(cut)).toEqual([]);
+            expect(cut.selection?.lanes).toMatchObject([{ line: 1, lane: 1, role: "takes", item: null, empty: true }]);
+        });
+    });
+
+    it("leaves a belt out as one with no item when both lanes are answered with nothing", () => {
+        const build = importLine([], { answers: { [key(1)]: null, [key(2)]: null } });
+        expect(choices(build)).toEqual([]);
+        expect(physicalItems(build)).toBeUndefined();
+        expect(build.notes).toContainEqual(expect.objectContaining({ code: "belt-left-out:no-item", entity_number: 1 }));
+    });
+
+    it("still asks the other lane of a belt with no candidates that nothing can enter from outside", () => {
+        const extra = [at(30, "assembling-machine-3", 0.5, -1.5, { recipe: "copper-cable" })];
+        const asked = (answers: ImportInputs["answers"]) => choices(importLine(extra, { answers })).map(q => q.key);
+        expect(asked({ [key(1)]: null })).toEqual([key(2)]);
+        expect(asked({ [key(2)]: null })).toEqual([key(1)]);
+        expect(asked({ [key(1)]: null, [key(2)]: null })).toEqual([]);
+    });
+
     it("keeps an upstream mouth with a downstream input loader", () => {
         const extra = [at(30, "turbo-loader", 0.5, 4, { direction: 8, type: "input" }), at(31, "steel-chest", 0.5, 5.5)];
         expect(choices(importLine(extra))).toMatchObject([outside(1), outside(2)]);
@@ -2844,5 +3012,88 @@ describe("lane sharing proof on belt paths", () => {
         expect(sharingQuestions(answered)).toEqual([]);
         expect(notesOf(answered, "unread:sharing")).toEqual([1, 1]);
         expect(notesOf(paste(entities), "unread:sharing")).toEqual([]);
+    });
+});
+
+describe("a lane that carries more than the item it is imported with", () => {
+    const stock = (...items: ItemRef[]) => ({ infinity_settings: { filters: items.map(({ name, quality }, index) =>
+        ({ index: index + 1, name, quality, comparator: "=", count: 50, mode: "at-least" })) } });
+    const [cable, gear, stick, plate] = ["copper-cable", "iron-gear-wheel", "iron-stick", "iron-plate"].map(name => itemRef(name));
+    /** An assembler with its chest, north of the belt at y 0.5 (it drops onto lane 2) or south of it (onto lane 1) */
+    const maker = (id: number, x: number, recipe: string, side: 1 | -1 = -1) => [
+        at(id, "infinity-chest", x, 0.5 + 6 * side, stock(itemRef(recipe === "copper-cable" ? "copper-plate" : "iron-plate"))),
+        at(id + 1, "stack-inserter", x, 0.5 + 5 * side, { direction: side === -1 ? 0 : 8 }),
+        at(id + 2, "assembling-machine-3", x, 0.5 + 3 * side, { recipe }),
+        at(id + 3, "stack-inserter", x, 0.5 + side, { direction: side === -1 ? 0 : 8 }),
+    ];
+    const run = (makers: Raw[], inputs: Partial<ImportInputs> = {}) => importRaw([...beltStrip(1, 0.5, 0.5, 14), ...makers], "shared lane", inputs);
+    const answer = (item: ItemRef, lane = 2) => ({ answers: { [`lane-item:1:${lane}`]: item } });
+    const shared = (item: ItemRef, ...others: ItemRef[]) => [{ line: 1, place: 1, lane: 2, item, others }];
+    const two = [...maker(20, 1.5, "copper-cable"), ...maker(30, 5.5, "iron-gear-wheel")];
+
+    it("names the item the answer leaves out, and none while the question is open", () => {
+        const open = run(two);
+        expect(open.questions).toMatchObject([{ key: "lane-item:1:2", candidates: [cable, gear] }]);
+        expect(open.shared_lanes).toBeUndefined();
+        expect(run(two, answer(cable)).shared_lanes).toEqual(shared(cable, gear));
+        expect(run(two, answer(gear)).shared_lanes).toEqual(shared(gear, cable));
+    });
+
+    it("names the item of the section that was not chosen", () => {
+        const cut = (unit: number, inputs: Partial<ImportInputs> = {}) => run(two, { selection: [unit], ...inputs });
+        expect(cut(22).questions).toEqual([]);
+        expect(cut(22).machines).toHaveLength(1);
+        expect(cut(22).shared_lanes).toEqual(shared(cable, gear));
+        expect(cut(32).shared_lanes).toEqual(shared(gear, cable));
+        expect(cut(32, answer(cable)).shared_lanes).toEqual(shared(gear, cable));
+        expect(run(two, { product: gear }).shared_lanes).toEqual(shared(gear, cable));
+    });
+
+    it("names every other item of three", () => {
+        expect(run([...two, ...maker(40, 9.5, "iron-stick")], answer(gear)).shared_lanes).toEqual(shared(gear, cable, stick));
+    });
+
+    it("says nothing of one product, or of two products on the two lanes", () => {
+        const one = run([...maker(20, 1.5, "copper-cable"), ...maker(30, 5.5, "copper-cable")]);
+        const apart = run([...maker(20, 1.5, "copper-cable"), ...maker(30, 5.5, "iron-gear-wheel", 1)]);
+        expect(one.belts[0].lanes.map(lane => lane.ingredient)).toEqual([null, cable]);
+        expect(apart.belts[0].lanes.map(lane => lane.ingredient)).toEqual([gear, cable]);
+        for (const build of [one, apart]) expect(build.shared_lanes).toBeUndefined();
+    });
+
+    it("leaves two qualities of one item to their own cause", () => {
+        const uncommon = itemRef("iron-plate", "uncommon");
+        const feed = (id: number, x: number, item: ItemRef) => [at(id, "infinity-chest", x, -1.5, stock(item)), at(id + 1, "stack-inserter", x, -0.5, { direction: 0 })];
+        const qualities = [...feed(20, 1.5, plate), ...feed(30, 3.5, uncommon)];
+        const build = run(qualities, answer(plate));
+        expect(build.paste_causes).toMatchObject([{ code: "mixed-quality-lane", lane: 2, items: [plate, uncommon] }]);
+        expect(build.shared_lanes).toBeUndefined();
+        // a third item is still named
+        expect(run([...qualities, ...maker(40, 7.5, "iron-gear-wheel")], answer(plate)).shared_lanes).toEqual(shared(plate, gear));
+    });
+
+    it("counts both products of one machine and both items of a loader's chest", () => {
+        const uranium = at(20, "centrifuge", 1.5, -2.5, { recipe: "uranium-processing" });
+        const both = run([uranium, at(21, "stack-inserter", 1.5, -0.5, { direction: 0 })], answer(itemRef("uranium-238")));
+        expect(both.shared_lanes).toEqual(shared(itemRef("uranium-238"), itemRef("uranium-235")));
+        const loaded = (extra: Raw = {}) => run([at(40, "infinity-chest", -2.5, 0.5, stock(plate, gear)), at(41, "turbo-loader", -1, 0.5, { direction: 4, type: "output", ...extra }),
+            at(42, "stack-inserter", 5.5, 1.5, { direction: 0 }), at(43, "steel-chest", 5.5, 2.5)], { answers: { "lane-item:1:1": plate, "lane-item:1:2": gear } }).shared_lanes;
+        expect(loaded()).toEqual([{ ...shared(plate, gear)[0], lane: 1 }, ...shared(gear, plate)]);
+        expect(loaded({ filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] })).toEqual(shared(gear, plate));
+    });
+
+    it("does not take an item that only a filter allows or that only comes from outside for one dropped there", () => {
+        const chest = (filters: ItemRef[]) => [at(40, "infinity-chest", 9.5, -1.5, stock(gear, stick)), at(41, "stack-inserter", 9.5, -0.5, {
+            direction: 0, use_filters: true, filters: filters.map(({ name, quality }, index) => ({ index: index + 1, name, quality, comparator: "=" })) })];
+        const cables = maker(20, 1.5, "copper-cable");
+        expect(run([...cables, ...chest([gear, stick])], answer(cable)).shared_lanes).toBeUndefined();
+        expect(run([...cables, ...chest([gear])], answer(cable)).shared_lanes).toEqual(shared(cable, gear));
+        // belt 50 comes in from outside; the arm at 60 moves on what it holds
+        const passed = (more: Raw[]) => run([...cables, ...beltStrip(50, 6.5, -1.5, 4), at(60, "stack-inserter", 8.5, -0.5, { direction: 0 }), ...more],
+            { answers: { "lane-item:1:2": cable, "lane-item:50:1": gear, "lane-item:50:2": gear } });
+        expect(passed([]).belts).toHaveLength(2);
+        expect(passed([]).shared_lanes).toBeUndefined();
+        expect(passed([at(61, "infinity-chest", 6.5, -3.5, stock(gear)), at(62, "stack-inserter", 6.5, -2.5, { direction: 0 })]).shared_lanes)
+            .toEqual(shared(cable, gear));
     });
 });

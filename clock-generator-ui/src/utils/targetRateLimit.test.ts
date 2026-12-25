@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { configSampleFiles } from 'clock-generator/test-data';
 import { itemRef } from 'clock-generator/light';
 import type { TargetCounts } from './targetCounts';
-import { isTargetAboveMax, machinesMaxOf, maxRateText, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
+import { highestRoundedRate, highestSetpointOf, isTargetAboveMax, machinesMaxOf, maxRateText, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import {
@@ -19,6 +19,8 @@ import {
 } from 'clock-generator/browser';
 import oreVoiderExact from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
 import oreVoiderOverbeaconed from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
+import { targetToFill } from './pasteTarget';
+import { offeredRateLabel } from './numberText';
 import { configToFormData } from './configForm/configMapping';
 
 /**
@@ -121,11 +123,61 @@ describe('maxRateText', () => {
             { why: 'a whole rate', rate: 30, text: '30/s' },
             { why: 'under 0.01, to 2 significant digits', rate: 0.0047, text: '0.0047/s' },
             { why: 'under 0.01, rounded down', rate: 0.00479, text: '0.0047/s' },
+            { why: 'just under 0.01, not rounded up to it', rate: 0.00999, text: '0.0099/s' },
+            { why: '0.01 but for float noise', rate: 0.009999999999999998, text: '0.01/s' },
+            { why: 'from 0.005 on, with both digits', rate: 0.00745, text: '0.0074/s' },
+            { why: 'nothing', rate: 0, text: '0/s' },
+            { why: 'less than nothing', rate: -1, text: '0/s' },
             { why: 'what the overbeaconed recycler destroys', rate: destroying(overbeaconed)!.per_copy, text: '639.22/s' },
         ];
         for (const { rate, text } of cases) {
             expect(maxRateText(rate, 'en-US')).toBe(text);
         }
+    });
+});
+
+describe('the highest rounded setpoint', () => {
+    it.each([121.33, 9.99, 0.29, 0.0101, 0.01, 0.00999, 0.0099, 0.00745, 0.005, 0.0012])('is never more than the most printed beside it: %s', most => {
+        expect(highestRoundedRate(most)).toBeLessThanOrEqual(parseFloat(maxRateText(most, 'en-US')));
+    });
+
+    it.each([
+        // at 10 or more, a whole number
+        [121.33, 121, 'Use 121/s'], [121, 121, 'Use 121/s'], [120.99999999999999, 121, 'Use 121/s'], [12345.6, 12345, 'Use 12345/s'],
+        [10.99, 10, 'Use 10/s'], [10, 10, 'Use 10/s'], [9.999999999999998, 10, 'Use 10/s'],
+        // below 10, one decimal
+        [9.99, 9.9, 'Use 9.9/s'], [1.8000000000000003, 1.8, 'Use 1.8/s'], [1.7999999999999998, 1.8, 'Use 1.8/s'],
+        [1.01, 1, 'Use 1/s'], [1, 1, 'Use 1/s'], [0.9999999999999999, 1, 'Use 1/s'],
+        // below 1, two decimals
+        [0.999, 0.99, 'Use 0.99/s'], [0.29, 0.29, 'Use 0.29/s'], [0.2899999999999999, 0.29, 'Use 0.29/s'],
+        [0.0101, 0.01, 'Use 0.01/s'], [0.01, 0.01, 'Use 0.01/s'], [0.009999999999999998, 0.01, 'Use 0.01/s'],
+        // below 0.01, two significant digits
+        [0.00999, 0.0099, 'Use 0.0099/s'], [0.0099, 0.0099, 'Use 0.0099/s'], [0.00745, 0.0074, 'Use 0.0074/s'],
+        [0.001239, 0.0012, 'Use 0.0012/s'], [0.001, 0.001, 'Use 0.001/s'], [0.000099999, 0.000099, 'Use 0.000099/s'],
+    ])('rounds %d down to %d, which the button names (%s) and the check of the target takes', (most, rounded, label) => {
+        expect(highestRoundedRate(most)).toBe(rounded);
+        expect(highestRoundedRate(rounded)).toBe(rounded);
+        expect(offeredRateLabel(rounded, { locale: 'en-US' })).toBe(label);
+        for (const copies of [1, 3, 11, 0.5]) {
+            const max: MachinesMax = { machine_ids: [1], per_copy: most / copies };
+            const highest = highestSetpointOf(max, copies);
+            expect(highest).toBe(rounded);
+            expect(isTargetAboveMax(highest!, copies, max)).toBe(false);
+        }
+    });
+
+    it('stays above 0 and accepted over all sizes, and gives none where nothing is made', () => {
+        for (let most = 1.37e-8; most < 1e7; most *= 1.0937) {
+            const highest = highestRoundedRate(most);
+            expect(highest).toBeGreaterThan(0);
+            expect(isTargetAboveMax(highest, 1, { machine_ids: [1], per_copy: most })).toBe(false);
+        }
+        for (const per_copy of [0, -2]) expect(highestSetpointOf({ machine_ids: [1], per_copy }, 1)).toBeNull();
+    });
+
+    it("writes the number in the user's locale without grouping, with the unit of a fluid", () => {
+        expect(offeredRateLabel(0.0099, { locale: 'de-DE' })).toBe('Use 0,0099/s');
+        expect(offeredRateLabel(12345, { locale: 'de-DE', product_kind: 'fluid' })).toBe('Use 12345 fluid/s');
     });
 });
 
@@ -226,39 +278,38 @@ describe('rateMaxOf', () => {
     });
 });
 
-it('distinguishes a higher rational target from an equal displayed capacity', () => {
+it('takes a rational target within a billionth of the capacity as the capacity, and one further above it as above', () => {
     const bound = { numerator: 7, denominator: 6 };
-    const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
+    const above = { numerator: 1_166_666_669, denominator: 1_000_000_000 };
     const max = { per_copy_ratio: bound, per_copy: 7 / 6, machine_ids: [1] };
-    expect(above.numerator / above.denominator).toBe(max.per_copy);
+    expect(isTargetAboveMax({ numerator: 8400000000000300, denominator: 7200000000000257 }, 1, max)).toBe(false);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
 });
 
-it('uses the lower exact worker bound even if its displayed value matches the machines', () => {
+it('uses the lower exact worker bound even if it is within a few billionths of the machines\'', () => {
     const bound = { numerator: 7, denominator: 6 };
-    const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
+    const above = { numerator: 1_166_666_669, denominator: 1_000_000_000 };
     const machine = { machine_ids: [1], per_copy: 7 / 6, per_copy_ratio: above };
     const worker = { current: true, max: { per_copy: bound, per_copy_per_second: 7 / 6, limit: null } };
     const max = rateMaxOf(machine, worker, above);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
-    expect(targetRateLineOf({ items_per_second: above, copies: 1, max })).toContain('7/6');
+    expect(targetRateLineOf({ items_per_second: above, copies: 1, max })).toBe('At most 1.16/s. Lower the rate or raise Copies. Describe only one copy of the build.');
 });
 
-it('checks the worker ceiling when the machines report only a matching decimal', () => {
+it('checks the worker ceiling of a rational target when the machines report only a matching decimal', () => {
     const bound = { numerator: 7, denominator: 6 };
-    const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
+    const above = { numerator: 1_166_666_669, denominator: 1_000_000_000 };
     const machines = machinesMaxOf(fixtureItem("iron-gear-wheel"), [gears(1, 7 / 6)]);
     const worker = { current: true, max: { per_copy: bound, per_copy_per_second: 7 / 6, limit: null } };
-    expect(above.numerator / above.denominator).toBe(7 / 6);
     expect(rateMaxOf(machines, worker, 7 / 6)).toBe(machines);
     const max = rateMaxOf(machines, worker, above);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
     expect(targetRateLineOf({ items_per_second: bound, copies: 1, max })).toBeNull();
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
     expect(targetRateLineOf({ items_per_second: above, copies: 1, max }))
-        .toMatch(/7\/6 items\/s.*8400000000000300\/7200000000000257 items\/s/);
+        .toBe(atMost('1.16/s: Machine 1 makes 1.16/s'));
 });
 
 describe('agreement with the engine', () => {
@@ -391,6 +442,53 @@ describe('agreement with the engine', () => {
             const legacy = machinesMaxOf(fixtureItem("iron-gear-wheel"), [{ id: 1, facts }, { id: 2, facts: { output_item: fixtureItem("iron-gear-wheel"), output_rate_per_second: 1 / 3 } }])!;
             expect(legacy.per_copy_ratio).toBeUndefined();
             expect(totalMachineCapacity(legacy, 0.5)).toBe(legacy.per_copy * 0.5);
+        });
+    });
+
+    describe('a machine with a rounded crafting speed', () => {
+        // automation science from one machine, with hands that carry more than it makes
+        const build = (crafting_speed: number, quality?: 'normal' | 'legendary') => ConfigSchema.parse({
+            setpoint: { item: fixtureItem('automation-science-pack'), copies: 1, items_per_second: 1 },
+            machines: [{ id: 1, prototype: 'assembling-machine-3', quality, recipe: { name: 'automation-science-pack', quality: 'normal' }, productivity: 0, crafting_speed }],
+            inserters: [
+                { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 12, filters: [fixtureItem('copper-plate')] },
+                { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 12, filters: [fixtureItem('iron-gear-wheel')] },
+                { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 12, filters: [fixtureItem('automation-science-pack')] },
+            ],
+            belts: [
+                { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem('copper-plate'), stack_size: 4, sharing: 'per_copy', lane_end: { kind: 'infinite' } }, { ingredient: fixtureItem('iron-gear-wheel'), stack_size: 4, sharing: 'per_copy', lane_end: { kind: 'infinite' } }] },
+                { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem('automation-science-pack'), stack_size: 4 }, { ingredient: fixtureItem('automation-science-pack'), stack_size: 4 }] },
+            ],
+        });
+
+        it.each([
+            ['cut to 6 decimals, with its quality', 63.007813, 'legendary'],
+            ['cut to 6 decimals, without a quality', 63.007813, undefined],
+            ['the exact decimal', 63.0078125, undefined],
+            ['the game\'s number', 63.00781250000001, 'legendary'],
+            ['near no speed of its quality', 63.007813, 'normal'],
+        ] as const)('stays what stops the target: %s', (_name, crafting_speed, quality) => {
+            const config = build(crafting_speed, quality);
+            const facts = computeMachineFacts(config.machines[0]);
+            const machines = machinesMaxOf(config.setpoint.item, [{ id: 1, facts }])!;
+            const feasible = { max: targetRateMaxOf(config), current: true };
+            expect(feasible.max!.per_copy_per_second).toBe(machines.per_copy);
+            const max = rateMaxOf(machines, feasible);
+            expect(max).toBe(machines);
+            expect(line(20, 1, max)).toBe(atMost('12.6/s: Machine 1 makes 12.6/s'));
+        });
+
+        it.each([[5.1375, 1.0275], [5.45, 1.09], [4.7, 0.94], [5.0125, 1.0025]])('lets the page and the engine take the target that speed %s makes, and neither takes 0.001 more', (speed, most) => {
+            const config = build(speed, 'normal');
+            const max = machinesMaxOf(config.setpoint.item, [{ id: 1, facts: computeMachineFacts(config.machines[0]) }])!;
+            expect(max.per_copy).toBeLessThan(most);
+            expect(isTargetAboveMax(most, 1, max)).toBe(false);
+            expect(refusalOf(withRate(config, most))).toBeUndefined();
+            expect(isTargetAboveMax(most + 0.001, 1, max)).toBe(true);
+            expectNoClockCanHold(refusalOf(withRate(config, most + 0.001)));
+            const filled = targetToFill({ target: { item: config.setpoint.item, items_per_second: max.per_copy, copies: 1 }, source: 'inferred' }).items_per_second;
+            expect(filled).toBe(highestRoundedRate(most));
+            expect(isTargetAboveMax(filled, 1, max)).toBe(false);
         });
     });
 

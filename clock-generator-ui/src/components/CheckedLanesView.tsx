@@ -1,4 +1,7 @@
-import { Cancel, CheckCircle, RemoveCircleOutline, Warning } from '@mui/icons-material';
+import Cancel from '@mui/icons-material/Cancel';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutlineOutlined';
+import Warning from '@mui/icons-material/Warning';
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import type { BuildLane, CheckedLaneRow, CheckedLanes, LocalFeedEntry, SharedLaneCause } from 'clock-generator/browser';
@@ -26,7 +29,7 @@ const TONE_ICON: Record<StateTone, ReactNode> = {
 function Cell({ value, sub }: { value: ReactNode; sub?: string }) {
     return <>
         {value}
-        {sub && <Typography variant="caption" component="div" color="text.secondary">{sub}</Typography>}
+        {sub && <Typography variant="caption" component="div" color="textSecondary">{sub}</Typography>}
     </>;
 }
 
@@ -41,8 +44,8 @@ function State({ row, one_copy }: { row: CheckedLaneRow; one_copy: OneCopyRow | 
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontWeight: 600 }} data-state-label="">
             {TONE_ICON[stateTone(row.state)]}{stateLabelOf(row, one_copy !== undefined)}
         </Box>
-        {sentence !== null && <Typography variant="caption" component="div" color="text.secondary" data-state-sentence="">{sentence}</Typography>}
-        {row.copy_spacing_assumed !== undefined && <Typography variant="caption" component="div" color="text.secondary" data-copy-spacing-assumed="">
+        {sentence !== null && <Typography variant="caption" component="div" color="textSecondary" data-state-sentence="">{sentence}</Typography>}
+        {row.copy_spacing_assumed !== undefined && <Typography variant="caption" component="div" color="textSecondary" data-copy-spacing-assumed="">
             {CHECKED_LANES_COPY.copySpacingAssumed(row.copy_spacing_assumed.step_tiles)}
         </Typography>}
     </>;
@@ -93,18 +96,18 @@ export function SharedLanesTable({ checked, lanes, assumptions, level, narrow }:
     return <Box sx={{ minWidth: 0 }} data-shared-lanes={blocks ? 'blocks' : 'table'}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1.5, mb: 0.5 }}>
             <Typography component={`h${level}`} variant="subtitle2" id={heading_id} sx={{ fontWeight: 600 }}>{CHECKED_LANES_COPY.heading}</Typography>
-            <Typography variant="body2" color="text.secondary" data-lanes-count="">{lanesCountText(checked.rows, named !== null)}</Typography>
+            <Typography variant="body2" color="textSecondary" data-lanes-count="">{lanesCountText(checked.rows, named !== null)}</Typography>
         </Box>
         {blocks ? <Box component="ul" aria-labelledby={heading_id} sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1 }}>
             {checked.rows.map(row => <Box component="li" key={`${row.belt_id}-${row.lane}`} data-lane-state={row.state.kind}
                 sx={{ borderTop: 1, borderColor: 'divider', pt: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.5 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }} data-lane="">
-                    <Box component="span" color="text.secondary" sx={{ fontWeight: 400 }}>{columns.lane} </Box>{laneText(row)}
+                    <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{columns.lane} </Box>{laneText(row)}
                 </Typography>
                 <Box><State row={row} one_copy={oneCopyOf(row)} /></Box>
                 <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 1.5, rowGap: 0.25 }}>
                     {cellsOf(row).map(cell => <Box key={cell.name} sx={{ display: 'contents' }}>
-                        <Typography component="dt" variant="body2" color="text.secondary">{cell.name}</Typography>
+                        <Typography component="dt" variant="body2" color="textSecondary">{cell.name}</Typography>
                         <Typography component="dd" variant="body2" sx={{ m: 0 }}><Cell {...cell.value} /></Typography>
                     </Box>)}
                 </Box>
@@ -171,7 +174,7 @@ export function SharedLaneCauseParts({ checked, lanes, assumptions, onSelectCloc
 function LocalFeeds({ feeds }: { feeds: readonly LocalFeedEntry[] | undefined }) {
     if (feeds === undefined || feeds.length === 0) return null;
     return <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.75 }} data-local-feeds="">
-        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>{CHECKED_LANES_COPY.localFeeds}</Typography>
+        <Typography variant="body2" color="textSecondary" sx={{ fontWeight: 600 }}>{CHECKED_LANES_COPY.localFeeds}</Typography>
         {feeds.map(feed => <Box key={`${feed.belt_id}-${feed.lane}`} data-local-feed={`${feed.belt_id}/${feed.lane}`}>
             <Typography variant="body2" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
                 <Box component="span" sx={{ fontWeight: 600 }}>{laneText(feed)}</Box>
@@ -180,7 +183,7 @@ function LocalFeeds({ feeds }: { feeds: readonly LocalFeedEntry[] | undefined })
                     {TONE_ICON.quiet}{feed.label}
                 </Box>
             </Typography>
-            <Typography variant="caption" component="div" color="text.secondary" data-local-feed-sentence="">{feed.sentence}</Typography>
+            <Typography variant="caption" component="div" color="textSecondary" data-local-feed-sentence="">{feed.sentence}</Typography>
         </Box>)}
     </Box>;
 }
@@ -212,7 +215,7 @@ export function LaneDiagnostics({ clock, onSelectClock }: LaneDiagnosticsProps) 
             ? <SharedLaneCauseParts checked={shown.checked} lanes={lanes} assumptions={clock.assumptions} onSelectClock={onSelectClock} />
             : line !== null && <Typography variant="body2" data-checked-line="">{line}</Typography>}
         <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 0.5 }}>{CHECKED_LANES_COPY.whatWasChecked}</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ fontWeight: 600, mb: 0.5 }}>{CHECKED_LANES_COPY.whatWasChecked}</Typography>
             <SharedLanesTable checked={shown.checked} lanes={lanes} assumptions={clock.assumptions} level={3} />
         </Box>
         <LocalFeeds feeds={feeds} />

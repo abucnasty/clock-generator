@@ -1,4 +1,5 @@
-import { Check, ContentCopy } from '@mui/icons-material';
+import Check from '@mui/icons-material/Check';
+import ContentCopy from '@mui/icons-material/ContentCopy';
 import { Alert, Box, Button, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -61,7 +62,7 @@ export function InstallClockDialog({ open, onClose, selected, blueprint_string, 
             {swings && <><Tooltip title={outputSwingDetail(selected)} describeChild><span tabIndex={0}>{swings}</span></Tooltip> · </>}
             {wakeUpsText(selected).value.replace(' a minute', ' wakeups/min')}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="p">{fullClockName(selected)}</Typography>
+        <Typography variant="caption" color="textSecondary" component="p">{fullClockName(selected)}</Typography>
         {warning && <Alert severity="warning" sx={{ mt: 1 }}>{warning}</Alert>}
         <Tabs value={tab} onChange={(_, value: 'guide' | 'wiring') => setTab(value)} aria-label="Installation help" sx={{ mt: 1, borderBottom: 1, borderColor: 'divider' }}>
             <Tab label="Guide" value="guide" {...tabProps(id, 'guide')} />

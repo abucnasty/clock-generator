@@ -1,7 +1,7 @@
 use super::*;
 
 fn new_line(length: i64) -> JoinLine {
-    JoinLine { length, feeds: None, end: End::None, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap: 8 }
+    JoinLine { length, feeds: None, end: End::None, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap: 8 }
 }
 
 pub(super) struct Rng(pub(super) u64);
@@ -30,7 +30,7 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
             splitter_input: None,
             ups: vec![],
             senders: vec![],
-            stacks: vec![],
+            stacks: Default::default(),
             cap: 8,
         })
         .collect();
@@ -270,4 +270,49 @@ fn evidence_first_hold_matches_the_tick_model_during_a_long_advance() {
         assert_same(&belt, &oracle, 640);
     }
     assert!(belt.hands.evidence.as_ref().unwrap().records[0].held.is_some());
+}
+
+#[test]
+fn joined_paths_keep_the_original_lines_positions_and_keys() {
+    for seed in 1..=96 {
+        let mut rng = Rng(seed * 0x9e37_79b9);
+        let mut belt = random_belt(&mut rng, (seed % 2) as i64, false);
+        let mut oracle = belt.clone();
+        belt.join_paths();
+        assert!(belt.order.len() < oracle.order.len());
+        let mut tick = 0;
+        for _ in 0..320 {
+            tick += if rng.below(8) == 0 { rng.below(36) } else { rng.below(3) };
+            oracle.advance_tick_oracle(tick);
+            belt.advance_to(tick);
+            let at = rng.below(belt.drops.len() as i64);
+            match rng.below(32) {
+                0 => { belt.shut_infinite_end(tick); oracle.shut_infinite_end(tick); }
+                1 => { belt.open_infinite_end(tick); oracle.open_infinite_end(tick); }
+                _ => assert_eq!(belt.put_down(at, tick), oracle.put_down(at, tick), "seed {seed}, tick {tick}"),
+            }
+            let (mut key, mut expected) = (vec![], vec![]);
+            belt.key_into_advanced(&mut key);
+            oracle.key_into_advanced(&mut expected);
+            assert_eq!(key, expected, "seed {seed}, tick {tick}");
+            for (i, line) in oracle.lines.iter().enumerate() {
+                assert!(belt.recorded_stacks(i).eq(line.stacks.iter()), "seed {seed}, tick {tick}, line {i}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_two_neighbors_give_the_same_landings_as_the_whole_line() {
+    let mut rng = Rng(0x5f20_98ab);
+    for _ in 0..20_000 {
+        let point = 2 * STEP + rng.below(4 * GAP);
+        let head = rng.below(STEP);
+        let mut positions: Vec<_> = (0..rng.below(16)).map(|_| rng.below(8 * GAP)).collect();
+        positions.sort_unstable();
+        let stacks: LineStacks = positions.iter().enumerate().map(|(i, &position)| JoinStack { id: i as i64, position }).collect();
+        let near = stacks.neighbors(point);
+        assert_eq!(OutputBelt::landing_among(point, &near), OutputBelt::landing_among(point, &positions));
+        assert_eq!(side_load_spot(point, head, &near), side_load_spot(point, head, &positions));
+    }
 }

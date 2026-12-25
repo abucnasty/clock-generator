@@ -1,4 +1,12 @@
-import { Add, ArrowDropDown, Check, ContentCopy, DeleteOutline, Download, Edit, FolderOpen, WarningAmber } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
+import Check from '@mui/icons-material/Check';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import DeleteOutline from '@mui/icons-material/DeleteOutlineOutlined';
+import Download from '@mui/icons-material/Download';
+import Edit from '@mui/icons-material/Edit';
+import FolderOpen from '@mui/icons-material/FolderOpen';
+import WarningAmber from '@mui/icons-material/WarningAmber';
 import {
     Box,
     Button,

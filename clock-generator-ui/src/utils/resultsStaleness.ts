@@ -1,6 +1,6 @@
 import { formatRateText } from './numberText';
 import { productKindOf } from './fluids';
-import { canonicalRate, itemLabel, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { buildKeyOf, itemLabel, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import type { TargetCounts } from './targetCounts';
 import { nameInSentence } from './entityLabel';
@@ -33,10 +33,10 @@ export interface GeneratedFor {
 
 /**
  * The one definition of a config's key, for generations and validations: two configs with the same key are the
- * same build. Every edit to the form, putting a value back included, gives the key of the form as it now is.
+ * same build, whatever pasted blueprint they keep. Every edit to the form, putting a value back included, gives the key of the form as it now is.
  */
 export function configKeyOf(config: Config): string {
-    return JSON.stringify(canonicalRate(config));
+    return buildKeyOf(config);
 }
 
 export function generatedForOf(config: Config, at: number = Date.now()): GeneratedFor {

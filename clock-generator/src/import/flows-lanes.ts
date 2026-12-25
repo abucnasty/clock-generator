@@ -10,6 +10,7 @@ import type { CircuitSet, DrillRule, DropHand, FlowQuestion, FlowsData, FlowsEnt
 export type FlowInserter = { n: number; pickup: Point; drop: Point; source: InserterEnds["source"]; sink: InserterEnds["sink"]; mirror: boolean };
 
 export interface FlowsSolveContext {
+    editor_loader_items: ReadonlyMap<number, string>;
     world: BuildWorld;
     geometry: BuildGeometry;
     data: FlowsData;
@@ -149,6 +150,11 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             const c = whitelist(ins.n) ?? sinkAccepts(ins) ?? (ins.sink ? fit_ingredients.get(ins.sink.entity_number) : undefined);
             if (c) for (const x of c) if (lets(ins, x)) takers.add(x);
         }
+        const loader_name = ctx.editor_loader_items.get(line.first);
+        const loader_item = loader_name && !waiting && !line.pieces.some(p => PHYSICAL_LANES.some(l => {
+            const k = laneKey(p, l);
+            return wired_reach.has(k) || unread_fed.has(k) || drill_reach.has(k) || possible_drops.has(k);
+        })) ? [...takers].find(item => item.name === loader_name && item.quality === "normal") : undefined;
         const filtered_silo = pickup_arms.some(ins => silo_takers.includes(ins) && [...(whitelist(ins.n) ?? [])].some(item => item.quality !== "normal"));
         const fuel = fuel_takers.get(line.first) ?? [];
         const fuels = new ItemSet(fuel.flatMap(taker => taker.fuels));
@@ -263,10 +269,16 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                 } else if (fed) {
                     items = new ItemSet();
                     source = "other-lane";
-                } else if (other_answer !== undefined && !waiting) {
-                    // nothing drops onto the line and the other lane is answered: this lane holds what the takers can still take
+                } else if (loader_item && !filtered_silo && other_answer === undefined) {
+                    items = new ItemSet([loader_item]);
+                    source = "takers";
+                    fills.set(key, loader_item);
+                } else if (other_answer !== undefined && !waiting && !(other_answer === null && takers.size === 0)) {
+                    // Nothing drops onto the line and the other lane is answered. One item left fills this lane, none leaves it
+                    // empty; with more left it is asked with every item, as both lanes can hold the same one. An empty other
+                    // lane of a line with no candidates says nothing of this one: it stays asked.
                     const left = [...takers].filter((x) => !sameItem(x, other_answer));
-                    items = new ItemSet(left);
+                    items = left.length > 1 ? takers : new ItemSet(left);
                     if (left.length === 0) source = "other-lane";
                     else {
                         source = "takers";

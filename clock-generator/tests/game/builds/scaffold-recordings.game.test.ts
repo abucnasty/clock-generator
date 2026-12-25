@@ -15,7 +15,8 @@ import { HarnessOptions, HarnessResult, Seed } from "../../../src/harness/factor
 import { generateClockAlternatives } from "../../../src/crafting/alternatives";
 import { outputInserters, outputPerWindowCycle, recipesMaking } from "../../../src/harness/recording-output";
 import { composeProbeSource } from "../helpers/probe-source";
-import { clockHash, readControls } from "./clock-controls";
+import { clockHash } from "../../../src/crafting/clock-identity";
+import { readControls } from "./clock-controls";
 import { matchRecordingToConfig } from "../../../src/verification/entity-matching";
 import { wakeUpsOfRecording } from "../../../src/verification/recording-wake-ups";
 import { compareRecordings } from "../../../src/verification/compare-recordings";
@@ -92,7 +93,7 @@ const AGRICULTURAL_SCIENCE_WAKE_UPS_OPEN = "the game counts a wake of the insert
     + "their window opens, where the nutrient biochamber puts out the products it holds as they take, and the simulator does not: "
     + "134.3 a minute each in the game against 34.5 to 36.4 in the simulator, 1,361.9 in all against 880.8 (1,383.2 with belts backed up; 2026-10-24; "
     + "1,791.4 against 1,257.8 on the clock before, whose loop inserters were always on); "
-    + "these figures are of the one-copy build on the clocks of 2026-10-24: this test does not count the wake-ups of a build of copies, so they were not taken again on the clock of #818 (997b3c3c)";
+    + "these figures are of the one-copy build on the clocks of 2026-10-24: this test does not count the wake-ups of a build of copies, so they were not taken again on the clock of #818 (bfc2e963)";
 /**
  * Iron bacteria: with windows on the loop's two inserters the game counts about three times the simulator's wake-ups, where the two agreed
  * within the tolerance while they were always on. The series' method is a known miss on biochambers (GOALS.md, goal 2), the harness seeds
@@ -101,7 +102,7 @@ const AGRICULTURAL_SCIENCE_WAKE_UPS_OPEN = "the game counts a wake of the insert
  * simulator's 3,534.7 a minute with the loop always on, which the game was within the tolerance of.
  */
 const IRON_BACTERIA_WAKE_UPS_OPEN = "with windows on the loop's two inserters the game counts about three times the simulator's wake-ups: "
-    + "1,043.3 a minute in all against 358.2 on the clock of #818 (Time-Study Windows, 3f820d74; Factorio 2.1.24, 2026-11-18), where the two agreed while the loop was always on; "
+    + "1,043.3 a minute in all against 358.2 on the clock of #818 (Time-Study Windows, c537fd21; Factorio 2.1.24, 2026-11-18), where the two agreed while the loop was always on; "
     + "the figures of each inserter (1,499.8 against 516.4 on the clock before, 2026-10-24) were not taken again";
 /**
  * Places in the window cycle the simulator starts the clock at to find the steady state the game settled into, when the
@@ -229,9 +230,9 @@ const BUILDS: Record<string, ScaffoldBuild> = {
         warmup_ticks: 300,
         copies: 5,
         // Recorded again at Factorio on Takt Batches (2 output swings each output cycle, a window cycle of 960
-        // ticks, clock 997b3c3c: windows on the four egg inserters), from the staged start to steady state and a minute more
+        // ticks, clock bfc2e963: windows on the four egg inserters), from the staged start to steady state and a minute more
         // (10 window cycles): every copy makes 656, 784 and 736 of 800 in its first three window cycles (the start-up) and 800 in each
-        // of the seven after, from tick 2,880 on. Judged by the standing rule (decision 956): per copy, every window cycle from the
+        // of the seven after, from tick 2,880 on. Judged by the standing rule: per copy, every window cycle from the
         // first third of the samples on (cycles 5 to 10), all at 800. The five copies are alike: copies 1 to 5, by x from the west, as
         // the copies are found. The machines run at the config's speed and productivity. The clock before (Time-Study Windows,
         // 8de16d68, 400 a copy in a window cycle of 480) was with other dips, which belong to it; before
@@ -251,7 +252,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // until such a trial ran on. That was the one-copy build. On the five copies the lanes are dead ends, the
     // clocks are made for backed-up belts either way, and the same clock is selected as with belts that move (Time-Study
     // Windows, clock 8de16d68): at Factorio, 400 on each of the five copies in each of the 7
-    // window cycles checked. Since windows on the four egg inserters the same clock is Takt Batches (997b3c3c), and the
+    // window cycles checked. Since windows on the four egg inserters the same clock is Takt Batches (bfc2e963), and the
     // entry is recorded from the staged start, as the build with belts that move is and as the judged start of the generator
     // is (the harness does not read the lane ends: only the clock differs, and it is the same): the same start-up as that
     // build, judged the same way (from the first third of the samples on), Factorio. Its start before, a warm-up of 300 ticks and a seed of 200 eggs until steady state
@@ -617,7 +618,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
         seed: [{ target: { recipe: "iron-bacteria-cultivation" }, item: "iron-bacteria", count: 50 }],
         warmup_ticks: 300,
         // recorded again at Factorio on Time-Study Windows (2 output swings each output cycle, subtick, a window cycle of 1,728
-        // ticks, clock 3f820d74: windows on the loop's inserters): 10,944 in each of the 2 window cycles after the first, no difference between
+        // ticks, clock c537fd21: windows on the loop's inserters): 10,944 in each of the 2 window cycles after the first, no difference between
         // the game and the simulator in what any inserter or machine moved, and the wake-ups below. Recorded on Takt Batches
         // with 6 output swings (clock e1c6fc90): 10,944 in every one of the 20 repeats after the first
         wake_ups_open: IRON_BACTERIA_WAKE_UPS_OPEN,
@@ -689,7 +690,7 @@ test("every build with a pinned clock is a build of this file", () => {
 });
 
 // one build at a time: each test waits for its own recording before the next starts
-describe.sequential("the selected clock holds the target rate in Factorio", () => {
+describe("the selected clock holds the target rate in Factorio", { concurrent: false }, () => {
     for (const [name, build] of Object.entries(BUILDS)) {
         const title = build.own_clock
             ? `the ${name} build leaves copy ${build.own_clock.short_copies.join(", ")} short, as it is known to, and every other copy at its target`

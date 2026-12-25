@@ -42,6 +42,7 @@ blueprint.
 
    A question is about a fact that the blueprint does not show: what a mining drill mines, what a lane of a belt holds,
    or if all the copies use one belt. **Import Selected** stays off while a question has no answer.
+   If a lane is empty, choose **Nothing**.
 
 7. If the dialog shows **Section to clock**, choose the section to make a clock for.
 
@@ -49,16 +50,17 @@ blueprint.
 
 8. Read the **Setpoint** row. Set the item, the rate and the number of copies if they are not right.
 
-   If your build has a setpoint already, tick **Setpoint** to replace it. If it has none, the site sets it to the
-   estimated maximum output of the machines. At the maximum rate, the clock has no time for recovery. To give the clock
-   time for recovery, decrease the rate.
+   The site sets it to the estimated maximum output of the machines, rounded down. If your build has a setpoint already,
+   the import replaces it. To keep it, untick **Setpoint**. At the maximum rate, the clock has no time for recovery. To
+   give the clock time for recovery, decrease the rate.
 
 9. Read the notes under the parts.
 
    A note tells what the site did not read, or what the blueprint cannot show. The mark **please check** shows a value
    that the site did not check in the game.
 
-10. Make sure that each part you want is selected. Then click **Import Selected**.
+10. Make sure that each part you want is selected. Then click **Import Selected**. The import replaces
+    the build on the site. To keep a part of it, untick that part.
 
 ## Result
 

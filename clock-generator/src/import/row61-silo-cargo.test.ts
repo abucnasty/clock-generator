@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import pako from "pako";
+import * as pako from "pako";
 import { expect, it } from "vitest";
 import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal, insertersScopeProblem } from "../config/inserter-scope";

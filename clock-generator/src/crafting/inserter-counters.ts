@@ -57,8 +57,9 @@ export interface InserterCount {
     waiting_for_space: WaitAtEnd;
 
     /**
-     * Ticks a minute in which its hand grew, and the hand already held at the first counted tick, which the range begins
-     * in the middle of: a swing the range counts always has a grab it counts
+     * Ticks a minute in which its hand grew. A hand already held at the first counted tick, which the range begins in the
+     * middle of, counts as one more where the range ends with an empty hand: a swing the range counts then always has a
+     * grab it counts. Where a hand is held at the end too, as over a whole repeat, its own grab stands for that swing's.
      */
     grabs_per_minute: number;
     /**
@@ -234,8 +235,9 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
         let switch_ons = 0;
         let switch_offs = 0;
         let ons_at_rest = 0;
-        // a hand held at the first counted tick was grabbed before the range: it is counted as a grab, the swing it ends being counted
-        let grabs = (held[first - 1] ?? 0) > 0 ? 1 : 0;
+        // a hand held at the first counted tick was grabbed before the range: it is counted as a grab, the swing it ends being
+        // counted, unless the range ends with a hand whose swing is not counted (over a repeat that is the same hand)
+        let grabs = (held[first - 1] ?? 0) > 0 && !((held[to_tick - 1] ?? 0) > 0) ? 1 : 0;
         let swings = 0;
         let part_hand_swings = 0;
         let extra_grabs = 0;

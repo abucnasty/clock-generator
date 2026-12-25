@@ -1,14 +1,13 @@
 #!/bin/sh
 # scripts/sweep.sh <out dir> [processes, default 6]
-# Every potential clock of every sample, one JSON a sample (see sweep-sample.js). Build first: `npx tsc`.
+# Every potential clock of every sample, one JSON a sample (see sweep-sample.js). Build first: `npm run compile`.
 # About 2 minutes with 6 processes, and 8 GB at the start: run `free -g` first. BACKED_UP=1 turns "Backed-up belts" on. SEARCH=1 turns "Search for fewer wake-ups" on, which runs the four searches for every sample and takes
 # about 4 minutes: without it they only run where no other clock is stable. START_DEPENDENCE=1 tries every clock from
 # the other starts too (docs/stability.md, "How a clock is started").
 #
 # Run it before and after a change to the simulator or the planner, then scripts/compare-sweeps.py.
 # For the sweep of another commit, build a worktree of it and name it:
-#   git worktree add .scratch/base <commit> && ln -s "$PWD/node_modules" .scratch/base/clock-generator/node_modules
-#   (cd .scratch/base/clock-generator && npx tsc)
+#   git worktree add .scratch/base <commit> && .scratch/base/clock-generator/scripts/worktree/setup.sh .scratch/base --no-ui
 #   CLOCK_GENERATOR_ROOT=.scratch/base/clock-generator scripts/sweep.sh .scratch/base-off
 # Keep results under .scratch/, which git ignores: /tmp is emptied on a reboot.
 here=$(cd "$(dirname "$0")" && pwd)

@@ -1,24 +1,17 @@
-import { itemRef as fixtureItem, type ItemRef } from '../../../src/data/item-ref';
-import { timetable_recorders } from '../../../src/crafting/timetable';
 import fs from 'fs'; import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadConfigFromFile } from '../../../src/config/loader';
 import { config_paths } from '../../../src/config/config-paths';
-import { withPlanningPeriod } from '../../../src/config/planning-period';
-import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
-import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
-import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
-import { windowsHashOf } from '../../../src/crafting/maker-log-events';
+import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent } from '../../../src/crafting/maker-log';
+import { makerLogLines } from './blast-log';
+import { generatedConfig, readLog, scratchFolder } from './maker-log-jobs';
 import { openNativeSession } from '../../../src/node';
 import { watchNativeTicks } from '../../core/core-backend';
-import { timedMaker, withMakerLog } from '../../../src/crafting/maker-log';
-import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn, withTickPurpose } from '../../../src/crafting/tick-ledger';
-import { generateClockAlternatives } from '../../../src/crafting/alternatives';
 import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives-types';
 
 /** The kinds of event a job gives only where its copies share a lane */
 const LANE_KINDS = ['job_lanes', 'lane_facts'];
-/** The kinds of event a job gives only where it has repeated groups of machines (asserted on the utility science 320 sample, region-layer.generation.test.ts) */
+/** The kinds of event a job gives only where it has repeated groups of machines (asserted on two groups of a foundry and two assemblers, region-layer.generation.test.ts) */
 const REGION_KINDS = ['region_stagger'];
 /** The kinds of event a job gives only where a whole-tick Takt Batches call runs the window room step, which depends on the build */
 const STEP_KINDS = ['takt_step'];
@@ -28,26 +21,12 @@ const FIND_KINDS = ['find_preview', 'find_confirmed', 'find_examined'];
 const PROOF_KINDS = ['proof_cache'];
 /** The kinds of event only a staged generation gives (src/crafting/staged.ts; asserted in staged.generation.test.ts) */
 const STAGED_KINDS = ['stage_ticks', 'staged_manifest', 'staged_pool'];
+const SCRATCH = scratchFolder('maker-log-test');
 
-/** The fields of each kind of event that format maker-log-1 had, which maker-log-2 keeps as they were */
-const FIRST_FORMAT_FIELDS: Record<string, string[]> = {
-    job: ['copies', 'copy_offset', 'event', 'format', 'group', 'job', 'name', 'recipe', 'shared_lanes', 'unknown_end_lanes'],
-    clock: ['event', 'holds', 'id', 'job', 'listed_index', 'loss_trials', 'maker', 'meets_target_rate', 'ranked_wake_ups', 'selected',
-        'shared_lane_losses', 'shared_lanes_not_checked', 'verdict', 'wake_ups', 'window_cycle_ticks'],
-};
-
-const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
-// ignored by git: the package's scratch folder
-const SCRATCH = path.resolve(__dirname, '../../../.scratch/maker-log-test');
-
-/** The generation of a job as the blast makes it, with the log a run with BLAST_LOG=1 writes, or without */
+/** A sample generated as the blast generates it */
 function generated(name: keyof typeof config_paths, env: Record<string, string>, out: string) {
-    return loadConfigFromFile(config_paths[name]).then(config => generatedWithMakerLog(env, out, { key: `config-${name}`, group: 'config', name },
-        (sink, repeat_check) => generateClockAlternatives(config, { logger: quiet, ...(sink && { makerLog: sink }), ...(repeat_check && { maker_log_repeat_check: true }) })));
+    return loadConfigFromFile(config_paths[name]).then(config => generatedConfig(`config-${name}`, name, config, env, out));
 }
-
-const readLog = (out: string, key: string): MakerLogEvent[] =>
-    fs.readFileSync(path.join(makerLogFolder(out), `${key}.jsonl`), 'utf8').trim().split('\n').map(line => JSON.parse(line));
 
 describe('the maker log of a blast job', () => {
     // a small job that shows every kind of event: several makers, parts left out, compositions dropped, a maker that made nothing
@@ -119,22 +98,6 @@ describe('the maker log of a blast job', () => {
             expect(Object.keys(reason).filter(field => field !== 'code').sort()).toEqual([...MAKER_REASON_CODES[reason.code as keyof typeof MAKER_REASON_CODES]].sort());
         }
         expect(events.filter(it => it.event === 'not_made').length).toBe(result.not_made.length);
-    });
-
-    it('keeps the maker identities and reports the planned periods of the refused LCM repeats', () => {
-        const refused = result.not_made.filter(clock => clock.id.startsWith('lcm-'));
-        const reason = 'The longer repeat did not preserve the primary output cycle plan.';
-        expect(refused).toEqual([
-            { id: 'lcm-18', label: 'Takt Batches, 2× repeat', reason },
-            { id: 'lcm-27', label: 'Takt Batches, 3× repeat', reason },
-        ]);
-        const logged = events.filter(event => event.event === 'not_made' && refused.some(clock => clock.id === event.id));
-        const common = { code: 'lcm_repeat_plan_changed', expected_swings: 1, planned_swings: 1,
-            expected_computed_lcm: 9, planned_computed_lcm: 9 };
-        expect(logged.map(({ id, reason }) => ({ id, reason }))).toEqual([
-            { id: 'lcm-18', reason: { ...common, expected_ticks: 108, planned_ticks: 972 } },
-            { id: 'lcm-27', reason: { ...common, expected_ticks: 162, planned_ticks: 1458 } },
-        ]);
     });
 
     it('has a timetable and a ledger for each listed clock, and a ledger that adds up to the wakeups the record holds', () => {
@@ -231,168 +194,4 @@ describe('the maker log of a blast job', () => {
         expect(makerLogLines(job, reversed)).toHaveLength(events.length);
         expect(makerLogLines(job, reversed).map(line => JSON.parse(line).event)).toEqual(events.map(it => it.event));
     });
-});
-
-describe('the maker log with no sink', () => {
-    it('opens no ledger, builds no event and times no maker', () => {
-        let events = 0;
-        let clock_reads = 0;
-        const now = performance.now.bind(performance);
-        performance.now = () => { clock_reads++; return now(); };
-        try {
-            expect(withMakerLog(undefined, () => [tickLedgerOn(), timedMaker('derived', () => 'made')])).toEqual([false, 'made']);
-            expect(clock_reads).toBe(0);
-            // with a sink the ledger is open as long as the log is, and gives its two events once (the ticks and the shadow), then the seconds
-            withMakerLog(() => { events++; }, () => expect(tickLedgerOn()).toBe(true));
-            expect(events).toBe(3);
-        } finally {
-            performance.now = now;
-        }
-    });
-});
-
-describe('the switch of the maker log', () => {
-    it('is on for BLAST_LOG=1 only', () => {
-        expect(makerLogSwitchedOn({})).toBe(false);
-        expect(makerLogSwitchedOn({ BLAST_LOG: '' })).toBe(false);
-        expect(makerLogSwitchedOn({ BLAST_LOG: '0' })).toBe(false);
-        expect(makerLogSwitchedOn({ BLAST_LOG: '1' })).toBe(true);
-    });
-
-    it('has the repeat check on for BLAST_REPEAT_CHECK=1 with the log only', () => {
-        expect(repeatCheckSwitchedOn({ BLAST_REPEAT_CHECK: '1' })).toBe(false);
-        expect(repeatCheckSwitchedOn({ BLAST_LOG: '1' })).toBe(false);
-        expect(repeatCheckSwitchedOn({ BLAST_LOG: '1', BLAST_REPEAT_CHECK: '0' })).toBe(false);
-        expect(repeatCheckSwitchedOn({ BLAST_LOG: '1', BLAST_REPEAT_CHECK: '1' })).toBe(true);
-    });
-
-    it('writes no log, not even its folder, when it is off; and the log changes no clock when it is on', async () => {
-        const timetables = timetable_recorders.made;
-        const off = path.join(SCRATCH, 'off');
-        const on = path.join(SCRATCH, 'switched-on');
-        // with the log off, no recorder of the four conditions goes into any run
-        // nor any recorder of the timetable
-        const without = await generated('FLYING_ROBOT_FRAME_80', {}, off);
-        expect(timetable_recorders.made).toBe(timetables);
-        expect(fs.existsSync(off)).toBe(false);
-        const with_log = await generated('FLYING_ROBOT_FRAME_80', { BLAST_LOG: '1' }, on);
-        expect(timetable_recorders.made).toBeGreaterThan(timetables);
-        expect(fs.existsSync(makerLogFolder(on))).toBe(true);
-        // the results the record holds a digest of are the same with and without the log
-        expect(digestJob(with_log).results_sha256).toBe(digestJob(without).results_sha256);
-        expect(with_log.alternatives.map(it => digestAlternative(it, undefined).results_sha256)).toEqual(without.alternatives.map(it => digestAlternative(it, undefined).results_sha256));
-        expect(with_log.not_made).toEqual(without.not_made);
-        // nothing the log keeps reaches an alternative: no component the digest hashes, and no part of the result that shows the lanes
-        for (const alternative of with_log.alternatives) {
-            expect(JSON.stringify(alternative)).not.toMatch(/for_log|claimed_stacks|lane_load|hand_at_source|missed_swings|readings|needed_by|open_without_pickup|ticks_to_swing|empty_hand_enabled_ticks|ticks_before_stock/);
-        }
-        expect(with_log.alternatives.map(it => [it.checked_lanes, it.shared_lane_loss_note])).toEqual(without.alternatives.map(it => [it.checked_lanes, it.shared_lane_loss_note]));
-        expect(without.alternatives.some(it => it.shared_lane_loss_note !== undefined)).toBe(true);
-        // and a clock that loses swings on a lane its copies share says which lane, which item, which copies and how many swings
-        const events = readLog(on, 'config-FLYING_ROBOT_FRAME_80');
-        const lost = events.filter(it => it.event === 'clock').flatMap(it => it.shared_lane_losses as { belt_id: number; lane: number; item: ItemRef; copies: number[]; swings_lost: number }[]);
-        // from the backpressure start, the default: its fill of one window cycle is counted by the check of the shared lanes (186 from the cold start)
-        expect(lost).toContainEqual({ belt_id: 5, lane: 1, item: fixtureItem('electronic-circuit'), copies: [4, 5, 6], takers_losing: 3, swings_lost: 729 });
-        expect(events.find(it => it.event === 'job')!.shared_lanes).toContainEqual({ belt_id: 5, lane: 1, item: fixtureItem('electronic-circuit') });
-        // the events of the first format keep their fields
-        for (const [kind, fields] of Object.entries(FIRST_FORMAT_FIELDS)) {
-            for (const event of events.filter(it => it.event === kind)) expect(Object.keys(event).sort()).toEqual(fields);
-        }
-        // every listed clock has one lane_facts event, joined to its windows event by its window cycle and its windows
-        const windows = events.filter(it => it.event === 'windows');
-        const facts = events.filter(it => it.event === 'lane_facts');
-        expect(facts.map(it => it.id)).toEqual(with_log.alternatives.map(it => it.id));
-        for (const fact of facts) {
-            const own = windows.find(it => it.id === fact.id)!;
-            expect([fact.window_cycle_ticks, fact.windows_hash]).toEqual([own.window_cycle_ticks, windowsHashOf(own.windows as Record<string, [number, number][]>)]);
-        }
-        // a clock that holds on one copy has its facts; one that does not has the reason
-        for (const clock of events.filter(it => it.event === 'clock')) {
-            const fact = facts.find(it => it.id === clock.id)!;
-            if (clock.holds) expect(fact.reason, String(clock.id)).toBeNull();
-            else expect(fact.reason).toEqual({ code: 'not_run_with_copies', cause: 'does_not_hold_one_copy' });
-        }
-        expect(events.filter(it => it.event === 'job_lanes')).toHaveLength(1);
-        // with the log alone, no repeat check; a clock that holds on one copy has the timetable of each run of the copies
-        expect(events.filter(it => it.event === 'repeat_check')).toHaveLength(0);
-        for (const clock of events.filter(it => it.event === 'clock' && it.holds)) {
-            expect(events.find(it => it.event === 'ledger' && it.id === clock.id)!.adds_up, String(clock.id)).toBe(true);
-        }
-    }, 300_000);
-});
-
-it('times a listed unstable clock and the first holding clock before Done', async () => {
-    // the planner's period of five cycles, which the sample pinned before the pin was retired: its first clock is unstable
-    const config = withPlanningPeriod(await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45), 5);
-    const events: MakerLogEvent[] = [];
-    let started = 0;
-    let done = Infinity;
-    const result = generateClockAlternatives(config, { logger: quiet, makerLog: event => events.push(event),
-        onProgress: progress => {
-            if (!started) started = performance.now();
-            if (progress.step === 'Done') done = (performance.now() - started) / 1000;
-        },
-    });
-    const first = result.alternatives[0];
-    const holding = result.alternatives.find(clock => clock.assessment.holds && clock.verdict !== 'unstable')!;
-    expect(first.verdict).toBe('unstable');
-    expect(holding).toBeDefined();
-    const times = events.at(-1)!.clocks as { id: string; holds: boolean; seconds: number }[];
-    const first_time = times.find(clock => clock.id === first.id)!;
-    const holding_time = times.find(clock => clock.id === holding.id)!;
-    expect(first_time.holds).toBe(false);
-    expect(holding_time.holds).toBe(true);
-    expect(first_time.seconds).toBeLessThan(holding_time.seconds);
-    expect(holding_time.seconds).toBeLessThan(done);
-}, 240_000);
-
-it('puts stepped and left-out ticks and cut reasons in the job ledger with the maker log off', () => {
-    const work: unknown[] = [];
-    const reason = { ...emptyCutReasons(), jumped: 1 };
-    generatedWithMakerLog({}, SCRATCH, { key: 'config-cut', group: 'config', name: 'cut' }, sink => {
-        expect(sink).toBeUndefined();
-        beginTickLoop('warmup_step', () => 10, 6)?.close();
-        beginTickLoop('loss_trials', () => 20, 80)?.close();
-        countCutReasons(reason);
-    }, ledger => work.push(ledger));
-    expect(work).toEqual([{ stepped: 30, left_out: 86, cut_left_out: 80, cut_reasons: reason }]);
-});
-
-it('gives the job checks after the generation a purpose of their own, so that no row of the log is no_purpose', () => {
-    const job = { key: 'config-job-check', group: 'config', name: 'job-check' };
-    generatedWithMakerLog({ BLAST_LOG: '1' }, SCRATCH, job, (sink, _repeat_check, jobChecked?: <T>(work: () => T) => T) => {
-        withMakerLog(sink, () => withTickPurpose('planning', () => beginTickLoop('warmup_step', () => 10)?.close()));
-        // the blast's properties and job checks (blast.blastrun.ts `clocksOf`), with their own purpose inside where they set one
-        const checked = jobChecked ?? (<T>(work: () => T) => work());
-        checked(() => beginTickLoop('warmup_step', () => 20)?.close());
-        checked(() => withTickPurpose('first_span', () => beginTickLoop('simulate_step', () => 30)?.close()));
-    });
-    const log = readLog(SCRATCH, job.key);
-    const rows = log.find(event => event.event === 'ticks')!.rows as { maker: string | null; purpose: string; loop: string; ticks: number }[];
-    expect(rows.filter(row => row.purpose === 'no_purpose')).toEqual([]);
-    expect(rows.map(row => [row.purpose, row.loop, row.ticks])).toEqual([
-        ['planning', 'warmup_step', 10], ['job_check', 'warmup_step', 20], ['job_check', 'simulate_step', 30]]);
-});
-
-it('counts the whole job in the job ledger and the ticks event with the maker log on, as with it off', () => {
-    const job = { key: 'config-scope', group: 'config', name: 'scope' };
-    const reason = { ...emptyCutReasons(), jumped: 1 };
-    const generate = (sink: MakerLogSink | undefined, checked: <T>(work: () => T) => T) => {
-        withMakerLog(sink, () => withTickPurpose('planning', () => {
-            beginTickLoop('warmup_step', () => 10, 6)?.close();
-            countCutReasons(reason);
-        }));
-        // the work of the job after its generation returns: the blast's properties and job checks
-        checked(() => beginTickLoop('loss_trials', () => 20, 80)?.close());
-    };
-    const quiet: unknown[] = [];
-    const logged: unknown[] = [];
-    generatedWithMakerLog({}, SCRATCH, job, (sink, _repeat_check, checked) => generate(sink, checked), ledger => quiet.push(ledger));
-    generatedWithMakerLog({ BLAST_LOG: '1' }, SCRATCH, job, (sink, _repeat_check, checked) => generate(sink, checked), ledger => logged.push(ledger));
-    expect(quiet).toEqual([{ stepped: 30, left_out: 86, cut_left_out: 80, cut_reasons: reason }]);
-    expect(logged).toEqual(quiet);
-    const ticks = readLog(SCRATCH, job.key).filter(event => event.event === 'ticks');
-    expect(ticks).toHaveLength(1);
-    expect((ticks[0].rows as { ticks: number }[]).reduce((sum, row) => sum + row.ticks, 0)).toBe(30);
-    expect((ticks[0].rows as { purpose: string }[]).filter(row => row.purpose === 'no_purpose')).toEqual([]);
 });

@@ -14,7 +14,7 @@ use crate::contracts::output_lines::{FallbackRule, LineEnd, OutputDrop, OutputLi
 use crate::input::OrderedJsonValue;
 use crate::output_belt::{End, JoinLine, JoinSplitter, OutputBelt};
 use crate::world::{Drop, World};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 type Res<T> = Result<T, String>;
@@ -708,7 +708,7 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         .iter()
         .map(|l| {
             let cap = ((l.length as f64) / 64.0).ceil() as usize + 2;
-            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap }
+            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap }
         })
         .collect();
     for (k, spec) in join.lines.iter().enumerate() {
@@ -866,6 +866,47 @@ fn on_a_modelled_belt(config: &Config, number: u64) -> bool {
 pub struct Installed {
     pub loaders: Vec<usize>,
     pub ids: Vec<String>,
+}
+
+/// One prepared world fixes the one-copy layout, its inserter order and
+/// traffic indices. A control swap changes none of them. Keep the model
+/// before any movement, with its evidence, so every run can choose whether
+/// to record it. The shared lanes of a copies run have their own install.
+#[derive(Default)]
+pub(crate) struct OneCopyLines(std::sync::OnceLock<Template>);
+
+struct Template {
+    belt: Option<Box<OutputBelt>>,
+    ids: Vec<String>,
+    statuses: Option<Vec<DropStatus>>,
+}
+
+impl OneCopyLines {
+    pub(crate) fn install(&self, world: &mut World, labels: &mut Labels, config: &Config, record: bool) -> Res<Option<Vec<DropStatus>>> {
+        if config.output_lines.is_none() {
+            return Ok(install_one_copy(world, labels, config)?.statuses.filter(|_| record));
+        }
+        if let Some(template) = self.0.get() {
+            if let Some(belt) = &template.belt {
+                let mut belt = (**belt).clone();
+                belt.done = world.tick;
+                for &(t, _, at, _) in &belt.hands.evidence.as_ref().expect("output lines record their drops").named {
+                    let traffic = &mut world.belts.traffics[t];
+                    *traffic = Traffic { output_drop: Some(at), ..Traffic::new(traffic.speed) };
+                }
+                world.belts.output_belt = Some(belt);
+                labels.output_belt_lines.clone_from(&template.ids);
+            }
+            return Ok(if record { template.statuses.clone() } else { None });
+        }
+        let outcome = install_one_copy(world, labels, config)?;
+        self.0.get_or_init(|| Template {
+            belt: outcome.installed.as_ref().map(|_| Box::new(world.belts.output_belt.as_ref().expect("installed").clone())),
+            ids: labels.output_belt_lines.clone(),
+            statuses: outcome.statuses.clone(),
+        });
+        Ok(outcome.statuses.filter(|_| record))
+    }
 }
 
 /// `installOutputBeltOfOneCopy` (`oneCopyOutputBelt`, then `putOutputBelt`) into a one-copy world at the tick it stands
@@ -1327,46 +1368,79 @@ pub fn judged_window(last: i64, window_cycle_ticks: f64) -> (i64, i64) {
 /// that started before the window's end as it stood then (`HandRecord::at`): its ticks counted from `origin`, each event at
 /// or after the end left out (null, or a stack not yet put). Every event carries its tick, so a reader cuts it back to any
 /// earlier end exactly.
-pub fn lines_member(statuses: &[DropStatus], window: (i64, i64), records: &[crate::output_belt_hands::HandRecord], origin: i64, ids: &[String], config: &Config) -> Value {
-    use crate::output_belt_hands::Blocker;
+pub(crate) fn lines_member<'a>(statuses: &'a [DropStatus], window: (i64, i64), records: &'a [crate::output_belt_hands::HandRecord], origin: i64, ids: &'a [String], config: &'a Config) -> impl Serialize + 'a {
+    use crate::output_belt_hands::{Blocker, HandRecord};
+    use crate::serialization::written::list;
+    #[derive(Serialize)]
+    struct Lines<H, S> {
+        hands: H,
+        statuses: S,
+        window: (i64, i64),
+    }
+    #[derive(Serialize)]
+    struct LineHand<'a, S> {
+        arrival: i64,
+        blocked: Option<i64>,
+        copy: i64,
+        crossed: Option<i64>,
+        free_cadence: bool,
+        held: Option<i64>,
+        inserter: u64,
+        join: Option<Join<'a>>,
+        last: Option<i64>,
+        line: &'a str,
+        queued: Option<i64>,
+        stacks: S,
+    }
+    #[derive(Serialize)]
+    #[serde(untagged)]
+    enum Join<'a> {
+        SideLoad { kind: &'static str, receiver: &'a str, sender: &'a str },
+        Splitter { input: &'a str, kind: &'static str, output: &'a str },
+        End { kind: &'static str, line: &'a str },
+    }
+    #[derive(Serialize)]
+    struct Stack<'a> {
+        merged: Option<i64>,
+        put: i64,
+        terminal: Option<Terminal<'a>>,
+    }
+    #[derive(Serialize)]
+    struct Terminal<'a> {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        belt: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        lane: Option<u64>,
+        line: &'a str,
+    }
     let (from, to) = window;
-    let tick = |t: Option<i64>| t.map(|t| t - origin);
-    let id = |l: usize| ids.get(l).cloned().unwrap_or_default();
-    let terminal_lanes = config.output_lines.as_ref().and_then(|l| l.terminal_lanes.clone()).unwrap_or_default();
-    let terminal = |l: usize| {
+    let tick = move |t: Option<i64>| t.map(|t| t - origin);
+    let id = move |l: usize| ids.get(l).map_or("", String::as_str);
+    let terminal_lanes = config.output_lines.as_ref().and_then(|l| l.terminal_lanes.as_deref()).unwrap_or_default();
+    let terminal = move |l: usize| {
         let line = id(l);
-        match terminal_lanes.iter().find(|t| t.line == line) {
-            Some(t) => serde_json::json!({"line": line, "belt": t.belt, "lane": t.lane}),
-            None => serde_json::json!({"line": line}),
+        let lane = terminal_lanes.iter().find(|t| t.line == line);
+        Terminal { belt: lane.map(|t| t.belt), lane: lane.map(|t| t.lane), line }
+    };
+    let hand = move |r: &HandRecord| {
+        let r = r.at(to + origin);
+        LineHand {
+            arrival: r.arrival - origin, blocked: tick(r.blocked), copy: r.copy, crossed: tick(r.crossed), free_cadence: r.free_cadence,
+            held: tick(r.held), inserter: r.inserter,
+            join: r.join.map(|j| match j {
+                Blocker::SideLoad { sender, receiver } => Join::SideLoad { kind: "side_load", receiver: id(receiver), sender: id(sender) },
+                Blocker::Splitter { input, output } => Join::Splitter { input: id(input), kind: "splitter", output: id(output) },
+                Blocker::End { line } => Join::End { kind: "end", line: id(line) },
+            }),
+            last: tick(r.last), line: id(r.line), queued: tick(r.queued),
+            stacks: list(r.stacks.into_iter().map(move |s| Stack { merged: tick(s.merged), put: s.put - origin, terminal: s.terminal.map(terminal) })),
         }
     };
-    let hands: Vec<Value> = records
-        .iter()
-        .filter(|r| r.arrival - origin < to)
-        .map(|r| {
-            let r = r.at(to + origin);
-            let join = r.join.map(|j| match j {
-                Blocker::SideLoad { sender, receiver } => serde_json::json!({"kind": "side_load", "sender": id(sender), "receiver": id(receiver)}),
-                Blocker::Splitter { input, output } => serde_json::json!({"kind": "splitter", "input": id(input), "output": id(output)}),
-                Blocker::End { line } => serde_json::json!({"kind": "end", "line": id(line)}),
-            });
-            let stacks: Vec<Value> = r
-                .stacks
-                .iter()
-                .map(|s| serde_json::json!({"put": s.put - origin, "merged": tick(s.merged), "terminal": s.terminal.map(terminal)}))
-                .collect();
-            serde_json::json!({
-                "inserter": r.inserter, "copy": r.copy, "line": id(r.line), "arrival": r.arrival - origin, "stacks": stacks,
-                "last": tick(r.last), "blocked": tick(r.blocked), "free_cadence": r.free_cadence, "queued": tick(r.queued), "held": tick(r.held),
-                "join": join, "crossed": tick(r.crossed),
-            })
-        })
-        .collect();
-    serde_json::json!({
-        "statuses": statuses.iter().map(|s| s.value("status")).collect::<Vec<_>>(),
-        "window": [from, to],
-        "hands": hands,
-    })
+    Lines {
+        hands: list(records.iter().filter(move |r| r.arrival - origin < to).map(hand)),
+        statuses: list(statuses.iter().map(|s| s.value("status"))),
+        window: (from, to),
+    }
 }
 
 /// The join's layout of the section's components `keep`: its lines, side loads (the hood's side as the join's

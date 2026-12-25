@@ -4,23 +4,36 @@
 // process.env in the engine, and every Generate on the dev server failed with "process is not defined" while every
 // check passed. The production build replaces `process.env` with `{}`, so only the dev server shows that one; the
 // production build is what is deployed. The three worker reference cases run on each server's plain URL.
+// Three pages run at once, each in a browser context of its own.
+// `--part 1/2` runs one part of the steps; all parts together run each step once (browser-steps.ts).
 // Needs the engine built and the game data and examples copied, which `npm run build` does, and, once,
-// `npx playwright install --only-shell chromium`.
+// `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium` (checkouts share the browsers, and without
+// the variable an install removes those of other Playwright versions).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { referenceMessage } from '../src/test/ordinaryReference.ts';
-import { withFindExpectations } from '../src/test/findExpectations.ts';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
 import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
 import { readCommittedJson } from 'clock-generator/committed-data';
+import { atOnce } from './at-once.ts';
+import { BROWSER_STEPS, BUILT, DEV, readPart, stepsOfPart } from './browser-steps.ts';
 
 // one machine and two inserters, so quick, and its generation runs the as-built check that read process.env
 // (automation science's does not reach it)
 const EXAMPLE = /^Logistic science pack/;
 const TIMEOUT_MS = 60_000;
+
+let part, planned;
+try {
+    part = readPart(process.argv.slice(2));
+    planned = stepsOfPart(BROWSER_STEPS, part);
+} catch (error) {
+    console.error(error.message);
+    process.exit(1);
+}
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 for (const file of ['public/data-filtered.json', 'public/examples/index.json', 'dist/index.html']) {
@@ -152,7 +165,7 @@ async function pageState(page) {
 /** The message of a caught error with the page's state */
 const failure = async (page, error) => `${error instanceof Error ? error.message : String(error)}\n${await pageState(page)}`;
 
-/** Generates the example on the page at `url`; returns the errors, none when a clock came */
+/** Generates the example on the page at `url` and reads its result text (`startText`); returns the errors, none when a clock came */
 async function generateAt(browser, url) {
     const errors = [];
     let reportError = () => {};
@@ -194,7 +207,9 @@ async function generateAt(browser, url) {
             }),
             failed,
         ]);
-        if (errors.length > 0) {
+        if (errors.length === 0) {
+            errors.push(...await startText(page, false));
+        } else {
             // what the page itself says went wrong
             for (const alert of await page.getByRole('alert').allInnerTexts()) {
                 errors.push(`alert on the page: ${alert}`);
@@ -250,10 +265,29 @@ async function coldStartSwitchAt(browser, url) {
 }
 
 /**
- * The result text that names the start (Model and tested starts) after a generation: the backpressure start by default,
+ * The result text that names the start (Model and tested starts) of the clock on `page`: the backpressure start by default,
  * the cold start only when the switch was on for it. With `SWITCH_SHOTS` set to a folder, a screenshot of the text goes there.
  */
-async function startTextAt(browser, url, cold) {
+async function startText(page, cold) {
+    const errors = [];
+    const results = page.getByRole('button', { name: 'Results', exact: true });
+    if (await results.getAttribute('aria-pressed') !== 'true') await results.click();
+    await page.getByRole('button', { name: 'Diagnostics', exact: true }).click();
+    const model = page.getByRole('dialog', { name: /^Diagnostics/ }).locator('[data-model-assumptions]');
+    await model.waitFor({ state: 'visible' });
+    if (!(await model.innerText()).includes('Tested from')) await model.getByText('Model and tested starts').click();
+    const text = await model.innerText();
+    const [said, notSaid] = cold ? ['Tested from a cold start', 'backpressure start'] : ['Tested from the backpressure start', 'cold start'];
+    if (!text.includes(said)) errors.push(`the result text lacks "${said}": ${text.slice(0, 160)}`);
+    if (text.includes(notSaid)) errors.push(`the result text says "${notSaid}" where the switch is ${cold ? 'on' : 'off'}`);
+    const card = page.locator('[data-clock-header]');
+    if ((await card.innerText()).includes(cold ? 'backpressure start' : 'cold start')) errors.push('the result card names the other start');
+    if (process.env.SWITCH_SHOTS) await model.screenshot({ path: `${process.env.SWITCH_SHOTS}/result-text-${cold ? 'cold' : 'default'}.png` });
+    return errors;
+}
+
+/** Generates with the cold start switch on and reads the result text (`startText`); `generateAt` reads that of the default start */
+async function coldStartTextAt(browser, url) {
     const errors = [];
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS);
@@ -261,27 +295,13 @@ async function startTextAt(browser, url, cold) {
     try {
         await page.goto(url);
         await pickExample(page, EXAMPLE);
-        if (cold) {
-            await ensureToggle(page, page.getByRole('button', { name: /^Advanced/ }), 'aria-expanded', 'true');
-            const toggle = page.getByRole('switch', { name: 'Judge from the cold start' });
-            await toggle.waitFor();
-            await toggle.click();
-        }
+        await ensureToggle(page, page.getByRole('button', { name: /^Advanced/ }), 'aria-expanded', 'true');
+        const toggle = page.getByRole('switch', { name: 'Judge from the cold start' });
+        await toggle.waitFor();
+        await toggle.click();
         await page.getByRole('button', { name: 'Generate', exact: true }).click();
         await page.getByRole('button', { name: 'Copy blueprint' }).waitFor();
-        const results = page.getByRole('button', { name: 'Results', exact: true });
-        if (await results.getAttribute('aria-pressed') !== 'true') await results.click();
-        await page.getByRole('button', { name: 'Diagnostics', exact: true }).click();
-        const model = page.getByRole('dialog', { name: /^Diagnostics/ }).locator('[data-model-assumptions]');
-        await model.waitFor({ state: 'visible' });
-        if (!(await model.innerText()).includes('Tested from')) await model.getByText('Model and tested starts').click();
-        const text = await model.innerText();
-        const [said, notSaid] = cold ? ['Tested from a cold start', 'backpressure start'] : ['Tested from the backpressure start', 'cold start'];
-        if (!text.includes(said)) errors.push(`the result text lacks "${said}": ${text.slice(0, 160)}`);
-        if (text.includes(notSaid)) errors.push(`the result text says "${notSaid}" where the switch is ${cold ? 'on' : 'off'}`);
-        const card = page.locator('[data-clock-header]');
-        if ((await card.innerText()).includes(cold ? 'backpressure start' : 'cold start')) errors.push('the result card names the other start');
-        if (process.env.SWITCH_SHOTS) await model.screenshot({ path: `${process.env.SWITCH_SHOTS}/result-text-${cold ? 'cold' : 'default'}.png` });
+        errors.push(...await startText(page, true));
     } catch (error) {
         errors.push(await failure(page, error));
     } finally {
@@ -580,7 +600,33 @@ function differingMember(actual, expected, at = '$') {
     return undefined;
 }
 
-async function onDefaultSimulator(browser, url, sample, example) {
+/** The chemical science example's finished result on the production build, as the browser keeps it between visits */
+let finishedResult;
+
+/** What the browser keeps of `page`, once the finished generation is in it */
+async function keptByBrowser(page) {
+    const kept = () => page.evaluate(() => new Promise((resolve, reject) => {
+        const open = indexedDB.open('clock-generator-results');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const count = open.result.transaction('records').objectStore('records').count();
+            count.onerror = () => reject(count.error);
+            count.onsuccess = () => {
+                open.result.close();
+                resolve(count.result > 0);
+            };
+        };
+    }));
+    const end = Date.now() + TIMEOUT_MS;
+    // not waitForFunction: it takes the promise itself for true
+    while (!(await kept())) {
+        if (Date.now() > end) throw new Error('the browser did not keep the finished result');
+        await settle(page);
+    }
+    return page.context().storageState({ indexedDB: true });
+}
+
+async function onDefaultSimulator(browser, url, sample, example, server) {
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS * 3);
     const errors = [];
@@ -660,7 +706,7 @@ async function onDefaultSimulator(browser, url, sample, example) {
         const results = await page.evaluate(() => window.__generated);
         const reference = readCommittedJson(new URL(`../src/test/worker-reference/${sample}.json.zst`, import.meta.url));
         // The last reference entry is the combination of the posted messages (tested in core.samples.test.ts).
-        const expected = withFindExpectations(sample, reference.slice(0, -1));
+        const expected = reference.slice(0, -1);
         if (results.length !== expected.length) errors.push(`expected ${expected.length} worker results, received ${results.length}`);
         for (let i = 0; i < Math.min(expected.length, results.length); i++) {
             const difference = differingMember(referenceMessage(results[i]), expected[i]);
@@ -670,6 +716,7 @@ async function onDefaultSimulator(browser, url, sample, example) {
         const summary = summaries.find(line => line.outcome === 'done');
         if (!(summary?.answered > 0) || summary.panics !== 0 || summary.tasks_without_core !== undefined) errors.push('no successful native generation summary');
         console.log(`  ${sample}: ${results.length} worker results and ${summary?.answered ?? 0} native answers`);
+        if (server === BUILT && sample === 'chemical') finishedResult = await keptByBrowser(page);
     } catch (error) {
         errors.push(await failure(page, error));
     } finally {
@@ -835,16 +882,26 @@ const rectOf = (page, selector) => page.evaluate(selector => {
     return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, clientWidth: element.clientWidth, clientHeight: element.clientHeight, scrollWidth: element.scrollWidth, scrollHeight: element.scrollHeight };
 }, selector);
 
-/** Generates the chemical science example in `context`; returns the page on its Results view */
-async function generatedResults(context, url, errors) {
+/** Opens the page in `context`, made with `finishedResult`, as a user who comes back finds it; returns the page on its Results view */
+async function openedResults(context, url, errors) {
+    if (!finishedResult) throw new Error('the chemical worker reference step left no finished result to open');
     const page = await context.newPage();
-    page.setDefaultTimeout(PHONE_TIMEOUT_MS);
+    page.setDefaultTimeout(TIMEOUT_MS);
+    // an error a worker throws and does not catch reaches only the Worker object on the page: this logs it
+    await page.addInitScript(() => {
+        const PageWorker = window.Worker;
+        window.Worker = class extends PageWorker {
+            constructor(...args) {
+                super(...args);
+                this.addEventListener('error', (event) => console.error(`Uncaught in a worker: ${event.message}`));
+            }
+        };
+    });
     page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+    page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(`${message.worker() ? 'worker' : 'page'} console: ${message.text()}`);
+    });
     await page.goto(url);
-    await pickExample(page, RESULTS_EXAMPLE);
-    await page.getByRole('button', { name: 'Generate', exact: true }).click();
-    await page.getByRole('button', { name: 'Copy blueprint' }).first().waitFor({ timeout: PHONE_TIMEOUT_MS });
-    await page.waitForFunction(() => !document.body.innerText.includes('while generating'), undefined, { timeout: PHONE_TIMEOUT_MS });
     await page.locator('[data-timing-results]').waitFor();
     await settle(page);
     page.setDefaultTimeout(10_000);
@@ -852,14 +909,30 @@ async function generatedResults(context, url, errors) {
 }
 
 /**
- * The Results view at a phone or tablet size, in a touch context (`isMobile`, `hasTouch`): one generated page carries
+ * Picks the chemical science example at the page's size and presses Generate, then waits until the generation runs, not
+ * for its end: the old clocks are gone, and the progress counts the clocks to make, which a worker's plan gives.
+ */
+async function startsGeneration(page) {
+    page.setDefaultTimeout(TIMEOUT_MS);
+    // Configure's card with the examples, which a page without a build shows by itself
+    await ensureToggle(page, page.getByRole('button', { name: 'Configure', exact: true }), 'aria-pressed', 'true');
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitem', { name: 'Getting started' }).click();
+    await pickExample(page, RESULTS_EXAMPLE);
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[role="progressbar"][aria-label="Generating clocks"][aria-valuenow]')
+        && !document.querySelector('[data-rail-clock]'));
+}
+
+/**
+ * The Results view at a phone or tablet size, in a touch context (`isMobile`, `hasTouch`): one page carries
  * the states below in order, and every tap is a finger's (`fingerTap`). With `SWITCH_SHOTS` set to a folder, a
  * screenshot of each state goes there.
  */
 async function phoneResultsAt(browser, url, viewport) {
     const errors = [];
     const width = viewport.width;
-    const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
+    const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, storageState: finishedResult });
     const shots = process.env.SWITCH_SHOTS;
     let page;
     const shoot = async (state) => {
@@ -1039,7 +1112,7 @@ async function phoneResultsAt(browser, url, viewport) {
     });
 
     try {
-        page = await generatedResults(context, url, errors);
+        page = await openedResults(context, url, errors);
 
         await state('default', async () => {
             await shoot('default');
@@ -1205,8 +1278,18 @@ async function phoneResultsAt(browser, url, viewport) {
                         await page.waitForTimeout(16);
                     }
                     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-                    await page.waitForTimeout(800);
-                    const after = await page.evaluate(() => window.scrollY);
+                    // up to 800 ms, until the page has scrolled and stands still
+                    const after = await page.evaluate(from => new Promise((resolve) => {
+                        const end = performance.now() + 800;
+                        let last = window.scrollY, still = 0;
+                        const look = () => {
+                            still = window.scrollY === last ? still + 1 : 0;
+                            last = window.scrollY;
+                            if (performance.now() > end || (from - last >= 100 && still >= 6)) resolve(last);
+                            else requestAnimationFrame(look);
+                        };
+                        look();
+                    }), start.scrollY);
                     if (start.scrollY - after < 100) out.push(`a swipe down from ${name} scrolled the page up by ${(start.scrollY - after).toFixed(0)} px`);
                 }
                 await cdp.detach();
@@ -1229,6 +1312,8 @@ async function phoneResultsAt(browser, url, viewport) {
             await A1('second-clock');
             await shoot('second-clock');
         });
+
+        await startsGeneration(page);
     } catch (error) {
         errors.push(page ? await failure(page, error) : String(error));
     } finally {
@@ -1272,16 +1357,16 @@ async function timelineTransportAtWrap(page) {
 }
 
 /**
- * The Results view on desktop sizes in a plain (mouse) context, one generated page resized in turn: two columns at
+ * The Results view on desktop sizes in a plain (mouse) context, one page resized in turn: two columns at
  * 900 px and wider (three at 1920, where the build docks beside the timeline), the clock list beside the selected clock
  * at exactly 900 px, nothing wider than the screen, and the "Shift-click compare" hint for a mouse.
  */
 async function desktopResultsAt(browser, url) {
     const errors = [];
-    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, storageState: finishedResult });
     let page;
     try {
-        page = await generatedResults(context, url, errors);
+        page = await openedResults(context, url, errors);
         for (const [width, height, tracks] of [[1920, 1080, 3], [1440, 900, 2], [1024, 768, 2], [900, 900, 2]]) {
             await page.setViewportSize({ width, height });
             await settle(page);
@@ -1294,12 +1379,13 @@ async function desktopResultsAt(browser, url) {
                     railRight: rail.right, railTop: rail.top, columnLeft: column.left, columnTop: column.top,
                 };
             });
-            if (facts.tracks !== tracks) errors.push(`D3@${width}: Results has ${facts.tracks} columns, not ${tracks}`);
-            if (facts.wide) errors.push(`D3@${width}: the page is wider than the screen`);
-            if (width === 900 && (facts.railRight > facts.columnLeft || Math.abs(facts.railTop - facts.columnTop) > 1)) errors.push('D3@900: the clock list does not stand beside the selected clock');
-            if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('D3@1440: "Shift-click compare" does not show for a mouse');
+            if (facts.tracks !== tracks) errors.push(`Results@${width}: Results has ${facts.tracks} columns, not ${tracks}`);
+            if (facts.wide) errors.push(`Results@${width}: the page is wider than the screen`);
+            if (width === 900 && (facts.railRight > facts.columnLeft || Math.abs(facts.railTop - facts.columnTop) > 1)) errors.push('Results@900: the clock list does not stand beside the selected clock');
+            if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('Results@1440: "Shift-click compare" does not show for a mouse');
         }
         errors.push(...await timelineTransportAtWrap(page));
+        await startsGeneration(page);
     } catch (error) {
         errors.push(page ? await failure(page, error) : String(error));
     } finally {
@@ -1307,11 +1393,6 @@ async function desktopResultsAt(browser, url) {
     }
     return errors;
 }
-
-const servers = {
-    'the dev server': () => createServer({ root, logLevel: 'warn', server: { port: 5173 } }).then((server) => server.listen()),
-    'the production build': () => preview({ root, logLevel: 'warn', preview: { port: 4173, open: false } }),
-};
 
 const workerProblems = splitWorkers();
 if (workerProblems.length > 0) {
@@ -1323,105 +1404,57 @@ if (workerProblems.length > 0) {
 /** The seconds since `start`, for the progress lines: a step that slows down shows in the log */
 const took = start => ` (${((Date.now() - start) / 1000).toFixed(1)} s)`;
 
+const reference = (sample, example) => (browser, url, server) => onDefaultSimulator(browser, url, sample, example, server);
+
+/** How each step of browser-steps.ts runs: gives its errors, none when it passed */
+const RUNS = new Map([
+    ['Generate the logistic science example; its result text names the backpressure start', generateAt],
+    ...CORE_EXAMPLES.map(([sample, example]) => [`Match the ${sample} worker reference`, reference(sample, example)]),
+    ...PHONE_VIEWPORTS.map(viewport => [`The Results view is one column with every control in reach on a ${viewport.width}x${viewport.height} touch screen`,
+        (browser, url) => phoneResultsAt(browser, url, viewport)]),
+    ['The Results view keeps its desktop columns, and the Timeline controls stay in place as ticks advance', desktopResultsAt],
+    ['Check and generate the furnace', checkFurnace],
+    ['The result text names the cold start', coldStartTextAt],
+    ['Repair the output route with focus preserved', repairOutputFocusAt],
+    ['Turn the cold start switch on and off', coldStartSwitchAt],
+    ['Paste setpoint item names fit at 900 and 390 px', pasteSetpointItemFitsAt],
+    ['A missing simulator shows its error and no result', unavailableSimulator],
+]);
+const listed = new Set(BROWSER_STEPS.map(({ what }) => what));
+const unmatched = [...listed.symmetricDifference(new Set(RUNS.keys()))];
+if (unmatched.length > 0) throw new Error(`browser-steps.ts and RUNS do not name the same steps: ${unmatched.join('; ')}`);
+
+const START = {
+    [DEV]: () => createServer({ root, logLevel: 'warn', server: { port: 5173 } }).then((server) => server.listen()),
+    [BUILT]: () => preview({ root, logLevel: 'warn', preview: { port: 4173, open: false } }),
+};
+const servers = {};
+for (const server of new Set(planned.map(step => step.server))) servers[server] = await START[server]();
 const browser = await chromium.launch();
-let failed = workerProblems.length > 0;
-try {
-    for (const [name, start] of Object.entries(servers)) {
-        const server = await start();
-        try {
-            let start = Date.now();
-            const errors = await generateAt(browser, server.resolvedUrls.local[0]);
-            if (errors.length > 0) {
-                console.error(`Generate failed in a browser on ${name}${took(start)}:\n${errors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`Generated the logistic science example in a browser on ${name}${took(start)}`);
-            }
-            start = Date.now();
-            const switchErrors = await coldStartSwitchAt(browser, server.resolvedUrls.local[0]);
-            if (switchErrors.length > 0) {
-                console.error(`The cold start switch failed in a browser on ${name}${took(start)}:\n${switchErrors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`Turned the cold start switch on and off in a browser on ${name}${took(start)}`);
-            }
-            for (const cold of [false, true]) {
-                start = Date.now();
-                const textErrors = await startTextAt(browser, server.resolvedUrls.local[0], cold);
-                if (textErrors.length > 0) {
-                    console.error(`The result text of the ${cold ? 'cold' : 'backpressure'} start failed in a browser on ${name}${took(start)}:\n${textErrors.map((error) => `  ${error}`).join('\n')}`);
-                    failed = true;
-                } else {
-                    console.log(`The result text names the ${cold ? 'cold' : 'backpressure'} start in a browser on ${name}${took(start)}`);
-                }
-            }
-            start = Date.now();
-            const itemWidthErrors = await pasteSetpointItemFitsAt(browser, server.resolvedUrls.local[0], name);
-            if (itemWidthErrors.length > 0) {
-                console.error(`The setpoint item does not fit in a browser on ${name}${took(start)}:\n${itemWidthErrors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`Paste setpoint item names fit at 900 and 390 px in a browser on ${name}${took(start)}`);
-            }
-            for (const [sample, example] of CORE_EXAMPLES) {
-                start = Date.now();
-                const errors = await onDefaultSimulator(browser, server.resolvedUrls.local[0], sample, example);
-                if (errors.length) {
-                    console.error(`${name}${took(start)}`, errors);
-                    failed = true;
-                } else {
-                    console.log(`Matched the ${sample} worker reference in a browser on ${name}${took(start)}`);
-                }
-            }
-            start = Date.now();
-            const furnaceErrors = await checkFurnace(browser, server.resolvedUrls.local[0]);
-            if (furnaceErrors.length) {
-                console.error(`${name}${took(start)}`, furnaceErrors);
-                failed = true;
-            } else {
-                console.log(`Checked and generated the furnace in a browser on ${name}${took(start)}`);
-            }
-            start = Date.now();
-            const missingErrors = await unavailableSimulator(browser, server.resolvedUrls.local[0]);
-            if (missingErrors.length) {
-                console.error(`${name}${took(start)}`, missingErrors);
-                failed = true;
-            } else {
-                console.log(`A missing simulator shows its error and no result in a browser on ${name}${took(start)}`);
-            }
-            start = Date.now();
-            const repairErrors = await repairOutputFocusAt(browser, server.resolvedUrls.local[0]);
-            if (repairErrors.length > 0) {
-                console.error(`Output-route focus regression failed in a browser on ${name}${took(start)}:\n${repairErrors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`Repaired the output route with focus preserved in a browser on ${name}${took(start)}`);
-            }
-            if (name === 'the production build') {
-                for (const viewport of PHONE_VIEWPORTS) {
-                    start = Date.now();
-                    const phoneErrors = await phoneResultsAt(browser, server.resolvedUrls.local[0], viewport);
-                    if (phoneErrors.length > 0) {
-                        console.error(`The Results view does not fit a ${viewport.width}x${viewport.height} touch screen${took(start)}:\n${phoneErrors.map((error) => `  ${error}`).join('\n')}`);
-                        failed = true;
-                    } else {
-                        console.log(`The Results view is one column with every control in reach on a ${viewport.width}x${viewport.height} touch screen${took(start)}`);
-                    }
-                }
-                start = Date.now();
-                const desktopErrors = await desktopResultsAt(browser, server.resolvedUrls.local[0]);
-                if (desktopErrors.length > 0) {
-                    console.error(`The Results view failed its desktop layout checks${took(start)}:\n${desktopErrors.map((error) => `  ${error}`).join('\n')}`);
-                    failed = true;
-                } else {
-                    console.log(`The Results view keeps its desktop columns and the Timeline controls stay in place as ticks advance${took(start)}`);
-                }
-            }
-        } finally {
-            await server.close();
+let passed = 0;
+
+const steps = planned.map(({ name, what, server, after }) => ({
+    name,
+    after,
+    async run() {
+        const start = Date.now();
+        const errors = await RUNS.get(what)(browser, servers[server].resolvedUrls.local[0], server).catch(error => [String(error)]);
+        if (errors.length > 0) {
+            console.error(`FAILED${took(start)}: ${name}\n${errors.map(error => `  ${error}`).join('\n')}`);
+        } else {
+            passed++;
+            console.log(`Passed${took(start)}: ${name}`);
         }
-    }
+    },
+}));
+
+/** Pages open at once. Each generates in workers of its own */
+const PAGES = 3;
+try {
+    await atOnce(steps, PAGES);
 } finally {
+    console.log(`${passed} of ${steps.length} steps passed${part.parts > 1 ? ` in part ${part.part}/${part.parts}, of ${BROWSER_STEPS.length} in all parts` : ''}`);
     await browser.close();
+    await Promise.all(Object.values(servers).map(server => server.close()));
 }
-process.exit(failed ? 1 : 0);
+process.exit(workerProblems.length > 0 || passed !== steps.length ? 1 : 0);

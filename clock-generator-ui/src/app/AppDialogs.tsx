@@ -2,7 +2,8 @@ import { StaleCopyDialog, type useClockCopy } from '@/features/results';
 import { BuildLibraryDialogs, useConfigurationState, useConfigurationActions, type BuildLibraryControls } from '@/features/configuration';
 import { useEffect, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { Box, Button, Dialog, IconButton, Link, ThemeProvider, Typography } from '@mui/material';
-import { FullscreenExit, LocalCafe } from '@mui/icons-material';
+import FullscreenExit from '@mui/icons-material/FullscreenExit';
+import LocalCafe from '@mui/icons-material/LocalCafe';
 import type { Config } from 'clock-generator/browser';
 import { useInserterValidation } from '@/hooks/useInserterValidation';
 import { useResolvedColorScheme } from '@/hooks/useResolvedColorScheme';
@@ -136,11 +137,10 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
         aria-labelledby="diagram-fullscreen-title"
         open={diagram.open}
         onClose={diagram.onClose}
-        slotProps={{ transition: {
-            onEnter: diagram.onEnter,
-            onExited: diagram.onExited,
-        } }}
-        PaperProps={{ sx: { bgcolor: 'background.default' } }}
+        slotProps={{
+            paper: { sx: { bgcolor: 'background.default' } },
+            transition: { onEnter: diagram.onEnter, onExited: diagram.onExited },
+        }}
         // a view of the build, not an edit of one entity: Ctrl/Cmd+Z undoes in it as on the page
         data-fullscreen-diagram=""
     >

@@ -2,7 +2,7 @@ import { Alert, Box, Checkbox, Chip, FormControlLabel, Typography } from '@mui/m
 import { rateText, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import type { ImportSpeed } from 'clock-generator/browser';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { copiesText, formatRateText } from '@/utils/numberText';
+import { ALL_DECIMALS, copiesText, formatRateText } from '@/utils/numberText';
 import type { GameNames } from '@/utils/gameNames';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, type TargetValues } from '@/utils/pasteTarget';
@@ -21,7 +21,8 @@ import { copiesProblem } from '@/utils/copiesProblem';
 import { toWholeRow } from '@/utils/selectionIds';
 import { PLEASE_CHECK, productivityText, speedText } from '@/utils/blueprintPaste';
 import type { PastedBlueprint } from '@/worker/types';
-import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText, machineNumbersOf, type BlueprintChange } from './pendingImport';
+import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, TARGET_REPLACES_ID, crossingText, machineNumbersOf, type BlueprintChange } from './pendingImport';
+import { LinkedText, PictureLink } from '../questions/PictureLink';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 interface ImportChoicesProps {
@@ -42,10 +43,14 @@ export function ImportChoices({ state, current_form, current_target, names, item
     const {
         pending_import, import_selections, setSetpointDraft, setPlanned, setAcknowledged, toggleSelection, acknowledged_current, product_mode, current_product,
         blueprint_ask_out, section_copies, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
-        requester_notes, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
+        requester_notes, crossingNames, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
         modeled_fluid, selected_inserters, selected_machines,
     } = state;
     if (!pending_import || pending_import.reduction) return null;
+    const replaces = selected_selections.target && current_target.item !== null
+        ? replacesTargetNote({ ...current_target, item: current_target.item }, pending_import.fill !== null, itemLabel) : null;
+    const described_by = [...(pending_import.fill ? [TARGET_CAPTION_ID] : []), ...(replaces !== null ? [TARGET_REPLACES_ID] : []),
+        ...(pending_import.fill && !candidate && maximumTargetNote(pending_import.fill.source) ? [TARGET_MAXIMUM_ID] : [])].join(' ') || undefined;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <PickupGeometrySummary build={{ inserters: selected_inserters }} backed_up={null} />
@@ -64,38 +69,38 @@ export function ImportChoices({ state, current_form, current_target, names, item
                                 },
                             });
                         }} item_names={paste_setpoint_items} fluid={fluid_selected}
-                            checked={selected_selections.target} locked={candidate !== undefined || product_mode}
+                            checked={selected_selections.target} locked={candidate !== undefined || product_mode} clears={current_target.item !== null}
                             copies_locked={section_copies !== undefined && candidate !== undefined} fixed_item={product_mode} onToggle={toggleBlueprintTarget}
                             onDraftProblem={setSetpointDraft}
-                            described_by={pending_import.fill ? (!candidate && maximumTargetNote(pending_import.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
+                            described_by={described_by} />
                         : pending_import.fill && <FormControlLabel
                             control={
                                 <Checkbox
                                     checked={import_selections.target}
                                     onChange={() => toggleSelection('target')}
-                                    slotProps={{ input: { 'aria-describedby': maximumTargetNote(pending_import.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID } }}
+                                    slotProps={{ input: { 'aria-describedby': described_by } }}
                                 />
                             }
                             label={targetRowLabel(pending_import.fill.values, itemLabel)}
                         />}
                     {pending_import.fill && <>
-                        <Typography id={TARGET_CAPTION_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                        <Typography id={TARGET_CAPTION_ID} variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                             {fluid_selected ? (modeled_fluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : candidate
-                                ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second)} total.`
+                                ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second, { max_decimals: ALL_DECIMALS })} total.`
                                 : targetRowCaption(pending_import.fill.source, pending_import.fill.belt_limit, pending_import.fill.build_limit)}
-                            {current_target.item !== null && ` ${candidate ? 'The chosen split replaces your current target.' : replacesTargetNote(current_target, itemLabel)}`}
                         </Typography>
-                        {!candidate && maximumTargetNote(pending_import.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                        {!candidate && maximumTargetNote(pending_import.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                             {maximumTargetNote(pending_import.fill.source)}
                         </Typography>}
                     </>}
-                    {!blueprint_ask_out && (show_paste_setpoint_refusal || (!pending_import.fill && current_target.item === null)) && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                    {replaces !== null && <Typography id={TARGET_REPLACES_ID} variant="body2" color="textSecondary" sx={{ ml: 4 }}>{replaces}</Typography>}
+                    {!blueprint_ask_out && (show_paste_setpoint_refusal || (!pending_import.fill && current_target.item === null)) && <Typography variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                         {show_paste_setpoint_refusal && paste_setpoint_refusal ? setpointRefusalWords(paste_setpoint_refusal, names) : NO_TARGET_NOTE}
                     </Typography>}
                 </Box>
             ) : (
                 !product_mode && current_target.item === null && (
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                         {NO_TARGET_NOTE}
                     </Typography>
                 )
@@ -112,16 +117,16 @@ export function ImportChoices({ state, current_form, current_target, names, item
                     <Box key={row.category} data-paste-category={row.category}>
                         <FormControlLabel
                             control={<Checkbox checked={selected_selections[row.category]}
-                                onChange={() => toggleSelection(row.category)} disabled={row.incoming === 0}
+                                onChange={() => toggleSelection(row.category)} disabled={row.incoming === 0 && row.current === 0}
                                 slotProps={{ input: { 'aria-describedby': `paste-${row.category}-counts` } }} />}
                             label={`${title} (${row.incoming})`}
                         />
-                        <Typography id={`paste-${row.category}-counts`} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                        <Typography id={`paste-${row.category}-counts`} variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                             {consequence}
                         </Typography>
-                        {left_out[row.category] && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>{left_out[row.category]}</Typography>}
+                        {left_out[row.category] && <Typography variant="body2" color="textSecondary" sx={{ ml: 4 }}>{left_out[row.category]}</Typography>}
                         {row.category === 'machines' && row.replacing && pending_import.blueprint
-                            && <>{candidate && <Typography variant="body2" color="text.secondary">Machine values after import. A change applies to that machine in every copy.</Typography>}
+                            && <>{candidate && <Typography variant="body2" color="textSecondary">Machine values after import. A change applies to that machine in every copy.</Typography>}
                                 {candidate && selected_plan && kept_of
                                     // a unit plan's value is the unit's: it stays with the plan and imports on that machine, which every copy repeats
                                     ? <BlueprintMachineValues pasted={pending_import.blueprint.pasted} machines={candidate.machines} kept={kept_of}
@@ -142,7 +147,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                         <Box component="ul" sx={{ pl: 2.5, mb: 0 }}>
                             {selected_preview.crossings.map(warning => (
                                 <li key={`${warning.owner_type}-${warning.owner_id}-${warning.slot}`}>
-                                    {crossingText(warning)}
+                                    <LinkedText text={crossingText(warning)} names={crossingNames(warning)} />
                                 </li>
                             ))}
                         </Box>
@@ -160,12 +165,12 @@ export function ImportChoices({ state, current_form, current_target, names, item
                     <InserterDetails inserters={selected_inserters} />
                     {selected_inserters.flatMap((inserter, i) => inserter.sink.type === 'belt' && inserter.sink.drop
                         ? [<Typography key={`drop-${i}`} variant="body2">{entityLabel('inserter', inserter.id ?? i + 1)}: imported drop on {entityLabel('belt', inserter.sink.id)}, {inserter.sink.drop.lane === undefined ? 'either lane' : `lane ${inserter.sink.drop.lane}`}, position {inserter.sink.drop.position} (read-only).</Typography>] : [])}
-                    {selected_machines.flatMap(machine => machine.fuel === undefined ? [] : [<Typography key={`fuel-${machine.id}`} variant="body2">{entityLabel('machine', machine.id)}: imported fuel <GameName id={machine.fuel} icon_size={16} in_sentence /> (read-only).</Typography>])}
+                    {selected_machines.flatMap(machine => machine.fuel === undefined ? [] : [<Typography key={`fuel-${machine.id}`} variant="body2">{entityLabel('machine', machine.id)}: imported fuel <GameName id={machine.fuel} icon_size={16} in_sentence />.</Typography>])}
                     {current_form.overrides && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>Retained run overrides: {JSON.stringify(current_form.overrides)}.</Typography>}
                 </Box>
             </Disclosure>
             {requester_notes.map(note => <Typography key={note.entity_number} variant="body2">
-                Requester chest {note.entity_number} is treated as having its requested items available.
+                <PictureLink name={`Requester chest ${note.entity_number}`} entity={{ entity_number: note.entity_number }} /> is treated as having its requested items available.
             </Typography>)}
         </Box>
     );
@@ -179,6 +184,8 @@ interface BlueprintSetpointRowProps {
     fluid?: boolean;
     /** A selected complete split always imports its setpoint. Editing a value first restores Whole build. */
     locked?: boolean;
+    /** The open build has a setpoint, which a ticked row with no item clears */
+    clears: boolean;
     copies_locked?: boolean;
     fixed_item?: boolean;
     onToggle: () => void;
@@ -223,7 +230,7 @@ function PasteCopiesField({ setpoint, disabled = false, onSetpointChange, onBad 
 }
 
 /** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
-function BlueprintSetpointRow({ setpoint, onSetpointChange, item_names, checked, fluid = false, locked = false, copies_locked = false, fixed_item = false, onToggle, described_by, onDraftProblem }: BlueprintSetpointRowProps) {
+function BlueprintSetpointRow({ setpoint, onSetpointChange, item_names, checked, fluid = false, locked = false, clears, copies_locked = false, fixed_item = false, onToggle, described_by, onDraftProblem }: BlueprintSetpointRowProps) {
     const [bad, setBad] = useState({ rate: false, copies: false });
     const badRate = useCallback((rate: boolean) => setBad(current => current.rate === rate ? current : { ...current, rate }), []);
     const badCopies = useCallback((copies: boolean) => setBad(current => current.copies === copies ? current : { ...current, copies }), []);
@@ -232,7 +239,7 @@ function BlueprintSetpointRow({ setpoint, onSetpointChange, item_names, checked,
     // the row gone (another paste, the dialog closed), nothing it held stops an import
     useEffect(() => () => onDraftProblem?.(null), [onDraftProblem]);
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-        <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== null} onChange={onToggle} disabled={setpoint.item === null || locked}
+        <FormControlLabel control={<Checkbox checked={checked && (setpoint.item !== null || clears)} onChange={onToggle} disabled={(setpoint.item === null && !clears) || locked}
             slotProps={{ input: { 'aria-describedby': described_by } }} />} label="Setpoint" sx={{ mr: 0 }} />
         {!fixed_item && <ItemPickerField label="Setpoint item" input_aria_label="Setpoint item" value={setpoint.item} options={item_names} allow_fluids
             onChange={item => onSetpointChange({ ...setpoint, item })}
@@ -298,7 +305,7 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, quality
     return <Box data-machine-values={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         {prototype && <MachineIcon machine={{ prototype, quality }} size={20} />}
         <Typography variant="body2" sx={{ minWidth: 90 }}>{label}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 320px' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ flex: '1 1 320px' }}>
             {speedText(speed, row)}; {productivityText(productivity, row)}
             {check && <Chip component="span" size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
         </Typography>

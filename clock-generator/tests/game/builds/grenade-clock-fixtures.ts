@@ -27,7 +27,7 @@ export interface GrenadeClockCase {
     name: string;
     kind: "hand-made clock" | "generated clock";
     build: "one copy" | "full build";
-    /** The run starts from ruling 60's start (the harness's backpressure start, `staged_start.backpressure`), not from a free warm-up */
+    /** The run starts from the backpressure start (`staged_start.backpressure`), not from a free warm-up */
     staged?: boolean;
     backpressure?: boolean;
 }

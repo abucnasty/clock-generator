@@ -62,16 +62,16 @@ export interface Row2Tick {
 }
 
 /**
- * The record's known difference (abucnasty, Q449, as the car clocks' backlog-01-037): bound to the record's clock, so a
- * moved record does not inherit it. Every other rule of the run is still asserted, and the stock after the tail must still settle
- * flat and above zero.
+ * The record's known difference, accepted by abucnasty as for the iron plate car chest clocks: after the output block the output
+ * stock settles at a lower, steady level. It is bound to the record's clock, so a moved record does not inherit it. Every other
+ * rule of the run is still asserted, and the stock after the tail must still settle flat and above zero.
  */
 export const ROW2_STOCK_STEP = {
-    clock: "4d18b884c3fe56e608cba80aa61b2c2b6764e081b9992c95c0d86cb13a038453",
-    stock_guard: "Q449: the output block leaves a permanent step of -5 bricks in the furnace's output stock. The clock brings exactly "
-        + "48 stone a cycle (no stone headroom). The step is the 3 bricks the stuck output arm did not take, less the 8 bricks of stone "
+    clock: "a477c4101fb2bde72eeeba8a3f7d1d136d9796dbcd983db47684896f35cd09c5",
+    stock_guard: "Accepted as a known difference: the output block leaves a permanent step of -5 bricks in the furnace's output stock. "
+        + "The clock brings exactly 48 stone a cycle (no stone headroom). The step is the 3 bricks the stuck output arm did not take, less the 8 bricks of stone "
         + "(16 stone) the stone arm did not take while the furnace stood full, and the stock never reaches 0, so nothing rebuilds it. The simulator predicts the "
-        + "same level tick for tick (diagnosis-1). After the step the stock's lowest is 1 against the baseline's 6: a second block "
+        + "same level tick for tick. After the step the stock's lowest is 1 against the baseline's 6: a second block "
         + "could starve the output. Net output, steady state and every recovery hold",
 } as const;
 
@@ -187,7 +187,7 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
     const ordered = cut?.kind === "cut stone" && block?.kind === "block" && cut.recovered === block.start
         && [cut, block].every(loss => loss.drop !== undefined && loss.release === loss.drop && loss.recovered !== undefined
             && loss.start < loss.drop && loss.release < loss.recovered && loss.recovered - loss.release <= recoverBound);
-    // The record's known stock step (Q449): the stock guard gives way to a settled, flat level above zero; nothing else does
+    // The record's accepted stock step: the stock guard gives way to a settled, flat level above zero; nothing else does
     const known_differences = identity.clock === ROW2_STOCK_STEP.clock ? {stock_guard: ROW2_STOCK_STEP.stock_guard} : undefined;
     const settled = summary.stock?.after?.settled;
     // the tail's own readings must not fall either: at the record's period its second half holds one reading

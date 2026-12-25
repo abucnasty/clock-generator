@@ -96,7 +96,7 @@ export function BuildResearchLine({ form, onApply, storage = page_local, compact
 
     if (block === undefined || build === null) {
         return <Box data-research-line="" sx={{ mb: compact ? 0 : 1.5 }}>
-            <Typography variant="caption" color="text.secondary" title={RESEARCH_LINE.notRecorded}>{compact ? 'Research not recorded' : RESEARCH_LINE.notRecorded}</Typography>
+            <Typography variant="caption" color="textSecondary" title={RESEARCH_LINE.notRecorded}>{compact ? 'Research not recorded' : RESEARCH_LINE.notRecorded}</Typography>
         </Box>;
     }
 

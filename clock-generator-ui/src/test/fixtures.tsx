@@ -73,10 +73,11 @@ function PageContext({ names, crafting_machines, announce, children }: PageConte
 
 /**
  * Makes the page `width` pixels wide, as a media query reads it (happy-dom's window is 1024 wide). Call it again with
- * 1024 after the test, or before the next render, so that the width does not leak into another test
+ * 1024 after the test, or before the next render, so that the width does not leak into another test. A `height` under 821
+ * gives the compact list of clocks
  */
-export function pageWidth(width: number) {
-    act(() => { (window as unknown as { happyDOM: { setViewport(size: { width: number; height: number }): void } }).happyDOM.setViewport({ width, height: 900 }); });
+export function pageWidth(width: number, height = 900) {
+    act(() => { (window as unknown as { happyDOM: { setViewport(size: { width: number; height: number }): void } }).happyDOM.setViewport({ width, height }); });
 }
 
 /** Renders `ui` as the page would, and gives a user to drive it: `const { user } = show(<Form … />, { names })` */

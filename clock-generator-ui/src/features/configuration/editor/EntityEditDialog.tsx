@@ -2,7 +2,8 @@ import { EditingDialog } from '@/controls/AppDialog';
 import type { SelectorEntityType } from '@/utils/entitySelector';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { sameItem, sameRecipe, entityLabel } from "clock-generator/light";
-import { Close, DeleteOutline } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
+import DeleteOutline from '@mui/icons-material/DeleteOutlineOutlined';
 import {
     Alert,
     Box,
@@ -298,13 +299,15 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                 onClose={requestClose}
                 // Let the modal release focus and finish its React commit before
                 // navigating to another editor or an item repair.
-                slotProps={{ transition: {
-                    onEnter: () => { setRoute(null); setExited(false); },
-                    onExited: () => setExited(true),
-                } }}
+                slotProps={{
+                    paper: { sx: { bgcolor: 'background.paper' } },
+                    transition: {
+                        onEnter: () => { setRoute(null); setExited(false); },
+                        onExited: () => setExited(true),
+                    },
+                }}
                 maxWidth={entity_type === 'inserter' ? 'md' : 'sm'}
                 fullWidth
-                PaperProps={{ sx: { bgcolor: 'background.paper' } }}
                 // named by the title text, not by the title bar with its buttons
                 aria-labelledby="entity-edit-title"
             >            <DialogTitle id="entity-edit-bar" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1, pb: 1 }}>
@@ -405,7 +408,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                         </DraftFooter>
                     )}
                     {!entity && (
-                        <Typography color="text.secondary" variant="body2">Entity not found.</Typography>
+                        <Typography color="textSecondary" variant="body2">Entity not found.</Typography>
                     )}
                 </DialogContent>
             </EditingDialog>

@@ -121,10 +121,13 @@ function smallestRepeat(outputs) {
  *   (see wholeRepeats), the net output is judged over the last whole number of repeats of those cycles, so a hand in transit at the
  *   end of a part of a repeat is not counted as lost. No repeat seen, or one that fits the cycles exactly: all the whole cycles;
  * - the stock guard: the output stock at the end of the run is no lower than the lowest it was at any tick of those cycles.
- *   A run that asked for a tail (steady.lua `tail`: it goes on after its last recovery) is judged by the stock after settling
+ *   A run with a tail (steady.lua: it goes on after its last recovery, because it asked for that or because that recovery found the
+ *   stock below this lowest) is judged by the stock after settling
  *   instead (judgeStockAfterTail): the stock a disturbance leaves is read once it has settled, not at the tick of the recovery
  *   (abucnasty, 2026-11-03; #587: the guard compares levels that follow the same disturbance). A run with no tail, and every
- *   summary recorded before the tail, is judged as before.
+ *   summary recorded before the tail, is judged by its end. The lowest is taken over the whole baseline, also where the stock
+ *   still climbs in it: a later, higher lowest would fail a stock that is still climbing back at the end (#691). So a stock that
+ *   settles between that lowest and a higher level it had climbed to is not told apart from one that lost nothing.
  * A build judged by a count has no output stock: its net output is the count, and the guard does not apply (stock null).
  * @param {RunRecord} run
  * @param {number} target products a second, as exact as known (the fraction is taken of it)
@@ -279,7 +282,7 @@ function judgeBaselineOfFinals(run, target, indices) {
  * for each whole clock cycle from the tick of the last recovery on, products and output stock of every final machine): the
  * products of the copy's final machines less the stock they gained, in each whole clock cycle of the last `ticks` of the tail (at
  * least two rows: one cycle), against the copy's target. A cycle that falls short is listed. Judged over a whole number of the run's
- * repeat (decision 1057): see below.
+ * repeat: see below.
  * @param {{worth: number}[]} finals every final machine of the run
  * @param {SeriesRow[]} tail the rows of the tail, the oldest first
  * @param {number[]} indices the copy's final machines, as places in `finals`
@@ -299,7 +302,7 @@ function judgeAfterLoss(finals, tail, indices, target, ticks = 3600) {
         const span = rows[i].t - rows[i - 1].t;
         cycles.push({t: rows[i - 1].t, ticks: span, net: net(rows[i - 1], rows[i]), expected: perTick * span});
     }
-    // a whole number of the run's repeat (decision 1057, as the baseline's, wholeRepeats): where what each final machine of the copy puts out
+    // a whole number of the run's repeat (as the baseline's, wholeRepeats): where what each final machine of the copy puts out
     // in a clock cycle repeats every r > 1 cycles, seen twice in these cycles, a hand that ends a cycle early reads short in one cycle of the
     // repeat and long in the next, so the repeat is judged as a whole against r cycles of target. The last whole repeats are judged: the
     // cycles before them, where the copy may still be settling, are left. No repeat seen twice (or one cycle long): each cycle, as before

@@ -61,6 +61,25 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   as the scaffolds of `tests/game/mechanics/input-lane-gap/fixtures/` hold it and the Sidecar exports it. The game test of
   that family builds its clock from it, and `src/crafting/lane-check-from-positions.test.ts` checks the input lane of the row from the
   inserters' places.
+- `foundry-takers.ts` (`oneFoundry`, `twoFoundries`): parts of the utility science 320 sample, small enough to generate in seconds. One
+  foundry that hands low density structure to three assemblers is the build whose first stable clock is Round-Robin Polling with metered
+  takers (`src/crafting/metered-takers.generation.test.ts`); two such groups about one plant are the build whose selected clock is one
+  group's clock on both (`src/crafting/region-layer.generation.test.ts`). At other speeds one foundry with two assemblers is the build of the
+  Coordinated Sources tests (`src/crafting/coordinated-sources.generation.test.ts`) and of the Takt draft
+  (`src/crafting/takt-output-hands.generation.test.ts`), and with three assemblers of the delay of single windows
+  (`src/crafting/tighten-verified-clock.generation.test.ts`). The speeds and rates are chosen for that, not taken from a
+  build in the game.
+- `gears-of-three.ts` (`gearsOfThree`): the bulk gear wheel sample at 2.4 gears a second with a hand of 16 plates and an output hand of 3
+  gears. Its whole generation takes a second or two and has a stable smaller Time Study, a stable Phase-Shifted Batches clock and enable
+  windows shaped against ghost wakeups. `time-study-smaller`, `decide-ghost-retry`, `staged` and `staged-exhaustive` (all
+  `src/crafting/*.generation.test.ts`) take it.
+- `small-builds.ts` (`circuitWithSmallOutputHand`, `advancedCircuitLine`, `oneUtilityScienceCopy`, `withCopies`): samples cut down so that one
+  step of the generation shows in seconds. On the first the tightening of the selected clock reaches zero wakeups, on the second late openings
+  find the clock with fewer wakeups, and on the third one swing count is start-dependent
+  (`src/crafting/tighten-verified-clock.generation.test.ts`, `src/crafting/tighten-worker-parity.generation.test.ts`,
+  `src/crafting/start-dependence.generation.test.ts`). The hands and rates are chosen for that, not taken from a build in the game.
+- `recorded-clock.ts` (`recordedClockOf`): the selected clock of a job of the record, for a test that checks a given clock and
+  generates none.
 - `isolated-output-swing-pair.ts` (`isolatedPair`): two copies of one copper cable assembler, each dropping onto a buffer line
   of its own that side-loads a main line to one loader, so the core reports an output swing limit and the generation runs
   its output wait passes. `src/crafting/output-swing-limit.generation.test.ts` checks the limit and its pruning, and

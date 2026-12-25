@@ -13,8 +13,6 @@ let sequence = 0;
 export interface NodeAttempt {
     original: Config;
     previous?: State;
-    attempted?: () => ClockAlternativeRun | null | undefined;
-    finish?: (run: ClockAlternativeRun | null) => void;
 }
 
 // Keep callbacks and logger on the caller's live options. Only copy data properties.
@@ -45,8 +43,8 @@ export function preparedInvocation(config: Config, options: GenerateClockOptions
     return { config: snapshot(config), options: captured, model, stage: stage ?? captured.search_stage ?? "default" };
 }
 
-export function nodeAttempt(original: Config, attempted?: NodeAttempt["attempted"]): NodeAttempt {
-    return { original: snapshot(original) as Config, attempted };
+export function nodeAttempt(original: Config): NodeAttempt {
+    return { original: snapshot(original) as Config };
 }
 
 export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: Config, options: GenerateClockOptions,
@@ -85,17 +83,6 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
     };
     const send = (event: Event) => {
         if (!advance(state, event)) throw Error("Unexpected synchronous ordinary reply");
-        // A region decision can also leave only the final short attempt.
-        const short = state.pending.find(t => t.slot === -1);
-        if (short) {
-            const attempted = attempt.attempted?.();
-            const settle = (value: ClockAlternativeRun | null) => {
-                send({ kind: "reply", ticket: short, run: project(value), work: null });
-            };
-            // The no-window fallback belongs outside the final ordinary pass.
-            if (attempted === undefined) attempt.finish = settle;
-            else settle(attempted);
-        }
     };
     const pending = (id: string) => state.pending.find(t => t.id === id);
     const dispatch = (id: string, slot?: number) => {
@@ -118,7 +105,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
 export function richListing(state: State, runs: (ClockAlternativeRun | null)[], position: (slot: number) => number) {
     const result = state.result!;
     const clocks = new Map<number, ClockAlternative[]>();
-    const alternatives = result.occurrences.filter(o => o.slot !== -1).map(o => {
+    const alternatives = result.occurrences.map(o => {
         let rows = clocks.get(o.slot);
         if (!rows) {
             const run = runs[position(o.slot)];
@@ -130,5 +117,5 @@ export function richListing(state: State, runs: (ClockAlternativeRun | null)[], 
         if (!row) throw Error("Missing assessed ordinary occurrence");
         return row;
     });
-    return { alternatives, selected_index: result.display ?? 0, order: result.order.filter(i => i < alternatives.length) };
+    return { alternatives, selected_index: result.display ?? 0, order: [...result.order] };
 }

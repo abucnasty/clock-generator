@@ -1,7 +1,13 @@
 import { EditingDialog } from '@/controls/AppDialog';
 import { NumberField } from '@/controls/NumberField';
 import type { ItemRef } from 'clock-generator/light';
-import { Add, Close, ContentCopy, Delete, Fullscreen, FullscreenExit, WarningAmber } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import Close from '@mui/icons-material/Close';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import Delete from '@mui/icons-material/Delete';
+import Fullscreen from '@mui/icons-material/Fullscreen';
+import FullscreenExit from '@mui/icons-material/FullscreenExit';
+import WarningAmber from '@mui/icons-material/WarningAmber';
 import {
     Box,
     Button,
@@ -436,7 +442,7 @@ export function EnableControlFormContent({
                                             <Typography
                                                 id={caption_id}
                                                 variant="caption"
-                                                color={problem ? 'error' : 'text.secondary'}
+                                                color={problem ? 'error' : 'textSecondary'}
                                                 sx={{ display: 'block' }}
                                             >
                                                 {problem ? problem.text : off ? DRILL_NO_CONDITIONAL : MODE_DESCRIPTIONS[m]}
@@ -452,12 +458,12 @@ export function EnableControlFormContent({
 
                 {/* the rule in words, and what of it reaches the blueprint: plain text, read when reached */}
                 <Box sx={{ mt: 2 }} data-rule-preview="">
-                    <Typography variant="caption" color="text.secondary" component="div">{RULE_COPY.sentenceLabel}</Typography>
+                    <Typography variant="caption" color="textSecondary" component="div">{RULE_COPY.sentenceLabel}</Typography>
                     <Typography variant="body1" id={sentence_id} tabIndex={-1} data-rule-sentence="" sx={{ outline: 'none' }}>
                         {sentence}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>{RULE_COPY.blueprintLabel}</Typography>
-                    <Typography variant="body2" color="text.secondary" data-rule-blueprint="">
+                    <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 1 }}>{RULE_COPY.blueprintLabel}</Typography>
+                    <Typography variant="body2" color="textSecondary" data-rule-blueprint="">
                         {blueprintNoteOf(mode, entity_type)}
                     </Typography>
                 </Box>
@@ -468,7 +474,7 @@ export function EnableControlFormContent({
                         <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
                             Enable windows
                         </Typography>
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }} data-rule-period="">
+                        <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }} data-rule-period="">
                             {windowCycleLineOf(timing)}
                         </Typography>
 
@@ -492,7 +498,7 @@ export function EnableControlFormContent({
                                         helper_text={start_problem?.text}
                                         min={0} inputMode="numeric" input_aria_label={windowFieldName('start', n)}
                                     />
-                                    <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>to</Typography>
+                                    <Typography variant="body2" color="textSecondary" sx={{ pt: 1 }}>to</Typography>
                                     <Box sx={{ display: 'flex', gap: { xs: 0.5, sm: 1.5 }, alignItems: 'flex-start' }}>
                                         <NumberField
                                             id={end_id}
@@ -528,12 +534,12 @@ export function EnableControlFormContent({
                                 <Button variant="outlined" color="inherit" size="small" onClick={handleUseClockWindows}>
                                     {BUTTON_NAMES.useClockWindows}
                                 </Button>
-                                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }} data-rule-planned="">
+                                <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }} data-rule-planned="">
                                     {plannedCaption(entity_name, planned)}
                                 </Typography>
                             </Box>
                         ) : timing.from === 'results' && timing.window_cycle_ticks !== null && Number.isInteger(timing.window_cycle_ticks) ? (
-                            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }} data-rule-planned="">
+                            <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }} data-rule-planned="">
                                 {noPlannedCaption(entity_name)}
                             </Typography>
                         ) : null}
@@ -556,7 +562,7 @@ export function EnableControlFormContent({
                             {warnings.map((warning) => (
                                 <Box key={warning} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 1 }} data-rule-warning="">
                                     <WarningAmber fontSize="small" sx={{ color: 'warning.main' }} aria-hidden />
-                                    <Typography variant="body2" color="warning.main">{warning}</Typography>
+                                    <Typography variant="body2" color="warning">{warning}</Typography>
                                 </Box>
                             ))}
                         </Box>
@@ -692,7 +698,7 @@ function EnableControlModalContent({
                 <DialogTitle component="div" id="enable-control-bar" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Box>
                         <Typography variant="h6" component="h2" id="enable-control-title">Enable control override</Typography>
-                        <Typography variant="body2" color="text.secondary" id="enable-control-entity">{entity_label}</Typography>
+                        <Typography variant="body2" color="textSecondary" id="enable-control-entity">{entity_label}</Typography>
                     </Box>
                     <Box sx={{ display: 'flex', flexShrink: 0 }}>
                         <Tooltip title={is_fullscreen ? BUTTON_NAMES.exitFullscreen : BUTTON_NAMES.fullscreen}>

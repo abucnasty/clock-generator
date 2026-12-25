@@ -15,9 +15,6 @@ import { ghostWakeUpsOfStock } from './wake-ups';
 
 export const MAX_TIGHTEN_CONFIRMS = 3;
 
-/** A second pass narrows the windows of the first from the stock its confirmation recorded, with no capture of its own. */
-export const MAX_TIGHTEN_PASSES = 2;
-
 
 const OFF = State.DISABLED_BY_CONTROL_BEHAVIOR;
 

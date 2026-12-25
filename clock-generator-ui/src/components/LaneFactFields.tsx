@@ -40,13 +40,13 @@ function FactSelect<T extends string>({ label, input_aria_label, value, options,
         onChange={selected => onChange(selected === NOT_STATED ? undefined : selected as T)}
         render={selected => selected === NOT_STATED
             // the engine's value in grey, said as not stated; with none (a fact the engine has no default for), "Not stated" itself
-            ? <Typography variant="body2" component="span" color="text.secondary">
+            ? <Typography variant="body2" component="span" color="textSecondary">
                 {default_text === undefined ? LANE_FACT_COPY.notStated
                     : <>{default_text}<Box component="span" sx={VISUALLY_HIDDEN}>, {LANE_FACT_COPY.notStated.toLowerCase()}</Box></>}
             </Typography>
             : labelOf(selected)}
         renderOption={selected => selected === NOT_STATED
-            ? <>{LANE_FACT_COPY.notStated}{default_text && <Typography variant="body2" component="span" color="text.secondary">&nbsp;({default_text})</Typography>}</>
+            ? <>{LANE_FACT_COPY.notStated}{default_text && <Typography variant="body2" component="span" color="textSecondary">&nbsp;({default_text})</Typography>}</>
             : labelOf(selected)} />;
 }
 
@@ -95,7 +95,7 @@ export function ConfirmationChoiceField<T extends string>({ value, options, owne
     return <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
         {group}
         {resettable && <Button size="small" onClick={onReset}>Use default</Button>}
-        {description !== undefined && <Typography id={described_by} variant="caption" color="text.secondary" sx={{ flexBasis: '100%' }}>{description}</Typography>}
+        {description !== undefined && <Typography id={described_by} variant="caption" color="textSecondary" sx={{ flexBasis: '100%' }}>{description}</Typography>}
     </Box>;
 }
 
@@ -121,11 +121,13 @@ export function LaneSharingField({ value, engine_sharing, owner_name, onChange, 
  * Supply or consumption in items per second. Save the decimal on Enter or when leaving the field. With `onDraftChange`, the
  * owner keeps the entry and its problem (`draft`), so an entry that is not passed on survives the field being unmounted.
  */
-export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, onChange, mode = 'optional', sx, draft: kept, onDraftChange }: {
+export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, described_by, onChange, mode = 'optional', sx, draft: kept, onDraftChange }: {
     value: number | undefined;
     capacity?: number;
     label?: string;
     input_aria_label?: string;
+    /** The id of a text that is read with the field */
+    described_by?: string;
     onChange: (value: number | undefined) => void;
     /** A confirmation question requires a positive answer. Optional rates can be cleared. */
     mode?: 'optional' | 'positive';
@@ -155,7 +157,7 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
         if (next !== null && next > 0) onChange(next);
         else if (mode === 'optional') onChange(undefined);
     };
-    return <NumberField label={label} input_aria_label={input_aria_label} value={value ?? null} min={0} size="small"
+    return <NumberField label={label} input_aria_label={input_aria_label} described_by={described_by} value={value ?? null} min={0} size="small"
         shrink_label={label === LANE_FACT_COPY.supplyRate} placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { max_decimals: 2 })}
         problem={current?.committed ? (controlled ? kept?.error ?? problem : problem) : null} inputMode="text"
         draft={{

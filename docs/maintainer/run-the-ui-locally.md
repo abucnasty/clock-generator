@@ -20,19 +20,19 @@ Start the site on your computer, with the engine of your copy of the repository.
    cd clock-generator-ui
    ```
 
-2. Install the packages of the UI.
+2. Install the packages of the UI and of the engine.
 
    ```bash
-   npm install
+   npm ci
    ```
 
 3. Make the engine.
 
    ```bash
-   npm run build:deps
+   npm run build -w clock-generator
    ```
 
-   The command installs the packages of `clock-generator` and makes the engine in `clock-generator/dist`.
+   The command makes the engine in `clock-generator/dist`.
 
 4. Start the development server of Vite.
 

@@ -1,7 +1,7 @@
 import { planningPeriodOf } from '../../config/planning-period';
 import { itemLabel } from '../../data/item-ref';
 import { sameItem } from '../../data/item-ref';
-import { compareRateToCapacity, rateText } from '../../config/setpoint-rate';
+import { compareRateToCapacity, isAboveCapacity, rateText } from '../../config/setpoint-rate';
 import { ratioOf, type Ratio } from '../../entities/traits/ratio';
 import { SIMULATION_BUDGET_TICKS } from './clock-window-cycle-limit';
 import { assertOutputTransferGenerationSupported } from '../../config/output-transfer-generation';
@@ -23,6 +23,7 @@ import { mainProductRateOf, traitsOf } from '../../entities/traits/traits-of';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
 import { OutputCyclePlan, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import type { Logger } from '../../common/logger';
+import { withByProductLanes } from '../../config/by-product-lanes';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from '../../entities/traits/lane-ends';
 import { beltPickupCalibrationOf } from '../../entities/inserter/metadata/inserter-spec';
@@ -124,7 +125,7 @@ export function outputsOfBuild(config: Config, entity_registry: ReadableEntityRe
     } else {
         const total_output_capacity_per_second = capacities.reduce((a, b) => a.add(b), fraction(0))
             .multiply(fraction(config.setpoint.copies));
-        assert(total_output_capacity_per_second.toDecimal() >= target_production_rate.total_production_rate.amount_per_second.toDecimal(),
+        assert(!isAboveCapacity(target_production_rate.total_production_rate.amount_per_second.toDecimal(), total_output_capacity_per_second.toDecimal()),
            "The current configuration cannot meet the setpoint. " +
            `Total output capacity is ${total_output_capacity_per_second.toDecimal()} items/second, ` +
            `but the setpoint is ${target_production_rate.total_production_rate.amount_per_second.toDecimal()} items/second.`
@@ -399,7 +400,8 @@ export function serializeClockWindows(windows: Map<string, OpenRange[]>): Serial
  * hand of each ingredient before its output blocks where backpressure gives it two, so the plan had 2 output swings,
  * a window cycle of part ticks that no moving clock can be made for, and never reached 3, where observed windows hold.
  */
-function craftsWithBackpressure(config: Config, fractional_swings: boolean): Map<string, number> | null {
+function craftsWithBackpressure(given: Config, fractional_swings: boolean): Map<string, number> | null {
+    const config = withByProductLanes(given);
     if (everyInputLaneIsDeadEnd(config, laneFactsOfConfig(config)) || config.overrides?.terminal_swing_count !== undefined
         || fractional_swings || !config.inserters.some(inserter => inserter.source.type === "belt")) {
         return null;

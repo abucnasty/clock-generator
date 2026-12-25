@@ -18,6 +18,9 @@ import * as trialCore from "../trial-core";
 import * as trialLongRun from "../trial-long-run";
 import * as unclockedRunBuild from "./unclocked-run-build";
 import * as taktOutputWitnessHelpers from "./takt-output-witness-helpers";
+import { fractionalSwingsOf } from "./unclocked-run-types";
+import { markMachineOutputShares, markPlannedWithFractionalSwings } from "../sequence/cycle/output-cycle";
+import { withMakerLog, type MakerLogEvent } from "../maker-log";
 
 const period = 240;
 const config = ConfigSchema.parse({
@@ -255,4 +258,101 @@ it("rejects an unverified item at a shifted start even with the original per-bin
     const result = runTaktWitnessTask(config, { logger: quiet })?.alternatives[0].result;
     expect(injected).toBe(true);
     expect(result?.output_witness?.feed_gates).toBeUndefined();
+});
+
+/** The build with a second cable machine beside the first: inserters 2 and 5 bring copper plate, 3 and 6 pass the cable on */
+const two_cable_machines = ConfigSchema.parse({
+    ...config,
+    setpoint: { ...config.setpoint, items_per_second: 1.5 },
+    machines: [...config.machines, { ...config.machines[1], id: 3, position: { x: 4, y: -4 } }],
+    inserters: [...config.inserters,
+        { ...config.inserters[1], id: 5, sink: { type: "machine", id: 3 }, position: { x: 2, y: -4 } },
+        { ...config.inserters[2], id: 6, source: { type: "machine", id: 3 }, position: { x: 2, y: -2 } }],
+}) as Config;
+
+/** Two circuit machines, each fed iron plate and copper cable off the two lanes of one belt by one inserter (1 and 3) */
+const two_on_a_mixed_belt = ConfigSchema.parse({
+    ...config,
+    machines: [1, 2].map(id => ({ ...config.machines[0], id, position: { x: 6 * id, y: 0 } })),
+    inserters: [1, 2].flatMap(id => [
+        { ...config.inserters[0], id: 2 * id - 1, sink: { type: "machine", id }, position: { x: 6 * id - 2, y: 0 } },
+        { ...config.inserters[3], id: 2 * id, source: { type: "machine", id }, position: { x: 6 * id, y: 2 } },
+    ]),
+    belts: [{ ...config.belts[0], lanes: ["iron-plate", "copper-cable"].map(ingredient =>
+        ({ ingredient: itemRef(ingredient), stack_size: 4, lane_end: { kind: "infinite" } })) }],
+}) as Config;
+
+const witnessOf = (build: Config) => runTaktWitnessTask(build, { logger: quiet })?.alternatives[0];
+
+it("makes the same witness for an exact setpoint as for its decimal", () => {
+    const at = (items_per_second: Config["setpoint"]["items_per_second"]) => witnessOf({ ...config, setpoint: { ...config.setpoint, items_per_second } })!.result;
+    const exact = at({ numerator: 12, denominator: 11 }), decimal = at(12 / 11);
+    expect(exact.simulation_duration.ticks).toBe(330);
+    expect(exact.output_witness?.feed_gates).toBeDefined();
+    expect(exact.output_witness).toEqual(decimal.output_witness);
+    expect(exact.clock_windows).toEqual(decimal.clock_windows);
+    expect(exact.stability_check).toEqual(decimal.stability_check);
+    expect(exact.blueprint.description).toContain("Setpoint: 12/11 ");
+    expect(decimal.blueprint.description).toContain("Setpoint: 1.091 ");
+});
+
+it("keeps an inserter that is set to Always on without enable windows", () => {
+    expect(witnessOf(config)?.result.clock_windows).toHaveProperty(["inserter:1"]);
+    const clock = witnessOf({ ...config, inserters: config.inserters.map(arm => arm.id === 1
+        ? { ...arm, overrides: { ...arm.overrides, enable_control: { mode: "ALWAYS" } } } : arm) });
+    expect(clock).toMatchObject({ id: "takt_batches_observed_witness", maker: "takt-witness",
+        assessment: { holds: true }, result: { always_on_reasons: { "inserter:1": { kind: "override" } } } });
+    expect(clock?.result.clock_windows).not.toHaveProperty(["inserter:1"]);
+});
+
+it.each([
+    { group: "the inserters of both cable machines", build: two_cable_machines, starved: "copper-cable", widened: ["inserter:2", "inserter:5"] },
+    { group: "both inserters on the mixed belt", build: two_on_a_mixed_belt, starved: "iron-plate", widened: ["inserter:1", "inserter:3"] },
+])("widens $group after one shortage", ({ build, starved, widened }) => {
+    const simulate = trialCore.runClockOnBuild;
+    const candidates: Map<string, OpenRange[]>[] = [];
+    vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((...args) => {
+        const replay = simulate(...args);
+        const [, windows, , , options] = args;
+        if (options?.start_stock !== undefined && options.simulate_window_cycles === 4 && options.stock_detail === "hand-inputs") {
+            candidates.push(windows);
+            // the first candidate leaves one machine without the ingredient after a drained start
+            const machine = replay.machine_stock!.machines.find(row => row.machine_id === "machine:1")!;
+            if (candidates.length === 1) stockSeriesOf(machine.inputs, itemRef(starved))!.fill(0);
+        }
+        return replay;
+    });
+    expect(witnessOf(build)).toBeDefined();
+    expect(candidates.length).toBeGreaterThanOrEqual(2);
+    const duty = (attempt: number, arm: string) =>
+        candidates[attempt].get(arm)!.reduce((sum, range) => sum + range.end_inclusive - range.start_inclusive + 1, 0);
+    expect([...candidates[0].keys()].filter(arm => duty(1, arm) > duty(0, arm)).sort()).toEqual(widened);
+});
+
+it("refuses an unverified item picked up on an open supply route at a shifted start", () => {
+    // at this rate timed supply inserters save no wake-ups, so the clock leaves the supply routes open
+    const open_supply: Config = { ...config, setpoint: { ...config.setpoint, items_per_second: 2 / 3 } };
+    const clean = witnessOf(open_supply)!.result;
+    expect(clean.output_witness?.feed_gates).toBeUndefined();
+    const shift = clean.output_witness!.start_shifts[1];
+    const simulate = trialCore.runClockOnBuild;
+    vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((...args) => {
+        const replay = simulate(...args);
+        if (args[1].size === 1 && args[4]?.main_clock_shift === shift && args[4].simulate_window_cycles === 3) {
+            const feed = replay.machine_stock!.inserters.find(arm => arm.inserter_id === "inserter:1")!;
+            feed.held_item[feed.held.findIndex(amount => amount > 0)] = itemRef("stone");
+        }
+        return replay;
+    });
+    const events: MakerLogEvent[] = [];
+    expect(withMakerLog(event => events.push(event), () => runTaktWitnessTask(open_supply, { logger: quiet }))).toBeNull();
+    expect(events).toContainEqual(expect.objectContaining({ event: "not_made", id: "takt-witness",
+        reason: expect.objectContaining({ code: "takt_witness_unproved", inserter: "inserter:1", shift }) }));
+});
+
+it("keeps both swing options when no exact window cycle is passed", () => {
+    const plan = { ...witnessPlan().run.output_cycle_plan };
+    markPlannedWithFractionalSwings(plan);
+    markMachineOutputShares(plan, true);
+    expect(fractionalSwingsOf(plan)).toEqual({ fractional_swings: true, equal_output_shares: true });
 });

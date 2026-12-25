@@ -18,7 +18,7 @@ export interface MachineFormData {
     recipe: Config['machines'][number]['recipe'] | null;
     productivity: number;
     crafting_speed: number;
-    /** Energy consumption effect in percent; only used by machines burning nutrients (biochambers). */
+    /** Energy consumption effect in percent; only used by burner machines, which burn a fuel (a biochamber burns nutrients). */
     energy_consumption_bonus?: number;
     fuel?: Config['machines'][number]['fuel'];
     /**
@@ -38,6 +38,8 @@ export interface MachineFormData {
      * field, as a drill's `target`. Unset (id 0) once the container is deleted; none, the results stay in the machine.
      */
     result_target?: Config['machines'][number]['result_target'];
+    /** The number of the entity it stands for in the blueprint of the build's `pasted_build` */
+    entity_number?: number;
 }
 
 /** The icon of a machine: its prototype when the config has it, else an assembling machine's, as it is simulated */
@@ -96,6 +98,8 @@ export interface InserterFormData {
     /** Where it stands and the way it faces in the game; Sidecar exports them, nothing reads them */
     position?: Config['inserters'][number]['position'];
     direction?: Config['inserters'][number]['direction'];
+    /** The number of the entity it stands for in the blueprint of the build's `pasted_build` */
+    entity_number?: number;
 }
 
 /**
@@ -122,6 +126,8 @@ export interface BeltFormData {
     strategy?: BeltStrategyFormValue;
     /** The way the items on both lanes move along the copies; left out where the config states none */
     flow_direction?: Config['belts'][number]['flow_direction'];
+    /** The number of the entity it stands for in the blueprint of the build's `pasted_build` */
+    entity_number?: number;
     lanes: [BeltLaneFormData, BeltLaneFormData];
 }
 
@@ -178,6 +184,8 @@ export interface DrillFormData {
     /** Where it stands and the way it faces in the game; Sidecar exports them, nothing reads them */
     position?: { x: number; y: number };
     direction?: number;
+    /** The number of the entity it stands for in the blueprint of the build's `pasted_build` */
+    entity_number?: number;
 }
 
 // Infinity chest filter for item_name + request_count pairs
@@ -215,6 +223,8 @@ export interface BufferChestFormData extends ChestSettingsMemory {
     prototype?: string;
     /** Where it stands in the game; Sidecar exports it, nothing reads it */
     position?: { x: number; y: number };
+    /** The number of the entity it stands for in the blueprint of the build's `pasted_build` */
+    entity_number?: number;
 }
 
 // Infinity chest form data
@@ -227,6 +237,8 @@ export interface InfinityChestFormData extends ChestSettingsMemory {
     remove_unfiltered_items?: boolean;
     /** Where it stands in the game; Sidecar exports it, nothing reads it */
     position?: { x: number; y: number };
+    /** The number of the entity it stands for in the blueprint of the build's `pasted_build` */
+    entity_number?: number;
 }
 
 /**
@@ -354,6 +366,8 @@ export interface ConfigFormData {
     _ground_inserters?: GroundInserterNote[];
     /** The research the values were made with, as the config states it: the site keeps it and has no editor for it */
     research?: Config['research'];
+    /** The blueprint the build was pasted from, which the site keeps with the build */
+    pasted_build?: Config['pasted_build'];
 }
 
 export const createDefaultConfig = (): ConfigFormData => ({

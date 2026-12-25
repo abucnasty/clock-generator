@@ -1,5 +1,6 @@
 import type { ItemRef } from "clock-generator/light";
-import { Add, AddCircleOutline } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import AddCircleOutline from '@mui/icons-material/AddCircleOutlineOutlined';
 import { Box, Button, Paper, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { 
     RuleOperator, 
@@ -91,7 +92,7 @@ export function RuleSetEditor({
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
                 {label && (
-                    <Typography variant="subtitle2" color="text.secondary">
+                    <Typography variant="subtitle2" color="textSecondary">
                         {label}
                     </Typography>
                 )}
@@ -106,7 +107,7 @@ export function RuleSetEditor({
                     <ToggleButton value={RuleOperator.AND}>AND</ToggleButton>
                     <ToggleButton value={RuleOperator.OR}>OR</ToggleButton>
                 </ToggleButtonGroup>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                     {rule_set.operator === RuleOperator.AND ? 'All conditions must be true' : 'Any condition can be true'}
                 </Typography>
             </Box>

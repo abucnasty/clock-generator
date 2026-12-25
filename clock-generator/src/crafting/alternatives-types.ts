@@ -19,7 +19,7 @@ import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-t
 import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDecidersOf } from './installation';
 import { inserterSignalsOf } from './tighten-verified-clock';
 import { TargetProductionRate } from './target-production-rate';
-import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type ReturnWitness } from './assessment';
+import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type RecoveryFailure, type ReturnWitness } from './assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from './clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
@@ -27,7 +27,6 @@ import type { NotMadeClock, WhyNotStable } from './why-not-stable';
 import type { BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from './checked-lanes-types';
-import type { RepeatWindows } from './alternatives-definitions';
 
 export interface ClockAlternative {
     qualification?: FindQualification;
@@ -72,6 +71,8 @@ export interface ClockAlternative {
     checked_lanes?: CheckedLanes;
     /** Decoded return witnesses for each proved row of `assessment.proof_ledger`, keyed by `clock` and `ledger_index`. */
     return_witnesses?: ReturnWitness[];
+    /** For each loss it does not recover from, the state of its inserters and machines in the first trial that failed; absent where it recovers. No verdict, page or record reads it. */
+    recovery_failures?: RecoveryFailure[];
     /**
      * The sentences of the description on a loss on the lanes its copies share, word for word as the description has them
      * after a space ("It is not stable on a lane its copies share. ..."), so that a page that shows the parts of the cause
@@ -185,8 +186,6 @@ export interface ClockAlternativeContext {
     primary_stable: boolean;
     /** Clock window cycle of the primary alternative */
     window_cycle_ticks: number;
-    /** The actual whole-swing plan of a primary that can seed longer repeats. */
-    lcm_repeat?: { terminal_swing_count: number; computed_lcm: number; primary: RepeatWindows; primary_plan?: RepeatWindows };
     /** The primary alternative's results come too rarely for whole hands in a window cycle: it is a clock of result windows */
     exhaust?: boolean;
     /** Round-Robin Polling with a shorter window cycle was tried for the primary alternative (its first plan's window cycle too long): it is not offered again */
@@ -296,7 +295,7 @@ export interface AlternativeDefinition {
     beside_sources?: StrategyRef;
     /** It offers another output count than the plan's: its clock's id says which (`_swings_N`) */
     offers_output_count?: true;
-    /** The effective LCM a longer repeat was planned at. */
+    /** The effective LCM the smaller Time-Study clock was planned at. */
     repeat_lcm?: number;
     /** An existing listing being rechecked with tighter windows. */
     tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "description" | "strategy">;
@@ -653,7 +652,7 @@ export function withOutputSwings(definition: Pick<AlternativeDefinition, "label"
 }
 
 
-/** The id of the per-branch clock (DESIGN D7) */
+/** The id of the per-branch clock */
 export const COORDINATED_SOURCES_MAKER = "per-branch";
 
 /** The maker the log counts the planning of the primary clock to: it is made before any maker runs, and is not a clock's `maker` */

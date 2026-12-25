@@ -1,7 +1,6 @@
 import { type ItemRef } from "../data/item-ref";
 import type { Config } from "../config";
 import type { ClockAlternative, ClockAlternativesResult } from "./alternatives-types";
-import { SHORT_PERIOD_CLOCK_ID } from "./search";
 import type { SharedLaneLoss } from "./shared-lane-verdict-types";
 import { isNotChecked } from "./assessment";
 import { modelLanesOf } from "./shared-lane-lanes";
@@ -84,7 +83,6 @@ export function clockEvent(config: Config, alternative: ClockAlternative, listed
     const trials = lossTrialsOf(assessment.disturbance_trial);
     return {
         event: "clock", id: alternative.id, maker: alternative.maker, listed_index, selected, verdict: alternative.verdict, holds: assessment.holds,
-        ...(alternative.id === SHORT_PERIOD_CLOCK_ID && { used_terminal_swing_count: alternative.result.used_terminal_swing_count }),
         meets_target_rate: alternative.ranking.meets_target_rate,
         window_cycle_ticks: alternative.result.subtick?.clock.window_cycle_ticks ?? alternative.result.simulation_duration.ticks,
         wake_ups: alternative.result.stability_check?.as_built?.wake_ups?.wake_ups_per_minute ?? null,
@@ -224,15 +222,12 @@ export function repeatCheckEvent(alternative: ClockAlternative, logger: Logger):
  * The events a finished generation gives: the job, then each listed clock with its windows, its timetable and its ledger; for a
  * job whose copies share a lane, the facts of the lanes too; where the generation asks for it, each clock's repeat check
  */
-export function resultEvents(config: Config, result: Pick<ClockAlternativesResult, "alternatives" | "selected_index">, logger: Logger,
-    appended_from?: number): MakerLogEvent[] {
+export function resultEvents(config: Config, result: Pick<ClockAlternativesResult, "alternatives" | "selected_index">, logger: Logger): MakerLogEvent[] {
     const shared = hasSharedLane(config);
     const repeat = repeatCheckOn();
-    const from = appended_from ?? 0;
-    const listed = result.alternatives.slice(from);
-    const job = appended_from === undefined ? [jobEvent(config), ...(shared ? [jobLanesEvent(config)] : [])] : [];
-    return [...job, ...listed.flatMap((alternative, index) =>
-        [clockEvent(config, alternative, from + index, from + index === result.selected_index), windowsEvent(alternative),
+    const listed = result.alternatives;
+    return [jobEvent(config), ...(shared ? [jobLanesEvent(config)] : []), ...listed.flatMap((alternative, index) =>
+        [clockEvent(config, alternative, index, index === result.selected_index), windowsEvent(alternative),
             ...(shared ? [laneFactsEvent(alternative)] : []),
             timetableEvent(alternative), ledgerEvent(alternative), ...(repeat ? [repeatCheckEvent(alternative, logger)] : [])]),
         ...listed.filter(alternative => alternative.id.startsWith("takt_batches")).map(taktListedEvent)];

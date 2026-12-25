@@ -3,6 +3,7 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import '@/test/fastPage';
 import type { Config } from 'clock-generator/browser';
 import { oscillatingOf } from '@/test/oscillationFixture';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -21,7 +22,7 @@ const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate':
 
 type Simulation = Props['simulation'];
 const empty: never[] = [];
-type FixtureProps = Partial<Pick<Simulation, 'logs' | 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending_alternatives' | 'skipped_searches' | 'is_running' | 'searched_deeper'>
+type FixtureProps = Partial<Pick<Simulation, 'logs' | 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending_alternatives' | 'skipped_searches' | 'is_running' | 'searched_deeper' | 'pick_gone'>
     & Pick<Props['search'], 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
@@ -112,8 +113,6 @@ describe('the shared timing workspace', () => {
         const sampled = { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 } as const;
         const clocks: ClockAlternativeView[] = [
             { ...stable, assessment: { ...stable.assessment, proof_ledger: [long_run, proved] } },
-            { ...stable, id: 'short_period', label: 'Short-period clock (simulator only)',
-                assessment: { ...stable.assessment, proof_ledger: [long_run, proved] } },
             { ...stable, id: 'sampled', assessment: { ...stable.assessment, proof_ledger: [long_run, sampled] } },
             { ...stable, id: 'one-cycle', assessment: { ...stable.assessment, proof_ledger: [long_run, { ...sampled, window_cycles: 1 }] } },
             { ...stable, id: 'from-cache', assessment: { ...stable.assessment, proof_ledger: undefined } },
@@ -122,9 +121,6 @@ describe('the shared timing workspace', () => {
         const { user } = results(clocks, null, 0);
         const header = () => within(document.querySelector<HTMLElement>('[data-clock-header]')!);
         expect(header().getByText('Proved to repeat. Safe for 10 hours and more.')).toBeTruthy();
-        await user.click(rowOf('short_period'));
-        expect(header().getByText('Proved to repeat. Safe for 10 hours and more. (simulator only)')).toBeTruthy();
-        expect(header().getByText('Short-period clock (simulator only)')).toBeTruthy();
         const verdict = () => within(document.querySelector<HTMLElement>('[data-clock-header] [data-fact="verdict"]')!);
         expect(verdict().getByTestId('CheckCircleIcon')).toBeTruthy();
         await user.click(rowOf('sampled'));
@@ -140,7 +136,7 @@ describe('the shared timing workspace', () => {
     it('shows the current generation total once under the clock list, outside clock details', async () => {
         const clocks = [
             { ...views[index], madeBy: [{ ticks: { prepare: 2, warm_up: 40, judged: 370 }, ms: 1000, clocks: 1 }] },
-            { ...views[index], id: 'short_period', label: 'Short-period clock',
+            { ...views[index], id: 'other', label: 'Other clock',
                 madeBy: [{ ticks: { prepare: 0, warm_up: 0, judged: 50 }, ms: 100, clocks: 1 }] },
         ];
         const { user } = results(clocks, 0, 0, null, undefined, {
@@ -150,7 +146,7 @@ describe('the shared timing workspace', () => {
         const rail = screen.getByRole('listbox', { name: 'Clocks' });
         expect(rail.nextElementSibling?.textContent).toBe(line);
 
-        await user.click(rowOf('short_period'));
+        await user.click(rowOf('other'));
         expect(screen.getAllByText(line)).toHaveLength(1);
         const dialog = await diagnostics(user);
         await user.click(within(dialog).getByText('Stats for nerds'));
@@ -243,15 +239,6 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
     const military = viewsOf(MILITARY_240);
     const recommended = MILITARY_240.selected_index;
 
-    it('shows a simulator-only clock with no selection and lets the user open it', async () => {
-        const short = { ...military[0], id: 'short_period', label: 'Short-period clock (simulator only)' };
-        const { user } = results([short], null, -1, null, undefined, { is_running: true });
-        const row = screen.getByRole('option', { name: /Short-period clock \(simulator only\)/ });
-        expect(row.getAttribute('aria-selected')).toBe('false');
-        expect(screen.queryByTitle('Recommended')).toBeNull();
-        await user.click(row);
-        expect(rowOf(short.id).getAttribute('aria-selected')).toBe('true');
-    });
     /** The military clocks with clock `at` made to have `status`, as statusOf reads it */
     const withStatus = (at: number, status: string): ClockAlternativeView[] => military.map((view, index) => {
         if (index !== at) return view;
@@ -427,6 +414,59 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 swings \/ [\d.,]+t$/);
         expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe('stable');
         expect(row.querySelector('[data-rail-status]')!.textContent).toBe('Stable');
+    });
+});
+
+describe('clocks that share a name', () => {
+    const military = viewsOf(MILITARY_240);
+    const byId = (id: string) => military.find(view => view.id === id)!;
+    const shared = byId('round_robin_polling_shared');
+    const clocks = [byId('round_robin_polling'), shared, { ...shared, id: 'again' }, byId('coordinated_sources')];
+    const lineOf = (id: string) => rowOf(id).querySelector<HTMLElement>('[data-rail-distinction]');
+    const SHARED = 'shared enable windows · version ';
+
+    it.each([['full', 900], ['compact', 800]])('shows under the name what sets them apart in the %s list', (_, height) => {
+        pageWidth(1024, height);
+        results(clocks, 0, 0);
+        for (const [id, version] of [[shared.id, 1], ['again', 2]] as const) {
+            expect(rowOf(id).querySelector('[data-rail-name]')!.textContent).toBe('Round-Robin Polling');
+            expect(lineOf(id)?.textContent).toBe(`${SHARED}${version}`);
+            expect(lineOf(id)?.title).toBe(`${SHARED}${version}`);
+            expect(getComputedStyle(lineOf(id)!).textOverflow).toBe('ellipsis');
+        }
+        expect(lineOf('round_robin_polling')).toBeNull();
+        expect(lineOf('coordinated_sources')).toBeNull();
+        expect(rowOf('coordinated_sources').getAttribute('aria-label')).toMatch(/^Rank \d: Coordinated Sources, 2 swings /);
+    });
+
+    it('says it after the name in the card, the large preview, the compare buttons and the Compare menu', async () => {
+        const { user } = results(clocks, 0, 0);
+        const name = `Round-Robin Polling · ${SHARED}2`;
+        const row = rowOf('again');
+        expect(row.getAttribute('aria-label')).toMatch(new RegExp(`^Rank \\d: ${name}, 2 swings `));
+        fireEvent.pointerMove(row, { pointerType: 'mouse' });
+        await waitFor(() => expect(document.querySelector('[data-rail-preview]')?.textContent).toContain(`· ${name}`));
+        await user.click(screen.getByRole('button', { name: 'Compare…' }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toContainEqual(expect.stringMatching(new RegExp(`^#\\d${name} · 2 swings$`)));
+        await user.keyboard('{Escape}');
+        await user.click(within(row).getByRole('button', { name: `Compare ${name} with the selected clock` }));
+        expect(within(row).getByRole('button', { name: `Stop comparing ${name}` })).toBeTruthy();
+    });
+});
+
+describe('the note of a picked clock that is no longer in the list', () => {
+    const views = viewsOf(AUTOMATION_240);
+    const note = () => document.querySelector('[data-run-notes]')?.textContent;
+    const pick_gone = { label: 'Pitch Pickups' };
+
+    it('says that the recommended clock is selected', () => {
+        results(views, 0, 0, null, undefined, { pick_gone });
+        expect(note()).toBe('Pitch Pickups, the clock you picked, is no longer in the list, so the recommended clock is selected.');
+    });
+
+    it('asks for another pick when no clock is selected', () => {
+        results(views, null, -1, null, undefined, { pick_gone });
+        expect(note()).toBe('Pitch Pickups, the clock you picked, is no longer in the list. Pick another clock.');
     });
 });
 

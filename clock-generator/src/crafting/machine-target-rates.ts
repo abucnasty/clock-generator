@@ -5,6 +5,7 @@ import { assertOutputTransferGenerationSupported } from "../config/output-transf
 import assert from "../common/assert";
 import { Config } from "../config";
 import { assertInserterCoverage } from "../config/inserter-coverage-validator";
+import { assertRecipesKnown } from "../config/unknown-recipe";
 import { validateCopies } from "../config/copies-validator";
 import { assertFeasible } from "./plan";
 import { Entity } from "../entities";
@@ -35,6 +36,7 @@ export interface MachineTargetRate {
  * the Placement (a placer's target and where each result lands in it: placements as edges) and the Hand.
  */
 export function computeMachineTargetRates(config: Config): MachineTargetRate[] {
+    assertRecipesKnown(config);
     assertOutputTransferGenerationSupported(config);
     validateCopies(config);
     assert(isPositiveRate(config.setpoint.items_per_second),

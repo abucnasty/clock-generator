@@ -1,13 +1,14 @@
 import { FactorioDataService } from '../../data/factorio-data-service';
 import { ItemSet, compareItems } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
-import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
+import { withOutputLinesFrom } from './core-result';
 import type { InserterTimetableRecord } from '../timetable';
 import { assertOutputTransferGenerationSupported } from '../../config/output-transfer-generation';
 import { backendRun, orbitJudgingOn, currentRunMemo } from './run-backend';
 import type { Config } from '../../config';
 import { judgedStartOf } from '../../config/schema';
 import { assertInserterCoverage } from '../../config/inserter-coverage-validator';
+import { assertRecipesKnown } from '../../config/unknown-recipe';
 import { validateCopies } from '../../config/copies-validator';
 import { assertFlowAlongCopySpacing } from '../shared-lane-lanes';
 import { assertFeasible } from './feasibility/assert-feasible';
@@ -60,14 +61,6 @@ export function runBuild(config: Config, asked: RunOptions): BuildRun {
 
 
 
-/** Check the short attempt independently of the ordinary run. */
-export function checkShortPeriodPreflight(config: Config, logger: Logger): void {
-    assertTheRunChecks(config, { logger });
-}
-
-
-
-
 function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
     // A memo hit returns the saved run before dispatching another native request.
@@ -93,6 +86,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
 
 /** The build checks a generation and `validateConfig` both make first, in this order: each throws its own refusal */
 export function assertBuildChecks(config: Config): void {
+    assertRecipesKnown(config);
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);
@@ -134,7 +128,7 @@ const RUN_DERIVATIONS = {
 
 
 
-const sampled_options = new Set(["cold_start", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging"]);
+const sampled_options = new Set(["cold_start", "without_output_lines", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging"]);
 
 
 
@@ -235,27 +229,9 @@ function withTheStartOf(config: Config, options: RunOptions): RunOptions {
 
 
 
-/** Apply run policy before memoization, including for callers that prefetch at the seam. */
-let short_period_plan = false;
-
-
-
-
-export function withShortPeriodPlan<T>(run: () => T): T {
-    const prior = short_period_plan;
-    short_period_plan = true;
-    try {
-        return run();
-    } finally {
-        short_period_plan = prior;
-    }
-}
-
-
-
-
+/** Apply run policy before memoization. */
 export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
-    const options = withTheStartOf(config, short_period_plan ? { ...asked, short_period: true } : asked);
+    const options = withTheStartOf(config, asked);
     if (!(options.orbit_judging ?? orbitJudgingOn())) return options;
     return { ...options, orbit_judging: true, ...(runsThatMakeWindows(true) && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
 }
@@ -309,7 +285,7 @@ export interface RepeatCertificate {
 
 
 
-/** What a planning run with its late output hands filled moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
+/** What a planning run with late output hands moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
 export interface LateOutputHandsCheck {
     /** The window cycles the warm-up's state repeats over; undefined where it proved no repeat */
     repeat_window_cycles: number | undefined;
@@ -349,6 +325,8 @@ export interface TrialRun {
     fuel_levels?: FuelLevelSeries[];
     /** With the machine_stock option: what every machine and inserter held after each tick of the run */
     machine_stock?: StockRecording;
+    /** With the record_next_repeat option (`BuildRun.next_repeat_stock`) */
+    next_repeat_stock?: StockRecording;
     /** With the disturbance_trial option: what the build made after each trial of the loss */
     disturbance_trial?: LossOutcome;
     /** With the detect_repeat option: the repeat that ended the recorded run early, when one was found */
@@ -372,7 +350,7 @@ export function machineFactsOfRegistry(registry: EntityRegistry): MachineFactsEn
 
 export function trialRunOf(run: BuildRun): TrialRun {
     let serialized: SerializableTransferHistory | undefined;
-    return withOutputLinesOfRun({
+    return withOutputLinesFrom({
         ...(run.clock_tick_at_start !== undefined && { clock_tick_at_start: run.clock_tick_at_start }),
         ...(run.every_clock_runs_through !== undefined && { every_clock_runs_through: run.every_clock_runs_through }),
         ...(run.first_cycle_stability !== undefined && { first_cycle_stability: run.first_cycle_stability }),
@@ -389,9 +367,10 @@ export function trialRunOf(run: BuildRun): TrialRun {
         machine_facts: machineFactsOfRegistry(run.entity_registry),
         fuel_levels: run.fuel_levels,
         machine_stock: run.machine_stock,
+        ...(run.next_repeat_stock && { next_repeat_stock: run.next_repeat_stock }),
         ...(run.timetable && { timetable: run.timetable }),
         disturbance_trial: run.disturbance_trial,
-    }, outputLinesOfRun(run));
+    }, run);
 }
 
 
@@ -448,8 +427,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
         ...(options.equal_output_shares === true && { equal_output_shares: true }),
         ...(options.pickup_start !== undefined && { pickup_start: options.pickup_start }) };
     const first = withTickPurpose("planning", () => runBuild(config, asked));
-    const run = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, first, logger));
-    const planning_inputs: RunOptions = run === first ? asked : { ...asked, fill_late_output_hands: true };
+    const { run, planning_inputs } = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, first, logger));
     // Throws LaneCapacityError if one unit asks a belt lane for more than it carries; after the run, so the planner's
     // own refusal of the target comes first
     assertLaneCapacity(config, usesEqualOutputShares(run.output_cycle_plan) ? run.output_cycle_plan : undefined);
@@ -495,23 +473,37 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
  * the window it gets (`EnableControlFactory.late_output_hands`), made once more with such inserters held to their
  * planned hand alone from the window cycle's start, and the chest-fed inputs of their machines that one window cannot feed
  * on their latch alone (`fill_late_output_hands`): kept where it moves its output over the repeat its warm-up proved
- * (`LateOutputHandsCheck`), else the first plan stands. A plan that moves its output is never made again.
+ * (`LateOutputHandsCheck`). Where it is not kept and a belt feeds a machine, a third plan runs such belt-fed inputs on
+ * their latch too (`belt_inputs_on_latch`), kept on the same condition; else the first plan stands. The first plan is
+ * judged over its own repeat too: one that drops a hand only every other window cycle can move its whole output in the
+ * one that is recorded. A plan that moves its output is never made again.
  */
-function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: BuildRun, logger: Logger): BuildRun {
+function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: BuildRun, logger: Logger): Pick<UnclockedRun, "run"> & { planning_inputs: RunOptions } {
     const short = (check: SimulationStabilityCheck) => check.actual_output_items < check.expected_output_items;
-    if (run.late_output_hands.size === 0 || !short(run.stability_check)) {
-        return run;
+    const first = run.late_output_hands_check;
+    const short_over_repeat = first?.output_items !== undefined && first.expected_items !== undefined
+        && !first.holds && first.output_items < first.expected_items;
+    if (run.late_output_hands.size === 0 || !short(run.stability_check) && !short_over_repeat) {
+        return { run, planning_inputs: asked };
     }
-    const filled = runBuild(config, { ...asked, fill_late_output_hands: true });
-    const check = filled.late_output_hands_check;
-    const kept = check?.holds === true;
-    const over_repeat = check?.output_items === undefined
-        ? `no repeat counted (window cycles of the repeat: ${check?.repeat_window_cycles ?? "none proved"})`
-        : `${check.output_items} of ${check.expected_items} over a repeat of ${check.repeat_window_cycles} window cycles`;
-    logger.log(`Planning run: ${run.stability_check.actual_output_items} of ${run.stability_check.expected_output_items} with the hands of `
-        + `${Array.from(run.late_output_hands).join(", ")} filled after their windows; planned again with those hands filled from the window `
-        + `cycle's start: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
-    return kept ? filled : run;
+    const moved = short(run.stability_check) ? `${run.stability_check.actual_output_items} of ${run.stability_check.expected_output_items}`
+        : `${first?.output_items} of ${first?.expected_items} over a repeat of ${first?.repeat_window_cycles} window cycles`;
+    const late_hands = Array.from(run.late_output_hands).join(", ");
+    const belt_fed = run.entity_registry.getAll().some(entity => Entity.isInserter(entity)
+        && EntityId.isBelt(entity.source.entity_id) && EntityId.isMachine(entity.sink.entity_id));
+    const filled_late: RunOptions = { ...asked, fill_late_output_hands: true };
+    for (const planning_inputs of [filled_late, ...(belt_fed ? [{ ...filled_late, belt_inputs_on_latch: true as const }] : [])]) {
+        const filled = runBuild(config, planning_inputs);
+        const check = filled.late_output_hands_check;
+        const kept = check?.holds === true;
+        const over_repeat = check?.output_items === undefined
+            ? `no repeat counted (window cycles of the repeat: ${check?.repeat_window_cycles ?? "none proved"})`
+            : `${check.output_items} of ${check.expected_items} over a repeat of ${check.repeat_window_cycles} window cycles`;
+        logger.log(`Planning run: ${moved} with the hands of ${late_hands} filled after their windows; planned again with those hands `
+            + `filled from the window cycle's start${planning_inputs.belt_inputs_on_latch ? " and belt-fed inputs on their latch alone" : ""}: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
+        if (kept) return { run: filled, planning_inputs };
+    }
+    return { run, planning_inputs: asked };
 }
 
 

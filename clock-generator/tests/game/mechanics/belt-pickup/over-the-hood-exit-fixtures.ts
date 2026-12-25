@@ -44,7 +44,7 @@ export function overTheHoodExitAtSpeed(text: string, speed: FixtureBeltSpeed, op
         decoded.blueprint!.entities = decoded.blueprint!.entities!.filter(entity => entity.entity_number !== drains[0].entity_number);
     }
     if (options.gated) {
-        const gate = {entity_number: ++next_id, name: "constant-combinator",
+        const gate = {entity_number: next_id + 1, name: "constant-combinator",
             position: {x: input.position.x, y: input.position.y - 1}};
         decoded.blueprint!.entities!.push(gate as unknown as NonNullable<FactorioBlueprintFile["blueprint"]>["entities"][number]);
         decoded.blueprint!.wires = [...(decoded.blueprint!.wires ?? []), [input.entity_number, 1, gate.entity_number, 1]];

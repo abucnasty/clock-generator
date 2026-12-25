@@ -232,7 +232,7 @@ export function WiringList({ install, movesOf, pictures }: {
             }}
             data-wiring-list
         >
-            <Typography id={caption_id} variant="body2" color="text.secondary" data-wiring-caption>{INSTALL_COPY.wiringCaption}</Typography>
+            <Typography id={caption_id} variant="body2" color="textSecondary" data-wiring-caption>{INSTALL_COPY.wiringCaption}</Typography>
             <Typography
                 component="ul"
                 role="list"
@@ -257,7 +257,7 @@ export function InstallSteps({ install, stale, onShowWiring }: InstallStepsProps
                     {installSteps(install).map(step => (
                         <Box component="li" key={step.id} sx={{ mb: 1.5 }} data-install-step={step.id}>
                             <Typography variant="body2" component="p" sx={{ fontWeight: 600 }}>{step.title}</Typography>
-                            <Typography variant="body2" component="p" color="text.secondary">{step.detail}</Typography>
+                            <Typography variant="body2" component="p" color="textSecondary">{step.detail}</Typography>
                             {(step.id === 'wire' || step.id === 'drills') && <Button size="small" color="inherit" onClick={onShowWiring} sx={{ mt: 0.5 }}>View wiring reference</Button>}
                         </Box>
                     ))}

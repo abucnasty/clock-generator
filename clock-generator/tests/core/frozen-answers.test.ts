@@ -6,6 +6,9 @@
 // Delivering machine-pass input notices last-visited first and output notices first-visited first moves seven answers.
 // Counting output transfers on non-orbit repeats when record_histories is false moves 24 repeat_output_items from 0 to their true count.
 // Recording export-belt filler transfers when record_histories is false clears 12 bogus export_shortfalls (0/s) on PROCESSING_UNIT_80_CIRCUIT_EXPORT runs.
+// A job keeps finished warm-ups: a run that starts from one steps none of its fill and warm-up, and its ledger says how many ticks it
+// took over (`warmup_reused`). That count has to be what the frozen run stepped; the row is then read as if the run had made it.
+// The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for
 //                                      `python3 -I clock-generator-core/scripts/answers_equal.py --lines frozen.txt now.txt`
@@ -51,6 +54,26 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
         delete answer.loop_ledger;
         return answer;
     };
+    const withoutFailures = (text: string) => {
+        const answer = decodeCorpus(text) as { fields?: { disturbance_trial?: { trials: { failure?: unknown }[] } } };
+        for (const trial of answer.fields?.disturbance_trial?.trials ?? []) delete trial.failure;
+        return answer;
+    };
+    type LoopRow = { stepped: number; warmup_reused?: number } | null;
+    type Ledger = { loop_ledger?: Record<string, LoopRow> };
+    let reused_warm_ups = 0;
+    const withWarmUpsMade = (frozen_answer: unknown, answer: unknown) => {
+        const was = (frozen_answer as Ledger).loop_ledger;
+        const is = (answer as Ledger).loop_ledger;
+        for (const loop of ['fill', 'warm_up']) {
+            const row = is?.[loop];
+            const frozen_row = was?.[loop];
+            if (row?.warmup_reused === undefined || !frozen_row || row.stepped !== 0 || row.warmup_reused !== frozen_row.stepped) continue;
+            is![loop] = frozen_row;
+            reused_warm_ups++;
+        }
+        return answer;
+    };
     let losses = 0;
     try {
         requests.forEach((request, index) => {
@@ -66,7 +89,8 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
                 if (change !== undefined) different_with_jump.push(`${job} seq ${seq}: ${change}`);
             }
             now_lines.push(`${job}\t${seq}\t${text}`);
-            const found = firstDifference(decodeCorpus(frozen_text), decodeCorpus(text));
+            const frozen_answer = decodeCorpus(frozen_text);
+            const found = firstDifference(frozen_answer, withWarmUpsMade(frozen_answer, withoutFailures(text)));
             if (found !== undefined) differ.push(`${job} seq ${seq}: ${found}`);
         });
     } finally {
@@ -81,6 +105,7 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
     expect(losses).toBeGreaterThan(0);
     expect(differ.slice(0, 5)).toEqual([]);
     expect(requests.length).toBeGreaterThan(0);
+    expect(reused_warm_ups).toBeGreaterThan(0);
 });
 
 // "Exclude from LCM" was retired: its job left the record, and its requests and answers left the corpus with it. A period

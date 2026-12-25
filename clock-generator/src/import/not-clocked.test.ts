@@ -16,13 +16,21 @@ const ENGINE = path.resolve(__dirname, "../..");
 const DATA = JSON.parse(fs.readFileSync(path.join(ENGINE, "resources/data-filtered.json"), "utf8")) as FactorioData;
 const RESEARCH = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
 
+/** The game data with a made-up machine that the numbering rule leaves out: the spawner's row with no fixed recipe. The game has none */
+const { fixed_recipe: _fixed, ...BREEDER } = DATA.crafting_machine["captive-biter-spawner"];
+const BREEDER_DATA = {
+    ...DATA,
+    crafting_machine: { ...DATA.crafting_machine, breeder: { ...BREEDER, name: "breeder" } },
+    entity_footprint: { ...DATA.entity_footprint, breeder: DATA.entity_footprint["captive-biter-spawner"] },
+} as FactorioData;
+
 /** The codes of the reasons a machine gets no row, as plain strings */
 const NOT_CLOCKED = [
     "ids-problem:no-machine-data", "circuit:wired-recipe", "recycler:no-target", "recycler:two-targets", "recycler:no-data", "furnace:no-product",
     "machine:no-recipe", "ids:crusher", "machine:no-clock",
 ];
 
-const paste = (entities: object[], wires: number[][] = [], inputs: Partial<ImportInputs> = {}, data: FactorioData = DATA): ImportBuild => {
+const paste = (entities: object[], wires: number[][] = [], inputs: Partial<ImportInputs> = {}, data: FactorioData = BREEDER_DATA): ImportBuild => {
     const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562949954076673, entities, wires } as unknown as FactorioBlueprint });
     return readPaste(text, inputs, data);
 };
@@ -34,13 +42,13 @@ function readPaste(text: string, inputs: Partial<ImportInputs> = {}, data: Facto
 }
 
 /**
- * Machine 1 has a recipe and is clocked. Machine 2 has no recipe. 3 is a captive biter spawner, which the numbering rule
+ * Machine 1 has a recipe and is clocked. Machine 2 has no recipe. 3 is a made-up machine that the numbering rule
  * leaves out. A wired constant combinator (5) sets the recipe of machine 4.
  */
 const MIXED = [
     { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 }, recipe: "iron-gear-wheel" },
     { entity_number: 2, name: "assembling-machine-2", position: { x: 5.5, y: 1.5 } },
-    { entity_number: 3, name: "captive-biter-spawner", position: { x: 10.5, y: 2.5 }, recipe: "biter-egg" },
+    { entity_number: 3, name: "breeder", position: { x: 10.5, y: 2.5 }, recipe: "biter-egg" },
     { entity_number: 4, name: "assembling-machine-2", position: { x: 16.5, y: 1.5 }, recipe: "copper-cable", control_behavior: { set_recipe: true } },
     { entity_number: 5, name: "constant-combinator", position: { x: 16.5, y: 4.5 } },
 ];
@@ -48,7 +56,7 @@ const MIXED_WIRES = [[4, 1, 5, 1]];
 
 const THREE_ROWS = [
     { entity_number: 2, name: "assembling-machine-2", position: { x: 5.5, y: 1.5 }, direction: 0, code: "machine:no-recipe" },
-    { entity_number: 3, name: "captive-biter-spawner", position: { x: 10.5, y: 2.5 }, direction: 0, code: "machine:no-clock" },
+    { entity_number: 3, name: "breeder", position: { x: 10.5, y: 2.5 }, direction: 0, code: "machine:no-clock" },
     { entity_number: 4, name: "assembling-machine-2", position: { x: 16.5, y: 1.5 }, direction: 0, code: "circuit:wired-recipe" },
 ];
 
@@ -173,10 +181,10 @@ describe("an entity number that two entities of the paste share", () => {
     });
 
     it("takes the reason from the machine the world keeps, not from the second entity", () => {
-        const build = paste([{ entity_number: 1, name: "captive-biter-spawner", position: { x: 2.5, y: 2.5 }, recipe: "biter-egg" }, chest]);
+        const build = paste([{ entity_number: 1, name: "breeder", position: { x: 2.5, y: 2.5 }, recipe: "biter-egg" }, chest]);
         expect(notClockedNotes(build, 1)).toEqual([expect.objectContaining({ code: "machine:no-clock" })]);
         expect(build).toMatchObject({ layout: { not_clocked: [
-            { entity_number: 1, name: "captive-biter-spawner", position: { x: 2.5, y: 2.5 }, direction: 0, code: "machine:no-clock" },
+            { entity_number: 1, name: "breeder", position: { x: 2.5, y: 2.5 }, direction: 0, code: "machine:no-clock" },
         ] } });
     });
 });

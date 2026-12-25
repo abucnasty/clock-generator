@@ -1,7 +1,8 @@
 import { ruleCopySources, useInserterRule } from './useInserterRule';
 import { useKeyedSnapshot } from '@/hooks/useConfigSnapshot';
 import { sameItem, entityLabel } from 'clock-generator/light';
-import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
+import ArrowDownward from '@mui/icons-material/ArrowDownward';
+import ArrowUpward from '@mui/icons-material/ArrowUpward';
 import {
     Box,
     Button,
@@ -240,7 +241,7 @@ function InsertersFormComponent({
             {inserters.length > 0 && <AddButton label="Add Inserter" fullWidth onClick={add} />}
 
             {inserters.length === 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ textAlign: 'center', py: 2 }}>
                     No inserters configured. Add at least one inserter to move items.
                 </Typography>
             )}

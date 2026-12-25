@@ -16,7 +16,7 @@ first.
 | `crates/core` | The simulator: a config and the game data to a world, the ticks, the run, and the run's answer as text. No platform code. |
 | `crates/wasm-session` | The WebAssembly binding used by the site's generation, check and timeline workers. |
 | `crates/node` | The native add-on used by the Node package, command-line tools and blast jobs. |
-| `crates/batch` | Several runs of one job in one call, on threads (the add-on's `runJobBatch`). Each answer is the same as one call gives. Native builds only. |
+| `crates/job` | One request of a job for the add-on (`runJob`), with its panics caught. Native builds only. |
 | `scripts/build.mjs` | The build of the module for the site and of the add-on for the blast. |
 | `scripts/answers_equal.py` | Whether two answers are the same value, as the generator reads them (doubles bit for bit, objects by key in any order). Its examples run in `answers_equal_test.py`. |
 
@@ -32,13 +32,11 @@ The first Rust import retained the TypeScript model’s binary64 results. A test
 
 1. [`requestOf` in the TypeScript run backend][backend] encodes the config, options and requested answer fields.
    `CoreCall.run` sends the text through one of two bindings. [Node][node-host] calls the [native add-on][node],
-   which delegates a single request to [`run_at`][batch]. A [browser worker][worker-host] writes the text into the
+   which delegates a single request to [`run_at`][job]. A [browser worker][worker-host] writes the text into the
    [WebAssembly session][wasm] and calls `run_job`.
 2. Both paths call [`Request::read`][request]. [`Request::run`][session] dispatches ordinary runs, prepare-only
    requests and [part commands][part]. For an ordinary run, the session first checks for a saved answer. On a miss,
    `Session::admit` reuses the parsed config and, when available, the world and plan prepared for the same inputs.
-   The native-only [`run_batch`][batch] admits ordinary runs in request order, executes admitted runs on worker
-   threads when available, and returns replies in submission order.
 3. On the preparation path, the [build][build] resolves the config against the job's [game data][game-data].
    [Preparation][prepare] constructs the world and supplies the craft counts for the [plan][plan].
    `Session::run_admitted` passes the admitted input to [`clock_run`][run]. Follow that function for the
@@ -61,12 +59,12 @@ The first Rust import retained the TypeScript model’s binary64 results. A test
 | Response field | Follow the [completed outcome and plan snapshots][outcome] into the [answer writer][response], its [plan](crates/core/src/contracts/response/plan.rs) or [stock](crates/core/src/contracts/response/stock.rs) projection, then the [TypeScript reader][result]. |
 | Recording or final history | Tick recorders collect [transitions](crates/core/src/recording/states.rs), [transfers](crates/core/src/recording/transfers.rs) and the [timeline](crates/core/src/recording/timeline.rs). [Final history](crates/core/src/execution/history.rs) maps recorded transfers onto plan windows. See the [timeline reader](../clock-generator/src/crafting/plan/core-timeline.ts) for the host view. |
 | Loss trial or shared lane | [Loss trials](crates/core/src/execution/loss.rs) set gates and judge recovery. [Copies installation](crates/core/src/build/copies.rs) connects the lanes. [Shared-lane motion](crates/core/src/world/belts/shared_lane.rs) advances their contents. |
-| Host integration | Start at [`CoreCall`][backend]. Follow [Node][node-host] to the [add-on][node] and [batch implementation][batch], or the [worker session][worker-host] to the [WebAssembly exports][wasm]. |
+| Host integration | Start at [`CoreCall`][backend]. Follow [Node][node-host] to the [add-on][node] and its [request call][job], or the [worker session][worker-host] to the [WebAssembly exports][wasm]. |
 
 [backend]: ../clock-generator/src/crafting/plan/run-backend.ts
 [node-host]: ../clock-generator/src/node/native.ts
 [node]: crates/node/src/lib.rs
-[batch]: crates/batch/src/lib.rs
+[job]: crates/job/src/lib.rs
 [worker-host]: ../clock-generator-ui/src/worker/coreSession.ts
 [wasm]: crates/wasm-session/src/lib.rs
 [request]: crates/core/src/contracts/request.rs
@@ -84,16 +82,16 @@ The first Rust import retained the TypeScript model’s binary64 results. A test
 
 ## Install Rust
 
-Install Rust 1.100.1 with the `wasm32-unknown-unknown` target. With rustup, `rust-toolchain.toml` in this folder selects
+Install Rust 1.101.0 with the `wasm32-unknown-unknown` target. With rustup, `rust-toolchain.toml` in this folder selects
 the version and the target:
 
 ```bash
-rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
+rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown
 ```
 
-Without rustup, use a Rust 1.100.1 that has the `wasm32-unknown-unknown` standard library. If that library is in a
+Without rustup, use a Rust 1.101.0 that has the `wasm32-unknown-unknown` standard library. If that library is in a
 separate sysroot folder, set `CLOCK_GENERATOR_CORE_SYSROOT` to that folder. The build gives it to rustc as `--sysroot` for
-the WebAssembly build only.
+the WebAssembly build only. asdf takes the version from `.tool-versions` in the root of the repository.
 
 Without Rust, the site build stops with this line:
 
@@ -105,11 +103,20 @@ The UI tests require the built WebAssembly module.
 
 ## Build
 
-From `clock-generator-ui`, `npm run build` builds the module in
-`clock-generator-ui/src/worker/core/`. For local development run `npm run build:core` before `npm run dev`.
+Use the shipped build for measurements, blasts, CI and releases. Use the quick local build only while iterating on Rust
+code.
 
-From `clock-generator`, run `npm run build:core-addon` to produce `clock-generator-core/target/engine-node.node`.
-The Node package and record jobs use this file by default. `CLOCK_CORE_ADDON` can name another build of the add-on.
+| Build | Command | Output | Use for |
+| --- | --- | --- | --- |
+| Shipped add-on | `npm run build:core-addon` (in `clock-generator`) | `clock-generator-core/target/engine-node.node` | Measurements, blasts, CI, releases |
+| Shipped module | `npm run build:core` or `npm run build` (in `clock-generator-ui`) | `clock-generator-ui/src/worker/core/engine_wasm_session.wasm` | Measurements, UI builds, CI, releases |
+| Quick local add-on | `npm run build:core-addon:local` (in `clock-generator`) | `clock-generator-core/target/local/engine-node.node` | Local Rust edits (`CLOCK_CORE_ADDON=../clock-generator-core/target/local/engine-node.node`) |
+| Quick local module | `npm run build:core:local` (in `clock-generator-ui`) | `clock-generator-core/target/local/engine_wasm_session.wasm` | Local Rust edits in UI dev/tests (`CLOCK_CORE_WASM=../clock-generator-core/target/local/engine_wasm_session.wasm`) |
+
+The quick local builds use separate incremental Cargo profiles (`local` and `local-addon`) and write into
+`clock-generator-core/target/local/`, so they never overwrite the shipped files. `vite build` refuses `CLOCK_CORE_WASM`,
+so a production UI build always bundles the shipped module. On macOS, `scripts/build.mjs` adds the add-on linker flags
+itself, so no `RUSTFLAGS` setting is needed.
 
 The module has no path of the build machine in it. The build writes the cargo home as `cargo` in the panic locations,
 and `crates/wasm-session/build.rs` removes the custom sections.
@@ -129,6 +136,8 @@ From this folder:
 ```bash
 cargo test --locked --workspace
 ```
+
+Outside dependencies compile at `opt-level = 2` with `debug = "line-tables-only"` in `[profile.dev]`.
 
 The test `fraction::tests::ts_fraction_vectors` compares the core's fractions with vectors of the TypeScript's
 `Fraction`. The vectors are not in the repository. Set `CLOCK_GENERATOR_CORE_FRACTION_VECTORS` to a list of `.jsonl`

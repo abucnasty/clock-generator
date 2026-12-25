@@ -62,12 +62,12 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
                 </Alert>
             )}
 
-            {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} />}
+            {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} clock_selected={selected !== undefined} />}
             {!has_results && props.generation_assumptions && <Typography variant="body2" data-start-assumption>{startCheckSummary([], props.generation_assumptions)}</Typography>}
 
             {!has_results && !has_previews && !props.is_running && !props.error && (
                 <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
-                    <Typography variant="body1" color="text.secondary">
+                    <Typography variant="body1" color="textSecondary">
                         {props.generation_assumptions ? 'This run made no clocks. Check the build or generate again.' : 'Nothing generated yet. Press Generate to make clocks for your build.'}
                     </Typography>
                 </Paper>

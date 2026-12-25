@@ -14,7 +14,8 @@ export class RconClient {
     private queue: Promise<unknown> = Promise.resolve();
 
     private constructor(private readonly socket: net.Socket) {
-        socket.on("data", chunk => this.onData(chunk));
+        // text comes only from a socket with an encoding set, and this one has none
+        socket.on("data", chunk => this.onData(chunk as Buffer));
         socket.on("error", error => this.fail(error));
         socket.on("close", () => this.fail(new Error("RCON connection closed")));
     }

@@ -7,7 +7,7 @@
     "commit": "ea7079ea",
     "frozen_head": "ea7079eabb9be5600d27bc254b92721c94e8d570",
     "note": "Local capture in Factorio 2.1.24 on the frozen head.",
-    "clock_sha256": "154bd348f9844d84c4788ed4da36f25568e9e71d2b3c5b2485cb39068160d7b5",
+    "clock_sha256": "fecd5668c650fe88422ea431f857a9a2234efae67f3277930b7cf818439cbb27",
     "clock_basis": "capture"
    },
    "native": {
@@ -54,7 +54,7 @@
      "rate": 480,
      "supply": "backed_up"
     },
-    "clock_sha256": "154bd348f9844d84c4788ed4da36f25568e9e71d2b3c5b2485cb39068160d7b5"
+    "clock_sha256": "fecd5668c650fe88422ea431f857a9a2234efae67f3277930b7cf818439cbb27"
    },
    "output_belts": {
     "items_per_second": 480,

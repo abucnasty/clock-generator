@@ -34,7 +34,6 @@ pub struct PlanMachine {
     pub key: String,
     pub recipe: RecipeRef,
     pub productivity: f64,
-    pub short_period_ingredients: bool,
     pub crafting_speed: f64,
     pub energy_required: f64,
     /// Item ingredients (name, amount) in the recipe's order
@@ -346,7 +345,6 @@ pub struct PlanOverrides {
     /// The planner's period where one of the generator's searches set it (never a user setting: the schema refuses it)
     pub lcm: Option<f64>,
     pub(crate) equal_output_shares: bool,
-    pub(crate) short_period: bool,
     pub(crate) internal_terminal_swing_count: bool,
     pub(crate) output_swing_limit: Option<(crate::build::output_belt::swing_limit::OutputSwingLimit, u64)>,
     /// The config's switch of the lane ends, where it states it
@@ -385,7 +383,6 @@ pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(
             terminal_swing_count: number("terminal_swing_count"),
             lcm: number("lcm"),
             equal_output_shares: false,
-            short_period: false,
             internal_terminal_swing_count: false,
             output_swing_limit: None,
             backed_up_belts: overrides.and_then(|o| o.get("backed_up_belts")).and_then(Value::as_bool),
@@ -1250,20 +1247,12 @@ pub fn plan_of(
         balance_made(&view, item, &seeds, &swings, stack, total_duration_ticks.to_decimal(), shares)
     };
     let all_output_inserters = all.iter().map(|a| a.key.clone()).collect::<Vec<_>>();
-    let short = if o.short_period {
-        if o.lcm.is_none() || o.equal_output_shares || fractional_swings {
-            return Err("A short period needs whole output swings and a checked divisor.".into());
-        }
-        Some(output_shares::ShortPeriod { build: b, output: &all_output_inserters, exact: s.exact })
-    } else {
-        None
-    };
     let transfers = if o.equal_output_shares && !groups.is_empty() {
         let equal = balance(&std::collections::HashMap::new())?;
         output_shares::check_equal_transfers(b, &groups, &swings, &total_duration_ticks, stack, s.exact, o, &equal)?;
         equal.transfers
     } else {
-        output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o, fractional_swings, short,
+        output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o, fractional_swings,
             |shares| Ok(balance(shares)?.transfers))?
     };
     // the swing distributions of fractional swings over `cycle_multiplier` sub-cycles (read by the planner's controls),

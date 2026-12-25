@@ -2,9 +2,9 @@ import { itemRef } from 'clock-generator/light';
 import type { ImportCutLane, ImportQuestion } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import {
-    advance, beltPair, blockingDraftKeys, canGoBack, draftKey, goBack, jump, laneOrder, nextStop, openVisit,
+    advance, beltPair, blockingDraftKeys, canGoBack, draftKey, goBack, jump, laneSides, nextStop, openVisit,
     reconcileSeen, referenceOf, sessionRows, stopsOf, unresolvedCount, updateVisit,
-    withDraft, withoutDraft, type DraftStore, type SessionLayout, type SessionSource, type Stop,
+    withDraft, withLanesSeenElsewhere, withoutDraft, type DraftStore, type SessionLayout, type SessionSource, type Stop,
 } from './importSessionModel';
 import { pasteBlockers } from './pasteBlockers';
 
@@ -59,17 +59,17 @@ function source(questions: ImportQuestion[], extra: Partial<SessionSource> = {})
 
 const seenOf = (...questions: ImportQuestion[]) => new Map(questions.map(it => [it.key, it]));
 
-describe('lane order on the picked stretch', () => {
+describe('lane sides on the picked stretch', () => {
     it('puts lane 1 on the left of the way of travel in all four directions', () => {
-        expect(laneOrder(4)).toMatchObject({ axis: 'rows', order: [1, 2], sides: ['top', 'bottom'], heading: 'east' });
-        expect(laneOrder(12)).toMatchObject({ axis: 'rows', order: [2, 1], sides: ['top', 'bottom'], heading: 'west' });
-        expect(laneOrder(0)).toMatchObject({ axis: 'columns', order: [1, 2], sides: ['screen left', 'screen right'], heading: 'north' });
-        expect(laneOrder(8)).toMatchObject({ axis: 'columns', order: [2, 1], sides: ['screen left', 'screen right'], heading: 'south' });
+        expect(laneSides(4)).toMatchObject({ sides: ['top', 'bottom'], heading: 'east' });
+        expect(laneSides(12)).toMatchObject({ sides: ['bottom', 'top'], heading: 'west' });
+        expect(laneSides(0)).toMatchObject({ sides: ['screen left', 'screen right'], heading: 'north' });
+        expect(laneSides(8)).toMatchObject({ sides: ['screen right', 'screen left'], heading: 'south' });
     });
 
-    it('numbers the rows with no direction where no side can be placed', () => {
-        expect(laneOrder(null)).toEqual({ axis: null, order: [1, 2], sides: null, heading: null });
-        expect(laneOrder(3)).toEqual({ axis: null, order: [1, 2], sides: null, heading: null });
+    it('names no side where none can be placed', () => {
+        expect(laneSides(null)).toEqual({ sides: null, heading: null });
+        expect(laneSides(3)).toEqual({ sides: null, heading: null });
     });
 
     it('takes a straight piece of the line before a curve, and a curve alone by its outgoing way with its turn', () => {
@@ -83,31 +83,31 @@ describe('lane order on the picked stretch', () => {
         expect(referenceOf(layout(), 50, { x: 8.5, y: 0.5 })).toMatchObject({ entity_number: 50 });
     });
 
-    it('orders a splitter by its own direction, on its own line', () => {
-        expect(beltPair(layout(), 6)).toMatchObject({ first: 60, order: [2, 1], heading: 'south', reference: { entity_number: 60 } });
+    it('names the sides of a splitter by its own direction, on its own line', () => {
+        expect(beltPair(layout(), 6)).toMatchObject({ first: 60, sides: ['screen right', 'screen left'], heading: 'south', reference: { entity_number: 60 } });
     });
 
-    it('orders the pair of a bent belt by the stretch picked on the map', () => {
+    it('names the sides of a bent belt by the stretch picked on the map', () => {
         const bent = layout({ route_pieces: [
             { entity_number: 51, name: 'transport-belt', line: 50, kind: 'belt', x: 8.5, y: 3.5, width: 1, height: 1, direction: 8, shape: 'straight' },
             { entity_number: 52, name: 'transport-belt', line: 50, kind: 'belt', x: 5.5, y: 5.5, width: 1, height: 1, direction: 12, shape: 'straight' },
             { entity_number: 53, name: 'transport-belt', line: 50, kind: 'belt', x: 2.5, y: 5.5, width: 1, height: 1, direction: 4, shape: 'straight' },
         ] } as Partial<SessionLayout>);
-        expect(beltPair(bent, 5)).toMatchObject({ heading: 'south', order: [2, 1], reference: { entity_number: 51 } });
-        expect(beltPair(bent, 5, { x: 5.5, y: 5.5 })).toMatchObject({ heading: 'west', axis: 'rows', order: [2, 1], reference: { entity_number: 52 } });
-        expect(beltPair(bent, 5, { x: 2.5, y: 5.5 })).toMatchObject({ heading: 'east', axis: 'rows', order: [1, 2], reference: { entity_number: 53 } });
+        expect(beltPair(bent, 5)).toMatchObject({ heading: 'south', sides: ['screen right', 'screen left'], reference: { entity_number: 51 } });
+        expect(beltPair(bent, 5, { x: 5.5, y: 5.5 })).toMatchObject({ heading: 'west', sides: ['bottom', 'top'], reference: { entity_number: 52 } });
+        expect(beltPair(bent, 5, { x: 2.5, y: 5.5 })).toMatchObject({ heading: 'east', sides: ['top', 'bottom'], reference: { entity_number: 53 } });
         expect(beltPair(bent, 5, { x: 40, y: 40 })).toMatchObject({ reference: { entity_number: 51 } });
     });
 
-    it('falls back to numbered rows for a belt with no placed piece', () => {
-        expect(beltPair(layout({ route_pieces: undefined }), 7)).toMatchObject({ first: 70, axis: null, order: [1, 2], reference: null });
+    it('names no side for a belt with no placed piece', () => {
+        expect(beltPair(layout({ route_pieces: undefined }), 7)).toMatchObject({ first: 70, sides: null, reference: null });
     });
 
-    it('gives the pair of a belt the order of its stretch', () => {
-        expect(beltPair(layout(), 1)).toMatchObject({ order: [1, 2], heading: 'east' });
-        expect(beltPair(layout(), 2)).toMatchObject({ order: [2, 1], heading: 'west' });
-        expect(beltPair(layout(), 3)).toMatchObject({ order: [1, 2], heading: 'north' });
-        expect(beltPair(layout(), 4)).toMatchObject({ order: [2, 1], heading: 'south' });
+    it('gives the pair of a belt the sides of its stretch', () => {
+        expect(beltPair(layout(), 1)).toMatchObject({ sides: ['top', 'bottom'], heading: 'east' });
+        expect(beltPair(layout(), 2)).toMatchObject({ sides: ['bottom', 'top'], heading: 'west' });
+        expect(beltPair(layout(), 3)).toMatchObject({ sides: ['screen left', 'screen right'], heading: 'north' });
+        expect(beltPair(layout(), 4)).toMatchObject({ sides: ['screen right', 'screen left'], heading: 'south' });
         expect(beltPair(layout(), 9)).toBeNull();
     });
 });
@@ -166,7 +166,7 @@ describe('the unresolved count', () => {
         drafts = withDraft(drafts, context, 'lane-export:10:1', null, { text: 'x', error: 'Enter a number.' });
         drafts = withDraft(drafts, context, 'lane-export:10:2', null, { text: '-3', error: 'Enter a rate above 0.' });
         expect(blockingDraftKeys(drafts, context, rows)).toEqual(['lane-export:10:2']);
-        const blockers = pasteBlockers({ preview: { counts: [{ replacing: true }], crossings: [], geometry_problem: null }, writes_setpoint: false,
+        const blockers = pasteBlockers({ preview: { counts: [{ replacing: true, incoming: 1 }], crossings: [], geometry_problem: null }, writes_setpoint: false,
             blueprint: { questions: unresolvedCount([asked[0]]), failed: false, asking: false }, acknowledged: false,
             lane_rate_drafts: blockingDraftKeys(drafts, context, rows).length });
         expect(blockers.map(cause => cause.code)).toEqual(['questions', 'lane-rate']);
@@ -301,6 +301,12 @@ describe('retention and reconciliation after a recheck', () => {
         expect(stale.sort()).toEqual(['drill-ore:100', 'lane-export:10:2', 'lane-item:10:1', 'lane-sharing:30', 'output-end:99']);
     });
 
+    it('drops the rate of a lane that the import gives an infinite end, as a by-product has', () => {
+        const by_product = [{ id: 5, lanes: [{ ingredient: iron }, { ingredient: iron, lane_end: { kind: 'infinite' } }] }];
+        const { seen: kept, stale } = reconcileSeen(seen, source([], { belts: by_product, layout: withBelt() }), answered);
+        expect([kept.has('lane-export:10:2'), stale]).toEqual([false, ['lane-export:10:2']]);
+    });
+
     it('drops a supply answer that the previous cut offered and the current one no longer does', () => {
         const lane: ImportCutLane = { line: 10, place: 1, lane: 1, item: iron, role: 'takes', capacity: 15, supply_key: 'lane-supply:10:1', target: false };
         const answers = { 'lane-supply:10:1': '7', 'lane-supply:20:1': '3' };
@@ -346,6 +352,38 @@ describe('answers of another selection', () => {
         const answers = { 'lane-item:40:1': copper, 'lane-supply:20:1': '3', 'lane-item:10:1': iron };
         const { stale } = reconcileSeen(seenOf(question('lane-item:10:1')), source([question('lane-item:10:1')]), answers);
         expect(stale).toEqual([]);
+    });
+});
+
+describe('lanes asked under another selection', () => {
+    const belts = [{ id: 5, lanes: [{ ingredient: iron }, { ingredient: copper }] }];
+    const on = (extra: object = {}) => source([], { belts, layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5, ...extra })] }) });
+    const others = [seenOf(question('lane-item:10:1'), question('lane-item:10:2'), question('lane-item:20:1'), drain(99))];
+    const answers = { 'lane-item:10:1': iron, 'lane-item:20:1': coal };
+
+    it('adds the answered lane and the lane it filled, and no belt outside the selection', () => {
+        expect([...withLanesSeenElsewhere(new Map(), others, on({ filled_lanes: [2] }), answers).keys()]).toEqual(['lane-item:10:1', 'lane-item:10:2']);
+    });
+
+    it('adds the answered lane of a belt whose other lane is still asked, though it has no belt row yet', () => {
+        const open = source([question('lane-item:10:2')], { layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)]), line(20, 2, [straight(20, 0.5, 2.5, 12)])] }) });
+        const rows = sessionRows(open, withLanesSeenElsewhere(seenOf(question('lane-item:10:2')), others, open, answers), answers);
+        expect(rows.map(row => [row.key, row.source, row.editable])).toEqual([['lane-item:10:2', 'open', true], ['lane-item:10:1', 'answered', true]]);
+    });
+
+    it('leaves an answer out that this selection does not use, and keeps an answer of no item for an empty lane', () => {
+        const empty = [{ id: 5, lanes: [{ ingredient: null }, { ingredient: copper }] }];
+        const line_10 = layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5 })] });
+        const seen = new Map();
+        expect(withLanesSeenElsewhere(seen, others, source([], { belts: empty, layout: line_10 }), answers)).toBe(seen);
+        expect(withLanesSeenElsewhere(seen, others, on(), { 'lane-item:10:1': coal })).toBe(seen);
+        expect([...withLanesSeenElsewhere(seen, others, source([], { belts: empty, layout: line_10 }), { 'lane-item:10:1': null }).keys()]).toEqual(['lane-item:10:1']);
+    });
+
+    it('leaves a lane out that the import did not fill or that a drop feeds, and gives the same map with nothing to add', () => {
+        expect([...withLanesSeenElsewhere(new Map(), others, on(), answers).keys()]).toEqual(['lane-item:10:1']);
+        const seen = seenOf(question('lane-sharing:10'));
+        expect(withLanesSeenElsewhere(seen, others, on({ drop_fed_lanes: [1] }), answers)).toBe(seen);
     });
 });
 
@@ -418,5 +456,30 @@ describe('sharing answers across scopes', () => {
         const answers = { 'lane-sharing:10': 'shared', 'lane-item:99:1': iron };
         expect(reconcileSeen(new Map(), source([]), answers, [], 1).stale).toEqual(['lane-sharing:10']);
         expect(reconcileSeen(new Map(), source([]), answers, [], 2).stale).toEqual([]);
+    });
+});
+
+describe('the supply of a belt', () => {
+    const context = { paste: 'p', scope: '1' };
+    const cut = (first: number, place: number, lane: 1 | 2): ImportCutLane => ({ line: first, place, lane, item: iron, role: 'takes', capacity: 15, supply_key: `lane-supply:${first}:${lane}`, target: false });
+    const rowsOf = (asked: ImportQuestion[], lanes: ImportCutLane[]) => sessionRows(source(asked, { selection: { lanes } }), seenOf(...asked), {});
+
+    it('belongs to the stop of the belt\'s items, with items or alone', () => {
+        const asked = [question('lane-item:10:2'), question('lane-export:10:1')];
+        expect(stopsOf(rowsOf(asked, [cut(10, 1, 1), cut(20, 2, 1), cut(20, 2, 2)]))).toEqual([
+            { stop: { kind: 'belt', place: 1, part: 'items' }, keys: ['lane-item:10:2', 'lane-supply:10:1'], open: true },
+            { stop: { kind: 'belt', place: 1, part: 'rates' }, keys: ['lane-export:10:1'], open: true },
+            { stop: { kind: 'belt', place: 2, part: 'items' }, keys: ['lane-supply:20:1', 'lane-supply:20:2'], open: false },
+        ]);
+    });
+
+    it('never holds up Next untouched, and with a mistake is the first open answer, on the belt\'s items', () => {
+        const rows = rowsOf([], [cut(10, 1, 1), cut(20, 2, 1)]);
+        expect(nextStop(stopsOf(rows), null)).toBeNull();
+        const drafts = withDraft(new Map(), context, 'lane-supply:20:1', iron, { text: '1/0', error: 'Enter a number.' });
+        const stops = stopsOf(rows, blockingDraftKeys(drafts, context, rows));
+        expect(nextStop(stops, null)).toEqual({ stop: { kind: 'belt', place: 2, part: 'items' }, wrapped: false });
+        const waiting = openVisit({ kind: 'belt', place: 2, part: 'items' });
+        expect(advance(waiting, stops)).toBe(waiting);
     });
 });

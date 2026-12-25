@@ -10,10 +10,8 @@ import { outputLinesAtSetpoint } from "../../../src/config/output-lines-at-setpo
 import type { SetpointRate } from "../../../src/config/setpoint-rate";
 import { withConfigFormat } from "../../../src/config/format";
 import { parseConfig } from "../../../src/config/loader";
-import { clockIdentity } from "../../../src/crafting/clock-identity";
+import { clockHash } from "../../../src/crafting/clock-identity";
 import { generateClockAlternatives } from "../../../src/crafting/alternatives";
-import { withSearches } from "../../../src/crafting/generate-blueprint-test-helpers";
-import { createHash } from "crypto";
 import { geometryDataOf, worldDataOf } from "../../../src/import/assemble-data";
 import { decodeBlueprint } from "../../../src/import/decode";
 import { geometryOf } from "../../../src/import/geometry";
@@ -425,7 +423,7 @@ export function summaryOf(generated: Generated): ClockSummary | null {
         result: { stability_check?: { as_built?: { wake_ups?: { wake_ups_per_minute?: number } } }; subtick?: { blueprint: never; schedule: never } };
     };
     const wake_ups = loose.assessment.wake_ups?.wake_ups_per_minute ?? loose.result.stability_check?.as_built?.wake_ups?.wake_ups_per_minute ?? null;
-    const exported = (a.result.subtick ?? a.result) as unknown as Parameters<typeof clockIdentity>[0];
+    const exported = (a.result.subtick ?? a.result) as unknown as Parameters<typeof clockHash>[0];
     return {
         id: a.id,
         verdict: a.verdict,
@@ -433,7 +431,7 @@ export function summaryOf(generated: Generated): ClockSummary | null {
         window_cycle_ticks: a.result.subtick?.clock.window_cycle_ticks ?? a.result.simulation_duration.ticks,
         wake_ups: wake_ups === null ? null : roundedWakeUps(wake_ups),
         windows: compactWindows(a.result.clock_windows),
-        clock_sha256: createHash("sha256").update(JSON.stringify(clockIdentity(exported))).digest("hex"),
+        clock_sha256: clockHash(exported),
     };
 }
 
@@ -476,28 +474,6 @@ export function compareToRecord(summary: ClockSummary, record: RecordedClock, id
     return { state: "moved", differences };
 }
 
-/**
- * The way a clock differs from the record, in words that a person can read and a test can hold: the selected id, the verdict, the
- * rate, the window cycle and the wake-ups a minute where they differ, then "windows differ" where the windows, with the ids of
- * the sample, are not the record's. An empty text means none of them differs.
- */
-export function directionOf(summary: ClockSummary, record: RecordedClock, ids: Pairing["ids"] | null): string {
-    const recorded = record.alternatives.find((a) => a.id === record.selected);
-    if (recorded === undefined) return `the record has no alternative ${record.selected}`;
-    const parts: string[] = [];
-    if (summary.id !== record.selected) parts.push(`selected ${record.selected} to ${summary.id}`);
-    if (summary.verdict !== recorded.verdict) parts.push(`verdict ${recorded.verdict} to ${summary.verdict}`);
-    if (summary.rate !== recorded.rate) parts.push(`rate ${recorded.rate} to ${summary.rate}`);
-    if (summary.window_cycle_ticks !== recorded.window_cycle_ticks) parts.push(`window cycle ${recorded.window_cycle_ticks} to ${summary.window_cycle_ticks} ticks`);
-    if (summary.wake_ups !== recorded.wake_ups) {
-        const was = recorded.wake_ups;
-        const change = was === null || was === 0 || summary.wake_ups === null ? "" : ` (${summary.wake_ups > was ? "+" : "-"}${Math.abs(((summary.wake_ups - was) / was) * 100).toFixed(1)} %)`;
-        parts.push(`wake-ups a minute ${was} to ${summary.wake_ups}${change}`);
-    }
-    if (ids !== null && sortedEntries(mappedWindows(summary.windows, ids)) !== sortedEntries(record.selected_windows)) parts.push("windows differ");
-    return parts.join("; ");
-}
-
 // ---------------------------------------------------------------- the whole run: paste, configure, generate, compare
 
 /** A sample's configuration: the setpoint and the lists that the pairing reads */
@@ -520,11 +496,6 @@ export type PasteClockInput = {
     left_out?: LeftOut;
     /** The positioned file's entities that the import leaves out on purpose (pairing by position only) */
     dropped?: Dropped;
-    /** Answers to the import's questions that the file cannot give, by question key; they win over the file's */
-    answers?: Readonly<PasteAnswers>;
-    /** Where the sample's ids are not the file's: the id map that pairs the import with the sample, instead of the pairing by position */
-    id_map?: IdMap;
-    search_deeper?: boolean;
     /** The record job of the sample */
     record: RecordedClock;
 };
@@ -539,8 +510,6 @@ export type PasteClockRun = {
     error: string | null;
     summary: ClockSummary | null;
     comparison: ClockComparison | null;
-    /** How the selected clock differs from the record (`directionOf`); empty where it does not */
-    direction: string | null;
     seconds: number;
 };
 
@@ -556,26 +525,20 @@ export async function pasteClock(input: PasteClockInput): Promise<PasteClockRun>
     const settled = settleAnswers({
         name: input.name, text: input.text, data: input.data, source: input.source, translation: input.translation, research: input.research,
         setpoint: { item: sample.setpoint.item, copies: units === 1 ? sample.setpoint.copies : 1 },
-        ...(input.answers !== undefined && { answers: input.answers }),
     });
-    const pairing = input.id_map === undefined
-        ? pairWithSample(settled.outcome, input.translation, input.positioned, sample, input.left_out, input.dropped)
-        : pairByIdMap(settled.outcome, sample, input.id_map, input.left_out);
+    const pairing = pairWithSample(settled.outcome, input.translation, input.positioned, sample, input.left_out, input.dropped);
     const units_found = unitsOf(settled.outcome.machines.length, (sample.machines ?? []).length);
-    const run: PasteClockRun = { settled, units_found, setpoint: null, pairing, error: null, summary: null, comparison: null, direction: null, seconds: 0 };
+    const run: PasteClockRun = { settled, units_found, setpoint: null, pairing, error: null, summary: null, comparison: null, seconds: 0 };
     if (units_found !== units || settled.unanswered.length > 0) return run;
     run.setpoint = pasteSetpointOf(sample.setpoint, units);
     const started = Date.now();
     try {
         const config = await parseConfig(JSON.stringify(pasteConfigOf(settled.outcome, run.setpoint)));
-        run.summary = summaryOf(generateClockAlternatives(input.search_deeper ? withSearches(config) : config, { logger: quiet }));
+        run.summary = summaryOf(generateClockAlternatives(config, { logger: quiet }));
     } catch (error) {
         run.error = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     }
     run.seconds = (Date.now() - started) / 1000;
-    if (run.summary !== null) {
-        run.comparison = compareToRecord(run.summary, input.record, pairing.comparable ? pairing.ids : null);
-        run.direction = directionOf(run.summary, input.record, pairing.comparable ? pairing.ids : null);
-    }
+    if (run.summary !== null) run.comparison = compareToRecord(run.summary, input.record, pairing.comparable ? pairing.ids : null);
     return run;
 }

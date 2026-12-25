@@ -1,6 +1,8 @@
 //! Admission, dispatch and caches for one host job.
 pub(crate) mod part;
 mod loss_feeds;
+mod controls;
+pub(crate) mod warmup;
 
 use crate::config::{self, RadiusTable};
 use crate::contracts::config::Config;
@@ -9,8 +11,10 @@ use crate::contracts::request::{Members, Operation, Request};
 use crate::contracts::response::{self, plan::transfer_plan_as_value, KindAnswer};
 use crate::run::{self, Prepared, RunInput};
 use crate::serialization::{json_numbers::codec_number, OrderedJsonValue};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 impl Request {
     pub fn run(&self, session: &mut Session) -> Result<String, String> {
@@ -25,15 +29,28 @@ impl Request {
 
 /// A config without its `enable_control` members (the windows and clocks), as text with sorted keys: its world
 pub fn world_key(config: &Value) -> String {
-    fn strip(v: &Value) -> Value {
-        match v {
-            Value::Object(o) => Value::Object(o.iter().filter(|(k, _)| *k != "enable_control")
-                .map(|(k,v)| (k.clone(),strip(v))).collect()),
-            Value::Array(a) => Value::Array(a.iter().map(strip).collect()),
-            other => other.clone(),
+    let input = OrderedJsonValue::deserialize(config).expect("a JSON value");
+    ordered_world_key(&input)
+}
+
+// Sort references for the key alone. The config decoder still sees the caller's
+// original member order for iteration and diagnostics.
+fn ordered_world_key(input: &OrderedJsonValue) -> String {
+    struct WorldKey<'a>(&'a OrderedJsonValue);
+    impl Serialize for WorldKey<'_> {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            match self.0 {
+                OrderedJsonValue::Object(o) => {
+                    let mut entries: Vec<_> = o.0.iter().filter(|(key, _)| key != "enable_control").collect();
+                    entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                    serializer.collect_map(entries.into_iter().map(|(key, value)| (key, WorldKey(value))))
+                }
+                OrderedJsonValue::Array(a) => serializer.collect_seq(a.iter().map(WorldKey)),
+                OrderedJsonValue::Scalar(value) => value.serialize(serializer),
+            }
         }
     }
-    strip(config).to_string()
+    serde_json::to_string(&WorldKey(input)).expect("a world key serializes")
 }
 
 /// What one prepared planned build is kept for: the world and the options that change the plan or the planned build a
@@ -41,7 +58,7 @@ pub fn world_key(config: &Value) -> String {
 /// (`prepared_with`), so an "entry" run never takes a "take" run's build
 pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
     format!(
-        "{}|fractional_swings={:?}|equal_output_shares={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}|output_swing_wait={:?}|internal_terminal_swing_count={:?}|short_period={:?}",
+        "{}|fractional_swings={:?}|equal_output_shares={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}|output_swing_wait={:?}|internal_terminal_swing_count={:?}",
         world_key,
         opts.fractional_swings,
         opts.equal_output_shares,
@@ -49,8 +66,7 @@ pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
         opts.moving_pickup_phases,
         opts.pickup_leads().ok(),
         opts.output_swing_wait,
-        opts.internal_terminal_swing_count,
-        opts.short_period
+        opts.internal_terminal_swing_count
     )
 }
 
@@ -60,32 +76,18 @@ pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
 /// where the plan refuses. A refusal of the prepare is the request's.
 #[allow(clippy::type_complexity)]
 pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
-    plan_facts_with_short_period(cfg, data, radius, fractional_swings, false)
-}
-
-#[allow(clippy::type_complexity)]
-fn plan_facts_with_short_period(cfg: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool, short_period: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
     let (setpoint, overrides) = crate::plan::targets_of(&cfg.setpoint, cfg.overrides.as_ref())?;
     let build = config::build_of(cfg, data)?;
     let b = build.plan_build();
     let facts_of = |plan: &crate::plan::Plan| -> Result<Value, String> {
         let transfer_plan = transfer_plan_as_value(&run::TransferPlan::of(plan, Ok(vec![]), vec![]));
-        let mut facts = json!({
+        let facts = json!({
             "transfer_plan": transfer_plan["serializable_transfer_plan"],
             "used_lcm": codec_number(plan.recipe_lcm),
             "output_swings_per_cycle": codec_number(plan.output_swings_per_cycle(&b)),
             "cycle_ticks": codec_number(plan.total_duration_ticks.to_decimal()),
             "window_cycle_ticks": codec_number(plan.window_cycle_ticks()?),
         });
-        if short_period && !setpoint.destroyed && b.fluid_layout.is_none() && !fractional_swings
-            && overrides.lcm.is_none()
-        {
-            let short = crate::planning::plan::output_shares::ShortPeriod { build: &b, output: &plan.all_output_inserters, exact: setpoint.exact };
-            facts["short_period"] = json!({
-                "swings": plan.swings.to_decimal(),
-                "divisor": short.smallest(&plan.transfers)?,
-            });
-        }
         Ok(facts)
     };
     if let Some(layout) = &b.fluid_layout {
@@ -132,20 +134,73 @@ fn plan_facts_with_short_period(cfg: &Config, data: &config::FactorioGameData, r
 /// build prepared once a world and the options that change it (`prepared_key`), kept for the job's later runs
 /// A run `Session::admit` took in: what `Session::run_admitted` ticks
 pub struct Admitted {
-    config_text: String,
+    build: Arc<Build>,
     options: RunOptions,
     key: String,
     prepared_here: bool,
     members: Members,
     copies: Option<crate::copies::Copies>,
+    /// What its warm-up is kept by; none where the run neither takes nor keeps one
+    warm_up: Option<Arc<warmup::WarmUpInputs>>,
 }
 
 pub struct Session {
     data: config::FactorioGameData,
     radius: RadiusTable,
-    configs: HashMap<String, Result<(Config, String), String>>,
+    configs: Builds,
     prepared: HashMap<String, Prepared>,
     answers: Answers,
+    warm_ups: warmup::WarmUps,
+}
+
+/// A config read from its text, with its world key
+struct Build {
+    config: Config,
+    world_key: Arc<str>,
+}
+
+/// The builds a session keeps at most. A generation asks for a build several times in a row and seldom comes back to it.
+const BUILDS_KEPT: usize = 64;
+
+/// The builds read last by their config's text, the least recently asked dropped first past `BUILDS_KEPT`. An admitted run
+/// holds its own build, so a dropped one stays until its runs are done.
+#[derive(Default)]
+struct Builds {
+    kept: HashMap<String, (Result<Arc<Build>, String>, u64)>,
+    controls: Option<controls::Pattern>,
+    clock: u64,
+    /// Configs parsed so far, the dropped ones too
+    parsed: usize,
+}
+
+impl Builds {
+    fn read(&mut self, config_text: &str) -> Result<Arc<Build>, String> {
+        self.clock += 1;
+        if let Some((build, asked)) = self.kept.get_mut(config_text) {
+            *asked = self.clock;
+            return build.clone();
+        }
+        let build = (|| {
+            if let Some(build) = self.controls.as_mut().and_then(|pattern| pattern.read(config_text)) {
+                return Ok(build);
+            }
+            let mut input: OrderedJsonValue = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
+            // The key includes undefined markers even though the simulator drops them.
+            let world_key = ordered_world_key(&input);
+            input.strip_undefined()?;
+            let config = config::config_of_input(&input)?;
+            let build = Arc::new(Build { config, world_key: world_key.into() });
+            self.controls = controls::Pattern::of(config_text, &build);
+            Ok(build)
+        })();
+        self.parsed += 1;
+        if self.kept.len() >= BUILDS_KEPT {
+            let oldest = self.kept.iter().min_by_key(|(_, (_, asked))| *asked).map(|(text, _)| text.clone()).expect("a kept build");
+            self.kept.remove(&oldest);
+        }
+        self.kept.insert(config_text.to_string(), (build.clone(), self.clock));
+        build
+    }
 }
 
 /// The bytes of keys and texts a session keeps at most, and the largest text it keeps
@@ -227,13 +282,22 @@ impl Session {
     }
 
     pub fn new(data: config::FactorioGameData, radius: RadiusTable) -> Session {
-        Session { data, radius, configs: HashMap::new(), prepared: HashMap::new(), answers: Answers::default() }
+        Session { data, radius, configs: Builds::default(), prepared: HashMap::new(), answers: Answers::default(), warm_ups: warmup::WarmUps::default() }
+    }
+
+    /// The bytes the finished warm-ups may hold from here on; with 0 every run makes its own
+    pub fn limit_kept_warm_ups(&mut self, bytes: usize) {
+        self.warm_ups.limit_bytes(bytes);
+    }
+
+    /// The runs that started from a kept warm-up so far, the warm-ups kept and their bytes with their keys'
+    pub fn warm_ups_kept(&self) -> (u64, usize, usize) {
+        self.warm_ups.sizes()
     }
 
     /// `run_unkept` with reuse of completed answers. The request, game data and pickup geometry determine the result.
     /// The loop ledger records the work of this call, so a cache hit reuses the result with an empty work count.
     /// Check mode runs the request again and compares the result of the two calls. A refusal is not kept.
-    /// A batch (`admit` and `run_admitted`) neither reads nor keeps texts.
     pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
         let key = AnswerKey {
             config: config_text.to_string(),
@@ -249,15 +313,23 @@ impl Session {
             }
             return Ok(response::reused_outcome_text(&text));
         }
-        let admitted = self.admit(config_text, options_text, copies_text, members)?;
+        let mut admitted = self.admit(config_text, options_text, copies_text, members)?;
+        if self.warm_ups.is_on() && !members.loss_feeds {
+            admitted.warm_up = Some(warmup::WarmUpInputs::of(config_text, options_text, copies_text, members)?);
+        }
         let (text, text_bytes) = self.run_admitted_counted(&admitted)?;
+        #[cfg(feature = "wakecheck")]
+        {
+            let again = self.run_unkept(config_text, options_text, copies_text, members);
+            assert!(again.as_deref().is_ok_and(|again| response::same_answer(&response::reused_outcome_text(again), &response::reused_outcome_text(&text))), "a run from a kept warm-up differs from its run made again");
+        }
         let log_option_bytes = if admitted.options.log_timetable == Some(true) { LOG_TIMETABLE_OPTION_BYTES } else { 0 };
         let size = key.bytes().saturating_sub(log_option_bytes) + text_bytes;
         self.answers.keep(key, &text, size);
         Ok(text)
     }
 
-    /// A run from its config's and options' codec texts (the options as entered at the seam: the start rule applied,
+    /// A run that takes nothing kept but the prepared build, from its config's and options' codec texts (the options as entered at the seam: the start rule applied,
     /// `logger`, `debug` and `debug_steps` left out), for a run of the copies its layout's text (`SharedLaneLayout`:
     /// `{rows, copies: {later}}`, the config expanded here from the run's one-copy config), and the members asked for;
     /// its answer text (`response::outcome_text`), or the reason it is refused.
@@ -270,8 +342,7 @@ impl Session {
 
     /// The first half of `run`, the only one that changes the session: the copies made, the config parsed (kept), the
     /// options parsed, and the planned build prepared where none is kept for its world and options (with what the config
-    /// and the options refuse before that). A batch admits its runs one after another, then ticks them (`run_admitted`)
-    /// against the session shared read-only.
+    /// and the options refuse before that).
     pub fn admit(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<Admitted, String> {
         if members.loss_feeds && copies_text.is_some() {
             return Err(loss_feeds::ON_COPIES.into());
@@ -285,12 +356,8 @@ impl Session {
             }
         };
         let Session { data, radius, configs, prepared, .. } = self;
-        let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
-            let cfg = config::parse_config(config_text)?;
-            let value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
-            Ok((cfg, world_key(&value)))
-        });
-        let (cfg, world) = parsed.as_ref().map_err(|why| why.clone())?;
+        let build = configs.read(config_text)?;
+        let (cfg, world) = (&build.config, &build.world_key);
         let opts = RunOptions::parse(options_text)?;
         let mut key = prepared_key(world, &opts);
         if opts.output_swing_wait.is_some() {
@@ -310,29 +377,27 @@ impl Session {
                 prepared_here = true;
             }
         }
-        Ok(Admitted { config_text: config_text.to_string(), options: opts, key, prepared_here, members, copies })
+        Ok(Admitted { build, options: opts, key, prepared_here, members, copies, warm_up: None })
     }
 
-    /// The second half of `run`: the run's ticks and its answer, reading the session only (so several admitted runs can
-    /// tick at once on threads of their own, each run on one thread)
-    pub fn run_admitted(&self, admitted: &Admitted) -> Result<String, String> {
+    /// The second half of `run`: the run's ticks and its answer. Of the session it changes only the kept warm-ups
+    pub fn run_admitted(&mut self, admitted: &Admitted) -> Result<String, String> {
         self.run_admitted_counted(admitted).map(|(text, _)| text)
     }
 
     /// `run_admitted`, with the bytes its answers' bounds count for the text: its length, or for a run that records the
     /// maker log's timetable (`log_timetable`) the length of the same answer without the timetable
-    fn run_admitted_counted(&self, admitted: &Admitted) -> Result<(String, usize), String> {
+    fn run_admitted_counted(&mut self, admitted: &Admitted) -> Result<(String, usize), String> {
+        let Session { data, radius, prepared, warm_ups, .. } = self;
         let counted = |text: String| { let bytes = text.len(); (text, bytes) };
-        let Some(Ok((cfg, _))) = self.configs.get(&admitted.config_text) else {
-            return Err("a run that was not admitted".into());
-        };
+        let cfg = &admitted.build.config;
         let feeds = admitted.members.loss_feeds;
-        let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
-            prepared: self.prepared.get(&admitted.key), loss_series: feeds, members: admitted.members, copies: admitted.copies.as_ref() };
+        let input = RunInput { config: cfg, options: &admitted.options, data: &*data, radius: &*radius,
+            prepared: prepared.get(&admitted.key), loss_series: feeds, members: admitted.members, copies: admitted.copies.as_ref() };
         if feeds {
             return loss_feeds::answer(&input).map(counted);
         }
-        Ok(match run::clock_run(&input, None)? {
+        Ok(match crate::execution::run::clock_run_from_kept_warm_ups(&input, admitted.warm_up.as_ref().map(|inputs| (warm_ups, inputs)))? {
             run::ClockResult::Run(mut outcome) => {
                 if admitted.prepared_here && input.prepared.is_some() {
                     for work in [&mut outcome.loop_ledger.prepare, &mut outcome.loop_ledger.backpressure_prepare].into_iter().flatten() {
@@ -361,19 +426,15 @@ impl Session {
     /// prepared world.
     pub fn prepare_only(&mut self, config_text: &str, options_text: &str) -> Result<String, String> {
         let Session { data, radius, configs, .. } = self;
-        let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
-            let cfg = config::parse_config(config_text)?;
-            let value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
-            Ok((cfg, world_key(&value)))
-        });
-        let (cfg, _) = parsed.as_ref().map_err(|why| why.clone())?;
+        let build = configs.read(config_text)?;
+        let cfg = &build.config;
         let opts = PrepareOptions::parse(options_text)?;
         let dead_end = opts.every_lane_dead_end == Some(true);
         let (prepared, plan) = if opts.plan == Some(true) {
             if dead_end {
                 return Err("prepare_only: plan with every_lane_dead_end (the plan is of the config as it is)".into());
             }
-            let (prepared, plan) = plan_facts_with_short_period(cfg, data, radius, opts.fractional_swings == Some(true), opts.short_period == Some(true))?;
+            let (prepared, plan) = plan_facts(cfg, data, radius, opts.fractional_swings == Some(true))?;
             (prepared, Some(plan))
         } else {
             (Some(run::prepare_only(cfg, data, radius, dead_end)?), None)
@@ -392,22 +453,19 @@ impl Session {
         if config_value.is_null() {
             return part::answer(None, options_text, steps, data, radius);
         }
-        let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
-            let cfg = config::parse_config(config_text)?;
-            Ok((cfg, world_key(&config_value)))
-        });
-        let (cfg, _) = parsed.as_ref().map_err(|why| why.clone())?;
-        part::answer(Some(cfg), options_text, steps, data, radius)
+        part::answer(Some(&configs.read(config_text)?.config), options_text, steps, data, radius)
     }
 
-    /// Forgets every prepared world (after a run that panicked, whose preparation may have been cut short)
+    /// Forgets every prepared world and every kept warm-up (after a run that panicked, whose preparation may have been cut
+    /// short)
     pub fn forget_prepared(&mut self) {
         self.prepared.clear();
+        self.warm_ups.clear();
     }
 
-    /// Configs parsed and worlds prepared so far
+    /// Configs parsed and worlds prepared so far. A config dropped past `BUILDS_KEPT` and asked again is parsed, and counted, again
     pub fn sizes(&self) -> (usize, usize) {
-        (self.configs.len(), self.prepared.len())
+        (self.configs.parsed, self.prepared.len())
     }
 
     /// Requests answered from a kept text so far, the texts kept and their bytes with their keys'

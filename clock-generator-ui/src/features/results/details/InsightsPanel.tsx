@@ -48,7 +48,7 @@ interface InsightsPanelProps {
 function Part({ label, children }: { label: string; children: ReactNode }) {
     return (
         <Box sx={{ display: 'flex', gap: 1.5, mb: 0.75 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ width: LABEL_WIDTH, flexShrink: 0, fontWeight: 600 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ width: LABEL_WIDTH, flexShrink: 0, fontWeight: 600 }}>
                 {label}
             </Typography>
             <Box sx={{ flex: 1, minWidth: 0, maxWidth: PROSE_WIDTH }}>{children}</Box>
@@ -110,13 +110,13 @@ export function InsightsPanel({ insights, children, nothing = CLOCK_NOTE_COPY.no
     return (
         <Box>
             <Panel title={INSIGHTS_COPY.clockHeading} level={3}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
                     {INSIGHTS_COPY.clockIntro}
                 </Typography>
                 {clock.map(noteLine)}
                 {children}
                 {clock.length === 0 && !children && (
-                    <Typography variant="body2" color="text.secondary">{nothing}</Typography>
+                    <Typography variant="body2" color="textSecondary">{nothing}</Typography>
                 )}
             </Panel>
 

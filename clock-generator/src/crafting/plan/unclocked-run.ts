@@ -2,7 +2,7 @@ import { laneHandRoomTrial, trialWithLoopWindows } from "../trial-windows";
 import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial-as-built";
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
-import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
+import { withOutputLinesFrom } from './core-result';
 import assert from '../../common/assert';
 import { CodedError, reasonOf } from '../maker-log';
 import type { WitnessProgram } from './witness-feed-gates';
@@ -25,6 +25,7 @@ import type { WindowTransferHistory } from '../sequence/inventory-transfer-histo
 import { default_logger, type Logger } from '../../common/logger';
 import { FuelPlan, fuelPlan } from '../fuel-view';
 import { serializeTransferHistory } from '../sequence/transfer-history-serializer';
+import { toPortable } from '../sequence/compact-history';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd } from '../../entities/traits/lane-ends';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
@@ -472,7 +473,7 @@ function fuelConsumptionView(
                 fuel_levels: run.fuel_levels ?? [],
                 ran_out_of_fuel: (run.fuel_levels ?? []).some(levels => levels.empty_ticks > 0),
                 transfer_history: run.serializable_transfer_history,
-                state_transition_history: run.serializable_state_transition_history,
+                state_transition_history: toPortable(run.serializable_state_transition_history),
             };
         }
         window_cycles = Math.min(window_cycles * 2, max_window_cycles);
@@ -584,11 +585,11 @@ function settledFuelClocks(
 /** The clock-only run of a trial, as the result carries it */
 export function clockOnlyRunOf(run: TrialRun): ClockOnlyRun {
     const observation_span = run.stability_check.observation_span;
-    return withOutputLinesOfRun({
+    return withOutputLinesFrom({
         ...(observation_span !== undefined && { observation_span }),
         transfer_history: run.serializable_transfer_history,
         state_transition_history: run.serializable_state_transition_history,
-    }, outputLinesOfRun(run));
+    }, run);
 }
 
 /**
@@ -685,7 +686,7 @@ function longRunTicksOf(plan: UnclockedRun): number {
 }
 
 /**
- * The clock-only check of `checkedClock` with `through` "long-run", finished: the other taker orders and the start phases,
+ * The clock-only check of `checkedClock` with `through` "long-run", finished: the start phases,
  * on the same plan and windows (those `checkedClock` was given, the loop's windows left out). The check is the one a check
  * run through gives.
  */

@@ -23,8 +23,6 @@ export interface GenerationState extends Pick<WorkflowSnapshot,
     chip: ReturnType<typeof checkChipOf>;
     /** Blueprint the workflow bar copies */
     blueprint_string: string | null;
-    /** Show the current-best action disabled while only a short clock is available */
-    copy_disabled?: boolean;
     /** Where the strategy's name comes from, in a few words; shown when the name is pointed at */
     selected_line: string | null;
     /** Said when the blueprint is copied: the selected clock does not hold the target rate. Null when it does */

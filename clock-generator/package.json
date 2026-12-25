@@ -1,6 +1,6 @@
 {
   "name": "clock-generator",
-  "version": "0.33.0",
+  "version": "0.35.0",
   "description": "Factorio clock generator for crafting machines",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -23,7 +23,6 @@
     "./resources/data-filtered.json": "./resources/data-filtered.json",
     "./resources/config-samples/*": "./resources/config-samples/*",
     "./test-data/import/*": "./src/import/fixtures/*",
-    "./test-data/crafting/short-period-circuit-chain.json": "./src/crafting/fixtures/short-period-circuit-chain.json",
     "./test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json": "./src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json",
     "./test-data/record/config-AUTOMATION_SCIENCE_240.json": "./record/config-AUTOMATION_SCIENCE_240.json",
     "./test-data/record/containers-container-wagon-legendary.json": "./record/containers-container-wagon-legendary.json",
@@ -56,29 +55,40 @@
     "./committed-data": {
       "types": "./tests/committed-data.d.cts",
       "default": "./tests/committed-data.cjs"
+    },
+    "./test-shards": {
+      "types": "./ci/shards.d.cts",
+      "default": "./ci/shards.cjs"
+    },
+    "./page-build": {
+      "types": "./ci/page-build.d.cts",
+      "default": "./ci/page-build.cjs"
     }
   },
   "scripts": {
-    "build": "tsc && node scripts/engine-boundaries.js",
+    "build": "npm run compile && node scripts/engine-boundaries.js",
+    "compile": "tsc -b tsconfig.build.json",
     "build:core-addon": "node ../clock-generator-core/scripts/build.mjs addon",
-    "verify": "tsc && node dist/verify-recording.js",
-    "record": "tsc && node dist/record-in-factorio.js",
-    "calls": "tsc && node dist/rule-calls.js",
-    "test": "vitest run --project unit --project core-replay",
-    "test:generation": "tsc && vitest run --project generation",
-    "test:all": "tsc && vitest run",
+    "build:core-addon:local": "node ../clock-generator-core/scripts/build.mjs addon --local",
+    "verify": "npm run compile && node dist/verify-recording.js",
+    "record": "npm run compile && node dist/record-in-factorio.js",
+    "calls": "npm run compile && node dist/rule-calls.js",
+    "test": "npm run compile && vitest run --project unit --project unit-source --project core-replay --project core-replay-source",
+    "test:generation": "npm run compile && vitest run --project generation",
+    "test:all": "npm run compile && vitest run",
     "test:game": "vitest run --config vitest.game.config.ts",
     "test:game:watch": "FACTORIO_HARNESS_WATCH=1 vitest run --config vitest.game.config.ts tests/game/builds/scaffold-recordings.game.test.ts",
-    "knip": "knip",
-    "knip:prod": "knip --production --config knip.production.jsonc",
-    "lint": "eslint . && node scripts/item-ref-guard.js tsconfig.json",
+    "knip": "knip --tsConfig tsconfig.build.json",
+    "knip:prod": "knip --production --config knip.production.jsonc --tsConfig tsconfig.build.json",
+    "lint": "eslint . && node scripts/item-ref-guard.js tsconfig.build.json",
+    "checks": "node scripts/ci/code-checks.js",
     "test:typecheck": "tsc -p tsconfig.tests.json",
-    "probe": "npm run build && node scripts/capture-probe.js",
-    "screenshots": "npm run build && node scripts/capture-mechanics-screenshots.js",
-    "docs:fields": "tsc && node scripts/docs/configuration-file-fields.js",
+    "probe": "npm run compile && node scripts/capture-probe.js",
+    "screenshots": "npm run compile && node scripts/capture-mechanics-screenshots.js",
+    "docs:fields": "npm run compile && node scripts/docs/configuration-file-fields.js",
     "docs:game-labels": "node scripts/docs/check-game-labels.js",
     "docs:avoid-words": "node scripts/docs/avoid-words.js",
-    "test:docs": "vitest run --project unit tests/docs"
+    "test:docs": "npm run compile && vitest run --project unit tests/docs"
   },
   "keywords": [
     "factorio",
@@ -89,23 +99,23 @@
   "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
-    "@eslint/js": "^9.39.2",
-    "@types/node": "^22.15.29",
-    "@types/pako": "^2.0.4",
-    "eslint": "^9.39.2",
-    "fractionability": "^2.3.3",
-    "globals": "^16.5.0",
-    "knip": "5.88.1",
-    "sharp": "^0.35.5",
-    "typescript": "^5.8.2",
-    "typescript-eslint": "^8.50.0",
-    "vitest": "^4.0.15",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "eslint": "^10.17.0",
+    "fractionability": "2.3.3",
+    "globals": "^17.15.0",
+    "knip": "6.56.2",
+    "sharp": "^0.35.6",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2",
     "wasmoon": "1.16.0",
     "yaml": "2.9.1"
   },
   "dependencies": {
     "fp-ts": "2.16.11",
-    "pako": "^2.1.0",
-    "zod": "^4.2.1"
+    "pako": "3.0.3",
+    "zod": "4.6.7"
   }
 }

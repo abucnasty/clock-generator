@@ -405,7 +405,7 @@ describe("the planner graph of hand-made facts", () => {
         ]);
     });
 
-    it("of a destroyed target (D13): terminal only where it is brought from a container or a belt the build puts nothing into", () => {
+    it("of a destroyed target: terminal only where it is brought from a container or a belt the build puts nothing into", () => {
         const recycler = machine(1, ["scrap"], ["iron-gear-wheel"], { places_into: { target: "chest:3", lands_in: ["storage"] } });
         const facts = factsOf(
             [...belt(1, ["scrap", null]), ...belt(2, ["scrap", null]), recycler, chest(1), chest(3, { never_refuses: true })],

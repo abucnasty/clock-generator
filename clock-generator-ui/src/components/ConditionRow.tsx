@@ -1,5 +1,5 @@
 import type { ItemRef } from "clock-generator/light";
-import { Delete } from '@mui/icons-material';
+import Delete from '@mui/icons-material/Delete';
 import { Box, IconButton } from '@mui/material';
 import type { TargetType } from 'clock-generator/browser';
 import { ComparisonOperator, ValueReferenceType } from 'clock-generator/light';

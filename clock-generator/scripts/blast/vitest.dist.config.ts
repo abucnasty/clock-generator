@@ -21,24 +21,26 @@ function staleBuilds(dir = src): string[] {
 }
 function engineFromBuild(): Plugin {
     let checked = false;
+    const assertFresh = () => {
+        const stale = staleBuilds();
+        if (stale.length > 0) throw new Error(`dist/ is missing or older than ${stale.length} source files (${stale.slice(0, 3).join(', ')}): run npm run build`);
+    };
     return {
         name: 'engine-from-build',
         enforce: 'pre',
+        // blast.slot.mjs checks again before each build
+        api: { assertFresh },
         async resolveId(source, importer, options) {
             const id = importer ? (await this.resolve(source, importer, { ...options, skipSelf: true }))?.id : source;
             if (!id || !id.startsWith(src + path.sep) || id.endsWith('.test.ts')) return null;
             if (!checked) {
-                const stale = staleBuilds();
-                if (stale.length > 0) throw new Error(`dist/ is missing or older than ${stale.length} source files (${stale.slice(0, 3).join(', ')}): run npm run build`);
+                assertFresh();
                 checked = true;
             }
             return builtFileOf(id);
         },
     };
 }
-// blast.sh's function recorder (a setup file that starts V8 coverage before the engine loads), installed beside this config
-const recorder = path.join(__dirname, 'blast.recorder.ts');
-const recorders = process.env.BLAST_FUNCTIONS === '1' && fs.existsSync(recorder) ? [recorder] : [];
 const include = process.env.SCRATCH_INCLUDE;
 if (!include) throw new Error('SCRATCH_INCLUDE names the scratch test to run, e.g. tests/game/builds/.scratch/blast.blastrun.ts');
 export default defineConfig({
@@ -47,8 +49,10 @@ export default defineConfig({
     test: {
         include: [include],
         exclude: [...configDefaults.exclude, 'dist/*'],
-        setupFiles: [...recorders, 'src/data/factorio-data-file.ts', ...(process.env.SCRATCH_SETUP ?? '').split(',').filter(Boolean)],
+        setupFiles: ['src/data/factorio-data-file.ts', ...(process.env.SCRATCH_SETUP ?? '').split(',').filter(Boolean)],
         server: { deps: { external: [new RegExp(`^${dist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)] } },
+        // no transformed files kept on disk: Vitest would not see that engineFromBuild() now answers otherwise
+        fsModuleCache: false,
         testTimeout: 24 * 3600_000,
         silent: process.env.SCRATCH_SILENT !== '0',
     },

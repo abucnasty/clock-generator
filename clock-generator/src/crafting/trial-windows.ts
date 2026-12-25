@@ -13,7 +13,7 @@ import { positionStep, rotateRanges, withWindowsLengthened } from './clock';
 import { windowRecords } from './installation';
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from './candidates/loop-windows';
 import { loopStockShortOf } from './candidates/loop-stock-bound';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from './trial-core';
+import { AS_BUILT_START_PHASES } from './trial-core';
 import { trial_wiring, type BlueprintGenerationResult, type FractionalSwings, type TrialConfig } from './plan/unclocked-run-types';
 import { type AsBuiltStabilityCheck } from "./assessment";
 import { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS } from './trial-long-run';
@@ -57,7 +57,7 @@ function placedOutOfLoopWindows(
             candidate.set(id, it.windows);
         }
         const check = verifiedCheck("screen", config, candidate, window_cycle_ticks, logger, start_phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined,
-            pickup_phase_cycles, "hands", swings, "loop-placement").check;
+            pickup_phase_cycles, "hands", swings).check;
         return check.holds && check.failed_start_offset === undefined;
     };
     // in order, until OUT_OF_LOOP_PHASE_RUN places in a row pass: the middle one is the pick
@@ -128,7 +128,7 @@ export function trialWithLoopWindows(
         && (!run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
     const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => withFindProductionTrial(() => verifiedCheck("loop", config, candidate, window_cycle, logger, start_phases,
         (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
-        pickup_phase_cycles, "wake-ups", swings, start_phases === FULL_CHECK_START_PHASES ? "starts" : "loop-candidate"));
+        pickup_phase_cycles, "wake-ups", swings));
     let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] }) | null = null;
     const out_of_loop = placedOutOfLoopWindows(config, windows, loopInserterWindows(config, window_cycle_ticks, run.stock, logger),
         window_cycle_ticks, Math.min(start_phases, AS_BUILT_START_PHASES), logger, pickup_phase_cycles, swings);
@@ -243,7 +243,7 @@ function marginOfLoopWindows(
                 })));
             }
             const check = verifiedCheck("screen", config, moved, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
-                undefined, pickup_phase_cycles, "hands", swings, "loop-margin").check;
+                undefined, pickup_phase_cycles, "hands", swings).check;
             if (!check.holds || check.failed_start_offset !== undefined) {
                 return `the enable windows of ${ids.join(", ")} do not hold moved ${ticks > 0 ? "+" : ""}${ticks} tick`;
             }

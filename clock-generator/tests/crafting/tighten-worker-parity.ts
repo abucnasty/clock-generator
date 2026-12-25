@@ -9,7 +9,7 @@ import { runTightenSelectedTask } from "../../src/crafting/alternatives-tasks";
 import { type ClockAlternative, type ClockAlternativesResult } from "../../src/crafting/alternatives-types";
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "../../src/crafting/tighten-selected-task";
-import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "../../src/crafting/tighten-verified-clock-proposals";
+import { MAX_TIGHTEN_CONFIRMS } from "../../src/crafting/tighten-verified-clock-proposals";
 import type { AsBuiltRun } from "../../src/crafting/trial-as-built";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
@@ -84,10 +84,11 @@ export function expectWorkerParityOn(
         captures = checks.mock.calls.filter(it => it.at(-1) === "long-run");
         checks.mockRestore();
     }
-    // a clock with late openings runs its passes twice, without them and with them, each pass with its own limit
-    expect(confirmed.length).toBeLessThanOrEqual(2 * MAX_TIGHTEN_CONFIRMS * MAX_TIGHTEN_PASSES);
+    // a clock with late openings runs its two passes twice, without them and with them, each pass with its own limit; going back to
+    // another clock of the first pass tightens once more
+    expect(confirmed.length).toBeLessThanOrEqual(2 * 3 * MAX_TIGHTEN_CONFIRMS);
     expect(confirmed.every(it => it[8] === undefined)).toBe(true);
-    // the second pass reads the stock of the first pass's confirmation
+    // the second pass reads the stock of the first pass's screen
     expect(captures.length).toBeLessThanOrEqual(1);
     const expected = replacement === null
         ? { id: task_input.id, assessment: { wake_ups_per_minute: task_input.wake_ups }, result: { clock_windows: task_input.clock_windows } }
@@ -96,8 +97,8 @@ export function expectWorkerParityOn(
     expect(after.alternatives[after.selected_index]).toMatchObject(expected);
     if (name === "accumulator") {
         const worker = replacement!.alternatives[0];
-        // the first pass narrows, the second reaches no wake-ups
-        expect(confirmed).toHaveLength(MAX_TIGHTEN_PASSES);
+        // the first pass narrows, the second reaches no wake-ups: only that last clock is confirmed
+        expect(confirmed).toHaveLength(1);
         expect(captures).toHaveLength(1);
         expect(worker.assessment.wake_ups_per_minute).toBe(0);
         expect(worker.description).toBe(task_input.description);
@@ -112,7 +113,8 @@ export function expectWorkerParityOn(
             expect(runTightenSelectedTask(config, task_input, options)).toBeNull();
             const refused = reject.mock.calls.filter(args => args[5] === trial_core.FULL_CHECK_START_PHASES);
             expect(refused.length).toBeGreaterThan(0);
-            expect(refused.length).toBeLessThanOrEqual(2 * MAX_TIGHTEN_CONFIRMS);
+            // both passes, without late openings and with them
+            expect(refused.length).toBeLessThanOrEqual(2 * 2 * MAX_TIGHTEN_CONFIRMS);
         } finally {
             reject.mockRestore();
         }

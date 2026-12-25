@@ -18,7 +18,7 @@ describe('whether the region search is needed', () => {
 
     it('runs with no ordinary selected stable clock or when requested explicitly', () => {
         expect(regionSearchIsNeeded([], () => stable, false)).toBe(true);
-        expect(regionSearchIsNeeded([run({ ...stable, meets_target_rate: false }, 'short_period')], clock => clock.ranking, false)).toBe(true);
+        expect(regionSearchIsNeeded([run({ ...stable, meets_target_rate: false })], clock => clock.ranking, false)).toBe(true);
         expect(regionSearchIsNeeded([run(stable)], clock => clock.ranking, true)).toBe(true);
     });
 

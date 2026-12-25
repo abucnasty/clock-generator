@@ -3,7 +3,7 @@ import { join, relative, resolve, sep } from 'node:path'
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
+import { reactRefresh } from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
@@ -113,13 +113,15 @@ export default defineConfig([
       js.configs.recommended,
       tseslint.configs.recommended,
       reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
+      // the preset would let a file export components gathered in an object
+      reactRefresh.configs.vite({ allowCompoundComponents: false }),
     ],
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
       parserOptions: {
-        project: './tsconfig.eslint.json',
+        // the types come from the nearest tsconfig.json. With references in it, ESLint opens each file by itself, which is slower
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -384,6 +386,13 @@ export default defineConfig([
     rules: { 'react-refresh/only-export-components': 'off' },
   },
   {
+    // The index of the icon package loads thousands of icon files, once for every test file that reaches it
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [{ name: '@mui/icons-material', message: "Import the icon's own file: '@mui/icons-material/<Icon>'." }] }],
+    },
+  },
+  {
     // The engine is bundled once, in the simulation worker: the main thread takes only types from it, and its
     // values from the small 'clock-generator/light' entry. The tests run in Node and can use the engine directly.
     files: ['src/**/*.{ts,tsx}'],
@@ -399,6 +408,13 @@ export default defineConfig([
       'no-restricted-syntax': ['error', {
         selector: "ImportExpression[source.value='clock-generator'], ImportExpression[source.value='clock-generator/browser'], ImportExpression[source.value='clock-generator/worker-engine']",
         message: 'Only the simulation worker loads the engine.',
+      }, {
+        // both compile, and neither gives the text a colour
+        selector: "JSXOpeningElement[name.name=/^(Typography|DialogContentText)$/] > JSXAttribute[name.name='color'] Literal[value=/[.]/]",
+        message: "Name the colour as MUI does (color=\"textSecondary\", \"error\"), or set a palette path in sx.",
+      }, {
+        selector: "JSXOpeningElement[name.name=/^(Box|Stack)$/] > JSXAttribute[name.name='color']",
+        message: "Set the colour in sx: MUI passes this prop on as an HTML attribute.",
       }],
     },
   },

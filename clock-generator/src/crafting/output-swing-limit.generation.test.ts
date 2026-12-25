@@ -13,6 +13,7 @@ import { outputSwingLimitOf } from "./plan/output-swing-limit";
 import { verdictWithCopies } from "./copies-verdict";
 import { currentRunBackend, requestOf } from "./plan/run-backend";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { once } from "../../tests/crafting/once";
 import * as pricing from "./priced-proof";
 import * as swing from "./output-swing-pass";
 
@@ -42,28 +43,11 @@ function falseSkips(unpruned: readonly Judged[], pruned: readonly Judged[], wait
     return unpruned.filter(({ identity, clock }) => qualifiesAtOutputWait(clock, wait) && !eligible.has(identity));
 }
 
-it("records a wait when two isolated buffers put full hands at the same phase", async () => {
-    const config = await isolatedPair();
-    const prepared = requestOf(config, { logger: quiet });
-    const answer = JSON.parse(currentRunBackend()!.core.run(JSON.stringify({
-        kind: "output_swing_limit", config: prepared.config_text, options: "{}",
-    })));
-    expect(answer).toMatchObject({ ok: true, bound: { through_count: 12, wait: 6, swing_ticks: 12 } });
-
-    const made = generateClockAlternatives(config, options);
-    const selected = made.alternatives[made.selected_index];
-    expect(selected).toBeDefined();
-    expect(selected.insights.find(insight => insight.id === "output-swing-limit")?.what)
-        .toBe("This clock holds with up to 12 ticks of wait.");
-    const { clock_windows: windows, simulation_duration, stability_check } = selected.result;
-    const { holds, lane_check } = verdictWithCopies({ config, windows, window_cycle_ticks: simulation_duration.ticks, expected_output_items: stability_check.expected_output_items },
-        () => true, false, "isolated buffers", quiet);
-    const waits = lane_check.judgement?.output_lines?.waits ?? [];
-    expect(holds).toBe(true);
-    expect(waits.some(wait => wait.copy === 2 && wait.recovery !== "open" && wait.recovery - wait.start >= answer.bound.wait)).toBe(true);
-}, 120_000);
-
-it("prices the selected clock once after closing Find and discarding an output wait pass", async () => {
+/**
+ * The pair's generation, asked for a priced proof of its selected clock. The pricing is replaced and gives none, so the clocks are those of
+ * a generation without one
+ */
+const pairPricedOnce = once(async () => {
     const config = await isolatedPair();
     const nextPass = vi.spyOn(swing, "nextOutputSwingPass");
     const arrivals: ClockAlternativeRun[] = [];
@@ -79,13 +63,38 @@ it("prices the selected clock once after closing Find and discarding an output w
     try {
         const made = generateClockAlternatives(config, { ...options, prove_selected_clock: true,
             onClockArrival: run => arrivals.push(run), find_preview: { run: "priced-proof", onExamined: examined } });
-        expect(nextPass).toHaveBeenCalled();
-        expect(price).toHaveBeenCalledExactlyOnceWith(made.alternatives[made.selected_index].assessment.proof_ledger);
-        expect(nextPass.mock.invocationCallOrder.at(-1)!).toBeLessThan(price.mock.invocationCallOrder[0]);
+        return { config, made, passes: [...nextPass.mock.invocationCallOrder], priced: [...price.mock.calls], priced_at: [...price.mock.invocationCallOrder] };
     } finally {
         price.mockRestore();
         nextPass.mockRestore();
     }
+});
+
+it("records a wait when two isolated buffers put full hands at the same phase", async () => {
+    const { config, made } = await pairPricedOnce();
+    const prepared = requestOf(config, { logger: quiet });
+    const answer = JSON.parse(currentRunBackend()!.core.run(JSON.stringify({
+        kind: "output_swing_limit", config: prepared.config_text, options: "{}",
+    })));
+    expect(answer).toMatchObject({ ok: true, bound: { through_count: 12, wait: 6, swing_ticks: 12 } });
+
+    const selected = made.alternatives[made.selected_index];
+    expect(selected).toBeDefined();
+    expect(selected.insights.find(insight => insight.id === "output-swing-limit")?.what)
+        .toBe("This clock holds with up to 12 ticks of wait.");
+    const { clock_windows: windows, simulation_duration, stability_check } = selected.result;
+    const { holds, lane_check } = verdictWithCopies({ config, windows, window_cycle_ticks: simulation_duration.ticks, expected_output_items: stability_check.expected_output_items },
+        () => true, false, "isolated buffers", quiet);
+    const waits = lane_check.judgement?.output_lines?.waits ?? [];
+    expect(holds).toBe(true);
+    expect(waits.some(wait => wait.copy === 2 && wait.recovery !== "open" && wait.recovery - wait.start >= answer.bound.wait)).toBe(true);
+}, 120_000);
+
+it("prices the selected clock once after closing Find and discarding an output wait pass", async () => {
+    const { made, passes, priced, priced_at } = await pairPricedOnce();
+    expect(passes.length).toBeGreaterThan(0);
+    expect(priced).toEqual([[made.alternatives[made.selected_index].assessment.proof_ledger]]);
+    expect(passes.at(-1)!).toBeLessThan(priced_at[0]);
 }, 120_000);
 
 it("prunes a clock with the production bound and detects an intentionally false skip", async () => {
@@ -154,14 +163,11 @@ const converted = [
     "science/utility/utility-120-processing-unit-and-lds-on-one-belt.json",
 ] as const;
 
-it.each(converted)("preserves every offered clock where the geometry is outside the proven scope (%s)", async sample => {
+it.each(converted)("gives no limit where the geometry is outside the proven scope (%s)", async sample => {
     const root = resolve(__dirname, "../..");
     const { output_belt: _hand, ...config } = JSON.parse(readFileSync(resolve(root, "resources/config-samples", sample), "utf-8"));
     const output_lines = JSON.parse(readFileSync(resolve(root, "src/entities/belt/join/fixtures/converted-output-lines", sample.split("/").at(-1)!), "utf-8"));
     const parsed = await parseConfig(JSON.stringify({ ...config, output_lines }));
-    // Both paths have the identical eligible universe when Rust returns unknown.
+    // Without a limit no output swing pass starts, so no clock is left out.
     expect(outputSwingLimitOf(parsed)).toBeUndefined();
-    const plan = planClockAlternatives(parsed, options);
-    expect(plan.context.output_swing_skipped).toBeUndefined();
-    expect(plan.primary?.alternatives.length).toBeGreaterThan(0);
-}, 120_000);
+});

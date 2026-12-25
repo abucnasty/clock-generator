@@ -10,11 +10,10 @@ import { generateClockAlternatives } from "../alternatives";
 import { assessKepler } from "../kepler/isolated";
 import { proposeChest } from "../kepler/propose";
 import { completeProof } from "../kepler/verify";
-import { withTickLedger } from "../tick-ledger";
 import { clockFromWindows } from "./unclocked-run";
 import { withRunMemo } from "./run-memo";
 import { canonicalKey } from "./canonical-key";
-import { backendRun, freshRunBackend, beginPrefetchedRuns, currentRunBackend, installRunBackend, runBackendCounts, runObservation, withRunBackend, type RunBackend, currentRunMemo } from "./run-backend";
+import { freshRunBackend, currentRunBackend, installRunBackend, runBackendCounts, runObservation, withRunBackend, type RunBackend, currentRunMemo } from "./run-backend";
 
 // Exercises only existing exports so the predecessor can demonstrate the leak.
 test("a fresh native job does not report the previous job's proof epoch", () => {
@@ -71,7 +70,6 @@ test("a frozen owner never exposes a reusable task binding", () => {
     });
     expect(owner.core).toBe(core);
     expect(() => stale.core.run("{}")).toThrow(/closed/);
-    expect(() => stale.core.batch!(["{}"])).toThrow(/closed/);
     expect(() => stale.fresh!()).toThrow(/closed/);
     withRunBackend(owner, () => {
         expect(() => stale.core.run("{}")).toThrow(/closed/);
@@ -104,30 +102,6 @@ test("work, proof cleanup, snapshot and report errors survive in order", () => {
     }
     expect(caught).toMatchObject({ cause: primary, errors: [primary, cleanup, snapshot, delivery] });
     expect(currentRunBackend()).toBe(previous);
-});
-
-test.each([true, false])("a malformed unused member cannot hide later ledger work, fresh=%s", fresh => {
-    const config = parseConfigFromObject(sample());
-    const batch = vi.fn(() => ({ answers: ["{", "null", JSON.stringify({ ok: true, loops: { span: 9 } })], memberMs: [] }));
-    const report = vi.fn();
-    const owner = { core: { run: vi.fn(), batch }, fresh: vi.fn(), proof_cache: {
-        begin: vi.fn(), end: () => undefined, counts: () => ({
-            epoch: 1, saves: 0, trials: 0, hits: 0, retained_bytes: 0, peak_reserved_bytes: 0,
-        }),
-    } };
-    let ticks = 0;
-    withTickLedger(ledger => { ticks = ledger.rows.reduce((sum, row) => sum + row.ticks, 0); }, () => {
-        withRunBackend(owner, () => {
-            withRunMemo(() => undefined);
-            beginPrefetchedRuns(() => [1, 2, 3].map(n => [config, { simulate_window_cycles: n }] as const));
-            if (fresh) expect(freshRunBackend()).toBe(true);
-        }, report);
-    }, { read_shadows: false });
-    expect(ticks).toBe(9);
-    expect(batch).toHaveBeenCalledTimes(1);
-    expect(owner.fresh).toHaveBeenCalledTimes(fresh ? 1 : 0);
-    expect(report.mock.calls[0][0]).toMatchObject({ members: 3, unused: 3, malformed: 2 });
-    expect(report.mock.calls[0][0].proof_cache?.epoch).toBe(fresh ? undefined : 1);
 });
 
 test("reports belong to admitted tasks, even when the same handle runs again", () => {
@@ -231,79 +205,57 @@ test("caught scalar errors retain envelope counts and original error order", () 
         malformed: 3, missing_replies: 0, answered: { observation: 1 } });
 });
 
-test("prefetched refusals count once and unused bad text stays lazy", () => {
+test("a task reads each simulator reply once", () => {
     const config = parseConfigFromObject(sample());
-    const batch = vi.fn(() => ({ answers: [refused, "{", refused, accepted], memberMs: [] }));
-    const run = vi.fn(() => accepted);
-    const report = vi.fn();
-    withRunBackend({ core: { run, batch } }, () => {
-        const pending = beginPrefetchedRuns(() => [1, 2, 3, 4].map(n => [config, { simulate_window_cycles: n }] as const));
-        expect(() => backendRun(config, { simulate_window_cycles: 1 }, {
-            alwaysEnabledByConfig: () => new Set<string>(), setFractionalStart: vi.fn(),
-        })).toThrow(/fixture refusal/);
-        pending!.end();
-    }, report);
-    expect(batch).toHaveBeenCalledTimes(1);
-    expect(run).not.toHaveBeenCalled();
-    expect(report.mock.calls[0][0]).toMatchObject({ dispatches: 1, members: 4, batch_members: 4,
-        refused: 2, malformed: 1, missing_replies: 0, unused: 3 });
+    const replies = [accepted, refused, "{", '{"ok":0}'];
+    const run = vi.fn();
+    replies.forEach(reply => run.mockReturnValueOnce(reply));
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+        withRunBackend({ core: { run } }, () => {
+            expect(runObservation(config, {}, "probe", true)).toBe(2);
+            for (let i = 1; i < replies.length; i++) expect(() => runObservation(config, {}, "probe", true)).toThrow();
+        });
+        const read = parse.mock.calls.map(([text]) => text);
+        expect(replies.map(reply => read.filter(text => text === reply).length)).toEqual([1, 1, 1, 1]);
+    } finally {
+        parse.mockRestore();
+    }
 });
 
-test("the ledger receives unused work exactly once", () => {
-    const config = parseConfigFromObject(sample());
-    const batch = vi.fn(() => ({ answers: [JSON.stringify({ ok: true, loops: { span: 7 } })], memberMs: [] }));
-    const report = vi.fn();
-    let ticks = 0;
-    withTickLedger(ledger => { ticks = ledger.rows.reduce((sum, row) => sum + row.ticks, 0); }, () => {
-        withRunBackend({ core: { run: vi.fn(), batch } }, () => {
-            const pending = beginPrefetchedRuns(() => [[config, {}]]);
-            pending!.end();
-            pending!.end();
-        }, report);
-    }, { read_shadows: false });
-    expect(ticks).toBe(7);
-    expect(batch).toHaveBeenCalledTimes(1);
-    expect(report.mock.calls[0][0]).toMatchObject({ members: 1, unused: 1 });
-});
-
-test("caught short, overlong and lost batches retain all known work", () => {
+test("replies that are no JSON text keep their errors and counts", () => {
     const config = parseConfigFromObject(sample());
     const report = vi.fn();
-    const batch = vi.fn().mockReturnValueOnce({ answers: [refused] })
-        .mockReturnValueOnce({ answers: [accepted, "{", refused] })
-        .mockImplementationOnce(() => { throw Error("lost batch"); });
-    withRunBackend({ core: { run: vi.fn(), batch } }, () => {
-        const ask = () => beginPrefetchedRuns(() => [[config, {}], [config, { cold_start: true }]]);
-        expect(ask).toThrow(/Malformed simulator batch/);
-        expect(ask).toThrow(/Malformed simulator batch/);
-        expect(ask).toThrow(/lost batch/);
+    const run = vi.fn().mockReturnValueOnce(undefined).mockReturnValueOnce(null)
+        .mockReturnValueOnce(Promise.resolve(accepted)).mockReturnValueOnce({ toString: () => accepted })
+        .mockImplementationOnce(() => { throw Error("lost"); });
+    withRunBackend({ core: { run } }, () => {
+        const ask = () => runObservation(config, {}, "probe", true);
+        expect(ask).toThrow('Simulator request failed: "undefined" is not valid JSON');
+        expect(ask).toThrow("Malformed simulator response: expected an ok flag.");
+        expect(ask).toThrow(/Simulator request failed: .*not valid JSON/);
+        expect(ask()).toBe(2);
+        expect(ask).toThrow("Simulator request failed: lost");
     }, report);
-    expect(batch).toHaveBeenCalledTimes(3);
-    expect(report.mock.calls[0][0]).toMatchObject({ dispatches: 3, members: 6, batch_members: 6,
-        refused: 1, malformed: 1, malformed_batches: 2, extra_replies: 1, missing_replies: 3, unused: 3 });
+    expect(report.mock.calls[0][0]).toMatchObject({ dispatches: 5, refused: 0, malformed: 2, missing_replies: 3 });
 });
 
 function fake(value: number): RunBackend {
-    const run = () => JSON.stringify({ ok: true, probe: value });
-    return { core: { run, batch: requests => ({ answers: requests.map(run), memberMs: [] }) } };
+    return { core: { run: () => JSON.stringify({ ok: true, probe: value }) } };
 }
 
-test("restore the previous job, pending batch and counters on success and failure", () => {
+test("restore the previous job and counters on success and failure", () => {
     const config = parseConfigFromObject(sample());
     const previous = currentRunBackend();
     const outer = fake(1);
     const inner = fake(2);
-    const batch = () => beginPrefetchedRuns(() => [[config, {}]]);
     installRunBackend(outer);
     try {
-        const pending = batch();
-        expect(pending).toBeDefined();
         const before = runBackendCounts();
         for (const fail of [false, true]) {
             const report = vi.fn();
             const execute = () => withRunBackend(inner, () => {
                 expect(currentRunBackend()).not.toBe(inner);
-                expect(batch()).toBeDefined(); // intentionally abandon the batch
                 expect(runObservation(config, {}, "probe", true)).toBe(2);
                 expect(() => installRunBackend(undefined)).toThrow(/owner/);
                 expect(() => withRunBackend(fake(3), () => 0)).toThrow(/owner/);
@@ -314,13 +266,10 @@ test("restore the previous job, pending batch and counters on success and failur
             else expect(execute()).toBe(42);
             expect(report).toHaveBeenCalledTimes(1);
             expect(report.mock.calls[0][0]).toMatchObject({ answered: { observation: 1 },
-                dispatches: 2, members: 2, batch_members: 1, unused: 1, missing_replies: 0 });
+                dispatches: 1, members: 1, missing_replies: 0 });
             expect(currentRunBackend()).toBe(outer);
             expect(runBackendCounts()).toEqual(before);
-            expect(batch()).toBeUndefined();
         }
-        pending!.end();
-        batch()!.end();
     } finally {
         installRunBackend(previous);
     }

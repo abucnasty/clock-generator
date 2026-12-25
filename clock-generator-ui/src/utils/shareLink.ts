@@ -1,4 +1,4 @@
-import { canonicalRate, withConfigFormat, type ItemRef } from 'clock-generator/light';
+import { canonicalRate, withConfigFormat, withoutPastedBuild, type ItemRef } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import { cleanName, itemTitle } from './buildLibrary';
 import { copiesText, formatRateText } from './numberText';
@@ -86,9 +86,9 @@ async function inflate(bytes: Uint8Array, limit: number): Promise<Uint8Array | '
     return out;
 }
 
-/** The link that carries the build; `base` is the page's address without its hash */
+/** The link that carries the build, without its pasted blueprint; `base` is the page's address without its hash */
 export async function encodeShareLink(payload: { name: string | null; config: Config }, base: string): Promise<string> {
-    const json = JSON.stringify({ name: payload.name, config: withConfigFormat(canonicalRate(payload.config)) });
+    const json = JSON.stringify({ name: payload.name, config: withConfigFormat(withoutPastedBuild(canonicalRate(payload.config))) });
     const data = toBase64Url(await deflate(new TextEncoder().encode(json)));
     return `${base}#${SHARE_PARAM}=${SHARE_VERSION}.${data}`;
 }
@@ -172,9 +172,17 @@ export const SHARE_PROBLEM_MESSAGES: Record<ShareProblem, string> = {
     unsupported: SHARE_UNSUPPORTED_MESSAGE,
 };
 
+/** What both warnings about a long link say after its subject */
+const longLinkText = (length: number): string => `${length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). `
+    + 'Save configuration file is the safer way to share it.';
+
 export function shareLongMessage(length: number): string {
-    return `Share link copied. It is ${length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). `
-        + 'Save configuration file is the safer way to share it.';
+    return `Share link copied. It is ${longLinkText(length)}`;
+}
+
+/** The warning about a long link that the browser did not let the page copy */
+export function shareLongLinkWarning(length: number): string {
+    return `The link is ${longLinkText(length)}`;
 }
 
 export function shareInvalidMessage(engine_message: string): string {

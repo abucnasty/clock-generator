@@ -2,7 +2,7 @@
 //          [--alternative=<id|selected|all>[,<id>...]] [--always-on] [--windows=<file>] [--tag=<word>]
 //          [--scaffold=<blueprint file>] [--backed-up-belts] [--anchor=<x,y>] [--no-cells]
 // Generates the clocks of a config and writes each ready to place, for the clock files the benchmark tools read to place
-// the clocks: no game is started. The generator is the built one (`npx tsc`
+// the clocks: no game is started. The generator is the built one (`npm run compile`
 // first), or the checkout CLOCK_GENERATOR_ROOT names.
 //
 //   <config>          a sample key of config_paths (AUTOMATION_SCIENCE_240) or the path of a config JSON

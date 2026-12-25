@@ -1,5 +1,6 @@
 import { itemRef as fixtureItem, sameItem, type ItemRef } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
+import { FactorioDataService } from "../data/factorio-data-service";
 import { ConfigSchema } from "./schema";
 import { ConfigValidationError } from "./errors";
 import { refusalOfPickIn } from "./setpoint-refusal";
@@ -105,7 +106,21 @@ describe("a config whose setpoint names an output the engine does not count yet"
         expect(itemOf(build({ item: "jellynut-seed" }, "jellynut-processing", "jellynut-seed-recycling"))).toEqual({ name: "jellynut-seed", quality: "normal" });
         expect(itemOf(build({ item: "jellynut-seed", counts: "destroyed" }, "jellynut-processing"))).toEqual({ name: "jellynut-seed", quality: "normal" });
     });
+});
 
+describe("solid setpoint item recognition", () => {
+    it.each(["power-armor-mk2", "tank"])("loads %s as a solid target with its inventory data", name => {
+        const item = fixtureItem(name);
+        expect(itemOf(build({ item }, name))).toEqual(item);
+        expect(FactorioDataService.findItemOrThrow(item).stack_size).toBe(1);
+        expect(FactorioDataService.itemWeightOrThrow(item)).toBe(1_000_000);
+        expect(FactorioDataService.itemInventoryRankOrThrow(item)).toBeGreaterThanOrEqual(0);
+    });
+
+    it("refuses an entity with no corresponding item as a target", () => {
+        expect(reasonsOf(build({ item: "crash-site-spaceship" }, "tank")))
+            .toEqual([{ path: "setpoint.item", reason: { code: "not-an-item-or-fluid", name: "crash-site-spaceship" } }]);
+    });
 
     it("refuses a recipe-only name in the item field", () => {
         expect(reasonsOf(build({ item: "jellynut-processing" }, "jellynut-processing")))

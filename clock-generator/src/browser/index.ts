@@ -32,6 +32,7 @@ export {
     ConfigParseResult,
 } from '../config/config-browser';
 
+export { withReadablePastedBuild } from '../config/readable-pasted-build';
 export { suggestedTargetOf } from '../config/suggested-target';
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from '../config/format';
 export type { ConfigFormatProblem, RetiredPeriodSetting } from '../config/format';
@@ -63,11 +64,13 @@ export {
     SharedLaneSupplyIssue,
 } from '../config/errors';
 
+export { UnknownRecipeError } from '../config/unknown-recipe';
 export { validateCopies, findRepeatedUnits } from '../config/copies-validator';
 export type { RepeatedUnits } from '../config/copies-validator';
 export { planRepeatedUnitConversion, repeatedUnitStructure } from '../config/repeated-unit-conversion';
 export { isFluidSetpoint } from '../config/setpoint-check';
 export type { WitnessSummary } from '../crafting/plan/takt-output-witness-helpers';
+export { byProductRuleOf } from '../config/by-product-lanes';
 export { withoutOutsideSupply } from '../config/outside-supply';
 export { AssertionError } from '../common/assert';
 export type {
@@ -84,7 +87,7 @@ export {
 export { insertersScopeProblem, beltPickupSinkRefusal } from '../config/inserter-scope';
 export { pasteRefusals, type PasteRefusal } from '../config/paste-refusals';
 export { uncalibratedBeltPickups, beltPickupNotTestedNote } from '../config/pickup-calibration';
-export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning } from '../config/lane-capacity-validator';
+export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, oneSideOverfilledWarning, sidesOverfilledByOneCopy } from '../config/lane-capacity-validator';
 // the facts of each lane of a config, its end and its role among them, as the engine reads them
 export { laneFactsOfConfig } from '../entities/traits/build-traits';
 export { copyGapNeededNote } from '../config/drop-spacing';
@@ -105,7 +108,7 @@ export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategy
 export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives-plan';
-export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf, runShortPeriodClock } from '../crafting/alternatives-tasks';
+export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives-tasks';
 export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives-types';
 export { TIGHTEN_SELECTED_MAKER } from '../crafting/tighten-selected-task';
 export { TAKT_WITNESS_MAKER } from '../crafting/takt-witness-task';
@@ -149,7 +152,7 @@ export {
 // The import of a pasted blueprint
 // ============================================================================
 
-export { importBlueprint, isBlockingQuestion, isPleaseCheck, NOTE_CODES, OUTPUT_END_ANSWERS, SHARING_ANSWERS, READ_KINDS } from '../import';
+export { importBlueprint, storedBlueprint, isBlockingQuestion, isPleaseCheck, NOTE_CODES, OUTPUT_END_ANSWERS, SHARING_ANSWERS, READ_KINDS } from '../import';
 export type {
     DropLane,
     DropPosition,
@@ -393,6 +396,7 @@ export { outputArmsOf } from "../crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "../crafting/output-swing-pass";
 export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay, ClockAssessment, ClockVerdict, clockVerdictOf, ClockProof, clockProofOf, AsBuiltStabilityCheck } from "../crafting/assessment";
 export type {
+    RecoveryFailure,
     ReturnWitness,
     ReturnWitnessHand,
     ReturnWitnessItemCount,
@@ -405,7 +409,7 @@ export type {
     ReturnWitnessScope,
 } from "../crafting/assessment";
 export { hasPricedProof, priceClockLedger } from "../crafting/priced-proof";
-export { clockIdentityInput } from "../crafting/clock-identity-input";
+export { clockHash } from "../crafting/clock-identity";
 
 export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "../crafting/kepler/compare";
 export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "../crafting/kepler/occurrence";

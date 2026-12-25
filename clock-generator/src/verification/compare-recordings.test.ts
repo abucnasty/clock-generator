@@ -3,8 +3,8 @@ import { withoutOutsideSupply } from "../config/outside-supply";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { generateClockAlternatives } from "../crafting/alternatives";
-import { COORDINATED_SOURCES_MAKER } from "../crafting/alternatives-types";
+import { pitchPickupsClock } from "../crafting/candidates/pitch-pickups";
+import { generateClockWithSwingBackoff } from "../crafting/generate-clock";
 import { simulateClockOnly } from "../crafting/trial-long-run";
 import { type BlueprintGenerationResult } from "../crafting/plan/unclocked-run-types";
 import type { StockRecording } from "../crafting/machine-stock";
@@ -37,10 +37,8 @@ beforeAll(async () => {
     // the wake-ups of that wait, so this copy keeps a lane that flows on, as the sample had before it stated its ends.
     const sample = withoutSharedLaneFacts(withoutOutsideSupply(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240)));
     config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 1 } };
-    // the full-hand clock, which these tests count wake-ups and states on: the per-branch clock composed from today's makers wakes
-    // none of these inserters, and Euclidean Swings, which holds without the room for one more hand, wakes none either
-    const made = generateClockAlternatives(config, { logger: quiet }).alternatives.filter(it => it.maker !== COORDINATED_SOURCES_MAKER);
-    result = made.find(it => it.id === "pitch_pickups")!.result;
+    // the full-hand clock, which these tests count wake-ups and states on
+    result = generateClockWithSwingBackoff(config, { logger: quiet, lane_hand_room: "always" }, pitchPickupsClock);
     window_cycle_ticks = result.simulation_duration.ticks;
     stock = simulateClockOnly(config, result.clock_windows, window_cycle_ticks, WINDOW_CYCLES, quiet);
     simulated = recordingOfStock(stock, config, window_cycle_ticks);

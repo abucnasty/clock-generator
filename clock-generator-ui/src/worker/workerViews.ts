@@ -4,6 +4,7 @@ import type { ClockAlternativeRun, ClockInsight, Config, FluidModelError, LocalF
 import type { z } from 'zod';
 import { laneTakersOf } from '../utils/laneTakers';
 import type { GameNames } from '../utils/gameNames';
+import { withBurnerFuels } from './burnerFuels';
 import { installFactsOf } from './installFacts';
 import { proofIdentityKey } from './types';
 import type { FactorioLookups, ProofIdentity, RecipeInfo } from './types';
@@ -13,13 +14,11 @@ export type WorkerClockGenerator = typeof import('clock-generator/worker-engine'
 
 interface RunViewDeps {
     sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>;
-    short?: boolean;
     clock_generator: WorkerClockGenerator;
     screenText: (text: string) => string;
     insightView: (insight: ClockInsight) => ClockInsight;
-    proof_identities: WeakMap<ClockAlternativeView, Promise<ProofIdentity | undefined>>;
+    proof_identities: WeakMap<ClockAlternativeView, ProofIdentity>;
     proof_ledgers: Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>;
-    isCurrentRun: (run_id: number) => boolean;
 }
 
 function shiftOptionsOf(clock_generator: WorkerClockGenerator, result: ClockAlternativeRun['alternatives'][number]['result']): ShiftOptionsView | null {
@@ -89,11 +88,11 @@ function localFeedsOf(clock_generator: WorkerClockGenerator, config: Config): Lo
     }
 }
 
-export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config, run_id: number, keep_proof_replay = false): ClockAlternativeRunView | null {
+export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config, keep_proof_replay = false): ClockAlternativeRunView | null {
     if (!run) {
         return null;
     }
-    const { clock_generator, screenText, insightView, proof_identities, proof_ledgers, isCurrentRun } = deps;
+    const { clock_generator, screenText, insightView, proof_identities, proof_ledgers } = deps;
     // the belts, inserters, chests and drills as the texts name them, by their items (the engine's entity-name.ts)
     const names = clock_generator.buildToNameOf(config);
     const entity_names = clock_generator.entityNamesInSentence(config);
@@ -101,7 +100,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
     const lanes = clock_generator.buildLanesOf(config);
     const local_feeds = localFeedsOf(clock_generator, config);
     const output_inserter_ids = clock_generator.isFluidSetpoint(config) ? [] : [...clock_generator.outputArmsOf(config)];
-    const price_selected = !deps.short && proofRequested(config, {});
+    const price_selected = proofRequested(config, {});
     const viewOf = (clock: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
         const { result, ...alternative } = clock;
         // Read each actual listing before projecting it to the screen, including replacements.
@@ -189,25 +188,19 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
         };
         deps.sources?.set(view, clock);
         const ledger = alternative.assessment.proof_ledger;
-        if (!deps.short && (price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
-            const input = clock_generator.clockIdentityInput(result.subtick ?? result);
-            const identity = JSON.stringify({ blueprint: clock_generator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
-            proof_identities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {
-                if (!isCurrentRun(run_id)) return;
-                const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-                const proof_identity = { id: alternative.id, clock_sha256: hash };
-                if (price_selected) {
-                    view.proofIdentity = proof_identity;
-                    proof_ledgers.set(proofIdentityKey(proof_identity), ledger);
-                }
-                return proof_identity;
-            }, () => undefined));
+        if ((price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger)) {
+            const proof_identity = { id: alternative.id, clock_sha256: clock_generator.clockHash(result.subtick ?? result) };
+            proof_identities.set(view, proof_identity);
+            if (price_selected) {
+                view.proofIdentity = proof_identity;
+                proof_ledgers.set(proofIdentityKey(proof_identity), ledger);
+            }
         }
         return view;
     };
     const alternatives = run.alternatives.map(viewOf);
     // the same clock made with shared windows, listed after it
-    const also = run.also?.flatMap(it => buildRunView(deps, it, config, run_id, keep_proof_replay) ?? []);
+    const also = run.also?.flatMap(it => buildRunView(deps, it, config, keep_proof_replay) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
     const merged_windows = run.merged_windows === undefined ? undefined
         : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) => {
@@ -274,7 +267,7 @@ export function buildLookups(clock_generator: WorkerClockGenerator, game_names: 
     }
     const recipe_categories: Record<string, string[]> = {};
     for (const recipe of data.getAllRecipes()) recipe_categories[recipe.name] = recipe.categories;
-    const crafting_machines = { machines: data.getAllCraftingMachines(), recipeCategories: recipe_categories };
+    const crafting_machines = { machines: withBurnerFuels(data.getAllCraftingMachines(), data.getAllItemPrototypeFields()), recipeCategories: recipe_categories };
     return { recipeNames: recipe_names, noQualityRecipes: no_quality_recipes, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipeVariants: recipe_variants, names: game_names, hiddenRecipes: hidden_recipes, craftingMachines: crafting_machines };
 }
 

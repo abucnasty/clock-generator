@@ -5,7 +5,7 @@ import type { WindowCycleChoice } from "../../../data-types/build-plan";
 import { loadConfigFromFile } from "../../../config/loader";
 import { productionScienceSharedPickup } from "../../generate-blueprint-test-helpers";
 import { planOfConfig, planOfSample } from "../../../../tests/crafting/plan/plan-test-helpers";
-import { swingCountsListed } from "./window-cycles";
+import { otherSwingCountsOffered, swingCountsListed } from "./window-cycles";
 import { gearSetpoint } from "../../../../tests/configs/fractional-setpoint";
 import { validateConfig } from "../validate-config";
 
@@ -46,6 +46,15 @@ describe("the output swing counts listed beside the main clock", () => {
     it("every count below the main clock's stays, however far the plan backed off", () => {
         expect(swingCountsListed(10, 38, false, 600).lower).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
         expect(swingCountsListed(10, 38, false, 600).higher).toEqual([11, 12, 13]);
+    });
+});
+
+describe("the output swing counts that get a clock of their own", () => {
+    it("are the listed ones without 3 and 5, above and below the main clock's", () => {
+        expect(swingCountsListed(2, 2, false, 480).higher).toEqual([3, 4]);
+        expect(otherSwingCountsOffered(2, 2, false, 480)).toEqual({ lower: [1], higher: [4] });
+        expect(otherSwingCountsOffered(7, 7, false, 2401)).toEqual({ lower: [6, 4, 2, 1], higher: [] });
+        expect(otherSwingCountsOffered(7, 7, true, 480)).toEqual({ lower: [], higher: [] });
     });
 });
 

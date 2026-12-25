@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
 import { config_paths } from "../config/config-paths";
-import { test_config_paths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
 import { checkProperties } from "../../tests/game/builds/record-properties";
 import { generateClockAlternatives } from "./alternatives";
@@ -173,14 +172,11 @@ describe("a primary clock whose planning run moved nothing", () => {
 });
 
 describe("the fractional task beside a primary clock whose planning run moved nothing", () => {
-    const military = async () => {
-        const sample = await loadConfigFromFile(test_config_paths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
-        return { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const } };
-    };
+    const wholeSwingsBuild = () => loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
 
     it("is left out where the primary's clock is the fractional task's, with the primary's controls taken out", async () => {
         stub.change = (result, call) => call.index === 0 ? holding(emptied(result)) : result;
-        const { given } = planned(await military());
+        const { given } = planned(await wholeSwingsBuild());
         expect(meetsThePredicate(stub.calls[0].result)).toBe(false);
         expect(given.context.fractional_is_primary).toBe(true);
         expect(given.tasks.map(it => it.id)).not.toContain("fractional");
@@ -188,7 +184,7 @@ describe("the fractional task beside a primary clock whose planning run moved no
 
     it("is planned again where that primary is refused", async () => {
         stub.change = (result, call) => call.index === 0 ? holding(movedNothing(emptied(result))) : result;
-        const { given } = planned(await military());
+        const { given } = planned(await wholeSwingsBuild());
         expect(stub.calls[0].index).toBe(0);
         expect(meetsThePredicate(stub.calls[0].result)).toBe(true);
         expect(given.context.fractional_is_primary).toBeUndefined();

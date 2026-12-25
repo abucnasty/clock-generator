@@ -4,7 +4,6 @@ import { afterEach, expect, test, vi } from "vitest";
 import { parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
 import * as planning from "./plan/unclocked-run-build";
-import * as competing from "./taker-order";
 import * as moving from "./moving-pickup-phase-starts";
 import { runAsBuiltCheck } from "./trial-as-built";
 import { judgeLongRun, wholeOutputRepeats } from "./assessment";
@@ -101,8 +100,7 @@ test.each([
     const original = planning.runBuild;
     vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
         const run = original(prepared, options);
-        if (options?.factorio_states !== false || options.machine_stock || options.moving_pickup_phases
-            || options.competing_takers_order !== undefined) return run;
+        if (options?.factorio_states !== false || options.machine_stock || options.moving_pickup_phases) return run;
         return { ...run, stability_check: { ...run.stability_check, holds: true, actual_output_items: 15,
             repeat_window_cycles: measurement.repeat, repeat_output_items: measurement.total } };
     });
@@ -137,21 +135,6 @@ test.each([0, 1])("a final check with no long run is strict, a quick trial stays
         expect(check).toMatchObject({ holds: false, actual_output_items: 15, output_basis: "one period",
             target_production: { valid: false, shortfall: 1, output_items_per_window_cycle: 15, evidence: "sample" } });
     }
-});
-
-test("another taker order cannot pass a final check with no long run below its amount", async () => {
-    const { config, windows } = await preparedFixture();
-    vi.spyOn(competing, "independentTakerOrdersToCheck").mockReturnValue(["descending", "ascending"]);
-    const original = planning.runBuild;
-    vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
-        const run = original(prepared, options);
-        if (options?.competing_takers_order !== "ascending") return run;
-        return { ...run, stability_check: { ...run.stability_check, holds: true, actual_output_items: 15,
-            repeat_window_cycles: undefined, repeat_output_items: undefined } };
-    });
-    const { check } = runAsBuiltCheck(config, windows, fixture.period, quiet, 1, undefined, 1);
-    expect(check).toMatchObject({ holds: false, failed_taker_order: "ascending", actual_output_items: 15,
-        output_basis: "one period", target_production: { valid: false, shortfall: 1, evidence: "sample" } });
 });
 
 test("a final check runs again the lane starts a quick trial held without the amount", async () => {

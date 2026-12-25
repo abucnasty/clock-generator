@@ -262,7 +262,7 @@ fn shared_input_and_output_item_is_listed_under_inputs_only() {
     let (mut world, labels) = load_world(S1_IRON_GEAR_BULK);
     let out_item = world.machines[0].results[0].0;
     // Make the output item also a non-self-kept input on the same machine.
-    world.machines[0].inputs.push(InputView { item: out_item, limit: 10.0, self_kept: false });
+    world.machines[0].inputs.push(InputView { item: out_item, limit: 10.0, self_kept: false, near: 0 });
     world.machines[0].inventory.set(out_item, 7.0);
 
     let meta = WitnessMeta::of(&world, &labels, None);
@@ -324,8 +324,10 @@ fn copies_witnesses_match_the_live_world(fixture: &[u8]) -> Vec<(Value, ReturnWi
     let published: Vec<Value> = answer["fields"]["disturbance_trial"]["trials"].as_array().unwrap().iter()
         .flat_map(|trial| [trial.get("return_witness"), trial.get("priced_repeat").and_then(|p| p.get("return_witness"))])
         .flatten().cloned().collect();
-    assert_eq!(published.len(), checked.len());
-    published.into_iter().zip(checked).collect()
+    // With `wakecheck` the session makes the run again, so each run's witnesses are held against the published ones
+    let runs = if cfg!(feature = "wakecheck") { 2 } else { 1 };
+    assert_eq!(checked.len(), runs * published.len());
+    std::iter::repeat_n(published, runs).flatten().zip(checked).collect()
 }
 
 #[test]

@@ -1035,7 +1035,7 @@ function harness.build(job)
     end
 
     -- the drills the clock gives a window to are disabled by script from the build on: a drill that runs in the first stage fills the machine
-    -- it drops into before the clock is wired, though ruling 60's start has nothing that depends on a clocked entity run before the lock
+    -- it drops into before the clock is wired, though the backpressure start has nothing that depends on a clocked entity run before the lock
     -- is on. The fill sets them free once the clock is wired with its lock on, which holds them off (fill_tick)
     if job.hold_drills then
         state.held_drills = {}

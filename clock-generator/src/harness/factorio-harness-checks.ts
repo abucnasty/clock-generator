@@ -312,8 +312,8 @@ export function heldInChecks(inserter: BackpressureInserter, started_tick: numbe
 
 
 /**
- * What fills a machine at the opening: "unclocked" when an inserter or a mining drill with no window drops into it (ruling 60: what
- * does not depend on a clocked entity is full at the start), else "windowed" when only windowed inserters or drills do, else "none"
+ * What fills a machine at the opening: "unclocked" when an inserter or a mining drill with no window drops into it (in the
+ * backpressure start, what does not depend on a clocked entity is full), else "windowed" when only windowed inserters or drills do, else "none"
  */
 export function machineFedBy(machine: Pick<BackpressureMachine, "fed_by" | "drill_fed_by">): "unclocked" | "windowed" | "none" {
     const feeders = [machine.fed_by, machine.drill_fed_by ?? "none"];

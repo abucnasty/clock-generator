@@ -1,6 +1,7 @@
-import { ContentPaste, MoreVert } from '@mui/icons-material';
-import { Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
-import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, type ItemRef } from 'clock-generator/light';
+import ContentPaste from '@mui/icons-material/ContentPaste';
+import MoreVert from '@mui/icons-material/MoreVert';
+import { Alert, Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
+import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, withoutPastedBuild } from 'clock-generator/light';
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
 import type { Config, ImportInputs } from 'clock-generator/browser';
 import { readConfigFile } from '@/utils/configForm/formConfig';
@@ -15,7 +16,7 @@ import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { buildFileName } from '@/utils/buildLibrary';
 import { configKeyOf } from '@/utils/resultsStaleness';
-import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, SHARE_TOO_BIG_MESSAGE, SHARE_UNSUPPORTED_MESSAGE, shareLinkNotice, shareLongMessage } from '@/utils/shareLink';
+import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, SHARE_TOO_BIG_MESSAGE, SHARE_UNSUPPORTED_MESSAGE, shareLinkNotice, shareLongLinkWarning, shareLongMessage } from '@/utils/shareLink';
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
 import { AppDialog } from '@/controls/AppDialog';
@@ -29,9 +30,15 @@ import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles
 import { researchChoiceOf } from '@/utils/researchLine';
 import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
     type ConfigImportExportProps, type PreparedLink } from './configImportExportHelpers';
-import { freshImportSelections, hasCurrentProduct, pendingBlueprintImport, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
+import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from './questions/answers';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
+
+type HeldSetpoint = ReturnType<typeof heldSetpoint>;
+const sameHeld = (a: HeldSetpoint, b: HeldSetpoint) => sameItem(a.item, b.item) && a.copies === b.copies;
+
+/** The row where the paste suggests no setpoint: empty, never the open build's setpoint */
+const emptyRow = (copies: number): BlueprintSession['setpoint'] => ({ ...createDefaultConfig().setpoint, copies });
 
 export function ConfigImportExport({
     ref,
@@ -76,15 +83,17 @@ export function ConfigImportExport({
     const preview_state = useImportPreviewState({ current_form, current_target, item_names, itemLabel });
     const {
         pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection,
-        setBlueprintAskOut, live_blueprint_ref, selected_incoming, selected_selections, selected_preview,
-        can_import, importedForm,
+        blueprint_ask_out, setBlueprintAskOut, live_blueprint_ref, selected_incoming, selected_selections, selected_preview,
+        can_import, importedForm, pasteToStore,
     } = preview_state;
 
     // the Paste from Factorio dialog, open when the clipboard could not be used, with why
     const [paste_dialog, setPasteDialog] = useState<{ prompt: PastePrompt | null; id: number; session: number } | null>(null);
     // Source of truth for which entry can still replace this opening, even after Undo restores identical bytes.
     const entry_request_ref = useRef(0);
-    useLayoutEffect(() => () => { entry_request_ref.current++; }, []);
+    // the press of Import that waits for its stored blueprint, with what it imports; null once anything stops it
+    const waiting_import_ref = useRef<{ state: string } | null>(null);
+    useLayoutEffect(() => () => { entry_request_ref.current++; waiting_import_ref.current = null; }, []);
     const paste_busy_ref = useRef(false);
     const prompt_count_ref = useRef(0);
     const showPastePrompt = useCallback((prompt: PastePrompt) => {
@@ -92,12 +101,14 @@ export function ConfigImportExport({
         const session = entry_request_ref.current;
         setPasteDialog(current => ({ prompt, id, session: current?.session ?? session }));
     }, []);
+    const stopImport = useCallback(() => { waiting_import_ref.current = null; }, []);
     const retireEntry = useCallback(() => {
         entry_request_ref.current++;
+        stopImport();
         paste_busy_ref.current = false;
         setPasteDialog(null);
         reset();
-    }, [reset]);
+    }, [reset, stopImport]);
     // what had the focus when the confirm dialog opened, for it to go back to; see handleConfirmExited
     const confirm_opener_ref = useRef<Element | null>(null);
     const [examples_open, setExamplesOpen] = useState(false);
@@ -214,15 +225,16 @@ export function ConfigImportExport({
     // the research profiles, for the chooser of a pasted blueprint; the choice is remembered
     const [profile_store] = useState(() => openProfileStore(profile_storage));
     const blueprint_ask_ref = useRef(0);
-    /** Asks the import for the session, with `item`: the item of the setpoint that holds after import */
-    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product' | 'route_pieces'>, item: ItemRef | null) => {
+    /** Asks the import for the session, with the item and copies of the setpoint that holds after import */
+    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product' | 'route_pieces'>, { item, copies }: HeldSetpoint) => {
         const entry = profile_store.find(session.profile_id) ?? profile_store.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
         return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
             research, answers: session.answers, setpoint: {
                 ...(item !== null && !(session.selection.length > 0 && session.product !== undefined) && { item }),
-                copies: session.setpoint.copies,
+                copies,
             },
+            ...(session.circuit_recipes && { circuit_recipes: session.circuit_recipes }),
             ...(Object.keys(session.inserter_filters).length > 0 && { inserterFilters: session.inserter_filters }),
             // the pieces of this text are kept from its first reply: they are not sent again for each answer
             ...(session.route_pieces !== undefined && { omitRouteGeometry: true as const }),
@@ -232,59 +244,44 @@ export function ConfigImportExport({
         } });
     }, [profile_store]);
 
-    /**
-     * The item of the setpoint that holds after import: the row's where it is ticked and has an item (Apply writes a row
-     * with no item nowhere), or where the user's build has none; else the user's build's, which the import keeps
-     */
-    const heldItem = useCallback((session: Pick<BlueprintSession, 'setpoint' | 'product'>, ticked: boolean) => {
-        if (session.product !== undefined) return session.product;
-        return (ticked && session.setpoint.item !== null) || current_target.item === null ? session.setpoint.item : current_target.item;
-    }, [current_target.item]);
-
-    /**
-     * The row where the paste suggests no setpoint: empty, as over a build with no setpoint, never the user's build's setpoint;
-     * the copies are kept
-     */
-    const emptyRow = useCallback((copies: number): BlueprintSession['setpoint'] => {
-        const empty = current_target.item === null ? current_target : createDefaultConfig().setpoint;
-        return { item: empty.item, items_per_second: empty.items_per_second, copies };
-    }, [current_target]);
+    const held = useCallback((session: Pick<BlueprintSession, 'setpoint' | 'product'>, ticked: boolean) =>
+        heldSetpoint(session, ticked, current_target), [current_target]);
 
     /**
      * Asks the import for the session's inputs, with the item that holds after import (`ticked`: the setpoint row is ticked).
      * While the row's setpoint is the import's suggestion (the user typed none), it follows the suggestion, which an answer
      * can change, and is emptied where the answer suggests none; the import is asked once more where that changes the item
-     * that holds, which can settle a drill's ore. Gives the item the answer was asked with.
+     * that holds, which can settle a drill's ore. Gives the setpoint the answer was asked with.
      */
     const settle = useCallback(async (
         session: Omit<BlueprintSession, 'pasted' | 'failed'>, ticked: boolean, followSuggestion: () => boolean = () => true,
-    ): Promise<{ session: Omit<BlueprintSession, 'pasted' | 'failed'>; answer: Awaited<ReturnType<typeof askBlueprint>>; item: ItemRef | null }> => {
-        let item = heldItem(session, ticked);
-        let answer = await askBlueprint(session, item);
-        if (answer.kind !== 'build') return { session, answer, item };
+    ): Promise<{ session: Omit<BlueprintSession, 'pasted' | 'failed'>; answer: Awaited<ReturnType<typeof askBlueprint>>; asked: HeldSetpoint }> => {
+        let asked = held(session, ticked);
+        let answer = await askBlueprint(session, asked);
+        if (answer.kind !== 'build') return { session, answer, asked };
         if ((answer.products?.length ?? 0) <= 1 && session.product !== undefined) {
             const had_product = session.product !== null;
             session = { ...session, product: undefined, suggested: true, item_edited: false,
                 setpoint: emptyRow(session.setpoint.copies) };
             if (had_product) {
                 // An explicit product request can still return a cut when only one product remains.
-                item = heldItem(session, ticked);
-                answer = await askBlueprint(session, item);
-                if (answer.kind !== 'build') return { session, answer, item };
+                asked = held(session, ticked);
+                answer = await askBlueprint(session, asked);
+                if (answer.kind !== 'build') return { session, answer, asked };
             }
         }
         if ((answer.products?.length ?? 0) <= 1 && session.suggested && followSuggestion()) {
             const suggestion = Option.toNullable(answer.suggested_target);
-            if (session.item_edited && !sameItem(suggestion?.target.item, item)) return { session, answer, item };
+            if (session.item_edited && !sameItem(suggestion?.target.item, asked.item)) return { session, answer, asked };
             const filled = suggestion === null ? null : targetToFill(suggestion);
             const setpoint = filled === null ? emptyRow(session.setpoint.copies)
                 : { item: filled.item, items_per_second: filled.items_per_second, copies: session.setpoint.copies };
             session = { ...session, setpoint };
-            const moved_item = heldItem(session, ticked);
-            if (!sameItem(moved_item, item)) {
-                item = moved_item;
-                answer = await askBlueprint(session, item);
-                if (answer.kind !== 'build') return { session, answer, item };
+            const moved = held(session, ticked);
+            if (!sameHeld(moved, asked)) {
+                asked = moved;
+                answer = await askBlueprint(session, asked);
+                if (answer.kind !== 'build') return { session, answer, asked };
             }
         }
         if ((answer.products?.length ?? 0) > 1) {
@@ -295,24 +292,24 @@ export function ConfigImportExport({
                 ? { ...session.setpoint, item: product, items_per_second: session.suggested ? targetToFill(suggestion).items_per_second : session.setpoint.items_per_second }
                 : emptyRow(session.setpoint.copies);
             return { session: { ...session, product, setpoint, suggested: session.product === undefined || session.suggested, item_edited: false },
-                answer, item: product };
+                answer, asked: { ...asked, item: product } };
         }
-        return { session, answer, item };
-    }, [askBlueprint, heldItem, emptyRow]);
+        return { session, answer, asked };
+    }, [askBlueprint, held]);
 
     /** Reads a pasted blueprint through the import and opens the confirm dialog for it, or says why it could not */
     const startBlueprintPaste = useCallback(async (text: string, request: number): Promise<PastePrompt | null> => {
         // the profiles as the profiles dialog left them
         profile_store.reload();
         const profile_id = profile_store.startingId();
-        // the row is ticked where the user's build has no setpoint; it always starts from the paste's own suggestion, and is
-        // empty, as over a build with no setpoint, where the paste suggests none; the copies start from the user's build
-        const ticked = current_target.item === null;
-        const asked = { text, answers: {}, inserter_filters: {}, profile_id, overrides: {}, selection: [], suggested: true, item_edited: false, setpoint: emptyRow(current_target.copies) };
+        // the import replaces the open build: every row starts ticked, and the setpoint starts from the paste's own
+        // suggestion, or empty where it has none, at one copy
+        const selections = freshImportSelections();
+        const asked = { text, answers: {}, inserter_filters: {}, profile_id, overrides: {}, selection: [], suggested: true, item_edited: false, setpoint: emptyRow(1) };
         const ask = ++blueprint_ask_ref.current;
         let settled: Awaited<ReturnType<typeof settle>>;
         try {
-            settled = await settle(asked, ticked);
+            settled = await settle(asked, selections.target);
         } catch (error) {
             if (request !== entry_request_ref.current) return null;
             console.error('Blueprint paste error:', error);
@@ -325,10 +322,9 @@ export function ConfigImportExport({
         setBlueprintAskOut(false);
         const routed = withRouteGeometry(answer, undefined);
         setPendingImport(pendingBlueprintImport({ ...settled.session, pasted: routed.pasted, route_pieces: routed.route_pieces, failed: false }));
-        // everything there is; the setpoint only where the user's build has none
-        setImportSelections({ ...freshImportSelections(), target: ticked });
+        setImportSelections(selections);
         return null;
-    }, [settle, current_target, emptyRow, profile_store, setBlueprintAskOut, setImportSelections, setPendingImport]);
+    }, [settle, profile_store, setBlueprintAskOut, setImportSelections, setPendingImport]);
 
     /** Asks the import again for a changed session (`ticked`: the setpoint row is ticked), and shows its answer once it is in */
     const askAgain = useCallback((first: BlueprintSession, first_ticked: boolean) => {
@@ -364,7 +360,7 @@ export function ConfigImportExport({
                 setBlueprintAskOut(false);
                 setPendingImport(previous => pendingBlueprintImport({ ...(previous?.blueprint ?? next), failed: true }));
             };
-            settle(next, ticked, followSuggestion).then(({ session, answer, item }) => {
+            settle(next, ticked, followSuggestion).then(({ session, answer, asked }) => {
                 if (!isCurrent()) return;
                 if (answer.kind !== 'build') {
                     fail();
@@ -374,11 +370,11 @@ export function ConfigImportExport({
                 const routed = withRouteGeometry(answer, session.route_pieces);
                 const answered: BlueprintSession = { ...session, selection, pasted: routed.pasted, route_pieces: routed.route_pieces, failed: false };
                 setPendingImport(keepTyped(answered));
-                // an edit made while the ask was out can change the item that holds after import (a typed rate ticks the row,
-                // which then holds the answer's item): the import is asked once more with that item, and Import stays off till then
+                // an edit made while the ask was out can change the setpoint that holds after import (a typed rate ticks the row,
+                // which then holds the answer's item): the import is asked once more with that setpoint, and Import stays off till then
                 const live = live_blueprint_ref.current;
                 const shown = withTyped(answered, live.session);
-                if (!sameItem(heldItem(shown, live.ticked), item)) {
+                if (!sameHeld(held(shown, live.ticked), asked)) {
                     run(shown, live.ticked);
                     return;
                 }
@@ -390,7 +386,7 @@ export function ConfigImportExport({
             });
         };
         run(first, first_ticked);
-    }, [settle, heldItem, live_blueprint_ref, setBlueprintAskOut, setPendingImport]);
+    }, [settle, held, live_blueprint_ref, setBlueprintAskOut, setPendingImport]);
 
     /** A change in the dialog of a pasted blueprint; the import is asked again where the change can move what it gives */
     const changeBlueprint = useCallback((change: BlueprintChange) => {
@@ -411,13 +407,14 @@ export function ConfigImportExport({
             }) };
         if (change.setpoint) setImportSelections(selections => selections.target ? selections : { ...selections, target: true });
         const ticked = change.setpoint !== undefined || import_selections.target;
-        const asks = change.answers !== undefined || change.inserter_filters !== undefined || change.profile_id !== undefined || change.selection !== undefined
+        // a rate typed in an empty row while an ask is out: its answer can still give the row an item, and asks again if so
+        const awaits_item = blueprint_ask_out && current.setpoint.item === null && !change.item_edited && change.setpoint?.copies === current.setpoint.copies;
+        const asks = change.circuit_recipes !== undefined || change.answers !== undefined || change.inserter_filters !== undefined || change.profile_id !== undefined || change.selection !== undefined
             || change.product !== undefined
-            || (change.setpoint !== undefined && change.setpoint.copies !== current.setpoint.copies)
-            || !sameItem(heldItem(next, ticked), heldItem(current, import_selections.target));
+            || (!awaits_item && !sameHeld(held(next, ticked), held(current, import_selections.target)));
         setPendingImport(pendingBlueprintImport(next));
         if (asks) askAgain(next, ticked);
-    }, [pending_import, askAgain, heldItem, emptyRow, import_selections.target, setImportSelections, setPendingImport]);
+    }, [pending_import, blueprint_ask_out, askAgain, held, import_selections.target, setImportSelections, setPendingImport]);
 
     /** Retry after a failed ask: the import is asked again with the values that ask tried */
     const retryBlueprint = useCallback(() => {
@@ -543,17 +540,46 @@ export function ConfigImportExport({
     const openExamples = useCallback(() => setExamplesOpen(true), []);
     const handleCloseExamples = useCallback(() => setExamplesOpen(false), []);
 
-    useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry }), [handlePasteFromFactorio, openExamples, retireEntry]);
+    useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry, stopImport }), [handlePasteFromFactorio, openExamples, retireEntry, stopImport]);
 
-    // a plain function: what it applies is made anew at each render
-    const handleConfirmImport = () => {
+    /** What a press of Import would import of the dialog as it is now; null while Import is off */
+    const importNow = () => {
         // the one list of causes the button reads: Import applies nothing while it has any
-        if (!pending_import || !selected_incoming || !selected_preview || !can_import) return;
-        const next = importedForm();
-        if (next === null) return;
-        const parts = selected_preview.counts.filter(row => row.replacing)
+        if (!selected_incoming || !selected_preview || !can_import) return null;
+        const imported = importedForm();
+        if (imported === null) return null;
+        const parts = selected_preview.counts.filter(row => row.replacing && row.incoming > 0)
             .map(row => countOf(row.incoming, row.category.slice(0, -1), row.category));
         if (selected_selections.target && selected_incoming.fill !== null) parts.unshift('Setpoint');
+        return { imported, parts, paste: pasteToStore() };
+    };
+    // the rows get new form keys each time they are made
+    const stateOf = (now: ReturnType<typeof importNow>) => JSON.stringify(now, (key, value: unknown) => key === '_uuid' ? undefined : value);
+    // whatever changed it, a dialog that would import something else stops the waiting import
+    useLayoutEffect(() => {
+        if (waiting_import_ref.current !== null && waiting_import_ref.current.state !== stateOf(importNow())) stopImport();
+    });
+    // a plain function: what it applies is made anew at each render
+    const handleConfirmImport = async () => {
+        const now = importNow();
+        // another press of the same import asks nothing
+        if (now === null || waiting_import_ref.current !== null) return;
+        const { imported, parts, paste } = now;
+
+        // the numbers of the rows and the blueprint they are of come and go together
+        let next = withoutPastedBuild(imported);
+        if (paste !== null) {
+            const waiting = { state: stateOf(now) };
+            waiting_import_ref.current = waiting;
+            try {
+                const blueprint = await askEngine({ kind: 'stored-blueprint', text: paste.text, removed_entities: paste.removed_entities });
+                next = { ...imported, pasted_build: { blueprint, ...(paste.changed && { changed: true }) } };
+            } catch (error) {
+                console.error('Stored blueprint error:', error);
+            }
+            // the dialog was edited or closed, or the user went to another build, meanwhile
+            if (waiting_import_ref.current !== waiting) return;
+        }
 
         retireEntry();
 
@@ -577,13 +603,13 @@ export function ConfigImportExport({
         }
     }, []);
 
-    /** Ticks or unticks the setpoint row of a pasted blueprint; the import is asked again where that changes the item that holds after import */
+    /** Ticks or unticks the setpoint row of a pasted blueprint; the import is asked again where that changes the setpoint that holds after import */
     const toggleBlueprintTarget = useCallback(() => {
         toggleSelection('target');
         const current = pending_import?.blueprint;
         const ticked = !import_selections.target;
-        if (current && !sameItem(heldItem(current, ticked), heldItem(current, import_selections.target))) askAgain(current, ticked);
-    }, [toggleSelection, pending_import, import_selections.target, heldItem, askAgain]);
+        if (current && !sameHeld(held(current, ticked), held(current, import_selections.target))) askAgain(current, ticked);
+    }, [toggleSelection, pending_import, import_selections.target, held, askAgain]);
 
     const handleMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>) => {
         setMenuAnchorEl(event.currentTarget);
@@ -695,14 +721,17 @@ export function ConfigImportExport({
                 onChange={handleFileChange}
             />
 
-            <ConfigImportConfirmDialog
-                state={preview_state} current_form={current_form} current_target={current_target}
-                profile_store={profile_store} mined_item_names={mined_item_names}
-                names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint} retryBlueprint={retryBlueprint}
-                handleConfirmImport={handleConfirmImport} handleCancelImport={handleCancelImport}
-                handleConfirmExited={handleConfirmExited}
-                toggleBlueprintTarget={toggleBlueprintTarget}
-            />
+            {/* a value still being typed is in its field only: its change event stops the waiting import */}
+            <Box sx={{ display: 'contents' }} onChange={stopImport}>
+                <ConfigImportConfirmDialog
+                    state={preview_state} current_form={current_form} current_target={current_target}
+                    profile_store={profile_store} mined_item_names={mined_item_names}
+                    names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint} retryBlueprint={retryBlueprint}
+                    handleConfirmImport={handleConfirmImport} handleCancelImport={handleCancelImport}
+                    handleConfirmExited={handleConfirmExited}
+                    toggleBlueprintTarget={toggleBlueprintTarget}
+                />
+            </Box>
 
             {paste_dialog && (
                 <PasteFromFactorioDialog
@@ -721,6 +750,9 @@ export function ConfigImportExport({
                 <Typography id="share-link-fallback-text" variant="body2" sx={{ mb: 1 }}>
                     {SHARE_FALLBACK_TEXT}
                 </Typography>
+                {fallback_link !== null && shareLinkNotice(fallback_link.length) === 'long' && (
+                    <Alert severity="warning" sx={{ mb: 2 }}>{shareLongLinkWarning(fallback_link.length)}</Alert>
+                )}
                 <TextField
                     value={fallback_link ?? ''}
                     label="Share link"

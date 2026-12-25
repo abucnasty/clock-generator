@@ -12,7 +12,7 @@ ordinary CI runs simulator tests and type-checks this code without producing new
 
 ## Setup
 
-Use Node 24+ and install dependencies with `npm ci` from `clock-generator/`. Copy `.env.example` to `.env` if
+Use Node 26 and install dependencies with `npm ci` from the root folder. Copy `.env.example` to `.env` if
 needed; preserve an existing `.env`. Set `FACTORIO_PATH` to an executable or install directory and
 `FACTORIO_HARNESS_SAVE=resources/clock_generator_staging.zip`. Use Factorio with the staging save's dependencies
 (including Space Age for these pickups). Current pickup calibration used Factorio 2.1.21, legendary stack inserters,
@@ -72,8 +72,10 @@ one build), and the window cycle time must not decide how long a check runs. One
   (36,000 ticks).
 - **Stock guard:** at the end of the run the machines' output stock must be no lower than the lowest it was in the baseline. A
   stock that drains slowly would hide a build that makes too little behind output that still looks right. A build judged by what
-  it takes in (the recyclers, the ore voider) has no output stock to watch and no guard. A run may ask to go on after its last
-  recovery (the `tail` of `helpers/lua/steady.lua`, the iron plate car build does): what a disturbance leaves in the output stock is
+  it takes in (the recyclers, the ore voider) has no output stock to watch and no guard. At the last recovery a stock that is
+  still climbing back and one that drains can look the same. So a run whose last recovery finds the stock below the baseline's lowest
+  goes on for a **tail** of 14,400 ticks (four clock cycles where those are longer), unless the 54,000 ticks leave no room for it:
+  then it ends there and fails. A run may also always ask for a tail (the `tail` of `helpers/lua/steady.lua`, the iron plate car build does). What a disturbance leaves in the output stock is
   then read once it has settled, in the last half of the tail, and has to be no lower than the baseline's lowest and not falling.
   A stock that goes up and down in a repeat of whole clock cycles (a sawtooth) is compared at the same place of its repeat: the
   last cycle against the one a repeat before it, so a sawtooth that has recovered holds and one that drains fails.

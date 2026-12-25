@@ -8,14 +8,17 @@
  * no `pickup_warnings` (a refused pickup is its unsupported capture and a note), and no `sink.drop` or `output_belt`.
  * `writeOutputLines` writes the `output_lines` section from the output lines that a walk of the belts gives; no step calls it yet.
  */
-import { sameItem, type ItemRef } from '../data/item-ref';
+import { machineCanMake } from "../entities/machine/machine-rule";
+import { isRecipeRef, sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
 import { decodeBlueprint } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
 import type { ImportBuild, ImportInputs, ImportOutcome, ImportUnit } from './outcome';
 import { productSections, removedEntities, selectedUnits, type TerminalProduct } from './parts';
+import { sharedLanesOf } from './shared-lanes';
+import { isCombinator } from './stored-blueprint';
 import { admitWorldEntities, worldOf } from './world';
-import { Notes, byNumber, circuitCutSupply, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
+import { Notes, byNumber, circuitCutSupply, labsRefused, own, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble } from './assemble-build';
 
 
@@ -26,7 +29,32 @@ import { assemble } from './assemble-build';
 export function assembleImport(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const decoded = decodeBlueprint(text);
     if (decoded.kind === "problem") return { kind: "problem", problem: decoded.problem };
-    const { entities, invalid, duplicates } = admitWorldEntities(decoded.entities);
+    const { entities: admitted, invalid, duplicates } = admitWorldEntities(decoded.entities);
+    const recipe_choices: NonNullable<ImportBuild["circuit_recipe_choices"]> = [];
+    const options_by_machine = new Map<string, string[]>();
+    const entities = admitted.map(read => {
+        // A machine whose recipe the game fixes makes it, also where the blueprint names none.
+        const fixed_recipe = read.recipe ? undefined : own(data.crafting_machine, read.name)?.fixed_recipe;
+        const entity = fixed_recipe === undefined ? read : { ...read, recipe: fixed_recipe };
+        // Model only the explicit choice. Never read a live circuit value as a fixed recipe.
+        if (!entity.wired || entity.control_behavior?.set_recipe !== true || entity.recipe) return entity;
+        const machine = data.crafting_machine[entity.name];
+        if (machine?.type !== "assembling-machine") return entity;
+        let options = options_by_machine.get(entity.name);
+        if (!options) {
+            options = Object.values(data.recipe)
+                .filter(recipe => !recipe.hidden && (!machine.fixed_recipe || machine.fixed_recipe === recipe.name)
+                    && Array.isArray(recipe.categories) && machineCanMake(machine, recipe.categories))
+                .map(recipe => recipe.name);
+            options_by_machine.set(entity.name, options);
+        }
+        recipe_choices.push({ entity_number: entity.entity_number, options });
+        const chosen = inputs.circuit_recipes?.[entity.entity_number];
+        if (!isRecipeRef(chosen) || !options.includes(chosen.name)
+            || (chosen.quality !== "normal" && data.recipe[chosen.name].allow_quality === false)) return entity;
+        return { ...entity, recipe: chosen.name, recipe_quality: chosen.quality,
+            control_behavior: { ...entity.control_behavior, set_recipe: false } };
+    });
     const world_data = worldDataOf(data);
     const world = worldOf(entities, world_data);
     // the whole paste, before any cut: a selection cannot avoid the refusal
@@ -34,13 +62,20 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const input_notes = new Notes();
     for (const entry of invalid) input_notes.add("world:bad-entity", entry.entity_number, { subject_name: entry.name });
     for (const [number, duplicate] of duplicates) input_notes.add("world:duplicate-number", number, { duplicate });
+    if (decoded.circuit_wires || decoded.entities.some(isCombinator)) input_notes.add("circuit:removed", 0);
     const paste_notes = input_notes.list();
     const inserter_filters = resolveInserterFilters(entities, inputs.inserterFilters);
     const assembled = assemble(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
     if ("kind" in assembled) return assembled;
-    const { build: whole, all_units, products, outside_feed_keys, geometry } = assembled;
+    const { build: whole, all_units, products, outside_feed_keys, geometry, lane_drops } = assembled;
+    if (recipe_choices.length) whole.circuit_recipe_choices = recipe_choices;
+    // `lane_drops` is of the whole paste: a section no longer has what the others drop onto its lanes
+    const withSharedLanes = (build: ImportBuild): ImportBuild => {
+        const shared_lanes = sharedLanesOf(build, lane_drops, whole.paste_causes);
+        return shared_lanes.length === 0 ? build : { ...build, shared_lanes };
+    };
     const scope = inputs.product === undefined ? selectedUnits(whole, inputs.selection) : [];
-    if (inputs.product === undefined && scope.length === 0) return whole;
+    if (inputs.product === undefined && scope.length === 0) return withSharedLanes(whole);
     const answers: Record<string, ItemRef> = {};
     for (const line of whole.layout.lines) {
         const belt = whole.belts.find(b => b.id === line.belt);
@@ -72,15 +107,29 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             ...wholeEdgesOfPaste(world),
         });
     };
-    const cutReply = (cut: ImportBuild, kept: ImportUnit[], choices: ImportBuild["products"], product?: ItemRef): ImportBuild => ({
+    // The cut is given the whole paste's lane items as answers, so a lane the import filled reads as answered there. It is
+    // marked as filled again, or the page would lock an item the user never chose.
+    const filled_in_whole = new Map(whole.layout.lines.map(line => [line.first, line.filled_lanes ?? []]));
+    const withFilledLanes = (layout: ImportBuild["layout"]): ImportBuild["layout"] => ({
+        ...layout,
+        lines: layout.lines.map(line => {
+            const filled_lanes = ([1, 2] as const).filter(lane => line.filled_lanes?.includes(lane) === true
+                || (line.belt !== null && filled_in_whole.get(line.first)?.includes(lane) === true));
+            return filled_lanes.length === 0 ? line : { ...line, filled_lanes };
+        }),
+    });
+    const cutReply = (cut: ImportBuild, kept: ImportUnit[], choices: ImportBuild["products"], product?: ItemRef): ImportBuild => withSharedLanes({
         ...cut,
+        layout: withFilledLanes(cut.layout),
         paste_causes: whole.paste_causes,
         units: whole.units, parts: whole.parts, products: choices,
+        ...(whole.circuit_recipe_choices && { circuit_recipe_choices: whole.circuit_recipe_choices }),
         ...(whole.missing_circuit_recipes && { missing_circuit_recipes: whole.missing_circuit_recipes }),
         selection: {
             ...(product !== undefined && { product }),
             units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.selection!.lanes,
         },
+        removed_entities: [...removedEntities(all_units, kept)].sort(byNumber),
         whole: {
             machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
             paste_causes: whole.paste_causes,
@@ -104,11 +153,11 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         }
         return cutReply(picked.build, kept, pending.products, product.item);
     };
-    if (inputs.product !== undefined) return chooseProduct(inputs.product, products, whole, all_units);
+    if (inputs.product !== undefined) return chooseProduct(inputs.product, products, withSharedLanes(whole), all_units);
 
     const discovery = assembleCut(scope, undefined, true);
     if ("kind" in discovery) return discovery;
-    if (discovery.build.machines.length === 0) return whole;
+    if (discovery.build.machines.length === 0) return withSharedLanes(whole);
     const choices = productSections(discovery.products, scope);
     if (discovery.build.suggested_target !== null || choices.length <= 1) {
         const ordinary = assembleCut(scope);

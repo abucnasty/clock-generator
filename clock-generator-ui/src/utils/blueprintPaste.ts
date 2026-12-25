@@ -1,6 +1,6 @@
 import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
-import { beltLaneLabel, entityLabelIn, nameInSentence } from './entityLabel';
+import { beltLaneLabel, chestLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
@@ -22,14 +22,17 @@ export function groundInsertersHeading(rows: readonly GroundInserterNote[]): str
     return 'Inserters dropping onto and picking up from the ground were left out';
 }
 
+export const groundInserterName = (row: GroundInserterNote, itemLabel: (id: string) => string) => `${itemLabel(row.name)} ${row.entity_number}`;
+export const connectedName = ({ list, id }: NonNullable<GroundInserterNote['connected']>) => entityLabel(LIST_KINDS[list], id);
+
 export function groundInserterLine(row: GroundInserterNote, itemLabel: (id: string) => string): string {
     const action = {
         drop: 'drops onto the ground',
         pickup: 'picks up from the ground',
         both: 'picks up from and drops onto the ground',
     }[row.end];
-    const via = row.connected === undefined ? '' : ` (${row.end === 'drop' ? 'from' : 'into'} ${entityLabel(LIST_KINDS[row.connected.list], row.connected.id)})`;
-    return `${itemLabel(row.name)} ${row.entity_number}${via}: ${action}.`;
+    const via = row.connected === undefined ? '' : ` (${row.end === 'drop' ? 'from' : 'into'} ${connectedName(row.connected)})`;
+    return `${groundInserterName(row, itemLabel)}${via}: ${action}.`;
 }
 
 export function groundInsertersGuidance(rows: readonly GroundInserterNote[]): string {
@@ -120,18 +123,27 @@ export const OUTPUT_END_ANSWER_TEXT: Record<OutputEndAnswer, string> = {
 
 export const ANOTHER_ITEM = 'Another item';
 export const PICK_AN_ITEM = 'Pick an item';
+/** The answer that a lane is empty */
+export const NOTHING = 'Nothing';
 
 export function outsideFeedText(question: ImportQuestion): string | undefined {
     if (question.kind !== 'lane-item' || question.reason !== 'outside-feed') return undefined;
-    return `Items can enter ${question.subject.label}, lane ${question.subject.lane}, from outside the blueprint. Pick the item it carries.`;
+    return `Items can enter ${question.subject.label}, lane ${question.subject.lane}, from outside the blueprint. Pick the item it carries, or ${NOTHING}.`;
 }
 export const FOUND_IN_BLUEPRINT = 'Found in the blueprint';
 export const POSSIBLE_ITEMS = 'Possible items';
 export const SUGGESTED_FUEL = 'Suggested fuel';
 
-export function laneFeedConflictText(conflict: NonNullable<ImportQuestion['feed_conflict']>, itemLabel: (item: ItemRef) => string): string {
-    const feed = { inserter: 'Inserter', loader: 'Loader', belt: 'Belt entity' }[conflict.source];
-    return `${feed} ${conflict.entity_number} brings ${itemLabel(conflict.item)} to this lane. The selected item conflicts with that feed.`;
+type LaneFeedConflict = NonNullable<ImportQuestion['feed_conflict']>;
+
+export const laneFeedName = ({ source, entity_number }: LaneFeedConflict) => `${{ inserter: 'Inserter', loader: 'Loader', belt: 'Belt entity' }[source]} ${entity_number}`;
+
+export function laneFeedConflictText(conflict: LaneFeedConflict, itemLabel: (item: ItemRef) => string): string {
+    if (conflict.both_reach !== undefined) {
+        const [one, other] = conflict.both_reach;
+        return `${sentenceStart(itemLabel(one))} and ${nameInSentence(itemLabel(other))} both reach this lane, and the import can read only one item on it. Give each item its own lane, then paste again.`;
+    }
+    return `${laneFeedName(conflict)} brings ${itemLabel(conflict.item)} to this lane. The selected item conflicts with that feed.`;
 }
 
 // ---- what was read
@@ -220,10 +232,12 @@ export function numbersUsedText(bonuses: ResearchBonuses): string {
 
 const LIST_KINDS = { machines: 'machine', drills: 'drill', inserters: 'inserter', belts: 'belt', chests: 'chest' } as const;
 
-/** What the dialog names an entity by: its row in the build ("Inserter 7"), else its game name; "The build" for none */
+/** What the dialog names an entity by: its row in the build ("Inserter 7", "Rocket silo 1"), else its game name; "The build" for none */
 export function entityName(entity: ImportEntity | undefined, nameOf: (id: string) => string): string {
     if (entity === undefined) return 'The build';
-    return entity.row ? entityLabel(LIST_KINDS[entity.row.list], entity.row.id) : nameOf(entity.name);
+    if (entity.row === undefined) return nameOf(entity.name);
+    const { list, id } = entity.row;
+    return entity.name === 'rocket-silo' ? chestLabel({ id, type: entity.name }) : entityLabel(LIST_KINDS[list], id);
 }
 
 /** "speed 199.75 (8 beacons, 4 modules)" */
@@ -245,11 +259,18 @@ export function productivityText(productivity: number, row: ImportSpeed | undefi
 
 export const PLEASE_CHECK = 'please check';
 export const NOTES_HEADING = 'Notes';
+/** The one sentence of the note `circuit:removed`: an alert at the top of the dialog, never a line of the notes */
+export const CIRCUITS_REMOVED = 'Circuit wires and combinators were removed on import.';
 
-/** The one note for every inserter whose circuit condition the import dropped: their count, never their rows */
-export const circuitEnableNote = (count: number) => count === 1
-    ? 'Dropped the circuit condition from 1 inserter upon import. The generated clock controls it.'
-    : `Dropped the circuit conditions from ${count} inserters upon import. The generated clock controls them.`;
+type SharedLane = NonNullable<ImportBuild['shared_lanes']>[number];
+
+/** The warning at the top of the dialog on a lane that carries more than the item it is imported with */
+export function sharedLaneText({ place, lane, item, others }: SharedLane, itemLabel: (item: ItemRef) => string): string {
+    const nameOf = (it: ItemRef) => nameInSentence(itemLabel(it));
+    const also = new Intl.ListFormat('en', { type: 'conjunction' }).format(others.map(nameOf));
+    return `${beltLaneLabel(place, lane)} also carries ${also}. The clock counts only ${nameOf(item)}, so the lane has less room than it assumes.`;
+}
+
 export const circuitFilterLabel = (number: number) => `${entityLabel('inserter', number)} filters`;
 export const circuitFilterCheck = (number: number) =>
     `${entityLabel('inserter', number)} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
@@ -269,7 +290,7 @@ const FIELD_WORDS: Record<string, string> = {
     'lane-item': 'what the lane holds',
 };
 
-const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback'>, string> = {
+const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback' | 'circuit:removed'>, string> = {
     'world:unknown-name': 'not read: the site has no data for it.',
     'world:bad-entity': 'not read: the blueprint gives it no place or direction the site can use.',
     'world:duplicate-number': 'not read: another entity of the blueprint has its number.',
@@ -290,7 +311,6 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'circuit:recipe': 'it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.',
     'circuit:wired-recipe': 'not read: a circuit wire sets its recipe, so the site cannot tell what it makes.',
     'circuit:filters': 'a circuit sets its filters. The site uses the filters the blueprint holds.',
-    'circuit:enable': 'the generated clock controls it.',
     'drill:no-target': 'left out: it drops into nothing the site reads.',
     'drill:two-targets': 'left out: it drops where two entities stand.',
     'drill:onto-belt': 'left out: it drops onto a belt, which the site does not take from a mining drill.',
@@ -304,12 +324,12 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'machine:no-clock': 'not clocked: the site makes no clock for this machine.',
     'speeds:beacon-mix': 'beacons of different kinds reach it: its speed is not checked in the game yet.',
     'speeds:quality': 'a quality between normal and legendary: its value is not checked in the game yet.',
-    'speeds:rounding-tie': 'its speed is on a rounding step: the last digit can differ from the game\'s.',
     'speeds:effect-limit': 'its effects reach a limit of the game: the value is not checked in the game yet.',
     'speeds:receiver-flags': 'its data says it takes no effect from modules or beacons: the value is not checked in the game yet.',
     'speeds:allowed-effects': 'a module gives an effect it does not take: the value is not checked in the game yet.',
     'speeds:module-request': 'the blueprint asks for modules it cannot hold as written.',
     'speeds:consumption-not-read': 'its energy use is not read from the game.',
+    'speeds:quality-modules': 'has quality modules. Their slower speed counts, but products of better quality are not modelled.',
     'speeds-problem:not-placed': 'its speed is not worked out: it is not placed.',
     'speeds-problem:no-data': 'its speed is not worked out: the site has no data for it.',
     'speeds-problem:beacon-not-square': 'a beacon that is not square: what it reaches is not worked out.',
@@ -401,21 +421,28 @@ const WAIT_FOR_AN_ANSWER = 'wait for an answer';
 export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
 /** The heading of the clock generator's refusals of the build after import */
 export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
+/** What the words of a paste's cause call its entity */
+export function pasteCauseName(cause: ImportBuild['paste_causes'][number]): string {
+    if (cause.code === 'mixed-quality-lane') return beltLaneLabel(cause.entity_number, cause.lane);
+    return entityLabel(cause.code === 'filter-quality' || cause.code === 'filter-comparator' ? 'inserter' : 'machine', cause.entity_number);
+}
+
 /** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
 export const IMPORT_CAUSE_WORDS = {
     paste: (cause: ImportBuild['paste_causes'][number], itemLabel: (item: ItemRef | string) => string): string => {
+        const name = pasteCauseName(cause);
         switch (cause.code) {
-            case 'quality-module':
-                return `Remove the quality modules from ${entityLabel('machine', cause.entity_number)} in Factorio, then paste again.`;
+            case 'unknown-recipe':
+                return `${name} uses recipe “${cause.recipe}”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
             case 'mixed-quality-lane': {
                 const items = new Intl.ListFormat('en', { type: 'conjunction' }).format(cause.items.map(itemLabel));
-                return `${beltLaneLabel(cause.entity_number, cause.lane)} carries ${items}. Put each quality on a separate lane.`;
+                return `${name} carries ${items}. Put each quality on a separate lane.`;
             }
             case 'filter-quality':
-                return `The filter on ${entityLabel('inserter', cause.entity_number)} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
+                return `The filter on ${name} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
             case 'filter-comparator': {
                 const item = isItemQuality(cause.quality) ? { name: cause.item, quality: cause.quality } : cause.item;
-                return `The filter on ${entityLabel('inserter', cause.entity_number)} uses ${cause.comparator} for ${itemLabel(item)}. Choose an exact quality filter.`;
+                return `The filter on ${name} uses ${cause.comparator} for ${itemLabel(item)}. Choose an exact quality filter.`;
             }
         }
     },
@@ -430,7 +457,7 @@ export const IMPORT_CAUSE_WORDS = {
         return `${prefix} ${reasons[blocker.reason]}.`;
     },
     missingCircuitRecipe: (number: number) =>
-        `${entityLabel('machine', number)} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
+        `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
     sectionProduct: 'This section has more than one product. Choose one as the setpoint.',
     questions: (count: number) => `Answer the ${count} open question${count === 1 ? '' : 's'}.`,
@@ -469,6 +496,7 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
     if (note.code === 'drop:side-loaded') {
         return `it drops onto a ${note.value ?? '?'} tile belt buffer that side-loads onto another belt. Imported as an ordinary drop: where the other belt is busy, the game has less room than the clock generator assumes.`;
     }
+    if (note.code === 'circuit:removed') return '';
     if (note.code.startsWith('unread:')) return context === undefined ? '' : unreadNoteText(note, context);
     if (note.code.startsWith('default:')) {
         const field = note.code.slice('default:'.length);
@@ -550,6 +578,12 @@ export function duplicateNoteText(number: number, duplicate: NonNullable<ImportN
 export function notClockedText(code: NoteCode): string {
     const words = noteText({ code });
     return words.startsWith('not clocked') ? words : `not clocked: ${words.replace(/^not read: /, '')}`;
+}
+
+/** The words of a mining drill that the import leaves out: its note's, and for one that drops onto a belt what its lane is taken for */
+export function leftOutDrillText(code: NoteCode): string {
+    const words = noteText({ code });
+    return code === 'drill:onto-belt' ? `${words} The site assumes this belt lane is full unless you set its supply rate.` : words;
 }
 
 /** The notes the dialog groups in one line: the entities the site has no data for */

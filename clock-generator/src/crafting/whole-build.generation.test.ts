@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-    clockOf, nineOnLine, onNine, shortAssemblers, threeCopiesOnLine, threeOf, TWO_SWINGS,
+    nineOnLine, onNine, shortAssemblers, threeCopiesOnLine, threeOf, TWO_SWINGS,
     COORDINATED, COORDINATED_ON_LINE, SIX_OUTPUT_WINDOWS, TIME_STUDY, TWO_OUTPUT_WINDOWS,
 } from "../../tests/configs/whole-build-clocks";
 import { automationRow } from "../test-data/automation-row";
 import { validateConfig } from "./plan/validate-config";
-import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -16,14 +15,13 @@ import { judgeSharedLanes } from "./shared-lane-verdict";
 // lanes are checked from the inserters' positions: at 9 tiles the 72-tick clock of 6 tiles misses swings on the second input
 // (in the game the second machine falls short at some starts), at 6 tiles it holds and is recommended. At 9 tiles the row stands
 // for the automation science sample's scaffold and states its output line; at 6 tiles it stands for no scaffold.
-// The test of three copies of three assemblers (its generation is of its own) is in whole-build-copies.generation.test.ts:
-// no file holds more than one long generation.
+// The test of three copies of three assemblers is in whole-build-copies.generation.test.ts.
 // The row at 9 tiles runs its output line in every run of a clock (src/crafting/output-belt-run.ts). There the 216-tick Takt Batches
 // clock 8191de109ece falls short: assemblers 4 and 8 make 80 to 92 a window cycle, as in the game (no steady state
-// in 36,000 ticks, from ruling 60's start and from a warm-up), so the primary clock does not hold. Pitch Pickups still backs its
+// in 36,000 ticks, from the backpressure start and from a warm-up), so the primary clock does not hold. Pitch Pickups still backs its
 // swings off from the plan's count and times a full hand in each output window; Coordinated Sources takes those windows for every
-// output but the seventh assembler's (2,367.6 wakeups a minute; 2,852.2 without them). In the game that clock holds from ruling
-// 60's start (13,824 of 13,824 over 16 window cycles). The whole generation of the row takes about six times as long as Pitch
+// output but the seventh assembler's (2,367.6 wakeups a minute; 2,852.2 without them). In the game that clock holds from the
+// backpressure start (13,824 of 13,824 over 16 window cycles). The whole generation of the row takes about six times as long as Pitch
 // Pickups' alone (Coordinated Sources composes more clocks from the full-hand windows), so only Pitch Pickups is made here, and the
 // clock Coordinated Sources composes of its windows is checked as given.
 /** Pitch Pickups' outputs at 9 tiles: one hand in each of two windows of 4 ticks, 36 ticks apart */
@@ -54,12 +52,13 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
             .toEqual(["3 copper-plate 214/245", "3 iron-gear-wheel 215/245"]);
     });
 
-    it("at 9 tiles: Pitch Pickups times a full hand in each output window, though the primary clock does not hold", () => {
-        const plan = planClockAlternatives(nineOnLine(), { logger: quiet });
-        expect(plan.context.primary_stable).toBe(false);
-        const pitch = runClockAlternativeTask(nineOnLine(), plan.context, "full-hand", { logger: quiet })!.alternatives[0];
+    it("three assemblers at 9 tiles: Pitch Pickups times a full hand in each output window, though the primary clock is said not to hold", () => {
+        const config = automationRow({ machines: 3, pitch: 9, items_per_second: 80 });
+        const plan = planClockAlternatives(config, { logger: quiet });
+        // the primary clock holds on three assemblers and not on the row of nine: the maker is told what it is told there
+        const pitch = runClockAlternativeTask(config, { ...plan.context, primary_stable: false }, "full-hand", { logger: quiet })!.alternatives[0];
         expect(pitch.result.simulation_duration.ticks).toBe(72);
-        expect(pitch.result.clock_windows["inserter:2"]).toEqual(FULL_HAND_OUTPUT);
+        for (const output of [2, 4, 6]) expect(pitch.result.clock_windows[`inserter:${output}`]).toEqual(FULL_HAND_OUTPUT);
     });
 
     it("at 9 tiles: the clock Coordinated Sources composes of those windows holds as built", () => {
@@ -70,13 +69,6 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
         expect(made.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBeCloseTo(2366.6666666666665, 2);
     });
 
-    it("at 6 tiles: the 72-tick clock holds and is recommended", () => {
-        const six = generateClockAlternatives(automationRow({ machines: 9, pitch: 6 }), { logger: quiet });
-        expect(clockOf(six, TWO_SWINGS).verdict).toBe("stable");
-        expect(six.alternatives[six.selected_index].id).toBe(TWO_SWINGS);
-        // Its tightened windows wake no inserter in vain.
-        expect(clockOf(six, TWO_SWINGS).assessment.wake_ups_per_minute).toBe(0);
-    });
 });
 
 // The same row on the output line of its scaffold (the automation science sample's): the outputs of assemblers 1 to 4

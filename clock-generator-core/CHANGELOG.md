@@ -6,15 +6,24 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- build: opt-in incremental local profiles (`local`, `local-addon`) writing to `target/local/`
+- contracts: a loss trial that does not recover carries `failure`, the inserters and machines as it left them
 - contracts: publish a decoded `return_witness` on each proved repeat in long runs, loss trials and priced proofs
-- contracts: report short-period transfer plans and repeat evidence with `short_period` and `certify_repeat`
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
+- contracts: the planning run option `belt_inputs_on_latch`, with `fill_late_output_hands`, also runs belt-fed inputs on their latch alone
+- contracts: the run option `record_next_repeat` also records the repeat after the detected one in the stock and the timetable
 - contracts: the run option `log_timetable` marks the maker log's timetable; a session counts that answer toward its bounds as the same run without it
+- contracts: a session keeps finished warm-ups, 6 MiB at most, and a later run with the same start goes on from one; the loop ledger names the ticks as `warmup_reused`
+- simulation: a run that does not record its output hands moves the output lines that feed each other as one path; records and state keys still name each line
+- simulation: a tick visits the inserters on the update list without a copy of it, and reads all wake-ups in one pass
+- contracts: a request's JSON is read in one pass, and a config that differs from the last one only in its inserters' enable controls takes over the rest of its parsed build
+- contracts: the periodic stock is written into the answer one series at a time, with the same bytes
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
 - planning: balance ingredient transfers across imported splitter routes
 
 - contracts: add narrow hand-items and hand-inputs stock detail modes, span-only run-length timetables and first-cycle stability checks
+- contracts: `late_output_hands_check` is answered in every planning run with late output hands, over the proved repeat
 - contracts: the `loss_feeds` answer member gives each supply-loss cut its pickups per inserter and the crafts in its last window cycle
 - generation: count each item quality separately when generating clocks
 - build: apply static blacklist filters to supported belt pickups
@@ -36,13 +45,23 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: a config decodes `output_lines`, in full or as fallbacks alone, and is refused beside `output_belt`
 - belts: a test replays the kept belt-join game recordings on the output belt's join model, tick for tick
 - docs: added a contributor guide to host requests, simulator modules and recording order
-- batch: Node’s `runJobBatch` admits requests in order and returns each response in its submitted position [#941](https://github.com/abucnasty/clock-generator/pull/941)
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 
 ### Changed
+
+- build: the workspace uses Rust edition 2024; the Node add-on uses `napi` 3.18 and `napi-derive` 3.9
+- build: dev test builds optimize outside dependencies (`opt-level = 2`) with line-table debug info
+- simulation: a machine's tick releases products once, finds its records by place and skips more settled asks
+- simulation: a clock looks for its next window beside the last one, and a hand's update asks less of its machines
+- simulation: a hand finds its belt stack once a pickup, and the channels a hand waits on are looked up once a run
 - simulation: replay recurring warm-up windows for eligible single belt drills
 - belts: reuse stack storage and compute output belt shifts between movement events
 - contracts: verdict-only runs can omit the output-line hand trace
+
+- recording: keep series as runs of equal values and write answers straight from the records
+- execution: read exact certificate keys directly from an advanced world and hash state keys with FxHash
+- simulation: a line of a shared lane moves only its own stacks, and a lane that stands still is passed over
+- contracts: a session keeps its 64 most recently used parsed configs; `jobSizes` counts a dropped config that is parsed again
 
 - contracts: store machine recipes as a name and quality and qualify their item ingredients and products
 
@@ -51,7 +70,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: a belt has exactly two lanes; `sink.drop.lane` may be left out, for a drop on either lane
 - execution: distinguish discrete repeat states and support opt-in whole-bin judging and orbit-sized loss holds
 - simulation: hold an empty hand while its producer’s fluid output is full
-- build: the core builds with Rust 1.100.1
+- build: the core builds with Rust 1.101.0
 - execution: a run of the copies takes inserters that carry only fuel on the planner's control, each later copy on its twin's clock
 - core: use IEEE minimum and maximum (libm) and ties-away rounding in place of the JavaScript-style helpers
 - belts: compute pickup distance in Rust when an arm targets a stack
@@ -67,6 +86,9 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
+- simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
+- simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
 - simulation: the machine pass holds its notices and delivers input notices last-visited machine first, then output notices first-visited machine first, preserving each machine's notice order
@@ -85,8 +107,11 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
+- simulation: a burner lights the next fuel item in the update that empties the last one
 
 ### Removed
 
+- contracts: the run options `short_period`, with the short transfer plan it asked for, and `certify_repeat`
+- bindings: the Node call `runJobBatch` and its setting `CORE_BATCH_THREADS`
 - contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` only sets how many output cycles the planner puts in a window cycle
 - contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`

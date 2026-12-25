@@ -122,9 +122,13 @@ function grammarComponents(theme: Theme): ThemeOptions['components'] {
         MuiFormHelperText: { styleOverrides: { root: { '&.Mui-error': { color: TEXT.error } } } },
         MuiFormLabel: { styleOverrides: { root: { '&.Mui-error': { color: TEXT.error } } } },
         MuiInputBase: { styleOverrides: { input: { '&::placeholder': { color: TEXT.secondary, opacity: 1 } } } },
+        // MUI leaves 2px beside a tooltip with an arrow, which moves it at the edge of the window
+        MuiTooltip: { styleOverrides: { tooltipArrow: { marginInline: 0 } } },
         MuiButton: {
             styleOverrides: {
                 root: {
+                    // the words change colour at once: MUI fades them too, behind the button they are read on
+                    transition: theme.transitions.create(['background-color', 'box-shadow', 'border-color'], { duration: theme.transitions.duration.short }),
                     variants: [
                         {
                             // the cancel look: Cancel, Close, Keep editing, Check only. In a message or alert, the

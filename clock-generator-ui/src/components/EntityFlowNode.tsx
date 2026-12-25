@@ -22,7 +22,7 @@ const TYPE_LABELS: Record<EntityNodeData['entity_type'], string> = {
 function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
     const tokens = themeTokens(useTheme());
     const { facts, updating } = useMachineFacts(params);
-    if (updating) return <Typography variant="caption" color="text.secondary">Updating production…</Typography>;
+    if (updating) return <Typography variant="caption" color="textSecondary">Updating production…</Typography>;
     if (!facts) return null;
     const outputs = facts.outputs?.length ? facts.outputs : [{ item_name: facts.output_item, rate_per_second: facts.output_rate_per_second, product_kind: facts.product_kind, stochastic: false }];
     return (
@@ -33,7 +33,7 @@ function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: tokens.role.orange.main, lineHeight: 1.2 }}>
                         {formatRateText(outputs[0].rate_per_second, { product_kind: outputs[0].product_kind })} out
                     </Typography>
-                    {outputs[0].stochastic && <Typography variant="caption" color="text.secondary">Expected</Typography>}
+                    {outputs[0].stochastic && <Typography variant="caption" color="textSecondary">Expected</Typography>}
                 </Box> : outputs.map((output, index) => <Box key={index} role="group" sx={{ display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr) auto', alignItems: 'center', columnGap: 0.5, minHeight: 32, mb: 0.5 }}>
                     <ItemIcon item={output.item_name} size={14} alt="" />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, lineHeight: '16px', overflowWrap: 'anywhere' }}>
@@ -43,7 +43,7 @@ function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
                         <Typography variant="caption" component="div" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: tokens.role.orange.main, lineHeight: '16px', whiteSpace: 'nowrap' }}>
                             {formatRateText(output.rate_per_second, { product_kind: output.product_kind })} out
                         </Typography>
-                        {output.stochastic && <Typography variant="caption" component="div" color="text.secondary" sx={{ fontSize: 11, lineHeight: '14px' }}>Expected</Typography>}
+                        {output.stochastic && <Typography variant="caption" component="div" color="textSecondary" sx={{ fontSize: 11, lineHeight: '14px' }}>Expected</Typography>}
                     </Box>
                 </Box>)}
             </Box>

@@ -85,6 +85,7 @@ drill is disabled, and what it takes.
 | `gated-l<level>` | the chest full; every 30 ticks the probe takes all of it, 1,000, 100 or 10 ore, and a constant combinator on the drill's circuit condition enables it for 1, 2 or 3 ticks from the window cycle's fifth tick: 24 windows of every take, length and hold |
 | `fill-l40000-drill-last`, `gated-l100000-drill-last` | the drill built after the chest |
 | `gated-l100000-moved` | the build at (203, -141), another chunk |
+| `fill-scrap-<rate>`, `gated-scrap-<rate>` | scrap (mining time 0.5) at level 3 (+20%), with 4 legendary beacons: the mining bar alone makes 58.75, 60 and 92.5 items a second, so at 92.5 one or two in a tick |
 
 The simulator's drill (`MiningDrillArchetype` with its `Mining`, the steel chest as a buffer chest of iron ore with its slots) is driven
 by the probe: in tick k the chest has lost what the probe took in row k - 1 (it takes after the tick's entities), and

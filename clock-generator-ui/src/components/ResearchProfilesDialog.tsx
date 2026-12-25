@@ -1,6 +1,6 @@
 import { BULK_CAPACITY_MAX, RESEARCH_TEMPLATES as TEMPLATES, laneStack, researchTemplateOf as templateOf, type ResearchTemplateId as TemplateId } from 'clock-generator/light';
 import { page_local } from '@/hooks/browserStorage';
-import { Close } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
 import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, Radio, RadioGroup, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -179,7 +179,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
         mining: shown?.set_yours.mining === true && bonuses.mining_drill_productivity_bonus === shown.bonuses.mining_drill_productivity_bonus,
         recipes: shown?.set_yours.recipes === true && sameRecipes(bonuses, shown.bonuses),
     };
-    const yours = (<Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>Set yours</Typography>);
+    const yours = (<Typography component="span" variant="caption" color="textSecondary" sx={{ ml: 1 }}>Set yours</Typography>);
 
     return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {!store.saved && <Alert severity="warning">These profiles are not saved. The browser blocks the storage of this page, or a newer version of the page wrote it. They last until the page closes.</Alert>}
@@ -193,7 +193,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
             <Button onClick={() => start('remove')} disabled={read_only} color="error">Remove</Button>
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', justifyContent: 'space-between' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
                 {read_only ? 'A template. Its numbers cannot be changed.'
                     : template ? `Started from the template: ${template.name}` : 'Not started from a template.'}
             </Typography>
@@ -238,7 +238,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
                 <Unit>%</Unit>
                 {!read_only && <IconButton size="small" aria-label={`Remove ${recipeLabel(recipe)}`} onClick={() => removeRecipe(recipe)}><Close fontSize="small" /></IconButton>}
             </Box>)}
-            {recipes.length === 0 && <Typography variant="body2" color="text.secondary">No recipe has research productivity.</Typography>}
+            {recipes.length === 0 && <Typography variant="body2" color="textSecondary">No recipe has research productivity.</Typography>}
             {!read_only && (adding
                 ? <ItemPickerField kind="recipe-name" label="Recipe to add" input_aria_label="Recipe to add" value={null} options={recipe_options.filter(recipe => !(recipe in bonuses.recipes))}
                     onChange={addRecipe} sx={{ minWidth: 200 }} />
@@ -291,5 +291,5 @@ function ForceRow({ icon, label, note, children }: { icon: string; label: string
     </>;
 }
 
-const Unit = ({ children }: { children: ReactNode }) => <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }} aria-hidden>{children}</Typography>;
-const Gives = ({ children }: { children: ReactNode }) => <Typography variant="caption" color="text.secondary" component="p">{children}</Typography>;
+const Unit = ({ children }: { children: ReactNode }) => <Typography variant="body2" color="textSecondary" sx={{ pt: 1 }} aria-hidden>{children}</Typography>;
+const Gives = ({ children }: { children: ReactNode }) => <Typography variant="caption" color="textSecondary" component="p">{children}</Typography>;

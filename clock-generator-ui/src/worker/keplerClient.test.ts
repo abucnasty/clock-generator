@@ -16,7 +16,7 @@ vi.mock('./coreClient', () => ({ generationCore: async () => ({}) }));
 const binding = { runId: 1, requestId: 'r', ordinaryRevision: 'a', inputKey: 'k' };
 const request = { ...binding, type: 'kepler-compare', config: {} } as KeplerRequest;
 const cost = { ...binding, outcome: 'verified', stage: 'comparison', rule: 'kepler_chest_v1',
-    attempts: 1, dispatches: 1, batch_members: 0, refused: 0, unknown: 0,
+    attempts: 1, dispatches: 1, refused: 0, unknown: 0,
     before: { panics: 0, answered: { seam: 0 } }, after: { panics: 0, answered: { seam: 1 } },
     ledger: { rows: [{ maker: 'kepler_chest_v1', purpose: 'planning', loop: 'prepare_step', stage: 'prepare', runs: 1, ticks: 1 }] } };
 function start() {

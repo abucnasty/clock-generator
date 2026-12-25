@@ -4,14 +4,14 @@
 pub(crate) mod plan;
 pub(crate) mod stock;
 
-use self::stock::{stock_as_periods, Stock};
+use self::stock::{Periods, Stock};
 use self::plan::transfer_plan_as_value;
 use crate::{history, run, states};
 use crate::run::{Fields, FillReport, TransferHistory};
 use crate::serialization::json_numbers::{codec_number, number, Number};
-use crate::serialization::undefined;
+use crate::serialization::{undefined, written::list};
 use serde::{Serialize, Serializer};
-use serde_json::{json, Value};
+use serde_json::{json, value::RawValue, Value};
 
 // A missing before-run member shortens the tuple. An explicit missing tick occupies the fifth slot.
 impl Serialize for history::Window {
@@ -70,7 +70,7 @@ impl<'a> From<&'a states::Sealed> for Transitions<'a> {
 enum StockEncoding<'a> {
     Plain(Stock<'a, false>),
     Runs(Stock<'a, true>),
-    Periods(Value),
+    Periods(Periods<'a>),
 }
 
 #[derive(Serialize)]
@@ -109,7 +109,7 @@ struct Answer<'a> {
     loop_count: u64,
     fills: Vec<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    transfers: Option<Value>,
+    transfers: Option<Transfers<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     final_history: Option<Member<'a, &'a history::FinalHistory>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -129,7 +129,7 @@ struct Answer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     transfer_plan: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    copies: Option<&'a Value>,
+    copies: Option<&'a RawValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     output_cycle_plan: Option<Member<'a, Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -143,11 +143,11 @@ struct Answer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     output_block_rows: Option<&'a [Vec<[f64; 2]>]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    drops: Option<&'a Value>,
+    drops: Option<&'a RawValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    copies_at_ends: Option<&'a [Value]>,
+    copies_at_ends: Option<&'a [Box<RawValue>]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    output_lines: Option<&'a Value>,
+    output_lines: Option<&'a RawValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     loss_feeds: Option<&'a Value>,
     // Keep this last so a cached answer can replace just the small ledger.
@@ -168,12 +168,12 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, loss
         ticks: o.loops.ticks(),
         loop_count: o.loops.count(),
         fills: o.fill.iter().map(fill_as_report).collect(),
-        transfers: o.transfers.as_ref().map(transfers_as_value),
+        transfers: o.transfers.as_ref().map(Transfers),
         final_history: selected(&o.final_history, |h| h),
         transitions: selected(&o.transitions, Transitions::from),
         stock: selected(&o.stock, |s| {
             if members.stock_periods {
-                StockEncoding::Periods(stock_as_periods(s))
+                StockEncoding::Periods(Periods::from(s))
             } else if members.stock_runs {
                 StockEncoding::Runs(Stock::from(s))
             } else {
@@ -199,16 +199,16 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, loss
         wake_activations: o.wake_activations.as_deref(),
         shadow: o.shadow.as_ref().map(shadow_as_value),
         transfer_plan: o.transfer_plan.as_ref().map(transfer_plan_as_value),
-        copies: o.copies.as_ref(),
+        copies: o.copies.as_deref(),
         output_cycle_plan: selected(&o.output_cycle_plan, |p| p.as_value()),
         plan_marks: o.plan_marks.as_ref().map(|p| p.as_value()),
         final_hand_drops: o.final_hand_drops,
         timetable: o.timetable.as_deref().map(|records| crate::timetable::Recording(records, members.timetable_runs)),
         first_cycle_stability: o.first_cycle_stability.as_ref().map(stability_as_codec),
         output_block_rows: o.output_block_rows.as_deref(),
-        drops: o.drops.as_ref(),
+        drops: o.drops.as_deref(),
         copies_at_ends: o.copies_at_ends.as_deref(),
-        output_lines: o.output_lines.as_ref(),
+        output_lines: o.output_lines.as_deref(),
         loss_feeds,
         loop_ledger: &o.loop_ledger,
     };
@@ -299,9 +299,6 @@ pub fn fields_as_codec(f: &Fields) -> Value {
     if let Some(witness) = &f.return_witness {
         value["return_witness"] = json!(witness);
     }
-    if let Some(observation) = f.repeat_certificate_observation {
-        value["repeat_certificate_observation"] = json!(observation);
-    }
     value
 }
 
@@ -327,22 +324,33 @@ pub fn same_answer(a: &str, b: &str) -> bool {
 /// The transfer history as the trackers recorded it, in the form the comparison reads (the trackers' `raw` without
 /// `recording`): `{ticks_before_run, entities: [[id, [[item, start, end, amount, pickup_tick_before_run or null], ...]], ...]}`;
 /// a record with no `pickup_tick_before_run` key (a drill's) is `[item, start, end, amount]`
-pub fn transfers_as_value(t: &TransferHistory) -> Value {
-    let entities: Vec<Value> = t
-        .entities
-        .iter()
-        .map(|(id, records)| {
-            let list: Vec<Value> = records
-                .iter()
-                .map(|r| match r.before_run {
-                    None => json!([t.items[r.item], r.start, r.end, codec_number(r.amount)]),
-                    Some(before) => json!([t.items[r.item], r.start, r.end, codec_number(r.amount), before]),
-                })
-                .collect();
-            json!([id, list])
-        })
-        .collect();
-    json!({"ticks_before_run": t.ticks_before_run, "entities": entities})
+struct Transfers<'a>(&'a TransferHistory);
+
+impl Serialize for Transfers<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Member<E> {
+            entities: E,
+            ticks_before_run: i64,
+        }
+        #[derive(Serialize)]
+        #[serde(untagged)]
+        enum Row<'a> {
+            Drill(&'a crate::ItemRef, i64, i64, Number),
+            Hand(&'a crate::ItemRef, i64, i64, Number, Option<i64>),
+        }
+        let TransferHistory { ticks_before_run, entities, items } = self.0;
+        Member {
+            entities: list(entities.iter().map(|(id, records)| (id, list(records.iter().map(|r| {
+                let (item, amount) = (&items[r.item], Number::from(r.amount));
+                match r.before_run {
+                    None => Row::Drill(item, r.start, r.end, amount),
+                    Some(before) => Row::Hand(item, r.start, r.end, amount, before),
+                }
+            }))))),
+            ticks_before_run: *ticks_before_run,
+        }.serialize(serializer)
+    }
 }
 
 /// The name of a machine's crafting status as the stock records it (`MachineStatus`)
@@ -369,7 +377,7 @@ pub fn shadow_as_value(s: &crate::shadow::Shadow) -> Value {
     })
 }
 
-/// Additional answer kinds carried by the same single, batch and WASM contract.
+/// Additional answer kinds carried by the same native and WASM contract.
 #[derive(serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum KindAnswer {

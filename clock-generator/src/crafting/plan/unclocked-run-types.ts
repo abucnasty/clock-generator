@@ -34,7 +34,7 @@ import type { TimelineRecording, TimelineRecordingOptions } from '../timeline-re
 import type { DisturbanceTrialOptions, LossOutcome } from '../disturbance-trial';
 import type { SerializableTransferHistory } from '../sequence/transfer-history-serializer';
 import type { MachineFactsEntry } from '../insights-core';
-import type { CompactStateTransitionHistory } from '../sequence/compact-history';
+import type { CompactStateTransitionHistory, PortableStateTransitionHistory } from '../sequence/compact-history';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
 import type { ClockBelt, SerializableClockWindows } from '../clock';
@@ -118,7 +118,8 @@ export interface FuelConsumptionView {
     /** A burner machine had no fuel at all at some tick of the view */
     ran_out_of_fuel: boolean;
     transfer_history: SerializableTransferHistory;
-    state_transition_history: CompactStateTransitionHistory;
+    /** With its own reason texts, so a kept or sent result reads the same outside the process that made it */
+    state_transition_history: PortableStateTransitionHistory;
 }
 
 
@@ -586,11 +587,12 @@ export interface RunOptions {
     /**
      * Hold each output inserter whose hand its machine fills only after the window it gets otherwise to its planned hand
      * alone, from the window cycle's start until the hand is full, and run the chest-fed inputs of its machine that one
-     * window cannot feed on their latch alone (`EnableControlFactory`): asked for by the second planning run of
-     * `unclockedRun` only, where the first falls short. Such a run also counts its output over its warm-up's repeat
-     * (`BuildRun.late_output_hands_check`).
+     * window cannot feed on their latch alone (`EnableControlFactory`): asked for by `unclockedRun` where its first planning
+     * run falls short. Such a run also counts its output over its warm-up's repeat (`BuildRun.late_output_hands_check`).
      */
     fill_late_output_hands?: true;
+    /** With `fill_late_output_hands`, free the belt-fed inputs too: asked for where a run without it is not kept */
+    belt_inputs_on_latch?: true;
     /** Logger for output messages (defaults to console) */
     logger?: Logger;
     /**
@@ -695,7 +697,7 @@ export interface RunOptions {
      * room step's recordings); its `state_transition_history` is not to be read. It changes no run
      */
     without_transitions?: true;
-    /** Omit the output-line hand trace for a run whose caller does not read it. */
+    /** Leave out the output-line hand trace, which most callers do not read; `outputLinesOfRun` asks for the run again where one does */
     without_output_lines?: true;
     /**
      * Whether the run records the transfers of its inserters and the transitions of its states (default true). A run
@@ -714,9 +716,9 @@ export interface RunOptions {
      * `provenRepeatBin`); any other run is never cut short.
      */
     detect_repeat?: boolean;
-    certify_repeat?: true;
+    /** With `detect_repeat` and `machine_stock`: also record the repeat after the one that ends the run, on a copy of its state (`BuildRun.next_repeat_stock`) */
+    record_next_repeat?: true;
     observe_repeat_proof?: true;
-    short_period?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
      * recorded span at that boundary. The stability check then observes the remaining repeat.
@@ -773,6 +775,8 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     state_transition_history: CompactStateTransitionHistory;
     fuel_levels: FuelLevelSeries[] | undefined;
     machine_stock: StockRecording | undefined;
+    /** With `record_next_repeat`, on a run that ended at its repeat: `machine_stock` with the repeat after it and one tick more */
+    next_repeat_stock?: StockRecording;
     /** With raw_transfers: each inserter's transfer records as the core logged them, by entity id, in the order they were made */
     raw_transfers?: ReadonlyMap<string, RawTransferRecord[]>;
     /** With machine_stock, the target items dropped on the recording's first executed tick. */
@@ -791,6 +795,6 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
      * (`EnableControlFactory.late_output_hands`): empty in a run where the plan's controls do not hold them
      */
     late_output_hands: ReadonlySet<string>;
-    /** With `fill_late_output_hands`: whether the run moves its output over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
+    /** In a planning run with late output hands: whether the run moves its output over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
     late_output_hands_check?: LateOutputHandsCheck;
 }

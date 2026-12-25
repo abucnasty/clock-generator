@@ -27,6 +27,8 @@ export function FlowTransferEdge(props: EdgeProps<Edge<FlowTransferEdgeData>>) {
             <Box className="nodrag nopan" title={props.data.description} role="note" aria-label={props.data.description}
                 data-output-label={output_layout ? '' : undefined}
                 sx={{ position: 'absolute', transform: `translate(-50%, -50%) translate(${x}px, ${y}px)`, pointerEvents: 'all',
+                    // React Flow draws the pane's cursor on a pseudo-element, which a label does not inherit
+                    '.react-flow__pane.draggable:not(.selection) &': { cursor: 'grab' }, '.react-flow__pane.draggable.dragging &': { cursor: 'grabbing' },
                     display: 'flex', flexDirection: 'column', gap: 0.25, width: 86, boxSizing: 'border-box', p: 0.25, border: 1, borderColor: tokens.control.border,
                     ...(output_layout ? { display: 'grid', gridTemplateColumns: `repeat(${output_layout.columns}, minmax(0, 1fr))`,
                         gridTemplateRows: output_layout.rowHeights.map(height => `${height}px`).join(' '),

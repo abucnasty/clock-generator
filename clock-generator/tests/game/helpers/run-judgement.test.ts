@@ -299,13 +299,12 @@ describe("judgeBaseline: a whole number of the run's repeat (abucnasty, 2026-11-
     });
 });
 
-// What a copy puts out after the last loss, over a whole number of the run's repeat (decision 1057, abucnasty's 988 for the baseline). The
-// series is the game's own: copy 10 (unit 1075) of the electromagnetic science 330 build, 11 copies, ruling 60's start, the supercapacitor lane cut at
-// 9,312, from diag2-capture/electromagnetic-science-330-supercapacitors in 2026-11-judged-start-recordings-2/evidence and its
-// work folder 2026-11-em-330-supercapacitor. The copy makes all 1,056 packs of every 2,112-tick cycle, but its two output inserters take 67 and 65
+// What a copy puts out after the last loss, over a whole number of the run's repeat (as the baseline is judged). The
+// series is the game's own: copy 10 (unit 1075) of the electromagnetic science 330 build, 11 copies, the backpressure start, the supercapacitor lane cut at
+// 9,312. The copy makes all 1,056 packs of every 2,112-tick cycle, but its two output inserters take 67 and 65
 // hands in turn, so its net output reads 1,040 and 1,072 in turn: a cycle that ends a hand early reads 16 short. The rows are the test's own tail
 // rows (1,740 + k x 2,112); the run's tail began at 24,972 and the copy had settled into the pattern from 12,300
-describe("judgeAfterLoss: a whole number of the run's repeat (decision 1057)", () => {
+describe("judgeAfterLoss: a whole number of the run's repeat", () => {
     const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, "run-judgement-em330-copy10.json"), "utf8")) as {rows: {t: number; p: number[]; s: number[]}[]};
     const finals = [{worth: 1}];
     const target = 30; // 1,056 packs in 2,112 ticks: 30 a second
@@ -346,11 +345,11 @@ describe("judgeAfterLoss: a whole number of the run's repeat (decision 1057)", (
     });
 });
 
-// The same rule on the automation science 240 build (decision 1052): nine copies, a window cycle of 72 ticks, 32 packs a cycle wanted of each, ruling 60's start,
-// the three losses in a row (run1-capture/automation-science-240 of 2026-11-judged-start-recordings-2/evidence; run 2 is the same run). Copy 2's output
+// The same rule on the automation science 240 build: nine copies, a window cycle of 72 ticks, 32 packs a cycle wanted of each, the backpressure start,
+// the three losses in a row (two runs, the same). Copy 2's output
 // inserters drop 32, 32, 32, 30, 34 in a repeat of five cycles (160 packs, the target of five cycles): a minute of 50 cycles has 10 repeats, and the
 // game test judged the 10 cycles of 30 short
-describe("judgeAfterLoss: automation science 240, copy 2 (decision 1052)", () => {
+describe("judgeAfterLoss: automation science 240, copy 2", () => {
     const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, "run-judgement-automation-240-copy2.json"), "utf8")) as {rows: {t: number; p: number[]; s: number[]}[]};
     const finals = [{worth: 1}];
     const target = 32 * 60 / 72;

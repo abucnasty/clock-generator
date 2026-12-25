@@ -22,9 +22,7 @@
 "car clock: car-derived-takers-last": 11,
 "car clock: car-swings-1": 7,
 "car clock: car-swings-2": 8,
-"car clock: car-swings-2-takers-last": 8,
-"car clock: car-swings-3": 7,
-"car clock: car-swings-3-takers-last": 7
+"car clock: car-swings-2-takers-last": 8
 },
 "tests/game/builds/container-clock.game.test.ts": {
 "container clock: container-car-mixed": 17,
@@ -92,16 +90,12 @@
 },
 "tests/game/builds/lithium-plate-80-silo-chest-clock.game.test.ts": {
 "lithium silo clock: lithium-silo-swings-1": 24,
-"lithium silo clock: lithium-silo-swings-3": 24,
-"lithium silo clock: lithium-silo-swings-3-fill-last": 24,
 "lithium silo clock: lithium-silo-swings-7": 114
 },
 "tests/game/builds/missing-recordings-clock.game.test.ts": {
 "the selected clock of a record job from the staged start, with its losses accumulator-320: config-ACCUMULATOR_320": 76,
 "the selected clock of a record job from the staged start, with its losses advanced-circuit-230: config-ADVANCED_CIRCUIT_230": 155,
-"the selected clock of a record job from the staged start, with its losses advanced-circuit-240-backed-up-from-every-start: variants-ADVANCED_CIRCUIT_240_BACKED_UP": 96,
 "the selected clock of a record job from the staged start, with its losses advanced-circuit-240-backed-up: variants-ADVANCED_CIRCUIT_240_BACKED_UP": 66,
-"the selected clock of a record job from the staged start, with its losses advanced-circuit-240-from-every-start: config-ADVANCED_CIRCUIT_240": 88,
 "the selected clock of a record job from the staged start, with its losses advanced-circuit-240: config-ADVANCED_CIRCUIT_240": 64,
 "the selected clock of a record job from the staged start, with its losses agricultural-science-250-backed-up: config-AGRICULTURAL_SCIENCE_250": 721,
 "the selected clock of a record job from the staged start, with its losses agricultural-science-250: config-AGRICULTURAL_SCIENCE_250": 722,

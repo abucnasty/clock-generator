@@ -2,8 +2,10 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import data from 'clock-generator/resources/data-filtered.json?raw';
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
-import { expect, it, vi } from 'vitest';
+import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config, type FactorioData } from 'clock-generator/browser';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import '@/test/fastPage';
 import { serializeConfig } from '../../build/savedBuild';
 import { names, show } from '@/test/fixtures';
 import { furnaceBuild } from '@/test/furnaceBuild';
@@ -11,6 +13,8 @@ import { configToFormData, formDataToConfig } from '@/utils/configForm/configMap
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { askEngine } from '@/worker/engineClient';
 import type { EngineAnswers, RecipeLookup } from '@/worker/types';
+import { withBurnerFuels } from '@/worker/burnerFuels';
+import { patchMachine, updateMachine } from './machineEdits';
 import { MachinesForm } from './MachinesForm';
 import { SearchOnlyRecipesContext } from '@/hooks/useGameNames';
 import { configurationActions, configured } from '@/test/configured';
@@ -76,8 +80,6 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     for (const [row, id] of [[inferred, 1], [explicit, 2]] as const) {
         fireEvent.click(within(row).getByRole('button', { name: `Entity details for Machine ${id}` }));
     }
-    expect(within(inferred).queryByText(/Imported fuel/)).toBeNull();
-    expect(within(explicit).getByText(/^Imported fuel/).textContent).toBe('Imported fuel (read-only): Coal.');
     for (const row of [inferred, explicit]) fireEvent.click(within(row).getByRole('tab', { name: 'Machine Facts' }));
     const coal_amount = amountPerCraft(explicit);
     expect(coal_amount).toBeTruthy();
@@ -155,6 +157,23 @@ it('applies a search-only recipe, such as a recycling recipe, picked from its ti
     expect(onPatch).toHaveBeenCalledWith(0, expect.objectContaining({ recipe: fixtureItem('processing-unit-recycling') }));
 });
 
+it('says that the rates at the target failed, but not where an unknown recipe is why', async () => {
+    vi.mocked(askEngine).mockImplementation(async query => {
+        if (query.kind === 'machine-target-rates') throw new Error('No rates.');
+        return new Promise(() => {});
+    });
+    const form = ironPlateForm();
+    const crafting_machines = { machines: [{ name: 'electric-furnace', type: 'furnace', crafting_categories: ['smelting'], burner_fuel_categories: [], crafting_speed: 2 }],
+        recipeCategories: { 'iron-plate': ['smelting'] } };
+    for (const [name, shown] of [['iron-plate', 1], ['foobar-mod', 0]] as const) {
+        const { user, unmount } = show(rowsOf({ ...form, machines: form.machines.map(machine => ({ ...machine, recipe: fixtureItem(name) })) }), { crafting_machines });
+        await user.click(screen.getByRole('button', { name: 'At target' }));
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
+        expect(screen.queryAllByText('Rates at the setpoint unavailable: No rates.'), name).toHaveLength(shown);
+        unmount();
+    }
+});
+
 it('selects and previews an uncommon machine recipe', async () => {
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const form = ironPlateForm();
@@ -166,4 +185,92 @@ it('selects and previews an uncommon machine recipe', async () => {
     expect(picker.getByText('Uncommon iron plate')).toBeDefined();
     await user.click(picker.getByRole('button', { name: 'Apply' }));
     expect(patch).toHaveBeenCalledWith(0, expect.objectContaining({ recipe: { name: 'iron-plate', quality: 'uncommon' } }));
+});
+
+describe('the fuel of a burner machine', () => {
+    const game = JSON.parse(data) as FactorioData;
+    const crafting_machines = {
+        machines: withBurnerFuels(Object.values(game.crafting_machine), game.item_prototype ?? {}),
+        recipeCategories: Object.fromEntries(Object.values(game.recipe).map(recipe => [recipe.name, recipe.categories])),
+    };
+    const labels = names({ coal: 'Coal', wood: 'Wood', bioflux: 'Bioflux', nutrients: 'Nutrients', 'electric-furnace': 'Electric furnace', 'solid-fuel': 'Solid fuel' });
+
+    /** The form on a page that keeps its edits, with Machine 1's details open; gives the build as it is saved */
+    async function openMachine(build: Config) {
+        vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
+        const kept = [configToFormData(build)];
+        function Page() {
+            const [form, setForm] = useState(kept[0]);
+            const keep = (next: ConfigFormData) => { kept.push(next); setForm(next); };
+            return configured(<MachinesForm engine_config={formDataToConfig(form)} machines={form.machines} belts={form.belts} chests={form.chests}
+                inserters={form.inserters} drills={[]} recipe_names={['iron-plate']} />, { config: form, actions: { ...configurationActions(),
+                patchMachine: (index, patch) => keep(patchMachine(form, index, patch)),
+                updateMachine: (index, field, value) => keep(updateMachine(form, index, field, value)) } });
+        }
+        const { user } = show(<Page />, { names: labels, crafting_machines });
+        await user.click(screen.getByRole('button', { name: 'Entity details for Machine 1' }));
+        return { user, machine: () => (JSON.parse(serializeConfig(kept.at(-1)!)) as Config).machines[0] };
+    }
+    const built = (prototype: string) => {
+        const build = furnaceBuild(['iron-ore', 'coal']);
+        return { ...build, machines: [{ ...build.machines[0], prototype }] };
+    };
+    const fuel = () => screen.getByRole<HTMLTextAreaElement>('button', { name: 'Fuel, Machine 1' });
+
+    it.each([
+        ['stone-furnace', 'Wood', ['Wood', 'Coal', 'Solid fuel'], 'wood'],
+        ['steel-furnace', 'Coal', ['Wood', 'Coal', 'Solid fuel'], 'coal'],
+        ['captive-biter-spawner', 'Bioflux', ['Bioflux'], 'bioflux'],
+        ['biochamber', 'Nutrients', ['Nutrients'], 'nutrients'],
+    ])('is chosen for a %s among the fuels it burns, beside its energy consumption', async (prototype, label, offered, item) => {
+        const { user, machine } = await openMachine(built(prototype));
+        expect([fuel().value, fuel().placeholder]).toEqual(['', 'Automatic']);
+        await user.click(fuel());
+        const picker = within(screen.getByRole('dialog', { name: 'Choose an item for Fuel, Machine 1' }));
+        for (const name of offered) {
+            await user.clear(picker.getByRole('textbox', { name: 'Search items' }));
+            await user.type(picker.getByRole('textbox', { name: 'Search items' }), name);
+            expect(picker.getByRole('button', { name })).toBeDefined();
+        }
+        await user.clear(picker.getByRole('textbox', { name: 'Search items' }));
+        await user.type(picker.getByRole('textbox', { name: 'Search items' }), 'iron');
+        expect(picker.getByText('No matching items.')).toBeDefined();
+        await user.clear(picker.getByRole('textbox', { name: 'Search items' }));
+        await user.type(picker.getByRole('textbox', { name: 'Search items' }), label);
+        await user.click(picker.getByRole('button', { name: label }));
+        // the engine takes no fuel of another quality
+        expect(picker.getByRole<HTMLButtonElement>('radio', { name: 'Uncommon' }).disabled).toBe(true);
+        await user.click(picker.getByRole('button', { name: 'Apply' }));
+        expect(fuel().value).toBe(label);
+        expect(machine().fuel).toEqual(fixtureItem(item));
+
+        const energy = screen.getByRole('spinbutton', { name: 'Energy Consumption (%)' });
+        await user.clear(energy);
+        await user.click(energy);
+        await user.paste('-40');
+        await user.tab();
+        expect(machine().energy_consumption_bonus).toBe(-40);
+    });
+
+    it('that came with a paste or a saved build is shown, changed and cleared', async () => {
+        const { user, machine } = await openMachine(furnaceBuild(['iron-ore', 'coal', 'wood'], 'coal'));
+        expect(fuel().value).toBe('Coal');
+        expect(machine().fuel).toEqual(fixtureItem('coal'));
+        await user.click(fuel());
+        await user.type(screen.getByRole('textbox', { name: 'Search items' }), 'Wood');
+        await user.click(screen.getByRole('button', { name: 'Wood' }));
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        expect(machine().fuel).toEqual(fixtureItem('wood'));
+        await user.click(fuel());
+        await user.click(screen.getByRole('button', { name: 'Clear item' }));
+        expect(fuel().value).toBe('');
+        expect(machine()).not.toHaveProperty('fuel');
+    });
+
+    it('and its energy consumption are not shown for a machine without a burner', async () => {
+        await openMachine(built('electric-furnace'));
+        expect(screen.getByRole('spinbutton', { name: 'Crafting Speed' })).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Fuel, Machine 1' })).toBeNull();
+        expect(screen.queryByRole('spinbutton', { name: 'Energy Consumption (%)' })).toBeNull();
+    });
 });

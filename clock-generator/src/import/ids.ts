@@ -1,8 +1,9 @@
 import { compareItems, isItemRef, ItemSet, type ItemRef } from "../data/item-ref";
 /**
  * The ids of a pasted blueprint: the numbers that the build's configuration gives its machines, belts, chests, drills
- * and inserters, by the rule that the Sidecar's export numbers a selection by, but for the belts: a pasted build keeps
- * every copy, so each physical line is a belt of its own, where the export gives one id to the lines of the same items.
+ * and inserters, by the rule that the Sidecar's export numbers a selection by, but for an agriculture machine whose recipe
+ * the game fixes, which the export leaves out, and for the belts: a pasted build keeps every copy, so each physical line is
+ * a belt of its own, where the export gives one id to the lines of the same items.
  *
  * `idsOf` reads the world (`worldOf`), the blueprint's own entities (for an assembling machine's recipe), the geometry
  * (`geometryOf`: the two ends of each inserter and the belt lines), the flows (`flowsOf`: the items of each lane, the
@@ -18,11 +19,15 @@ import type { BuildFlows, LaneFlow } from "./flows-helpers";
 import type { BuildGeometry, BeltLine } from "./geometry-paths";
 import type { BuildWorld, PlacedEntity } from "./world";
 
-/** What the ids read of one crafting machine of the game data: its type, its burner and the subgroup of the machine (or of the item that places it) */
+/**
+ * What the ids read of one crafting machine of the game data: its type, its burner, the subgroup of the machine (or of the
+ * item that places it) and the one recipe the game fixes for it, if any
+ */
 export type IdsMachineData = {
     type: string;
     burner_fuel_categories: readonly string[];
     subgroup: string;
+    fixed_recipe?: string;
 };
 
 /** What the ids read of the game data, by crafting machine name */
@@ -124,7 +129,7 @@ const isNumber = (value: unknown): value is number => typeof value === "number" 
 
 /** The game's subgroups whose crafting machines the export numbers */
 const EXPORT_SUBGROUPS: readonly string[] = ["smelting-machine", "production-machine", "agriculture"];
-/** Of the agriculture machines the export numbers those that burn this fuel category */
+/** Of the agriculture machines the export numbers those that burn this fuel category; this import also those of a fixed recipe */
 const NUTRIENTS = "nutrients";
 const MACHINE_TYPES: readonly string[] = ["assembling-machine", "furnace"];
 /** The belt pieces whose lanes carry an item that sets lane 1 or 2; a splitter's or loader's lines only name the item */
@@ -146,14 +151,14 @@ const emptyIds = (problems: IdsProblem[]): BuildIds => ({
 });
 
 /**
- * The machine rule of the export: an entity of type assembling machine or furnace whose subgroup is a smelting machine,
- * a production machine, or an agriculture machine that burns nutrients, and that has a recipe. Whether it has a recipe
- * is for the caller.
+ * The machine rule: an entity of type assembling machine or furnace whose subgroup is a smelting machine, a production
+ * machine, or an agriculture machine that burns nutrients or whose recipe the game fixes (the export leaves the latter
+ * out), and that has a recipe. Whether it has a recipe is for the caller.
  */
 export function numbersMachine(row: IdsMachineData): boolean {
     if (!MACHINE_TYPES.includes(row.type)) return false;
     if (!EXPORT_SUBGROUPS.includes(row.subgroup)) return false;
-    if (row.subgroup === "agriculture" && !listOf(row.burner_fuel_categories).includes(NUTRIENTS)) return false;
+    if (row.subgroup === "agriculture" && row.fixed_recipe === undefined && !listOf(row.burner_fuel_categories).includes(NUTRIENTS)) return false;
     return true;
 }
 
@@ -351,10 +356,12 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             continue;
         }
 
-        // An unsettled lane can have provisional piece items. They cannot name an ingredient of the belt.
+        // An unsettled lane can have provisional piece items, and a lane answered with nothing can have a drop on its pieces.
+        // They cannot name an ingredient of the belt.
         const set = new ItemSet();
         ([1, 2] as const).forEach((lane, i) => {
-            if (lane_flows[i]?.unsettled) return;
+            const flow = lane_flows[i];
+            if (flow?.unsettled || (flow?.source === "answered" && flow.items.length === 0)) return;
             for (const piece of line.pieces) for (const x of piece_items.get(`${piece}:${lane}`) ?? []) set.add(x);
         });
         const lane_item: (ItemRef | null)[] = [null, null];

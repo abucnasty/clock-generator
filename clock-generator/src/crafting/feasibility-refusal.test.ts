@@ -4,9 +4,7 @@ import { config_paths } from "../config/config-paths";
 import { FeasibilityError } from "../config";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { capturePreflightRefusal } from "../../tests/crafting/plan/preflight-test-helpers";
-import { checkShortPeriodPreflight } from "./plan/unclocked-run-build";
 import { generateClockAlternatives } from "./alternatives";
-import { runShortPeriodClock } from "./alternatives-tasks";
 
 describe("why a build is refused", () => {
     // a hand of 2 every 8 ticks takes at most 15 packs a second out of a copy (the simulator's inserter, free-running, moves
@@ -27,15 +25,5 @@ describe("why a build is refused", () => {
         expect(error).toBeInstanceOf(FeasibilityError);
         expect(error).toEqual(ordinary_refusal);
         expect(asked).toEqual([]);
-    });
-
-    it("refuses the changed hands on a short attempt and checks the original again", async () => {
-        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
-        checkShortPeriodPreflight(config, quiet);
-        const smaller = { ...config, inserters: config.inserters.map(arm => ({ ...arm, stack_size: 2 })) };
-        const { error, asked } = capturePreflightRefusal(() => runShortPeriodClock(smaller, { logger: quiet }));
-        expect(error).toBeInstanceOf(FeasibilityError);
-        expect(asked).toEqual([]);
-        checkShortPeriodPreflight(config, quiet);
     });
 });

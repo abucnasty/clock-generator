@@ -13,7 +13,7 @@ describe("item-ref guard", () => {
             const rule = line.match(/\/\/ unsafe: (\w+)$/)?.[1];
             return rule ? [`${index + 1} ${rule}`] : [];
         });
-        const { status, stdout, stderr } = check("tsconfig.json");
+        const { status, stdout, stderr } = check("item-ref.json");
         expect(status).toBe(1);
         const found = [...(stdout + stderr).matchAll(/cases\.ts:(\d+):\d+ (\w+)/g)].map(([, line, rule]) => `${line} ${rule}`);
         expect(found).toEqual(expected);
@@ -22,6 +22,13 @@ describe("item-ref guard", () => {
     it("fails if the program has no ItemRef declaration", () => {
         const { status, stdout, stderr } = check("no-item-ref.json");
         expect(status).toBe(1);
-        expect(stdout + stderr).toContain("no ItemRef declaration");
+        expect(stdout + stderr).toBe("item-ref guard: no ItemRef declaration\n");
+    });
+
+    it("stops on settings that TypeScript cannot read whole, such as a missing base file", () => {
+        const { status, stderr } = check("missing-base.json");
+        expect(status).toBe(1);
+        expect(stderr).toContain("no-such-file.json");
+        expect(stderr).not.toContain("no ItemRef declaration");
     });
 });

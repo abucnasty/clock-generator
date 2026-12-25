@@ -1,4 +1,7 @@
-import { Cancel, CheckCircle, ErrorOutline, RemoveCircleOutline } from '@mui/icons-material';
+import Cancel from '@mui/icons-material/Cancel';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import ErrorOutline from '@mui/icons-material/ErrorOutlineOutlined';
+import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutlineOutlined';
 import { Box, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
@@ -35,12 +38,12 @@ export function TestPipeline({ clock }: { clock: PipelineClock }) {
             sx={{ minWidth: 0, border: 1, ...EDGE[box.state], borderRadius: 1, px: 1.5, py: 1.25, display: 'grid', gap: 0.5, alignContent: 'start' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 {STATE_ICON[box.state](TEST_PIPELINE_COPY.states[box.state])}
-                <Typography variant="overline" component="p" color="text.secondary" sx={{ lineHeight: 1.4 }}>{box.name}</Typography>
+                <Typography variant="overline" component="p" color="textSecondary" sx={{ lineHeight: 1.4 }}>{box.name}</Typography>
             </Box>
             <Typography variant="body1" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }} data-test-result="">{box.result}</Typography>
             {/* the count is of the trials the result names (the copies', where the copies do not recover): under it, before the line */}
-            {box.counts?.map(line => <Typography key={line} variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }} data-test-count="">{line}</Typography>)}
-            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }} data-test-detail="">{box.detail}</Typography>
+            {box.counts?.map(line => <Typography key={line} variant="body2" color="textSecondary" sx={{ overflowWrap: 'anywhere' }} data-test-count="">{line}</Typography>)}
+            <Typography variant="body2" color="textSecondary" sx={{ overflowWrap: 'anywhere' }} data-test-detail="">{box.detail}</Typography>
         </Box>)}
     </Box>;
 }

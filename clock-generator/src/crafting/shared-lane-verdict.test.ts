@@ -13,7 +13,15 @@ import { withoutSharedLaneFacts } from "./generate-blueprint-test-helpers";
 import { lithiumRows } from "../../tests/configs/lithium-rows";
 import { checkedLanesOf } from "./checked-lanes";
 // These tests pin the comparison with a run of one copy alone, which the rate judge (shared-lane-judge-switch.ts) leaves for its open cases.
-const judgeSharedLanes = (...[config, windows, cycle, logger, options]: Parameters<typeof judgeSharedLanesOnDefault>) => judgeSharedLanesOnDefault(config, windows, cycle, logger, { by_rate: false, ...options });
+const verdict_cache = new Map<string, SharedLaneJudgement>();
+const judgeSharedLanes = (...[config, windows, cycle, logger, options]: Parameters<typeof judgeSharedLanesOnDefault>): SharedLaneJudgement => {
+    const key = JSON.stringify([config, windows, cycle, options ?? null]);
+    const cached = verdict_cache.get(key);
+    if (cached !== undefined) return cached;
+    const judged = judgeSharedLanesOnDefault(config, windows, cycle, logger, { by_rate: false, ...options });
+    verdict_cache.set(key, judged);
+    return judged;
+};
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
 
@@ -311,8 +319,8 @@ describe("the logistic science build of 11 copies on two dead-ended lanes", () =
 });
 
 // The automation science 240 build states its output belt. In the game (three recordings of the whole build) the clock
-// takt_batches_observed of the build (4cc378b0763b) leaves copies 4 and 8 short: their side belts fill at their joins onto
-// the output belt, and their output inserters wait. Under Time-Study Windows (b1490c9f2c49) the game's copy 4 makes 96 and
+// takt_batches_observed of the build (11f9f0a4365f) leaves copies 4 and 8 short: their side belts fill at their joins onto
+// the output belt, and their output inserters wait. Under Time-Study Windows (0aac88a2587f) the game's copy 4 makes 96 and
 // 80 packs in turn, for good (two recordings): its join is full every other window cycle.
 describe("a copy short because its side belt is full at its join onto the output belt", async () => {
     // from the cold start, as measured (the backpressure start's fill adds a window cycle the check counts: 85 of 340 hands)

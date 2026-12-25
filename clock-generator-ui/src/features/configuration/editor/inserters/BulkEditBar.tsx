@@ -103,7 +103,7 @@ export function BulkEditBar({ selected, filters_only = false, total, priority_id
         {filters_only ? <>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
             <Box>
-                {mixed_filters && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>Mixed filters — choose a set to apply</Typography>}
+                {mixed_filters && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 0.5 }}>Mixed filters — choose a set to apply</Typography>}
             <FilterSlotSelector filters={filters} item_names={item_names} priority={{ label: 'From selected sources', ids: priority_ids }}
                 onFilterChange={(slot, item) => { setFilterDraftEdited(true); setFilters(setFilterSlot(filters, [], slot, item).filters ?? []); }}
                 onRemoveFilter={slot => { setFilterDraftEdited(true); setFilters(removeFilterSlot(filters, [], slot).filters ?? []); }} />
@@ -130,7 +130,7 @@ export function BulkEditBar({ selected, filters_only = false, total, priority_id
             slotProps={{ paper: { id: filters_id, role: 'dialog', 'aria-labelledby': title_id, sx: { width: 380, maxWidth: 'calc(100vw - 32px)', maxHeight: 'calc(100vh - 32px)', overflow: 'auto' } } }}>
             <Box sx={{ p: 2 }}>
                 <Typography id={title_id} component="h2" variant="subtitle1" sx={{ mb: 1.5 }}>Edit selected inserter filters</Typography>
-                {mixed_filters && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Mixed filters — choose a set to apply</Typography>}
+                {mixed_filters && <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>Mixed filters — choose a set to apply</Typography>}
                 <FilterSlotSelector filters={filters} item_names={item_names} priority={{ label: "From the selected inserters' sources", ids: priority_ids }}
                     onFilterChange={(slot, item) => { setFilterDraftEdited(true); setFilters(setFilterSlot(filters, [], slot, item).filters ?? []); }}
                     onRemoveFilter={slot => { setFilterDraftEdited(true); setFilters(removeFilterSlot(filters, [], slot).filters ?? []); }} />

@@ -1,7 +1,10 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Box, IconButton, Typography } from '@mui/material';
-import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import CenterFocusStrong from '@mui/icons-material/CenterFocusStrong';
+import HighlightAlt from '@mui/icons-material/HighlightAlt';
+import Remove from '@mui/icons-material/Remove';
 import { escapeIsAbove } from '../utils/escapeOrder';
 import { referenceOf } from '../utils/importSessionModel';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
@@ -10,10 +13,11 @@ import { LAYOUT_GROUND } from '../utils/layoutColours';
 import type { Layout } from '../utils/layoutOf';
 import { locatorViewportOf, paintRouteScene, routeLocatorOf, type RouteAnswer } from '../utils/layoutRouteCanvas';
 import {
-    firstSubjectOf, frameStretchOf, laneOfPick, lanePickable, nextSubjectOf, panToShow, routeFitOf, routeSubjectsOf, zoomAbout,
-    type RouteActive, type RouteCamera, type RouteSubject,
+    aroundPiece, cameraTo, clearOfCovers, firstSubjectOf, frameStretchOf, laneOfPick, lanePickable, nextSubjectOf, panToShow, placedIn, routeFitOf, routeSubjectsOf, zoomAbout,
+    type RouteActive, type RouteCamera, type RouteSubject, type ViewBox, type ViewSize,
 } from '../utils/layoutRouteCamera';
 import { footprintOf, queryRouteScene, routeSceneOf, stretchOf, unitExtentsOf, type RouteSceneInput, type ScenePictures, type TileRect } from '../utils/layoutRouteScene';
+import type { PicturePlace } from '../utils/selectionIds';
 import type { RegionTints } from '../utils/layoutRegions';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useRouteIcons } from '../hooks/useRouteIcons';
@@ -28,8 +32,8 @@ interface RoutePick { x: number; y: number; lane: 1 | 2 | null }
  */
 /** A view narrower than this, as on a phone, has the compact locator */
 const COMPACT_LOCATOR_BELOW_PX = 560;
-/** The locator's distance from the view's lower right corner, and its border */
-const LOCATOR_INSET_PX = 8, LOCATOR_BORDER_PX = 1;
+/** The distance of the locator and of the zoom buttons from the view's lower corners, and the locator's border */
+const CORNER_INSET_PX = 8, LOCATOR_BORDER_PX = 1;
 
 export interface LayoutRouteMode {
     /** The whole paste's route pieces; where the import gives none, each line's reached pieces are drawn */
@@ -41,6 +45,10 @@ export interface LayoutRouteMode {
     subjects: 'questions' | 'scope';
     /** The belt of the current question, the lane its editor has in focus and the visit's reference tile */
     active?: RouteActive | null;
+    /** An entity a message links to: ringed, and brought into view once for each `request` */
+    mark?: { place: PicturePlace; request: number } | null;
+    /** The keyboard's focus went to another subject */
+    onFocusMove?(): void;
     /** What the answers say, by a line's first piece or an entrance's entity number: a change repaints only */
     answers?: ReadonlyMap<number, RouteAnswer>;
     /** The camera, where the owner keeps it (null: Fit); absent, the view keeps its own */
@@ -52,7 +60,7 @@ export interface LayoutRouteMode {
 
 interface LayoutRouteViewProps {
     route: LayoutRouteMode;
-    layout: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked' | 'ground_inserters'>;
+    layout: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked' | 'ground_inserters'> & Partial<Pick<Layout, 'left_out_drills'>>;
     /** The section or region that fills each entity, by its picture key */
     fill: ReadonlyMap<string, number> | null;
     /** The paste's units with their frames (Plan as), where there are frames */
@@ -70,6 +78,7 @@ interface LayoutRouteViewProps {
 }
 
 const PAN_MARGIN = 24;
+const NO_BOXES: ViewBox[] = [];
 const FOCUS_OUTLINE = '#4fc3f7';
 const QUESTION_GUIDE = 'Arrow keys move between belts, drills, output ends and machines. Enter or Space opens the one in focus. Plus and minus zoom, Home fits the build.';
 const SCOPE_GUIDE = 'Arrow keys move between sections. Enter or Space selects the one in focus. Plus and minus zoom, Home fits the build.';
@@ -94,7 +103,7 @@ function makeCanvas(width: number, height: number) {
 }
 
 export function LayoutRouteView({ route, layout, fill, outline = null, taken = null, pictures, height, box, empty, zoom_slot }: LayoutRouteViewProps) {
-    const { route_pieces, lines, drills, unpaired_output_entrances, subjects: mode, active = null, answers, onActivate } = route;
+    const { route_pieces, lines, drills, unpaired_output_entrances, subjects: mode, active = null, mark = null, answers, onActivate } = route;
     // built once per paste: an answer, the camera or the active belt never rebuild it
     const scene = useMemo(() => routeSceneOf({ pieces: route_pieces, lines, entrances: unpaired_output_entrances, layout, tints: fill, drills, pictures }),
         [route_pieces, lines, unpaired_output_entrances, layout, fill, drills, pictures]);
@@ -137,13 +146,37 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         if (!controlled) setOwnView(next);
     }, [onViewChange, controlled]);
 
+    // a view as narrow as a phone has the compact locator, and the belt's labels keep clear of it
+    const compact = size.width < COMPACT_LOCATOR_BELOW_PX;
+    const locator = useMemo(() => routeLocatorOf(scene, makeCanvas, compact), [scene, compact]);
+    const viewport = locator === null ? null : locatorViewportOf(scene, locator, camera, size);
+    const cropped = viewport !== null;
+    const locator_box = useMemo((): ViewBox[] => {
+        if (locator === null) return [];
+        const width = locator.width + 2 * LOCATOR_BORDER_PX, height = locator.height + 2 * LOCATOR_BORDER_PX;
+        return [{ left: size.width - CORNER_INSET_PX - width, top: size.height - CORNER_INSET_PX - height, width, height }];
+    }, [locator, size.width, size.height]);
+    const zoom_buttons = useRef<HTMLDivElement | null>(null);
+    /** A camera moved on so that neither the zoom buttons nor the locator it shows cover `rect` */
+    const uncovered = (camera: RouteCamera, rect: TileRect): RouteCamera => {
+        const coversAt = (at: RouteCamera): ViewBox[] => {
+            const buttons = zoom_slot ? null : zoom_buttons.current;
+            const width = buttons?.offsetWidth ?? 0, height = buttons?.offsetHeight ?? 0;
+            return [...(height > 0 ? [{ left: CORNER_INSET_PX, top: size.height - CORNER_INSET_PX - height, width, height }] : []),
+                ...(locator !== null && locatorViewportOf(scene, locator, at, size) !== null ? locator_box : [])];
+        };
+        const moved = clearOfCovers(camera, rect, size, coversAt(camera));
+        // the move itself can bring the locator in
+        return moved === camera ? camera : clearOfCovers(moved, rect, size, coversAt(moved));
+    };
+
     // the first question frames its stretch; a later one pans the least distance to show its reference, or not at all
     const active_first = active?.first ?? null;
     const picked = active?.reference;
     const active_visit = active_first === null ? null : `${active_first}@${picked?.x ?? ''},${picked?.y ?? ''}`;
     const last_visit = useRef<string | null>(null);
-    // the frame this view chose for the first question
-    const framed = useRef<{ camera: RouteCamera; around: TileRect } | null>(null);
+    // the camera this view chose for the first question or a mark, how it is chosen for a size, and what of it must not be covered
+    const framed = useRef<{ camera: RouteCamera; choose: (size: ViewSize) => RouteCamera; near: TileRect } | null>(null);
     useEffect(() => {
         // leaving the belts forgets the visit: coming back to the same belt frames it again
         if (active_first === null) { last_visit.current = null; return; }
@@ -151,25 +184,38 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         last_visit.current = active_visit;
         const reference = referenceOf({ route_pieces: stretchOf(scene, active_first), lines: [] }, active_first, picked);
         if (reference === null) return;
-        const around: TileRect = { min_x: reference.x - 2.5, min_y: reference.y - 2.5, max_x: reference.x + 2.5, max_y: reference.y + 2.5 };
+        const around = aroundPiece(reference);
+        const near = footprintOf({ x: reference.x, y: reference.y, width: 1, height: 1 });
         if (view === null) {
-            const camera_framed = frameStretchOf(around, size);
-            framed.current = { camera: camera_framed, around };
+            const camera_framed = uncovered(frameStretchOf(around, size), near);
+            framed.current = { camera: camera_framed, choose: size => frameStretchOf(around, size), near };
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
             setView(camera_framed);
             return;
         }
-        const near = footprintOf({ x: reference.x, y: reference.y, width: 1, height: 1 });
-        const panned = panToShow(view, near, size, PAN_MARGIN);
+        const panned = uncovered(panToShow(view, near, size, PAN_MARGIN), near);
         if (panned !== view) setView(panned);
     // the camera follows a change of the active belt or its reference only
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [active_visit, scene]);
+    // after the belt's frame, so that a mark wins where the view mounts with both
+    const marked = useMemo(() => mark === null ? null : placedIn(scene, mark.place), [scene, mark]);
+    useEffect(() => {
+        if (marked === null) return;
+        const choose = (size: ViewSize) => cameraTo(view, marked, scene.bounds, size, PAN_MARGIN);
+        const shown = uncovered(choose(size), marked.near);
+        framed.current = { camera: shown, choose, near: marked.near };
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
+        if (shown !== view) setView(shown);
+    // the camera follows a new request only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mark?.request]);
     // the frame is chosen again each time the view is measured (first laid out, then the dialog's rows settle), unless the
     // user has moved since
     useEffect(() => {
         const first_frame = framed.current;
         if (measured === null || first_frame === null || view !== first_frame.camera) return;
-        const again = frameStretchOf(first_frame.around, size);
+        const again = uncovered(first_frame.choose(size), first_frame.near);
         if (again.x === view.x && again.y === view.y && again.zoom === view.zoom) return;
         first_frame.camera = again;
         setView(again);
@@ -189,16 +235,6 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         paintRouteScene(context, scene, { camera, ...size }, { answers, icon: icons.icon });
     }, [scene, camera, size, answers, icons]);
 
-    // a view as narrow as a phone has the compact locator, and the belt's labels keep clear of it
-    const compact = size.width < COMPACT_LOCATOR_BELOW_PX;
-    const locator = useMemo(() => routeLocatorOf(scene, makeCanvas, compact), [scene, compact]);
-    const viewport = locator === null ? null : locatorViewportOf(scene, locator, camera, size);
-    const cropped = viewport !== null;
-    const locator_box = useMemo(() => {
-        if (!cropped || locator === null) return [];
-        const width = locator.width + 2 * LOCATOR_BORDER_PX, height = locator.height + 2 * LOCATOR_BORDER_PX;
-        return [{ left: size.width - LOCATOR_INSET_PX - width, top: size.height - LOCATOR_INSET_PX - height, width, height }];
-    }, [cropped, locator, size.width, size.height]);
     useEffect(() => {
         const element = locator_canvas.current;
         if (!cropped || element === null || locator === null) return;
@@ -239,7 +275,9 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
             if (next === null) return;
             event.preventDefault();
             setFocusKey(next.key);
-            const shown = panToShow(camera, next.rect ?? footprintOf({ x: next.x, y: next.y, width: 1, height: 1 }), size, PAN_MARGIN);
+            if (next !== focus) route.onFocusMove?.();
+            const rect = next.rect ?? footprintOf({ x: next.x, y: next.y, width: 1, height: 1 });
+            const shown = uncovered(panToShow(camera, rect, size, PAN_MARGIN), rect);
             if (shown !== camera) setView(shown);
         } else if (key === 'Enter' || key === ' ') {
             if (focus === null) return;
@@ -369,8 +407,8 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
     };
 
     const controls = (
-        <Box sx={{ display: 'flex', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1,
-            ...(zoom_slot ? { '& button': { p: 0.25 }, '& svg': { fontSize: 17 } } : { position: 'absolute', left: 8, bottom: 8, flexDirection: 'column' }) }}>
+        <Box ref={zoom_buttons} sx={{ display: 'flex', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1,
+            ...(zoom_slot ? { '& button': { p: 0.25 }, '& svg': { fontSize: 17 } } : { position: 'absolute', left: CORNER_INSET_PX, bottom: CORNER_INSET_PX, flexDirection: 'column' }) }}>
             <IconButton size="small" aria-label="Zoom in" onClick={() => zoomStep(ZOOM_STEP)}><Add fontSize="small" /></IconButton>
             <IconButton size="small" aria-label="Zoom out" onClick={() => zoomStep(1 / ZOOM_STEP)}><Remove fontSize="small" /></IconButton>
             <IconButton size="small" aria-label="Fit View" title="Fit View" onClick={() => setView(null)}><CenterFocusStrong fontSize="small" /></IconButton>
@@ -391,13 +429,13 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
                     onPointerLeave={() => { if (box_drag.current === null) { drag.current = null; setHover(null); } }} onPointerCancel={() => endBox(true)}>
                     <canvas ref={canvas} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
                     <LayoutRouteOverlay scene={scene} camera={camera} size={size} active={active} subjects={subjects} focus={focus} hover={hover?.rect ?? null} marquee={marquee} mode={mode}
-                        answers={answers} frames={unit_frames} taken={taken_frames} preview={previewRects(machine_centres, previewed)} obstacles={locator_box} />
+                        answers={answers} frames={unit_frames} taken={taken_frames} preview={previewRects(machine_centres, previewed)} obstacles={cropped ? locator_box : NO_BOXES} marked={marked} />
                 </div>
                 <span id={description_id} aria-live="polite" style={VISUALLY_HIDDEN} data-route-focus="">{focus?.label ?? ''}</span>
                 <span id={guide_id} style={VISUALLY_HIDDEN} data-route-guide="">{mode === 'scope' ? SCOPE_GUIDE : QUESTION_GUIDE}</span>
             </Box>
             {viewport !== null && locator !== null && (
-                <Box data-route-locator="" aria-hidden="true" sx={{ position: 'absolute', right: LOCATOR_INSET_PX, bottom: LOCATOR_INSET_PX, width: locator.width, height: locator.height, border: `${LOCATOR_BORDER_PX}px solid`, borderColor: 'divider', bgcolor: LAYOUT_GROUND, pointerEvents: 'none' }}>
+                <Box data-route-locator="" aria-hidden="true" sx={{ position: 'absolute', right: CORNER_INSET_PX, bottom: CORNER_INSET_PX, width: locator.width, height: locator.height, border: `${LOCATOR_BORDER_PX}px solid`, borderColor: 'divider', bgcolor: LAYOUT_GROUND, pointerEvents: 'none' }}>
                     <canvas ref={locator_canvas} style={{ width: locator.width, height: locator.height, display: 'block' }} />
                     <Box component="span" data-route-viewport="" sx={{ position: 'absolute', left: viewport.x, top: viewport.y, width: Math.max(2, viewport.width), height: Math.max(2, viewport.height), border: '1.5px solid #ffb300' }} />
                 </Box>

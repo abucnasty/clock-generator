@@ -56,7 +56,7 @@ export function LatchConfigEditor({
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                 <Box>
                     <Typography variant="subtitle2">Latched</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                         Once switched on, it stays on until the release conditions are true.
                     </Typography>
                 </Box>
@@ -79,7 +79,7 @@ export function LatchConfigEditor({
                     <Typography variant="subtitle2" sx={{ mb: 1 }}>
                         Release conditions
                     </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
                         When these are true, the {entityNoun(entity_type)} is switched off again.
                     </Typography>
                     <RuleSetEditor

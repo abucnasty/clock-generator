@@ -4,6 +4,9 @@ pub(crate) mod drill_warmup;
 pub(crate) mod exports;
 pub(crate) mod history;
 pub(crate) mod loss;
+mod next_repeat;
+#[cfg(test)]
+mod next_repeat_tests;
 pub(crate) mod outcome;
 pub(crate) mod prepare;
 pub(crate) mod repeat;

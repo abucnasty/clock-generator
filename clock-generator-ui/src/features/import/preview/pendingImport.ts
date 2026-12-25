@@ -1,5 +1,5 @@
 import type { MachineFormData } from '@/utils/configForm/formData';
-import { Option, type ImportSelections, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
+import { Option, type ImportList, type ImportSelections, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import type { Config, RepeatedUnitConversionPlan, SuggestedTarget, ImportInputs, LayoutRoutePiece } from 'clock-generator/browser';
 import type { TargetValues } from '@/utils/pasteTarget';
 import type { PasteReferenceWarning } from '@/utils/pastePreview';
@@ -13,6 +13,8 @@ export const TARGET_CAPTION_ID = 'paste-target-caption';
 
 export const TARGET_MAXIMUM_ID = 'paste-target-maximum';
 
+export const TARGET_REPLACES_ID = 'paste-target-replaces';
+
 export const IMPORT_CAUSES_ID = 'paste-import-causes';
 
 export const CLOCK_CAUSES_ID = 'paste-clock-causes';
@@ -24,7 +26,7 @@ export const IMPORT_LINE_ID = 'paste-import-line';
 export const IMPORT_PROGRESS_ID = 'paste-import-progress';
 
 
-export const freshImportSelections = (): ImportSelections => ({ target: false, machines: true, drills: true, inserters: true, belts: true, chests: true });
+export const freshImportSelections = (): ImportSelections => ({ target: true, machines: true, drills: true, inserters: true, belts: true, chests: true });
 
 export const sameUnits = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every(unit => b.includes(unit));
 
@@ -36,6 +38,7 @@ export const sameUnits = (a: readonly number[], b: readonly number[]): boolean =
 export interface BlueprintSession {
     text: string;
     answers: ImportInputs["answers"];
+    circuit_recipes?: ImportInputs['circuit_recipes'];
     inserter_filters: NonNullable<ImportInputs['inserterFilters']>;
     profile_id: string;
     setpoint: TargetValues;
@@ -61,7 +64,7 @@ export interface BlueprintSession {
 }
 
 /** What the dialog of a pasted blueprint can change in its session; the import is asked again where it can move the answer */
-export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>;
+export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>;
 
 export function hasCurrentProduct(session: BlueprintSession): boolean {
     const selected = session.pasted.selection;
@@ -71,6 +74,14 @@ export function hasCurrentProduct(session: BlueprintSession): boolean {
         && sameItem(session.setpoint.item, choice.item);
 }
 
+/**
+ * The item and copies of the setpoint that holds after import, which the import is asked with: the row's where it is ticked
+ * (none where it has no item: Import then clears the setpoint), else the open build's; a build with no item asks with the row's
+ */
+export function heldSetpoint({ product, setpoint }: Pick<BlueprintSession, 'setpoint' | 'product'>, ticked: boolean, current: TargetValues): Pick<TargetValues, 'item' | 'copies'> {
+    if (product !== undefined) return { item: product, copies: setpoint.copies };
+    return { item: ticked || current.item === null ? setpoint.item : current.item, copies: ticked ? setpoint.copies : current.copies };
+}
 
 /** The entity number of each pasted machine, by its row id in the paste */
 export const machineNumbersOf = (pasted: PastedBlueprint): Map<number, number> =>
@@ -87,14 +98,41 @@ function applyMachineOverrides(machines: Config['machines'], overrides: MachineO
     });
 }
 
-/** What the confirm dialog shows of a pasted blueprint: its lists, with the values the user typed over */
+/** The pasted lists, each row with the number of its entity in the blueprint; a belt has the lowest number of its pieces */
+function withEntityNumbers(pasted: PastedBlueprint): Pick<PastedEntities, ImportList> {
+    const numbers = new Map<string, number>();
+    for (const { row, entity_number } of pasted.entities) {
+        if (row === undefined) continue;
+        const key = `${row.list}:${row.id}`;
+        numbers.set(key, Math.min(entity_number, numbers.get(key) ?? entity_number));
+    }
+    const numbered = <Row extends { id?: number }>(list: ImportList, rows: Row[]): Row[] => rows.map(row => {
+        const entity_number = numbers.get(`${list}:${row.id}`);
+        return entity_number === undefined ? row : { ...row, entity_number };
+    });
+    return { machines: numbered('machines', pasted.machines), drills: numbered('drills', pasted.drills), inserters: numbered('inserters', pasted.inserters),
+        belts: numbered('belts', pasted.belts), chests: numbered('chests', pasted.chests) };
+}
+
+/** Whether a machine of these numbered rows has another speed or productivity than the paste gave it: the user typed over it */
+export function hasTypedValues(pasted: PastedBlueprint, machines: Config['machines']): boolean {
+    const number_of = machineNumbersOf(pasted);
+    const pasted_of = new Map(pasted.machines.map(machine => [number_of.get(machine.id), machine]));
+    return machines.some(machine => {
+        const source = pasted_of.get(machine.entity_number);
+        return source !== undefined && (source.crafting_speed !== machine.crafting_speed || source.productivity !== machine.productivity);
+    });
+}
+
+/** What the confirm dialog shows of a pasted blueprint: its lists, numbered before a split renumbers the rows, with the values the user typed over */
 export function pendingBlueprintImport(session: BlueprintSession): PendingImport {
     const { pasted } = session;
-    const machines = applyMachineOverrides(pasted.machines, session.overrides, machineNumbersOf(pasted));
+    const rows = withEntityNumbers(pasted);
+    const machines = applyMachineOverrides(rows.machines, session.overrides, machineNumbersOf(pasted));
     const suggestion = Option.toNullable(pasted.suggested_target);
     const values = { ...session.setpoint, ...(pasted.copy_offset !== null && { copy_offset: { ...pasted.copy_offset } }) };
     return {
-        ...pasted, machines, blueprint: session,
+        ...pasted, ...rows, machines, blueprint: session,
         fill: values.item === null ? null : { values: { ...values, item: values.item }, source: suggestion?.source ?? 'inferred',
             ...(suggestion?.belt_limit !== undefined && { belt_limit: suggestion.belt_limit }),
             ...(suggestion?.build_limit !== undefined && { build_limit: suggestion.build_limit }) },

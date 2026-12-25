@@ -1,0 +1,8 @@
+{
+  "name": "clock-generator-workspace",
+  "private": true,
+  "workspaces": [
+    "clock-generator",
+    "clock-generator-ui"
+  ]
+}

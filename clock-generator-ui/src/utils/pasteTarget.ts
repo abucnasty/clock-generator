@@ -1,9 +1,10 @@
 import type { ItemRef, SetpointRate } from 'clock-generator/light';
 import type { SuggestedTarget } from 'clock-generator/browser';
-import { copiesText, formatNumberText, formatRateText } from './numberText';
+import { ALL_DECIMALS, copiesText, formatNumberText, formatRateText } from './numberText';
 import { productKindOf } from './fluids';
 import { nameInSentence } from './entityLabel';
 import { entityLabel } from 'clock-generator/light';
+import { highestRoundedRate } from './targetRateLimit';
 
 export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
 export const MODELED_FLUID_SETPOINT_CAPTION = 'The clock uses fluid made and used over each period.';
@@ -17,32 +18,25 @@ export interface TargetValues<Rate extends SetpointRate = SetpointRate, Item ext
     copy_offset?: { x: number; y: number };
 }
 
-/** Decimals the target a paste fills in keeps */
+/** Decimals of what the machines make, in the captions */
 const TARGET_DECIMALS = 3;
 
 /**
- * The target a paste fills in: the suggestion's rate floored to 3 decimals. The suggestion is the most the machines
- * make, so it is never rounded up past it, and float noise from the mod (1.8000000000000003) goes. The gap to the next
- * copy comes with it where the export states one.
+ * The target a paste fills in: the suggestion's rate, the most the machines make in all its copies, as the highest rounded
+ * setpoint. The gap to the next copy comes with it where the export states one.
  */
 export function targetToFill(suggestion: SuggestedTarget): TargetValues<number, ItemRef> {
-    const scale = 10 ** TARGET_DECIMALS;
-    const max = suggestion.target.items_per_second;
-    // the small nudge keeps a value such as 1.8 (1.7999999…98 when scaled) from flooring a step too low; a nudge that
-    // lands above the true maximum (22.9689999…) takes the step back, so the target never asks for more than it
-    const nudged = Math.floor(max * scale + 1e-6) / scale;
-    const floored = nudged > max ? nudged - 1 / scale : nudged;
-    const { item, copies, copy_offset } = suggestion.target;
-    return { item, items_per_second: Math.round(floored * scale) / scale, copies,
+    const { item, items_per_second, copies, copy_offset } = suggestion.target;
+    return { item, items_per_second: highestRoundedRate(items_per_second), copies,
         ...(copy_offset !== undefined && { copy_offset: { x: copy_offset.x, y: copy_offset.y } }) };
 }
 
 /**
  * The Target Output row of the paste's confirm dialog, with the recipe's name given by `name`: "Target Output: Logistic
- * science pack, up to 22.968/s, 1 copy"
+ * science pack, up to 22/s, 1 copy"
  */
 export function targetRowLabel(target: TargetValues, name: (item: ItemRef) => string): string {
-    const rate = formatRateText(target.items_per_second, { max_decimals: TARGET_DECIMALS, product_kind: productKindOf(target.item) });
+    const rate = formatRateText(target.items_per_second, { max_decimals: ALL_DECIMALS, product_kind: productKindOf(target.item) });
     return `Setpoint: ${target.item === null ? 'No item' : name(target.item)}, up to ${rate}, ${copiesText(target.copies)}`;
 }
 
@@ -75,7 +69,7 @@ export function targetRowCaption(source: SuggestedTarget['source'], belt_limit?:
     }
     return source === 'mod'
         ? 'From the Factorio export. This is the maximum output; you can lower the rate after importing.'
-        : 'Estimated maximum output of the imported machines. You can lower the rate in the Setpoint panel after importing.';
+        : 'Estimated maximum output of the imported machines, rounded down. You can lower the rate in the Setpoint panel after importing.';
 }
 
 /**
@@ -86,10 +80,10 @@ export function maximumTargetNote(source: SuggestedTarget['source']): string | n
     return source === 'mod' ? 'At the maximum the clock has no room to go back to its rate after a supply stop or an output blockage; lower the rate for headroom.' : null;
 }
 
-/** Said under the row when Target Output is already set, so the row starts unticked */
-export function replacesTargetNote(current: TargetValues, name: (item: ItemRef) => string): string {
+/** Said under the ticked row over a build with a setpoint: the import writes another (`writes`), or none */
+export function replacesTargetNote(current: TargetValues<SetpointRate, ItemRef>, writes: boolean, name: (item: ItemRef) => string): string {
     const rate = formatRateText(current.items_per_second, { product_kind: productKindOf(current.item) });
-    return `Tick to replace your current target (${current.item === null ? 'no item' : nameInSentence(name(current.item))} at ${rate}).`;
+    return `${writes ? 'Replaces' : 'Clears'} your current setpoint (${nameInSentence(name(current.item))} at ${rate}).`;
 }
 
 export const NO_TARGET_NOTE = 'Could not tell what the build makes. Set the setpoint after importing.';

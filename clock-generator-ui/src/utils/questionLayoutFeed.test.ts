@@ -1,7 +1,8 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { placeOfQuestion, questionLayoutFeed, pictureOf, type FeedQuestion, type FeedSource } from './questionLayoutFeed';
-import { madeBuild } from '../test/madeBuild';
+import { madeBuild, workerAnswerOfEntities } from '../test/madeBuild';
+import { pictureNumberOf } from './selectionIds';
 
 const machine = (id: number) => ({ id, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: 0, crafting_speed: 1, position: { x: id * 4, y: 0 } });
 const belt = (id: number, [first, second]: [string, string]): FeedSource['belts'][number] => ({
@@ -46,6 +47,7 @@ const paste = (): FeedSource => ({
             drills: [drill(1, '')],
         },
         not_clocked: [],
+        left_out_drills: [],
     } as unknown as FeedSource['layout'],
 });
 
@@ -89,6 +91,22 @@ describe('the lists the layout view is given while the import is asked', () => {
         expect(feed.chests).toEqual([]);
         expect(ids(feed.machines)).toEqual([1, 2]);
         expect(questionLayoutFeed({ ...paste(), machines: [] }).machines).toEqual([]);
+    });
+});
+
+describe('the numbers of the machines without a row', () => {
+    const made = (entity_number: number, x: number, recipe?: string) => ({ entity_number, name: 'assembling-machine-2', position: { x, y: 1.5 }, ...(recipe && { recipe }) });
+    // the machines with a recipe are Machine 1 and Machine 2; those without are entities 1, 2 and 9
+    const pasted = workerAnswerOfEntities([made(1, 1.5), made(2, 11.5), made(3, 21.5, 'iron-gear-wheel'), made(4, 31.5, 'copper-cable'), made(9, 41.5)]);
+
+    it('are the blueprint\'s where no other machine has it, else the next free one', () => {
+        const feed = questionLayoutFeed(pictureOf(pasted));
+        expect(ids(feed.machines)).toEqual([1, 2]);
+        expect(feed.not_clocked.map(row => [row.entity_number, row.number])).toEqual([[1, 3], [2, 4], [9, 9]]);
+    });
+
+    it('are the ones a message uses', () => {
+        expect([1, 2, 3, 4, 9].map(number => pictureNumberOf(pasted, number))).toEqual([3, 4, 1, 2, 9]);
     });
 });
 

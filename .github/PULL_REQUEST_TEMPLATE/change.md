@@ -1,10 +1,10 @@
 ## Summary
 
-{one line, then the smallest picture of the change: pseudocode, call tree, file tree or diff-sketch}
+{two to five whole sentences. First what the change does for the user, or what was wrong. Then how it was and how it is, "Previously ... Now ...", with the reason. A sketch (pseudocode, call tree, file tree or diff) only when it shows more than the sentences. What else a reviewer needs goes below in a `<details>` block, also in whole sentences}
 
 ## Evidence
 
-{the best there is, before → after: game recording against the simulator, the test that failed and now passes, the jobs the blast moved, a UI screenshot}
+{the best there is, each result a whole sentence with its comparison, such as "after 62 ticks the chest has 94 scrap, previously 61": game recording against the simulator, the test that failed and now passes, the jobs the blast moved, a UI screenshot right after the sentence it shows}
 
 factorio: {what ran, or not run}
 
@@ -14,5 +14,6 @@ factorio: {what ran, or not run}
 **Affects:** {whose builds, saved configs, CI time, or none}
 
 **Blast:** {zero-change | N jobs moved, listed | selective: jobs | not run: reason}
-**Changelog:** {CHANGELOG.md}: {the exact entry}, or none: no user impact
-**Version:** {generator version | none}
+**Changelog:** {none: no user impact, or one line below for each entry}
+- {Added|Changed|Fixed|Removed}: {simulation|generation|blueprint|ui}: {the change}
+**Version:** none

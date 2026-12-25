@@ -1,18 +1,21 @@
-import { isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
+import { entityLabel, isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
 import type { ImportBuild, RepeatedUnitConversionPlan } from 'clock-generator/browser';
 import type { PastedBlueprint } from '../worker/types';
-import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS } from './blueprintPaste';
+import type { NamedEntity } from './entityMentions';
+import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS, pasteCauseName } from './blueprintPaste';
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
     code: 'failed' | 'circuit-recipe' | 'requester' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'lane-rate' | 'product' | 'asking' | 'geometry' | 'crossings' | 'setpoint' | 'nothing';
     text: string;
     progress: boolean;
+    /** The entity of the paste that the words name */
+    names?: readonly NamedEntity[];
 }
 
 /** What decides whether a paste can be imported: the preview of what Import would apply, and the state of the paste */
 export interface PasteState {
-    preview: { counts: readonly { replacing: boolean }[]; crossings: readonly unknown[]; geometry_problem: string | null };
+    preview: { counts: readonly { replacing: boolean; incoming: number }[]; crossings: readonly unknown[]; geometry_problem: string | null };
     /** The setpoint row is checked and has a setpoint to write */
     writes_setpoint: boolean;
     /** A pasted blueprint's state; null for any other paste */
@@ -24,6 +27,8 @@ export interface PasteState {
         requester_blockers?: ImportBuild['requester_blockers'];
         paste_causes?: ImportBuild['paste_causes'];
         choosing_product?: 'section' | 'blueprint';
+        /** The number the picture shows for an entity of the paste, which the words call it by (`pictureNumberOf`) */
+        pictureNumber?: (entity_number: number) => number;
     } | null;
     itemLabel?: (item: string | ItemRef) => string;
     /** The crossings of this preview are acknowledged */
@@ -45,15 +50,18 @@ export interface PasteState {
  */
 export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledged, itemLabel = item => isItemRef(item) ? defaultItemLabel(item) : item, setpoint_draft = null, setpoint_precision = null, lane_rate_drafts = 0 }: PasteState): ImportCause[] {
     const causes: ImportCause[] = [];
+    const shown = blueprint?.pictureNumber ?? (number => number);
     if (blueprint?.failed) causes.push({ code: 'failed', text: BLUEPRINT_FAILED_PROMPT.text, progress: false });
     for (const number of blueprint?.missing_circuit_recipes ?? []) {
-        causes.push({ code: 'circuit-recipe', text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(number), progress: false });
+        causes.push({ code: 'circuit-recipe', text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(shown(number)), progress: false, names: [{ name: entityLabel('machine', shown(number)), entity: { entity_number: number } }] });
     }
     for (const blocker of blueprint?.requester_blockers ?? []) {
-        causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester(blocker, itemLabel), progress: false });
+        causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester({ ...blocker, entity_number: shown(blocker.entity_number) }, itemLabel), progress: false });
     }
     for (const cause of blueprint?.paste_causes ?? []) {
-        causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(cause, itemLabel), progress: false });
+        const said = { ...cause, entity_number: shown(cause.entity_number) };
+        causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(said, itemLabel), progress: false,
+            names: [{ name: pasteCauseName(said), entity: { entity_number: cause.entity_number } }] });
     }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
     if (lane_rate_drafts > 0) causes.push({ code: 'lane-rate', text: `Correct the rate of ${lane_rate_drafts} ${lane_rate_drafts === 1 ? 'lane' : 'lanes'}.`, progress: false });
@@ -63,7 +71,10 @@ export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledge
     if (preview.crossings.length > 0 && !acknowledged) causes.push({ code: 'crossings', text: IMPORT_CAUSE_WORDS.crossings, progress: false });
     if (writes_setpoint && setpoint_draft) causes.push({ code: 'setpoint', text: `Correct the setpoint's ${setpoint_draft}.`, progress: false });
     if (writes_setpoint && setpoint_precision) causes.push({ code: 'setpoint', text: setpoint_precision, progress: false });
-    if (!writes_setpoint && !preview.counts.some(row => row.replacing)) causes.push({ code: 'nothing', text: IMPORT_CAUSE_WORDS.nothing, progress: false });
+    // an import that writes no pasted row never empties a list, also where it writes a setpoint
+    const writes_rows = preview.counts.some(row => row.replacing && row.incoming > 0);
+    const empties = preview.counts.some(row => row.replacing && row.incoming === 0);
+    if (!writes_rows && (!writes_setpoint || empties)) causes.push({ code: 'nothing', text: IMPORT_CAUSE_WORDS.nothing, progress: false });
     return causes;
 }
 
@@ -106,7 +117,7 @@ export function selectedPasteCauses(pasted: PastedBlueprint, repeat: RepeatView 
         return kept_rows === null || entity.row === undefined || kept_rows.has(`${entity.row.list}:${entity.row.id}`);
     };
     return causes.filter(cause => {
-        if (cause.code === 'quality-module') {
+        if (cause.code === 'unknown-recipe') {
             return cause.unresolved.length > 0 || [cause.entity_number, ...cause.dependencies].some(keepsEntity);
         }
         if (cause.code === 'mixed-quality-lane') return cause.pieces.some(keepsEntity);
