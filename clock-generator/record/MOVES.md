@@ -8,6 +8,15 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: land a side load at an underground entrance after a run of belts (#1442)
+
+A side load onto an underground entrance that ends a longer line of the output belt lands at the entrance, as in the game. Before, it landed at
+the start of that line. Only the results hash of nine clocks in these two jobs moved. Their recorded verdict, rate, window cycle, wake-ups and
+windows are the same, and so are the clocks. The lines below say what changed in the trials on copies.
+
+- config-MILITARY_SCIENCE_240: `coordinated_sources`, selected, recovers after 10 window cycles in its slowest loss trial on the copies instead of 9. In the four `round_robin_polling` clocks, not selected, some proofs close after another number of window cycles. `time_study_windows`, not selected and unstable before and after, makes 236.8 packs a second on the copies instead of 230.03, since copy 5 misses 245 of its 3,672 swings instead of 763.
+- config-LOGISTIC_SCIENCE_240: in `takt_batches_observed`, selected, and in `time_study_windows` and `takt_batches_swings_2`, not selected, some proofs close after another number of window cycles.
+
 ## fix: judge every clock of a build with its outside supply
 
 A build can state the inserters that fill a shared belt from chests. The first clock of the plan, Coordinated Sources and the clocks of the page were

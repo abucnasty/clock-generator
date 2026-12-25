@@ -18,7 +18,7 @@ import { clockIdentity } from '../../../../src/crafting/clock/clock-identity';
 import { recordSimulationTimeline } from '../../../../src/crafting/run-log/record-timeline';
 import { EntityId } from '../../../../src/entities';
 import { GROUP_GAP_TILES } from '../../../../src/crafting/installation';
-import { reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
+import { entityRouteProblemsOf, reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lanes/shared-lane-verdict';
 import type { SharedLaneLoss } from '../../../../src/crafting/shared-lanes/shared-lane-verdict-types';
 import { isNotChecked } from '../../../../src/crafting/assessment';
@@ -29,6 +29,7 @@ import { lithiumSiloCases } from '../lithium-plate-80-silo-chest-clock-fixtures'
 import type { ProofLedgerRow } from '../../../../src/crafting/assessment';
 import { agricultural_backed_up } from './variants';
 import { assertWitnesses } from './return-witnesses';
+import { EGG_LOOP_WINDOWS } from '../../../crafting/egg-loop-windows';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const selectedOf = (generated: ClockAlternativesResult): ClockAlternative => generated.alternatives[generated.selected_index];
@@ -134,6 +135,33 @@ const agricultural_science: JobCheck[] = [
             const held = stock.inserters.find(it => it.inserter_id === 'inserter:12')!.held;
             const moved = held.slice(0, 3 * 480).reduce((sum, count, tick) => sum + (tick > 0 && count < held[tick - 1] ? held[tick - 1] - count : 0), 0);
             expect(moved).toBe(3 * 400);
+        },
+    },
+    {
+        // On the clock of an output window every 19.2 ticks the science biochamber is under its block nearly all the time, so 9 and 10
+        // get a window a hand, 20 ticks of every 96, placed where the clock holds with them; 5 and 8 take turns after each output
+        // window, 11 ticks of every 19.2, which leaves an egg biochamber 9 ticks without a window of its feeder: it holds a
+        // craft's egg to spare and more (loopStockShortOf). The clock gets back from every loss on every copy. That it holds from every
+        // start: src/crafting/agricultural-science-loop-windows-ranking.generation.test.ts, on the windows held here
+        name: 'Time-Study Windows has windows on 5, 8, 9 and 10, is stable through every loss, and has a craft to spare',
+        run: ({ generated }) => {
+            const { result, assessment, verdict } = byMaker(generated, 'derived');
+            expect(result.loop_windows?.inserter_ids.slice().sort()).toEqual(['inserter:10', 'inserter:5', 'inserter:8', 'inserter:9']);
+            expect(result.loop_windows?.in_loop_ids?.slice().sort()).toEqual(['inserter:5', 'inserter:8']);
+            expect(verdict).toBe('stable');
+            expect(assessment.disturbance_trial).toMatchObject({ survives: true, broken_by: [] });
+            expect(assessment.shared_lane_losses ?? []).toEqual([]);
+            expect(assessment.loop_stock_bound!.sink_stock_margin_crafts).toBeGreaterThanOrEqual(0);
+            for (const id of ['inserter:5', 'inserter:8', 'inserter:9', 'inserter:10']) expect(result.clock_windows[id]?.length ?? 0, id).toBeGreaterThan(0);
+        },
+    },
+    {
+        name: 'Time-Study Windows has the windows its start check runs: 400 packs in 480 ticks at 1 output swing',
+        run: ({ generated }) => {
+            const { clock_windows, simulation_duration, stability_check, used_terminal_swing_count } = byMaker(generated, 'derived').result;
+            expect(clock_windows).toEqual(EGG_LOOP_WINDOWS);
+            expect([simulation_duration.ticks, stability_check.expected_output_items, used_terminal_swing_count]).toEqual([480, 400, 1]);
+            expect(stability_check.as_built?.holds).toBe(true);
         },
     },
 ];
@@ -746,11 +774,12 @@ const military_science240: JobCheck[] = [{
     },
 }, {
     // from tighten-verified-clock.generation.test.ts: tightening the selected clock keeps the copies' recovery
-    name: 'the selected clock survives the loss trials on copies and recovers within 9 window cycles',
+    // 9 before the side loads of the output belt landed at their underground entrances: eight of the ten landed eight tiles upstream of theirs
+    name: 'the selected clock survives the loss trials on copies and recovers within 10 window cycles',
     run: ({ generated }) => {
         const trial = selectedOf(generated).assessment.disturbance_trial?.on_copies;
         expect(trial).toMatchObject({ survives: true });
-        expect(trial?.recovered_after_window_cycles).toBeLessThanOrEqual(9);
+        expect(trial?.recovered_after_window_cycles).toBeLessThanOrEqual(10);
     },
 }, {
     // from checked-lanes.generation.test.ts
@@ -962,7 +991,81 @@ const automation240: JobCheck[] = [
     },
 ];
 
-const rocket_fuel: JobCheck[] = [{
+/** Every inserter and drill a clock leaves always on has a reason, on every clock of the job (`entityRouteProblemsOf`) */
+const always_on_reasons: JobCheck = {
+    name: 'names why every inserter and drill a clock leaves always on is',
+    run: ({ config, generated }) => { expect(entityRouteProblemsOf(config, generated)).toEqual([]); },
+};
+
+// The clocks of a rocket fuel sample whose three nutrient inserters and one seed inserter are outside the plan (ROCKET_FUEL_60)
+const rocket_fuel: JobCheck[] = [always_on_reasons, {
+    name: 'makes each of its clocks',
+    run: ({ generated }) => {
+        expect(generated.alternatives.map(it => it.maker)).toEqual(['planned-belt-slack', 'fractional', 'derived', 'shifted-swings', 'swings-2']);
+    },
+}, {
+    name: 'the four clocks at the planned swing count are stable as built at 60 a second',
+    run: ({ generated }) => {
+        for (const maker of ['planned-belt-slack', 'fractional', 'derived', 'shifted-swings']) {
+            const clock = byMaker(generated, maker);
+            expect(clock.verdict, maker).toBe('stable');
+            expect(clock.result.stability_check.as_built?.holds, maker).toBe(true);
+            expect(clock.assessment.items_per_second, maker).toBe(60);
+        }
+    },
+}, {
+    // the sample states no positions of its three bioflux inserters, which take from one lane: the distance between them is
+    // not known, so the lane is not run with them together, and its row says so
+    name: 'gives the bioflux lane the code of an unknown distance between its inserters',
+    run: ({ generated }) => {
+        expect(byMaker(generated, 'derived').checked_lanes?.rows.find(row => row.belt_id === 1 && row.lane === 1)?.state)
+            .toEqual({ kind: 'not_checked', reason: { code: 'taker_spacing_unknown' } });
+    },
+}, {
+    name: 'clocks the fuel and seed inserters outside the plan',
+    run: ({ generated }) => {
+        const clocks = Object.values(byMaker(generated, 'planned-belt-slack').result.unplanned_inserter_clocks ?? {});
+        expect(clocks.filter(clock => clock.kind === 'fuel').length).toBe(3);
+        expect(clocks.filter(clock => clock.kind === 'by-product').length).toBe(1);
+    },
+}, {
+    // A rocket fuel biochamber's slot is filled up to 11 nutrients and the jellynut one's to 9. In a run of the
+    // exported clock they lasted at least 208 and 246 ticks, as in game. Less the 14 ticks a hand takes to arrive,
+    // the fuel clocks are 192 and 224, divisors of 21 window cycles, so one clock of 2688 ticks holds them; on the 128
+    // tick clock both were 64. The sample's belts move: with the belt pickup slack the view measures 208 and
+    // 248, and 216 and 248 with them backed up, where it has none: the machines idle briefly on the jellynut wait and burn slower, while the sizing keeps the sure bound.
+    // The job's clock is tightened: its fuel clocks and these figures are those of the clock before it.
+    name: 'looks at each fuel slot nearly as seldom as its fuel is sure to last, on fuel clocks of their own',
+    run: ({ config, generated }) => {
+        const { unplanned_inserter_clocks, fuel_plan, fuel_consumption_view } = byMaker(generated, 'planned-belt-slack').result;
+        const fuel_moduli = config.inserters
+            .filter(it => it.source.type === 'belt' && it.source.id === 3)
+            .map(it => [it.sink.id, unplanned_inserter_clocks![`inserter:${it.id}`]] as const);
+        expect(fuel_moduli).toHaveLength(3);
+        for (const [machine_id, clock] of fuel_moduli) {
+            expect(clock.own_clock).toBe(true);
+            expect(clock.modulus).toBe(machine_id === 2 ? 224 : 192);
+            expect(clock.window).toEqual({ start: 0, end: 7 });
+        }
+        expect(fuel_plan?.merged_clock_ticks).toBe(2688);
+        const lasted = fuel_consumption_view!.fuel_levels.map(levels => levels.limit_lasts_ticks);
+        // PROVISIONAL: decision pending a re-check under the staged start
+        // (246 before the staged start, 247 from it)
+        expect(lasted[0]).toBe(208);
+        expect(lasted[1]).toBeGreaterThanOrEqual(245);
+        expect(lasted[2]).toBe(208);
+    },
+}, {
+    // the observed windows are run as they are for the view, not observed again
+    name: 'has the fuel every burner machine held in the fuel consumption view of every clock alternative',
+    run: ({ generated }) => {
+        for (const alternative of generated.alternatives) {
+            const view = alternative.result.fuel_consumption_view!;
+            expect(view.fuel_levels.map(levels => levels.machine_id), alternative.id).toEqual(['machine:1', 'machine:2', 'machine:3']);
+            view.fuel_levels.forEach(levels => expect(Number.isFinite(levels.min_level), alternative.id).toBe(true));
+        }
+    },
+}, {
     name: 'fully confirms Time-Study Windows when shortened confirmation needs sampled recovery',
     run: ({ generated }) => {
         const check = byId(generated, 'time_study_windows').result.stability_check.as_built;
@@ -971,11 +1074,125 @@ const rocket_fuel: JobCheck[] = [{
     },
 }];
 
+// Two iron bacteria cultivation biochambers that give each other the bacteria a craft starts from (IRON_BACTERIA_380_CULTIVATION). Each has two
+// inserters to a chest (1 and 3, 4 and 6); 7 and 8 go between the machines; 9 and 10 bring bioflux and nutrients.
+// Recorded in Factorio for 36000 ticks a clock: 576 bacteria in each of 399 window cycles on the subtick clock,
+// exactly 380 a second, and in each of 400 window cycles on the clock rounded to 90 ticks, 384 a second. With belt
+// windows of 8 ticks the subtick clock made 373: a fifth of them closed on a partly filled hand.
+// Recorded again on the scaffold in the samples, for 72,576 ticks: 10,944 in each of the 42 repeats
+// of 1728 ticks the subtick clock counts, which cut into their 19 window cycles are 576 in each of 798. These tests
+// were skipped for a day because the long run counted a window cycle of 90.947 ticks in bins of 90, which hold 570 of
+// the 576; the clock and the belt pickup rules were never at fault.
+// Recorded on that scaffold, 36,000 ticks each: batched swings at 2 output swings a cycle and
+// observed windows move 10,944 in each of 20 repeats too. The simulator had batched swings at 2 swings at 338 a
+// second for as long as it opened every window a tick early.
+// The clock at 6 output swings, which the job does not list: src/crafting/generate-blueprint.generation.test.ts
+const LOOP_INSERTERS = ['inserter:7', 'inserter:8'];
+const iron_bacteria: JobCheck[] = [always_on_reasons, {
+    // the observed windows give the loop's inserters windows too, so they wake fewest
+    name: 'the observed windows hold the target of 380 a second at 2 output swings each output cycle',
+    run: ({ generated }) => {
+        const observed = byMaker(generated, 'derived-subtick');
+        expect(observed.label).toBe('Time-Study Windows: 2 output swings each output cycle, subtick clock');
+        expect(observed.verdict).toBe('stable');
+        expect(observed.assessment.items_per_second).toBeCloseTo(380, 6);
+    },
+}, {
+    name: 'does not call a clock stable whose swings do not come out whole for each output inserter',
+    run: ({ generated }) => {
+        const odd = generated.alternatives.filter(a => /(: | )?[135] output swings? each output cycle/.test(a.label));
+        // with 3 output swings, with 1, and the smaller Time Study with 1
+        expect(odd.map(a => a.maker)).toEqual(['fractional-subtick', 'swings-1-subtick', 'time_study_smaller']);
+        expect(odd.filter(a => a.verdict === 'stable').map(a => a.id)).toEqual([]);
+    },
+}, {
+    // a biochamber takes bacteria under a limit of 28, which holds a hand of 16, so a hand it refuses is taken at the next
+    // window: each loop inserter gets a window of a swing and a tick for each of its 2 hands a window cycle, from midway
+    // between the openings of its source's first two output windows (inLoopInserterWindows); in the observed windows too
+    name: 'gives the inserters between the machines a window for each hand in the observed windows',
+    run: ({ generated }) => {
+        const { clock_windows, loop_windows } = byMaker(generated, 'derived-subtick').result;
+        for (const id of LOOP_INSERTERS) expect(clock_windows[id], id).toEqual([{ start: 5, end: 13 }, { start: 50, end: 58 }]);
+        expect(loop_windows?.in_loop_ids?.slice().sort()).toEqual(LOOP_INSERTERS);
+    },
+}, {
+    // the belt a clock is made for follows the config's lanes, whatever its window cycle: these lanes are not dead ends
+    name: 'names every clock a moving belt clock on its clock of 90.947 ticks',
+    run: ({ generated }) => {
+        expect(generated.alternatives.length).toBeGreaterThan(0);
+        expect(generated.alternatives.map(a => a.belt)).toEqual(generated.alternatives.map(() => ({ kind: 'moving' })));
+        expect(generated.alternatives.some(a => a.id.endsWith('_subtick'))).toBe(true);
+        expect(generated.alternatives[0].description).toContain('Made for a moving belt.');
+    },
+}];
+
+// Advanced circuits at 230 a second: a window cycle of 12672/23 ticks, a subtick clock. Pitch Pickups builds on the Takt
+// Batches windows, which hold neither with nor without the room for one more hand; its own finished windows hold
+// without it. On a window cycle of part ticks the room is decided on those: its belt inserters (3 and 6) keep their
+// planned windows, 29 to 48 the first.
+const advanced_circuit_230: JobCheck[] = [{
+    name: 'Pitch Pickups holds its rate on a window cycle of part ticks',
+    run: ({ generated }) => {
+        const { simulation_duration, stability_check } = byMaker(generated, 'full-hand-subtick').result;
+        expect(Number.isInteger(simulation_duration.ticks)).toBe(false);
+        expect(stability_check.holds).toBe(true);
+    },
+}, {
+    name: 'Pitch Pickups gives its belt inserters no room for one more hand, as their windows hold without it',
+    run: ({ generated }) => {
+        const { clock_windows } = byMaker(generated, 'full-hand-subtick').result;
+        for (const id of ['inserter:3', 'inserter:6']) {
+            expect(clock_windows[id]?.find(window => window.start === 29), id).toEqual({ start: 29, end: 48 });
+            // no window carried over the end of the window cycle by the room
+            expect(clock_windows[id]?.[0].start, id).toBe(29);
+        }
+    },
+}];
+
+// Utility science with the processing units and the low density structure on one belt (UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT).
+// Its clocks were confirmed to hold full output in game with their windows from before the belt window trim. The observed windows
+// before the tightening of the selected clock: src/crafting/output-swings.generation.test.ts
+const utility120_one_belt: JobCheck[] = [always_on_reasons, {
+    // two other range sets, now in the git history, were also confirmed in the game with this configuration.
+    // the configuration, as a blueprint to try it in the game:
+    // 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
+    // confirmed in game, along with the stable clock alternatives below, before the belt window trim; the last
+    // hand starts a tick earlier since then, in the tick after the craft start that made room for it
+    name: 'the inserter with two items takes its hands of the planned clock in the ticks confirmed in the game',
+    run: ({ generated }) => {
+        const history = byMaker(generated, 'planned-belt-slack').result.transfer_history;
+        const taken = history.getOrThrow([...history.keys()].find(it => it.id === EntityId.forInserter(3).id)!);
+        expect(taken.map(it => [it.tick_range.start_inclusive, it.tick_range.end_inclusive]).sort((a, b) => a[0] - b[0]))
+            .toEqual([[13, 25], [25, 36], [181, 193], [193, 204], [214, 225]]);
+    },
+}, {
+    name: 'the planned and the observed windows are stable',
+    run: ({ generated }) => {
+        for (const maker of ['planned-belt-slack', 'derived']) expect(byMaker(generated, maker).verdict, maker).toBe('stable');
+    },
+}, {
+    // inserter 1 and 3 windows end 3 ticks earlier since belt windows close before their last return swing,
+    // and inserter 3's last one more since its last hand after a craft start comes a tick sooner; they stay
+    // open the 4 ticks of belt pickup slack after their last pickup already, and none are added; inserter 2's
+    // close a tick earlier, before the hand that left it asleep on its machine's list at the switch-off
+    name: "batched swings for a moving belt keep the belt pickup slack inside the belt input inserters' windows",
+    run: ({ generated }) => {
+        expect(byMaker(generated, 'planned-belt-slack').result.clock_windows).toEqual({
+            'inserter:2': [{ start: 1, end: 48 }, { start: 169, end: 208 }],
+            'inserter:3': [{ start: 13, end: 33 }, { start: 181, end: 201 }, { start: 214, end: 222 }],
+            'inserter:1': [{ start: 206, end: 214 }],
+        });
+    },
+}];
+
 export const SAMPLE_CHECKS: Record<string, JobCheck[]> = {
     'config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN': productivity_chain,
     'config-AGRICULTURAL_SCIENCE_250': [...agricultural_science, ...agricultural_backed_up],
     'config-PROCESSING_UNIT_80_CIRCUIT_EXPORT': circuit_export,
     'config-ROCKET_FUEL_60': rocket_fuel,
+    'config-IRON_BACTERIA_380_CULTIVATION': iron_bacteria,
+    'config-ADVANCED_CIRCUIT_230': advanced_circuit_230,
+    'config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT': utility120_one_belt,
     'config-STEEL_PLATE_26_WAGON_CHEST': steel_wagon,
     'config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN': utility480,
     'config-UTILITY_SCIENCE_320_METERED_TAKERS': utility320,

@@ -36,6 +36,9 @@ mining drill.
 To start the clock again, set the **Clock lock** to off. The clock starts again at 1. The first window cycle after this
 can be one tick longer or shorter.
 
+After a stop, a build for agricultural science can run out of pentapod eggs and make no more packs. Stop the clock, put
+18 eggs into each egg biochamber, and start the clock again.
+
 ## Related information
 
 - [Paste a blueprint of your build](paste-a-blueprint.md)
