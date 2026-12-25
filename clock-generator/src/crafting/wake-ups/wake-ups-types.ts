@@ -1,5 +1,5 @@
-import type { ItemMap, ItemRef } from '../data/item-ref';
-import { FactorioInserterState } from '../state/factorio-state-names';
+import type { ItemMap, ItemRef } from '../../data/item-ref';
+import { FactorioInserterState } from '../../state/factorio-state-names';
 import type { ItemStockSeries } from './machine-stock';
 
 /**

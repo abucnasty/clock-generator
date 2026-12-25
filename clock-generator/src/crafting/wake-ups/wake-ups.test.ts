@@ -1,6 +1,6 @@
 import path from "path";
-import { itemRef } from "../data/item-ref";
-import { readCommittedJson } from "../../tests/committed-data.cjs";
+import { itemRef } from "../../data/item-ref";
+import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import { describe, expect, it } from "vitest";
 import { ghostWakeUps, wakeUps } from "./wake-ups";
 import { returnTicksOf, WatchedMachine, WatchingInserter } from "./wake-ups-types";
@@ -224,7 +224,7 @@ const CHESTS = "wake-ups-capture-electromagnetic-science-2.1.24.json.zst";
 function capture(file: string = FRONT_EXIT): { inserters: WatchingInserter[]; machines: WatchedMachine[]; ticks: number; woken: Map<string, number[]> } {
     interface Series { source: string; sink: string; states: [number, string][]; held: number[]; held_item: [number, string][];
         hand_size: number; return_ticks: number; drop_room?: [number, boolean][]; woken_by_machine: number[] }
-    const fixture = readCommittedJson(path.join(__dirname, "fixtures", file)) as {
+    const fixture = readCommittedJson(path.join(__dirname, "..", "fixtures", file)) as {
         machine: { products_finished: number[]; true_starts: [number, boolean][]; outputs: Record<string, number[]> };
         inserters: Record<string, Series>;
     };
@@ -286,7 +286,7 @@ function agriculturalCapture(): { inserters: WatchingInserter[]; machines: Watch
         hand_size: number; return_ticks: number; woken_by_machine: [number, string][] }
     interface Machine { products_finished: [number, number][]; true_starts: number[]; fuel_taken: number[]; fuel_put_in: number[];
         outputs: Record<string, [number, number][]> }
-    const fixture = readCommittedJson(path.join(__dirname, "fixtures", AGRICULTURAL)) as {
+    const fixture = readCommittedJson(path.join(__dirname, "..", "fixtures", AGRICULTURAL)) as {
         ticks: number; count_from: number; machines: Record<string, Machine>; inserters: Record<string, Series>;
     };
     const { ticks } = fixture;
@@ -394,7 +394,7 @@ function metallurgicCapture(lines = true): { inserters: WatchingInserter[]; mach
     interface Series { source: string; sink: string; states: [number, string][]; held: [number, number][]; held_item: [number, string][];
         hand_size: number; return_ticks: number; belt_lines?: WatchingInserter["belt_lines"]; woken_by_machine: [number, string][] }
     interface Machine { products_finished: [number, number][]; true_starts: number[]; outputs: Record<string, [number, number][]> }
-    const fixture = readCommittedJson(path.join(__dirname, "fixtures", METALLURGIC)) as {
+    const fixture = readCommittedJson(path.join(__dirname, "..", "fixtures", METALLURGIC)) as {
         ticks: number; count_from: number; machines: Record<string, Machine>; inserters: Record<string, Series>;
     };
     const { ticks } = fixture;

@@ -17,7 +17,7 @@ import { withTickPurpose } from "../tick-ledger";
 
 /** A run of the build on windows the full-hand search tries: its ticks are the search's */
 const runClockOnBuild: typeof runClockOnWindows = (...args) => withTickPurpose("pitch_pickups", () => runClockOnWindows(...args), { claim: true });
-import { StockRecording } from "../machine-stock";
+import { StockRecording } from "../wake-ups/machine-stock";
 import { Confirmed, QuickTrial, SearchReport, confirm, quickTrial, search } from "./search";
 import { SpareOutputWindows, withSingleSwingOutput } from "./transforms";
 import { transitionsOf } from "../sequence/compact-history";

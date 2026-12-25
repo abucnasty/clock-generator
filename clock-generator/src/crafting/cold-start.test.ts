@@ -6,7 +6,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { InserterStatus } from "../state";
-import { stockSeriesOf, type StockRecording } from "./machine-stock";
+import { stockSeriesOf, type StockRecording } from "./wake-ups/machine-stock";
 import { itemRef, sameItem } from "../data/item-ref";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { DEFAULT_KICK_START_ITEMS } from "./kick-start";

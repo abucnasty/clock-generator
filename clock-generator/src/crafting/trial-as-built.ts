@@ -2,8 +2,8 @@ import { windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from '../
 import type { Config } from '../config';
 import { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
-import type { StockDetail, StockRecording } from './machine-stock';
-import { longRunCounts } from './wake-count';
+import type { StockDetail, StockRecording } from './wake-ups/machine-stock';
+import { longRunCounts } from './wake-ups/wake-count';
 import { carryFindPreview, observeFindProduction, withdrawFindCheck } from './find-production-preview';
 import { currentReusableShortStarts } from './plan/run-memo';
 import { canonicalKey } from './plan/canonical-key';

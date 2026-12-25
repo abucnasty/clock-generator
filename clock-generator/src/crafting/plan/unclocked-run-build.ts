@@ -25,7 +25,7 @@ import { InventoryTransferHistory, windowHistoryOf, type WindowTransferHistory }
 import { OutputCyclePlan, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import { Logger, default_logger } from '../../common/logger';
 import type { FuelLevelSeries } from '../fuel-view';
-import type { StockRecording } from '../machine-stock';
+import type { StockRecording } from '../wake-ups/machine-stock';
 import type { TimelineRecording } from '../timeline-recording';
 import type { LossOutcome } from '../disturbance-trial';
 import { SerializableTransferHistory, serializeTransferHistory } from '../sequence/transfer-history-serializer';
