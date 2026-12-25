@@ -1,4 +1,4 @@
--- Biolabs with one inserter that brings one kind of science pack, many to a game, read in every tick.
+-- Labs with one inserter that brings one kind of science pack, many to a game, read in every tick.
 -- The probe reads at the start of a tick, before the game updates its entities: a row at t is what the update of tick t - 1 left.
 -- What the probe itself changes in tick t, it changes after that row was read.
 --
@@ -26,9 +26,12 @@
 --   (counted like t, 0 for nothing that spoils), what else lies in the slot of the pack, the trash of the lab, and one kind that does not
 --   spoil as the control, of normal quality; `others` is the lowest count of the remaining kinds
 -- options.technologies: the technologies whose units the log describes
--- options.cells: {name, force, beacons, modules, hand, source, quality, count, bar, others, mode, trials_from, events}
---   beacons       16 or 14 legendary beacons with two legendary speed modules 3 each; 0 for none
---   modules       {name, count}: legendary modules in the biolab
+-- options.price: the technology price multiplier, so that a short research lasts for the whole run. With it the probe refuses to start
+--   when a force does not research what options.forces says, or when what is left of the level is less than options.units
+-- options.cells: {name, force, lab, beacons, modules, hand, source, quality, count, bar, others, mode, trials_from, events}
+--   lab           lab: a lab of normal quality, with source chest only; without it a legendary biolab
+--   beacons       16 or 14 legendary beacons with two legendary speed modules 3 each, at a lab 12; 0 for none
+--   modules       {name, count}: legendary modules in the lab
 --   hand          the inserter's stack size (a legendary stack inserter with an override)
 --   source        chest (never empty), belt (standing, full), moving (a full belt that runs past), none (no inserter)
 --   quality       the quality of the pack under test, normal without it
@@ -43,6 +46,7 @@
 --                   the update of tick `opens` (or a whole cycle later) is the first of a window. Not with source moving
 --   second        {name, count}: a second kind of pack, on the right lane of the belt; the tested one is on the left lane
 --   until         the last tick of the log of this cell
+--   bars          with options.brief: the log has the started pack up to this tick
 --   spoils        the tick at which the packs spoil that the lab has at the start; source_spoils: the same for those of the chest or belt
 --   supply        {count, spoils, again}: a belt that stops in front of the arm gets only so many packs, and is kept full from tick `again` on
 --   spoil_hand    from this tick on the first full hand on its way to the lab is made to spoil in the next tick, once
@@ -52,7 +56,7 @@
 --                   or {t, op = "others"}: every kind that is not under test back to the packs at the start
 --                   insert and count take spoils too; {t, op = "spoil", spoils}: sets when the packs in the lab spoil
 --                   {t, op = "clear-trash"}: takes everything out of the trash of the lab
--- options.rows: {name, force, lab, quality, modules, beacons, labs, hand, kinds, source, sink, fill, fills, others, until, bars, supplied}
+-- options.rows: {name, force, lab, quality, modules, beacons, labs, hand, kinds, source, sink, fill, fills, bar, others, until, bars}
 --   labs in a row from left to right, a tile apart, with a legendary stack inserter between each two that takes from the left one. The log
 --   of a row has for every lab n its status s<n> and its count c<n>:<pack>, for every inserter its status a<n>, its hand h<n> and, with more
 --   than one kind, the slot of the held pack k<n>. Inserter n fills lab n, "out" the chest behind the last lab, "top" lab 1 from above
@@ -60,7 +64,7 @@
 --   beacons       legendary beacons with two legendary speed modules 3 in a line above and one below the row: 10 reach every biolab, 6
 --                   every lab of three tiles; without it none
 --   kinds         the packs under test. source belt: a standing, full belt left of lab 1 brings the first two, one on each lane (one kind on
---                   both), a second one above lab 1 the next two; none: no source
+--                   both), a second one above lab 1 the next two, and a fifth kind is only logged; none: no source
 --   sink          an inserter takes from the last lab into a chest
 --   fill          packs of every kind under test in each lab at the start, with a whole started pack; without it the labs start empty
 --   fills         {{pack = count, ...}, ...}: the packs of each lab at the start; bar: what is left of its started packs under test
@@ -113,6 +117,8 @@ local function queue_text(force)
     for _, technology in pairs(force.research_queue) do names[#names + 1] = technology.name end
     return #names > 0 and table.concat(names, "+") or "none"
 end
+
+if options.price then game.difficulty_settings.technology_price_multiplier = options.price end
 
 local forces = {}
 for _, spec in ipairs(options.forces) do
@@ -284,33 +290,42 @@ local function wire_clock(cell, ox, oy)
     cell.clock = {p = p, q = q, window = clock.window * q, phase = phase, decider = decider, control = control}
 end
 
+-- sixteen beacons fill the ring two tiles away from the biolab, twelve the one around a lab; the last two are left out for fourteen
+local function ring_of(half)
+    local ring, side = {}, half + 3.5
+    for step = 0, half < 2 and 2 or 3 do
+        ring[#ring + 1] = {-side + 3 * step, -side}
+        ring[#ring + 1] = {side, -side + 3 * step}
+        ring[#ring + 1] = {side - 3 * step, side}
+        ring[#ring + 1] = {-side, side - 3 * step}
+    end
+    return ring
+end
+
 local function build(spec, index)
     local ox = base.x + ((index - 1) % COLUMNS) * PITCH_X + 0.5
     local oy = base.y + math.floor((index - 1) / COLUMNS) * PITCH_Y + 0.5
     local force = forces[spec.force].force
     local cell = {spec = spec, force = force, quality = spec.quality or "normal"}
-    cell.lab = place("biolab", ox, oy, {force = force, quality = LEGENDARY})
+    local plain = spec.lab == "lab"
+    -- the middle of the lab to its side; what stands around a biolab stands one tile nearer at a lab
+    local half = plain and 1.5 or 2.5
+    assert(not plain or (spec.source == "chest" and not spec.clock and not spec.out), "only a chest at a lab")
+    cell.lab = place(spec.lab or "biolab", ox, oy, {force = force, quality = plain and "normal" or LEGENDARY})
     if spec.modules then cell.lab.get_module_inventory().insert({name = spec.modules.name, count = spec.modules.count, quality = LEGENDARY}) end
-    -- sixteen beacons fill the ring two tiles away from the biolab; the last two are left out for fourteen
-    local ring = {}
-    for step = 0, 3 do
-        ring[#ring + 1] = {-6 + 3 * step, -6}
-        ring[#ring + 1] = {6, -6 + 3 * step}
-        ring[#ring + 1] = {6 - 3 * step, 6}
-        ring[#ring + 1] = {-6, 6 - 3 * step}
-    end
+    local ring = ring_of(half)
     for beacon = 1, spec.beacons do
         local entity = place("beacon", ox + ring[beacon][1], oy + ring[beacon][2], {force = force, quality = LEGENDARY})
         entity.get_module_inventory().insert({name = "speed-module-3", count = 2, quality = LEGENDARY})
     end
-    local power = place("electric-energy-interface", ox + 3.5, oy + 3.5, {force = force})
+    local power = place("electric-energy-interface", ox + half + 1, oy + half + 1, {force = force})
     power.electric_buffer_size = 1e10
     power.power_production = 1e8
     power.energy = 1e10
-    place("substation", ox + 3.5, oy - 3.5, {force = force, quality = LEGENDARY})
+    place("substation", ox + half + 1, oy - half - 1, {force = force, quality = LEGENDARY})
 
     if spec.source == "chest" then
-        cell.chest = place("steel-chest", ox - 4, oy, {force = force})
+        cell.chest = place("steel-chest", ox - half - 1.5, oy, {force = force})
     elseif spec.source == "belt" then
         for y = 2, spec.supply and 0 or -2, -1 do
             local belt = place("turbo-transport-belt", ox - 4, oy + y, {force = force, direction = defines.direction.north})
@@ -331,7 +346,7 @@ local function build(spec, index)
         cell.drain = place("turbo-transport-belt", ox - 4, oy - 9, {force = force, direction = north})
     end
     if spec.source ~= "none" then
-        cell.inserter = place("stack-inserter", ox - 3, oy, {force = force, quality = LEGENDARY, direction = defines.direction.west})
+        cell.inserter = place("stack-inserter", ox - half - 0.5, oy, {force = force, quality = LEGENDARY, direction = defines.direction.west})
         cell.inserter.inserter_stack_size_override = spec.hand
     end
 
@@ -395,6 +410,15 @@ end
 
 local cells = {}
 for index, spec in ipairs(options.cells) do cells[index] = build(spec, index) end
+
+if options.price then
+    for index, name in ipairs(prototypes.entity.lab.lab_inputs) do assert(info.packs[index] == name, "a lab has other slots than a biolab") end
+    for _, spec in ipairs(options.forces) do
+        local research = forces[spec.name].force.current_research
+        assert((research and research.name) == (spec.research and spec.research[1]), spec.name .. " researches " .. (research and research.name or "nothing"))
+        assert(not research or research.research_unit_count >= options.units, spec.name .. ": the level is too short")
+    end
+end
 
 ---------------------------------------------------------------- what the game says happened to a research
 local happened = {}
@@ -619,7 +643,7 @@ local function read_cell(cell, t)
     local stored = lab.get_stored_durability(PACK)
     local quality = stored.quality
     if type(quality) == "userdata" then quality = quality.name end
-    local row = {t, lab.status or -1, count_of(cell), bar_text(count_of(cell), stored.durability), quality or "none"}
+    local row = {t, lab.status or -1, count_of(cell), spec.bars and t <= spec.bars and number(stored.durability) or bar_text(count_of(cell), stored.durability), quality or "none"}
     if inserter then
         local held, at = inserter.held_stack, inserter.held_stack_position
         row[#row + 1] = inserter.status or -1
@@ -918,7 +942,7 @@ local function run_tick(t)
             local effects = lab.effects or {}
             facts[t == 5 and "effects" or "effects_at_end"] = {speed = effects.speed, productivity = effects.productivity, consumption = effects.consumption,
                 speed_bonus = lab.speed_bonus, productivity_bonus = lab.productivity_bonus, beacons = lab.beacons_count,
-                base_speed = lab.prototype.get_researching_speed(LEGENDARY), drain = lab.prototype.science_pack_drain_rate_percent}
+                base_speed = lab.prototype.get_researching_speed(cell.spec.lab == "lab" and "normal" or LEGENDARY), drain = lab.prototype.science_pack_drain_rate_percent}
             if SPOILING then
                 local stack = cell.inventory[TESTED]
                 facts[t == 5 and "stack" or "stack_at_end"] = {trash_slots = cell.trash and #cell.trash or 0,

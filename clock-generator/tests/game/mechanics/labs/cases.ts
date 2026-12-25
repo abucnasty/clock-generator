@@ -42,13 +42,15 @@ export interface LabTest {
     fall: number;
 }
 
-/** One legendary biolab with its beacons, an inserter and a source of one kind of pack (probe.lua) */
+/** One lab with its beacons, an inserter and a source of one kind of pack (probe.lua) */
 export interface LabCell {
     name: string;
     force: string;
-    /** Legendary beacons with two legendary speed modules 3 each */
-    beacons: 16 | 14 | 0;
-    /** Legendary modules in the biolab */
+    /** A lab of normal quality; a legendary biolab without it */
+    lab?: "lab";
+    /** Legendary beacons with two legendary speed modules 3 each; 12 fit around a lab */
+    beacons: 16 | 14 | 12 | 0;
+    /** Legendary modules in the lab */
     modules?: {name: string; count: number};
     hand: number;
     source: "chest" | "belt" | "moving" | "none";
@@ -69,6 +71,8 @@ export interface LabCell {
     tests?: LabTest[];
     /** The last tick of the log */
     until?: number;
+    /** With the run's `brief`: the log has the started pack up to this tick */
+    bars?: number;
     /** The inserter is enabled by this clock of the run; the update of tick `opens`, or a whole cycle later, is the first of a window */
     clock?: {name: string; opens: number};
     /** A second kind of pack on the right lane of the belt, with its packs in the lab at the start; the tested kind is on the left lane */
@@ -104,7 +108,7 @@ export interface LabRow {
     beacons?: boolean;
     labs: number;
     hand: number;
-    /** The packs under test: the first two come on a belt left of lab 1, one on each lane, the next two on one above it */
+    /** The packs under test: the first two come on a belt left of lab 1, one on each lane, the next two on one above it, a fifth is only logged */
     kinds: string[];
     source: "belt" | "none";
     /** An inserter takes from the last lab into a chest */
@@ -145,6 +149,9 @@ export interface LabRun {
     lead?: number;
     /** The research speed of the biolabs with `tests`, from which the probe sets the started pack */
     speed?: number;
+    /** The technology price multiplier, and the units every level must have so that it lasts for the whole run */
+    price?: number;
+    units?: number;
     /** The pack under test, red science without it */
     pack?: string;
     /** The researches whose times the log describes */
@@ -445,6 +452,78 @@ const rows: LabRow[] = [
     ]),
 ];
 
+/** Researches of 15 and 30 seconds a unit that take only red science, and one of 45 seconds that takes three kinds */
+const FIFTEEN = "fast-inserter", THIRTY = "heavy-armor", FORTY_FIVE = "low-density-structure";
+export type ResearchTime = 15 | 30 | 45 | 60 | 120 | "none";
+export const RESEARCH_TIMES: ResearchTime[] = [15, 30, 45, 60, 120, "none"];
+const RESEARCH_OF = {15: FIFTEEN, 30: THIRTY, 45: FORTY_FIVE, 60: SIXTY, 120: HUNDRED_TWENTY};
+/** The factor of the formula: a hand starts at 1.166 x speed / seconds, rounded up, or below; without a research as at 30 seconds */
+const FACTOR = 1.166;
+/** So far below and above a step of the formula, as a part of the speed */
+const NEAR = 0.0002;
+/** The step of a lab at each research time; the same force gives a biolab, five times as fast, a step five times as high */
+export const STEPS: [ResearchTime, number][] = [[15, 4], [30, 3], [45, 2], [60, 7], [120, 5], ["none", 6]];
+/** 1.166 x speed / seconds near the upper end of the limit, and past it */
+export const UPPER = [["97-below", 98 * (1 - NEAR / 2)], ["98-above", 98 * (1 + NEAR / 2)], ["99-above", 99 * (1 + NEAR / 2)], ["150", 150]] as const;
+
+const speedAt = (time: ResearchTime, value: number) => value * (time === "none" ? 30 : time) / FACTOR;
+/** A force whose bonus alone gives a lab of base speed `base` this speed */
+const forceAt = (name: string, time: ResearchTime, speed: number, base: number): LabForce => ({name, speed: speed / base - 1,
+    levels: {[SIXTY]: 10, [HUNDRED_TWENTY]: 5}, ...(time !== "none" && {research: [RESEARCH_OF[time]], unresearched: [FIFTEEN, THIRTY, FORTY_FIVE]})});
+const PLAIN = {lab: "lab", beacons: 0} as const, BIOLAB = {beacons: 0} as const;
+const BEACONED = {lab: "lab", beacons: 12, modules: {...PRODUCTIVITY, count: 2}} as const;
+
+/** A lab that uses its packs down to the limit, or without a research one with trials at chosen counts */
+function limitOf(name: string, time: ResearchTime, build: Pick<LabCell, "lab" | "beacons" | "modules">, hand: number, more: Partial<LabCell>): LabCell {
+    const cell: LabCell = {name: `${name}-h${hand}`, force: name, ...build, hand, source: "chest", mode: "run", bars: 60, others: OTHERS, ...more};
+    return time === "none" ? {...cell, mode: "arm", trials_from: 20, count: 60, quality: "normal", bar: undefined, until: 2000} : cell;
+}
+const named = (cell: LabCell, name: string): LabCell => ({...cell, name});
+
+const limit_cells: LabCell[] = [
+    // the started pack is almost used up, so the count falls soon; at speed 1 and 120 seconds a pack lasts 7,200 ticks
+    ...RESEARCH_TIMES.map(time => named(limitOf(`bare-${time}`, time, PLAIN, 16, {count: time === 120 ? 2 : 3, bar: 0.05}), `bare-${time}-lab-h16`)),
+    ...RESEARCH_TIMES.flatMap(time => [16, ...(time === 60 || time === "none" ? [1] : [])]
+        .map(hand => named(limitOf(`all-${time}`, time, PLAIN, hand, {count: 3, bar: 0.05}), `all-${time}-lab-h${hand}`))),
+    ...RESEARCH_TIMES.flatMap(time => [16, ...(time === 15 || time === 60 || time === "none" ? [1] : [])]
+        .map(hand => named(limitOf(`all-${time}`, time, BEACONED, hand, {count: 12}), `all-${time}-beaconed-h${hand}`))),
+    ...STEPS.flatMap(([time, step]) => ["below", "above"].flatMap(side => [
+        named(limitOf(`${side}-${time}`, time, PLAIN, 16, {count: step + 7, quality: "normal", until: 2500}), `${side}-${time}-lab-h16`),
+        ...[16, ...(time === 60 ? [1] : [])].map(hand => named(limitOf(`${side}-${time}`, time, BIOLAB, hand,
+            {count: 5 * step + 7, quality: "legendary", until: 2500}), `${side}-${time}-biolab-h${hand}`)),
+    ])),
+    // legendary packs: the lab takes at most one in 2 ticks, so every count shows
+    ...UPPER.map(([name]) => named(limitOf(`upper-${name}`, 15, BIOLAB, 16, {count: 170, quality: "legendary", until: 1500}), `upper-${name}-biolab-h16`)),
+    named(limitOf("upper-lab", 15, PLAIN, 16, {count: 170, quality: "legendary", until: 1500}), "upper-lab-lab-h16"),
+    named(limitOf("upper-60", 60, BIOLAB, 16, {count: 170, quality: "legendary", until: 900}), "upper-60-biolab-h16"),
+];
+
+const limit_forces: LabForce[] = [
+    ...RESEARCH_TIMES.map(time => forceAt(`bare-${time}`, time, 1, 1)),
+    ...RESEARCH_TIMES.map(time => forceAt(`all-${time}`, time, 3.5, 1)),
+    ...STEPS.flatMap(([time, step]) => [forceAt(`below-${time}`, time, speedAt(time, step * (1 - NEAR)), 1), forceAt(`above-${time}`, time, speedAt(time, step * (1 + NEAR)), 1)]),
+    ...UPPER.map(([name, value]) => forceAt(`upper-${name}`, 15, speedAt(15, value), 5)),
+    forceAt("upper-lab", 15, speedAt(15, 150), 1),
+    forceAt("upper-60", 60, speedAt(60, 150), 5),
+    // half a step over 3 at a lab, over 17 at a biolab
+    forceAt("kinds", 60, speedAt(60, 3.5), 1),
+];
+
+/** A kind that the research of 60 seconds does not use, in a slot between those it uses */
+export const UNUSED = "military-science-pack";
+const COMING = [FOUR_KINDS[0], SECOND, FOUR_KINDS[2], UNUSED], MISSING = FOUR_KINDS[3];
+const kindsRow = (name: string, hand: number, more: Partial<LabRow>): LabRow => ({name: `${name}-h${hand}`, force: "kinds", lab: "lab", labs: 1, hand,
+    kinds: [...COMING, MISSING], source: "belt", until: 3000, bars: 200, ...more});
+const kind_rows: LabRow[] = [
+    // four kinds come, one of them unused, and one that the research needs never does
+    ...[16, 1].map(hand => kindsRow("missing-lab", hand, {})),
+    kindsRow("missing-biolab", 1, {lab: "biolab", quality: "legendary"}),
+    // the same in a lab at work until its 3 packs of that kind are used
+    ...[16, 1].map(hand => kindsRow("runs-out-lab", hand, {fills: [{[COMING[0]]: 6, [COMING[1]]: 6, [COMING[2]]: 6, [MISSING]: 3}]})),
+    // every kind of the research is there, and the belt brings red science and the unused kind
+    ...[16, 1].map(hand => kindsRow("unused-lab", hand, {kinds: [COMING[0], UNUSED], others: OTHERS})),
+];
+
 export const LAB_RUNS: LabRun[] = [{
     name: "limit-and-pack",
     ticks: 6000,
@@ -649,4 +728,19 @@ export const LAB_RUNS: LabRun[] = [{
     ],
     cells: [],
     rows,
+}, {
+    name: "normal-labs",
+    ticks: 6000,
+    columns: 8,
+    stocks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 28, 29, 30, 31, 32, 33],
+    hold: 60,
+    trial_ticks: 40,
+    rest_ticks: 5,
+    brief: true,
+    price: 1000,
+    units: 30_000,
+    technologies: [FIFTEEN, THIRTY, FORTY_FIVE, SIXTY, HUNDRED_TWENTY],
+    forces: limit_forces,
+    cells: limit_cells,
+    rows: kind_rows,
 }];
