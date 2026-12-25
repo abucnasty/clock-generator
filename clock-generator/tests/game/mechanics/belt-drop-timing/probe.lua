@@ -259,15 +259,22 @@ local function build_path(index, spec)
         local way = (hidden or 0) + 1
         x, y = x + way * STEPS[heading][1], y + way * STEPS[heading][2]
     end
-    -- x, y is now the tile after the line; `along` tiles on in the direction `towards`
-    local function loader_at(lx, ly, towards)
+    -- x, y is now the tile after the line. A loader that takes what `feeder` brings, into a chest that voids it: one without its chest would jam the line, so
+    -- the run stops while it is built
+    local function loader_at(lx, ly, towards, feeder)
         local step = STEPS[towards]
+        local chest = place("infinity-chest", lx + 2 * step[1], ly + 2 * step[2])
+        chest.remove_unfiltered_items = true
         local loader = place("turbo-loader", lx + 0.5 * step[1], ly + 0.5 * step[2], towards, {type = "input"})
-        place("infinity-chest", lx + 2 * step[1], ly + 2 * step[2]).remove_unfiltered_items = true
+        loader.update_connections()
+        assert(loader.loader_container == chest, "a loader of " .. spec.name .. " does not load into its chest")
+        local fed = false
+        for _, output in pairs(feeder.belt_neighbours.outputs) do if output == loader then fed = true end end
+        assert(fed, "a line of " .. spec.name .. " does not run into its loader")
         return loader
     end
     if path.ends == "loader" then
-        local loader = loader_at(x, y, heading)
+        local loader = loader_at(x, y, heading, run.last.entity)
         piece_of(loader, #path.pieces + 1)
         line_up(loader, 0)
     elseif path.ends == "onto" or path.ends == "onto-entrance" then
@@ -279,14 +286,14 @@ local function build_path(index, spec)
             piece_of(place("turbo-underground-belt", x + 3 * step[1], y + 3 * step[2], across, {type = "output"}), 201, {io = "output", onto = true})
         else for k = -1, 1 do piece_of(place("turbo-transport-belt", x + k * step[1], y + k * step[2], across), 200 + k, {onto = true}) end end
         local clear = path.ends == "onto-entrance" and 4 or 2
-        loader_at(x + clear * step[1], y + clear * step[2], across)
+        loader_at(x + clear * step[1], y + clear * step[2], across, run.pieces[#run.pieces].entity)
     elseif path.ends ~= "sink" then
         local step, right = STEPS[heading], STEPS[(heading + 4) % 16]
         local other = path.ends == "splitter-left" and 1 or -1
         local splitter = place("turbo-splitter", x + 0.5 * other * right[1], y + 0.5 * other * right[2], heading)
         piece_of(splitter, #path.pieces + 1).lines = 4
         line_up(splitter, other == 1 and 0 or 2)
-        for side = 0, other, other do loader_at(x + step[1] + side * right[1], y + step[2] + side * right[2], heading) end
+        for side = 0, other, other do loader_at(x + step[1] + side * right[1], y + step[2] + side * right[2], heading, splitter) end
     end
     local poles = {}
     for number, touch in ipairs(path.touches) do
