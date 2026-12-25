@@ -28,20 +28,40 @@ by chance, too: with 10 of 10 seeds in the machine the first jellynut craft wait
 of the first jellynut craft, the machine stopped there with no jelly out. When a hand took 4 seeds, the bar's 4 jelly came out
 and the craft went on.
 
+**A full productivity bar gives the by-products too**, each at its amount in the recipe, and a craft gives no more than that
+amount. Nothing of the bonus is spread over the crafts. Advanced metallic asteroid crushing gave 10 iron ore and 4 copper ore
+with every craft and the same once more with every full bar, at +50% and at +20%; the advanced carbonic and oxide recipes gave
+their 2 sulfur and 2 calcite the same way. The chunk that comes back in 1 of 10 crafts takes no bonus: no bar gave one.
+
+**The bar and the craft each ask for the room of the recipe's amount**, 4 copper ore, also where both come in one tick; the bar
+pays first. In a crusher at +50% whose bar fills in the middle of the first craft, copper ore stacking to 50:
+
+| Copper ore at the start | After the bar | After the craft |
+| --- | --- | --- |
+| 41 | 45 | 49 |
+| 42 | 46 | 50 |
+| 43 to 46 | 47 to 50 | waits |
+| 47 | waits | |
+
 **The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A machine that puts its products
 down itself, such as a recycler, is no part of this: there the simulator blocks at a full stack of any product. What the bar
-gives of a by-product is spread over the crafts in the simulator, so with productivity its single by-products come at other
-crafts than in the game.
+gives of a by-product is still spread over the crafts in the simulator, and it asks for the room of that larger amount: there
+it differs from the game.
 
 ## How it is recorded
 
-`output-block.game.test.ts` makes one game run of 12,000 ticks with the machines of [cases.ts](cases.ts), built and logged by
+`output-block.game.test.ts` makes a game run of 12,000 ticks with the machines of [cases.ts](cases.ts), built and logged by
 [probe.lua](probe.lua):
 
 - **Trials:** a machine that the script keeps from crafting, a full chest and an inserter. The script puts a number of one
   product in the output and logs whether the inserter picks up within 90 ticks.
 - **Crafts:** machines that craft, with one product left in, or with an output that has no room or just enough for one more
   craft, one of them with a productivity bar that is almost full. In these an inserter for the blocked product is let go at a set tick.
+
+A second run of 10,500 ticks, `by-product-bonus.json.zst`, has the crushers of [bonus-cases.ts](bonus-cases.ts), every tick of
+them logged with the productivity bar: an output that the script empties, and one with 41 to 47 of 50 copper ore. Two rules and
+what each predicts were written there before the run. The research of the save for these recipes is set to 0, so that the
+modules alone give the bonus. `bonus-recordings.test.ts` reads it.
 
 The predictions in `cases.ts` were written before the first run. The run repeats one committed case of the
 [insertion limit](../insertion-limit/README.md) tests, and its 30 trials came out the same.
@@ -51,5 +71,6 @@ OUTPUT_BLOCK_CAPTURE_DIR=.scratch/output-block \
   npm run test:game -- tests/game/mechanics/output-block/output-block.game.test.ts
 ```
 
-Copy `several-products.json.zst` from the capture into `recordings/` to replace the recording. Not recorded: furnaces and
+The capture has a folder for each run. Copy `several-products.json.zst` or `by-product-bonus.json.zst` from it into
+`recordings/` to replace the recording. Not recorded: furnaces and
 recyclers (they take ingredients by another rule), fluid products, and a generated clock.
