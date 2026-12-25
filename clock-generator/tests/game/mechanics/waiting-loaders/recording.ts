@@ -3,6 +3,7 @@ import {decompressed} from "../../../committed-data.cjs";
 import {SWING, TAKE, type LoaderCell, type LoaderRun} from "./cases";
 
 type Id = "loader" | "taker";
+interface DrillFacts {name: string; quality: string; unit: number; speed_bonus: number; productivity_bonus: number}
 interface ArmFacts {name: string; quality: string; unit: number; stack: number; pickup: [number, number]; drop: [number, number]}
 
 /** What probe.lua writes: the run's facts and, for each cell, each series as its changes [t, value] */
@@ -15,7 +16,7 @@ export interface LoaderRecording {
         force: Record<string, number>;
         /** What of the setup did not hold */
         checks: string[];
-        cells: {name: string; container: string; slots: number; arms: Record<Id, ArmFacts>}[];
+        cells: {name: string; container: string; slots: number; arms: Record<string, ArmFacts>; drill?: DrillFacts}[];
     };
     first: number;
     last: number;
@@ -41,25 +42,41 @@ export interface ArmRow {hand: number; status: string; over: "pickup" | "drop" |
 /** Hands rest within 0.36 tiles of the two places */
 const NEAR = 0.4;
 
+/** One series of a cell, a value for every row */
+export function seriesOf(recording: LoaderRecording, cell: string, name: string): number[] {
+    const changes = recording.cells[cell]?.[name];
+    if (changes === undefined) throw new Error(`no series ${name} of cell ${cell}`);
+    let next = 0;
+    return Array.from({length: recording.last - recording.first + 1}, (_, k) => {
+        while (next < changes.length && changes[next][0] <= recording.first + k) next++;
+        return changes[next - 1][1];
+    });
+}
+
+/** The names the game gives the status of an inserter or a drill, row by row */
+export const statusOf = (recording: LoaderRecording, cell: string, id: string): string[] =>
+    seriesOf(recording, cell, `${id}.status`).map(status => recording.info.status[String(status)]);
+
+/** Whether the update of tick `t` brings the hand to rest over the place `over`: it comes no nearer afterwards */
+export function arrivesIn(recording: LoaderRecording, cell: string, id: string, over: "pickup" | "drop", t: number): boolean {
+    const facts = recording.info.cells.find(({name}) => name === cell)!.arms[id], [to_x, to_y] = facts[over];
+    const x = seriesOf(recording, cell, `${id}.x`), y = seriesOf(recording, cell, `${id}.y`);
+    const [before, arrived, after] = [t, t + 1, t + 2].map(row => Math.hypot(x[row] - to_x, y[row] - to_y));
+    return arrived < NEAR && before > arrived + 1e-3 && after > arrived - 1e-3;
+}
+
+/** One inserter of a cell, row by row */
+export function armOf(recording: LoaderRecording, cell: string, id: string): ArmRow[] {
+    const facts = recording.info.cells.find(({name}) => name === cell)?.arms[id];
+    if (facts === undefined) throw new Error(`no inserter ${id} in cell ${cell}`);
+    const [hand, x, y] = ["hand", "x", "y"].map(name => seriesOf(recording, cell, `${id}.${name}`));
+    const near = (t: number, [to_x, to_y]: [number, number]) => Math.hypot(x[t] - to_x, y[t] - to_y) < NEAR;
+    return statusOf(recording, cell, id).map((status, t) => ({hand: hand[t], status, over: near(t, facts.pickup) ? "pickup" : near(t, facts.drop) ? "drop" : "way"}));
+}
+
 export function rowsOf(recording: LoaderRecording, cell: string): Row[] {
-    const facts = recording.info.cells.find(({name}) => name === cell), series = recording.cells[cell];
-    if (facts === undefined || series === undefined) throw new Error(`no cell ${cell}`);
-    const read = (name: string) => {
-        const changes = series[name];
-        let next = 0;
-        return Array.from({length: recording.last - recording.first + 1}, (_, k) => {
-            while (next < changes.length && changes[next][0] <= recording.first + k) next++;
-            return changes[next - 1][1];
-        });
-    };
-    const arm = (id: Id): ArmRow[] => {
-        const [hand, status, x, y] = ["hand", "status", "x", "y"].map(name => read(`${id}.${name}`));
-        const near = (t: number, [to_x, to_y]: [number, number]) => Math.hypot(x[t] - to_x, y[t] - to_y) < NEAR;
-        const {pickup, drop} = facts.arms[id];
-        return hand.map((held, t) => ({hand: held, status: recording.info.status[String(status[t])], over: near(t, pickup) ? "pickup" : near(t, drop) ? "drop" : "way"}));
-    };
-    const loader = arm("loader"), taker = arm("taker");
-    return read("contents").map((contents, t) => ({contents, loader: loader[t], taker: taker[t]}));
+    const loader = armOf(recording, cell, "loader"), taker = armOf(recording, cell, "taker");
+    return seriesOf(recording, cell, "contents").map((contents, t) => ({contents, loader: loader[t], taker: taker[t]}));
 }
 
 /** The rows in which a hand has more items than in the row before (`takes`) or fewer (`drops`) */
