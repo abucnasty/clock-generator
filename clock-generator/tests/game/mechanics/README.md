@@ -16,6 +16,7 @@ targeted commands and screenshot regeneration. Screenshots are layout references
 - [Drills](drills/README.md): mining drills at a low research level, their progress bars against the simulator tick by tick.
 - [Burner fuel](fuel/README.md): furnaces, a burner drill and a captive biter spawner against a biochamber, tick by tick: the energy buffer, the top-up, stops and restarts, running out of fuel, an inserter filling the slot.
 - [Insertion limit](insertion-limit/README.md): inserters dropping into assembling machines and furnaces near the automated insertion limit: where they stop, how much goes in, against the simulator's rule.
+- [Output block](output-block/README.md): recipes with several item products, one product left in the machine: when it keeps ingredients out, and what a craft does whose product has no room. The simulator differs in both.
 - [Drill status](drill-status/README.md): the status the game shows for mining drills that are switched off, blocked by a full chest or at a machine's stop, against the simulator's tick by tick.
 - [Belt drop lane](belt-drop-lane/README.md): the lane an inserter drops on, from each side and each end of a belt running in each direction, against the simulator's two lane choices.
 - [Control latency](control-latency/README.md): a decider switching inserters waiting at a chest, in sleep at a machine, over a belt, in pairs and while moving; inserters woken by a take or a craft.

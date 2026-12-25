@@ -33,12 +33,11 @@ export interface CraftCase extends MachineCase {
 }
 
 /**
- * From how many of a product the machine takes no more ingredients, while the other products are at 0. Written down before
- * the first game run. `game`: the product's amount in the recipe times the overload multiplier, for every product, which
- * is what a reading of the game says. `simulator`: the same for the main product, the full stack for any other. null: never,
- * because the block is more than a stack.
+ * From how many of a product the game takes no more ingredients, while the other products are at 0: the product's amount in
+ * the recipe times the overload multiplier, for every product. Written down before the first game run. null: never,
+ * because that is more than a stack of it.
  */
-export interface Prediction {trial: string; product: string; game: number | null; simulator: number | null}
+export interface Prediction {trial: string; product: string; game: number | null}
 
 const FAST: Modules = {name: "speed-module-3", quality: "legendary", count: 2};
 const range = (from: number, to: number) => Array.from({length: to - from + 1}, (_, k) => from + k);
@@ -64,17 +63,17 @@ export const TRIALS: TrialCase[] = [
 ];
 
 export const PREDICTIONS: Prediction[] = [
-    {trial: "uranium", product: "uranium-238", game: 2, simulator: 2},
-    {trial: "uranium", product: "uranium-235", game: 2, simulator: 100},
-    {trial: "kovarex", product: "uranium-235", game: 82, simulator: 82},
-    {trial: "kovarex", product: "uranium-238", game: 4, simulator: 100},
-    {trial: "jellynut", product: "jelly", game: 12, simulator: 12},
-    {trial: "jellynut", product: "jellynut-seed", game: 3, simulator: 10},
-    {trial: "jellynut-fast", product: "jelly", game: 60, simulator: 60},
-    {trial: "jellynut-fast", product: "jellynut-seed", game: null, simulator: 10},
-    {trial: "crushing", product: "iron-ore", game: 20, simulator: 20},
-    {trial: "crushing", product: "copper-ore", game: 8, simulator: 50},
-    {trial: "crushing", product: "metallic-asteroid-chunk", game: null, simulator: 1},
+    {trial: "uranium", product: "uranium-238", game: 2},
+    {trial: "uranium", product: "uranium-235", game: 2},
+    {trial: "kovarex", product: "uranium-235", game: 82},
+    {trial: "kovarex", product: "uranium-238", game: 4},
+    {trial: "jellynut", product: "jelly", game: 12},
+    {trial: "jellynut", product: "jellynut-seed", game: 3},
+    {trial: "jellynut-fast", product: "jelly", game: 60},
+    {trial: "jellynut-fast", product: "jellynut-seed", game: null},
+    {trial: "crushing", product: "iron-ore", game: 20},
+    {trial: "crushing", product: "copper-ore", game: 8},
+    {trial: "crushing", product: "metallic-asteroid-chunk", game: null},
 ];
 
 const KOVAREX_FEEDS: CraftCase["feeds"] = [{item: "uranium-235", inserter: "stack-inserter"}, {item: "uranium-238", inserter: "inserter"}];
