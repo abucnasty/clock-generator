@@ -10,7 +10,7 @@ import { judgedStartOf } from '../../config/schema';
 import { assertInserterCoverage } from '../../config/inserter-coverage-validator';
 import { assertRecipesKnown } from '../../config/unknown-recipe';
 import { validateCopies } from '../../config/copies-validator';
-import { assertFlowAlongCopySpacing } from '../shared-lane-lanes';
+import { assertFlowAlongCopySpacing } from '../shared-lanes/shared-lane-lanes';
 import { assertFeasible } from './feasibility/assert-feasible';
 import { assertLaneCapacity } from '../../config/lane-capacity-validator';
 import { InserterClock, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { automationRow } from '../test-data/automation-row';
-import { modelLanesOf } from '../crafting/shared-lane-lanes';
+import { modelLanesOf } from '../crafting/shared-lanes/shared-lane-lanes';
 import { laneFactsOfConfig } from '../entities/traits/build-traits';
 import { loadConfigFromFile } from './loader';
 import { config_paths } from './config-paths';

@@ -26,7 +26,7 @@ import { type ExploredClocks, isExplored } from './explore';
 import type { NotMadeClock, WhyNotStable } from '../why-not-stable';
 import type { BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
-import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from '../checked-lanes-types';
+import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from '../shared-lanes/checked-lanes-types';
 
 export interface ClockAlternative {
     qualification?: FindQualification;

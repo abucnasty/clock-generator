@@ -1,5 +1,5 @@
-import { sameItem } from "../data/item-ref";
-import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
+import { sameItem } from "../../data/item-ref";
+import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 /**
  * The disturbance trials of a clock on the copies that share a lane (docs/stability.md, "Copies that share a lane").
  *
@@ -21,25 +21,25 @@ import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cyc
  * items move), in that order, and no further than the first loss after which a copy is not back. A build whose copies
  * share no lane is not run.
  */
-import { Config } from "../config";
-import { Logger } from "../common/logger";
-import type { OpenRange } from "../data-types";
-import { buildToNameOf } from "./names/build-names";
-import { SerializableClockWindows } from "./clock/clock";
-import { windowMap } from "./installation";
-import { lanesInSentence, NO_BUILD, type BuildToName } from "./names/entity-name";
+import { Config } from "../../config";
+import { Logger } from "../../common/logger";
+import type { OpenRange } from "../../data-types";
+import { buildToNameOf } from "../names/build-names";
+import { SerializableClockWindows } from "../clock/clock";
+import { windowMap } from "../installation";
+import { lanesInSentence, NO_BUILD, type BuildToName } from "../names/entity-name";
 import {
     recoveredOnSampledCounter, withSampledCounterRecovery, type RecoveryProof,
-} from "./assessment";
+} from "../assessment";
 import { type CopyNotJudgedReason, DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossId, lossLabel, type PartCopyJudged, lossLimitOf, type SkippedTrial, trialCountOf,
-    type TrialCount, recoveryProofRows, rememberCopiesRecovery, withEveryTrialCounted } from "./trial/disturbance-trial";
-import { canonicalKey } from "./plan/canonical-key";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+    type TrialCount, recoveryProofRows, rememberCopiesRecovery, withEveryTrialCounted } from "../trial/disturbance-trial";
+import { canonicalKey } from "../plan/canonical-key";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { copyMembershipAssumed, LaneFeeders, lossOutcomeOnSharedLanes, type SharedLaneLayout } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
-import { deciderBuildOrderOf } from "./trial/trial-core";
-import { plannedOutputLinesOf } from "../config/output-lines-plan";
+import { deciderBuildOrderOf } from "../trial/trial-core";
+import { plannedOutputLinesOf } from "../../config/output-lines-plan";
 
 /** A copy that is not back at the expected output after a trial on the copies */
 export interface CopyShortAfterLoss {

@@ -1,6 +1,6 @@
 import { sameItem } from '../data/item-ref';
-import { assumedCopySpacings, droppedOntoSharedLanes } from './shared-lane-verdict-types';
-import { buildLanesOf, sharedLanesOf } from './checked-lanes-types';
+import { assumedCopySpacings, droppedOntoSharedLanes } from './shared-lanes/shared-lane-verdict-types';
+import { buildLanesOf, sharedLanesOf } from './shared-lanes/checked-lanes-types';
 import type { DisturbanceTrialVerdict } from './trial/disturbance-trial';
 import { describeSharedItem, type SharedItemDeadlockRisk } from './deadlock-risk';
 import type { BlueprintGenerationResult } from './plan/unclocked-run-types';

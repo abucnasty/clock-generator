@@ -4,13 +4,13 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { Config, ConfigSchema } from "../config/schema";
 import { itemRef } from "../data/item-ref";
-import { checkedLanesOf } from "./checked-lanes";
-import { sharedLanesOf, type CheckedLanes, type CheckedLanesInput } from "./checked-lanes-types";
+import { checkedLanesOf } from "./shared-lanes/checked-lanes";
+import { sharedLanesOf, type CheckedLanes, type CheckedLanesInput } from "./shared-lanes/checked-lanes-types";
 import { assumedCopySpacingInsights, droppedOntoSharedLaneInsights, onePerCopyFeedInsights } from "./insights";
 import { automationRow } from "../test-data/automation-row";
 import { quiet as silent } from "./generate-blueprint-test-helpers";
-import { judgeSharedLanes } from "./shared-lane-verdict";
-import { assumedCopySpacings, droppedOntoSharedLanes, type SharedLaneJudgement } from "./shared-lane-verdict-types";
+import { judgeSharedLanes } from "./shared-lanes/shared-lane-verdict";
+import { assumedCopySpacings, droppedOntoSharedLanes, type SharedLaneJudgement } from "./shared-lanes/shared-lane-verdict-types";
 import { sharedLanesNotChecked } from "./assessment";
 
 /**

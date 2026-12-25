@@ -86,7 +86,7 @@
     // chestDrillWindowsKeepUp: only tests read it
     "src/crafting/generate/chest-drill-windows.ts": ["exports"],
     // sharedLaneLossesOf: only tests read it
-    "src/crafting/copies-verdict.ts": ["exports"],
+    "src/crafting/shared-lanes/copies-verdict.ts": ["exports"],
     // prepareOnlyCounts: only tests read it
     "src/crafting/plan/core-check.ts": ["exports"],
     // corpusFieldValues: only tests read it
@@ -94,11 +94,11 @@
     // windowCycleCyclesOf: only tests read it
     "src/crafting/plan/balance.ts": ["exports"],
     // lineEndsOf: only tests read it
-    "src/crafting/shared-lane-model.ts": ["exports"],
+    "src/crafting/shared-lanes/shared-lane-model.ts": ["exports"],
     // copiesTrialKey: only tests read it
-    "src/crafting/shared-lane-trial.ts": ["exports"],
+    "src/crafting/shared-lanes/shared-lane-trial.ts": ["exports"],
     // rateOpenCaseOfBuild: only tests read it
-    "src/crafting/shared-lane-verdict.ts": ["exports"],
+    "src/crafting/shared-lanes/shared-lane-verdict.ts": ["exports"],
     // trueStartsOfProgress: only tests read it
     "src/crafting/rule-calls/true-starts.ts": ["exports"],
     // BELT_PROTOTYPES: only tests read it

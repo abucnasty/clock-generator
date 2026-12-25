@@ -4,10 +4,10 @@
  * none. Observer only: an event is made from what the call made already, at 0 simulated ticks, and changes no row, verdict or
  * ranking. With no observer, no event is made and nothing more is worked out. An error the observer throws goes to the logger.
  */
-import { default_logger, type Logger } from "../common/logger";
+import { default_logger, type Logger } from "../../common/logger";
 import type { CheckedLaneRow } from "./checked-lanes-types";
-import type { OutputLinesStatus } from "./plan/core-result";
-import type { CopiesFailureCause } from "./assessment";
+import type { OutputLinesStatus } from "../plan/core-result";
+import type { CopiesFailureCause } from "../assessment";
 
 /**
  * Where a check of the shared lanes was called: `main` a maker of the build, `region_cut` a maker of a region's cut group,

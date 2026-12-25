@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { Config, ConfigSchema } from "../config/schema";
-import { Logger } from "../common/logger";
-import { OpenRange } from "../data-types";
-import { FlowDirection } from "../entities/traits/lane-facts";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
+import { Config, ConfigSchema } from "../../config/schema";
+import { Logger } from "../../common/logger";
+import { OpenRange } from "../../data-types";
+import { FlowDirection } from "../../entities/traits/lane-facts";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
 import { SharedLaneLayout, lineEndsOf, sharedLaneLayoutOf } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { runAlone } from "./shared-lane-verdict-runs";
-import { laneEndOf } from "../../tests/core/copies-trace";
+import { laneEndOf } from "../../../tests/core/copies-trace";
 
 /** One copy: two takers of one belt lane, 12 tiles apart, and a machine for each */
 function rowConfig(setpoint: Partial<Config["setpoint"]>, lane: Record<string, unknown> = {}): Config {

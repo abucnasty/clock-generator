@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import { withoutOutsideSupply } from "../../config/outside-supply";
-import { withBuildFeeders } from "../copies-verdict";
+import { withBuildFeeders } from "../shared-lanes/copies-verdict";
 import { ConfigSchema, type Config } from "../../config/schema";
 import type { SerializableClockWindows } from "../clock/clock";
 import { quiet } from "../generate-blueprint-test-helpers";

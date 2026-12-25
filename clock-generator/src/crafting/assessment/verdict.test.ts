@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
-import type { CopiesTrialVerdict } from "../shared-lane-trial";
+import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
 import { copiesRecoveryCoverage, aggregateRecoveryCoverage, recoveryTrialPasses } from "./verdict";
 
 const survived: DisturbanceTrialVerdict = { survives: true, broken_by: [], recovered_after_window_cycles: 0 };
