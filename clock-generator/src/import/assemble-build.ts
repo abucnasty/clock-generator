@@ -383,12 +383,23 @@ export function assemble(
     const inserters: InserterConfig[] = kept_inserters.map((i) => inserterRow(i, notes));
 
     // ------------------------------------------------ chests (b)
+    type SlotFilters = NonNullable<Extract<ChestConfig, { type: "car" }>["slot_filters"]>;
     const slotFiltersOf = (e: BlueprintEntityRead) => itemsOfFilters(e.inventory?.filters, () => notes.add("filter-no-item:inventory", e.entity_number))
-        .flatMap((row): NonNullable<Extract<ChestConfig, { type: "car" }>["slot_filters"]> => {
+        .flatMap((row): SlotFilters => {
             if (BLOCKING_FILTERS.includes(row.item!)) return [{ slot: row.index, blocked: true }];
             const key = (row.comparator ?? "=") === "=" ? decodedItemRef(row.item!, row.quality) : undefined;
             return key === undefined ? [] : [{ slot: row.index, item: key }];
         });
+    /** A wagon's filters, with every slot from its red bar on blocked: such a slot takes nothing, also when its filter fits */
+    const wagonFiltersOf = (e: BlueprintEntityRead): SlotFilters => {
+        const filters = slotFiltersOf(e);
+        const open = e.inventory?.bar;
+        if (open === undefined) return filters;
+        const slots = Math.floor(own(data.container, "cargo-wagon")!.inventory_size
+            * (own(data.quality_inventory, e.quality)?.cargo_wagon_inventory_size_multiplier ?? 1));
+        const behind = Array.from({ length: Math.max(0, slots - open) }, (_, index) => ({ slot: open + 1 + index, blocked: true as const }));
+        return [...filters.filter(filter => filter.slot <= open), ...behind];
+    };
     const chests: ChestConfig[] = kept_chests.map((c): ChestConfig => {
         const e = entity_of.get(c.entity_number)!;
         if (c.chest_type === "infinity-chest") {
@@ -419,7 +430,7 @@ export function assemble(
             };
         }
         if (c.chest_type === "cargo-wagon" || c.chest_type === "car" || c.chest_type === "tank") {
-            const slot_filters = slotFiltersOf(e);
+            const slot_filters = c.chest_type === "cargo-wagon" ? wagonFiltersOf(e) : slotFiltersOf(e);
             return {
                 type: c.chest_type,
                 id: c.id,
