@@ -1,5 +1,5 @@
 /** The cells of the drills that drop onto a turbo belt (probe.lua). Updates count from 1, the first after the build is placed. */
-export type DrillType = "electric-mining-drill" | "big-mining-drill";
+export type DrillType = "burner-mining-drill" | "electric-mining-drill" | "big-mining-drill";
 export type Side = "left" | "right" | "behind" | "ahead";
 export type BeltDirection = "north" | "east" | "south" | "west";
 type Module = [name: string, quality: string, count: number];
@@ -13,6 +13,8 @@ export interface PlacedDrill {
     modules?: Module[];
     /** The modules of 4 legendary beacons at the drill's back */
     beacons?: Module[];
+    /** Built at the place of the drill before it, on the same ore: only a script can */
+    on_top?: boolean;
 }
 
 export interface BeltCell {
@@ -20,8 +22,10 @@ export interface BeltCell {
     direction: BeltDirection;
     tiles: number;
     ore: "stone" | "scrap";
-    /** Ore in each of the 9 tiles under a drill */
+    /** Ore in each of the 9 tiles under a drill, of the 4 under a burner drill */
     ore_amount: number;
+    /** The ore of the first tiles instead, with none in the others */
+    ore_amounts?: number[];
     /** Most items in a stack on a belt: the force's research */
     capacity: 1 | 2 | 3 | 4;
     /** The force's mining productivity: 399.9 is +39,990% */
@@ -36,6 +40,10 @@ export interface BeltCell {
     feed?: {every: number; length: number; period: number};
     /** The updates in which a circuit condition holds the belt */
     frozen?: [number, number][];
+    /** The updates in which the drills' circuit condition is taken away */
+    off?: [number, number][];
+    /** The belt is built after its drills: before this update + 1, or 0 for right after them */
+    belt_after?: number;
 }
 
 export interface BeltGame {name: string; cells: BeltCell[]}
@@ -49,7 +57,7 @@ const PLENTY = 399.9;
 
 const TYPES: DrillType[] = ["electric-mining-drill", "big-mining-drill"];
 const SIDES: Side[] = ["left", "right", "behind", "ahead"];
-const short = (type: DrillType) => type === "big-mining-drill" ? "big" : "electric";
+const short = (type: DrillType) => type.replace("-mining-drill", "");
 
 const CONTROL: BeltCell = {...BASE, name: "control", ore_amount: 1_000_000, drills: [{type: "big-mining-drill", tile: 2, side: "right"}]};
 
@@ -87,6 +95,68 @@ function scrap(name: string, productivity: number): BeltCell {
         drills: [{type: "big-mining-drill", tile: 2, side: "right", modules: [["speed-module-3", "legendary", 4]], beacons: [["speed-module-3", "legendary", 8]]}]};
 }
 
+const BURNER_DRILL: DrillType = "burner-mining-drill";
+const BURNER: BeltCell[] = [
+    ...SIDES.flatMap(side => (["plain", "plenty"] as const).map(rate => facing("east", BURNER_DRILL, side, rate))),
+    ...(["north", "south", "west"] as const).flatMap(direction => SIDES.map(side => facing(direction, BURNER_DRILL, side, "plenty"))),
+    ...[2, 3, 4, 8].map(n => behindSingles(BURNER_DRILL, "plenty", `every-${n}`, every(n))),
+    frozen(BURNER_DRILL, "plenty"),
+];
+
+/** A drill whose ore runs out. `shut`: the belt is emptied only from update 1101, long after the last ore */
+function runsOut(type: DrillType, label: string, ore_amounts: number[], productivity: number, shut = false): BeltCell {
+    return {...BASE, ...FAST, name: `${short(type)}-out-${label}`, ore_amounts, productivity, open: shut ? [[1101, 1500]] : [[1, 1500]],
+        drills: [{type, tile: 2, side: "right"}]};
+}
+const RUNS_OUT: BeltCell[] = [
+    // the big drill mines more than one item an ore: several amounts, so that some leave a part of a stack
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => runsOut("big-mining-drill", `${n}`, [n], 0)),
+    ...[[1, 1, 1], [2, 1, 2], [1, 2, 1, 1]].map(ores => runsOut("big-mining-drill", `tiles-${ores.join("-")}`, ores, 0)),
+    // more than a stack is held when the last ore is mined: 10 items an ore
+    ...[1, 2, 3].map(n => runsOut("big-mining-drill", `${n}-times-10`, [n], 9)),
+    ...[1, 2, 3].map(n => runsOut("big-mining-drill", `${n}-plenty-shut`, [n], 49.5, true)),
+    ...[1, 3, 5].map(n => runsOut("electric-mining-drill", `${n}`, [n], 0)),
+    runsOut("electric-mining-drill", "2-half", [2], 0.5),
+    ...[1, 2].map(n => runsOut("electric-mining-drill", `${n}-times-10`, [n], 9)),
+    runsOut("electric-mining-drill", "2-plenty-shut", [2], 49.5, true),
+    // the last ore is mined while single items pass without a gap, for the first 300 updates
+    ...([["big-mining-drill", 2], ["electric-mining-drill", 1]] as const).map(([type, n]): BeltCell => ({...runsOut(type, `${n}-behind-singles`, [n], 0),
+        tiles: 8, feed: {every: 2, length: 300, period: 3000}, drills: [{type, tile: 4, side: "right"}]})),
+];
+
+/** Switched off while it holds part of a stack or full drops, and while it waits on a shut belt */
+const OFF: BeltCell[] = [BURNER_DRILL, ...TYPES].flatMap(type => {
+    // the update whose row shows the first drop without bonuses
+    const first = type === "big-mining-drill" ? 99 : type === "electric-mining-drill" ? 123 : 243;
+    const drills: PlacedDrill[] = [{type, tile: 2, side: "right"}];
+    return [
+        {...BASE, ...FAST, name: `${short(type)}-off-plenty`, productivity: PLENTY, drills, off: [[200, 300], [700, 800], [1050, 1200]]},
+        // still shut when it is on again, then opened while it is off
+        {...BASE, name: `${short(type)}-off-plain`, drills, ticks: 7500, open: [[1, 1800], [6001, 7500]], off: [[250, 400], [5300, 5500], [5900, 6100]]},
+        // around the update in which the first drop is ready
+        ...[-5, -4, -3, -2, -1, 0].map((step): BeltCell => ({...BASE, name: `${short(type)}-off-at-${first + step}`, ticks: 700, open: [[1, 700]],
+            drills, off: [[first + step, first + step + 99]]})),
+    ] as BeltCell[];
+});
+
+/** Two drills onto one tile and lane, in both build orders. Two drills on one side of a tile do not fit, so their spots differ */
+const SAME_TILE: BeltCell[] = ([
+    ["burner-right-behind", 6, 1, [BURNER_DRILL, "right"], [BURNER_DRILL, "behind"]],
+    ["burner-right-ahead", 6, 6, [BURNER_DRILL, "right"], [BURNER_DRILL, "ahead"]],
+    ["electric-right-burner-ahead", 6, 6, ["electric-mining-drill", "right"], [BURNER_DRILL, "ahead"]],
+    ["big-right-burner-ahead", 6, 6, ["big-mining-drill", "right"], [BURNER_DRILL, "ahead"]],
+    ["electric-behind-ahead", 1, 1, ["electric-mining-drill", "behind"], ["electric-mining-drill", "ahead"]],
+    ["big-behind-ahead", 1, 1, ["big-mining-drill", "behind"], ["big-mining-drill", "ahead"]],
+] as [string, number, number, [DrillType, Side], [DrillType, Side]][]).flatMap(([name, tiles, tile, one, two]) =>
+    (["plain", "plenty"] as const).flatMap(rate => [[one, two], [two, one]].map((order, at): BeltCell => ({
+        ...BASE, ...(rate === "plenty" ? {...FAST, productivity: PLENTY} : SLOW), name: `${name}-${rate}${at ? "-reversed" : ""}`, tiles, drain: "end",
+        drills: order.map(([type, side]) => ({type, side, tile}))})))).concat(TYPES.flatMap(type => (["plain", "plenty"] as const).map((rate): BeltCell => ({
+    ...BASE, ...(rate === "plenty" ? {...FAST, productivity: PLENTY} : SLOW), name: `${short(type)}-on-top-${rate}`,
+    drills: [{type, tile: 2, side: "right"}, {type, tile: 2, side: "right", on_top: true}]}))));
+
+const BELT_AFTER: BeltCell[] = [BURNER_DRILL, ...TYPES].flatMap(type => ([["plain", 0], ["plenty", 0], ["plain", 400], ["plenty", 100]] as const)
+    .map(([rate, belt_after]): BeltCell => ({...facing("east", type, "right", rate), name: `${short(type)}-belt-after-${belt_after}-${rate}`, belt_after})));
+
 export const BELT_GAMES: BeltGame[] = [
     {name: "control", cells: [CONTROL]},
     {name: "facing", cells: TYPES.flatMap(type => SIDES.flatMap(side => (["plain", "plenty"] as const).map(rate => facing("east", type, side, rate))))},
@@ -102,6 +172,11 @@ export const BELT_GAMES: BeltGame[] = [
         ...TYPES.flatMap(type => [frozen(type, "plain"), frozen(type, "plenty")]),
     ]},
     {name: "more-than-a-stack", cells: [scrap("scrap-92.5", 0), scrap("scrap-185", 1), scrap("scrap-370", 3)]},
+    {name: "burner", cells: BURNER},
+    {name: "ore-runs-out", cells: RUNS_OUT},
+    {name: "switched-off", cells: OFF},
+    {name: "same-tile", cells: SAME_TILE},
+    {name: "belt-after-drill", cells: BELT_AFTER},
     {name: "capacity", cells: ([1, 2, 3] as const).flatMap(capacity => (["plain", "plenty"] as const).map((rate): BeltCell => ({
         ...facing("east", "big-mining-drill", "right", rate), name: `big-capacity-${capacity}-${rate}`, capacity})))},
 ];

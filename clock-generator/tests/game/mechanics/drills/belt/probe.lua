@@ -7,12 +7,15 @@
 --   open    in these updates the end of the belt is emptied: its last two tiles, or with drain "end" only a stack that stands at the very end
 --   feed    puts single items on the right lane at the start of the belt
 --   frozen  in these updates a circuit condition holds every belt of the cell
+--   off     in these updates a circuit condition switches the drills off (its signal is taken away; the drills read it later)
+-- A cell with belt_after has its drills built first, and its belts before update belt_after + 1 (0: in the same handler call). Its rows
+-- end with the item stacks on the ground: [u, v, count] in tiles.
 local _, _ = ...
 local DIRECTIONS = {north = defines.direction.north, east = defines.direction.east, south = defines.direction.south, west = defines.direction.west}
 local FRAMES = {north = {u = {0, -1}, v = {1, 0}}, east = {u = {1, 0}, v = {0, 1}}, south = {u = {0, 1}, v = {-1, 0}}, west = {u = {-1, 0}, v = {0, -1}}}
 -- where the drill stands, as the step from the belt's tile to the drill
 local SIDES = {left = {0, -1}, right = {0, 1}, behind = {-1, 0}, ahead = {1, 0}}
-local SIZES = {["electric-mining-drill"] = 3, ["big-mining-drill"] = 5}
+local SIZES = {["burner-mining-drill"] = 2, ["electric-mining-drill"] = 3, ["big-mining-drill"] = 5}
 local WIDTH, HEIGHT, COLUMNS = 64, 64, 6
 
 local lab, cells = nil, {}
@@ -24,36 +27,84 @@ local function within(ranges, update)
     return false
 end
 
+local function condition(entity)
+    local behavior = entity.get_or_create_control_behavior()
+    behavior.circuit_enable_disable = true
+    behavior.circuit_condition = {first_signal = {type = "virtual", name = "signal-A"}, comparator = ">", constant = 0}
+end
+
+-- a constant combinator that sends signal-A, wired to the entities one after another; returns its behavior, which switches it
+local function gate(combinator, entities)
+    local behavior = combinator.get_or_create_control_behavior()
+    local section = behavior.get_section(1) or behavior.add_section()
+    section.set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
+    local previous = combinator
+    for _, entity in ipairs(entities) do
+        previous.get_wire_connector(defines.wire_connector_id.circuit_red, true)
+            .connect_to(entity.get_wire_connector(defines.wire_connector_id.circuit_red, true))
+        condition(entity)
+        previous = entity
+    end
+    return behavior
+end
+
+local function build_belts(cell)
+    local spec = cell.spec
+    for u = 1, spec.tiles do
+        cell.belts[u] = assert(lab.create_entity({name = "turbo-transport-belt", position = cell.at(u, 0), direction = DIRECTIONS[spec.direction],
+            force = cell.force}), "could not build a belt in " .. spec.name)
+    end
+end
+
+local function read_lines(cell)
+    for u, belt in ipairs(cell.belts) do
+        assert(belt.belt_shape == "straight" and belt.get_transport_line(1).line_length == 1, "a straight tile")
+        cell.lines[u] = {belt.get_transport_line(1), belt.get_transport_line(2)}
+    end
+end
+
 local function build(index, spec)
     local force = game.create_force("drill-belt-" .. index)
     force.belt_stack_size_bonus = spec.capacity - 1
     force.mining_drill_productivity_bonus = spec.productivity
-    local frame, travel = FRAMES[spec.direction], DIRECTIONS[spec.direction]
+    local frame = FRAMES[spec.direction]
     local ox, oy = ((index - 1) % COLUMNS) * WIDTH + 0.5, math.floor((index - 1) / COLUMNS) * HEIGHT + 0.5
     local function at(u, v) return {x = ox + u * frame.u[1] + v * frame.v[1], y = oy + u * frame.u[2] + v * frame.v[2]} end
     local function create(params)
         params.force = params.force or force
         return assert(lab.create_entity(params), "could not build " .. params.name .. " in " .. spec.name)
     end
-    local cell = {spec = spec, belts = {}, drills = {}, ores = {}, lines = {}, at = at}
-    for u = 1, spec.tiles do
-        cell.belts[u] = create({name = "turbo-transport-belt", position = at(u, 0), direction = travel})
-    end
+    local cell = {spec = spec, belts = {}, drills = {}, ores = {}, lines = {}, at = at, force = force}
+    if not spec.belt_after then build_belts(cell) end
+    local powered = false
     for i, placed in ipairs(spec.drills) do
         local size, side = SIZES[placed.type], SIDES[placed.side]
         local reach = (size + 1) / 2
         local function off(distance, across)
             return at(placed.tile + side[1] * distance + math.abs(side[2]) * across, side[2] * distance + math.abs(side[1]) * across)
         end
-        local centre = off(reach, 0)
-        local ores = {}
-        for dx = -1, 1 do for dy = -1, 1 do
-            ores[#ores + 1] = create({name = spec.ore, position = {centre.x + dx, centre.y + dy}, amount = spec.ore_amount, force = "neutral"})
-        end end
-        local facing
+        -- a burner drill is 2 tiles wide and drops from the half to the left of its middle, seen along its facing
+        local centre, facing = off(reach, 0), nil
         for name, vector in pairs(FRAMES) do
             local tile = off(0, 0)
             if (tile.x - centre.x) == vector.u[1] * reach and (tile.y - centre.y) == vector.u[2] * reach then facing = name end
+        end
+        if size == 2 then
+            local right = FRAMES[facing].v
+            centre = {x = centre.x + right[1] / 2, y = centre.y + right[2] / 2}
+        end
+        local ores, tiles = {}, {}
+        if size == 2 then tiles = {{-0.5, -0.5}, {-0.5, 0.5}, {0.5, -0.5}, {0.5, 0.5}} else
+            for dx = -1, 1 do for dy = -1, 1 do tiles[#tiles + 1] = {dx, dy} end end
+        end
+        if placed.on_top then ores = cell.ores[i - 1] else
+            for k, tile in ipairs(tiles) do
+                local amount = spec.ore_amount
+                if spec.ore_amounts then amount = spec.ore_amounts[k] end
+                if amount then
+                    ores[#ores + 1] = create({name = spec.ore, position = {centre.x + tile[1], centre.y + tile[2]}, amount = amount, force = "neutral"})
+                end
+            end
         end
         local drill = create({name = placed.type, position = centre, direction = DIRECTIONS[facing]})
         for _, module in ipairs(placed.modules or {}) do
@@ -71,8 +122,13 @@ local function build(index, spec)
             end
             back = back + 3
         end
-        create({name = "substation", position = off(back + 1, 0.5)})
-        if i == 1 then
+        if size == 2 then
+            assert(drill.get_fuel_inventory().insert({name = "coal", count = 50}) == 50, "fuel of the drill")
+        elseif not placed.on_top then
+            create({name = "substation", position = off(back + 1, 0.5)})
+        end
+        if size ~= 2 and not powered then
+            powered = true
             local power = create({name = "electric-energy-interface", position = off(back + 3, 0.5)})
             power.electric_buffer_size = 1e12
             power.power_production = 1e11
@@ -80,25 +136,10 @@ local function build(index, spec)
         end
         cell.drills[i], cell.ores[i] = drill, ores
     end
-    if spec.frozen then
-        local combinator = create({name = "constant-combinator", position = at(1, -2)})
-        cell.gate = combinator.get_or_create_control_behavior()
-        local section = cell.gate.get_section(1) or cell.gate.add_section()
-        section.set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
-        local previous = combinator
-        for _, belt in ipairs(cell.belts) do
-            previous.get_wire_connector(defines.wire_connector_id.circuit_red, true)
-                .connect_to(belt.get_wire_connector(defines.wire_connector_id.circuit_red, true))
-            local behavior = belt.get_or_create_control_behavior()
-            behavior.circuit_enable_disable = true
-            behavior.circuit_condition = {first_signal = {type = "virtual", name = "signal-A"}, comparator = ">", constant = 0}
-            previous = belt
-        end
-    end
-    for u, belt in ipairs(cell.belts) do
-        assert(belt.belt_shape == "straight" and belt.get_transport_line(1).line_length == 1, "a straight tile")
-        cell.lines[u] = {belt.get_transport_line(1), belt.get_transport_line(2)}
-    end
+    if spec.belt_after == 0 then build_belts(cell) end
+    if spec.frozen then cell.gate = gate(create({name = "constant-combinator", position = at(1, -2)}), cell.belts) end
+    if spec.off then cell.switch = gate(create({name = "constant-combinator", position = at(4, -4)}), cell.drills) end
+    read_lines(cell)
     info.cells[index] = {name = spec.name, capacity = force.belt_stack_size_bonus + 1, productivity = force.mining_drill_productivity_bonus, drills = {}}
     return cell
 end
@@ -120,13 +161,22 @@ local function row_of(cell, t)
         end
         lanes[lane] = "[" .. table.concat(stacks, ",") .. "]"
     end
-    return string.format("[%d,[%s],[%s]", t, table.concat(drills, ","), table.concat(lanes, ","))
+    local ground = ""
+    if cell.spec.belt_after then
+        local stacks, origin, frame = {}, cell.at(0, 0), FRAMES[cell.spec.direction]
+        for _, item in ipairs(lab.find_entities_filtered({type = "item-entity", position = cell.at(3, 0), radius = 12})) do
+            local x, y = item.position.x - origin.x, item.position.y - origin.y
+            stacks[#stacks + 1] = string.format("[%.10g,%.10g,%d]", x * frame.u[1] + y * frame.u[2], x * frame.v[1] + y * frame.v[2], item.stack.count)
+        end
+        ground = ",[" .. table.concat(stacks, ",") .. "]"
+    end
+    return string.format("[%d,[%s],[%s]", t, table.concat(drills, ","), table.concat(lanes, ",")), ground
 end
 
 -- the cell's own hand on its belt before update t + 1; returns the items it took off the end and the items it put on at the start
 local function act(cell, t)
     local spec, update, took, put = cell.spec, t + 1, 0, 0
-    if within(spec.open, update) then
+    if cell.lines[1] and within(spec.open, update) then
         for lane = 1, 2 do
             if spec.drain == "end" then
                 local line = cell.lines[spec.tiles][lane]
@@ -148,6 +198,11 @@ local function act(cell, t)
         local line = cell.lines[1][2]
         if line.can_insert_at_back() and line.insert_at_back({name = spec.ore, count = 1}, 1) then put = 1 end
     end
+    if spec.belt_after == t and t > 0 then
+        build_belts(cell)
+        read_lines(cell)
+    end
+    if cell.switch then cell.switch.enabled = not within(spec.off, update) end
     if cell.gate then cell.gate.enabled = not within(spec.frozen, update) end
     return took, put
 end
@@ -168,9 +223,9 @@ script.on_nth_tick(1, function()
         if t <= cell.spec.ticks then
             running = true
             cell.log = cell.log or {}
-            local row = row_of(cell, t)
+            local row, ground = row_of(cell, t)
             local took, put = act(cell, t)
-            table.insert(cell.log, string.format("%s,%d,%d]", row, took, put))
+            table.insert(cell.log, string.format("%s,%d,%d%s]", row, took, put, ground))
             if #cell.log == 300 or t == cell.spec.ticks then
                 helpers.write_file("drill-belt/" .. cell.spec.name .. ".rows", table.concat(cell.log, "\n") .. "\n", true)
                 cell.log = {}
