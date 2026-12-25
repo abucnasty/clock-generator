@@ -17,6 +17,16 @@ export interface PlacedDrill {
     on_top?: boolean;
 }
 
+/** A legendary stack inserter left of the first tile, across from a drill right of it, with a chest behind it */
+export interface PlacedArm {
+    /** `drops`: iron plates from its chest onto the drill's lane. `takes`: the drill's ore from the belt, its only filter */
+    job: "drops" | "takes";
+    /** Before or after the cell's drills */
+    built: "first" | "last";
+    /** Two stacks of iron plates stand at the end of the belt, so the only room for the drill is at its drop spot */
+    plates?: boolean;
+}
+
 export interface BeltCell {
     name: string;
     direction: BeltDirection;
@@ -31,6 +41,7 @@ export interface BeltCell {
     /** The force's mining productivity: 399.9 is +39,990% */
     productivity: number;
     drills: PlacedDrill[];
+    arm?: PlacedArm;
     ticks: number;
     /** The updates before which the end of the belt is emptied, [first, last] */
     open: [number, number][];
@@ -182,6 +193,33 @@ const BOTH_BARS: BeltCell[] = [
 const NEXT_BELT: BeltCell[] = [3, 4, 5, 6].flatMap(tile => [1, 3, 6].map((past): BeltCell => ({...BASE, name: `burner-tile-${tile}-singles-${past}-past`,
     tiles: 8, productivity: 26, ticks: 1500, open: [[1, 1500]], feed: {...every(8), at: 32 + past}, joins: true, drills: [{type: BURNER_DRILL, tile, side: "right"}]})));
 
+/** One update of emptying takes one stack off the end of a full belt, so the stacks behind it move up and make one place */
+const placesEvery = (first: number, gap: number, count: number): [number, number][] =>
+    Array.from({length: count}, (_, i) => [first + i * gap, first + i * gap]);
+
+/**
+ * An inserter and a drill with plenty that want one place of a one-tile belt in the same update, and an inserter that takes the stack
+ * the drill waits for, each with the drill built first and last
+ */
+const WITH_INSERTER: BeltCell[] = (["last", "first"] as const).flatMap(built => {
+    const cell = (type: DrillType, label: string, rest: Partial<BeltCell> & {arm: PlacedArm}): BeltCell => ({...BASE, tiles: 1, drain: "end", productivity: PLENTY,
+        drills: [{type, tile: 1, side: "right"}], ...rest, name: `${short(type)}-${label}-drill-${built === "last" ? "first" : "last"}`} as BeltCell);
+    return [
+        ...TYPES.flatMap(type => [
+            // a place every 60 updates, then places without a pause
+            cell(type, "inserter-drops", {arm: {job: "drops", built}, ticks: 1600, open: [...placesEvery(300, 60, 12), [1201, 1500]]}),
+            cell(type, "inserter-takes", {arm: {job: "takes", built, plates: true}, ticks: 600, open: []}),
+        ]),
+        // a circuit holds the belt: the drill's stack stands at its spot with nothing ahead of it
+        cell("big-mining-drill", "inserter-takes-held", {arm: {job: "takes", built}, ticks: 600, open: [], frozen: [[1, 600]]}),
+    ];
+});
+
+/** Two drills at one place that both wait on a shut belt, again and again, for one or two places at a time */
+const WAIT_IN_TURN: BeltCell[] = TYPES.flatMap(type => [[1, 200, 12], [2, 400, 8]].map(([places, gap, count]): BeltCell => ({...BASE, tiles: 1, drain: "end",
+    name: `${short(type)}-on-top-${places}-at-a-time`, ticks: 1000 + gap * count, open: placesEvery(1000, gap, count).map(([from]) => [from, from + 2 * (places - 1)]),
+    drills: [{type, tile: 1, side: "right"}, {type, tile: 1, side: "right", on_top: true}]})));
+
 export const BELT_GAMES: BeltGame[] = [
     {name: "control", cells: [CONTROL]},
     {name: "facing", cells: TYPES.flatMap(type => SIDES.flatMap(side => (["plain", "plenty"] as const).map(rate => facing("east", type, side, rate))))},
@@ -206,4 +244,5 @@ export const BELT_GAMES: BeltGame[] = [
     {name: "next-belt", cells: NEXT_BELT},
     {name: "capacity", cells: ([1, 2, 3] as const).flatMap(capacity => (["plain", "plenty"] as const).map((rate): BeltCell => ({
         ...facing("east", "big-mining-drill", "right", rate), name: `big-capacity-${capacity}-${rate}`, capacity})))},
+    {name: "same-update", cells: [CONTROL, ...WITH_INSERTER, ...WAIT_IN_TURN]},
 ];
