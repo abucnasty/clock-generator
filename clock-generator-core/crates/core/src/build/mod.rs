@@ -2074,13 +2074,13 @@ mod tests {
         assert_eq!(burn_nutrients(1306.25, 30, one_and(22)).0, [0, 22]);
     }
 
-    /// 2 MJ pay for 240 ticks: the second craft ends a rounding short, and what rounding leaves is no fuel for it
+    /// 2 MJ pay for 240 ticks. The second craft is a rounding short after them, and the few 1e-9 J that rounding leaves
+    /// finish it in the next tick, as recorded in the game. They also start a third craft, which waits for fuel
     #[test]
-    fn a_biochamber_on_one_nutrient_waits_for_fuel_at_the_end_of_its_second_craft() {
+    fn a_biochamber_on_one_nutrient_finishes_its_second_craft_on_what_rounding_leaves() {
         let (taken, machine) = burn_nutrients(0.0, 300, |t| if t == 0 { 1.0 } else { 0.0 });
-        let short = machine.recipe_seconds - machine.seconds;
-        assert_eq!((taken, machine.craft_count, machine.status), (vec![0], 1, crate::world::MachineStatus::NoFuel));
-        assert!(short > 0.0 && short < 1e-12, "{short} s short");
+        assert_eq!((taken, machine.craft_count, machine.status), (vec![0], 2, crate::world::MachineStatus::NoFuel));
+        assert!(machine.seconds > 0.0 && machine.seconds < 1e-12, "{} s into the third craft", machine.seconds);
     }
 
     /// The stock and counters before a real recorder samples a tick. Electric science uses the same
