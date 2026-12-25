@@ -36,9 +36,9 @@ async function generatedInTurn(...configs: Config[]): Promise<{ clocks: string[]
 
 it("a build with the clock of a cut region and a build without one leave nothing for each other, in both orders", async () => {
     const [groups, gears] = [await twoFoundries(), await gearsOfThree()];
-    const [[groups_alone], [gears_alone], ...in_turn] = await Promise.all([
-        generatedInTurn(groups), generatedInTurn(gears), generatedInTurn(groups, gears), generatedInTurn(gears, groups)]);
-    expect(groups_alone.clocks).toContainEqual(expect.stringMatching(/_region$/));
-    expect(gears_alone.clocks).not.toContainEqual(expect.stringMatching(/_region$/));
-    expect(in_turn).toEqual([[groups_alone, gears_alone], [gears_alone, groups_alone]]);
+    // the first build of an order is the build alone, since nothing ran before it in its process
+    const [[groups_first, gears_second], [gears_first, groups_second]] = await Promise.all([generatedInTurn(groups, gears), generatedInTurn(gears, groups)]);
+    expect(groups_first.clocks).toContainEqual(expect.stringMatching(/_region$/));
+    expect(gears_first.clocks).not.toContainEqual(expect.stringMatching(/_region$/));
+    expect([groups_second, gears_second]).toEqual([groups_first, gears_first]);
 });
