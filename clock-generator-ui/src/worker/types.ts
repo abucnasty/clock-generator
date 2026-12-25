@@ -3,7 +3,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
-import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal } from 'clock-generator/browser';
+import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal, RefusedRows } from 'clock-generator/browser';
 import type { GameNames } from '../utils/gameNames';
 import type { ClockAlternativeRunView, ClockAlternativeView, GenerationAssumptions } from './resultTypes';
 
@@ -463,7 +463,7 @@ export interface PastedEntities {
  * and shows. It gives no guidance and picks no machine: the blueprint names each one.
  */
 export type PastedBlueprint = PastedEntities
-    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'shared_lanes' | 'single_item_lanes' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal' | 'removed_entities'>
+    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'shared_lanes' | 'single_item_lanes' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'silo_blockers' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal' | 'removed_entities'>
     & { whole: PastedWhole | null };
 
 
@@ -486,8 +486,8 @@ export type EngineQuery =
     /** The copied regions of a build, for the Layout view to tint */
     | { kind: 'region-orbits'; config: Config }
     | { kind: 'inserter-coverage'; config: Config }
-    /** The clock generator's refusals of the inserters of the build an import would make */
-    | { kind: 'paste-refusals'; config: Config }
+    /** The clock generator's refusals of the inserters of the build an import would make, without the rows the import refuses itself */
+    | { kind: 'paste-refusals'; config: Config; already_refused?: RefusedRows }
     | { kind: 'repeated-unit-conversion'; config: Config }
     | { kind: 'repeated-unit-structure'; source: RepeatedUnitSource }
     /** The role of each lane the belts of a config state, as the engine reads it from what the inserters carry */

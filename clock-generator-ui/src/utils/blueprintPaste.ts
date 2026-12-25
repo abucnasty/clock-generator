@@ -471,6 +471,8 @@ export const IMPORT_CAUSE_WORDS = {
         const reasons = { circuit: 'a circuit sets its requests', inexact: 'a request does not name one item and quality', incoming: 'items also go into this chest' };
         return `${prefix} ${reasons[blocker.reason]}.`;
     },
+    automaticSilo: (name: string) =>
+        `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Switch the setting off in Factorio, then copy the blueprint again.`,
     missingCircuitRecipe: (number: number) =>
         `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
