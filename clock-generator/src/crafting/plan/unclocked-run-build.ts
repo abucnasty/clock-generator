@@ -34,6 +34,7 @@ import { machineFactsOfEntity } from '../../entities/traits/machine-facts-of';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import { RUN_MEMO_MIN_TICKS, RunMemo, shortSampledStart } from './run-memo';
 import { canonicalKey } from './canonical-key';
+import { checkedBuildKey, PassedBuilds } from './passed-builds';
 import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart } from './sampled-start-memo';
 import { shortStartKey, type ShortStartMemo } from './short-start-memo';
 import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from '../tick-ledger';
@@ -94,11 +95,42 @@ export function assertBuildChecks(config: Config): void {
     assertFeasible(config);
 }
 
+const passed_builds = new PassedBuilds(32, 4 * 1024 * 1024);
+/** The configs that a check refused: they are checked each time, so that each refusal is thrown and logged again */
+const refused_configs = new WeakSet<Config>();
+
 /**
  * Preserve the generator's validation order and user-facing diagnostics before native simulation.
- * Callers can change a config in place, so the target and its outputs are checked each time.
+ * The clocks tried on a build differ in their ticks alone, which no check reads, so a build is checked once for all of them.
+ * Callers can change a config in place, so what the checks read is compared each time.
  */
 function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
+    if (refused_configs.has(config)) return checkTheRun(config, options);
+    const key = checkedBuildKey(config, options.cold_start === true);
+    if (key !== null && passed_builds.has(key)) return;
+    try {
+        checkTheRun(config, options);
+    } catch (error) {
+        refused_configs.add(config);
+        throw error;
+    }
+    if (key !== null && passesAsNewConfig(config, options)) passed_builds.keep(key);
+}
+
+/**
+ * Whether the build passes as a new object too. Some answers are kept by config object (`assertFeasible`, `traitsOf`), so a
+ * config that was changed in place can pass by what it was before, which says nothing about the build it is now.
+ */
+function passesAsNewConfig(config: Config, { cold_start }: Pick<RunOptions, "cold_start">): boolean {
+    try {
+        checkTheRun({ ...config }, { cold_start });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function checkTheRun(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
     assertBuildChecks(config);
     const registry = createEntityRegistryFromConfig(config);
     const outputs = outputsOfBuild(config, registry);
