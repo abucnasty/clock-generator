@@ -27,7 +27,7 @@ const moved = (result: BlueprintGenerationResult, inserter_id: number): number =
     .find(([id]) => id.id === EntityId.forInserter(inserter_id).id)![1]
     .reduce((sum, t) => sum + t.amount, 0);
 
-// The samples that take longest to generate (iron bacteria, a belt lane consumed outside the config, derived windows
+// The samples that take longest to generate (iron bacteria at 6 output swings, a belt lane consumed outside the config, derived windows
 // of production science) are in generate-blueprint.generation.test.ts.
 describe("generateClockForConfig", () => {
 
