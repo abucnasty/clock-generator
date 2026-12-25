@@ -10,3 +10,4 @@ pub mod stock;
 pub mod timeline;
 pub mod timetable;
 pub mod transfers;
+pub mod wake_count;

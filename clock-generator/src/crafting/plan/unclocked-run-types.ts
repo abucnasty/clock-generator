@@ -16,7 +16,6 @@ import type { MovingPickupPhases } from '../moving-pickup-phase-starts';
 import type { Duration, OpenRange } from '../../data-types';
 import type { EntityRegistry } from '../../entities';
 import type { InserterHandContents } from '../../state';
-import Fraction from '../../data-types/fraction';
 import type { ClockSchedule, DeciderOrder, SubtickClock } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
 import type { EntityTransferCountMap, SerializableTransferPlan } from '../sequence/cycle/swing-counts';
@@ -30,6 +29,7 @@ import type { ExportShortfall } from '../export-delivery';
 import type { Logger } from '../../common/logger';
 import type { FuelLevelSeries, FuelPlan } from '../fuel-view';
 import type { StockDetail, StockRecording } from '../machine-stock';
+import type { WakeCount, WakeCountRequest } from '../wake-count';
 import type { TimelineRecording, TimelineRecordingOptions } from '../timeline-recording';
 import type { DisturbanceTrialOptions, LossOutcome } from '../disturbance-trial';
 import type { SerializableTransferHistory } from '../sequence/transfer-history-serializer';
@@ -531,29 +531,6 @@ export function fractionalSwingsOf(output_cycle_plan: OutputCyclePlan, period?: 
 }
 
 
-// The output swings a cycle the machines of a plan's run make, as fractional swings plan them; no serialized field
-export const fractional_starts = new WeakMap<OutputCyclePlan, Fraction>();
-
-
-/**
- * The output swings a cycle the output machines of the run a plan was made in make before they block, before any count
- * is forced or made whole and without the belts backed up: where the "Euclidean Swings" alternative's first plan of
- * the build starts. Undefined for a plan made in no run (a target that counts an item destroyed, or arithmetic alone).
- */
-export function fractionalStartOf(output_cycle_plan: OutputCyclePlan): Fraction | undefined {
-    return fractional_starts.get(output_cycle_plan);
-}
-
-
-/**
- * Sets what `fractionalStartOf` reads of a plan made from data rather than by a run here (a run answered by the core: its
- * `plan_marks.fractional_start`). A plan a run here made has it set already.
- */
-export function setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fraction): void {
-    fractional_starts.set(output_cycle_plan, start);
-}
-
-
 /**
  * How a build is run: the start it is given, how long it runs, and what is recorded. Shared by the planning run and
  * the trial of a clock (`runBuild`).
@@ -718,6 +695,8 @@ export interface RunOptions {
     detect_repeat?: boolean;
     /** With `detect_repeat` and `machine_stock`: also record the repeat after the one that ends the run, on a copy of its state (`BuildRun.next_repeat_stock`) */
     record_next_repeat?: true;
+    /** With `machine_stock`: the core counts the wake-ups of the recording (`BuildRun.wake_count`) */
+    wake_count?: WakeCountRequest;
     observe_repeat_proof?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
@@ -777,6 +756,8 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     machine_stock: StockRecording | undefined;
     /** With `record_next_repeat`, on a run that ended at its repeat: `machine_stock` with the repeat after it and one tick more */
     next_repeat_stock?: StockRecording;
+    /** With the option `wake_count`: the counts over the repeat after the one that ended the run, else over what follows its first third */
+    wake_count?: WakeCount;
     /** With raw_transfers: each inserter's transfer records as the core logged them, by entity id, in the order they were made */
     raw_transfers?: ReadonlyMap<string, RawTransferRecord[]>;
     /** With machine_stock, the target items dropped on the recording's first executed tick. */
