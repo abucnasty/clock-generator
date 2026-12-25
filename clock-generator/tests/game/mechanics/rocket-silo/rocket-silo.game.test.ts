@@ -7,15 +7,15 @@ import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {writeCommitted} from "../../../committed-data.cjs";
-import {AUDIT, CELLS, LAUNCH} from "./cases";
+import {AUDIT, BETTER_CELLS, CELLS, LATE, LATE_CELLS, LAUNCH, QUALITIES} from "./cases";
 import {parseRecording} from "./recording";
 
 /**
  * Rocket silos through a launch, many to a game run, read every tick (probe.lua). `audit` stops after the first order and
- * checks the setup alone. Each run's recording is written to ROCKET_SILO_CAPTURE_DIR/<run>/<run>.json.zst when it is
- * named; recordings/ holds the one the offline checks (recordings.test.ts) read. See README.md.
+ * checks the setup alone; the runs with `stop_on_fault` do the same at that point and go on when it holds. Each run's recording is written to ROCKET_SILO_CAPTURE_DIR/<run>/<run>.json.zst when it is
+ * named; recordings/ holds those the offline checks (recordings.test.ts, late-and-better.test.ts) read. See README.md.
  */
-for (const run of [AUDIT, LAUNCH]) test(`rocket silo: ${run.name}`, async context => {
+for (const [run, cells] of [[AUDIT, CELLS], [LAUNCH, CELLS], [LATE, LATE_CELLS], [QUALITIES, BETTER_CELLS]] as const) test(`rocket silo: ${run.name}`, async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const retained = process.env.ROCKET_SILO_CAPTURE_DIR;
@@ -26,7 +26,7 @@ for (const run of [AUDIT, LAUNCH]) test(`rocket silo: ${run.name}`, async contex
         // the recorder starts only with a machine or an inserter in the build: an idle assembler away from the silos
         const blueprint = encodeBlueprintFile({blueprint: {item: "blueprint", label: `Rocket silo ${run.name}`, version: 562949955649536,
             entities: [{entity_number: 1, name: "assembling-machine-1", position: {x: 0.5, y: 0.5}, recipe: "rail"}]}} as unknown as FactorioBlueprintFile);
-        const lua = composeProbeSource(path.join(__dirname, "probe.lua"), {...run, cells: CELLS});
+        const lua = composeProbeSource(path.join(__dirname, "probe.lua"), {...run, cells});
         await recordInFactorio({factorio: factorio!, save: save!, blueprint, lua, out: path.join(scratch, "recording.json"),
             work_dir: path.join(scratch, "game"), ticks: run.order + run.end + 30, warmup_ticks: 1, settle_ticks: 0, seed: [], unclocked: true,
             game_speed: 1000, watch: false, timeout_seconds: 900, log() {}});

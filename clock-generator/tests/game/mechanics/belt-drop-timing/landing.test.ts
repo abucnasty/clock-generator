@@ -1,6 +1,6 @@
 import {describe, expect, test} from "vitest";
 import {Approach, DropCase, DropRun, FIRST_TRIES, keptScenarios, NAMED_RUNS, STEP} from "./cases";
-import {landingOnOneLine, laneByTick, lineState, readyTicks, ReadyTick, spotOf} from "./lane";
+import {landingOnOneLine, laneByTick, lineState, movedAtEnd, readyTicks, ReadyTick, spotOf} from "./lane";
 import {KeptLane, loadRecording, TrimmedRecording, TrimmedScenario} from "./recording";
 
 /**
@@ -94,7 +94,7 @@ describe("the landing rule on a lane that the game holds as one line", () => {
 
     test("a stack exactly on the drop spot holds the hand up; a hand never dropped while one stood there", () => {
         let ticks = 0;
-        for (const it of lineCells(NAMED_RUNS.map(each => each.name).filter(name => name !== "joins-turbo"))) for (const tick of it.ready) if (tick.places.includes(it.spot)) {
+        for (const it of lineCells(NAMED_RUNS.map(each => each.name).filter(name => name !== "joins-turbo" && name !== "close-turbo"))) for (const tick of it.ready) if (tick.places.includes(it.spot)) {
             ticks++;
             expect(tick.landed, `${it.scenario.name} tick ${tick.tick}`).toBeNull();
         }
@@ -358,5 +358,104 @@ describe("a bend that runs from the side onto another belt right after the drop,
             const closed = Math.min(next, Math.max(next - first, 64));
             expect(moved, `${next} from the end`).toBe(next - closed + STEP - first);
         }
+    });
+});
+
+describe("stacks closer than a stack's room, on the inner lane of a bend that runs from the side onto another belt and on a straight line that stops and starts", () => {
+    const close = cells("close-turbo"), bends = close.filter(it => it.scenario.onto && !it.scenario.onto.gap), straight = close.filter(it => it.approach === "front");
+    const spot = 53;
+    /** The kept stacks of a bend's lane by tick, as distances from its end, nearest first, each with its number */
+    const fromEnd = (it: Cell) => {
+        const rows = new Map<number, [number, number][]>();
+        it.lane.stacks.forEach(([, first, start, ...moves], id) => {
+            let tick = first, place = start;
+            const put = () => { const row = rows.get(tick) ?? []; row.push([it.lane.length - place, id]); rows.set(tick, row); };
+            put();
+            for (let at = 0; at < moves.length; at += 2) for (let n = 0; n < moves[at]!; n++) { tick++; place += moves[at + 1]!; put(); }
+        });
+        for (const row of rows.values()) row.sort((a, b) => a[0] - b[0]);
+        return rows;
+    };
+
+    test("the rule for one line gives every drop tick and landing at belt stack 4, 3 and 2, but for the first drop beside a receiving belt that is still empty", () => {
+        const all = close.flatMap(it => it.ready.map(tick => ({it, tick})));
+        const {early, elsewhere, late, ...seen} = compare(all);
+        expect({early, elsewhere, late}).toEqual({early: 0, elsewhere: [], late: 4});
+        expect(seen).toEqual({ticks: 9_421, drops: 2_534});
+        const waited = all.filter(({it, tick}) => tick.landed === null && landingOnOneLine(tick.places, it.spot) !== null);
+        expect(waited.map(({it, tick}) => [tick.tick - it.from, it.spot - tick.places.filter(place => place < it.spot).reduce((a, b) => Math.max(a, b))])).toEqual([[5, 1], [5, 4], [5, 7], [5, 10]]);
+        // no stack was on the receiving belt yet: no script puts any there, and these are the first ones of their lanes
+        for (const {it} of waited) expect(it.scenario.onto!.puts).toBeUndefined();
+    });
+
+    test("a stack 1 to 31 behind the inner lane's spot and none ahead: the hand drops, and the new stack stands 21 from the end", () => {
+        const seen: Record<number, number> = {};
+        for (const it of bends) for (const tick of it.ready) {
+            const next = it.spot - Math.max(...tick.places.filter(place => place <= it.lane.length));
+            if (tick.landed === null || next < 1 || next >= STEP || tick.places.some(place => place >= it.spot && place <= it.lane.length)) continue;
+            expect(it.lane.length - tick.landed, `${it.scenario.name} tick ${tick.tick}`).toBe(spot - STEP);
+            seen[next] = (seen[next] ?? 0) + 1;
+        }
+        const count = (from: number, to: number) => Object.entries(seen).reduce((sum, [next, times]) => Number(next) >= from && Number(next) <= to ? sum + times : sum, 0);
+        expect({close: count(1, 10), farther: count(11, 31)}).toEqual({close: 23, farther: 48});
+    });
+
+    test("the first stack leaves 0 to 31 from the end: the next one, 33 to 63 behind it, keeps its room behind it up to there and then moves the rest of the step", () => {
+        const first: Record<number, number> = {};
+        let three = 0;
+        for (const it of bends) {
+            const rows = fromEnd(it), last = it.from + it.scenario.ticks!;
+            for (const [tick, row] of rows) {
+                const after = new Map((rows.get(tick + 1) ?? []).map(([at, id]) => [id, at]));
+                if (tick >= last || row.length < 2 || row[0]![0] >= STEP || after.has(row[0]![1]) || row[1]![0] - row[0]![0] >= 64) continue;
+                first[row[0]![0]] = (first[row[0]![0]] ?? 0) + 1;
+                if (row.length > 2 && row[2]![0] - row[1]![0] < 64) three++;
+                expect(row.slice(1).map(([, id]) => after.get(id)), `${it.scenario.name} tick ${tick}: ${row.map(([at]) => at).join()}`).toEqual(movedAtEnd(row.map(([at]) => at), false));
+            }
+        }
+        expect(Object.keys(first)).toHaveLength(STEP);
+        expect({all: Object.values(first).reduce((a, b) => a + b), three}).toEqual({all: 376, three: 140});
+    });
+
+    test("the receiving belt refuses the first stack: the next ones go back to a whole stack behind it, 32 at most in all, unless nothing on the lane can move", () => {
+        let back = 0, stayed = 0;
+        for (const it of bends) {
+            const rows = fromEnd(it);
+            for (const [tick, row] of rows) {
+                const after = new Map((rows.get(tick + 1) ?? []).map(([at, id]) => [id, at])), gaps = row.map(([at]) => at);
+                // a stack put down in the tick after is not among those that moved
+                if (row.length < 2 || gaps[0]! === 0 || gaps[0]! >= STEP || !after.has(row[0]![1]) || row[1]![0] - row[0]![0] >= 64) continue;
+                const got = row.map(([, id]) => after.get(id)), rule = movedAtEnd(gaps, true);
+                if (JSON.stringify(got) !== JSON.stringify(rule)) {
+                    stayed++;
+                    expect(gaps.every((at, index) => index === 0 || at - gaps[index - 1]! <= 64), `${it.scenario.name} tick ${tick}: ${gaps.join()} to ${got.join()}, by the rule ${rule.join()}`).toBe(true);
+                } else if (got.some((at, index) => at! > gaps[index]!)) back++;
+            }
+        }
+        expect({back, stayed}).toEqual({back: 39, stayed: 1});
+    });
+
+    test("a straight line that stops: a stack goes back until it is a whole stack behind the next one, or the gap has grown by 32", () => {
+        let back = 0;
+        for (const it of straight) {
+            const rows = fromEnd(it);
+            for (const [tick, row] of rows) {
+                const after = new Map((rows.get(tick + 1) ?? []).map(([at, id]) => [id, at]));
+                row.forEach(([at, id], index) => {
+                    const then = after.get(id);
+                    if (then === undefined || then <= at) return;
+                    back++;
+                    const gap = then - after.get(row[index - 1]![1])!;
+                    expect(gap === 64 || gap === at - row[index - 1]![0] + STEP, `${it.scenario.name} tick ${tick}`).toBe(true);
+                });
+            }
+        }
+        expect(back).toBe(8);
+    });
+
+    test("the same stream on lines 600 ticks older gives the same hands", () => {
+        const old = cell("joins-turbo", "front-line-stops-2"), older = cell("close-turbo", "front-line-stops-old-line"), by = older.from - old.from;
+        const later = old.kept.hands.map(hand => ({...hand, pickup: hand.pickup + by, drops: hand.drops.map(([tick, ...rest]) => [tick + by, ...rest])}));
+        expect(older.kept.hands).toEqual(later);
     });
 });

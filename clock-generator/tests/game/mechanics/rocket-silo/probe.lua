@@ -19,6 +19,7 @@ local PREPARE = options.order - 240
 local force = game.forces["player"]
 -- +70%: the drills' rate stays far below what would fill the cargo during a launch
 force.mining_drill_productivity_bonus = 0.7
+if options.part_productivity then force.recipes["rocket-part"].productivity_bonus = options.part_productivity end
 surface.create_global_electric_network()
 local source = surface.create_entity({name = "electric-energy-interface", position = {base.x - 6, base.y}, force = force})
 source.electric_buffer_size, source.power_production, source.energy = 1e11, 1e10, 1e11
@@ -64,7 +65,7 @@ for index, spec in ipairs(options.cells) do
     if spec.drill then
         for x = -15, -5 do for y = -5, 5 do create({name = "iron-ore", position = {cx + x, cy + y}, amount = 1000000}) end end
     end
-    cell.silo = create({name = "rocket-silo", position = {cx, cy}})
+    cell.silo = create({name = "rocket-silo", position = {cx, cy}, quality = spec.quality})
     if spec.belt then
         cell.belts = {}
         for x = -12, 3 do table.insert(cell.belts, create({name = "turbo-transport-belt", position = {cx + x, cy - 6}, direction = defines.direction.east})) end
@@ -113,9 +114,36 @@ local function prepare(cell)
     for _, inserter in ipairs(cell.inserters) do
         local hand = inserter.spec.hand
         if hand then check(inserter.entity.held_stack.set_stack({name = hand[1], count = hand[2]}), spec.name .. ": hand not put in") end
-        if not inserter.spec.release then free(inserter) end
+        if not inserter.spec.release and not inserter.spec.prodded then free(inserter) end
     end
     if cell.drill and not spec.drill.release then cell.drill.disabled_by_script = false end
+end
+
+--- An inserter that is never in sleep while its hand is empty: held and freed again in every tick, so that it takes a hand in the
+--- first update in which the game lets it. With a hand it stands still for `hold` ticks, then drops it and is prodded again.
+local function prod(inserter, t)
+    local wanted, entity = inserter.spec.prodded, inserter.entity
+    if t < wanted.from then return end
+    if entity.held_stack.valid_for_read then
+        if not inserter.rest then inserter.rest = t + wanted.hold; entity.disabled_by_script = true
+        elseif t == inserter.rest then entity.disabled_by_script = false end
+    else
+        inserter.rest = nil
+        entity.disabled_by_script = true
+        entity.disabled_by_script = false
+    end
+end
+
+--- the parts made of the next rocket, the tick before the order: the silo takes its next craft's ingredients in that tick's update
+local function set_parts(cell, t)
+    local spec, silo = cell.spec, cell.silo
+    if t == -1 then
+        silo.rocket_parts = spec.parts
+        check(silo.rocket_parts == spec.parts, spec.name .. ": parts not set")
+    elseif t == 0 then
+        check(silo.rocket_parts == spec.parts and silo.is_crafting(), spec.name .. ": not crafting at the order")
+        if spec.progress then silo.crafting_progress = spec.progress end
+    end
 end
 
 local function feed(cell)
@@ -221,8 +249,14 @@ script.on_nth_tick(1, function()
         if spec.drill and t == spec.drill.release then cell.drill.disabled_by_script = false end
         if spec.belt and t >= spec.belt.from then feed(cell) end
         if spec.second ~= false and t == options.parts_again then cell.silo.rocket_parts = 50 end
+        if spec.parts then set_parts(cell, t) end
         if t == 0 or (t == options.second and spec.second ~= false) then order(cell, t) end
     end
+    for _, cell in ipairs(cells) do
+        for _, inserter in ipairs(cell.inserters) do if inserter.spec.prodded then prod(inserter, t) end end
+    end
+    -- a long run ends here when its setup does not hold
+    if options.stop_on_fault and t == 20 and #info.checks > 0 then error("setup: " .. table.concat(info.checks, "; ")) end
     if t >= options.log_from then
         for index, cell in ipairs(cells) do
             read(cell, function(name, value)
