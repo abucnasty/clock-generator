@@ -27,7 +27,7 @@ import type { InserterClock } from '../sequence/unplanned-inserter-clock';
 import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../tick-ledger';
 import { reportFill, type FillReport } from '../fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-run';
-import { wire_copies, wire_drops } from './core-copies-wire';
+import { copiesOfWire, wire_drops } from './core-copies-wire';
 import { handsAt, lastTerminalOf } from './core-line-hands';
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
@@ -392,7 +392,7 @@ export function copiesTakesOf(value: unknown): CopyLaneTakes {
     if (value !== null && typeof value === "object" && "refused" in value) {
         throw new Error(`the core's copies refused: ${String(value.refused)}`);
     }
-    const copies = wire_copies.parse(value);
+    const copies = copiesOfWire(value);
     return {
         takes: copies.takes,
         made: copies.made,

@@ -1696,10 +1696,23 @@ fn run_clock(
         let lanes = crate::copies::trial_lanes(&c.rows, c.install_config(input.config))?;
         beside.trace = Some(crate::copies_trace::Trace::finish(&mut world, &labels, &cold_plan_build, &lanes)?);
         beside.output_belt = belt.as_ref();
+        beside.flat = input.members.flat_copies;
         copies_made = Some(written(record.member(&items, beside)));
     } else if let Some(record) = world.copies_record.as_ref().filter(|_| input.members.copies) {
         beside.output_belt = world.belts.output_belt.as_ref().map(|belt| &belt.hands);
-        copies_made = Some(written(record.member(&world.items, beside)));
+        let whole = record.member(&world.items, beside.clone());
+        copies_made = Some(if input.members.copies_belt && o.go_on_at.is_some() {
+            #[derive(serde::Serialize)]
+            struct Belt<B> {
+                #[serde(skip_serializing_if = "Option::is_none")]
+                output_belt: Option<B>,
+            }
+            answer_size.written_as(whole, Belt { output_belt: beside.output_belt.map(|belt| belt.member()) })
+        } else if input.members.flat_copies {
+            answer_size.written_as(whole, record.member(&world.items, crate::copies_record::Beside { flat: true, ..beside }))
+        } else {
+            written(whole)
+        });
     }
     let output_block_rows = o.output_block_trace.as_ref().map(|request|
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;

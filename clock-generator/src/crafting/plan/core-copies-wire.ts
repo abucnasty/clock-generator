@@ -39,7 +39,7 @@ export function madeAtEndsOf(made: unknown): { copy: number; kind: "machine" | "
  * `[key, value]` pairs, as the Maps TypeScript keeps them in; the `output_belt` where the run has one (`outputBeltOf`, every
  * hand: the run's end). No `conditions` and no `timetable` (the maker log's: such a run is not asked).
  */
-export const wire_copies = z.object({
+const wire_copies = z.object({
     takes: z.array(z.object({
         belt_id: z.number(), lane: z.union([z.literal(1), z.literal(2)]), item: wire_item, copy: z.number(), inserter_id: z.string(), hands: z.array(wire_hand),
     })),
@@ -56,3 +56,11 @@ export const wire_copies = z.object({
     taker_hands: z.array(z.tuple([z.string(), z.array(wire_hand)])),
     output_belt: z.unknown().optional(),
 });
+
+const wire_flat_copies = wire_copies.omit({ made: true });
+
+/** The core's `copies` member, whole or compact (`members.flat_copies`: the counts of `made` as flat pairs, in `made_flat`) */
+export function copiesOfWire(value: unknown): z.infer<typeof wire_copies> {
+    const flat = typeof value === "object" && value !== null && "made_flat" in value ? value.made_flat : undefined;
+    return flat === undefined ? wire_copies.parse(value) : { ...wire_flat_copies.parse(value), made: madeAtEndsOf(flat) };
+}

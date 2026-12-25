@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
+import { copiesTakesOf, outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
 
 const terminal = { line: "out", belt: 2, lane: 1 };
 const join = { kind: "side_load", sender: "in", receiver: "out" };
@@ -50,4 +50,14 @@ it("refuses compact output lines that it cannot read", () => {
     expect(read([4, 1, 0, 1, 1, null, null, 5, null, 1, 5])).toThrow("the core's output_lines give a hand that is no row");
     expect(read([4, 1, 0, 1, "1", null, null, 5, null, 1, 5, 1])).toThrow("the core's output_lines give 1 where a number belongs");
     expect(() => queuedHandsOf({ ...common, lines, events: {} }, 40)).toThrow("the core's output_lines give no list of hands");
+});
+
+it("reads what the copies made from flat pairs as from whole counts, a count of none and of a fraction included", () => {
+    const rest = { takes: [], last_tick: 15, stops: [], taker_hands: [] };
+    const [machine, inserter] = [{ copy: 1, kind: "machine", id: 3 }, { copy: 2, kind: "output_inserter", id: 5 }];
+    const whole = { ...rest, made: [{ ...machine, counts: [] }, { ...inserter, counts: [{ tick: 7, amount: 4 }, { tick: 12, amount: 0.5 }] }] };
+    const compact = { ...rest, made_flat: [{ ...machine, counts: [] }, { ...inserter, counts: [7, 4, 12, 0.5] }] };
+    expect(copiesTakesOf(compact)).toStrictEqual(copiesTakesOf(whole));
+    expect(copiesTakesOf({ ...rest, made_flat: [] })).toStrictEqual(copiesTakesOf({ ...rest, made: [] }));
+    expect(() => copiesTakesOf({ ...rest, made_flat: [{ ...machine, counts: [7] }] })).toThrow("counts are no flat pairs");
 });
