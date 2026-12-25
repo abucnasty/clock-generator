@@ -24,6 +24,8 @@ interface Hand {
     /** The amounts it held on the way, and the update that emptied it, if the log has it */
     amounts: number[];
     empty?: number;
+    /** The update in which it took its last items */
+    full: number;
 }
 
 /** Every hand of a cell that starts in the updates from..to */
@@ -33,12 +35,15 @@ function handsOf(recording: LabRecording, cell: string, from: number, to: number
     for (let update = Math.max(from, Number(log.t[0])); update <= to && update < last; update++) {
         if (hand(update) !== 0 || hand(update + 1) === 0) continue;
         const amounts: number[] = [];
-        let end = update;
+        let end = update, full = update;
         for (; end < last && hand(end + 1) !== 0; end++) {
             const amount = Number(hand(end + 1));
-            if (amounts.at(-1) !== amount) amounts.push(amount);
+            if (amounts.at(-1) !== amount) {
+                amounts.push(amount);
+                full = end;
+            }
         }
-        hands.push({update, count: Number(count(update + 1)), amounts, ...(end < last && {empty: end})});
+        hands.push({update, count: Number(count(update + 1)), amounts, full, ...(end < last && {empty: end})});
     }
     return hands;
 }
@@ -60,7 +65,18 @@ describe.each(LAB_RUNS)("$name", run => {
             if (cell.mode !== "run") expect(recording.trials[cell.name].length, cell.name).toBe(run.stocks.length);
         }
     });
-    test("no source ran empty while the inserter could take from it", () => {
+    test("no source and no other pack ran empty", () => {
+        for (const cell of run.cells) {
+            const log = recording.cells[cell.name];
+            for (const name of Object.keys(log).filter(name => name.startsWith("count:"))) {
+                expect(Math.min(...log[name].map(Number)), `${cell.name}, ${name}`).toBeGreaterThan(0);
+            }
+            if (cell.mode !== "run" || !log.source_left) continue;
+            const left = byTick(log, "source_left"), right = byTick(log, "source_right");
+            for (const {update, amounts} of handsOf(recording, cell.name, 20, run.ticks - 1)) {
+                expect(Number(left(update)) + Number(right(update)), `${cell.name} at ${update}`).toBeGreaterThanOrEqual(amounts[0]);
+            }
+        }
         for (const cell of run.cells.filter(cell => cell.mode === "run" && cell.source === "chest")) {
             expect(Math.min(...recording.cells[cell.name].source.slice(1).map(Number)), cell.name).toBeGreaterThanOrEqual(cell.hand);
         }
@@ -122,8 +138,47 @@ describe("limit-and-pack: the limit", () => {
     });
 });
 
+test("limit-and-pack: every refill of a hand of 16 has the same statuses tick by tick", () => {
+    const recording = recordings["limit-and-pack"], {status} = recording.info;
+    const SPACE = "waiting_for_space_in_destination", SOURCE = "waiting_for_source_items", WORKING = "working";
+    // the rows from F + 0: the row before the update that takes the pack, then the rows after it
+    const chest = [SPACE, SOURCE, WORKING, WORKING, WORKING, WORKING, SPACE, SPACE, SPACE, SPACE, SPACE];
+    const belt = [SPACE, SOURCE, WORKING, WORKING, WORKING, WORKING, WORKING, WORKING, WORKING, SPACE, SPACE, SPACE, SPACE, SPACE];
+    for (const [cell, statuses, refills] of [["s60-b16-chest-16", chest, 23], ["s60-b16-belt-16", belt, 23], ["s120-b16-chest-16", chest, 11],
+        ["s120-b16-belt-16", belt, 11]] as const) {
+        const log = recording.cells[cell], at = byTick(log, "inserter_status"), x = byTick(log, "hand_x");
+        const hands = handsOf(recording, cell, 20, 5959);
+        expect(hands.length, cell).toBe(refills);
+        for (const {update} of hands) {
+            const fall = update - 1;
+            expect(statuses.map((_, k) => status[String(at(fall + k))]), `${cell} at ${fall}`).toEqual(statuses);
+            // back over the source in the last of these rows, and not in the one before
+            expect(x(fall + statuses.length - 1), `${cell} at ${fall}`).toBe(-4);
+            expect(x(fall + statuses.length - 2), `${cell} at ${fall}`).not.toBe(-4);
+        }
+    }
+});
+
 describe("limit-and-pack: the pack", () => {
     const recording = recordings["limit-and-pack"];
+
+    test("a row is read before the update, and the last rest gives one more working tick", () => {
+        const log = recording.cells["s60-order"], [count, bar, status, quality] = ["count", "bar", "status", "bar_quality"].map(name => byTick(log, name));
+        const statusAt = (t: number) => recording.info.status[String(status(t))];
+        const use = 444.5 * 0.5 / 3600;
+        // the probe puts 5 packs in at tick 1000, after it read the row
+        expect([count(1000), statusAt(1000)]).toEqual([0, "missing_science_packs"]);
+        expect([count(1001), statusAt(1001)]).toEqual([4, "working"]);
+        expect(bar(1001)).toBeCloseTo(1 - use, 9);
+        // the rest of the last pack is less than a use
+        expect(count(1080)).toBe(0);
+        expect(bar(1080)).toBeGreaterThan(0);
+        expect(bar(1080)).toBeLessThan(use);
+        expect([bar(1081), statusAt(1081), statusAt(1082)]).toEqual([0, "working", "missing_science_packs"]);
+        // 3 legendary packs at tick 2000
+        expect([count(2001), quality(2001)]).toEqual([2, "legendary"]);
+        expect(bar(2001)).toBeCloseTo(6 - use, 9);
+    });
 
     test.each([["s60-b16-chest-16", 60], ["s120-b16-chest-16", 120]])("%s: the next pack is taken when the bar does not cover the use, and the rest counts", (cell, seconds) => {
         const log = recording.cells[cell], bar = byTick(log, "bar"), falls = new Set(fallsOf(recording, cell));
@@ -196,10 +251,29 @@ describe("level-end-and-change", () => {
             // the ends of the tests with a pack taken 5, 4, 3, 2 and 1 updates before the change
             const held = [600, 1800, 3000, 4200, 5400].map(end => handsOf(recording, `${force}-belt-on-its-way`, end - 7, end + 1).at(-1)!);
             expect(held.slice(0, 2).every(hand => hand.empty! - hand.update === 7), force).toBe(true);
-            for (const [k, hand] of held.slice(2).entries()) {
-                expect(hand.empty! - hand.update, `${force}, test ${k + 3}`).toBeGreaterThan(125);
-                expect(hand.empty! - hand.update, `${force}, test ${k + 3}`).toBeLessThan(140);
-            }
+            // the pack taken 3, 2 and 1 updates before the change: the hand goes in so many updates after it
+            const ends = [3000, 4200, 5400];
+            expect(held.slice(2).map((hand, k) => hand.empty! - ends[k]), force).toEqual([128, 131, 134]);
+            const partial = held.slice(2).map((hand, k) => [byTick(recording.cells[`${force}-belt-on-its-way`], "hand")(ends[k] + 60), hand.count]);
+            expect(partial, force).toEqual([[12, 9], [8, 9], [4, 9]]);
+        }
+    });
+
+    test("from 60 to 120 seconds, a hand of 16 from a chest on its way goes in whole", () => {
+        for (const force of ["by-queue", "mid-level"]) for (const [k, end] of [600, 1800, 3000, 4200, 5400].entries()) {
+            const [hand] = handsOf(recording, `${force}-on-its-way`, end - 7, end + 1);
+            // the pack taken 5, 4, 3, 2 and 1 updates before the change
+            expect([hand.update - end, hand.amounts, hand.empty! - hand.update], `${force} at ${end}`).toEqual([k - 4, [16], 4]);
+        }
+    });
+
+    test("between the limits, the next hand after a change starts at the new limit", () => {
+        for (const force of ["by-queue", "mid-level"]) {
+            // a pack taken in the update of the change leaves 9, 10, 11, 14 and 18 packs, and at the changes back 8, 9, 10 and 14
+            const next = (end: number) => handsOf(recording, `${force}-high`, end + 1, end + 535)[0];
+            expect([600, 1800, 3000, 4200, 5400].map(end => next(end).count), force).toEqual([5, 5, 5, 5, 5]);
+            expect([1200, 2400, 3600, 4800].map(end => next(end).count), force).toEqual([8, 9, 9, 9]);
+            expect([1200, 2400].map(end => next(end).update - end), force).toEqual([1, 1]);
         }
     });
 
@@ -251,17 +325,13 @@ describe("gap: updates without a research", () => {
     });
 
     test("a hand of 8 from a belt that starts in the last update of the gap is stuck with 4 until the lab is at the limit", () => {
-        for (const [force, limit, updates, least, most] of [["loop60", 9, 2, 125, 132], ["second60", 9, 3, 125, 132], ["gap1", 9, 1, 125, 132],
-            ["gap2", 9, 2, 125, 132], ["gap5", 9, 5, 125, 132], ["loop120", 5, 2, 250, 260]] as const) {
+        // the updates from the first 4 packs to the last 4, and to the lab
+        for (const [force, limit, updates, waits, brought] of [["loop60", 9, 2, 123, 127], ["second60", 9, 3, 124, 128], ["gap1", 9, 1, 122, 126],
+            ["gap2", 9, 2, 123, 127], ["gap5", 9, 5, 126, 130], ["loop120", 5, 2, 252, 256]] as const) {
             const hands = above(force, limit).filter(({cell}) => cell.startsWith("belt-back-8"));
             for (const {after, hand} of hands) {
                 expect(hand.amounts, force).toEqual([4, 8]);
-                const took = hand.empty! - hand.update;
-                if (after < updates) expect(took, force).toBe(5);
-                else {
-                    expect(took, force).toBeGreaterThanOrEqual(least);
-                    expect(took, force).toBeLessThanOrEqual(most);
-                }
+                expect([hand.full - hand.update, hand.empty! - hand.update], `${force}, update ${after}`).toEqual(after < updates ? [1, 5] : [waits, brought]);
             }
             expect(hands.filter(({after}) => after === updates).length, force).toBe(1);
         }

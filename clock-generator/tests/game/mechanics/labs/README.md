@@ -29,12 +29,24 @@ The highest count at which a new hand starts:
 It is the same for hands of 16, 4 and 1, for a chest, a standing and a moving belt, for normal and legendary packs, and when the
 speed of 444.5 comes from the bonus of the force alone. Without a research it does not matter what was researched before.
 
-The arm looks in the update after its lab took a pack. A hand of 16 from a chest is full in one update and is in the lab 4 updates
-later; from a belt it takes 4 packs an update and is in the lab 7 updates after its first. A full hand goes in whole at any count.
+Every refill of a hand of 16 is the same, tick by tick. F is the update in which the lab takes a pack and its count falls to the limit:
+
+| Update | From a chest | From a belt |
+| --- | --- | --- |
+| before F | waiting for space in the lab | the same |
+| F | the status turns to waiting for source items | the same |
+| F + 1 | takes 16 packs, working | takes 4 packs, and 4 more in each of the next 3 updates |
+| F + 5 | the hand goes in | |
+| F + 8 | | the hand goes in |
+| F + 9 | the arm is back over the source, waiting for space | |
+| F + 12 | | the arm is back over the source, waiting for space |
+
+A full hand goes in whole at any count.
 
 ## The pack
 
-The lab takes the next pack in the update in which the started one does not cover the use, and the rest counts. A normal pack lasts
+The lab takes the next pack in the update in which the started one does not cover the use, and the rest counts. Without a next pack
+the last rest gives one more working tick, then the lab is missing packs. A normal pack lasts
 16.198 ticks at 60 seconds and 32.396 at 120 with 16 beacons, a legendary one six times as long: the time of a unit in ticks,
 divided by the speed and the drain of 50%.
 
@@ -58,12 +70,13 @@ In the updates without a research the limit is the one of the last column above.
 - An arm that comes back over its source in such an update takes a second hand when the lab holds 18 packs or fewer: hands of 1, 4
   and 8 in these cells. After a hand of 16 the lab holds 25 packs (21 at 120 seconds), too many.
 - A hand from a chest is full in one update and goes in. A hand of 8 from a belt needs two; when the second one has a research
-  again, it stays over the belt with 4 packs until the lab is down to 9 (5 at 120 seconds), about 130 or 250 updates later.
+  again, it stays over the belt with 4 packs until the lab is down to 9 (5 at 120 seconds). From its
+  first 4 packs to the next that took 122 to 126 updates in these cells, and 252 at 120 seconds.
 
 ## A change of the research
 
 The new limit holds from the first update after the change, by the queue and in the middle of a level alike. From 60 to 120 seconds, a
-hand of 16 that is still loading from a belt stays there until the lab is down to 5 packs. From 120 to 60 seconds, the arms at
+hand of 16 that is still loading from a belt stays there until the lab is down to 5 packs: 124, 126 and 128 updates after the change, with 12, 8 and 4 packs in the hand. From 120 to 60 seconds, the arms at
 rest at 6 to 9 packs start in that first update.
 
 ## Limits of the recordings
