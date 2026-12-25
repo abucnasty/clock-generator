@@ -57,6 +57,14 @@ export interface DropCase {
     consumer?: {name: string; quality?: string; hand?: number; slot: number; from: number};
     /** The stream runs on `lane` only */
     one_lane?: boolean;
+    /** The bend's line, after `gap` straight belts, runs from the side onto a belt (or an underground end) that runs along the line's first belts or against them */
+    onto?: {way: "along" | "against"; gap?: 1; entity?: "entrance" | "exit"; /** Copper stacks put on the start of its lane next to the bend: [tick after the fill, 1/256 tile along] */ puts?: [number, number][]};
+    /** Copper stacks put on the start of the line: [tick after the fill, 1/256 tile along, lane] */
+    puts?: [number, number, 1 | 2][];
+    /** The sink is emptied every tick before tick `free` after the fill, then only at `ticks` */
+    drain?: {free: number; ticks: number[]};
+    /** The belt stack size of this scenario, when not the run's */
+    belt_stack?: 1 | 4;
 }
 
 export type Approach =
@@ -557,10 +565,103 @@ const LANE_RUN: DropRun = {name: "lanes-turbo", go: GO, ticks: TICKS, force: {be
     // the inserter was built one tick before its chest was filled and picked up a tick late, so all its drops are a tick late
     left_out: kindLaneCases().map(it => it.name).filter(name => /^bend-.*-empty-young$/.test(name))};
 
+/** The parts of a scenario at a join, as ticks after the fill: the receiving lane empty, then with gaps, then backed up to the join and past it, to `end` */
+export const JOIN_PARTS = {gaps: 90, full: 240, end: 550} as const;
+const JOINS_SEED = 6101;
+/**
+ * A hand that drops on a bend whose line runs from the side onto another belt right after it (or one straight belt later), at belt stack 4. The chest never runs
+ * empty, so hands follow each other as fast as the arm turns, on lines built 640 ticks before. Every scenario meets the three states of the receiving lane in turn.
+ */
+function joinCases(): DropCase[] {
+    const draw = random(JOINS_SEED), cases: DropCase[] = [];
+    const {label: _, ...stack} = LEGENDARY_STACK, long = {inserter: "long-handed-inserter", quality: "legendary"};
+    const {gaps, full, end} = JOIN_PARTS;
+    /** Stacks from tick `from` to `to`, two ticks (a stack's room) and up to `gap` more apart, each at a place between two steps of the belt */
+    const drawn = (from: number, to: number, gap: number): [number, number][] => {
+        const puts: [number, number][] = [];
+        for (let tick = from + draw(0, gap); tick < to; tick += 3 + draw(0, gap)) puts.push([tick, draw(0, STEP - 1)]);
+        return puts;
+    };
+    /** The sink opens for one tick now and then, once after a long stop */
+    const rare = (last: number) => {
+        const ticks: number[] = [], stop = full + draw(60, 120);
+        for (let tick = full + draw(8, 20); tick < last; tick += tick < stop && tick + 45 > stop ? 90 : draw(6, 28)) ticks.push(tick);
+        return {free: full, ticks};
+    };
+    /** Stacks without a gap for a while, then a short gap, again and again: the receiving lane moves but has little room */
+    const dense = (last: number) => {
+        const puts: [number, number][] = [];
+        for (let tick = full; tick < last;) {
+            const ahead = draw(0, STEP - 1);
+            for (const stop = tick + 2 * draw(4, 16); tick < stop && tick < last; tick += 2) puts.push([tick, ahead]);
+            tick += draw(4, 20);
+        }
+        return puts;
+    };
+    type Lines = "none" | "own" | "other" | "both";
+    type Back = "stops" | "stops-fed" | "dense";
+    const add = (approach: BendApproach, way: "along" | "against", lines: Lines, back: Back, more: Partial<DropCase> & {gap?: 1; entity?: "entrance" | "exit"; name?: string} = {}) => {
+        const {gap, entity, name, ...rest} = more, last = rest.ticks ?? end;
+        const outer = /-(over|behind)$/.test(approach), lane = (approach.startsWith("bend-right") === outer ? 1 : 2) as 1 | 2, other = 3 - lane as 1 | 2;
+        const puts = [...(lines === "own" || lines === "both" ? drawn(1, last - 40, 16).map(([tick, ahead]): [number, number, 1 | 2] => [tick, ahead, lane]) : []),
+            ...(lines === "other" || lines === "both" ? drawn(1, last - 40, 16).map(([tick, ahead]): [number, number, 1 | 2] => [tick, ahead, other]) : [])];
+        const receiving = [...drawn(gaps, full, 9), ...(back === "dense" ? dense(last - 24) : back === "stops-fed" ? drawn(full, last - 24, 24) : [])];
+        cases.push({name: name ?? `${approach}-onto-${way}${entity ? `-${entity}` : ""}${gap ? "-later" : ""}-${lines}-${back}`, approach, direction: "east", ...(outer ? long : stack),
+            whole: true, joins: true, lane, go: LATE, ticks: end, items: 3200, onto: {way, ...(gap && {gap}), ...(entity && {entity}), puts: receiving},
+            ...(puts.length && {puts}), ...(back !== "dense" && {drain: rare(last)}), ...rest});
+    };
+    const LINES: Lines[] = ["none", "own", "other", "both"], BACKS: Back[] = ["stops", "stops-fed", "dense"];
+    let turn_at = 0, line_at = 0, back_at = 0;
+    const turned = (from: "beside" | "facing" | "over" | "behind"): BendApproach => `bend-${turn_at++ % 2 ? "left" : "right"}-${from}`;
+    // each side an inserter reaches, both ways of the receiving belt, four times; the turn, the streams on the bend and the full state change from one to the next
+    for (let round = 0; round < 3; round++) {
+        for (const from of ["beside", "over", "facing", "behind"] as const) for (const way of ["along", "against"] as const)
+            add(turned(from), way, LINES[(line_at++ + round) % 4]!, BACKS[back_at++ % 3]!);
+        turn_at++;
+    }
+    // one straight belt between the bend and the join
+    for (const [from, way, lines, back] of [["beside", "along", "none", "stops"], ["facing", "against", "own", "dense"], ["behind", "along", "own", "stops-fed"], ["behind", "against", "none", "dense"]] as const)
+        add(turned(from), way, lines, back, {gap: 1});
+    // onto an underground end, on the lane its hood lets pass: an entrance takes the lane from upstream, an exit the one from downstream
+    add("bend-right-beside", "along", "own", "stops", {entity: "entrance"});
+    add("bend-left-over", "against", "none", "stops-fed", {entity: "entrance"});
+    add("bend-right-over", "along", "own", "stops", {entity: "exit"});
+    add("bend-left-beside", "against", "none", "dense", {entity: "exit"});
+    // the inner lane with streams of its own once more: there a stack just behind the spot is near the end of the bend's line
+    add("bend-right-facing", "along", "own", "stops", {name: "bend-right-facing-onto-along-own-again"});
+    add("bend-right-beside", "against", "own", "stops-fed", {name: "bend-right-beside-onto-against-own-again"});
+    add("bend-left-beside", "along", "own", "stops", {name: "bend-left-beside-onto-along-own-again"});
+    // belt stack 1, as the older runs at bends
+    add("bend-right-beside", "along", "own", "stops-fed", {belt_stack: 1, name: "bend-right-beside-onto-along-stack-1"});
+    add("bend-left-over", "against", "own", "dense", {belt_stack: 1, name: "bend-left-over-onto-against-stack-1"});
+    // lines that run another way, and another kind
+    add("bend-left-facing", "along", "own", "dense", {direction: "south", name: "bend-left-facing-onto-along-south"});
+    add("bend-right-over", "along", "own", "stops-fed", {direction: "west", name: "bend-right-over-onto-along-west"});
+    add("bend-left-beside", "against", "own", "stops", {direction: "north", inserter: "bulk-inserter", hand: undefined, name: "bend-left-beside-onto-against-north-bulk"});
+    // long enough for every change the game makes to the lines after the first side load
+    add("bend-right-beside", "along", "own", "stops-fed", {ticks: 1200, name: "bend-right-beside-onto-along-long"});
+    // in line onto a straight belt: from upstream on a line that flows and stops, from downstream onto the last belt of a line
+    const straight = {direction: "east", ...stack, whole: true, joins: true, lane: 2, ticks: 300, items: 3200} as const;
+    const onLane = (puts: [number, number][]) => puts.map(([tick, ahead]): [number, number, 1 | 2] => [tick, ahead, 2]);
+    const often = (from: number) => { const ticks: number[] = []; for (let tick = from; tick < 300; tick += draw(7, 30)) ticks.push(tick); return ticks; };
+    cases.push({name: "back-line-stops", approach: "back", ...straight, drain: {free: 100, ticks: often(110)}});
+    cases.push({name: "back-line-stops-later", approach: "back", ...straight, drain: {free: 160, ticks: often(170)}});
+    for (const k of [1, 2]) cases.push({name: `front-line-stops-${k}`, approach: "front", ...straight, puts: onLane(drawn(1, 270, 24)), drain: {free: 1, ticks: often(9)}});
+    return cases;
+}
+/** Scenarios of the older runs, built again in this one: they are the same as in the recording of the run named */
+export const JOIN_CONTROLS: [run: DropRun, scenario: string][] = [
+    [VALIDATION_RUNS[3]!, "left-east-legendary-stack-empty"], [STACK_RUNS[3]!, "back-east-legendary-stack-d25-p3"], [KIND_RUNS[2]!, "left-east-long-handed-inserter-legendary-d50-p2"],
+    [BEND_RUN, "bend-right-beside-uneven0-late"], [LANE_RUN, "bend-left-over-uneven1-late"],
+];
+const controls = JOIN_CONTROLS.map(([run, name]): DropCase => ({...run.scenarios.find(it => it.name === name)!, ...(run.force?.belt_stack_size_bonus === 0 && {belt_stack: 1})}));
+/** Named in DROP_TIMING_RUNS alone, as the other runs that keep the lane; its first scenarios are controls, compared with the recordings they come from */
+const JOIN_RUN: DropRun = {name: "joins-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 3}, lane: true, scenarios: [...controls, ...joinCases()], left_out: controls.map(it => it.name)};
+
 /** The runs of every game test pass */
 export const ALL_RUNS: DropRun[] = [...VALIDATION_RUNS, ...STACK_RUNS, ...KIND_RUNS];
 /** The runs made only when DROP_TIMING_RUNS names them */
-export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN];
+export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN, JOIN_RUN];
 /** The scenarios a run's recording keeps */
 export const keptScenarios = (run: DropRun): DropCase[] => run.scenarios.filter(it => !run.left_out?.includes(it.name));
 /** Ticks the probe logs of a scenario: from two before the chest is filled, or from when the line is built */
