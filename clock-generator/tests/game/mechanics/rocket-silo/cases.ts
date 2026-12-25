@@ -1,7 +1,7 @@
 /**
- * A launch of a normal rocket silo with inserters and a mining drill at it, one silo a cell, every cell in one game run
- * (probe.lua). Every cell stands with its rocket ready and the next 50 rocket parts made when the script orders the launch.
- * Times are ticks after the order.
+ * Launches of rocket silos with inserters and a mining drill at them, one silo a cell, every cell of a list in one game run
+ * (probe.lua). Every cell stands with its rocket ready when the script orders the launch, and with the next 50 rocket parts
+ * made unless it says otherwise. Times are ticks after the order.
  */
 export interface SiloInserter {
     /** Tiles east of the silo's middle, on its north edge: -4 to 4 */
@@ -12,10 +12,20 @@ export interface SiloInserter {
     hand?: [item: string, count: number];
     /** Held still by script until this tick; without it the inserter is free from the start */
     release?: number;
+    /** Kept awake by script from this tick on, and held still for `hold` ticks with each hand it takes: it takes one as soon as it may */
+    prodded?: {from: number; hold: number};
 }
+
+export type Quality = "normal" | "uncommon" | "rare" | "epic" | "legendary";
 
 export interface SiloCell {
     name: string;
+    /** The silo's quality; normal without it */
+    quality?: Quality;
+    /** The parts made of the next rocket at the order, in place of 50; the silo starts a craft in the tick before */
+    parts?: number;
+    /** How far that craft is at the order, 0 to 1 */
+    progress?: number;
     /** The cargo put in while the cell is prepared */
     cargo?: [item: string, count: number][];
     /** Each ingredient slot's items: a count, or "full" for as many as a script can put in */
@@ -73,9 +83,53 @@ export const CELLS: SiloCell[] = [
     {name: "crafting-loader", cargo: [["iron-plate", 1000]], ingredients: "full", second: false, inserters: [{x: 0, source: plates}]},
 ];
 
-/** The run's ticks: `order` is counted from the start of the probe, everything else from the order */
-export interface SiloRun {name: string; order: number; log_from: number; parts_again: number; second: number; end: number}
+/** An inserter with a full hand and one with an empty hand at a full cargo */
+const waiting: Pick<SiloCell, "cargo" | "inserters"> = {cargo: [["iron-plate", 1000]], inserters: [{x: -1, source: plates, hand: PLATES_16}, {x: 1, source: plates}]};
+const prodded = (hold: number): SiloInserter[] => [{x: 0, source: plates, prodded: {from: 0, hold}}];
+const crafting = {ingredients: "full", second: false} as const;
+
+/** Launches ordered before the next 50 parts are made */
+export const LATE_CELLS: SiloCell[] = [
+    ...[0, 25, 43, 44, 49].flatMap((parts): SiloCell[] => [
+        {name: `late-${parts}`, parts, ...crafting, ...waiting},
+        {name: `late-${parts}-prodded`, parts, ...crafting, inserters: prodded(200)}]),
+    {name: "late-45", parts: 45, ...crafting},
+    // 7 parts are missing, and the first of them is so far that the last one is made at 1,110 or at 1,118
+    {name: "late-43-at-1110", parts: 43, progress: 150 / 180, ...crafting},
+    {name: "late-43-at-1118", parts: 43, progress: 142 / 180, ...crafting},
+    {name: "late-legendary-0", quality: "legendary", parts: 0, ...crafting, ...waiting},
+    {name: "late-legendary-0-prodded", quality: "legendary", parts: 0, ...crafting, inserters: prodded(200)},
+    {name: "late-legendary-37", quality: "legendary", parts: 37, ...crafting},
+    {name: "late-legendary-38", quality: "legendary", parts: 38, ...crafting},
+];
+
+const BETTER: Quality[] = ["normal", "uncommon", "rare", "epic", "legendary"];
+const ingredients = ["rocket-fuel", "processing-unit", "low-density-structure"].map((chest, k) => ({x: 2 * k - 2, source: {chest}}));
+
+/** Silos of every quality, inserters that a finished silo refuses, and four cells of CELLS once more */
+export const BETTER_CELLS: SiloCell[] = [
+    ...BETTER.flatMap((quality): SiloCell[] => [
+        {name: quality, quality, ...crafting, ...waiting},
+        {name: `${quality}-prodded`, quality, inserters: prodded(100)}]),
+    {name: "legendary-no-ingredients", quality: "legendary", ...waiting},
+    {name: "refused", second: false, inserters: ingredients},
+    {name: "refused-prodded", second: false, inserters: ingredients.map(inserter => ({...inserter, prodded: {from: -200, hold: 100}}))},
+    ...["full-one", "full-nine", "freed-chest", "crafting-loader"].map(name => CELLS.find(cell => cell.name === name)!),
+];
+
+/**
+ * The run's ticks: `order` is counted from the start of the probe, everything else from the order. `part_productivity` is the
+ * productivity of rocket parts, in place of the save's 0.1. With `stop_on_fault` the game ends 20 ticks after the order when a
+ * cell's setup did not hold.
+ */
+export interface SiloRun {
+    name: string; order: number; log_from: number; parts_again: number; second: number; end: number;
+    part_productivity?: number; stop_on_fault?: true;
+}
 
 /** The checks of the setup alone: stops 20 ticks after the order */
 export const AUDIT: SiloRun = {name: "audit", order: 1200, log_from: -240, parts_again: 1200, second: 1800, end: 20};
 export const LAUNCH: SiloRun = {name: "launch", order: 1200, log_from: -240, parts_again: 1200, second: 1800, end: 3500};
+/** One order for each cell: the second lies after the end */
+export const LATE: SiloRun = {name: "late-parts", order: 1200, log_from: -240, parts_again: 20_000, second: 20_000, end: 10_100, part_productivity: 0, stop_on_fault: true};
+export const QUALITIES: SiloRun = {...LAUNCH, name: "better-silos", stop_on_fault: true};
