@@ -29,6 +29,8 @@ import { createProgressStore } from './progress/generationProgress';
 
 export function useSimulationWorker(storage: ResultsStorage, find = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
+    // A ref, so that a read of the kept clocks that began before the workers were ready is not started again.
+    const initialized_ref = useRef(false);
     const [startup, setStartup] = useState<SimulatorStartup>(NOT_STARTED);
     const [is_running, setIsRunning] = useState(false);
     const [progress_store] = useState(createProgressStore);
@@ -226,6 +228,11 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         }
     }, [setShown]);
 
+    /** Until the workers are ready, the error is one that stopped them starting, and stays */
+    const clearError = useCallback(() => {
+        if (initialized_ref.current) setError(null);
+    }, []);
+
     /** Puts results on screen as a run would leave them, the pick selected when they have it */
     const showResults = useCallback((shown: ShownResults) => {
         setFindPreviews([]);
@@ -251,9 +258,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             pick_gone: lost && shown.pick ? { label: shown.pick.label } : null,
         });
         setLogs([]);
-        setError(null);
+        clearError();
         setErrorRecovery(null);
-    }, [setShown, updateResults]);
+    }, [clearError, setShown, updateResults]);
 
     /** Empties Results */
     const showNothing = useCallback(() => {
@@ -453,6 +460,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             setNoQualityRecipes(lookups.noQualityRecipes);
             await workers_ready;
 
+            initialized_ref.current = true;
             setIsInitialized(true);
         } catch (err) {
             console.error('Failed to initialize:', err);
@@ -603,11 +611,8 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         user_selection_ref.current = null;
         setLogs([]);
         setValidation({ status: 'none' });
-        // until the workers are ready, the error is one that stopped them starting, and stays
-        if (is_initialized) {
-            setError(null);
-        }
-    }, [invalidateKepler, pending_checks, prepareWorkers, progress_store, is_initialized, showNothing, stopGeneration]);
+        clearError();
+    }, [clearError, invalidateKepler, pending_checks, prepareWorkers, progress_store, showNothing, stopGeneration]);
 
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {
