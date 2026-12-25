@@ -8,7 +8,7 @@ import {recordInFactorio} from "../../../../../src/harness/factorio-harness";
 import {decompressed, writeCommitted} from "../../../../committed-data.cjs";
 import {composeProbeSource} from "../../../helpers/probe-source";
 import {BELT_GAMES} from "./cases";
-import {dropsOf, heldAfterDrop, laneOf, readGame, stacksOf, strayLandings} from "./recording";
+import {dropsOf, firstInPlace, heldAfterDrop, laneOf, readGame, stacksOf, strayLandings, takesInFront, turns} from "./recording";
 
 /**
  * Drills dropping onto turbo belts, logged every tick (probe.lua), many cells in a game. DRILLS_CAPTURE_DIR/<game>/<cell>.json.zst keeps
@@ -37,6 +37,19 @@ for (const {name, cells} of BELT_GAMES) test(`drills onto a belt: ${name}`, asyn
         for (const recording of recordings) {
             const {cell, rows} = recording;
             expect(rows.map(row => row[0]), `${cell.name}: a row an update`).toEqual(Array.from({length: cell.ticks + 1}, (_, t) => t));
+            if (cell.arm) {
+                // inserters act before drills, whichever was built first
+                if (cell.arm.job === "drops") {
+                    const first = firstInPlace(recording);
+                    expect(first.length, `${cell.name}: places both waited for`).toBeGreaterThan(12);
+                    expect(first.filter(({by}) => by !== "inserter"), `${cell.name}: the drill first`).toEqual([]);
+                } else {
+                    const takes = takesInFront(recording);
+                    expect(takes.length, `${cell.name}: stacks taken in front of the waiting drill`).toBeGreaterThan(12);
+                    expect(takes.filter(({refilled}) => !refilled), `${cell.name}: the drill dropped later`).toEqual([]);
+                }
+                continue;
+            }
             // every item on the belt is dropped or fed, and stays until the cell takes it
             const drops = dropsOf(recording);
             let stock = 0, next = 0;
@@ -62,10 +75,16 @@ for (const {name, cells} of BELT_GAMES) test(`drills onto a belt: ${name}`, asyn
                 expect(held.length > 0, `${cell.name}: held a second drop`).toBe(cell.capacity === 1);
                 expect(held.filter(t => !drops.some(drop => drop.t === t + 1)), `${cell.name}: held for more than an update`).toEqual([]);
             }
+            // of two drills at one place that both wait, the one that has waited longer drops first
+            if (name === "same-update" && cell.drills.length === 2) {
+                const order = turns(recording, 1000), places = cell.open.reduce((sum, [from, to]) => sum + (to - from) / 2 + 1, 0);
+                expect(order, `${cell.name}: in turn`).toEqual(Array.from({length: places}, (_, i) => i % 2));
+            }
             if (cell.drills.length === 1 && !cell.frozen) expect(strayLandings(recording, drops)).toEqual([]);
         }
-        if (name === "control") {
-            const drops = dropsOf(recordings[0]).map(drop => [drop.t, drop.lane, drop.count]);
+        const control = recordings.find(({cell}) => cell.name === "control");
+        if (control) {
+            const drops = dropsOf(control).map(drop => [drop.t, drop.lane, drop.count]);
             const committed = decompressed(CONTROL_DROPS).trim().split("\n").slice(1).map(line => [Number(line.split(",")[0]), 2, Number(line.split(",")[3])]);
             expect(drops, "the drops of the first recording").toEqual(committed);
         }

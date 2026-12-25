@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import { infinityChest, inserter } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { FeasibilityError } from "../../../config";
+import { laneCapacityIssues } from "../../../config/lane-capacity-validator";
+import { ConfigSchema, type Config } from "../../../config/schema";
+import { itemRef } from "../../../data/item-ref";
+import { generateQuietClockAlternatives } from "../../alternatives";
+import { planClockAlternatives } from "../../alternatives-plan";
+import { generateClockForConfig } from "../../generate-clock";
+import { computeMachineTargetRates } from "../../machine-target-rates";
+import { assertBuildChecks } from "../unclocked-run-build";
+import { validateConfig } from "../validate-config";
+
+/**
+ * Which check refuses an inserter that takes several results of a machine out of where the machine places them, when the
+ * target is destroyed: rule S2 of the feasibility pass (a FeasibilityError), another check before it, or the plain Error
+ * of `assertSeparateResultHands`, which comes only where S2 says nothing.
+ */
+type Inserter = Config["inserters"][number];
+type Machine = Config["machines"][number];
+
+const logger = { log() { }, warn() { }, error() { }, debug() { } };
+const CIRCUIT = "electronic-circuit";
+const RESULTS = ["copper-cable", "iron-plate"];
+const chest = (id: number) => ({ type: "chest", id }) as const;
+const machine = (id: number) => ({ type: "machine", id }) as const;
+const items = (names: readonly string[], quality = "normal") => names.map(name => itemRef(name, quality as "normal"));
+const carries = (...names: string[]) => ({ filters: items(names) });
+const recycler = (id: number, item: string, extra: Partial<Machine> = {}) => ({
+    id, recipe: { name: `${item}-recycling`, quality: "normal" }, productivity: 0, crafting_speed: 0.5, prototype: "recycler", result_target: chest(14), ...extra,
+});
+
+interface Build { item?: string; setpoint?: object; machines?: object[]; placed_into?: object; chests?: object[]; inserters?: Inserter[]; shared?: Partial<Inserter> }
+
+/** A recycler destroys circuits from chest 11 and places both results into chest 14, a car; inserter 7 takes both out */
+function build({ item = CIRCUIT, setpoint, machines, placed_into, chests = [], inserters = [], shared }: Build = {}): Config {
+    return ConfigSchema.parse({
+        setpoint: { item: itemRef(item), items_per_second: 0.05, copies: 1, counts: "destroyed", ...setpoint },
+        machines: machines ?? [recycler(1, item)],
+        belts: [],
+        chests: [infinityChest(11, [item]), { id: 14, type: "car", ...placed_into }, { ...infinityChest(15, []), remove_unfiltered_items: true }, ...chests],
+        inserters: [inserter(2, chest(11), machine(1)), ...inserters, inserter(7, chest(14), chest(15), { ...carries(...RESULTS), ...shared })],
+    });
+}
+
+const BULK = { prototype: "bulk-inserter" } as const;
+const second = inserter(3, chest(11), machine(2), carries(CIRCUIT));
+
+/** The lamp recycler places its circuits into the circuit recycler, whose own results are two of the lamp's */
+const intoMachine = (shared: Partial<Inserter>) => build({
+    item: "small-lamp",
+    machines: [recycler(1, "small-lamp", { result_target: machine(2) }), recycler(2, CIRCUIT, { result_target: undefined })],
+    inserters: RESULTS.map((name, index) => inserter(4 + index, machine(1), chest(15), carries(name))),
+    shared: { source: machine(2), ...shared },
+});
+/** Bioflux spoils */
+const spoiling = (shared: Partial<Inserter>) => build({
+    item: "capture-robot-rocket",
+    inserters: ["flying-robot-frame", "processing-unit"].map((name, index) => inserter(4 + index, chest(14), chest(15), carries(name))),
+    shared: { ...carries("bioflux", "steel-plate"), ...shared },
+});
+const uncommon = (shared: Partial<Inserter>) => build({
+    setpoint: { item: itemRef(CIRCUIT, "uncommon") },
+    machines: [recycler(1, CIRCUIT, { recipe: { name: `${CIRCUIT}-recycling`, quality: "uncommon" } })],
+    chests: [{ id: 12, type: "infinity-chest", item_filter: [{ item_name: itemRef(CIRCUIT, "uncommon"), request_count: 100 }] }],
+    inserters: [inserter(3, chest(12), machine(1))],
+    shared: { filters: items(RESULTS, "uncommon"), ...shared },
+});
+const intoInfinityChest = (shared: Partial<Inserter>) => build({ placed_into: { type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, shared });
+const intoBufferChest = (shared: Partial<Inserter>) => build({
+    placed_into: { type: "buffer-chest", storage_size: 10, item_filter: itemRef("iron-plate") },
+    inserters: [inserter(3, machine(1), chest(15), carries("copper-cable"))], shared,
+});
+
+const refusal = (taken: string, where: string) => `Inserter 7 takes ${taken} out of ${where}. An inserter that holds part of a hand of one of them takes only `
+    + `more of that one, so the others pile up in ${where}, and once it is full the one it waits for cannot come in: the build stops for good. Give each result `
+    + "an inserter of its own. An inserter whose filters the clock sets by signal would not wait; such a clock is not planned yet.";
+const BOTH = "copper cable and iron plate";
+
+const ways_in: [string, (config: Config) => unknown][] = [
+    ["the check of the page", validateConfig],
+    ["the generation of the page", config => planClockAlternatives(config, { logger })],
+    ["the generation of the command line", generateQuietClockAlternatives],
+    ["the generation of one clock", config => generateClockForConfig(config, { logger })],
+    ["the rates of the machines", computeMachineTargetRates],
+];
+
+function refusedBy(call: () => unknown): Error {
+    try {
+        call();
+    } catch (error) {
+        return error as Error;
+    }
+    throw new Error("Nothing refused the build");
+}
+
+function expectPlainError(error: Error, text: string) {
+    expect(error.message).toBe(text);
+    expect(error.constructor).toBe(Error);
+}
+
+const reaching: [string, () => Config, string][] = [
+    ["a bulk inserter at a car", () => build({ shared: BULK }), refusal(BOTH, "the car")],
+    ["a bulk inserter at an infinity chest", () => intoInfinityChest(BULK), refusal(BOTH, "chest 14")],
+    ["a bulk inserter at a buffer chest", () => intoBufferChest(BULK), refusal(BOTH, "chest 14")],
+    ["a bulk inserter at another machine", () => intoMachine(BULK), refusal(BOTH, "machine 2")],
+    ["a bulk inserter for uncommon results", () => uncommon(BULK), refusal("uncommon copper cable and uncommon iron plate", "the car")],
+    ["a bulk inserter for a result that spoils", () => spoiling(BULK), refusal("bioflux and steel plate", "the car")],
+    ["a stack inserter, with an assembling machine that uses the target too", () => build({
+        machines: [recycler(1, CIRCUIT), { id: 2, recipe: { name: "display-panel", quality: "normal" }, productivity: 0, crafting_speed: 1.25 }],
+        chests: [infinityChest(12, ["iron-plate"])],
+        inserters: [second, inserter(4, chest(12), machine(2)), inserter(5, machine(2), chest(15))],
+    }), refusal(BOTH, "the car")],
+    ["a stack inserter, with two recyclers of unlike productivity", () => build({
+        setpoint: { items_per_second: 4 }, machines: [recycler(1, CIRCUIT), recycler(2, CIRCUIT, { productivity: 50 })], inserters: [second],
+    }), refusal(BOTH, "the car")],
+];
+
+describe("a shared result hand that rule S2 lets through", () => {
+    describe.each(reaching)("%s", (_, configOf, text) => {
+        it("passes the build checks", () => {
+            expect(() => assertBuildChecks(configOf())).not.toThrow();
+        });
+
+        it.each(ways_in)("gets the plain error from %s", (_way, enter) => {
+            expectPlainError(refusedBy(() => enter(configOf())), text);
+        });
+    });
+
+    it("is refused with the plain error by the lane check on its own, which does not run the feasibility pass", () => {
+        expectPlainError(refusedBy(() => laneCapacityIssues(build())), refusal(BOTH, "the car"));
+    });
+
+    it("is refused with the plain error where the caller changes a config in place after its check", () => {
+        const config = build({ inserters: [inserter(6, chest(14), chest(15), carries("copper-cable"))], shared: carries("iron-plate") });
+        expect(() => validateConfig(config)).not.toThrow();
+        config.inserters.find(it => it.id === 7)!.filters = items(RESULTS);
+        expectPlainError(refusedBy(() => generateClockForConfig(config, { logger })), refusal(BOTH, "the car"));
+        expect(refusedBy(() => generateClockForConfig(structuredClone(config), { logger }))).toBeInstanceOf(FeasibilityError);
+    });
+});
+
+describe("a shared result hand that another check refuses first", () => {
+    const by_rule: [string, FeasibilityError["issues"][number]["rule"], () => Config][] = [
+        ["a stack inserter at a car", "S2", () => build()],
+        ["a stack inserter without filters", "S2", () => build({ shared: { filters: undefined } })],
+        ["a stack inserter at an infinity chest", "S2", () => intoInfinityChest({})],
+        ["a stack inserter at a buffer chest", "S2", () => intoBufferChest({})],
+        ["a stack inserter at another machine", "S2", () => intoMachine({})],
+        ["a stack inserter for uncommon results", "S2", () => uncommon({})],
+        ["a stack inserter for a result that spoils", "S2", () => spoiling({})],
+        ["a stack inserter, with two recyclers of unlike speed", "S2",
+            () => build({ machines: [recycler(1, CIRCUIT), recycler(2, CIRCUIT, { crafting_speed: 1 })], inserters: [second] })],
+        ["a filter that names a result at another quality", "S1",
+            () => build({ shared: { ...BULK, filters: [itemRef("copper-cable"), itemRef("iron-plate", "uncommon")] } })],
+        ["a target above what the recycler destroys", "C7", () => build({ setpoint: { items_per_second: 500 }, shared: BULK })],
+    ];
+    it.each(by_rule)("%s: rule %s", (_, rule, configOf) => {
+        for (const [, enter] of ways_in) {
+            const error = refusedBy(() => enter(configOf()));
+            expect(error).toBeInstanceOf(FeasibilityError);
+            expect((error as FeasibilityError).issues[0].rule).toBe(rule);
+        }
+    });
+
+    it.each([
+        ["a rocket silo as the result target", () => build({ placed_into: { type: "rocket-silo" }, shared: BULK }),
+            "Machine 1 drops straight into rocket silo 14. The clock generator cannot clock that yet."],
+        ["a blacklist", () => build({ shared: { ...BULK, filters: [itemRef("coal")], filter_mode: "blacklist" } }), "Inserter 7: `filter_mode` \"blacklist\" is refused"],
+        ["a chest that is not in the build, which leaves the feasibility pass without a graph",
+            () => build({ inserters: [inserter(8, chest(99), chest(15), carries("coal"))] }), "Entity with ID chest:99 does not exist"],
+        ["a target that the build also puts into its supply, which leaves no machine to destroy it",
+            () => build({ inserters: [inserter(8, chest(14), chest(11), carries(CIRCUIT))], shared: BULK }), "No machine takes electronic-circuit in from outside the build"],
+    ])("%s", (_, configOf, text) => {
+        for (const [, enter] of ways_in) expect(refusedBy(() => enter(configOf())).message).toContain(text);
+    });
+});
