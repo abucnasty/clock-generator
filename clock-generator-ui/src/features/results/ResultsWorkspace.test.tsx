@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { itemRef as fixtureItem, withLongerRun } from 'clock-generator/light';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +14,7 @@ import { strategyNameOf } from '@/utils/strategyNames';
 import { ResultsProvider, ResultsWorkspace } from '@/features/results';
 import { useResultsActions, useResultsLog, useResultsState, type ResultsProviderProps as Props } from './useResults';
 import { ChangeButtons, NextChanges } from './timing/EnableOverview';
-import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
+import { cardWarningOf, UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 
 const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack' });
@@ -574,6 +574,33 @@ describe('model details in diagnostics', () => {
         fold.open = true;
         await user.click(within(backoff as HTMLElement).getByRole('button', { name: 'View Details' }));
         expect(await screen.findByRole('dialog', { name: 'Output Swing Backoff Report' })).toBeTruthy();
+    });
+});
+
+describe('a clock the check of the selected clock did not pass', () => {
+    const views = viewsOf(AUTOMATION_240);
+    const index = AUTOMATION_240.selected_index;
+    const showing = (longer_run: Parameters<typeof withLongerRun>[1]) => views.map((view, at) => at === index ? withLongerRun(view, longer_run) : view);
+
+    it('says in Model and tested starts that the check gave no answer', async () => {
+        const said = 'The longer run gave no answer, so this check says nothing about this clock.';
+        const { user, unmount } = results(showing({ answer: 'none' }), index, index);
+        expect((await diagnostics(user)).querySelector('[data-model-assumptions]')!.textContent).toContain(said);
+        unmount();
+        const plain = results(views, index, index);
+        expect((await diagnostics(plain.user)).textContent).not.toContain(said);
+    });
+
+    it('says a refused clock underproduces, with the rate it fell to', async () => {
+        const loss = { start: 'full' as const, clock_tick: 3, output_items_per_window_cycle: 9, expected_output_items: 10, items_per_second: 216, rate_off_target: -24 };
+        const clocks = showing({ answer: 'falls_short', loss });
+        expect(statusOf(clocks[index])).toMatchObject({ kind: 'underproduces', detail: 'makes 216/s of 240/s' });
+        expect(cardWarningOf(clocks[index])).toBe('This clock’s output rate differs from the setpoint: it runs at 216/s; requested 240/s in the simulator. '
+            + 'This clock does not hold its expected output in the modeled clock checks.');
+        const { user } = results(clocks, index, index);
+        const text = (await diagnostics(user)).textContent;
+        expect(text).toContain('This clock underproduces');
+        expect(text).toContain('moved 9 of 10 items a window cycle on average over a long run. The run started with the build full and its output blocked.');
     });
 });
 

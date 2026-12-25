@@ -1,12 +1,12 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
-import { reuseTask, endCore, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import { reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
 import type { DeeperSearchSource, FinishedProof, Generation, ResultsView } from './simulationWorkerState';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
@@ -42,6 +42,7 @@ export function continueGeneration(deps: DispatchDeps, generation: Generation, w
         generation.running.delete(worker);
         generation.idle.push(worker);
     }
+    followChecks(generation);
     deps.publishAlternatives(generation);
     dispatchGenerationTasks(deps, generation);
 }
@@ -63,6 +64,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     // A region request must be resolved against the actual recommendation and worker input.
     const region = search.pending.find(ticket => ticket.kind === 'region-input');
     if (region) advanceOrdinary(search, { kind: 'region', ticket: region, applicable: regionInputOf(generation) !== null });
+    followChecks(generation);
     const previous = generation.skipped.length;
     const waiting = generation.waiting.length;
     const queued = new Set(search.queue.map(ticket => ticket.id));
@@ -143,6 +145,13 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
             generation.tasks.push(task);
             dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
+            continue;
+        }
+        if (ticket.finished) {
+            const task = { id: CHECK_SELECTED_MAKER, label: CHECK_SELECTED_LABEL, only_when_needed: false };
+            generation.tasks.push(task);
+            const clock = ticket.finished;
+            dispatchTask(generation, task, base => ({ type: 'check-selected', ...base, clock }));
             continue;
         }
         const task = generation.tasks.find(candidate => candidate.id === ticket.id)!;

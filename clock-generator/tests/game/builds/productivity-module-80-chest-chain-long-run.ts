@@ -10,7 +10,7 @@ export const HAND = 16;
 /** The first window cycle that is judged: before it the empty build fills */
 export const FIRST_JUDGED_CYCLE = 11;
 
-/** The two clocks of the long run, by the id of their alternative, each with its hash and the window cycles it is recorded for */
+/** The two clocks of the long run, by the id of their alternative, each with its hash and the window cycles it is recorded for. `selected` was selected when it was recorded */
 export const LONG_RUNS = {
     selected: {alternative: "coordinated_sources", clock_sha256: "92a73336dee8ab123406715cfb580d2ad4df0971f01267ae76392401894edf1d", cycles: 410},
     control: {alternative: "round_robin_polling", clock_sha256: "8c68f363b8f074687f01c8ac5461f1ab72062d757b80c981ba5e61d067413c11", cycles: 320},

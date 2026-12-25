@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { SwingBackoffReport } from 'clock-generator/browser';
 import type { ClockAlternativeView, GenerationAssumptions } from '@/worker/resultTypes';
 import { Disclosure } from '@/controls/Disclosure';
-import { START_LIMITS, modeledDetails, modeledStartText, phaseChecksText, startCheckSummary } from '@/utils/modelAssumptions';
+import { LONGER_RUN_WITHOUT_ANSWER, START_LIMITS, modeledDetails, modeledStartText, phaseChecksText, startCheckSummary } from '@/utils/modelAssumptions';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useJudgedStart } from '@/hooks/useJudgedStart';
 import { formatNumberText } from '@/utils/numberText';
@@ -24,6 +24,7 @@ export function ModelChecks({ selected, generation, assumptions, swing_backoff_r
         <Typography variant="body2" sx={{ mt: 1 }}>{startCheckSummary([selected], generation)}</Typography>
         {modeledDetails(selected, itemLabel, recipeLabel).map(line => <Typography key={line} variant="body2" sx={{ mt: 1 }}>{line}</Typography>)}
         <Typography variant="body2" sx={{ mt: 1 }}>{phaseChecksText(selected.asBuilt?.start_phases_checked)}</Typography>
+        {selected.assessment.longer_run?.answer === 'none' && <Typography variant="body2" sx={{ mt: 1 }}>{LONGER_RUN_WITHOUT_ANSWER}</Typography>}
         {selected.assessment.start_dependence?.starts.map(start => <Typography key={start.id} variant="body2" sx={{ mt: 0.5 }}>
             {start.label}: {start.reaches_target ? 'reaches target' : 'does not reach target'}{start.output_items_per_window_cycle === null ? '; steady-state rate unavailable' : `; ${formatNumberText(start.output_items_per_window_cycle)} items per window cycle`}.
         </Typography>)}

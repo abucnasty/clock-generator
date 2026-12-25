@@ -99,6 +99,7 @@ describe("the result's start sentence", () => {
         const by_default = startDependenceSummary(configOf(), []).start_dependence_note;
         expect(by_default).toContain("judged from the backpressure start alone");
         expect(by_default).toContain("overrides.judged_start");
+        expect(by_default).toMatch(/ Only the selected clock is also checked over a longer run and from 16 starts of a full build\.$/);
         expect(startDependenceSummary(configOf("backpressure"), []).start_dependence_note).toBe(by_default);
         expect(startDependenceSummary(configOf("cold"), []).start_dependence_note).toContain("judged from the cold start of the scaffold alone");
     });
