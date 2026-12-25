@@ -273,7 +273,7 @@ const BACK_END: JoinCopy[] = ([["left", "left"], ["right", "left"], ["left", "ri
 /**
  * A thin belt at a splitter whose output with the priority is shut: a stack every 4 or every 8 ticks on both lanes of one
  * input, the other input empty. The next stack is 128 or 256 behind the head when the head reaches the splitter. Not kept:
- * the game holds the head until the next stack has closed up, the model sends it on at once (README.md, Limits).
+ * the game holds the head until the next stack has closed up, the model sends it on at once (README.md, Limits); the rule: ../splitter/README.md.
  */
 const THIN: JoinCopy[] = (["priority", "other"] as const).flatMap(fed => ([[4, 100], [8, 60]] as const).map(([every, count]): JoinCopy => ({
     name: `splitter-thin-left-right-${fed}-input-every-${every}`, shape: "splitter", kept: false, priority: ["left", "right"],

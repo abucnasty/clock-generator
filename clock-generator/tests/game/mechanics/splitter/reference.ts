@@ -5,10 +5,11 @@ import type { Side } from "./cases";
 /**
  * A reference of one splitter for the tests of this family only: the movement of the join model
  * (src/entities/belt/join/join-model.ts) with a rule for a splitter without priorities, which that model refuses. With
- * priorities it is that model's splitter, so the committed belt join recordings check its movement. See README.md.
+ * priorities it is that model's splitter but for a head that the output with the priority refuses (`refused_head`), so the
+ * committed belt join recordings check its movement. See README.md.
  */
 
-/** The rule for "none". Every other value than RULE's is a rule the copies are to tell apart from it. */
+/** The rules. Every other value than RULE's is a rule the copies are to tell apart from it. */
 export interface Rule {
     /** The output and the input a lane tries first at the start; the first input was left open until the first run gave it */
     first_output: Side;

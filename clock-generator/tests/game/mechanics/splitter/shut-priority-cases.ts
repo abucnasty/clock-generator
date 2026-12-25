@@ -97,10 +97,13 @@ function drawn(line: string, seed: number): Stream[] {
     }
 }
 
-/** Held out: they judge a rule and never help to find one. Each lane has its own drawn groups. */
+/** Held out: they judge a rule and never help to find one. Each lane has its own groups. */
 export const SHUT_PRIORITY_HELD_OUT: SplitterCopy[] = ([["left", "right"], ["right", "left"]] as const).flatMap(([input, output], i) =>
     (["priority", "other"] as const).flatMap((fed, j) => [1, 2].map(n => copyOf(`drawn-${n}`, "groups drawn from a seed", [input, output], fed,
         row => [1, 2].map(lane => drawn(`${row}/${lane}`, 1000 * i + 100 * j + 10 * n + lane))))));
+
+/** Kept in shut-priority-recordings/: the copies that may choose the rule, and one held-out copy for each pair of priorities and input */
+export const SHUT_PRIORITY_KEPT: SplitterCopy[] = [...SHUT_PRIORITY, ...SHUT_PRIORITY_HELD_OUT.filter(copy => copy.name.endsWith("drawn-1"))];
 
 /** The committed recordings that the run must give again, one for each input */
 export const SHUT_PRIORITY_CONTROLS: JoinCopy[] = ["splitter-output-shut", "splitter-shut-right-left-priority-input"]
