@@ -10,6 +10,7 @@ import { judgedStartOf } from '../../config/schema';
 import { assertInserterCoverage } from '../../config/inserter-coverage-validator';
 import { assertRecipesKnown } from '../../config/unknown-recipe';
 import { validateCopies } from '../../config/copies-validator';
+import { assertOwnWindowsSupplied } from '../../config/outside-supply';
 import { assertFlowAlongCopySpacing } from '../shared-lanes/shared-lane-lanes';
 import { assertFeasible } from './feasibility/assert-feasible';
 import { assertLaneCapacity } from '../../config/lane-capacity-validator';
@@ -90,6 +91,7 @@ export function assertBuildChecks(config: Config): void {
     assertRecipesKnown(config);
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
+    assertOwnWindowsSupplied(config);
     validateCopies(config);
     assertFlowAlongCopySpacing(config);
     assertFeasible(config);

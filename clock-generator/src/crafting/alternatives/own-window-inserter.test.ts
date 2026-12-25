@@ -1,0 +1,194 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { validateConfig } from "../plan/validate-config";
+import { generateClockAlternatives } from "./alternatives";
+import { runCheckSelectedTask } from "./selected-check-task";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
+import { outsideSupplyOf, withoutOutsideSupply } from "../../config/outside-supply";
+import { planRepeatedUnitConversion } from "../../config/repeated-unit-conversion";
+import { ConfigSchema, type Config } from "../../config/schema";
+import type { EnableControlOverrideConfig } from "../../config/schema-entities";
+import { laneFactsOfConfig } from "../../entities/traits/build-traits";
+import { automationRow } from "../../test-data/automation-row";
+import { currentRunBackend } from "../plan/run-backend";
+import { finishedClockOf, startPlacesOf } from "../trial/selected-clock-check";
+import { laneFeedersOf } from "../shared-lanes/shared-lane-model";
+import { modelLanesOf } from "../shared-lanes/shared-lane-lanes";
+
+const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
+const gear = { name: "iron-gear-wheel", quality: "normal" }, science = { name: "automation-science-pack", quality: "normal" };
+const infinity = { type: "infinity-chest", item_filter: [{ item_name: gear, request_count: 100 }] };
+const stacks = (slots: number) => Array.from({ length: slots }, (_, slot) => ({ slot: slot + 1, item: gear, count: 100 }));
+const WINDOWS = { mode: "CLOCKED", ranges: [{ start: 0, end: 9 }], window_cycle_ticks: 120 } as const satisfies EnableControlOverrideConfig;
+
+/** One assembler fed by belt 1, which inserter 1 fills from chest 1 under `enable_control` */
+function fed(chest: object, enable_control?: EnableControlOverrideConfig, { belt = 1, item = gear, ...row }: { belt?: number; item?: typeof gear } & Partial<Parameters<typeof automationRow>[0]> = {}): Config {
+    const base = automationRow({ machines: 1, pitch: 9, items_per_second: 80 / 3, ...row });
+    return ConfigSchema.parse({
+        ...base,
+        // the output belt is one that entities outside the build take from, where the inserter drops onto it
+        belts: base.belts.map(it => belt === 2 && it.id === 2 ? { ...it, strategy: "export", lanes: it.lanes.map(lane => ({ ...lane, consumption_per_second: 4 })) } : it),
+        chests: [{ id: 1, ...chest }],
+        inserters: [{ source: { type: "chest", id: 1 }, sink: { type: "belt", id: belt }, stack_size: 16, filters: [item], ...(enable_control && { overrides: { enable_control } }) }, ...base.inserters],
+    });
+}
+const generated = (config: Config) => generateClockAlternatives(config, { logger: quiet });
+const rate = (run: ReturnType<typeof generated>) => run.alternatives.map(({ verdict, assessment }) => [verdict, assessment.items_per_second]);
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe("an inserter with enable windows of its own, from a container that nothing fills onto a belt", () => {
+    describe("is refused by Check and by the generation where the container never gets its items", () => {
+        it.each([
+            ["car 1", { type: "car" }],
+            ["car 1", { type: "car", contents: stacks(80) }],
+            ["tank 1", { type: "tank" }],
+            ["cargo wagon 1", { type: "cargo-wagon", contents: stacks(40) }],
+            ["rocket silo 1", { type: "rocket-silo" }],
+            ["rocket silo 1", { type: "rocket-silo", contents: [{ item: gear, count: 100 }] }],
+            ["chest 1", { type: "buffer-chest", storage_size: 48, item_filter: gear }],
+            ["chest 1", { type: "infinity-chest", item_filter: [{ item_name: science, request_count: 100 }] }],
+        ])("%s: %j", (name, chest) => {
+            for (const belt of [1, 2]) {
+                const config = fed(chest, WINDOWS, { belt });
+                const refusal = `Inserter 1 has its own enable windows, but nothing puts its items into ${name}: `
+                    + "remove the enable windows, or take the items from an infinity chest that supplies them.";
+                expect(() => validateConfig(config)).toThrow(new Error(refusal));
+                expect(() => generated(config)).toThrow(new Error(refusal));
+            }
+        });
+    });
+
+    describe("keeps its windows where an infinity chest supplies it", () => {
+        const enabledTicks = (windows: readonly { start: number; end: number }[], modulus: number) =>
+            Array.from({ length: modulus }, (_, tick) => tick).filter(tick => windows.some(({ start, end }) => tick >= start && tick <= end));
+
+        it.each<[string, EnableControlOverrideConfig, number | null, number[]]>([
+            ["a window cycle that no clock's holds", WINDOWS, 120, [0, 9]],
+            ["several windows", { ...WINDOWS, ranges: [{ start: 60, end: 64 }, { start: 0, end: 9 }] }, 120, [0, 9, 60, 64]],
+            ["a window cycle that repeats within the clock's", { ...WINDOWS, window_cycle_ticks: 36 }, 36, [0, 9]],
+            ["no window cycle: the clock's", { mode: "CLOCKED", ranges: [{ start: 0, end: 9 }] }, null, [0, 9]],
+        ])("%s", (_, control, stated, ends) => {
+            const config = fed(infinity, control);
+            expect(() => validateConfig(config)).not.toThrow();
+            const run = generated(config);
+            // the belt stays supplied as its lanes state: neither more nor less than without the inserter's windows
+            expect(rate(run)).toEqual(rate(generated(fed(infinity))));
+            for (const { result } of run.alternatives) {
+                const cycle = result.simulation_duration.ticks, modulus = stated ?? cycle;
+                const user = Array.from({ length: ends.length / 2 }, (_, at) => ({ start: ends[2 * at], end: ends[2 * at + 1] }));
+                const clock = result.unplanned_inserter_clocks?.["inserter:1"];
+                expect(clock).toMatchObject({ modulus, own_clock: cycle % modulus !== 0 });
+                expect(clock!.windows ?? [clock!.window]).toEqual(user);
+                if (clock!.own_clock) expect(result.clock_windows["inserter:1"]).toBeUndefined();
+                else expect(enabledTicks(result.clock_windows["inserter:1"], cycle)).toEqual(enabledTicks(
+                    Array.from({ length: cycle / modulus }, (_, at) => user.map(({ start, end }) => ({ start: start + at * modulus, end: end + at * modulus }))).flat(), cycle));
+                // one combinator, whose conditions read the windows on a count from 1
+                const [combinator, ...others] = result.schedule.inserter_combinators.filter(it => it.inserter_ids.includes(1));
+                expect(others).toEqual([]);
+                const entity = result.blueprint.entities!.find(it => it.entity_number === combinator.entity_number)!;
+                expect(JSON.stringify(entity)).toContain(`${user.length * (clock!.own_clock ? 1 : cycle / modulus)} enable window`);
+                expect(result.always_on_reasons?.["inserter:1"]).toBeUndefined();
+            }
+            const { as_built } = run.alternatives[run.selected_index].result.stability_check;
+            expect(as_built!.wake_ups!.inserters.map(it => it.inserter_id)).toEqual(["inserter:1", "inserter:2", "inserter:3"]);
+            // the search for narrower windows leaves them as they are too
+            const observed = run.alternatives.find(it => it.id === "takt_batches_observed")!;
+            const tightened = runTightenSelectedTask(config, tightenSelectedInputOf(observed)!, { logger: quiet })!.alternatives[0].result;
+            expect(tightened.clock_windows).not.toEqual(observed.result.clock_windows);
+            expect(tightened.clock_windows["inserter:1"]).toEqual(observed.result.clock_windows["inserter:1"]);
+            expect(tightened.unplanned_inserter_clocks).toEqual(observed.result.unplanned_inserter_clocks);
+        });
+
+        it.each([
+            ["on a counter of its own", 120],
+            ["on the clock's counter", 36],
+        ])("in every run of the longer check of the selected clock, %s", (_, modulus) => {
+            const config = fed(infinity, { ...WINDOWS, window_cycle_ticks: modulus });
+            const { alternatives, selected_index } = generated(config);
+            const clock = finishedClockOf(alternatives[selected_index])!;
+            const own_counter = modulus === 120, cycle = clock.window_cycle_ticks;
+            expect(cycle).toBe(72);
+            const { core } = currentRunBackend()!;
+            const calls = [vi.spyOn(core, "run"), ...(core.read ? [vi.spyOn(core as Required<typeof core>, "read")] : [])];
+            expect(runCheckSelectedTask(config, clock, { logger: quiet })).toEqual({ answer: "holds" });
+            const controls = calls.flatMap(it => it.mock.calls).map(([request]) =>
+                (JSON.parse((JSON.parse(request) as { config: string }).config) as Config).inserters[0].overrides!.enable_control);
+            // the start it is judged from, then every place the clock starts at on a full build
+            const places = [0, ...startPlacesOf(clock.counter.ticks)];
+            expect(controls).toHaveLength(places.length);
+            controls.forEach((control, run) => {
+                if (control?.mode !== "CLOCKED") throw Error(`Run ${run} leaves inserter 1 without its windows`);
+                expect(control.window_cycle_ticks).toBe(own_counter ? modulus : cycle);
+                // windows on the clock's counter start where the clock does, and the circuit network brings them two ticks later
+                const moved = own_counter ? 0 : modulus + 2 - places[run] % modulus;
+                const users = (own_counter ? [0] : [0, modulus]).map(start => ({ start, end: start + 9 }));
+                expect(enabledTicks(control.ranges, control.window_cycle_ticks!)).toEqual(
+                    enabledTicks(users, control.window_cycle_ticks!).map(tick => (tick + moved) % control.window_cycle_ticks!).sort((a, b) => a - b));
+            });
+        });
+
+        it("onto an export belt", () => {
+            const config = fed({ type: "infinity-chest", item_filter: [{ item_name: science, request_count: 100 }] }, WINDOWS, { belt: 2, item: science });
+            expect(() => validateConfig(config)).not.toThrow();
+            const { result } = generated(config).alternatives[0];
+            expect(result.unplanned_inserter_clocks?.["inserter:1"]).toMatchObject({ modulus: 120, window: { start: 0, end: 9 } });
+            expect(result.schedule.inserter_combinators.filter(it => it.inserter_ids.includes(1))).toHaveLength(1);
+        });
+
+        it("onto a belt that nothing takes from: the generation refuses it in the words of Check", () => {
+            const config = fed({ type: "infinity-chest", item_filter: [{ item_name: science, request_count: 100 }] }, WINDOWS, { belt: 2, item: science });
+            config.belts[1] = automationRow({ machines: 1, pitch: 9 }).belts[1];
+            const refusal = "Inserter 1 puts automation-science-pack onto belt 2, but nothing in the configuration takes it off. "
+                + "Make it an export belt with a consumption rate (items/s) on that lane.";
+            expect(() => validateConfig(config)).toThrow(new Error(refusal));
+            expect(() => generated(config)).toThrow(new Error(refusal));
+        });
+
+        it("in every copy, on input lanes that the copies share and the check runs", () => {
+            const copies = { copies: 3, copy_offset: { x: 9, y: 0 } };
+            const [with_windows, without] = [fed(infinity, WINDOWS, copies), fed(infinity, undefined, copies)];
+            expect(modelLanesOf(with_windows)).toEqual(modelLanesOf(without));
+            expect(modelLanesOf(with_windows).map(lane => `${lane.belt_id}/${lane.lane} ${lane.shared}`)).toEqual(["1/1 true", "1/2 true"]);
+            const run = generated(with_windows);
+            expect(run.alternatives.map(it => it.checked_lanes?.rows.map(row => [row.belt_id, row.lane, row.state])))
+                .toEqual(generated(without).alternatives.map(it => it.checked_lanes?.rows.map(row => [row.belt_id, row.lane, row.state])));
+            expect(run.alternatives[run.selected_index].result.unplanned_inserter_clocks?.["inserter:1"]).toMatchObject({ modulus: 120, window: { start: 0, end: 9 } });
+        });
+    });
+
+    it("belongs to the build; any other enable control leaves it outside supply", () => {
+        const supply = (control?: EnableControlOverrideConfig) => [...outsideSupplyOf(fed(infinity, control)).inserters];
+        const rule: EnableControlOverrideConfig = { mode: "CONDITIONAL", rule_set: { operator: "AND", rules: [
+            { left: { type: "HAND_QUANTITY" }, operator: "<", right: { type: "CONSTANT", value: 16 } }] } } as never;
+        expect([undefined, { mode: "ALWAYS" } as const, { mode: "AUTO" } as const, rule].map(supply)).toEqual([[0], [0], [0], [0]]);
+        const config = fed(infinity, WINDOWS);
+        expect(withoutOutsideSupply(config)).toBe(config);
+        // beside outside supply it stays with its number and its chest, and a second call changes nothing
+        const both: Config = { ...config, chests: [...config.chests!, { ...config.chests![0], id: 2 }],
+            inserters: [{ ...config.inserters[0], source: { type: "chest", id: 2 }, overrides: undefined }, ...config.inserters] };
+        const clocked = withoutOutsideSupply(both);
+        expect([clocked.inserters.map(it => it.id), clocked.chests!.map(it => it.id)]).toEqual([[2, 3, 4], [1]]);
+        expect(withoutOutsideSupply(clocked)).toBe(clocked);
+    });
+
+    it("leaves its belt an input lane, whichever of two builds that differ only in the windows is asked first", () => {
+        const roles = (control?: EnableControlOverrideConfig) => [1, 2].map(lane => laneFactsOfConfig(fed(infinity, control)).of(1, lane as 1 | 2).role);
+        expect([roles(WINDOWS), roles(), roles(WINDOWS)]).toEqual([["input", "input"], ["input", "input"], ["input", "input"]]);
+    });
+
+    it("takes the place of no feeder: its lane is a flow at its supply rate, not only what the other feeders bring", () => {
+        const bare = automationRow({ machines: 1, pitch: 9, feeders: true });
+        const row = { ...bare, inserters: bare.inserters.map((inserter, index) => index > 3 || inserter.sink.type !== "belt" ? inserter
+            : { ...inserter, sink: { ...inserter.sink, drop: { position: index, lane: index < 2 ? 1 as const : 2 as const } } }) };
+        expect(laneFeedersOf(row, 1, 1).length + laneFeedersOf(row, 1, 2).length).toBe(4);
+        const clocked = { ...row, inserters: row.inserters.map((inserter, index) => index > 0 ? inserter : { ...inserter, overrides: { enable_control: WINDOWS } }) };
+        expect([laneFeedersOf(clocked, 1, 1).length, laneFeedersOf(clocked, 1, 2).length]).toEqual([0, 2]);
+    });
+
+    it("is not dropped by the conversion to one copy: that is not offered", () => {
+        const two = automationRow({ machines: 2, pitch: 9, feeders: true });
+        expect(planRepeatedUnitConversion(two)).toMatchObject({ kind: "available" });
+        const clocked = { ...two, inserters: two.inserters.map((inserter, index) => index > 0 ? inserter : { ...inserter, overrides: { enable_control: WINDOWS } }) };
+        expect(planRepeatedUnitConversion(clocked)).toMatchObject({ kind: "unavailable", reason: { code: "unassigned-entities" } });
+    });
+});

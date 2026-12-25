@@ -2,7 +2,7 @@ import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
 import { FlowAcrossCopySpacingError, FlowAcrossCopySpacingIssue } from "../../config/errors";
-import { withoutOutsideSupply } from "../../config/outside-supply";
+import { feedersFromOutside } from "../../config/outside-supply";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { FlowDirection, LaneEnd } from "../../entities/traits/lane-facts";
 
@@ -28,9 +28,10 @@ export function alongFlow(position: { x: number; y: number }, flow: FlowDirectio
     return position.x * flow.x + position.y * flow.y;
 }
 
-/** The belts an inserter of the config drops onto; outside supply (outside-supply.ts) drops onto none of the build's own */
+/** The belts an inserter of the config drops onto; one from a chest nothing fills (`feedersFromOutside`) drops onto none of the build's own */
 export function droppedOnto(config: Config): Set<number> {
-    return new Set(withoutOutsideSupply(config).inserters.flatMap(inserter => inserter.sink.type === "belt" ? [inserter.sink.id] : []));
+    const from_outside = feedersFromOutside(config).inserters;
+    return new Set(config.inserters.flatMap((inserter, index) => inserter.sink.type === "belt" && !from_outside.has(index) ? [inserter.sink.id] : []));
 }
 
 /** Whether an inserter that takes from a belt takes an item, by its filters */

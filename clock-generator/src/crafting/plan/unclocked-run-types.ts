@@ -82,6 +82,8 @@ export interface SerializableInserterClock {
     own_clock: boolean;
     /** The window within the first `modulus` ticks, as inclusive ticks */
     window: { start: number; end: number };
+    /** Every window within the first `modulus` ticks, where there are several */
+    windows?: readonly { start: number; end: number }[];
 }
 
 
@@ -95,6 +97,7 @@ export function serializeInserterClocks(clocks: ReadonlyMap<string, InserterCloc
         modulus: clock.modulus,
         own_clock: clock.own_clock,
         window: { start: clock.window.start_inclusive, end: clock.window.end_inclusive },
+        ...(clock.windows !== undefined && { windows: clock.windows.map(window => ({ start: window.start_inclusive, end: window.end_inclusive })) }),
     }]));
 }
 

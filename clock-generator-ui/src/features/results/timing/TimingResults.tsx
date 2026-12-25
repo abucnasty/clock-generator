@@ -293,11 +293,11 @@ export function TimingResults(props: TimingResultsProps) {
     const data_view = view === 'cycles' || view === 'flow' ? 'windows' : view;
     const rows_a = useMemo(() => {
         if (!A) return [];
-        return rowsOf(data_view, config, A, styles, rec_a, itemLabel, known).map(row => row.repeats ? { ...row, bars: tiled(row.bars, WA, domain) } : row);
+        return rowsOf(data_view, config, A, styles, rec_a, itemLabel, known).map(row => row.repeats ? { ...row, bars: tiled(row.bars, row.own_cycle ?? WA, domain) } : row);
     }, [A, data_view, config, styles, rec_a, itemLabel, known, WA, domain]);
     const rows_b = useMemo(() => {
         if (!B) return null;
-        return new Map(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known).map(row => [row.id, (row.repeats ? { ...row, bars: tiled(row.bars, WB, domain) } : row) as TimingRow]));
+        return new Map(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known).map(row => [row.id, (row.repeats ? { ...row, bars: tiled(row.bars, row.own_cycle ?? WB, domain) } : row) as TimingRow]));
     }, [B, data_view, config, styles, rec_b, itemLabel, known, WB, domain]);
     const groups = useMemo(() => groupRows(rows_a, group_by, itemLabel), [rows_a, group_by, itemLabel]);
     const missed = useMemo(() => missedOf(A), [A]);
@@ -381,7 +381,7 @@ export function TimingResults(props: TimingResultsProps) {
     const current = currentAt(changes, tick);
     const overview = { changes, current, tag: tags?.a };
     const on_now = current?.on ?? NONE_ON;
-    const always_on = on_now.filter(number => A.clockWindows[`inserter:${number}`] === undefined);
+    const always_on = on_now.filter(number => A.clockWindows[`inserter:${number}`] === undefined && !A.inserterClocks?.[`inserter:${number}`]?.own_clock);
     const on_now_b = currentAt(changes_b, tick % WB)?.on ?? NONE_ON;
     const failing = tests.filter(box => box.state === 'failed' || box.state === 'error');
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
