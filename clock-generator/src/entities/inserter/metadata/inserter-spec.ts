@@ -301,6 +301,7 @@ export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, side-exit, two-items",
     "normal inserter hand 1, express-transport-belt stack 2, moving, side-straight, two-items",
     "normal inserter hand 1, express-transport-belt stack 3, moving, side-straight, two-items",
+    "rare long-handed-inserter hand 1, transport-belt stack 2, moving, side-exit, two-items",
     "rare long-handed-inserter hand 1, transport-belt stack 3, moving, side-exit, two-items",
     "rare long-handed-inserter hand 1, transport-belt stack 4, moving, side-exit, two-items",
     "uncommon inserter hand 4, fast-transport-belt stack 2, moving, side-exit, two-items",

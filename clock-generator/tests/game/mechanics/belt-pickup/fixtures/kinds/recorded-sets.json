@@ -29,7 +29,7 @@
       ]
     },
     {
-      "name": "two-items-keep", "recordings": "two-items-keep", "traces": 5225, "last": 600, "decides_admission": true,
+      "name": "two-items-keep", "recordings": "two-items-keep", "traces": 5280, "last": 600, "decides_admission": true,
       "everyday": { "files": "turbo-s4-", "traces": 330 }, "places": []
     },
     { "name": "window", "recordings": "window", "traces": 12, "last": 600, "decides_admission": true, "everyday": null, "places": [] },
