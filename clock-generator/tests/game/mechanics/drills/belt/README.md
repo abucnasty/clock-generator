@@ -25,6 +25,8 @@ What the recordings show, in Factorio 2.1.24:
   belt it lands one step further (32/256), or 64/256 behind a stack ahead that is too near for that.
 - **No room.** The drill waits when that place is 64/256 or more behind the spot, and when a stack stands exactly at the spot after the belt
   moved. No drill dropped in any recorded tick of the second kind.
+  Another stack 32/256 or 64/256 behind the spot does not stop a drop (24 and 1,537 drops), also where the new stack then stands only
+  32/256 ahead of it.
 - **Cadence.** With plenty and an open belt the drill drops every 2 ticks: 30 items a second for an electric drill, 120 in stacks of 4.
 - **More than a stack.** A drill that still holds a full drop after dropping one waits and does not mine in that tick. With less left it
   mines. So on scrap at 185 items a second its bars stand in the ticks in which it has a second stack.
