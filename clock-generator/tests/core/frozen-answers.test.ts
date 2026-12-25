@@ -2,6 +2,7 @@
 // frozen one by value (the run codec's values: run-corpus.ts `decodeCorpus`, `sameCodecValue`). It says whether a change moved an
 // answer; it does not say whether an answer is right (the replays of the game recordings do).
 // Crafting before the drill refills adds a prepare tick to the electric-furnace and stone-brick answers that prepare stock.
+// Drills into a chest that act after the inserters add a prepare tick to 28 answers of the iron plate car and steel plate wagon builds.
 // Single-swing machine-to-machine input windows on subtick clocks open for two ticks instead of one, moving seven answers.
 // Delivering machine-pass input notices last-visited first and output notices first-visited first moves seven answers.
 // Counting output transfers on non-orbit repeats when record_histories is false moves 24 repeat_output_items from 0 to their true count.

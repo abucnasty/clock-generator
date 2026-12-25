@@ -1,5 +1,5 @@
-//! Visit order for one production tick. [`World::run_tick`] increments the tick, reads the controls
-//! of drills feeding machines, visits chest and belt drills, then walks the live inserter update list.
+//! Visit order for one production tick. [`World::run_tick`] increments the tick, reads the drills'
+//! controls, then walks the live inserter update list.
 //! On an ordinary hand update, the phase rule runs first.
 //! The timetable captures its control read when enabled. A reported transition goes to the selected
 //! pickup-lead, transfer and state trackers, in that order, before the hand steps and completes its
@@ -8,7 +8,7 @@
 //! After the list, inserters in world order report display state and process wakes when game states
 //! are recorded. Otherwise only due wakes run. Next come the enabled copies, timetable and drop
 //! recorders, followed by machines in array order. Sleeping machines and those taking a lean step
-//! still run their observers. Drills feeding machines then drop and mine using their sampled controls.
+//! still run their observers. The drills then drop and mine using their sampled controls.
 //! The tick finishes controls. [`step`] applies scheduled disturbances after the world tick succeeds.
 //!
 //! The part request's `probe_tick` in `clock-generator-core/crates/core/src/session/part.rs` visits
@@ -41,8 +41,8 @@ pub struct WakeTable {
     /// again, its next visit reads the same inventories and may take the lean step of a craft going on
     /// (`Machine::lean_step`); emptied with `machines`
     pub crafting: Vec<Option<MachineSeal>>,
-    /// Control answers for drills feeding machines, sampled before inserters and used after machines.
-    machine_drill_controls: Vec<(usize, bool)>,
+    /// Per drill its control's answer, sampled before the inserters and used after the machines.
+    drill_controls: Vec<bool>,
     /// `finish_controls`' list, empty between ticks: kept only for its memory
     opening: Vec<usize>,
 }
@@ -51,7 +51,7 @@ impl WakeTable {
     pub(crate) fn continuation_clone_bytes(&self) -> usize {
         use crate::world::clone_bytes::slice_bytes;
         slice_bytes(&self.due) + slice_bytes(&self.machines) + slice_bytes(&self.crafting)
-            + slice_bytes(&self.machine_drill_controls) + slice_bytes(&self.opening)
+            + slice_bytes(&self.drill_controls) + slice_bytes(&self.opening)
     }
 }
 
@@ -366,29 +366,21 @@ impl World {
         opening
     }
 
-    /// Advance the tick, read controls for machine-target drills, then update chest and belt drills.
+    /// Advance the tick and read the drills' controls.
     /// Run the inserter update list, wakes and recorders, then update the machines in order, their notices delivered at
     /// the end of the pass, the last visited machine's first.
-    /// Let machine-target drills drop and mine after crafts have freed room. Observe the drills and finish controls.
+    /// Let the drills drop and mine after the takes and crafts have freed room. Observe the drills and finish controls.
     pub fn run_tick(&mut self) -> Result<(), String> {
         self.tick += 1;
         if let Some(timeline) = self.sched.fluid_timeline.as_mut() {
             timeline.begin_tick();
         }
-        self.wakes.machine_drill_controls.clear();
-        for (d, drill) in self.drills.iter_mut().enumerate() {
-            if matches!(drill.target, Target::Machine { .. }) {
-                let enabled = drill.read_control(&self.machines, &self.containers, &self.belts, self.tick);
-                self.wakes.machine_drill_controls.push((d, enabled));
-            }
+        self.wakes.drill_controls.clear();
+        for drill in &mut self.drills {
+            let enabled = drill.read_control(&self.machines, &self.containers, &self.belts, self.tick);
+            self.wakes.drill_controls.push(enabled);
         }
-        // The update phase is open while these drills drop: an inserter that a drop wakes acts in the next tick
         let mut next = self.sched.begin_tick_updates();
-        for d in 0..self.drills.len() {
-            if !matches!(self.drills[d].target, Target::Machine { .. }) {
-                self.run_drill(d)?;
-            }
-        }
         while let Some(member) = self.sched.next_tick_node(&mut next) {
             let i = self.sched.members[member].inserter;
             let status_before = self.inserters[i].status;
@@ -557,10 +549,11 @@ impl World {
         let pass = self.machine_pass();
         self.sched.deliver_machine_pass();
         pass?;
-        for i in 0..self.wakes.machine_drill_controls.len() {
-            let (d, enabled) = self.wakes.machine_drill_controls[i];
-            self.run_drill_with_control(d, enabled)?;
+        for d in 0..self.drills.len() {
+            self.run_drill_with_control(d, self.wakes.drill_controls[d])?;
         }
+        // every drill has acted, in the order of the configuration, whoever was woken
+        self.sched.woken_drills.clear();
         self.finish_controls();
         Ok(())
     }
@@ -758,6 +751,7 @@ impl World {
         }
         if let Target::Container { container } = self.drills[d].target {
             if self.drills[d].results_placed > placed { self.sched.items_came(container); }
+            if enabled && self.drills[d].last_update_blocked { self.sched.drill_waits_for_room(d, container); }
         }
         self.drill_observed(d);
         Ok(())

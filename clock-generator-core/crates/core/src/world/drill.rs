@@ -39,7 +39,8 @@ pub struct Drill {
     pub attempted_drop: bool,
     /// The last enabled update left ore in the hold after trying to drop it into its receiver.
     pub last_update_blocked: bool,
-    /// Burner and electric drills in the chest recordings show a wait as soon as the chest refuses held ore.
+    /// Burner and electric drills, not a big one. In the chest recordings they show a wait as soon as the chest refuses held
+    /// ore, and an electric one shows its first wait on a belt in the update that mines the item (`shows_first_wait_at_once`).
     pub reports_chest_refusal: bool,
 }
 
@@ -94,7 +95,7 @@ impl Drill {
         self.bonus_step == 0.0 && self.bonus == 0.0 && self.mining_time > BONUS_WRAP_TOLERANCE
     }
 
-    /// Read the control once, using the stock at the start of the tick for a drill feeding a machine.
+    /// Read the control once, using the stock at the start of the tick.
     pub(super) fn read_control(&mut self, machines: &[Machine], containers: &[Container], belts: &Belts, now: i64) -> bool {
         let feed_cut = matches!(self.target, Target::Belt { belt, .. } if belts.belts[belt].withheld[self.item]);
         !feed_cut && self.control.ask(machines, containers, now, 0.0)
