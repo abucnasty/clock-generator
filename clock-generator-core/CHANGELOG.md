@@ -54,6 +54,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- contracts: a supply loss on one copy also stops between the hands of an item that a machine needs for one hand of its product; `planned_trials` counts these stops
 - build: the workspace uses Rust edition 2024; the Node add-on uses `napi` 3.18 and `napi-derive` 3.9
 - build: dev test builds optimize outside dependencies (`opt-level = 2`) with line-table debug info
 - simulation: a machine's tick releases products once, finds its records by place and skips more settled asks

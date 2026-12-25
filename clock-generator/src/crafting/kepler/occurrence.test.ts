@@ -23,7 +23,7 @@ function fixture(candidate = true) {
         { _tag: "Right", right: { kind: "catalog", id: candidate ? rule : "takt_batches", tuning_method: candidate ? "calculated" : "observed" } }]));
     const rows = [{ part: "long_run" }, { part: "recovery", loss: "none", plan_index: 0 },
         ...["supply:iron-plate", "supply:copper-cable", "output:electronic-circuit"].flatMap(loss =>
-            Array.from({ length: 16 }, (_, plan_index) => ({ part: "recovery", loss, plan_index })))];
+            Array.from({ length: loss === "supply:copper-cable" ? 23 : 16 }, (_, plan_index) => ({ part: "recovery", loss, plan_index })))];
     const clock = {
         id, maker: id, strategy: { id: candidate ? rule : "takt_batches", tuning_method: "calculated", routing: { router: "direct" } }, verdict: "stable", qualification: { qualifies: true },
         inserter_window_count: 17, deciders: 3, deadlock_risks: [],

@@ -23,6 +23,8 @@ use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
 pub mod continuation;
 #[path = "loss_failure.rs"]
 mod failure;
+#[path = "loss_kit_stops.rs"]
+mod kit_stops;
 
 type Res<T> = Result<T, String>;
 
@@ -1237,6 +1239,14 @@ pub(super) fn loss_trials_with_jump(
     let late_after_bins = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / wc).floor() as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
     let shares = opts.shares.as_deref().unwrap_or(&LOSS_SHARES);
+    // the stops between hands that belong together: part of the standard trials of a supply, on one copy
+    let (kit_stops, kit_ticks) = match (&opts.loss, item) {
+        (Loss::Supply { .. }, Some(item)) if copies.is_none() && opts.places.is_none() && opts.shares.is_none() =>
+            kit_stops::kit_stops(world, &gates, item, bin)?,
+        _ => (vec![], 0),
+    };
+    let kit_plans: Vec<PlanOf> = kit_stops.into_iter().map(|(cut_at, ticks)| PlanOf { cut_at: cut_at as f64, until_stopped: false, loss_ticks: ticks as f64 })
+        .filter(|plan| plan.loss_ticks <= max_loss_ticks).collect();
     let at_places = |until_stopped| places.iter().map(|p| PlanOf { cut_at: (p * bin_f).floor(), until_stopped, loss_ticks: 0.0 }).collect();
     let mut plans: Vec<PlanOf> = match &opts.loss {
         Loss::None => vec![PlanOf { cut_at: 0.0, until_stopped: false, loss_ticks: 0.0 }],
@@ -1246,7 +1256,7 @@ pub(super) fn loss_trials_with_jump(
     };
     let mut part_of_the_way_planned = matches!(opts.loss, Loss::None | Loss::Excess { .. });
     let partial_shares = shares.iter().copied().filter(|&s| s < 1.0);
-    let planned_trials = plans.len() as f64 + if part_of_the_way_planned { 0.0 } else { places.len() as f64 * partial_shares.clone().count() as f64 };
+    let planned_trials = plans.len() as f64 + if part_of_the_way_planned { 0.0 } else { places.len() as f64 * partial_shares.clone().count() as f64 } + kit_plans.len() as f64;
     // planPartOfTheWay: the trials that end part of the way, once the last that runs its course is done or left out
     let plan_part_of_the_way = |plans: &mut Vec<PlanOf>, planned: &mut bool, trials: &[Trial], index: usize| {
         if *planned || index != plans.len() - 1 {
@@ -1260,6 +1270,7 @@ pub(super) fn loss_trials_with_jump(
                 plans.push(PlanOf { cut_at: (place * bin_f).floor(), until_stopped: false, loss_ticks: libm::fmaximum(1.0, (share * stops_after_ticks).ceil()) });
             }
         }
+        plans.extend(&kit_plans);
     };
 
     let start_tick = world.tick;
@@ -1747,7 +1758,7 @@ pub(super) fn loss_trials_with_jump(
     let ran_their_course: Vec<&Trial> = trials.iter().filter(|t| t.until_stopped).collect();
     let never_stopped = ran_their_course.iter().any(|t| t.stopped_after_ticks.is_none());
     let outcome = Outcome {
-        ticks: (world.tick - start_tick + scout_ticks + cut_work.left_out) as f64,
+        ticks: (world.tick - start_tick + scout_ticks + kit_ticks + cut_work.left_out) as f64,
         cut_work,
         continuation_credited: 0,
         loss: opts.loss_value.clone(),
@@ -1850,7 +1861,7 @@ mod tests {
         gear_run(|request| change(&mut request["options"]), observe)
     }
 
-    fn gear_run(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>) -> Res<ClockResult> {
+    pub(super) fn gear_run(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>) -> Res<ClockResult> {
         gear_run_with_series(change, observe, false)
     }
 

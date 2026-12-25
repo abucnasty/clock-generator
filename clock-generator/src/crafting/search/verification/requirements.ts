@@ -21,8 +21,9 @@ export function chestProtocol(config: Readonly<Config>, proposal: Chest) {
     const repeat = expected.periodTicks;
     const controls = canonical(expected.windows);
     const recovery = ["none/0"];
-    for (const loss of ["supply:iron-plate", "supply:copper-cable", "output:electronic-circuit"]) {
-        for (let i = 0; i < 16; i++) recovery.push(`${loss}/${i}`);
+    // 8 hands of cable make one output hand, so the cable also stops between them, with 1 to 7 of them kept out
+    for (const [loss, trials] of [["supply:iron-plate", 16], ["supply:copper-cable", 16 + 7], ["output:electronic-circuit", 16]] as const) {
+        for (let i = 0; i < trials; i++) recovery.push(`${loss}/${i}`);
     }
     const shifts = [0, ...startShiftsOf(repeat, null, AS_BUILT_START_PHASES)];
     return Object.freeze({
