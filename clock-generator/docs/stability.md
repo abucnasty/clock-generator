@@ -58,6 +58,8 @@ The check makes these runs of the exported clock, and stops at the first one tha
 
 The check stops a run early where the state of the build repeats. A buffer chest that no inserter takes from has unlimited room in this check: a chest that fills up stops every clock and says nothing about this one.
 
+The check is of one copy of the build. It runs no other copies, and no inserters that feed the belts from outside the build: a belt counts as supplied, as its lanes state. What the copies take from each other on a shared lane is not in it.
+
 A run falls short where more than one hand of items is missing and the loss goes on: over twice as many window cycles, more than one and a half times as many items are missing. A short dip that the build does not repeat is not a loss.
 
 A clock that falls short is not selected. It stays in the list as unstable, with the rate that it fell to, and the next clock in the order of the selection is checked. Where the close windows of the clock were merged, or its windows were tightened, the clock from before that step is checked next and takes its place. If no clock passes, the one nearest to the setpoint is selected, as for any build without a stable clock. Where a run gives no answer, the clock keeps its verdict and the result says that there was no answer (`assessment.longer_run`). A clock whose start phases were checked in part, because another clock was already better, gets all of them before it is selected.
