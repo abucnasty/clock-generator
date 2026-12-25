@@ -12,7 +12,7 @@ export interface SiloInserter {
     hand?: [item: string, count: number];
     /** Held still by script until this tick; without it the inserter is free from the start */
     release?: number;
-    /** Kept awake by script from this tick on, and held still for `hold` ticks with each hand it takes: it takes one as soon as it may */
+    /** Held and freed again by script in every tick from this one on, so that it is never in sleep, and held still for `hold` ticks with each hand it takes: it takes one as soon as it may */
     prodded?: {from: number; hold: number};
 }
 

@@ -72,8 +72,9 @@ which takes 256 ticks.
 ## Ingredients at a finished silo
 
 A silo with a ready rocket and the next 50 parts made refuses new hands of ingredients, even with empty slots. A launch lifts
-that when the 50 parts become the next rocket, at 933. An inserter that a script keeps awake starts then. One that waits
-sleeps on until the next rocket is ready, at 1,617. All three slots were empty here, so no craft could start in between.
+that when the 50 parts become the next rocket, at 933. An inserter that a script holds and frees again in every tick starts
+then. One that waits stays in sleep until the next rocket is ready, at 1,617. All three slots were empty here, so no craft
+could start in between.
 
 ## Against the simulator
 

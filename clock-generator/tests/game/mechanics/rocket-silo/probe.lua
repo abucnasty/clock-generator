@@ -119,7 +119,7 @@ local function prepare(cell)
     if cell.drill and not spec.drill.release then cell.drill.disabled_by_script = false end
 end
 
---- An inserter that is never asleep while its hand is empty: held and freed again in every tick, so that it takes a hand in the
+--- An inserter that is never in sleep while its hand is empty: held and freed again in every tick, so that it takes a hand in the
 --- first update in which the game lets it. With a hand it stands still for `hold` ticks, then drops it and is prodded again.
 local function prod(inserter, t)
     local wanted, entity = inserter.spec.prodded, inserter.entity

@@ -88,11 +88,11 @@ describe("better silos, the next 50 parts made", () => {
 });
 
 describe("ingredients at a silo with both rockets made and empty slots", () => {
-    test("inserters kept awake take none before the launch and up to the tick the next rocket is made, 933", () => {
+    test("inserters freed again in every tick take none before the launch and up to the tick the next rocket is made, 933", () => {
         for (const inserter of ["i1", "i2", "i3"]) expect(takes(better, "refused-prodded", inserter, -199, LAUNCH.end)).toEqual([934]);
     });
 
-    test("inserters that wait sleep on until the next rocket is ready, 1,617", () => {
+    test("inserters that wait stay in sleep until the next rocket is ready, 1,617", () => {
         for (const inserter of ["i1", "i2", "i3"]) expect(takes(better, "refused", inserter, -199, LAUNCH.end)).toEqual([1618]);
         // 16 of each go in, and the silo takes one of each for a craft in the same tick
         for (const slot of ["fuel", "processors", "structures"]) expect([at(better, "refused", slot, 1621), at(better, "refused", slot, 1622)]).toEqual([0, 15]);
