@@ -103,6 +103,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: an inserter with an empty hand on its way back from a full car, tank, wagon or rocket silo shows its own work and then waits for source items; before, it showed waiting for space
 - simulation: every product of a machine set to its recipe keeps ingredients out at its own output block; before, only the main product
 - simulation: a craft starts whatever the output holds and waits finished, with all its products, until each has room; before, a full by-product kept it from starting
+- simulation: a craft that waits for room keeps its bar full, and counts and pays its fluid when its products come out; before, it counted at once
 - planning: a by-product inserter's window repeats before the by-product reaches its output block, where that is less than its stack
 - planning: results of a destroyed target that come too slowly for whole hands are refused in words for the user, naming the machine
 - build: results placed into an infinity chest, or a buffer chest that cannot take them, are refused in words for the user
