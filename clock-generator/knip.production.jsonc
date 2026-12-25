@@ -58,15 +58,15 @@
     // REF slice 2 file: generateQuietClockAlternatives, read by tests and by scripts/alternatives.js through dist/
     "src/crafting/alternatives.ts": ["exports"],
     // REF slice 2 file: MAX_TIGHTEN_CONFIRMS, only tests read it
-    "src/crafting/tighten-verified-clock.ts": ["exports"],
+    "src/crafting/generate/tighten-verified-clock.ts": ["exports"],
     // loss-trial path (LPJ): exhaustiveCrossingKey, only tests read it
     "src/crafting/trial.ts": ["exports"],
     // wasCut: tests and scripts/blast/blast.blastrun.ts (copied under tests/ by blast.sh, so no entry)
     "src/blueprints/components/player-description.ts": ["exports"],
     // clockIdentity: tests, src/crafting/kepler/ and the per-job checks
-    "src/crafting/clock-identity.ts": ["exports"],
+    "src/crafting/clock/clock-identity.ts": ["exports"],
     // observeFills: tests and blast.blastrun.ts, which loads it by path
-    "src/crafting/fill-report.ts": ["exports"],
+    "src/crafting/generate/fill-report.ts": ["exports"],
     // MAKER_LOG_EVENTS: only tests read it
     "src/crafting/run-log/maker-log.ts": ["exports"],
     // game harness: matchBuiltInserters and CachedHarnessSession, only tests read them
@@ -84,7 +84,7 @@
     // roundRobinPollingWindows: only tests read it
     "src/crafting/candidates/round-robin-polling.ts": ["exports"],
     // chestDrillWindowsKeepUp: only tests read it
-    "src/crafting/chest-drill-windows.ts": ["exports"],
+    "src/crafting/generate/chest-drill-windows.ts": ["exports"],
     // sharedLaneLossesOf: only tests read it
     "src/crafting/copies-verdict.ts": ["exports"],
     // prepareOnlyCounts: only tests read it

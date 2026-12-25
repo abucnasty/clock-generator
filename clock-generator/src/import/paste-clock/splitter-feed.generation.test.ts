@@ -4,7 +4,7 @@ import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
 import { ConfigSchema } from "../../config/schema";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { validateConfig } from "../../crafting/plan/validate-config";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { clockInsights } from "../../crafting/insights";

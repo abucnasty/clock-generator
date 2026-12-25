@@ -15,7 +15,7 @@ import { clock_run_proof, type RecoveryProof, type AsBuiltStabilityCheck, type C
 import { CLOCK_STARTS, StartDependence } from './start-dependence';
 import { plannedWithFractionalSwings, usesEqualOutputShares } from './sequence/cycle/output-cycle';
 import { canonicalVerificationJson } from './search/verification/verification-signature';
-import { withChestDrillWindows } from './chest-drill-windows';
+import { withChestDrillWindows } from './generate/chest-drill-windows';
 import { ExhaustPlan, resultLossTrialOf } from './candidates/exhaust';
 import { excessLossOf } from './candidates/random-margins';
 import { verificationPlanningConfigOf, verificationTerminalCountOf } from './candidates/round-robin-polling-primitive-policy';

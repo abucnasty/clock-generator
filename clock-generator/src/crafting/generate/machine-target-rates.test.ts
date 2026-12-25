@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { loadConfigFromFile } from "../config/loader";
+import { loadConfigFromFile } from "../../config/loader";
 import { computeMachineTargetRates } from "./machine-target-rates";
-import { config_paths } from "../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 
 // the exact-speed recycler cell of the ore voider benchmark (save F): 400 iron ore a second destroyed, a quarter of the
 // 1600/3 crafts a second given back into its car, which two inserters empty back into the recycler

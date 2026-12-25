@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ratioOf } from "../entities/traits/ratio";
+import { ratioOf } from "../../entities/traits/ratio";
 import { TargetProductionRate } from "./target-production-rate";
 
 describe("exact setpoint units", () => {

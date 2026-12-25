@@ -2,7 +2,7 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { rateDecimal } from "../config/setpoint-rate";
 import { ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { describe, it, expect, beforeAll } from "vitest";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { generateClockAlternatives } from "./alternatives";
 import { validateConfig } from "./plan/validate-config";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";

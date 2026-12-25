@@ -11,7 +11,7 @@ import { BlueprintGenerationResult, GenerateClockOptions } from "../plan/unclock
 import { TrialRun, unclockedRun } from "../plan/unclocked-run-build";
 import { Confirmed, QuickTrial, SearchRangeEdge, SearchReport, confirm, quickTrial, search } from "./search";
 import { cycleOfWindow, withCycleShifted } from "./transforms";
-import { positionStep, withWindowsKeepingLength } from "../clock";
+import { positionStep, withWindowsKeepingLength } from "../clock/clock";
 import { transitionsOf } from "../sequence/compact-history";
 import { machineNameOf, type MachineToName } from "../names/machine-name";
 import { buildToNameOf } from "../names/build-names";

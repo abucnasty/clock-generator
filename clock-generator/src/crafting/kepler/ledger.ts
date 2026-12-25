@@ -1,4 +1,4 @@
-import { KEPLER_RULE } from "../clock-strategy";
+import { KEPLER_RULE } from "../clock/clock-strategy";
 import { currentRunBackend, runBackendCounts, type RunBackend, type RunCounts } from "../plan/run-backend";
 import { tickLedgerOn, withTickLedger, type TickLedgerCount } from "../run-log/tick-ledger";
 import type { Binding } from "./occurrence";

@@ -13,7 +13,7 @@ import { wholeCounterOf } from './plan/clock-window-cycle-limit';
 import type { FractionalSwings } from './plan/unclocked-run-types';
 import { measureSampledStart, measureShortStart, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
 import { movingPickupPhaseStarts } from './moving-pickup-phase-starts';
-import { withChestDrillWindows } from './chest-drill-windows';
+import { withChestDrillWindows } from './generate/chest-drill-windows';
 import { makerLogOn } from './run-log/maker-log';
 import { runOfOneCopyForLog } from './run-log/one-copy-log';
 import { withTickPurpose } from './run-log/tick-ledger';
@@ -25,7 +25,7 @@ import { rateInterval, sampledOffsetsOf, type StartTrace } from './search/verifi
 import { bindJudgment, belongsToJudgment, inheritedInterval } from './search/verification/provenance';
 import { recordStarts, recording, sourceOf } from "./search/verification/record";
 import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-plan";
-import { activeOutputSwingPass } from "./output-swing-pass";
+import { activeOutputSwingPass } from "./generate/output-swing-pass";
 import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
 

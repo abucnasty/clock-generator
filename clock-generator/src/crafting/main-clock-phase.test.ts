@@ -10,7 +10,7 @@ import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
 import * as planningBuild from "./plan/unclocked-run-build";
 import { constructPrimitiveRoundRobinPolling } from "./candidates/round-robin-polling-primitive";
-import { rotateRanges } from "./clock";
+import { rotateRanges } from "./clock/clock";
 import { exhaustiveCrossingKey } from "./trial";
 import { buildAsBuiltConfig, runClockOnBuild } from "./trial-core";
 import { exhaustiveStartPhases } from "./trial-start-phases";
@@ -21,7 +21,7 @@ import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 import { canonicalKey } from "./plan/canonical-key";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternativesResult } from "./alternatives-types";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import * as unclockedRunTypes from "./plan/unclocked-run-types";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };

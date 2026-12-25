@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect } from "vitest";
-import type { SerializableClockWindows } from "../../../src/crafting/clock";
+import type { SerializableClockWindows } from "../../../src/crafting/clock/clock";
 import { HarnessSession } from "../../../src/harness/factorio-harness";
 import { type HarnessOptions } from "../../../src/harness/factorio-harness-checks";
 import { composeProbeSource } from "../helpers/probe-source";

@@ -1,17 +1,17 @@
-import { type Config } from '../config/schema';
-import { EnableControlMode } from '../common/enable-control-types';
-import { FactorioInserterState as State } from '../state/factorio-state-names';
-import { windowMap } from './installation';
-import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from './clock';
-import { inserterEnds } from './wake-ups/inserter-counters';
-import type { InserterHandSeries, StockRecording } from './wake-ups/machine-stock';
-import { windowsWithoutGhostWakeUps } from './plan/ghost-windows';
-import { createEntityRegistryFromConfig } from './sequence/config-registry';
-import { clockWindowsOf, rangesOfWindowPart, windowRangesOf, type ClockWindow, type WindowRange } from './run-log/timetable';
+import { type Config } from '../../config/schema';
+import { EnableControlMode } from '../../common/enable-control-types';
+import { FactorioInserterState as State } from '../../state/factorio-state-names';
+import { windowMap } from '../installation';
+import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from '../clock/clock';
+import { inserterEnds } from '../wake-ups/inserter-counters';
+import type { InserterHandSeries, StockRecording } from '../wake-ups/machine-stock';
+import { windowsWithoutGhostWakeUps } from '../plan/ghost-windows';
+import { createEntityRegistryFromConfig } from '../sequence/config-registry';
+import { clockWindowsOf, rangesOfWindowPart, windowRangesOf, type ClockWindow, type WindowRange } from '../run-log/timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
-import type { AsBuiltRun } from './trial-as-built';
-import { ledgerOfStock } from './wake-ups/wake-ledger';
-import { ghostWakeUpsOfStock } from './wake-ups/wake-ups';
+import type { AsBuiltRun } from '../trial-as-built';
+import { ledgerOfStock } from '../wake-ups/wake-ledger';
+import { ghostWakeUpsOfStock } from '../wake-ups/wake-ups';
 
 export const MAX_TIGHTEN_CONFIRMS = 3;
 

@@ -25,7 +25,7 @@ import { Config } from "../config";
 import { Logger } from "../common/logger";
 import type { OpenRange } from "../data-types";
 import { buildToNameOf } from "./names/build-names";
-import { SerializableClockWindows } from "./clock";
+import { SerializableClockWindows } from "./clock/clock";
 import { windowMap } from "./installation";
 import { lanesInSentence, NO_BUILD, type BuildToName } from "./names/entity-name";
 import {

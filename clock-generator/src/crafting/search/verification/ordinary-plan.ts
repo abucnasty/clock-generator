@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from "../../../common/subtick-wind
 import type { Ratio } from "../../../entities/traits/ratio";
 import { lossId, type DisturbanceTrial } from "../../disturbance-trial";
 import type { MovingPickupPhases } from "../../moving-pickup-phase-starts";
-import { qualifiesAtOutputWait, type JudgedOutputWait } from "../../output-swing-pass";
+import { qualifiesAtOutputWait, type JudgedOutputWait } from "../../generate/output-swing-pass";
 import { wholeCounterOf } from "../../plan/clock-window-cycle-limit";
 import { clockProofOf, recoveryLayoutOf, type AsBuiltStabilityCheck, type ProofLedgerRow, type RecoveryProof } from "../../assessment";
 import { belongsToJudgment } from "./provenance";

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { FactorioBlueprint } from "../blueprints/blueprint";
-import type { ChestDrillClock } from "./chest-drill-windows";
+import { FactorioBlueprint } from "../../blueprints/blueprint";
+import type { ChestDrillClock } from "../generate/chest-drill-windows";
 import { signalsPerMinuteOf } from "./clock-signals";
-import type { InserterCounters } from "./wake-ups/inserter-counters";
+import type { InserterCounters } from "../wake-ups/inserter-counters";
 
 // Signals a minute are the activation signals of the window deciders: one a window opening, shared by the inserters of a decider.
 const decider = (tags?: { inserters?: number[]; drills?: number[] }) => ({ name: "decider-combinator", ...(tags && { tags: { clock_generator: tags } }) });

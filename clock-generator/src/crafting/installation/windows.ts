@@ -2,7 +2,7 @@ import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import type { EnableControlRange } from "../../config";
 import { OpenRange } from "../../data-types";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 
 /** A clock as its windows and window cycle name it: the `windows` of a Find event, and the clock of a maker's own lane check */
 export function windowKey(windows: SerializableClockWindows, cycle: WindowCycle): string {

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { readCommittedJson } from "../../committed-data.cjs";
 import type { Config } from "../../../src/config";
 import { simulateClockOnly } from "../../../src/crafting/trial-long-run";
-import { type SerializableClockWindows } from "../../../src/crafting/clock";
+import { type SerializableClockWindows } from "../../../src/crafting/clock/clock";
 import { inserterEnds } from "../../../src/crafting/wake-ups/inserter-counters";
 import type { StockRecording } from "../../../src/crafting/wake-ups/machine-stock";
 import { wakeUpsOfStock } from "../../../src/crafting/wake-ups/wake-ups";

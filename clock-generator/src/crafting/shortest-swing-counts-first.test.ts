@@ -9,10 +9,10 @@ import {
 } from "./alternatives";
 import { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions } from "./alternatives-definitions";
 import { planClockAlternatives } from "./alternatives-plan";
-import * as generation from "./generate-clock";
+import * as generation from "./generate/generate-clock";
 import * as phaseShiftedBatch from "./candidates/phase-shifted-batch";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { userForcedTerminalSwingCount, type OutputSwingPass } from "./output-swing-pass";
+import { userForcedTerminalSwingCount, type OutputSwingPass } from "./generate/output-swing-pass";
 import { otherSwingCountsOffered } from "./plan/allocation";
 import { CodedError, reasonOf } from "./run-log/maker-log";
 

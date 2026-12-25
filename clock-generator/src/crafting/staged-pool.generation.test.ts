@@ -7,7 +7,7 @@ import type { Config } from "../config";
 import { generateClockAlternatives } from "./alternatives";
 import { isWakeLessSwingsCandidate, splitLowerSwingDefinitions } from "./alternatives-definitions";
 import { planClockAlternatives } from "./alternatives-plan";
-import * as generation from "./generate-clock";
+import * as generation from "./generate/generate-clock";
 import * as roundRobinPolling from "./candidates/round-robin-polling";
 import * as phaseShiftedBatch from "./candidates/phase-shifted-batch";
 import { quiet } from "./generate-blueprint-test-helpers";

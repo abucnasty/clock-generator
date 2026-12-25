@@ -15,7 +15,7 @@ import { HarnessOptions, HarnessResult, Seed } from "../../../src/harness/factor
 import { generateClockAlternatives } from "../../../src/crafting/alternatives";
 import { outputInserters, outputPerWindowCycle, recipesMaking } from "../../../src/harness/recording-output";
 import { composeProbeSource } from "../helpers/probe-source";
-import { clockHash } from "../../../src/crafting/clock-identity";
+import { clockHash } from "../../../src/crafting/clock/clock-identity";
 import { readControls } from "./clock-controls";
 import { matchRecordingToConfig } from "../../../src/verification/entity-matching";
 import { wakeUpsOfRecording } from "../../../src/verification/recording-wake-ups";

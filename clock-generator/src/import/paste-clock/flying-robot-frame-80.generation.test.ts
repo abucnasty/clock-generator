@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import type { Config } from "../../config/schema";
-import type { SerializableClockWindows } from "../../crafting/clock";
+import type { SerializableClockWindows } from "../../crafting/clock/clock";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { clockFromWindows } from "../../crafting/plan/unclocked-run";
 import { judgeSharedLanes } from "../../crafting/shared-lane-verdict";

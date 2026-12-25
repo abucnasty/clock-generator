@@ -1,15 +1,15 @@
-import { planningPeriodOf } from "../config/planning-period";
-import { composedPeriod, periodAtLimit } from '../config/setpoint-rate';
-import assert from '../common/assert';
-import type { Config } from '../config/schema';
+import { planningPeriodOf } from "../../config/planning-period";
+import { composedPeriod, periodAtLimit } from '../../config/setpoint-rate';
+import assert from '../../common/assert';
+import type { Config } from '../../config/schema';
 import { swingCountAllowed, withInternalTerminalSwingCount, type OutputSwingPass } from './output-swing-pass';
-import { fraction } from '../data-types/fraction';
-import { createEntityRegistryFromConfig } from './sequence/config-registry';
-import { OutputCyclePlan } from './sequence/cycle/output-cycle';
-import { skippedOutputShareError } from './plan/allocation';
-import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
+import { fraction } from '../../data-types/fraction';
+import { createEntityRegistryFromConfig } from '../sequence/config-registry';
+import { OutputCyclePlan } from '../sequence/cycle/output-cycle';
+import { skippedOutputShareError } from '../plan/allocation';
+import { EntityTransferCountMap } from '../sequence/cycle/swing-counts';
 import { TargetProductionRate } from './target-production-rate';
-import type { SwingWindowCycleRejection, WholeSwingArithmeticSnapshot } from './plan/clock-window-cycle-limit';
+import type { SwingWindowCycleRejection, WholeSwingArithmeticSnapshot } from '../plan/clock-window-cycle-limit';
 
 /**
  * Descending whole-swing window cycle arithmetic. Each count uses the existing planner again: fuel rounding and ignored

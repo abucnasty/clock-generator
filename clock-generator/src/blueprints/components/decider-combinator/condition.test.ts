@@ -3,7 +3,7 @@ import { OpenRange } from "../../../data-types";
 import { DeciderCombinatorEntity } from "../../entity/decider-combinator";
 import { SignalId } from "../signal";
 import { DeciderCombinatorCondition } from "./condition";
-import { CircuitReplay } from "../../../crafting/circuit-replay";
+import { CircuitReplay } from "../../../crafting/clock/circuit-replay";
 
 describe("the conditions of a window", () => {
     const clock = SignalId.clock;

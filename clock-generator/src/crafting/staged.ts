@@ -24,7 +24,7 @@ import { type ClockAlternative, type ClockAlternativesResult } from "./alternati
 import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./run-log/maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
 import { clockProofOf, type ClockProof } from "./assessment";
-import type { JudgedOutputWait } from "./output-swing-pass";
+import type { JudgedOutputWait } from "./generate/output-swing-pass";
 import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedExhaustive } from "./staged-exhaustive";
 import { tickLedgerMark, tickLedgerSince } from "./run-log/tick-ledger";

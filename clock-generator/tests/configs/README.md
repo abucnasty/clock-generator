@@ -67,7 +67,7 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   group's clock on both (`src/crafting/region-layer.generation.test.ts`). At other speeds one foundry with two assemblers is the build of the
   Coordinated Sources tests (`src/crafting/coordinated-sources.generation.test.ts`) and of the Takt draft
   (`src/crafting/takt-output-hands.generation.test.ts`), and with three assemblers of the delay of single windows
-  (`src/crafting/tighten-verified-clock.generation.test.ts`). The speeds and rates are chosen for that, not taken from a
+  (`src/crafting/generate/tighten-verified-clock.generation.test.ts`). The speeds and rates are chosen for that, not taken from a
   build in the game.
 - `gears-of-three.ts` (`gearsOfThree`): the bulk gear wheel sample at 2.4 gears a second with a hand of 16 plates and an output hand of 3
   gears. Its whole generation takes a second or two and has a stable smaller Time Study, a stable Phase-Shifted Batches clock and enable
@@ -76,7 +76,7 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
 - `small-builds.ts` (`circuitWithSmallOutputHand`, `advancedCircuitLine`, `oneUtilityScienceCopy`, `withCopies`): samples cut down so that one
   step of the generation shows in seconds. On the first the tightening of the selected clock reaches zero wakeups, on the second late openings
   find the clock with fewer wakeups, and on the third one swing count is start-dependent
-  (`src/crafting/tighten-verified-clock.generation.test.ts`, `src/crafting/tighten-worker-parity.generation.test.ts`,
+  (`src/crafting/generate/tighten-verified-clock.generation.test.ts`, `src/crafting/tighten-worker-parity.generation.test.ts`,
   `src/crafting/start-dependence.generation.test.ts`). The hands and rates are chosen for that, not taken from a build in the game.
 - `recorded-clock.ts` (`recordedClockOf`): the selected clock of a job of the record, for a test that checks a given clock and
   generates none.

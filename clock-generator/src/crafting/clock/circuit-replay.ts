@@ -4,8 +4,8 @@
  * them. A combinator's output at one tick is made from its inputs at the tick before, as in the game. It knows nothing
  * of quality, of the signals each and anything, or of the 32-bit range of a signal, which no clock here reaches.
  */
-import { FactorioBlueprint } from "../blueprints/blueprint";
-import { wire } from "../blueprints/components";
+import { FactorioBlueprint } from "../../blueprints/blueprint";
+import { wire } from "../../blueprints/components";
 
 type Signals = Map<string, number>;
 

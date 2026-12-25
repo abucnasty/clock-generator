@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import zlib from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { FactorioBlueprint } from "../blueprints/blueprint";
-import { encodeBlueprintFile } from "../blueprints/serde";
-import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
+import type { FactorioBlueprint } from "../../blueprints/blueprint";
+import { encodeBlueprintFile } from "../../blueprints/serde";
+import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { clockHash } from "./clock-identity";
-import type { ClockSchedule } from "./installation";
+import type { ClockSchedule } from "../installation";
 
 const condition = (constant: number) => ({ first_signal: { type: "virtual", name: "signal-clock" }, constant, comparator: "<" });
 const blueprint = {

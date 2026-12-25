@@ -1,11 +1,11 @@
-import { sameItem } from "../data/item-ref";
-import { subtickClockForWindowCycle, windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
-import { OpenRange } from "../data-types";
-import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
-import { configuredPickupLaneLength } from "../common/belt-pickup-layout";
+import { sameItem } from "../../data/item-ref";
+import { subtickClockForWindowCycle, windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
+import { OpenRange } from "../../data-types";
+import { Entity, handSizeFor, ReadableEntityRegistry } from "../../entities";
+import { configuredPickupLaneLength } from "../../common/belt-pickup-layout";
 import { backpressureHandGrabTicks } from "./backpressure-hand";
-import { stacksOf } from "../entities/traits/timing";
-import { isDeadEnd } from "../entities/traits/lane-facts";
+import { stacksOf } from "../../entities/traits/timing";
+import { isDeadEnd } from "../../entities/traits/lane-facts";
 
 
 

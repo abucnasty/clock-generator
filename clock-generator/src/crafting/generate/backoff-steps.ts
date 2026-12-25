@@ -1,4 +1,4 @@
-import type { SwingAttemptResult } from './plan/unclocked-run-types';
+import type { SwingAttemptResult } from '../plan/unclocked-run-types';
 
 /** An attempt that moves less than this share of its output is far from holding, and so are the counts next to it */
 const FAR_FROM_HOLDING = 0.7;

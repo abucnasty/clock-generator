@@ -5,7 +5,7 @@ import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {OpenRange} from "../data-types";
 import { clockFromWindows } from "./plan/unclocked-run";
-import { type SerializableClockWindows } from "./clock";
+import { type SerializableClockWindows } from "./clock/clock";
 import {quiet} from "./generate-blueprint-test-helpers";
 import {recordSimulationTimeline, type RecordTimelineRequest} from "./run-log/record-timeline";
 import type {StockRecording} from "./wake-ups/machine-stock";

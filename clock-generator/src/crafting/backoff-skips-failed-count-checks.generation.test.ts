@@ -3,7 +3,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import type { Logger } from "../common/logger";
-import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
+import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate/generate-clock";
 import { clockOfPlan } from "./plan/unclocked-run";
 import { unclockedRun } from "./plan/unclocked-run-build";
 import { type GenerateClockOptions } from "./plan/unclocked-run-types";

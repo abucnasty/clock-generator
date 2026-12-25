@@ -8,7 +8,7 @@ import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { OpenRange } from "../data-types";
 import { ratioOf } from "../entities/traits/ratio";
 import { generateClockAlternatives } from "./alternatives";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { copyLaneTakes } from "./shared-lane-verdict-types";

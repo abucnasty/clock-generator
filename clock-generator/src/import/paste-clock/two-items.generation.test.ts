@@ -3,7 +3,7 @@ import { pastedTwoItems, TAKER } from "../../../tests/import/paste-clock/two-ite
 import { IN_LINE_PLACES } from "../../../tests/import/paste-clock/in-line";
 import { ConfigSchema } from "../../config/schema";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { itemRef } from "../../data/item-ref";
 
 it.each((["straight", "entrance", "exit", ...IN_LINE_PLACES] as const).flatMap(place => (["nutrients", "bioflux"] as const).map(near => [place, near] as const)))(

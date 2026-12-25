@@ -80,7 +80,7 @@ export { sharedItemDeadlockRisks } from "../crafting/deadlock-risk";
  * hand takes at one lane stack a tick (docs/wake-ups.md). Cases: `rules-of-the-game.test.ts`.
  */
 // Native implementation: clock-generator-core/crates/core/src/world/inserter.rs (pickup_pickup).
-export { laneHandRoomTicks } from "../crafting/clock";
+export { laneHandRoomTicks } from "../crafting/clock/clock";
 
 /**
  * 11. Room for a hand of fuel (GOALS.md "Wake-up Lists"): the ticks one hand of the fuel takes at one belt stack a tick,
@@ -90,7 +90,7 @@ export { laneHandRoomTicks } from "../crafting/clock";
  * the room for the hand it delays is the hand cycle, less the tick after the planned last hand is full, less the room
  * for one more hand, 6 of 11. Cases: `rules-of-the-game.test.ts`, `crafting/fuel-on-near-lane.generation.test.ts`.
  */
-export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "../crafting/clock";
+export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "../crafting/clock/clock";
 
 /**
  * 12. Wake-ups (GOALS.md "Wake-ups, the measure for goal 2"): a machine wakes the enabled inserters asleep on its
@@ -133,7 +133,7 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * 16. A mining drill into a chest (docs/simulator.md "Cars, wagons and rocket silos as chests"): it drops what it
  * holds as far as the chest has room, by the chest's own rules (13, 15: free slots for a car, weight for a silo's
  * rocket inventory); what does not fit stays in the drill, which mines no more until it has dropped it, so a full chest
- * stops it. A clock gives it windows made from the takes out of the chest (`crafting/chest-drill-windows.ts`). Cases: `crafting/drill-into-chest.test.ts`; against the game,
+ * stops it. A clock gives it windows made from the takes out of the chest (`crafting/generate/chest-drill-windows.ts`). Cases: `crafting/drill-into-chest.test.ts`; against the game,
  * `tests/game/mechanics/containers` (a car, a car with filtered slots, a steel chest and a rocket silo, at two places).
  */
 // Native implementation: clock-generator-core/crates/core/src/world/drill.rs (Drill).

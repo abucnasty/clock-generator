@@ -9,7 +9,7 @@ import { withFindProductionTrial } from './run-log/find-production-preview';
 import { canonicalKey } from './plan/canonical-key';
 import { currentRunMemo } from './plan/run-backend';
 import { type TrialRun } from './plan/unclocked-run-build';
-import { positionStep, rotateRanges, withWindowsLengthened } from './clock';
+import { positionStep, rotateRanges, withWindowsLengthened } from './clock/clock';
 import { windowRecords } from './installation';
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from './candidates/loop-windows';
 import { loopStockShortOf } from './candidates/loop-stock-bound';
