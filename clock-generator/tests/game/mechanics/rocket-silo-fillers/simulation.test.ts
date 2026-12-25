@@ -25,8 +25,8 @@ const moves = (values: number[]) => values.flatMap((value, t) => t > FROM && val
 
 describe("two drills at one container", () => {
     test.each(["chest-east-last", "chest-west-last", "car-south-last", "car-west-last"])("%s: the ore and the hands are the game's in every row, so the drills fill in the tick of the take", name => {
-        const cell = cellOf(name), without_bars = (rows: SimulatedRow[]) => rows.map(row => ({...row, bars: {}}));
-        expect(firstDifference(without_bars(gameRows(cell)), without_bars(simulated(cell)))).toBe(-1);
+        const cell = cellOf(name), withoutBars = (rows: SimulatedRow[]) => rows.map(row => ({...row, bars: {}}));
+        expect(firstDifference(withoutBars(gameRows(cell)), withoutBars(simulated(cell)))).toBe(-1);
     });
 
     test.each(["chest-east-last", "chest-west-last", "car-south-last", "car-west-last"])("%s: in the game both drills run empty by turns, in the simulator only the first in its config", name => {
