@@ -549,6 +549,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
     const { runId, config: asked, outputSwingWait, outputSwingListing } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
+        // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
         const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
             const not_made: NotMadeClock[] = [];
@@ -572,7 +573,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             }
             // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
             // where the build has repeated groups of machines, the region step is the last task
-            const plan = clock_generator.planClockAlternatives(config, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
+            const plan = clock_generator.planClockAlternatives(given, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
                 if (capture) capture.context = structuredClone(context);
                 const region = clock_generator.regionLayerTaskOf(context);
                 const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
@@ -590,6 +591,7 @@ function handleTask(request: TaskRequest): Promise<void> {
     const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
+        // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
         const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
             const not_made: NotMadeClock[] = [];
@@ -602,11 +604,11 @@ function handleTask(request: TaskRequest): Promise<void> {
                 ...(listedIds !== undefined && { listed_ids: listedIds }),
             };
             const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
-                ? { run: clock_generator.runRegionLayerTask(config, regionLayer, { ...options, onNotMade }, assessedSignatures) }
+                ? { run: clock_generator.runRegionLayerTask(given, regionLayer, { ...options, onNotMade }, assessedSignatures) }
                 : coordinatedSources !== undefined
-                    ? { run: clock_generator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
+                    ? { run: clock_generator.runCoordinatedSourcesTask(given, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
                     // a search of the stage of searches is cut against the stable clock on offer when the stage started
-                    : clock_generator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, onNotMade,
+                    : clock_generator.runClockAlternativeTaskWithParts(given, context, taskId, { ...options, onNotMade,
                         ...(request.finding && { search_stage: 'find' as const }),
                         ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                     confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
