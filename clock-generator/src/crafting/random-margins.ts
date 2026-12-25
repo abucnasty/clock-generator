@@ -163,7 +163,10 @@ export interface RandomAmountMargin {
      * binomial's own quantile less the mean; the room the windows need
      */
     needed_items: number;
-    /** Items the windows can move beyond the expected in a window cycle, in the whole hands that fit in them */
+    /**
+     * Items the windows can move beyond the expected in a window cycle, in the whole hands that fit in them, less the
+     * whole hands that other results by chance need of the same inserters
+     */
     room_items: number;
     /** `room_items` in standard deviations */
     sigmas: number;
@@ -328,11 +331,15 @@ export function randomAmountMargins(
             }
             const sigma = Math.sqrt(variance);
             const needed = excessAtLevel(output.ingredient, rolls, level);
-            const before = roomOf(takers, output.item_name, windows, plan, cycles);
+            // an inserter that takes other results that come by chance too needs whole hands of its room for their excess
+            const hand = takers[0].metadata.stack_size;
+            const for_others = machine.outputs
+                .filter(other => other !== output && takers.some(taker => taker.filtered_items.has(other.item_name)))
+                .reduce((sum, other) => sum + Math.ceil(excessAtLevel(other.ingredient, rolls, level) / hand) * hand, 0);
+            const before = roomOf(takers, output.item_name, windows, plan, cycles) - for_others;
             let added = 0;
             if (before < needed) {
                 // the hands that are missing, shared by the takers: a swing more on that many of each one's windows
-                const hand = takers[0].metadata.stack_size;
                 added = Math.ceil((needed - before) / hand / takers.length);
                 for (const taker of takers) {
                     const ranges = windows.get(taker.entity_id.id);
@@ -341,7 +348,7 @@ export function randomAmountMargins(
                     }
                 }
             }
-            const room = added === 0 ? before : roomOf(takers, output.item_name, lengthened, plan, cycles);
+            const room = added === 0 ? before : roomOf(takers, output.item_name, lengthened, plan, cycles) - for_others;
             margins.push({
                 machine_id: machine.entity_id.number, item: output.item_name, inserter_ids: takers.map(it => it.entity_id.id),
                 crafts, expected_items: expected, sigma_items: sigma, needed_items: needed, room_items: room, sigmas: room / sigma, added_hands: added,

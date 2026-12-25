@@ -8,7 +8,7 @@ import { sameItem, type ItemRef } from "../../../data/item-ref";
  *   from the port it is first dropped into to the ports it stops in.
  * - S2, a shared hand at a placer's target: an inserter that takes two or more of a placer's results out of where it
  *   places them, with the full hand rule there (`hand.full_hand.at_placing_source`); the same condition and text as
- *   `sharedHandRefusal` (exhaust.ts), for every target, where the placer must craft.
+ *   `sharedHandRefusal` (exhaust.ts), for every target, where the placer must craft or destroys the target.
  * - S3, a loop that uses up all it makes: a certificate from the loop's linear system (demand.ts).
  */
 import { FeasibilityIssue } from "../../../config";
@@ -128,14 +128,17 @@ export function trappedResultIssue(view: BuildView, trap: TrappedResult, others:
     };
 }
 
-/** S2: every inserter that takes two or more of a placer's results out of its target, where the placer must craft */
+/**
+ * S2: every inserter that takes two or more of a placer's results out of its target, where the placer must craft
+ * or destroys the target: with several groups that destroy it, none of them is charged any crafts of its own (demand.ts)
+ */
 export function sharedHandIssues(demand: DemandResult): FeasibilityIssue[] {
-    const { view, crafts } = demand;
+    const { view, crafts, destroyers } = demand;
     const issues: FeasibilityIssue[] = [];
     for (const node of view.facts.nodes) {
         if ((node.kind !== "machine" && node.kind !== "drill") || node.placement === null || node.placement.target === null) continue;
         const group = view.group_of.get(node.key)!;
-        if (!(crafts.get(group.key)!.get_numerator > 0)) continue;
+        if (!(crafts.get(group.key)!.get_numerator > 0) && !destroyers.some(it => it.member.key === node.key)) continue;
         const target = node.placement.target;
         const results = node.yield.results.map(result => result.item);
         const takers = view.facts.edges.filter((edge): edge is InserterEdge => edge.via === "inserter" && edge.from === target);

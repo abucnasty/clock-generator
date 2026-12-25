@@ -75,6 +75,8 @@ pub struct PlanInserter {
     pub drop_ticks: Res<f64>,
     /// The config sets its control to ALWAYS (`alwaysEnabledByConfig`)
     pub always_by_config: bool,
+    /// The prototype's `wait_for_full_hand`: it swings no part hand
+    pub waits_for_full_hand: bool,
 }
 
 /// The entities of a config in the registry's order (inserters in the config's list order)
@@ -1620,10 +1622,11 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         base_hands += 1.0;
     }
     let forced = o.terminal_swing_count;
-    // exhaustDecisionOf: an inserter that takes several of a machine's results out of its target stops the build for good
+    // exhaustDecisionOf: an inserter that waits for a full hand and takes several of a machine's results out of its target
+    // stops the build for good
     for m in &machines {
         let Some(target) = &m.target else { continue };
-        if let Some(a) = b.inserters.iter().find(|a| a.source == *target && m.outputs.iter().filter(|r| a.carries(&r.item)).count() > 1) {
+        if let Some(a) = b.inserters.iter().find(|a| a.waits_for_full_hand && a.source == *target && m.outputs.iter().filter(|r| a.carries(&r.item)).count() > 1) {
             return Err(format!("{} takes several results of {} out of {target} (sharedHandRefusal)", a.key, m.key));
         }
     }
