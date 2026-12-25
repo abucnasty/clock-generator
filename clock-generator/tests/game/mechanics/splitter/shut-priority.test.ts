@@ -7,7 +7,7 @@ import { differences, loadRecording, replay } from "./recording";
 import { Rule, RULE } from "./reference";
 import { setupOf } from "./run-game";
 import { SHUT_PRIORITY_KEPT } from "./shut-priority-cases";
-import { SHAPE_COPIES_KEPT, SIDE_BELT_FIRST_DIFFERENCE } from "./shut-priority-shape-cases";
+import { SHAPE_COPIES_KEPT, SIDE_BELT_CUTS } from "./shut-priority-shape-cases";
 
 /** The recordings of a splitter whose output with the priority is shut, read without Factorio, against the rule of reference.ts. See README.md. */
 const DIR = path.join(__dirname, "shut-priority-recordings");
@@ -26,9 +26,8 @@ describe.each(copies)("$name", ({ copy, recording }) => {
         const planned = copy.streams.flatMap(s => streamTicks(s).map(t => [t, s.line, s.spot ?? STRAIGHT_LINE_LENGTH - 1, 0]));
         expect(recording.put_ons).toEqual(planned.sort((a, b) => Number(a[0]) - Number(b[0])));
     });
-    test("the rule gives every stack's line, position and number in every tick, but on a lane with a side load only up to a known tick", () => {
-        const found = differences(recording, replay(copy, recording)).map(({ lane, t }) => ({ lane, t }));
-        expect(found).toEqual([SIDE_BELT_FIRST_DIFFERENCE[copy.name] ?? []].flat());
+    test("the rule gives every stack's line, position and number in every tick, on a lane with a side load with its measured cut", () => {
+        expect(differences(recording, replay(copy, recording, RULE, [], SIDE_BELT_CUTS[copy.name]))).toEqual([]);
     });
 });
 

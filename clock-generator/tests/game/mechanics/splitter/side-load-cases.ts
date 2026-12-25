@@ -1,6 +1,7 @@
 import { STEP, STRAIGHT_LINE_LENGTH } from "../../../../src/entities/belt/join/join-rules";
-import type { Stream } from "../belt-join/cases";
+import { Stream, streamTicks } from "../belt-join/cases";
 import { OTHER, Side, SplitterCopy } from "./cases";
+import type { MeasuredCut } from "./reference";
 import { FILL, numbers } from "./shut-priority-cases";
 import { Feed, Way, wayShape, WayShape } from "./shut-priority-shapes";
 
@@ -251,3 +252,64 @@ const ORDER = [
 const all = [...SIDE_LOADS, ...SIDE_LOADS_HELD_OUT, ...MOVING, ...MOVING_HELD_OUT];
 export const SIDE_LOAD_RUN: SplitterCopy[] = ORDER.map(name => all.find(copy => copy.name === name)!);
 export const SIDE_LOAD_RUN_HELD_OUT = new Set([...SIDE_LOADS_HELD_OUT, ...MOVING_HELD_OUT].map(copy => copy.name));
+
+// ---------------------------------------------------------------------------------------------------- what the game gave
+
+/**
+ * The ticks and the place at which stacks stop to count on a lane with a side load or a drop, read from the recordings. With
+ * them the rule gives the rows. The four copies with fewer belts between the splitter and the tile have none. See README.md.
+ */
+export const SIDE_LOAD_CUTS: Record<string, MeasuredCut[]> = {
+    "drop-3-belts": [{ line: "8,3/2", at: 435, from: 666, to: 690 }],
+    "side-load-1-belt": [{ line: "8,0/4", at: 179, from: 691, to: 710 }],
+    "side-load-every-second-3-belts": [{ line: "8,2/3", at: 691, from: 766, to: 801 }],
+    "side-load-every-third-2-belts": [{ line: "8,0/2", at: 435, from: 477, to: 512 }],
+    "side-load-inner-turn": [{ line: "8,4/1", at: 435, from: 706, to: 732 }],
+    "side-load-once-3-belts": [{ line: "8,3/1", at: 691, from: 833, to: 871 }],
+    "side-load-outer-turn": [{ line: "8,3/4", at: 691, from: 607, to: 703 }],
+    "side-load-then-nearer": [{ line: "8,2/3", at: 1203, from: 239, to: 434 }, { line: "8,2/3", at: 435, from: 568, to: 601 }],
+    "drop-drawn-3-belts": [{ line: "8,0/3", at: 435, from: 434, to: 454 }],
+    "drop-drawn-4-belts": [{ line: "8,0/1", at: 691, from: 878, to: 917 }],
+    "sample-way-side-load-both-inputs": [{ line: "12,3/1", at: 179, from: 849, to: 948 }],
+    "side-load-drawn-1": [{ line: "8,0/2", at: 691, from: 446, to: 499 }],
+    "side-load-drawn-1-belt": [{ line: "8,0/2", at: 179, from: 737, to: 798 }],
+    "side-load-drawn-2": [{ line: "8,2/3", at: 435, from: 357, to: 405 }],
+    "side-load-drawn-3": [{ line: "8,3/1", at: 1203, from: 301, to: 421 }],
+    "side-load-drawn-4": [{ line: "8,0/4", at: 691, from: 826, to: 862 }],
+    "side-load-drawn-inner-turn": [{ line: "8,0/4", at: 691, from: 417, to: 517 }],
+    "side-load-drawn-outer-turn": [{ line: "8,0/1", at: 691, from: 755, to: 818 }],
+    "side-load-drawn-then-nearer": [{ line: "8,3/1", at: 1203, from: 267, to: 345 }, { line: "8,3/1", at: 691, from: 482, to: 501 }],
+    "side-load-output-moves": [{ line: "8,3/1", at: 691, from: 565, to: 756 }],
+};
+
+/**
+ * Where the rows of a copy first differ from the rule with these cuts. In the first two the splitter chooses as if an output
+ * that starts to move again in that tick still stood. In the others a stack is one step further on at a place where two
+ * belts join, or behind the splitter, and no choice at the splitter differs in that tick.
+ */
+export const SIDE_LOAD_FIRST_DIFFERENCES: Record<string, { lane: 1 | 2; t: number }[]> = {
+    "moving-slow-both-inputs-drawn-1": [{ lane: 1, t: 575 }, { lane: 2, t: 627 }],
+    "moving-slow-both-inputs-drawn-2": [{ lane: 1, t: 397 }, { lane: 2, t: 343 }],
+    "moving-free-both-inputs": [{ lane: 1, t: 174 }],
+    "moving-free-drawn-2": [{ lane: 1, t: 186 }],
+    "moving-slow-both-inputs-drawn-3": [{ lane: 1, t: 663 }, { lane: 2, t: 663 }],
+    "moving-slow-priority-input-drawn-2": [{ lane: 1, t: 557 }, { lane: 2, t: 557 }],
+    "sample-way-side-load-both-inputs": [{ lane: 1, t: 1133 }],
+    "side-load-drawn-then-nearer": [{ lane: 1, t: 713 }],
+    "side-load-output-moves": [{ lane: 1, t: 275 }, { lane: 2, t: 275 }],
+};
+
+/** Every stack that a copy puts on, in the order of the recordings: its streams, and in a tick after them the inserter's drops */
+export function plannedPutOns({ streams, drops }: SplitterCopy): [number, string, number, 0 | 1][] {
+    const planned = streams.flatMap(s => streamTicks(s).map((t): [number, string, number, 0 | 1] => [t, s.line, s.spot ?? STRAIGHT_LINE_LENGTH - 1, 0]));
+    if (drops) planned.push(...drops.stacks.map(([t, position]): [number, string, number, 1] => [t, drops.line, position, 1]));
+    return planned.sort((a, b) => a[0] - b[0] || a[3] - b[3]);
+}
+
+const KEPT = [
+    "side-load-1-belt", "side-load-then-nearer", "side-load-drawn-3", "side-load-drawn-inner-turn", "side-load-drawn-no-belt",
+    "drop-drawn-4-belts", "drop-drawn-1-belt", "sample-way-side-load-both-inputs",
+    "moving-slow-priority-input", "moving-slow-other-input", "moving-free-drawn-1", "moving-slow-both-inputs-drawn-2",
+];
+/** Kept in side-load-recordings/: each place of a cut, no cut, a second one, the drops, and an output that moves in each way */
+export const SIDE_LOAD_KEPT = SIDE_LOAD_RUN.filter(copy => KEPT.includes(copy.name));

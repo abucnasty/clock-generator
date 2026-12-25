@@ -1,6 +1,7 @@
 import { STEP, STRAIGHT_LINE_LENGTH } from "../../../../src/entities/belt/join/join-rules";
 import type { Stream } from "../belt-join/cases";
 import { OTHER, Side, SplitterCopy } from "./cases";
+import type { MeasuredCut } from "./reference";
 import { FILL, numbers } from "./shut-priority-cases";
 import { Feed, Way, wayShape, WayShape } from "./shut-priority-shapes";
 
@@ -165,16 +166,16 @@ export const SHAPE_COPIES = chosen;
 export const SHAPE_COPIES_HELD_OUT = held_out;
 
 /**
- * Where the rows of the copies with a side belt first differ from the rule: only on the lane that the side belt goes onto,
- * and from this tick on. What sets the tick is not known. See README.md.
+ * From which tick and which place on stacks do not count any more on the lane that the side belt goes onto, read from the
+ * recordings. With it the rule gives every row of the copies with a side belt. See README.md.
  */
-export const SIDE_BELT_FIRST_DIFFERENCE: Record<string, { lane: 1 | 2; t: number }> = {
-    "side-belt-left-input-chosen": { lane: 1, t: 995 },
-    "side-belt-left-input-drawn-1": { lane: 1, t: 549 },
-    "side-belt-left-input-drawn-2": { lane: 1, t: 1035 },
-    "side-belt-right-input-chosen": { lane: 2, t: 764 },
-    "side-belt-right-input-drawn-1": { lane: 2, t: 851 },
-    "side-belt-right-input-drawn-2": { lane: 2, t: 340 },
+export const SIDE_BELT_CUTS: Record<string, MeasuredCut[]> = {
+    "side-belt-left-input-chosen": [{ line: "8,3/1", at: 691, from: 865, to: 995 }],
+    "side-belt-left-input-drawn-1": [{ line: "8,3/1", at: 691, from: 445, to: 549 }],
+    "side-belt-left-input-drawn-2": [{ line: "8,3/1", at: 691, from: 964, to: 1035 }],
+    "side-belt-right-input-chosen": [{ line: "8,3/4", at: 691, from: 659, to: 764 }],
+    "side-belt-right-input-drawn-1": [{ line: "8,3/4", at: 691, from: 779, to: 851 }],
+    "side-belt-right-input-drawn-2": [{ line: "8,3/4", at: 691, from: 310, to: 340 }],
 };
 
 const KEPT = [

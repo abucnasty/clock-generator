@@ -5,7 +5,7 @@ import { STRAIGHT_LINE_LENGTH } from "../../../../src/entities/belt/join/join-ru
 import { EndAction, endLinesOf, JoinCopy, streamTicks, TICKS } from "../belt-join/cases";
 import { compressed, CopyRows, decompressed, JoinInfo, KeptCopy, keptCopy } from "../belt-join/recording";
 import type { ExtraStep, SplitterCopy } from "./cases";
-import { Rule, RULE, Stack } from "./reference";
+import { MeasuredCut, Rule, RULE, Stack } from "./reference";
 import { Reference, referenceOf } from "./row-reference";
 
 /** A stack in a tick: its line's index in `lines`, its position, and its number: the place of its put-on in `put_ons`, from 1. The stacks of a tick are in no order. */
@@ -77,20 +77,23 @@ export function loadRecording(name: string, dir = RECORDINGS_DIR): SplitterRecor
     return { ...rest, rows };
 }
 
+/** Line, position, and 1 for an inserter's drop, which comes after the tick's movement */
+type PutOnAt = [line: string, position: number, drop: 0 | 1];
 type Run = Pick<SplitterRecording, "lines" | "put_ons" | "ends" | "rows">;
 
 function run(copy: SplitterCopy, rule: Rule, lines: KeptCopy["lines"], ends: KeptCopy["ends"], ticks: number,
-    putOnsAt: (t: number, reference: Reference) => [string, number][], extra: ExtraStep[] = []): Run {
+    putOnsAt: (t: number, reference: Reference) => PutOnAt[], extra: ExtraStep[] = [], cuts: MeasuredCut[] = []): Run {
     const reference = referenceOf(copy.layout, rule);
     const index = new Map(lines.map(([line], i) => [line, i]));
     const put_ons: KeptCopy["put_ons"] = [];
     const rows: StackRow[][] = [];
     for (let t = 0; t <= ticks; t++) {
-        const now = putOnsAt(t, reference).map(([line, position]): Stack => {
-            put_ons.push([t, line, position, 0]);
-            return { line, position, id: put_ons.length };
-        });
-        const stacks = reference.tick({ put_ons: now, ends: ends.filter(e => e[0] === t).map(([, line, end]): { line: string; end: LineEnd } => ({ line, end })),
+        const now: Record<0 | 1, Stack[]> = { 0: [], 1: [] };
+        for (const [line, position, drop] of putOnsAt(t, reference)) {
+            put_ons.push([t, line, position, drop]);
+            now[drop].push({ line, position, id: put_ons.length });
+        }
+        const stacks = reference.tick({ put_ons: now[0], drops: now[1], cuts: cuts.filter(cut => cut.from === t), ends: ends.filter(e => e[0] === t).map(([, line, end]): { line: string; end: LineEnd } => ({ line, end })),
             extra_step: extra.find(step => step.t === t)?.stack });
         rows.push(stacks.map(({ line, position, id }): StackRow => [index.get(line)!, position, id]));
     }
@@ -98,10 +101,10 @@ function run(copy: SplitterCopy, rule: Rule, lines: KeptCopy["lines"], ends: Kep
 }
 
 /** The reference fed with a recording's put-ons and end changes */
-export function replay(copy: SplitterCopy, recording: Pick<KeptCopy, "lines" | "put_ons" | "ends"> & { rows: ArrayLike<unknown> }, rule: Rule = RULE, extra: ExtraStep | ExtraStep[] = []): Run {
-    const at = new Map<number, [string, number][]>();
-    for (const [t, line, position] of recording.put_ons) at.set(t, [...(at.get(t) ?? []), [line, position]]);
-    return run(copy, rule, recording.lines, recording.ends, recording.rows.length - 1, t => at.get(t) ?? [], [extra].flat());
+export function replay(copy: SplitterCopy, recording: Pick<KeptCopy, "lines" | "put_ons" | "ends"> & { rows: ArrayLike<unknown> }, rule: Rule = RULE, extra: ExtraStep | ExtraStep[] = [], cuts: MeasuredCut[] = []): Run {
+    const at = new Map<number, PutOnAt[]>();
+    for (const [t, line, position, drop] of recording.put_ons) at.set(t, [...(at.get(t) ?? []), [line, position, drop]]);
+    return run(copy, rule, recording.lines, recording.ends, recording.rows.length - 1, t => at.get(t) ?? [], [extra].flat(), cuts);
 }
 
 /** The rows of a copy before any game run: an insert that finds no room on its belt is not done, as the game does it */
@@ -109,7 +112,7 @@ export function predict(copy: SplitterCopy, rule: Rule = RULE): Run {
     const ends = (copy.ends ?? []).flatMap(action => endChanges(copy, action));
     const streams = copy.streams.map(s => ({ line: s.line, position: s.spot ?? STRAIGHT_LINE_LENGTH - 1, ticks: new Set(streamTicks(s)) }));
     return run(copy, rule, copy.layout.lines.map(({ id, length }) => [id, length]), ends, copy.ticks ?? TICKS, (t, reference) => streams
-        .filter(s => s.ticks.has(t) && reference.hasRoom(s.line, s.position)).map(({ line, position }): [string, number] => [line, position]));
+        .filter(s => s.ticks.has(t) && reference.hasRoom(s.line, s.position)).map(({ line, position }): PutOnAt => [line, position, 0]));
 }
 
 export interface LaneDifference {
