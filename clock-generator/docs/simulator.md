@@ -534,7 +534,8 @@ An inserter that finds a chest, a car, a tank, a wagon or a rocket silo full, or
 
 - **Waking.** A drop wakes every inserter that waits for items, and a take every inserter that waits for room, also those that then find nothing for them. Each acts in the next tick, whichever was built first.
 - **The order.** The inserters woken by one drop or take join the front of the update list. The one longest in sleep acts first, before the inserters that never slept. An inserter that its circuit switches on joins at the front too.
-- **What is shown.** While it sleeps, an inserter is shown waiting: for source items with an empty hand, for more items with a part of a hand, for space over a full container. From the take or drop that wakes it until its next update an inserter with items in its hand is shown working. The wakeups are counted from these states ([wakeups](wake-ups.md)).
+- **A part of a hand for a machine.** An inserter that took a part of a hand in this update and puts into a machine sleeps on two lists, the container's and the machine's input list, as one that takes from a machine does. So a craft start, a fuel take or an output taken at that machine wakes it too. If it then finds nothing more it goes to sleep on the container's list alone, as the last that went to sleep there. With an empty hand it sleeps on the container's list alone.
+- **What is shown.** While it sleeps, an inserter is shown waiting: for source items with an empty hand, for more items with a part of a hand, for space over a full container. From what wakes it until its next update an inserter with items in its hand is shown working. The wakeups are counted from these states ([wakeups](wake-ups.md)).
 - **By a drill or a machine.** What a drill or a recycler puts into the container wakes those who wait for items in the same way.
 - **An infinity chest** has no lists: it is never full, and what it gives never runs out.
 
@@ -544,7 +545,8 @@ Limits:
 
 - **The tick of the arrival.** An inserter that arrives in the tick of the take or drop is still on the update list, and its place there decides. The recordings do not tell "built last" from "set free last" there, so that order is not settled for the game.
 - **An empty hand at a full car, wagon or silo.** The game shows it working on its way back and then waiting for source items. The simulator shows it waiting for space.
-- **Not recorded:** a tank with several inserters, several inserters that wait at a full car or an empty wagon, and two items in shared slots.
+- **The second list of a part of a hand** is recorded with a car as the source and a recycler as the sink (6 of 6 craft starts in which no ore came to the car, on two clocks of one build), and with machines as source and sink ([wakeups](wake-ups.md)). For other containers and machines, and for a fuel take or an output taken with a container as the source, it is inferred.
+- **Not recorded:** an empty hand that a craft start could wake at a container, a tank with several inserters, several inserters that wait at a full car or an empty wagon, and two items in shared slots.
 - **Drills keep their own rule.** A drill that waits for room has no place in these lists and drops a tick after the take, where the game's drops in the tick of the take. Of two drills at one full container only the first in the config drops (`tests/game/mechanics/rocket-silo-fillers/`).
 
 ### When a waiting inserter acts
