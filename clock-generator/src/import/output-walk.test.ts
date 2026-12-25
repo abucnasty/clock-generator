@@ -524,11 +524,12 @@ describe("the flying robot frame's two output lines", () => {
         const graph = section(b) as OutputLinesGraph;
         expect(graph.fallbacks).toEqual([]);
         // the upper drops land on lane 2 (from the north), the lower on lane 1 (from the south)
-        expect(graph.drops.map((d) => [d.inserter, d.line.split("/")[1], d.spot])).toEqual([[1, "2", 128], [2, "2", 128], [3, "1", 128], [4, "1", 128]]);
+        expect(graph.drops.map((d) => [d.inserter, d.line.split("/")[1], d.spot])).toEqual([[1, "2", 128], [2, "2", 127], [3, "1", 128], [4, "1", 127]]);
         // in 1/256 tile: a straight belt 256, a curve's inner lane 106 and outer 295, an underground end 128, its tunnel
-        // 256 a tile (3 here), a loader 128; the drop's spot is 128 before its line's end
+        // 256 a tile (3 here), a loader 128; the drop's spot is 128 before its line's end, 127 beside an underground exit (recorded: such stacks
+        // land at 127 less a step)
         const straight = [[128 + 295 + 106 + 128 + 768 + 128 + 256 + 106 + 295 + 128, "end", "loader"]];
-        const joined = [[128 + 256 + 295, "side", "downstream", "belt"], [256 + 106 + 295 + 128, "end", "loader"]];
+        const joined = [[127 + 256 + 295, "side", "downstream", "belt"], [256 + 106 + 295 + 128, "end", "loader"]];
         expect(routesOf(graph)).toEqual({ 1: straight, 2: joined, 3: straight, 4: joined });
         expect(graph.side_loads.map((s) => [s.side, s.onto])).toEqual([["upstream", "belt"], ["downstream", "belt"], ["upstream", "belt"], ["downstream", "belt"]]);
         // four loader ends: the upper line's two lanes are belt 2 (its lane 1 empty), the lower line's two lanes are belt 1 (the stub numbers it first)

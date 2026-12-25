@@ -8,12 +8,19 @@ import { loadConfigFromFile } from "../config/loader";
 import { simulateClockOnly } from "./trial-long-run";
 import { type SerializableClockWindows } from "./clock";
 
+import { freeSpanOf } from "./output-belt-run";
 import { outputBeltOf } from "./plan/core-result";
 
 it("classifies the four-stack hand by the span of a free drop", () => {
     const belt = outputBeltOf({hands: []});
     expect(belt.held({ arrival: 1, last: 5, stacks: 4 })).toBe(false);
     expect(belt.held({ arrival: 1, last: 7, stacks: 4 })).toBe(true);
+});
+
+// recorded: a hand of 4 stacks goes down at +0, +1, +2 and +4 on an empty lane (tests/game/mechanics/belt-drop-timing); each further
+// stack needs the lane to move a quarter tile, two ticks of a turbo belt
+it("gives a hand of any size the ticks that a free lane takes for it", () => {
+    expect(Array.from({ length: 16 }, (_, index) => freeSpanOf(index + 1))).toEqual([0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28]);
 });
 
 const quiet_logger = { log() {}, warn() {}, error() {}, debug() {}, info() {} };

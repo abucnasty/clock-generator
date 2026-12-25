@@ -70,7 +70,7 @@ when `DROP_TIMING_RUNS` names it. Their recordings also hold, for each scenario 
 - the stacks a script took from a standing queue, with their ticks;
 - for a scenario watched for 5,000 ticks no stacks, only the ticks in which the hand emptied.
 
-`landing.test.ts` reads them without Factorio and without the simulator, whose landing rule is another one. Places are in 1/256 tile, 64 to a stack,
+`landing.test.ts` reads them without Factorio and without the simulator, which uses the rule for one line. Places are in 1/256 tile, 64 to a stack,
 32 to a tick of the turbo belt; 0 is the drop spot, minus is behind it.
 
 **One transport line.** On new belts every tile starts as a line of its own. The game joins them later, at uneven times, and may split a lane again near an

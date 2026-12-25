@@ -534,4 +534,36 @@ describe("the test of whether hands fit", () => {
         expect(fitting).toBeGreaterThan(20);
         expect(fitting).toBeLessThan(280);
     });
+
+    it("lets hands that overlap by a little fit where the lane model has none of them wait, and says \"1 tick\" for a wait of one", async () => {
+        const two = (gap: number) => grenade(config => { config.setpoint.copies = 2; config.setpoint.copy_offset = { x: gap, y: 0 }; });
+        const at = async (gap: number, tick: number) => dropSpacing(await two(gap), starts({ 1: 0, 2: tick }), 112)!;
+        // seen from the belt a hand is 8 ticks long, so 64 ticks (8 tiles) and a gap of 2 tiles put hands a tile apart; a tick less or more overlaps
+        expect((await at(2, 64)).lines[0]).toMatchObject({ fits: true, pairs: 0, longest_wait: 0 });
+        const waits = await at(2, 65);
+        expect(waits.lines[0]).toMatchObject({ fits: false, pairs: 1, longest_wait: 1 });
+        expect(describeDropSpacing(waits).what).toContain("1 pair of them land on each other, and the later hand of each pair waits, the longest 1 tick. Inserter 1 starts");
+        expect((await at(2, 66)).lines[0].longest_wait).toBe(2);
+        expect(describeDropSpacing(await at(2, 66)).what).toContain("the longest 2 ticks.");
+    });
+
+    it("gives the same answer for the start delays that fit as for a clock with that delay, for hands of one to four stacks", async () => {
+        let near = 0;
+        for (const hand of [4, 8, 12, 16]) for (let gap = 1; gap <= 7; gap += 1.5) {
+            const config = await grenade(it => {
+                it.setpoint.copies = 3;
+                it.setpoint.copy_offset = { x: gap, y: 0 };
+                it.inserters.forEach(inserter => { inserter.stack_size = hand; });
+            });
+            const lines = dropLines(config).filter(line => line.inserters.length === 2);
+            const delays: number[] = [];
+            for (let delay = 1; delay < 112 && delays.length < 3; delay++) {
+                const spacing = dropSpacing(config, new Map(lines.flatMap(line => line.inserters.map((it, index) => [it.id, [index * delay]] as const))), 112)!;
+                if (spacing.lines.every(line => line.fits)) delays.push(delay);
+            }
+            expect(dropRoom(config, lines, 112)!.starts_after, `${hand} items, ${gap} tiles`).toEqual(delays);
+            near += delays.length;
+        }
+        expect(near).toBeGreaterThan(20);
+    });
 });
