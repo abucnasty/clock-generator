@@ -94,6 +94,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: every product of a machine set to its recipe keeps ingredients out at its own output block; before, only the main product
 - simulation: a craft starts whatever the output holds and waits finished, with all its products, until each has room; before, a full by-product kept it from starting
 - planning: a by-product inserter's window repeats before the by-product reaches its output block, where that is less than its stack
+- planning: results of a destroyed target that come too slowly for whole hands are refused in words for the user, naming the machine
 - planning: an inserter that does not wait for a full hand may take several results of a machine out of its result target
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
 - simulation: a front stack waits for a splitter's full priority output by the rule recorded in the game; side loads and drops cut the lane it counts

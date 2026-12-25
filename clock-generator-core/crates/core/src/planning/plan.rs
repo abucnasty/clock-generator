@@ -1589,6 +1589,13 @@ fn results_fit_container(b: &PlanBuild, m: &PlanMachine, cycle_ticks: f64, craft
     }
 }
 
+/// The refusal of results that need enable windows of their own (exhaustPlan, not ported), in words for the user. Check
+/// recognizes it by this text (`isResultsTooSlow`, core-check.ts).
+fn results_too_slow(m: &PlanMachine) -> String {
+    let number = m.key.trim_start_matches("machine:");
+    format!("Machine {number} makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.")
+}
+
 /// The plan of a target that counts an item destroyed (`createDestroyedPlan`, `exhaustDecisionOf`): by arithmetic, no
 /// prepare; the hands a cycle are whole hands, the windows of results are refused by name
 pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<Plan> {
@@ -1638,8 +1645,8 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     let cycle_ticks = ticks_per_hand.mul(&parse(base_hands)?)?.to_decimal();
     let whole_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?.to_decimal();
     let crafts_of = |m: &PlanMachine, hands: f64| -> Res<f64> { Ok(b.destroyed_crafts(m, item, &parse(hands * hand)?)?.to_decimal()) };
-    // wholeHandsFit
-    let mut whole_fits = true;
+    // wholeHandsFit: the first machine whose results do not come out in whole hands
+    let mut too_slow: Option<&PlanMachine> = None;
     for m in &machines {
         let results: Vec<&ItemRef> = m.outputs.iter().map(|r| &r.item).collect();
         let mut cycles = 1.0;
@@ -1651,16 +1658,16 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
             }
         }
         if !(cycles * whole_ticks <= EXHAUST_WINDOW_CYCLE_BUDGET_TICKS && results_fit_container(b, m, whole_ticks, crafts_of(m, whole_hands)?, cycles)?) {
-            whole_fits = false;
+            too_slow = Some(m);
             break;
         }
     }
-    if !whole_fits {
+    if let Some(slow) = too_slow {
         // exhaustFeasible: false where the feed cycle is not whole ticks or the room is not known (whole hands then)
         if let Some(m) = machines.first() {
             let known = m.target.as_ref().is_some_and(|t| b.slot_chests.iter().any(|c| &c.key == t));
             if cycle_ticks.fract() == 0.0 && known {
-                return Err(format!("{}: windows of results that come too rarely for whole hands (exhaustPlan, not ported)", m.key));
+                return Err(results_too_slow(slow));
             }
         }
     }
@@ -2259,3 +2266,6 @@ pub fn belt_drop_ticks(speed: f64, belt_stack: f64, amount: f64) -> Res<f64> {
 #[cfg(test)]
 #[path = "shared_result_hand_tests.rs"]
 mod shared_result_hand_tests;
+#[cfg(test)]
+#[path = "slow_results_tests.rs"]
+mod slow_results_tests;
