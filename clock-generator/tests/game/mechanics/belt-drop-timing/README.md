@@ -125,14 +125,14 @@ receiving belt is empty for about 50 ticks, then carries stacks with gaps, and f
 
 **Stacks closer than a stack's room.** A hand lands 64 behind the stack ahead of it but asks for less room on the other side, so the stack behind it can stand 33 to 63 away, or closer in a queue.
 `close-turbo` puts such stacks on the inner lane of a bend that side-loads, with hands and, for the places a hand cannot reach, with a script, and drops from in front onto a straight line that stops.
-Distances count from the end of the lane.
+Distances count from the lane end.
 
-- *Movement.* A stack moves 32, or up to 64 behind the next one. A gap below 64 widens, nearest to the end first, by at most 32 a tick for all gaps of the lane together. While the lane moves this
+- *Movement.* A stack moves 32, or up to 64 behind the next one. A gap below 64 widens, nearest to the lane end first, by at most 32 a tick for all gaps of the lane together. While the lane moves this
   holds a stack back; where the one ahead stands or moves less, the stack behind goes back. A lane on which no stack can move stays as it is, close stacks too, until one moves again.
-- *Leaving by the side load.* Up to the end of the lane the stacks move as above, for as many places as the first one has to go. Then it is gone and the others move the rest of the step. Seen 376 times,
-  with the first stack at every place from 0 to 31 from the end, 140 times with a third stack close too. When the receiving belt refuses the first stack, the gaps widen for the rest of the step as well
+- *Leaving by the side load.* Up to the lane end the stacks move as above, for as many places as the first one has to go. Then it is gone and the others move the rest of the step. Seen 376 times,
+  with the first stack at every place from 0 to 31 from the lane end, 140 times with a third stack close too. When the receiving belt refuses the first stack, the gaps widen for the rest of the step as well
   (39 times a stack went back; once nothing on the lane could move and the stacks stayed).
-- *Dropping near the end.* With a stack 1 to 10 behind the spot and none ahead the hand drops at once (23 times, on left and right bends, at belt stack 2, 3 and 4), as with one 11 to 31 behind it
+- *Dropping near the lane end.* With a stack 1 to 10 behind the spot and none ahead the hand drops at once (23 times, on left and right bends, at belt stack 2, 3 and 4), as with one 11 to 31 behind it
   (48 times). The exception is a receiving belt on which no stack has stood yet: there the first hand of four cells waited a tick, with a stack 1, 4, 7 and 10 behind the spot, until that one was past it.
   A script's first put was refused in the same way in four other cells. Whether a receiving belt that has run empty again does the same is not recorded.
 - *A line that stops from in front.* A drop that comes later than the rule for full steps says follows from a stack that went back, over the start of the last belt, just before that belt was emptied.
