@@ -185,6 +185,17 @@ def cut_cell(name, game, meta, ticks, index):
     return trace
 
 
+def deliveries_needed(trace):
+    """The deliveries that a trace of a fixed length needs: five, or fewer where full lanes bring less than five hands. A
+    stack takes 64/256 tile of a lane. The first hand starts empty, so a hand that the lanes fill exactly at the end is
+    not counted: a hand of 16 or 15 off one lane of single items on a transport belt (75 items in 600 ticks) needs four."""
+    key = trace["key"]
+    if trace["settings"]["feed_every"] > 1: return 5
+    lanes = 1 if key["lanes"] in ("near", "far") else 2
+    brought = trace["last"] * trace["speed"] // 64 * key["stack"] * lanes
+    return min(5, (brought - 1) // key["hand"])
+
+
 def complete(name, trace):
     """The completion rule of the trace's set"""
     deliveries = len(trace["hands"])
@@ -194,7 +205,7 @@ def complete(name, trace):
     elif feed_every > 1 and key["kind"] == "inserter" and key["quality"] == "normal" and key["hand"] > 1:
         ok = deliveries == (1 if key["stack"] == 4 and feed_every in (21, 22, 25) else 0)
     else:
-        ok = deliveries >= 5
+        ok = deliveries >= deliveries_needed(trace)
     if not ok: raise CutError(f"{trace['id']}: {deliveries} deliveries, not complete for {name}")
 
 
@@ -245,6 +256,10 @@ def self_test():
     held = [0, 4, 8, 8, 8]
     at = [rest, lane, far, mid, (-0.9, 0.7)]
     check("a clipped hand that has left the pickup has no departure either", hands_of(held, at), ([], [1, 2, 8]))
+    def needed(hand, lanes="far", stack=1, speed=8, feed_every=1):
+        return deliveries_needed({"key": {"hand": hand, "lanes": lanes, "stack": stack}, "settings": {"feed_every": feed_every}, "speed": speed, "last": 600})
+    check("one lane of single items on a transport belt brings a hand of 16 or 15 four times", [needed(16), needed(15), needed(12), needed(4)], [4, 4, 5, 5])
+    check("both lanes, larger stacks, a faster belt and a sparse lane need five", [needed(16, "both"), needed(16, stack=2), needed(16, speed=16), needed(16, feed_every=20)], [5, 5, 5, 5])
     try:
         hands_of([0, 4, 2], [rest, lane, sink]); check("a part drop is refused", False, True)
     except CutError: check("a part drop is refused", True, True)

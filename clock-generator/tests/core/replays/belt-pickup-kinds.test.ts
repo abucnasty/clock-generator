@@ -21,7 +21,7 @@ import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
- * Belt pickup by every inserter kind, against the game: each trace of the fixture (2,292 recordings of Factorio:
+ * Belt pickup by every inserter kind, against the game: each trace of the fixture (5,812 recordings of Factorio:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
  * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
@@ -47,6 +47,9 @@ describe("the fixture", () => {
     const lastOf = ({ last }: typeof RECORDED_SETS[number], trace: KindTrace) => typeof last === "number" ? last
         : Math.min(trace.hands[0][3] + last.after_first_delivery, last.at_most);
     const deliveries = (trace: KindTrace) => trace.hands.length;
+    /** Five, or fewer where full lanes bring less than five hands (deliveries_needed in cut-fixture.py) */
+    const deliveriesNeeded = ({ key, settings, speed, last }: KindTrace) => settings.feed_every > 1 ? 5
+        : Math.min(5, Math.floor((Math.floor(last * speed / 64) * key.stack * (key.lanes === "near" || key.lanes === "far" ? 1 : 2) - 1) / key.hand));
 
     for (const set of RECORDED_SETS) test(`${set.name}: every trace, with its sample range, complete`, () => {
         const traces = kindTraces(set.name);
@@ -59,7 +62,7 @@ describe("the fixture", () => {
             const slow_basic = trace.settings.feed_every > 1 && trace.key.kind === "inserter" && trace.key.quality === "normal" && trace.key.hand > 1;
             if (typeof set.last !== "number") expect(trace.hands[0][4], `${trace.id}: the first hand is complete`).toBe(trace.key.hand);
             else if (slow_basic) expect(deliveries(trace), `${trace.id}: the deliveries of the normal basic inserter on a sparse lane`).toBe(trace.key.stack === 4 && [21, 22, 25].includes(trace.settings.feed_every) ? 1 : 0);
-            else expect(deliveries(trace), `${trace.id}: at least five deliveries`).toBeGreaterThanOrEqual(5);
+            else expect(deliveries(trace), `${trace.id}: the deliveries that its lanes can fill, at most five`).toBeGreaterThanOrEqual(deliveriesNeeded(trace));
             if (trace.settings.window !== null) expect(trace.open!.length).toBe(trace.last + 1);
         }
     });
@@ -259,10 +262,11 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const read_in_full = new Set(RECORDED_SETS.filter(set => set.decides_admission && (REPLAY_ALL || set.everyday === null)).map(set => set.name));
         const ids = new Set([...read_in_full].flatMap(set => kindTraces(set).map(trace => trace.id)));
         expect(BELT_PICKUP_KNOWN_MISMATCHES.filter(({ trace }) => !ids.has(trace) && (REPLAY_ALL || read_in_full.has(trace.split("/")[0])))).toEqual([]);
-        // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up
-        for (const key of beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))) {
-            expect(beltPickupKeyAdmitted({ ...key, supply: "backed" }), beltPickupKeyText(key)).toBe(true);
-        }
+        // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up. In the
+        // one exception the simulator delivers a hand one tick later than the game when the lane is backed up
+        const only_moving = beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))
+            .map(key => ({ ...key, supply: "backed" as const })).filter(key => !beltPickupKeyAdmitted(key));
+        expect(only_moving.map(beltPickupKeyText)).toEqual(["normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far"]);
     });
 
     test("all recorded keys run in the generator and the core's ordinary build", () => {

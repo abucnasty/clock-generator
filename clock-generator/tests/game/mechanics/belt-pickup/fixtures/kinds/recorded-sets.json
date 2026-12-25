@@ -13,6 +13,11 @@
       "name": "one-lane", "recordings": "lanes", "traces": 40, "last": 600, "decides_admission": true, "everyday": null,
       "places": [{ "layout": "side-straight", "lanes": "near" }, { "layout": "side-straight", "lanes": "far" }]
     },
+    {
+      "name": "underground-one-lane", "recordings": "underground-lanes", "traces": 3520, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 220 },
+      "places": [{ "layout": "side-entrance", "lanes": "near" }, { "layout": "side-entrance", "lanes": "far" }]
+    },
     { "name": "window", "recordings": "window", "traces": 12, "last": 600, "decides_admission": true, "everyday": null, "places": [] },
     {
       "name": "start-phase", "recordings": "phases", "traces": 320, "last": { "after_first_delivery": 10, "at_most": 400 },

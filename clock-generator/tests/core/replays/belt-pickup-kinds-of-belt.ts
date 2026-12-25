@@ -32,6 +32,7 @@ export const ADMISSION_SETS = RECORDED_SETS.filter(set => set.decides_admission)
 export const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality === "legendary";
 /** Whether the simulator runs a key: two items are recorded, but run nowhere yet */
 export const keyAdmitted = ({ lanes, ...key }: KindKey) => lanes !== "two-items" && beltPickupKeyAdmitted({ ...key, lanes });
+const runs = ({ key }: KindTrace) => isLegacy(key) || keyAdmitted(key);
 /** The known mismatch of the legendary stack inserter that a trace shows. It keeps generating there and is never refused. */
 export const knownMismatchOf = (trace: KindTrace) => BELT_PICKUP_KNOWN_MISMATCHES.find(mismatch => mismatch.trace === trace.id);
 
@@ -39,8 +40,8 @@ export const REPORT_HEADER = "trace\tkey\tresult\tsample\twhat\tcore\tgame\tthe 
 /** A trace's line of the report: where it first differs, and what the simulator does with its key */
 export function reportRow(trace: KindTrace): string {
     const { first } = replayed(trace);
-    const runs = isLegacy(trace.key) ? "legacy" : keyAdmitted(trace.key) ? "admitted" : "refused";
-    return [trace.id, keyText(trace.key), first === null ? "match" : "differs", first?.sample ?? "", first?.what ?? "", first?.core ?? "", first?.game ?? "", runs].join("\t");
+    const outcome = isLegacy(trace.key) ? "legacy" : keyAdmitted(trace.key) ? "admitted" : "refused";
+    return [trace.id, keyText(trace.key), first === null ? "match" : "differs", first?.sample ?? "", first?.what ?? "", first?.core ?? "", first?.game ?? "", outcome].join("\t");
 }
 
 /** The belt tiers, each with the name its recordings' files start with; `belt-pickup-kinds-<tier>.test.ts` replays them */
@@ -55,11 +56,14 @@ export function tracesOnBelt(set: string, belt: KindBelt): KindTrace[] {
     return loaded.get(id)!;
 }
 
-/** A test for each trace: it matches the game, or differs as the list of the known mismatches says */
+/**
+ * A test for each trace whose key the simulator runs: it matches the game, or differs as the list of the known mismatches
+ * says. A key that is not admitted has no such test: the table's test asks that one of its recordings differs.
+ */
 export function testTraces(traces_of: readonly (readonly [string, KindTrace[]])[]): void {
     describe("every trace against the game, by what the simulator does with its key", () => {
         for (const [set, traces] of traces_of) describe(set, () => {
-            for (const trace of traces) test(`${trace.id}: ${keyText(trace.key)}`, () => {
+            for (const trace of traces.filter(runs)) test(`${trace.id}: ${keyText(trace.key)}`, () => {
                 const mismatch = knownMismatchOf(trace);
                 if (mismatch !== undefined) {
                     expect(isLegacy(trace.key)).toBe(true);
@@ -86,7 +90,7 @@ export function testBelt(belt: KindBelt): void {
             const differing = traces.filter(trace => replayed(trace).first !== null);
             const not_matched = [...new Set(differing.map(trace => keyText(trace.key)))].sort();
             expect(not_matched.filter(text => !text.startsWith("legendary stack-inserter "))).toEqual(BELT_PICKUP_NOT_ADMITTED.filter(text => keys.has(text)).sort());
-            expect(differing.map(trace => trace.id).sort()).toEqual(BELT_PICKUP_KNOWN_MISMATCHES.map(mismatch => mismatch.trace).filter(id => ids.has(id)).sort());
+            expect(differing.filter(trace => isLegacy(trace.key)).map(trace => trace.id).sort()).toEqual(BELT_PICKUP_KNOWN_MISMATCHES.map(mismatch => mismatch.trace).filter(id => ids.has(id)).sort());
         });
     });
 
@@ -94,9 +98,9 @@ export function testBelt(belt: KindBelt): void {
         // the replay above feeds the recorded arrivals; a run builds a dead end's standing stacks or a full stream. Every
         // key of a recorded place gives its recording on those lanes: on a moving lane, seeded with the recorded phase of
         // the stream, the held count of every sample; on a backed-up lane the delivered hands (their sizes, the ticks of
-        // their grabs and the ticks between them).
+        // their grabs and the ticks between them). A key that is not admitted runs on no lanes of the product.
         const cases = RECORDED_SETS.filter(set => set.places.length > 0)
-            .flatMap(set => (["backed", "moving"] as const).map(supply => [set.name, supply, tracesOnBelt(set.name, belt).filter(is({ supply }))] as const))
+            .flatMap(set => (["backed", "moving"] as const).map(supply => [set.name, supply, tracesOnBelt(set.name, belt).filter(trace => is({ supply })(trace) && runs(trace))] as const))
             .filter(([, , of_supply]) => of_supply.length > 0);
         test.each(cases)(`%s on a ${belt}, %s`, (_set, _supply, of_supply) => {
             expect(of_supply.map(productLaneDifference).filter(Boolean)).toEqual([]);

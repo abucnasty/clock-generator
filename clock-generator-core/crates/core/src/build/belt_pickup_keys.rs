@@ -58,10 +58,24 @@ const PLACES: &[Place] = &[
     Place { layout: "side-exit", lanes: "both", ..NORMAL_AND_LEGENDARY_ON_TURBO },
     Place { layout: "side-straight", lanes: "near", ..NORMAL_AND_LEGENDARY_ON_TURBO },
     Place { layout: "side-straight", lanes: "far", ..NORMAL_AND_LEGENDARY_ON_TURBO },
+    Place { layout: "side-entrance", lanes: "near", ..EVERY_COMBINATION },
+    Place { layout: "side-entrance", lanes: "far", ..EVERY_COMBINATION },
 ];
 
 /// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted
-const NOT_ADMITTED: &[&str] = &[];
+const NOT_ADMITTED: &[&str] = &[
+    "normal inserter hand 1, express-transport-belt stack 1, moving, side-entrance, far",
+    "normal inserter hand 1, express-transport-belt stack 2, moving, side-entrance, far",
+    "normal inserter hand 1, express-transport-belt stack 3, moving, side-entrance, far",
+    "normal inserter hand 1, express-transport-belt stack 4, moving, side-entrance, far",
+    "normal inserter hand 1, transport-belt stack 1, moving, side-entrance, far",
+    "normal inserter hand 1, transport-belt stack 2, moving, side-entrance, far",
+    "normal inserter hand 1, transport-belt stack 3, moving, side-entrance, far",
+    "normal inserter hand 1, transport-belt stack 4, moving, side-entrance, far",
+    "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far",
+    "normal inserter hand 4, express-transport-belt stack 4, moving, side-entrance, far",
+    "normal inserter hand 4, transport-belt stack 4, moving, side-entrance, far",
+];
 
 /// A belt pickup as the lookup judges it
 pub(super) struct BeltPickup<'a> {
@@ -266,6 +280,28 @@ mod tests {
         assert_eq!(refusal(&one_lane), None, "the far lane, moving");
     }
 
+    /// One item on one lane beside an underground belt: every inserter as recorded at the entrance, none yet at the exit
+    #[test]
+    fn one_lane_beside_an_underground_belt_runs_at_the_entrance_but_for_the_keys_that_differ() {
+        let one_lane = |kind, quality, hand, layout, far: bool, belt_speed, stack, end| {
+            let mut p = pickup(kind, quality, hand, Some(end));
+            (p.layout, p.belt_speed, p.near_lane) = (layout, belt_speed, Some(if far { 2 } else { 1 }));
+            p.lanes.iter_mut().for_each(|lane| lane.1 = stack);
+            p.lanes[1].0 = None;
+            refusal(&p)
+        };
+        for far in [false, true] {
+            for (kind, quality, hand) in [("bulk-inserter", "legendary", 12.0), ("long-handed-inserter", "epic", 1.0), ("stack-inserter", "rare", 15.0)] {
+                assert_eq!(one_lane(kind, quality, hand, "side-entrance", far, 15.0, 1.0, true), None, "{kind}");
+                assert!(one_lane(kind, quality, hand, "side-exit", far, 15.0, 1.0, true).is_some(), "{kind} at the exit");
+            }
+        }
+        // the normal inserter at the far lane of an express belt, stacks of 1: backed up it differs with a hand of 4, moving with a hand of 1
+        let normal = |hand, far, end| one_lane("inserter", "normal", hand, "side-entrance", far, 45.0, 1.0, end).is_none();
+        assert_eq!([normal(4.0, true, true), normal(4.0, true, false), normal(1.0, true, true), normal(1.0, true, false)], [false, true, true, false]);
+        assert_eq!([normal(4.0, false, true), normal(1.0, false, false)], [true, true], "the near lane");
+    }
+
     #[test]
     fn a_layout_and_lane_use_has_one_place() {
         for (at, place) in PLACES.iter().enumerate() {
@@ -275,10 +311,10 @@ mod tests {
 
     #[test]
     fn every_moving_pickup_that_runs_also_runs_backed_up() {
-        // the run with every lane a dead end rebuilds a build that was admitted with its own lane ends
-        for text in NOT_ADMITTED {
-            assert!(text.contains(", moving, "), "{text}");
-        }
+        // the run with every lane a dead end rebuilds a build that was admitted with its own lane ends. In the one exception
+        // the core delivers a hand one tick later than the game when the lane is backed up
+        let backed: Vec<_> = NOT_ADMITTED.iter().filter(|text| !text.contains(", moving, ")).collect();
+        assert_eq!(backed, [&"normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far"]);
     }
 
     #[test]
