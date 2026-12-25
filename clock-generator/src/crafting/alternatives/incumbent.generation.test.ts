@@ -1,0 +1,78 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Config } from "../../config";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { quiet } from "../generate-blueprint-test-helpers";
+import type { GenerateClockOptions } from "../plan/unclocked-run-types";
+import { costKey } from "../search";
+import * as check from "../trial/selected-clock-check";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTaskWithParts } from "./alternatives-plan";
+
+let config: Config;
+beforeAll(async () => { config = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_BELT_CHEST); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+const generate = (options: GenerateClockOptions = {}) => {
+    const result = generateClockAlternatives(config, { logger: quiet, ...options });
+    return { selected: result.alternatives[result.selected_index], ids: result.alternatives.map(it => it.id), alternatives: result.alternatives };
+};
+
+describe("a clock with more wake-ups than a stable clock on offer", () => {
+    it("is not listed, and with check_every_clock it is, below the same selected clock", () => {
+        const some = generate();
+        const every = generate({ check_every_clock: true });
+        const dropped = every.alternatives.filter(it => !some.ids.includes(it.id));
+        expect(dropped.length).toBeGreaterThan(0);
+        for (const { ranking } of dropped) expect(costKey(ranking)).toBeGreaterThan(costKey(some.selected.ranking));
+        expect(some.ids).toEqual(every.ids.filter(id => some.ids.includes(id)));
+        expect(some.selected.result.clock_windows).toEqual(every.selected.result.clock_windows);
+    });
+
+    it("is listed where the confirmation cut is off", () => {
+        expect(generate({ confirmation_cut: false }).ids).toEqual(generate({ check_every_clock: true }).ids);
+    });
+
+    it("is checked after all where the check refuses every clock that beat it", () => {
+        const checked = check.checkFinishedClock;
+        // one clock after another is refused, until `passes` is reached
+        const refusing = (options: GenerateClockOptions, passes: number) => {
+            const seen: number[] = [];
+            vi.spyOn(check, "checkFinishedClock").mockImplementation((build, clock, ...rest) => {
+                seen.push(clock.window_cycle_ticks);
+                if (seen.length > passes) return checked(build, clock, ...rest);
+                return { answer: "falls_short", loss: { start: "full", clock_tick: 0, output_items_per_window_cycle: 0,
+                    expected_output_items: clock.expected_output_items, items_per_second: 0, rate_off_target: -1 } };
+            });
+            const made = generate(options);
+            vi.restoreAllMocks();
+            return { ...made, seen };
+        };
+        const { alternatives } = generate({ check_every_clock: true });
+        for (let refused = 1; refused < alternatives.length; refused++) {
+            const some = refusing({}, refused);
+            const every = refusing({ check_every_clock: true }, refused);
+            expect(some.seen).toEqual(every.seen);
+            expect(some.selected.result.clock_windows).toEqual(every.selected.result.clock_windows);
+            expect(some.selected.verdict).toBe("stable");
+        }
+        // with all but the last refused, every clock was needed
+        expect(refusing({}, alternatives.length - 1).ids).toEqual(alternatives.map(it => it.id));
+    });
+
+    it("is dropped by a worker's task that is given the clock to beat, which says so", () => {
+        const plan = planClockAlternatives(config, { logger: quiet });
+        const incumbent = { id: "best", label: "Best", wake_ups_per_minute: 0.001 };
+        const search = plan.tasks.find(it => it.id === "derived")!;
+        const make = (options: GenerateClockOptions, cut?: { incumbent: typeof incumbent; stable_signatures: string[] }) =>
+            runClockAlternativeTaskWithParts(config, plan.context, search.id, { logger: quiet, ...options }, [], cut);
+        const cut = { incumbent, stable_signatures: [] };
+        const listed = make({}).run!.alternatives[0];
+        const dropped = make({}, cut);
+        expect(dropped).toMatchObject({ run: null, beaten: listed.ranking.wake_ups_per_minute });
+        expect(dropped.composition_parts).toContainEqual(expect.objectContaining({ beaten: true, windows: listed.result.clock_windows }));
+        const every = make({ check_every_clock: true }, cut);
+        expect(every.beaten).toBeUndefined();
+        expect(every.run!.alternatives).toHaveLength(1);
+    });
+});
