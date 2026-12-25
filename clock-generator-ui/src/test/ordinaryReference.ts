@@ -1,14 +1,15 @@
 import type { WorkerResponse } from '../worker/types';
 import type { ClockAlternativeRunView } from '../worker/resultTypes';
 
-// The frozen archives predate output bindings. Validate those before comparing
+// The frozen archives predate output bindings and what the check of the selected clock reads. Validate those before comparing
 // every pre-existing member, including merged and nested clocks.
 function referenceRun(run: ClockAlternativeRunView | null): unknown {
     if (!run) return run;
-    const project = ({ output_binding, ...clock }: ClockAlternativeRunView['alternatives'][number]) => {
+    const project = ({ output_binding, finished, ...clock }: ClockAlternativeRunView['alternatives'][number]) => {
         const binding = JSON.parse(output_binding ?? 'null');
         if (!Array.isArray(binding?.routes) || binding.cycle_ticks !== clock.cycleTicks
             || !binding.timed || !binding.schedule || !binding.windows) throw Error('Invalid worker output binding');
+        if (finished !== undefined && (finished.expected_output_items !== clock.expectedOutputItems || !finished.clock_windows)) throw Error('Invalid clock to check');
         return clock;
     };
     return { ...run, alternatives: run.alternatives.map(project),

@@ -4,7 +4,7 @@ import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
-import { canonicalVerificationJson, observeFills, type FillReport } from 'clock-generator/light';
+import { canonicalVerificationJson, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
 import type { PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
@@ -1670,6 +1670,50 @@ describe('the final timed-output task', () => {
             run: { signature: 'late', alternatives: [selectionClock('takt_batches_observed_witness', 10)] } });
         expect(shownIds()).toEqual(['short']);
         expect(latest().is_running).toBe(false);
+    });
+});
+
+describe('the check of the selected clock', () => {
+    const finished = (expected_output_items: number) => ({ expected_output_items }) as NonNullable<ClockAlternativeView['finished']>;
+    const checked = (id: string, wake_ups: number) => ({ ...selectionClock(id, wake_ups), finished: finished(wake_ups) });
+    const loss = { start: 'full' as const, clock_tick: 3, output_items_per_window_cycle: 9, expected_output_items: 10, items_per_second: 0.9, rate_off_target: -0.1 };
+    const selected = () => latest().alternatives[latest().selected_alternative_index];
+    /** Answers the check that is out, and gives the wake-ups that name its clock */
+    function finishCheck(run_id: number, check: SelectedClockCheck<RatedClockLoss>, sent: Map<object, number>): number {
+        const owner = workers.find(worker => worker.requests('check-selected').filter(it => it.runId === run_id).length > (sent.get(worker) ?? 0))!;
+        const requests = owner.requests('check-selected');
+        sent.set(owner, requests.length);
+        owner.send({ type: 'task-completed', runId: run_id, taskId: 'check-selected', run: null, check });
+        return requests.at(-1)!.clock.expected_output_items;
+    }
+
+    it('goes back to the clock before the tightening, then selects the next one, and keeps both in the list', async () => {
+        await startGeneration();
+        const tighten_input = { id: 'first', period: 72, wake_ups: 10, as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']>;
+        const run_id = planSelection([{ ...checked('first', 10), tightenInput: tighten_input }, checked('second', 20)]);
+        const owner = workers.find(worker => worker.requests('tighten-selected').some(request => request.runId === run_id))!;
+        finishTightening(owner, run_id, { signature: 'tightened', alternatives: [checked('first', 5)] });
+        const sent = new Map<object, number>();
+        expect(latest().is_running).toBe(true);
+        expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(5);
+        expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(10);
+        expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(20);
+        expect(latest().is_running).toBe(false);
+        expect(shownIds()).toEqual(['first', 'second']);
+        expect(selected().id).toBe('second');
+        expect(latest().alternatives[0].ranking).toMatchObject({ meets_target_rate: false, rate_off_target: -0.1 });
+        expect(latest().alternatives[0].assessment.wake_ups_per_minute).toBe(10);
+        expect(latest().pending_alternatives).toEqual([]);
+    });
+
+    it('drops an answer that comes after a cancel', async () => {
+        await startGeneration();
+        const run_id = planSelection([checked('first', 10)]);
+        const owner = workers.find(worker => worker.requests('check-selected').some(request => request.runId === run_id))!;
+        call(hook => hook.cancel());
+        owner.send({ type: 'task-completed', runId: run_id, taskId: 'check-selected', run: null, check: { answer: 'falls_short', loss } });
+        expect(latest().is_running).toBe(false);
+        expect(latest().alternatives[0].ranking.meets_target_rate).toBe(true);
     });
 });
 

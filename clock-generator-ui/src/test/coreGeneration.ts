@@ -33,7 +33,7 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
     const parts: (CheckedGroupedPart[] | undefined)[] = [primary.compositionParts];
     while (search.pending.length) {
         const next = search.pending[0];
-        if (next.id === search.request.witness?.id || next.input) break;
+        if (next.id === search.request.witness?.id || next.input || next.finished) break;
         if (next.kind === 'region-input') {
             if (!advanceOrdinary(search, { kind: 'region', ticket: next, applicable: plan.context.regions !== undefined && rank().alternatives.length > 0 }))
                 throw new Error('Unexpected region request');
@@ -180,14 +180,15 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             return responses;
         });
         for (let ticket; (ticket = search.pending[0]);) {
-            const answer = await send(ticket.input
+            const answer = await send(ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
+                : ticket.input
                 ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input }
                 : { type: 'takt-witness', runId: run_id, config, streamLogs: false,
                     assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures });
             take(answer);
             const reply = answer.find(it => it.type === 'task-completed');
             if (!reply || reply.runId !== run_id || reply.taskId !== ticket.id ||
-                !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts))
+                !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts, undefined, false, undefined, reply.check))
                 throw new Error(`Unexpected response for ${ticket.id}`);
         }
         if (search.status !== 'complete' || !search.result)
