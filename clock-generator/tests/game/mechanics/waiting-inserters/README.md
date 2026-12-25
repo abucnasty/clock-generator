@@ -80,7 +80,10 @@ not (`chest-take`).
 [simulation.test.ts](simulation.test.ts) runs the 10 builds at a container. **All are equal** from row 435 to row 570, the last one: every hand, and
 the state of every inserter that waits.
 
-- A chest of the simulator holds one item. So a cargo wagon stands in for each steel chest that holds several.
+- A chest of the simulator holds one item. So a cargo wagon stands in for the steel chest that several items go into or out of: the
+  one in `states-steel-chest`, `chest-take` and `chest-other-drop`. Every other steel chest is a chest in the simulator too.
+- The two are not alike for an empty hand that comes back from a full one: it is shown waiting for space at the chest, and working and
+  then waiting for source items at the wagon.
 - The script stops `X` with its hand full. The simulator has a control only, which lets the hand finish, so `X` is compared up to its take.
 - The state of an inserter that the script holds at first is not compared.
 - Both that wait in `states-car` and `states-tank` find nothing. So these builds do not show which of the two acts first.
