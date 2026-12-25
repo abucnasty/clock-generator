@@ -27,7 +27,7 @@ import { MessageSlot } from '@/components/Messages';
 import { ResultsProvider, ResultsWorkspace, useClockCopy } from '@/features/results';
 import { WorkflowBar, type WorkflowView } from '@/components/WorkflowBar';
 import { focusProblemTarget, needsListView, type FocusTarget, type Problem } from '@/utils/firstProblem';
-import { navigateToOutputRouteRepair } from '@/utils/buildValidation';
+import { advisoriesOfError, navigateToOutputRouteRepair } from '@/utils/buildValidation';
 import { checkChipOf, checkKeyOf, checkStatusOf } from '@/utils/checkThenGenerate';
 import { buildChangesText } from '@/utils/buildChanges';
 import { configKeyOf, isStale } from '@/utils/resultsStaleness';
@@ -470,6 +470,7 @@ function App() {
     const { undoable, duplicate, updateInsertersUndoable } = useUndoableActions({
         offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters, updateSetpoint,
     });
+    const error_advisories = useMemo(() => advisoriesOfError(error, validation_issues), [error, validation_issues]);
     const drill_configs = useMemo(() => config.drills?.configs ?? [], [config.drills]);
     // the build as the install dialog draws it, a small picture beside each row of its wiring reference
     const install_build = useMemo(() => ({ machines: config.machines, drills: drill_configs, inserters: config.inserters, belts: config.belts, chests: config.chests }),
@@ -565,7 +566,6 @@ function App() {
                             onUndoable={offerUndoOfBuild}
                             onShowIntro={showIntro}
                             paste_is_next_step={blank_build && !intro_visible}
-                            build_name={library.current_meta.name}
                             build_title={builds.current_title}
                             tools_menu_items={tools_menu_items}
                             onInstall={blueprint_string ? () => setInstallOpen(true) : undefined}
@@ -642,7 +642,7 @@ function App() {
                                 search={{ kept_on: config.overrides?.search_for_fewer_wake_ups === true, can_search_deeper: !busy, blocked_by: note, onSearchDeeper: handleSearchDeeper }}
                                 stale={{ stale_for, changes: stale_changes, can_generate: !busy && !invalid_rate, onGenerate: handleGenerate }}
                                 developer={{ tools: developer_tools, stream_logs, onStreamLogsChange: setStreamLogs }}
-                                onReviewInserter={editOutputInserter}>
+                                error_advisories={error_advisories} onReviewInserter={editOutputInserter}>
                                 <ResultsWorkspace />
                             </ResultsProvider>
                         </Box>

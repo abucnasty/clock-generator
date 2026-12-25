@@ -8,7 +8,7 @@ import { validateConfig } from "./plan/validate-config";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { judgeSharedLanes } from "./shared-lane-verdict";
+import { judgeSharedLanes } from "./shared-lanes/shared-lane-verdict";
 
 // The whole build of nine identical automation science assemblers, as a Sidecar export of all nine gives it: a build that
 // holds nine copies of one assembler, clocked as it is given, every inserter where it stands. The pair pins that its input
@@ -16,7 +16,7 @@ import { judgeSharedLanes } from "./shared-lane-verdict";
 // (in the game the second machine falls short at some starts), at 6 tiles it holds and is recommended. At 9 tiles the row stands
 // for the automation science sample's scaffold and states its output line; at 6 tiles it stands for no scaffold.
 // The test of three copies of three assemblers is in whole-build-copies.generation.test.ts.
-// The row at 9 tiles runs its output line in every run of a clock (src/crafting/output-belt-run.ts). There the 216-tick Takt Batches
+// The row at 9 tiles runs its output line in every run of a clock (src/crafting/shared-lanes/output-belt-run.ts). There the 216-tick Takt Batches
 // clock 8191de109ece falls short: assemblers 4 and 8 make 80 to 92 a window cycle, as in the game (no steady state
 // in 36,000 ticks, from the backpressure start and from a warm-up), so the primary clock does not hold. Pitch Pickups still backs its
 // swings off from the plan's count and times a full hand in each output window; Coordinated Sources takes those windows for every

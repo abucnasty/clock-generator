@@ -15,9 +15,9 @@ import { dropLines, uncheckedDrops } from "./drop-spacing-lines";
 import { suggestedTargetOf } from "./suggested-target";
 import { cutRegionConfig } from "../crafting/graph/region-config";
 import { buildRegionsOf, firstOrbitOf } from "../crafting/graph/build-regions";
-import { checkedLanesOf } from "../crafting/checked-lanes";
+import { checkedLanesOf } from "../crafting/shared-lanes/checked-lanes";
 import type { OutputLinesEvidence } from "../crafting/plan/core-result";
-import { lanesExactlyFullInsights, outputLineNotJudgedInsights, sideLoadedDropInsights } from "../crafting/insights";
+import { lanesExactlyFullInsights, outputLineNotJudgedInsights, sideLoadedDropInsights } from "../crafting/explain/insights";
 
 const ROOT = path.resolve(__dirname, "../..");
 const CONVERTED = path.join(ROOT, "src/entities/belt/join/fixtures/converted-output-lines");

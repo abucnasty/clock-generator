@@ -12,6 +12,7 @@ import { type MakerLogEvent } from "../run-log/maker-log";
 import { generateStaged, resumeStaged } from "./staged";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { generatedWithMakerLog, type JobLoopLedger } from "../../../tests/game/builds/blast-log";
+import { gearSetpoint } from "../../../tests/configs/fractional-setpoint";
 import { once } from "../../../tests/crafting/once";
 import { inOwnSession, POLICY, deeper, ticksOf, deeperRun, stagedRun, expectStagedParts } from "../../../tests/crafting/staged-runs";
 
@@ -92,7 +93,7 @@ describe("generateStaged, deeper-as-today, on every kept condition", () => {
 describe("generateStaged for a caller with no maker log", () => {
     // the staged generation keeps a maker log of its own for its ledger: the result is today's all the same
     it("equals today's fresh deeper run made with no maker log", async () => {
-        const config = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_LONG_HANDED);
+        const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
         const today = inOwnSession(() => generateClockAlternatives(deeper(config), { search_stage: "full", logger: quiet }));
         const staged = inOwnSession(() => generateStaged(config, { stages: "full", policy: POLICY, logger: quiet }));
         expect(staged.legacy).toStrictEqual({ ...today, find_note: staged.find_note });
@@ -134,11 +135,12 @@ describe("generateStaged inside the blast's job ledger", () => {
 });
 
 describe("the per-job options", () => {
-    // the copper cable proof job of the blast (tests/game/builds/variant-jobs.ts, COPPER_CABLE_FAST_PROOF_PHASES)
+    // the option of the copper cable proof job of the blast (tests/game/builds/variant-jobs.ts, COPPER_CABLE_FAST_PROOF_PHASES), on a
+    // window cycle of 30 ticks: a proof runs the clock from each of its ticks
     const options: GenerateClockOptions = { prove_start_phases: true };
 
-    it("gives the same result and the same ticks through generateStaged as through generateClockAlternatives, and through resumeStaged", async () => {
-        const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
+    it("gives the same result and the same ticks through generateStaged as through generateClockAlternatives, and through resumeStaged", () => {
+        const config = gearSetpoint({ numerator: 4, denominator: 1 }, 2);
         const today = deeperRun(config, options);
         const { staged } = stagedRun(config, options);
         expect(staged.legacy).toStrictEqual({ ...today.result, find_note: staged.find_note });

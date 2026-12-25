@@ -1,4 +1,4 @@
-//! The fuel each burner machine held over the span (crafting/fuel-view.ts `FuelLevelRecorder`, `seriesOf` and
+//! The fuel each burner machine held over the span (crafting/explain/fuel-view.ts `FuelLevelRecorder`, `seriesOf` and
 //! `fewestTicksToBurn`), kept where the run asks for it: the option `fuel_levels` and the member `fuel_levels`
 //! (`run::Members::fuel_levels`). A burner's fuel is the items in its fuel slot plus what is left of the burning one.
 #![forbid(unsafe_code)]
@@ -187,7 +187,7 @@ mod tests {
         assert_eq!(value.get("first_empty_tick"), Some(&serde_json::Value::Null));
     }
 
-    // mirrored from src/crafting/fuel-view.test.ts ("fewestTicksToBurn")
+    // mirrored from src/crafting/explain/fuel-view.test.ts ("fewestTicksToBurn")
     #[test]
     fn fewest_ticks_to_burn_as_the_typescript() {
         assert_eq!(fewest_ticks_to_burn(&[0.5, 0.5, 0.5, 0.5], 1.0), Some(2.0));

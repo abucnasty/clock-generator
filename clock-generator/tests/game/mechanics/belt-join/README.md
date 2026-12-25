@@ -222,7 +222,7 @@ head always first, and the line always first.
   lands a tick later at 92. A line stack at 61 yields, and the head lands at 35. So the boundary is the side-load point, as
   onto a straight belt.
 - **Behind a stack ahead** the head lands 64 behind it, also with the next line stack only 16 behind the landing spot.
-- **Kept:** all three copies. The TypeScript model replays them.
+- **Kept:** all three copies. The TypeScript and the Rust model replay them.
 
 These copies left the last spot at which a head can land open: one landed at 108, and one that would have needed 124 stood.
 A second run asked for it.
@@ -238,7 +238,7 @@ lands 64 behind the last of them. In `entrance-landing-123` the line stack ahead
 - **No free room is asked for behind the spot:** at 123, heads land with the next line stack 1, 13 and 128 behind them.
 - **A line stack exactly at the spot goes first:** with one at 123, the head waits and lands two ticks later.
 - Heads that arrive moving and heads that had waited both land at 123.
-- **Kept:** all four copies. The TypeScript model replays them.
+- **Kept:** all four copies. The TypeScript and the Rust model replay them.
 
 ## Limits
 
@@ -253,6 +253,8 @@ lands 64 behind the last of them. In `entrance-landing-123` the line stack ahead
 - **The boundary run** measured the straight belt from both sides (67 and 68; 188 and 189) and the exit from one side
   (67 and below). Not measured: a line stack from 68 to 70 onto an exit. The contest onto an entrance is in the runs
   of 2026-12-25.
+- **Onto an entrance, a head that lands at its first try from position 0 of its line is not recorded.** The recorded heads
+  had waited at 0, or came moving from 7. Both kinds land as the model gives them.
 - **The splitter** is recorded with a turbo belt or a turned belt after its outputs, and with ends shut and opened
   behind them. The model refuses a splitter with "none" for a priority.
 - **A thin belt at a splitter whose output with the priority is shut.** The four `splitter-thin-*`
@@ -278,7 +280,7 @@ JOIN_CAPTURE_DIR=.scratch/belt-join/run-01 npm run test:game -- tests/game/mecha
 The game test fails when a kept copy differs from the model. When the game still agrees, copy the files of the kept
 copies (`kept: true` in cases.ts) from the directory into recordings/.
 
-The Rust core replays the kept turbo copies, except the seven of the runs of 2026-12-25 (`cargo test`, `output_belt_join_replay.rs` in clock-generator-core) from
+The Rust core replays the kept turbo copies (`cargo test`, `output_belt_join_replay.rs` in clock-generator-core) from
 the fixtures in core-fixtures/: each copy's layout, put-ons, loaders shut and opened, and rows, as
 [core-fixtures.ts](core-fixtures.ts) writes them, one `.json.zst` file per copy (zstd level 19, as recordings/).
 [core-fixtures.test.ts](core-fixtures.test.ts), in `npm test`, fails when their decompressed text is not what the

@@ -636,6 +636,23 @@ describe("lanes, reach and sources, on small builds", () => {
         expect(oreOf([drill(), wagon]).ore).toEqual({ name: "iron-ore", quality: "normal" });
     });
 
+    it("counts a wagon's slot filters up to its red bar, and none behind it", () => {
+        const ore = (inventory: BlueprintEntityRead["inventory"], name = "cargo-wagon") => {
+            const out = oreOf([drill(), ent(2, name, 1.5, name === "car" ? 3.5 : 2.5, { orientation: 0, inventory })]);
+            return out.ore?.name ?? out.candidates?.map((candidate) => candidate.name);
+        };
+        const asked = STEP1_ELECTRIC.map((candidate) => candidate.name);
+        // only a filter behind the bar names an ore: the wagon never takes it
+        expect(ore({ bar: 3, filters: [filter("iron-ore", 4)] })).toEqual(asked);
+        expect(ore({ bar: 0, filters: [filter("iron-ore", 1)] })).toEqual(asked);
+        // the last slot before the bar counts, and an ore behind the bar is no second candidate
+        expect(ore({ bar: 3, filters: [filter("iron-ore", 3)] })).toBe("iron-ore");
+        expect(ore({ bar: 3, filters: [filter("iron-ore", 1), filter("coal", 4)] })).toBe("iron-ore");
+        // with no bar every filter counts, and a car has none
+        expect(ore({ filters: [filter("iron-ore", 40)] })).toBe("iron-ore");
+        expect(ore({ bar: 3, filters: [filter("iron-ore", 4)] }, "car")).toBe("iron-ore");
+    });
+
     it("drops into a car whose box reaches 12/256 of a tile into the drop tile and not into one that reaches 11/256", () => {
         // the car's lower edge is at y + 1: tile 4 starts at y 4
         const car = (y: number) => [drill(), ent(2, "car", 1.5, y, { orientation: 0 })];
@@ -1257,6 +1274,12 @@ describe("a furnace's recipe read from where its output inserters drop", () => {
         const wagon = ent(5, "cargo-wagon", 23.5, 0.5, { orientation: 0, inventory: { filters: [filter("copper-plate")] } });
         const flows = flowsFor(smelter(north(3), wagon));
         expect(furnace(flows)).toMatchObject({ recipe: "copper-plate", how: "output" });
+    });
+
+    it("a wagon's filter behind its red bar does not say what it takes", () => {
+        const wagon = (bar: number) => ent(5, "cargo-wagon", 23.5, 0.5, { orientation: 0, inventory: { bar, filters: [filter("copper-plate", 4)] } });
+        expect(furnace(flowsFor(smelter(north(3), wagon(3))))).toEqual({ entity_number: 2, recipe: null, how: null });
+        expect(furnace(flowsFor(smelter(north(3), wagon(4))))).toMatchObject({ recipe: "copper-plate", how: "output" });
     });
 
     it("no recipe fits: today's question with no candidates, and the furnace is named", () => {

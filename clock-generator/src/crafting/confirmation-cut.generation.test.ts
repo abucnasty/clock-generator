@@ -11,10 +11,10 @@ import { runAlternativeOf } from "./alternatives/alternatives-run-one";
 import { type AlternativeDefinition, type ClockAlternativeRun, type ClockAlternativesPlan } from "./alternatives/alternatives-types";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutEvent } from "./trial/confirmation-cut";
-import { withBuildFeeders } from "./copies-verdict";
+import { withBuildFeeders } from "./shared-lanes/copies-verdict";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { stableClockOnOffer } from "./search";
-import type { NotMadeClock } from "./why-not-stable";
+import type { NotMadeClock } from "./explain/why-not-stable";
 
 const options = { logger: quiet };
 

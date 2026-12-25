@@ -4,10 +4,11 @@ import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
 import type { GameNames } from './gameNames';
 import { advisoryLine, type Advisory } from './advisory';
-import type { ChestFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
+import type { ChestFormData, DrillFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
 import { entityLabelIn } from './entityLabel';
 import { coverageIssueElementId, focusIdOf, unknownRecipeProblem, type FocusTarget, type Problem } from './firstProblem';
 import { coverageHandledByChestIssue, outputChestIssueTitle, type OutputChestIssue } from './outputChestIssues';
+import { sharedDrillSlots } from './sharedDrillSlots';
 
 /** Structured check failures retain their identity when they cross the worker boundary. */
 export type ValidationDiagnostic =
@@ -31,9 +32,10 @@ export interface BuildValidationIssue extends Problem {
      * type or cannot make its recipe; 'drop': its note that a drop side-loads onto another belt. Each shown as an advisory line.
      * 'refusal': one problem of the refusal of a build no clock can hold, which is a refusal of the build as a whole.
      * 'import': an advisory about entities the paste left out.
+     * 'drills': the warning that drills with different ores share the free slots of a container.
      * 'copies': the note that the build holds several identical copies, which it is clocked as.
      */
-    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import' | 'splitter';
+    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import' | 'splitter' | 'drills';
     field_target?: FocusTarget;
     /** The sentence that opens the problems of one refusal, shown once above them */
     lead?: string;
@@ -127,6 +129,8 @@ interface Input {
     machines: { id: number }[];
     /** Named by id in the location of a schema error; left out, a belt is named by its place in the list */
     belts?: { id: number }[];
+    /** The drills, whose ores may share the free slots of a container; left out, none */
+    drills?: readonly DrillFormData[];
     chest_issues: OutputChestIssue[];
     coverageText: (issue: InserterCoverageIssue) => string;
     /** The live refusal of an inserter that is out of scope, shown in place of its coverage */
@@ -157,6 +161,14 @@ interface Input {
     /** The live note that the build holds several identical copies, clocked as given: its words. Never blocking */
     repeated_copies?: string | null;
     failure?: { message: string; diagnostics?: ValidationDiagnostic[] };
+}
+
+/** The engine's error for a build whose entities never all get what they need to start (`prepare.rs`) */
+const NEVER_READY = 'without reaching ready state';
+
+/** The advisories that can explain a run's error, for the view that shows the error without the Build check */
+export function advisoriesOfError(error: string | null, issues: readonly Pick<BuildValidationIssue, 'advisory'>[]): Advisory[] {
+    return error?.includes(NEVER_READY) ? issues.flatMap(({ advisory }) => advisory?.kind === 'shared-drill-slots' ? [advisory] : []) : [];
 }
 
 /** One issue per cause, shared by the panel, navigation and blocking error count. */
@@ -230,6 +242,9 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         add({ id, text: advisoryLine(advisory), severity, blocks_generation: false, source, advisory, target: { kind: 'validation-issue', id } });
     if (input.pickups_not_tested?.length) {
         advise('belt-pickup-not-tested', 'warning', 'calibration', { kind: 'pickup-not-tested', pickups: [...input.pickups_not_tested] });
+    }
+    for (const shared of sharedDrillSlots(input.drills ?? [], input.chests)) {
+        advise(`shared-drill-slots:${shared.chest_id}`, 'warning', 'drills', { kind: 'shared-drill-slots', shared });
     }
     if (input.splitter_route_note) {
         advise('splitter-route-unchecked', 'warning', 'splitter', { kind: 'splitter-route-unchecked', text: input.splitter_route_note });

@@ -83,4 +83,16 @@ describe('blast.sh: several builds in one start of Vitest', () => {
         });
         expect(dealt.sort()).toEqual(JOBS);
     }, 60000);
+
+    it('hands --builds to the dealing, which refuses a build to leave out that is not in the list, and refuses other words', () => {
+        for (const builds of ['pull-request', 'after-merge']) {
+            const out = fresh('out');
+            const done = one(out, {}, '--builds', builds);
+            expect(done.status).not.toBe(0);
+            expect(done.stderr).toContain('which is no job');
+            expect(written(out)).toEqual([]);
+        }
+        expect(one(fresh('out'), {}, '--builds', 'some').stderr).toContain('not some');
+        expect(one(fresh('out'), { BLAST_ONLY: 'J01' }, '--builds', 'after-merge').stderr).toContain('each choose the jobs');
+    }, 60000);
 });

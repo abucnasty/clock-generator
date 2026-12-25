@@ -10,7 +10,7 @@ import * as generate_clock from "../crafting/generate/generate-clock";
 import * as tighten_verified_clock from "../crafting/generate/tighten-verified-clock";
 import * as priced_proof from "../crafting/trial/priced-proof";
 import * as disturbance_trial from "../crafting/trial/disturbance-trial";
-import * as copies_verdict from "../crafting/copies-verdict";
+import * as copies_verdict from "../crafting/shared-lanes/copies-verdict";
 import { buildAsBuiltConfig } from "../crafting/trial/trial-core";
 import { requestOf } from "../crafting/plan/run-backend";
 import type { RunOptions } from "../crafting/plan/unclocked-run-types";
@@ -35,7 +35,7 @@ export interface EngineSeams {
     tightener: Pick<typeof tighten_verified_clock, "tightenInPasses">;
     proof: Pick<typeof priced_proof, "hasPricedProof">;
     disturbance: Pick<typeof disturbance_trial, "reportOf">;
-    copies: Pick<typeof copies_verdict, "verdictWithCopies">;
+    copies: Pick<typeof copies_verdict, "verdictWithCopies" | "buildFeeders">;
 }
 
 export function engineSeams(): EngineSeams {

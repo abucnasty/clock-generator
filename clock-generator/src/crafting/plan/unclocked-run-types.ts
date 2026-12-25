@@ -1,5 +1,5 @@
 import type { Config, EnableControlOverrideConfig } from '../../config';
-import type { LaneCheckObserver } from '../lane-check-observer';
+import type { LaneCheckObserver } from '../shared-lanes/lane-check-observer';
 import type { ItemRef } from '../../data/item-ref';
 import type { WitnessSummary } from './takt-output-witness-helpers';
 import type { InserterTimetableRecord } from '../run-log/timetable';
@@ -7,7 +7,7 @@ import type { TaktStepAttempt } from '../run-log/maker-log';
 import type { Ratio } from '../../entities/traits/ratio';
 import type { BuildCopies } from '../sequence/build-copies';
 import type { SwingWindowCyclePruning } from './clock-window-cycle-limit';
-import type { NotMadeClock } from '../why-not-stable';
+import type { NotMadeClock } from '../explain/why-not-stable';
 import type { ClockAlternativeRun } from '../alternatives/alternatives-types';
 import type { MakerLogSink } from '../run-log/maker-log';
 import type { InserterClock } from '../sequence/unplanned-inserter-clock';
@@ -27,13 +27,13 @@ import type { TakerOrder } from '../trial/taker-order';
 import type { FullOutputChest } from '../trial/full-output-chests';
 import type { ExportShortfall } from '../trial/export-delivery';
 import type { Logger } from '../../common/logger';
-import type { FuelLevelSeries, FuelPlan } from '../fuel-view';
+import type { FuelLevelSeries, FuelPlan } from '../explain/fuel-view';
 import type { StockDetail, StockRecording } from '../wake-ups/machine-stock';
 import type { WakeCount, WakeCountRequest } from '../wake-ups/wake-count';
 import type { TimelineRecording, TimelineRecordingOptions } from '../run-log/timeline-recording';
 import type { DisturbanceTrialOptions, LossOutcome } from '../trial/disturbance-trial';
 import type { SerializableTransferHistory } from '../sequence/transfer-history-serializer';
-import type { MachineFactsEntry } from '../insights-core';
+import type { MachineFactsEntry } from '../explain/insights-core';
 import type { CompactStateTransitionHistory, PortableStateTransitionHistory } from '../sequence/compact-history';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
@@ -617,7 +617,7 @@ export interface RunOptions {
     /** Initial lane phases for a simulation trial; transient stock state, separate from saved config geometry. */
     moving_pickup_phases?: MovingPickupPhases;
     /**
-     * Run the output belt the config states (`output_belt`, crafting/output-belt-run.ts) in place of each drop tile's own lane,
+     * Run the output belt the config states (`output_belt`, crafting/shared-lanes/output-belt-run.ts) in place of each drop tile's own lane,
      * from the run's start: a run of a clock's windows does (`runClockOnBuild`). A run of the copies puts it in with the lanes
      * they share (`installSharedLanes`) and never here.
      */

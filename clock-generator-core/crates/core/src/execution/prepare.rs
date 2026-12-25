@@ -335,6 +335,7 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
                 } else if held < quantity {
                     container.insert(item, quantity - held)?;
                 }
+                world.container_changed(c);
             }
         }
     }

@@ -134,11 +134,11 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
                 const slot = index + 1;
                 const item = by_slot.get(slot);
                 const is_blocked = blocked_slots.has(slot);
-                const description = is_blocked ? `Blocked (${itemLabel(item!)})` : item ? `${itemLabel(item)} filter` : 'Unfiltered';
+                const description = is_blocked ? 'Blocked' : item ? `${itemLabel(item)} filter` : 'Unfiltered';
                 const painted = Boolean(stroke && slot >= Math.min(stroke.from, stroke.to) && slot <= Math.max(stroke.from, stroke.to));
                 return <FilterSlotTrigger key={slot} ref={element => { buttons.current[index] = element; }} open={picker?.slot === slot || painted}
                     tooltip_options={{ disableInteractive: true, enterDelay: 600, disableHoverListener: Boolean(stroke) }}
-                    tooltip={`Slot ${slot}: ${is_blocked ? `${itemLabel(item!)} blocks this slot; inserters cannot fill it` : item ? `${itemLabel(item)} only` : 'Any item'}. Shift + right-click to copy; right-click to clear.`}
+                    tooltip={`Slot ${slot}: ${is_blocked ? 'Blocked; inserters cannot fill it' : item ? `${itemLabel(item)} only` : 'Any item'}. Shift + right-click to copy; right-click to clear.`}
                     aria-label={`Slot ${slot}: ${description}`}
                     aria-keyshortcuts="Control+c Meta+c Control+v Meta+v Delete"
                     tabIndex={slot === current_slot ? 0 : -1} onFocus={() => setFocusSlot(slot)}

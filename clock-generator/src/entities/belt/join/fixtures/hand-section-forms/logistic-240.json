@@ -17,7 +17,7 @@
     },
     {
       "id": "stretch 1 left lane: drop of copy 3 to side load of stretch 2",
-      "length": 128,
+      "length": 529,
       "feeds": "stretch 1 left lane: drop of copy 3 to side load of stretch 2 (its tunnel half)"
     },
     {
@@ -41,7 +41,7 @@
     },
     {
       "id": "stretch 1 right lane: drop of copy 3 to side load of stretch 2",
-      "length": 128,
+      "length": 529,
       "feeds": "stretch 1 right lane: drop of copy 3 to side load of stretch 2 (its tunnel half)"
     },
     {
@@ -276,12 +276,12 @@
     },
     {
       "id": "stretch 1 right lane: drop of copy 3 to side load of stretch 2 (its tunnel half)",
-      "length": 529,
+      "length": 128,
       "feeds": "stretch 1 right lane: side load of stretch 2 to its side load onto stretch 3"
     },
     {
       "id": "stretch 1 left lane: drop of copy 3 to side load of stretch 2 (its tunnel half)",
-      "length": 529,
+      "length": 128,
       "feeds": "stretch 1 left lane: side load of stretch 2 to its side load onto stretch 3"
     },
     {

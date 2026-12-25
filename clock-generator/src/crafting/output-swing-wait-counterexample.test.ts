@@ -1,13 +1,13 @@
 import { itemRef } from "../data/item-ref";
 import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
-import { verdictWithCopies } from "./copies-verdict";
+import { verdictWithCopies } from "./shared-lanes/copies-verdict";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { currentRunBackend } from "./plan/run-backend";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { outputSwingLimitOf } from "./plan/output-swing-limit";
-import { ladderInputsOf } from "./shared-lane-verdict";
-import { copiesSpanOf } from "./shared-lane-verdict-runs";
+import { ladderInputsOf } from "./shared-lanes/shared-lane-verdict";
+import { copiesSpanOf } from "./shared-lanes/shared-lane-verdict-runs";
 
 /** The ladder asks for the events of the lines only; this asks for each hand with what held it up */
 function withWholeHands<T>(work: () => T): T {

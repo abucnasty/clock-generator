@@ -4,10 +4,10 @@
     "steel-wagon-belt-slack": {
       "recorded": {
         "pr": 0,
-        "commit": "038ed41a",
-        "frozen_head": "038ed41a",
-        "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
-        "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd",
+        "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
+        "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
+        "note": "recorded under the protocol in game ticks, in Factorio 2.1.24; pr is set when the PR is opened",
+        "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c",
         "clock_basis": "capture"
       },
       "native": {
@@ -68,7 +68,7 @@
       },
       "generation": {
         "period": 11520,
-        "expected": 4992.0,
+        "expected": 4992,
         "verdict": "stable",
         "selection": {
           "id": "takt_batches_observed_subtick",
@@ -76,16 +76,16 @@
           "rate": 26,
           "supply": null
         },
-        "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd"
+        "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c"
       }
     },
     "steel-wagon-belt-slack-fill-last": {
       "recorded": {
         "pr": 0,
-        "commit": "038ed41a",
-        "frozen_head": "038ed41a",
-        "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
-        "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd",
+        "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
+        "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
+        "note": "recorded under the protocol in game ticks, in Factorio 2.1.24; pr is set when the PR is opened",
+        "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c",
         "clock_basis": "capture"
       },
       "native": {
@@ -146,7 +146,7 @@
       },
       "generation": {
         "period": 11520,
-        "expected": 4992.0,
+        "expected": 4992,
         "verdict": "stable",
         "selection": {
           "id": "takt_batches_observed_subtick",
@@ -154,7 +154,7 @@
           "rate": 26,
           "supply": null
         },
-        "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd"
+        "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c"
       }
     },
     "steel-wagon-selected-staged": {

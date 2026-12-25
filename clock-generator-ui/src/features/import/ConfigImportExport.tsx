@@ -1,6 +1,6 @@
 import ContentPaste from '@mui/icons-material/ContentPaste';
 import MoreVert from '@mui/icons-material/MoreVert';
-import { Alert, Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, Tooltip, IconButton, useMediaQuery, useTheme } from '@mui/material';
 import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, withoutPastedBuild } from 'clock-generator/light';
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
 import type { Config, ImportInputs } from 'clock-generator/browser';
@@ -15,11 +15,8 @@ import type { ExampleBuild } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { buildFileName } from '@/utils/buildLibrary';
-import { configKeyOf } from '@/utils/resultsStaleness';
-import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, SHARE_TOO_BIG_MESSAGE, SHARE_UNSUPPORTED_MESSAGE, shareLinkNotice, shareLongLinkWarning, shareLongMessage } from '@/utils/shareLink';
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
-import { AppDialog } from '@/controls/AppDialog';
 import { RefusedConfigDialog, type RefusedKind } from '@/components/RefusedConfigDialog';
 import { ConfigImportConfirmDialog } from './ConfigImportConfirmDialog';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
@@ -29,7 +26,7 @@ import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
-    type ConfigImportExportProps, type PreparedLink } from './configImportExportHelpers';
+    type ConfigImportExportProps } from './configImportExportHelpers';
 import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from './questions/answers';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
@@ -54,7 +51,6 @@ export function ConfigImportExport({
     onUndoable,
     onShowIntro,
     paste_is_next_step,
-    build_name,
     build_title,
     tools_menu_items = [],
     renderControls, onInstall, onCheckOnly, check_disabled, onOpenResearchProfiles, item_names = [], mined_item_names,
@@ -142,57 +138,6 @@ export function ConfigImportExport({
             () => notify({ severity: 'error', text: CONFIG_COPY_FAILED_MESSAGE }),
         );
     }, [config, notify]);
-
-    // the share link, made when the menu opens: the copy then runs inside the click, which a browser asks of it
-    const prepared_link_ref = useRef<PreparedLink | null>(null);
-    const [fallback_link, setFallbackLink] = useState<string | null>(null);
-    const prepareShareLink = useCallback((): PreparedLink | null => {
-        if (!config || !canShare()) return null;
-        const tag = `${configKeyOf(config)}\n${build_name ?? ''}`;
-        if (prepared_link_ref.current?.tag === tag) return prepared_link_ref.current;
-        const prepared: PreparedLink = {
-            tag,
-            promise: encodeShareLink({ name: build_name, config }, window.location.origin + window.location.pathname),
-            link: null,
-        };
-        prepared.promise.then((link) => { prepared.link = link; }, () => {});
-        prepared_link_ref.current = prepared;
-        return prepared;
-    }, [config, build_name]);
-
-    const handleCopyShareLink = useCallback(() => {
-        const prepared = prepareShareLink();
-        if (!prepared) {
-            notify({ severity: 'error', text: SHARE_UNSUPPORTED_MESSAGE });
-            return;
-        }
-        const copy = (link: string) => {
-            const notice = shareLinkNotice(link.length);
-            if (notice === 'too-long') {
-                notify({ severity: 'error', text: SHARE_TOO_BIG_MESSAGE });
-                return;
-            }
-            const copied = () => notify(notice === 'long'
-                ? { severity: 'warning', text: shareLongMessage(link.length) }
-                : { severity: 'success', text: SHARE_COPIED_MESSAGE });
-            let writing: Promise<void>;
-            try {
-                writing = navigator.clipboard.writeText(link);
-            } catch (error) {
-                // no clipboard API: a page not served over https, or an old browser
-                writing = Promise.reject(error);
-            }
-            writing.then(copied, () => setFallbackLink(link));
-        };
-        if (prepared.link !== null) {
-            copy(prepared.link);
-        } else {
-            prepared.promise.then(copy, (error) => {
-                console.error('Share link error:', error);
-                notify({ severity: 'error', text: SHARE_UNSUPPORTED_MESSAGE });
-            });
-        }
-    }, [prepareShareLink, notify]);
 
     const handleImportClick = useCallback(() => {
         file_input_ref.current?.click();
@@ -613,8 +558,7 @@ export function ConfigImportExport({
 
     const handleMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>) => {
         setMenuAnchorEl(event.currentTarget);
-        prepareShareLink();
-    }, [prepareShareLink]);
+    }, []);
 
     const handleMenuClose = useCallback(() => {
         setMenuAnchorEl(null);
@@ -638,11 +582,6 @@ export function ConfigImportExport({
         handleMenuClose();
         handleCopyConfiguration();
     }, [handleMenuClose, handleCopyConfiguration]);
-
-    const handleMenuShare = useCallback(() => {
-        handleMenuClose();
-        handleCopyShareLink();
-    }, [handleMenuClose, handleCopyShareLink]);
 
     const handleMenuResearchProfiles = useCallback(() => {
         handleMenuClose();
@@ -708,7 +647,7 @@ export function ConfigImportExport({
                 onOpenResearchProfiles={onOpenResearchProfiles} onInstall={onInstall}
                 handleMenuClose={handleMenuClose} handleMenuImport={handleMenuImport}
                 handleMenuExport={handleMenuExport} handleMenuCopyConfiguration={handleMenuCopyConfiguration}
-                handleMenuShare={handleMenuShare} handleMenuResearchProfiles={handleMenuResearchProfiles}
+                handleMenuResearchProfiles={handleMenuResearchProfiles}
                 handleMenuExamples={handleMenuExamples} handleMenuGettingStarted={handleMenuGettingStarted}
                 handleMenuReset={handleMenuReset}
             />
@@ -744,24 +683,6 @@ export function ConfigImportExport({
             )}
             {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} />}
             <RefusedConfigDialog kind={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
-
-            {/* the browser did not let the page copy: the link to copy by hand */}
-            <AppDialog open={fallback_link !== null} onClose={() => setFallbackLink(null)} title="Share link" described_by="share-link-fallback-text" cancel="Close">
-                <Typography id="share-link-fallback-text" variant="body2" sx={{ mb: 1 }}>
-                    {SHARE_FALLBACK_TEXT}
-                </Typography>
-                {fallback_link !== null && shareLinkNotice(fallback_link.length) === 'long' && (
-                    <Alert severity="warning" sx={{ mb: 2 }}>{shareLongLinkWarning(fallback_link.length)}</Alert>
-                )}
-                <TextField
-                    value={fallback_link ?? ''}
-                    label="Share link"
-                    fullWidth
-                    autoFocus
-                    onFocus={(event) => event.target.select()}
-                    slotProps={{ htmlInput: { readOnly: true } }}
-                />
-            </AppDialog>
         </>
     );
 }

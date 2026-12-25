@@ -3,7 +3,7 @@ import type { Logger } from "../../common/logger";
 import type { Config } from "../../config";
 import { runAlternativeOf } from "../alternatives/alternatives-run-one";
 import { withoutFindPreview } from "../run-log/find-production-preview";
-import { laneCheckObserved } from "../lane-check-observer";
+import { laneCheckObserved } from "../shared-lanes/lane-check-observer";
 import { makerLogOn } from "../run-log/maker-log";
 import { currentRunMemo } from "../plan/run-backend";
 import { stagedCaptureOn } from "../alternatives/staged-capture";

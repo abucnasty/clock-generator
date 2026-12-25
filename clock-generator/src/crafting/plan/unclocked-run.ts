@@ -23,7 +23,7 @@ import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from '../cand
 import { EXHAUST_CHECK_WINDOW_CYCLES } from '../candidates/exhaust';
 import type { WindowTransferHistory } from '../sequence/inventory-transfer-history';
 import { default_logger, type Logger } from '../../common/logger';
-import { FuelPlan, fuelPlan } from '../fuel-view';
+import { FuelPlan, fuelPlan } from '../explain/fuel-view';
 import { serializeTransferHistory } from '../sequence/transfer-history-serializer';
 import { toPortable } from '../sequence/compact-history';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';

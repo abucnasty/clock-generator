@@ -4,10 +4,10 @@ import { remapSplitterFeeds } from "../../config/splitter-feeds";
 import { EntityId } from "../../entities";
 
 /**
- * The copies of a build that one run holds, for the check of the lanes the copies share (crafting/shared-lane-verdict.ts):
+ * The copies of a build that one run holds, for the check of the lanes the copies share (crafting/shared-lanes/shared-lane-verdict.ts):
  * copy 0 is the config's own entities, and each later copy is the config's entities again, or the part of them that a
  * part copy holds (`entity_ids`, by the config's ids). Every copy has machines, chests, drills and belts of its own; what
- * the copies share is put into the run after it is built (the shared lanes, crafting/shared-lane-model.ts).
+ * the copies share is put into the run after it is built (the shared lanes, crafting/shared-lanes/shared-lane-model.ts).
  */
 export interface BuildCopies {
     /** The copies after the config's own, in order: all of the config's entities, or the ids of those a part copy holds */

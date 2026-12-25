@@ -10,7 +10,8 @@ import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import { encodeShareLink } from '@/test/shareLink';
+import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 
 // Each way a build enters the form, through the real worker as the page asks it: the copy spacing and the facts the
 // belts state of their lanes come out of the form as they went in, and nothing is added

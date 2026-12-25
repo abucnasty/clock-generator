@@ -46,7 +46,7 @@ import { outputLineDropKey } from '../entities/belt/join/output-line';
 // refused above what the lanes get, their supply rate; what they drop onto lanes they share is summed and only warned
 // of above capacity. The warnings read the side of a drop that can use both lanes (an either-lane belt, or an item on both
 // lanes and no `drop.lane`) where the configuration gives it (drop-side.ts): the drops of one side land on one lane, so the
-// copies, or one unit alone, can overfill it while both lanes together have room.
+// copies, or one unit alone, can overfill it while both lanes together have room. The checked lanes read the same sides.
 
 /** One unit's flow of items onto or off belt lanes, by one inserter */
 interface LaneFlow {
@@ -57,7 +57,7 @@ interface LaneFlow {
     lanes: number[];
     /** The lanes it can use where a drop onto an either-lane belt is held to the lane its side gives (drop-side.ts) */
     side_lanes: number[];
-    /** The lanes it can use where every drop that can use both lanes is held to the lane its side gives: the warnings' reading */
+    /** The lanes it can use where every drop that can use both lanes is held to the lane its side gives: the reading of the warnings and the checked lanes */
     landing_lanes: number[];
     items_per_second: Fraction;
 }
@@ -148,6 +148,14 @@ export function laneLoads(config: Config, cycle?: OutputCyclePlan): LaneLoad[] {
     return loadsOf(laneFlowsOf(config, undefined, cycle), config);
 }
 
+/** The belts that the drops planned on the output lines are put on */
+function lineBeltsOf(config: Config, planned: PlannedOutputLines | null): ReadonlySet<number> {
+    return new Set((planned?.drops ?? []).flatMap(drop => {
+        const sink = config.inserters.find((it, index) => (it.id ?? index + 1) === drop.inserter)?.sink;
+        return sink?.type === 'belt' ? [sink.id] : [];
+    }));
+}
+
 /**
  * The loads the capacity checks weigh (the refusal, the lanes exactly full, the warnings): those of `laneLoads` with the
  * drops the output lines plan (the inserters whose every drop is eligible for them, output-lines-plan.ts) left to
@@ -157,10 +165,7 @@ export function laneLoads(config: Config, cycle?: OutputCyclePlan): LaneLoad[] {
  */
 function capacityLoadsOf(config: Config, cycle?: OutputCyclePlan): { loads: LaneLoad[]; landing_loads: LaneLoad[]; line_belts: ReadonlySet<number> } {
     const planned = plannedOutputLinesOf(config);
-    const line_belts = new Set((planned?.drops ?? []).flatMap(drop => {
-        const sink = config.inserters.find((it, index) => (it.id ?? index + 1) === drop.inserter)?.sink;
-        return sink?.type === 'belt' ? [sink.id] : [];
-    }));
+    const line_belts = lineBeltsOf(config, planned);
     const flows = laneFlowsOf(config, planned?.inserters, cycle);
     return { loads: loadsOf(flows, config), line_belts,
         landing_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: line_belts.has(flow.belt_id) ? flow.side_lanes : flow.landing_lanes })), config) };
@@ -279,15 +284,35 @@ export function outputLinesLimitOf(config: Config, loads: readonly OutputLinesLo
 }
 
 /**
- * The loads of `laneLoads` (`loads`), and beside them the same flows with each drop onto an either-lane belt held
- * to the side it lands on where that is known (`side_loads`, drop-side.ts): the drops of each side summed on their own
- * lane, a drop of unknown side on both. From one transfer plan. Only the checked lanes read `side_loads`; the refusal, the
- * lanes exactly full and the suggested target keep `laneLoads`, which reads an either-lane belt as both lanes for every
- * drop, and the warnings have a reading of their own (`capacityLoadsOf`).
+ * The loads of `laneLoads` (`loads`), and beside them the same flows with each drop held to the side it lands on where that
+ * is known (`side_loads`, drop-side.ts), as the warnings read it (`capacityLoadsOf`): the drops of each side summed on their
+ * own lane, a drop of unknown side on both. On a belt of the drops planned on the output lines, only the sides of an
+ * either-lane belt are read. From one transfer plan. Only the checked lanes read `side_loads`; the refusal, the lanes exactly
+ * full and the suggested target keep `laneLoads`, which reads a drop that names no lane as on every lane it can use.
  */
 export function laneLoadsWithSides(config: Config): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
     const flows = laneFlowsOf(config);
-    return { loads: loadsOf(flows, config), side_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: flow.side_lanes })), config) };
+    const line_belts = lineBeltsOf(config, plannedOutputLinesOf(config));
+    const readsEitherOnly = (belt_id: number) => line_belts.has(belt_id) || isEitherLaneBelt(config.inserters, belt_id);
+    return { loads: loadsOf(flows, config),
+        side_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: readsEitherOnly(flow.belt_id) ? flow.side_lanes : flow.landing_lanes })), config) };
+}
+
+/**
+ * What the drops of one unit ask of lane `lane` of a belt, of `loads`, the belt's drops by the side they land on (`side_loads`):
+ * the drops that land on it, none where all of them land on the other lane. A drop of unknown side can use both lanes: it
+ * counts on both together, but where one lane is over what it carries by itself, on the other lane. `copies`: the units that
+ * drop together.
+ */
+export function dropLoadOnLane(belt: Config['belts'][number], loads: readonly LaneLoad[], lane: number, copies: Fraction): Pick<LaneLoad, 'lanes' | 'items_per_second' | 'capacity_per_second'> {
+    const alone = (of: number) => loads.find(load => load.lanes.length === 1 && load.lanes[0] === of);
+    const itemsOf = (load: LaneLoad | undefined) => load?.items_per_second ?? fraction(0);
+    const over = (load: LaneLoad | undefined) => load !== undefined && above(load.items_per_second.multiply(copies), load.capacity_per_second);
+    const own = alone(lane), other = alone(3 - lane);
+    const both = loads.find(load => load.lanes.length === 2);
+    const either = both === undefined ? fraction(0) : both.items_per_second.subtract(itemsOf(own)).subtract(itemsOf(other));
+    if (both !== undefined && either.get_numerator > 0 && !over(own) && !over(other)) return both;
+    return { lanes: [lane], items_per_second: over(own) ? itemsOf(own) : itemsOf(own).add(either), capacity_per_second: lanesCapacityOf(belt, [lane]) };
 }
 
 function loadsOf(flows: LaneFlow[], config: Config): LaneLoad[] {

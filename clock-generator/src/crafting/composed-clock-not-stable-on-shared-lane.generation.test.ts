@@ -11,7 +11,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 describe("a composed clock that is not stable on a lane the copies share", () => {
     it("is not made: the maker keeps the recommended clock, and the result says so in not_made", async () => {
         const config = await oneFoundry({ copies: 2 });
-        const copies = createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", "copies-verdict.js"));
+        const copies = createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", "shared-lanes", "copies-verdict.js"));
         const verdict = copies.verdictWithCopies;
         let held = 0;
         const spy = vi.spyOn(copies, "verdictWithCopies").mockImplementation((...args: unknown[]) => {
