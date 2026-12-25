@@ -10,6 +10,7 @@ structure	low density structure	The game's item Low density structure
 process	verification process	A process of checking, not a build
 end	(dead|infinite|unknown|lane) ends?	Dead end, infinite end, unknown end and lane end are terms of the glossary (Lane end)
 end	underground ends?	The entrance or exit piece of an underground belt, not a clock
+end	end of the (entrance|tunnel)	The downstream edge of an underground entrance or its tunnel, not a clock
 end	end of each lane	The end of a lane is its lane end, a term of the glossary (Lane end)
 end	end of each window	The last tick of an enable window, not a clock
 end	window cycle's end	The last tick of a window cycle, not a clock

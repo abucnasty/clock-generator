@@ -23,6 +23,7 @@ the transport lines of the pieces around the drop (position, count, item, a numb
 | `lanes-turbo` | 1 | ten arms (below), the save's research: occupied lanes, standing queues, a bend's outer lane | 502, of which 498 kept |
 | `joins-turbo` | 4, two cells 1 | legendary stack and long-handed inserter, one bulk: a bend that runs onto another belt from the side, and stopping straight lines | 50, of which 45 kept |
 | `close-turbo` | 4, six cells 2 or 3 | legendary stack inserter: stacks closer than a stack's room on such a bend's inner lane and on stopping straight lines | 42, of which 37 kept |
+| `paths-turbo` | 4 | legendary stack inserter, hand 4: lines with several hands, side belts, turns and undergrounds | 31, of which 27 kept |
 
 In `validation-*`, `stack-*` and `kinds-*` a scenario is an inserter and a chest on a line of eight slots (turbo belts, or an entrance, two tunnel slots, an exit and belts for the
 underground approaches), a pole and a power source. The chest is empty until tick 40; a scripted stream of copper stacks may run on the
@@ -156,6 +157,38 @@ the lines of a real build are in.
 lines. The burner inserter. The other 15 pairs of the five electric kinds and five qualities on an occupied lane; `kinds-1`, `-3` and `-4` hold normal and legendary quality of each
 kind there with an even stream and a full lane, without the state of the lines. The outer lane of a flowing bend with any inserter but the legendary long-handed one.
 
+## Lines of any pieces: where the game splits a lane
+
+`paths-turbo` (belt stack 4, 27 lines and four controls from older runs) asks where the game splits a lane that several hands and side belts touch, on lines with turns and
+undergrounds. Fifteen lines are like those of the scaffolds they are named after. It is made only when `DROP_TIMING_RUNS` names it. A line stands for 640 ticks before its
+touches begin; each touch comes every 128 ticks as long as the line is watched, and the state of the line is logged for at least 970 ticks after the last one has begun. The stacks of a lane
+never meet. `recordings/paths-turbo.json.zst` keeps the pieces, the tick each touch begins and which neighbouring lines were one line ([path-splits.ts](path-splits.ts));
+`path-splits.test.ts` holds the split of every lane as a text: b a belt, `Lin` or `Rout` a turn of which this lane is the inner or outer one, i7 and t7 an entrance and its
+tunnel with 7 free tiles, o an exit, a bar where the lane is split; behind each of these d a hand beside the line, D a hand in the tunnel, s a side belt.
+
+What the lanes of this run show:
+
+- Before its first touch every lane was one line, up to and with the loader or the splitter's input. The three lanes without a touch stayed one line, beside a touched one.
+- A drop: the split is behind the second belt or turn after it, or behind the third tile after it when the inner lane of a turn lies in between. That third tile was a belt in
+  one lane (`automation-left-input`, lane 2) and an underground entrance in five, right behind two turns.
+- A side load: the split is behind the first belt or turn after it. Where that is the inner lane of a turn, another turn followed in both lanes (`electromagnetic-out` and
+  `flying-robot-out`, lane 2), and the split is between the two turns. With a straight belt behind that inner lane the split is one belt further, as recorded on the
+  [splitter page](../splitter/README.md#side-loads-drops-and-an-output-that-still-moves). Two lanes had a belt and then the inner lane of a turn: `lithium-feed`, lane 2, was
+  split behind the turn, and `electromagnetic-across`, lane 1, which ends at that turn, was not split there.
+- An underground of 1 to 4 or 6 to 10 free tiles that is touched on its entrance, or whose entrance comes after a touch and no later than the places above: the split is between
+  the entrance and its tunnel. One lane differs (`lithium-feed`, lane 2): behind a drop on an exit come an entrance and a tunnel of one free tile, and it was split behind that
+  tunnel. With no free tile and a side load on the entrance the split is behind the exit. For a drop on the entrance `age-turbo` shows other places: behind the exit with one
+  free tile, and behind the belt after the exit with none.
+- A lane that ends at one of these places, or before it, and runs onto another belt from the side has no split there (`flying-robot-feed`, both lanes, and `automation-across`, lane 2).
+- Two drops 1 or 2 tiles apart: one split, behind the second belt after the drop further from the lane end. 3, 5 and 6 tiles apart: one split for each. The order in which they
+  begin does not change the result: 1 or 2 tiles apart with the nearer one first, its split went in the tick in which the other's came.
+- A third touch between two drops 4 tiles apart, or right behind two drops, changed nothing.
+- A drop with exactly two belts behind it: split before a splitter's input, not before a loader and not at a dead end. The same for a side load with one belt behind it.
+- 53 and 18 belts behind a split and 36 before a drop stayed one line.
+- All splits of a lane came in the same tick, 14 to 593 ticks after the latest touch. A lane waited as long after its second touch as after its first.
+
+Nothing is known here of other belt speeds, of touches that stop, or of lanes watched for more than about 1,760 ticks after their first touch.
+
 A full log kept as gzip by an older run is converted to one zstd frame before the trimmer reads it, so `run.json.gz`
 becomes `run.json.zst`:
 
@@ -163,6 +196,6 @@ becomes `run.json.zst`:
 gunzip -c "$gzip_path" | zstd -19 -o "${gzip_path%.gz}.zst"
 ```
 
-The second argument is the directory to write; give it as an absolute path. Not recorded: splitters, other belt speeds
+The second argument is the directory to write; give it as an absolute path. Not recorded: what stacks do on a splitter, other belt speeds
 (game tests keep the turbo tier), a belt with traffic from outside the line other than the scripted stream, and inserters with a named drop
 position (none of these inserters allows one).

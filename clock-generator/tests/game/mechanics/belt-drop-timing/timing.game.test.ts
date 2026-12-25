@@ -7,8 +7,9 @@ import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {handsOf} from "./analysis";
-import {ALL_RUNS, CONTROLS_OF, loggedTicks, NAMED_RUNS} from "./cases";
+import {ALL_RUNS, CONTROLS_OF, loggedTicks, NAMED_RUNS, PATH_RUNS} from "./cases";
 import {keptLane} from "./lane";
+import {keepPaths, loadPaths} from "./path-splits";
 import {loadRecording, parseRecording, RECORDINGS_DIR} from "./recording";
 import {runFigures, trimRecording} from "./summary";
 import {writeCommitted} from "../../../committed-data.cjs";
@@ -17,7 +18,7 @@ import {writeCommitted} from "../../../committed-data.cjs";
  * Inserters dropping full hands onto turbo lines, logged every tick (probe.lua). Each run's recording is written to
  * DROP_TIMING_CAPTURE_DIR/<run>/<run>.json.zst when that is named; recordings/ holds the ones the offline checks
  * (recordings.test.ts) read, and a fresh run must give the figures of the one kept there. DROP_TIMING_RUNS names the runs to make
- * (comma separated; default ALL_RUNS); the runs of NAMED_RUNS are made only when it names them. See README.md.
+ * (comma separated; default ALL_RUNS); the runs of NAMED_RUNS and PATH_RUNS are made only when it names them. See README.md.
  */
 const wanted = process.env.DROP_TIMING_RUNS?.split(",");
 /** The first row in which two lists differ, or null: a recording is too long to print whole */
@@ -28,7 +29,7 @@ function firstDifference(fresh: readonly unknown[], kept: readonly unknown[]): {
     }
     return null;
 }
-for (const run of wanted ? [...ALL_RUNS, ...NAMED_RUNS].filter(run => wanted.includes(run.name)) : ALL_RUNS) test(`belt drop timing: ${run.name}`, async context => {
+for (const run of wanted ? [...ALL_RUNS, ...NAMED_RUNS, ...PATH_RUNS].filter(run => wanted.includes(run.name)) : ALL_RUNS) test(`belt drop timing: ${run.name}`, async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const retained = process.env.DROP_TIMING_CAPTURE_DIR;
@@ -57,7 +58,11 @@ for (const run of wanted ? [...ALL_RUNS, ...NAMED_RUNS].filter(run => wanted.inc
             if (kept.lane) expect(firstDifference(keptLane(recording, name).stacks, kept.lane.stacks), `the lane of ${name} of ${older.name}`).toBeNull();
         }
         // the control: the game still gives, for every scenario, the ticks, sizes, lanes and landings of the recording kept in recordings/
-        if (fs.existsSync(path.join(RECORDINGS_DIR, `${run.name}.json.zst`))) {
+        const recorded = fs.existsSync(path.join(RECORDINGS_DIR, `${run.name}.json.zst`));
+        if (recorded && PATH_RUNS.includes(run)) {
+            const fresh = keepPaths(recording, run), kept = loadPaths(run.name);
+            expect(firstDifference(fresh.paths, kept.paths), "lines of the retained recording").toBeNull();
+        } else if (recorded) {
             const fresh = trimRecording(recording, run), kept = loadRecording(run.name);
             expect(runFigures(fresh), "figures of the retained recording").toEqual(runFigures(kept));
             // these also keep the lane and the state of its lines: all of it is the same
