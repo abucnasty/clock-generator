@@ -75,6 +75,16 @@ which makes no room for the second. Then a loader drops an item that the first d
 `car-take` shows the same for an empty hand: a take from the car wakes the inserter that waits for items there. At the chest it does
 not (`chest-take`).
 
+## Against the simulator
+
+[simulation.test.ts](simulation.test.ts) runs the 10 builds at a container. **All are equal** from row 435 to row 570, the last one: every hand, and
+the state of every inserter that waits.
+
+- A chest of the simulator holds one item. So a cargo wagon stands in for each steel chest that holds several.
+- The script stops `X` with its hand full. The simulator has a control only, which lets the hand finish, so `X` is compared up to its take.
+- The state of an inserter that the script holds at first is not compared.
+- Both that wait in `states-car` and `states-tank` find nothing. So these builds do not show which of the two acts first.
+
 ## How the builds start
 
 - The game holds each new belt tile as a line of its own and joins them later
@@ -93,7 +103,7 @@ not (`chest-take`).
 - Bends, splitters, side loads and underground belts.
 - A waiting inserter that is no stack inserter, one that a circuit switches off while it waits at a belt, and one that waits at a machine.
 - An empty hand at a tank or a wagon.
-- The simulator beside these builds.
+- The simulator beside the builds at a belt.
 
 ```bash
 WAITING_INSERTERS_CAPTURE_DIR=.scratch/waiting-inserters-run \
