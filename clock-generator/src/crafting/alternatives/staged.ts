@@ -1,6 +1,6 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation } from "../search/node-host";
-import { ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking, type PreferenceModel } from "../search";
+import { CHECK_SELECTED_MAKER, ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking, type PreferenceModel } from "../search";
 /**
  * The staged generation (Node only): one headless entry for tests, blasts, the record, pricing and experiments.
  *
@@ -18,6 +18,7 @@ import { ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking
 import { toPortable, type CompactStateTransitionHistory } from "../sequence/compact-history";
 import { freshRunBackend } from "../plan/run-backend";
 import { createHash } from "crypto";
+import { isDeepStrictEqual } from "util";
 import type { Config } from "../../config/schema";
 import { generateStageAlternatives } from "./alternatives";
 import { type ClockAlternative, type ClockAlternativesResult } from "./alternatives-types";
@@ -28,6 +29,7 @@ import type { JudgedOutputWait } from "../generate/output-swing-pass";
 import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedExhaustive } from "./staged-exhaustive";
 import { tickLedgerMark, tickLedgerSince } from "../run-log/tick-ledger";
+import { finishedClockOf } from "../trial/selected-clock-check";
 
 /** How much a staged generation runs: today's fresh deeper run (the default and the comparison anchor), or that run and layer 2 after it */
 export type StagedCoverage = "deeper-as-today" | "exhaustive";
@@ -403,13 +405,17 @@ export function resumeStaged(config: Config, to: "improve" | "optimize", options
     return generateStaged(config, { ...options, stages: to === "improve" ? "find+improve" : "full", coverage: "deeper-as-today", policy: { version: STAGED_POLICY_VERSION } });
 }
 
-/** Match the work of a fresh deeper run to the slots actually reached by Find. */
+/** Match the work of a fresh deeper run to the slots actually reached by Find, and to Find's check of the clock where both select the same one. */
 function stageCosts(found: StagedResult, improved: StagedResult) {
     const attempted = found.manifest.filter(slot => slot.status === "attempted" || slot.status === "duplicate");
+    const [found_clock, clock] = [found, improved].map(it => it.last_verified_export && finishedClockOf(it.last_verified_export));
+    const checked_again = isDeepStrictEqual(found_clock, clock) ? found.ledger.rows.filter(row => row.maker === CHECK_SELECTED_MAKER) : [];
     let repeated_find = 0;
     let tightening = 0;
     for (const row of improved.ledger.rows) {
         if (row.maker === "tighten-selected") tightening += row.ticks;
+        else if (row.maker === CHECK_SELECTED_MAKER)
+            repeated_find += Math.min(row.ticks, checked_again.find(it => it.layer === row.layer && it.pass === row.pass)?.ticks ?? 0);
         else if (attempted.some(it => it.layer === row.layer && it.pass === row.pass
             && (it.slot === row.maker || it.maker === row.maker || (it.slot === "primary" && row.maker === "primary-planning")))) repeated_find += row.ticks;
     }

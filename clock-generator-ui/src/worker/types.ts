@@ -1,4 +1,4 @@
-import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, SideLoadedDrop, LaneRole } from 'clock-generator/light';
+import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
@@ -17,6 +17,7 @@ export type WorkerRequest =
     | PlanRequest
     | TaskRequest
     | TightenSelectedRequest
+    | CheckSelectedRequest
     | TaktWitnessRequest
     | PricedProofRequest
     | QueryRequest
@@ -141,6 +142,13 @@ export interface PlanRequest extends GenerationRequest, FindObservationRequest {
 export interface TightenSelectedRequest extends GenerationRequest {
     type: 'tighten-selected';
     input: TightenSelectedInput;
+}
+
+
+/** The check of the clock the page is about to select, over a longer run */
+export interface CheckSelectedRequest extends GenerationRequest {
+    type: 'check-selected';
+    clock: FinishedClock;
 }
 
 
@@ -313,6 +321,8 @@ export interface TaskCompletedResponse extends Completion {
     notMade?: NotMadeClock[];
     /** The task's confirmation cuts, a run made again without the cut marked `redone`; only where the request set `reportCuts` */
     cuts?: ConfirmationCutEvent[];
+    /** The answer to a `check-selected` request, which makes no run */
+    check?: SelectedClockCheck<RatedClockLoss>;
 }
 
 

@@ -7,14 +7,14 @@ const RELOADS = 'loads the engine anew (vi.resetModules), which Node does not do
  */
 export const source_tests: Readonly<Record<string, string>> = {
     'src/config/inserter-coverage-validator.test.ts': RELOADS,
-    'src/crafting/empty-planning-run.test.ts': MOCKS,
-    'src/crafting/feeder-entry-search.test.ts': MOCKS,
-    'src/crafting/no-enable-windows.test.ts': MOCKS,
-    'src/crafting/output-lines-judge.test.ts': MOCKS,
-    'src/crafting/primitive-bootstrap.test.ts': MOCKS,
+    'src/crafting/alternatives/empty-planning-run.test.ts': MOCKS,
+    'src/crafting/shared-lanes/feeder-entry-search.test.ts': MOCKS,
+    'src/crafting/alternatives/no-enable-windows.test.ts': MOCKS,
+    'src/crafting/shared-lanes/output-lines-judge.test.ts': MOCKS,
+    'src/crafting/plan/primitive-bootstrap.test.ts': MOCKS,
     'src/crafting/search/models/ordinary-wiring.test.ts': MOCKS,
     'src/crafting/search/models/ordinary.test.ts': MOCKS,
-    'src/crafting/slot-limited-chest-clock.test.ts': MOCKS,
+    'src/crafting/plan/slot-limited-chest-clock.test.ts': MOCKS,
     'src/crafting/alternatives/staged-exhaustive.test.ts': MOCKS,
     'tests/core/output-share-backoff-primitive.test.ts': MOCKS,
 };

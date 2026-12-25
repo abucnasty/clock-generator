@@ -181,8 +181,34 @@ The [Node adapter](clock-generator/src/node/index.ts) opens native jobs and inst
 Keep it out of browser, light, worker and coordinator graphs. The
 [engine build](clock-generator/scripts/engine-boundaries.js) checks source imports and follows emitted
 dependencies for cycles. UI lint checks resolved engine imports, including types.
-A new file of `src/crafting/` goes into the folder of the part of the engine that it belongs to, and the build fails when
-it does not. The table [engine-areas.json](clock-generator/scripts/engine-areas.json) lists what is still loose there.
+
+A new file of `src/crafting/` goes into the folder of the part of the engine that it belongs to, and a test goes into the
+folder of the code that it checks. The build fails when a file lies directly in `src/crafting/`:
+
+| Folder | What it holds |
+| --- | --- |
+| `plan` | Whether a build can reach its target, how many swings each inserter makes, and the planning runs |
+| `facts`, `graph` | What the planner knows about a build, and the build as a graph of machines, belts and inserters |
+| `sequence` | Cycle counts, and the history of transfers and states of a run |
+| `clock` | The clock itself, its signals and its strategies |
+| `candidates` | The ways to make another clock for a build |
+| `generate` | Making one clock and shortening its windows |
+| `alternatives` | Trying and comparing the clocks of a build |
+| `search` | Which attempts run, and how clocks are ranked |
+| `trial` | Running a finished clock to see whether it holds |
+| `assessment` | The evidence for a clock and the verdict on it |
+| `shared-lanes` | Belt lanes that several copies of a build use together |
+| `rule-calls`, `wake-ups` | Whether a clock is worth it for an inserter, and the wakeups and stock of a run |
+| `run-log` | What a run reports while it works |
+| `explain` | Why a clock is as it is, such as the reason why it is not stable |
+| `installation` | Enable windows as combinators, and the blueprint |
+| `names` | How inserters, machines and builds are named |
+| `kepler` | A second way to calculate a clock, only for comparison |
+| `builds` | Tests that make or load whole builds |
+| `fixtures` | Data that the tests read |
+
+The table [engine-areas.json](clock-generator/scripts/engine-areas.json) names the one test helper that may stay outside, with
+the reason, and the files that only their own folder may import.
 
 Only a context’s `index.ts` may forward an imported name. Other callers import the definition
 directly. The engine build and UI lint check both direct exports and imported aliases.
@@ -216,7 +242,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
   different clocks. Try a missing saved record and verify the actual copied clock after Undo. Identical inputs
   can also belong to different builds.
 - **Does a belt lane line up?** Exercise the geometry in a [configuration test](clock-generator/src/config/military-lanes.rule.test.ts).
-  Keep the [loaded build and generated clocks](clock-generator/src/crafting/military-science.test.ts) together.
+  Keep the [loaded build and generated clocks](clock-generator/src/crafting/alternatives/military-science.test.ts) together.
   Generate clocks inside the test group that needs it so a lane check can run alone.
 
 ## Coding standard
@@ -306,7 +332,7 @@ For a local timing comparison, run the same affected cases before and after, wit
 worker count and machine load. Save a fresh report for each run, for example from `clock-generator/`:
 
 ```bash
-npm run test:generation -- src/crafting/automation-science.generation.test.ts \
+npm run test:generation -- src/crafting/builds/logistic-science.generation.test.ts \
   --maxWorkers=1 --reporter=default --reporter=json \
   --outputFile=.scratch/test-results/generation-after.json
 ```

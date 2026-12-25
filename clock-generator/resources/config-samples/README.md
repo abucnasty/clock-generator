@@ -447,7 +447,7 @@ waits for space with part of a hand on 431 samples on the clock against none wit
 depends on these calls, so they are left (working rule 2). The comparisons are in `.scratch/geppetto/recordings-0.12/`
 on the machine they were made on.
 
-The last row is the clock that rule was read from (`src/crafting/wake-after-output-block.test.ts`). One plant made its
+The last row is the clock that rule was read from (`src/crafting/plan/wake-after-output-block.test.ts`). One plant made its
 352 a window cycle and the other 264, from the first window cycle the clock ran on the build. That plant held 14 advanced circuits
 when the clock started and 9 after its first output window, so it was over its output block of 21 before every
 output window from then on, and no window of that clock takes more than is made. The simulator has that state: a run
@@ -461,7 +461,7 @@ The clock tightened by hand is the one to beat: no clock the generator offers co
 are the coal inserter, 95 wakeups a minute down to none with windows of one hand (6 ticks), and the two output
 inserters, 48 each down to 14 and 20 with two short windows in every crafting cycle that take what has piled up.
 `clockFromWindows` builds and checks a clock from windows like these, and `scripts/record-clock.js` records one
-(`WINDOWS=`); the windows are in `src/crafting/clock-from-windows.test.ts`.
+(`WINDOWS=`); the windows are in `src/crafting/plan/clock-from-windows.test.ts`.
 
 Open:
 - A clock is checked from the start the generator gives it and, since 2026-10-10, after each disturbance trial

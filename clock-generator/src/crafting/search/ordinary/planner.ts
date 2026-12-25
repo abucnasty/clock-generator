@@ -7,8 +7,11 @@ import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from 
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
 import { TAKT_WITNESS_MAKER } from "../../alternatives/takt-witness-task";
+import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
 import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
+import { withLongerRun } from "../../explain/refused-clock";
+import { CHECK_SELECTED_MAKER, followChange, rowsOf, type CheckChange } from "./selected-check";
 
 export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
     assessment: { holds: boolean };
@@ -16,6 +19,10 @@ export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualifica
     lineage: string[];
     proof?: string;
     window_merge_cost?: WindowMergeCost;
+    /** What the check of the selected clock reads. A clock without it is selected as it is */
+    finished?: FinishedClock;
+    /** Its confirmation was cut against another clock (trial/confirmation-cut.ts) */
+    confirmation_cut?: boolean;
 };
 export type Run = ClockAlternativeRun<Row>;
 export interface Scope {
@@ -57,6 +64,8 @@ export interface Ticket extends Scope {
     kind: "execute" | "region-input";
     incumbent?: StableClockOnOffer;
     input?: TightenSelectedInput;
+    /** The clock to check over a longer run */
+    finished?: FinishedClock;
 }
 export interface Occurrence extends Scope {
     slot: number;
@@ -91,12 +100,14 @@ export interface HostFailure {
 }
 
 export type Receipt = HostFailure | { kind: "reply" | "retry" | "crash"; ticket: Ticket; work: number | null; reason?: string };
-export type Event = HostFailure | Reply | { kind: "preview"; ticket: Ticket } | { kind: "cancel" }
+/** The answer to a ticket with a `finished` clock */
+export type CheckReply = { kind: "checked"; ticket: Ticket; check: SelectedClockCheck<RatedClockLoss>; work: number | null };
+export type Event = HostFailure | Reply | CheckReply | { kind: "preview"; ticket: Ticket } | { kind: "cancel" }
     | { kind: "region"; ticket: Ticket; applicable: boolean }
     | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
 
 const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "region",
-    "witness", "tighten", "finish"] as const;
+    "witness", "tighten", "check", "finish"] as const;
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 export const ORDINARY_MODEL_VERSION = openOrdinaryModel().version;
 
@@ -129,6 +140,16 @@ export interface State {
     found?: { id: string; slot: number; winner: Occurrence; clock: string; labels: string[] };
     output?: ReturnType<typeof nextPass>;
     result?: Listing;
+    /** The clocks checked over a longer run, by what the check read, for every pass of the search */
+    checks: { clock: string; check: SelectedClockCheck<RatedClockLoss> }[];
+    /** What those checks changed in the runs of this pass, for the host to follow in this order */
+    changes: CheckChange[];
+    /** The runs before the tightening, while the tightened clock can still be refused */
+    untightened?: (Run | null)[];
+    /** Slots made again for their full confirmation */
+    confirmed_again: number[];
+    /** The slot whose clock would end Find, once that clock has passed its check */
+    arrived?: number;
 }
 
 function scope({ run, attempt, stage, pass }: Scope): Scope {
@@ -167,6 +188,7 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     names.splice(smaller, 0, SMALLER_TIME_STUDY_MAKER);
     const s: State = { [preference]: model, request, slots, names, smaller, runs: names.map(() => null), status: request.stop ?? "running",
         phase: 0, pending: [], queue: [], omissions: [], batches: [], receipts: [], work: 0, unknown: false,
+        checks: [], changes: [], confirmed_again: [],
         allowance: request.nested ? undefined : request.allowance };
     if (!request.stop) {
         s.pending.push(job(s, "primary", 0));
@@ -278,6 +300,49 @@ function judge(s: State, rows: Row[]) {
     return s.output?.next !== undefined;
 }
 
+function mark(s: State, slot: number, offset: number, longer_run: LongerRunResult) {
+    const before = s.untightened;
+    const change: CheckChange = longer_run.answer === "falls_short" && before && !rowsOf(before[slot]).includes(rowsOf(s.runs[slot])[offset])
+        ? { kind: "untightened" } : { kind: "marked", slot, offset, longer_run };
+    s.changes.push(change);
+    ({ runs: s.runs, untightened: s.untightened } = followChange({ runs: s.runs, untightened: before }, change, (row: Row) => {
+        const marked = withLongerRun(row, longer_run);
+        delete marked.finished;
+        if (longer_run.answer === "falls_short") delete marked.tightenInput;
+        return marked;
+    }));
+    // the wait that the refused clock met is judged again, from the clocks that are left
+    if (s.request.output && longer_run.answer === "falls_short") delete s.output;
+}
+
+/**
+ * Whether the clock at `index` of a listing can be selected. A clock is first confirmed in full where its confirmation was cut
+ * against a clock that no longer ranks before it, then checked over a longer run. `listed-anew`: it did not pass, and the listing has changed.
+ * A clock that is not stable and does not meet the target, such as one that does not recover from a loss, is not checked: the
+ * list already says what it lacks, and it is selected only where no clock is better.
+ */
+function checkClock(s: State, { alternatives, occurrences }: Listing, index: number | null): "selectable" | "waits" | "listed-anew" {
+    const row = index === null ? undefined : alternatives[index];
+    if (index === null || row === undefined || !(row.ranking.meets_target_rate || row.verdict === "stable")) return "selectable";
+    const { slot, offset } = occurrences[index];
+    if (row.confirmation_cut && !s.confirmed_again.includes(slot)) {
+        s.confirmed_again.push(slot);
+        s.pending.push({ ...job(s, s.names[slot], slot), try: 2 });
+        return "waits";
+    }
+    if (row.finished === undefined) return "selectable";
+    const clock = JSON.stringify(row.finished);
+    const known = s.checks.find(it => it.clock === clock)?.check;
+    if (known === undefined) {
+        // a slot of its own for every check: no late reply can answer another one
+        s.pending.push({ ...job(s, CHECK_SELECTED_MAKER, -3 - s.checks.length), finished: row.finished });
+        return "waits";
+    }
+    if (known.answer === "holds") return "selectable";
+    mark(s, slot, offset, known);
+    return "listed-anew";
+}
+
 function drive(s: State) {
     const q = s.request;
     while (s.status === "running") {
@@ -292,6 +357,17 @@ function drive(s: State) {
             return;
         }
         const phase = phases[s.phase];
+        if (phase === "check") {
+            const result = listing(s);
+            // a pass that is made again at another wait selects nothing
+            if (!q.nested && !q.exhaustive && !judge(s, result.alternatives)) {
+                const state = checkClock(s, result, result.display);
+                if (state === "waits") return;
+                if (state === "listed-anew") continue;
+            }
+            s.phase++;
+            continue;
+        }
         if (phase === "finish") {
             const result = listing(s, !q.nested);
             const retry = !q.exhaustive && judge(s, result.alternatives);
@@ -354,7 +430,17 @@ function arrive(s: State, slot: number) {
     const run = s.runs[slot];
     if (!run) return;
     if (s.found || s.request.nested) return;
-    const result = listing(s);
+    let result = listing(s);
+    if (findingStage(s.request)) {
+        // Find ends on a clock only after its check
+        if (s.pending.some(t => t.finished || t.try > 1)) return;
+        for (let state; (state = checkClock(s, result, result.recommendation)) !== "selectable"; result = listing(s)) {
+            if (state === "waits") {
+                s.arrived = slot;
+                return;
+            }
+        }
+    }
     const index = result.recommendation;
     if (index === null) return;
     const row = result.alternatives[index];
@@ -425,23 +511,31 @@ export function advance(s: State, event: Event): boolean {
         drive(s);
         return true;
     }
-    if (t.kind !== "execute" || !["reply", "retry", "crash"].includes(event.kind)) return false;
+    if (t.kind !== "execute" || !["reply", "retry", "crash", "checked"].includes(event.kind)) return false;
+    if (t.finished ? event.kind === "reply" || event.kind === "retry" : event.kind === "checked") return false;
     if (event.kind === "retry" && t.try !== 1) return false;
     if (event.kind === "reply" && event.run === undefined) return false;
     s.pending.splice(at, 1);
-    record(s, { kind: event.kind, ticket: t, work: event.work, reason: event.kind === "reply" ? undefined : event.reason });
+    record(s, { kind: event.kind === "checked" ? "reply" : event.kind, ticket: t, work: event.work, reason: "reason" in event ? event.reason : undefined });
     if (event.kind === "crash") retire(s, "failed");
     else if (event.kind === "retry") {
         // Only on an explicit existing redo decision, never on loss or timeout.
         const redo = { ...t, try: t.try + 1 };
         delete redo.incumbent;
         s.pending.splice(at, 0, redo);
+    } else if (event.kind === "checked") {
+        s.checks.push({ clock: JSON.stringify(t.finished), check: event.check });
+        if (findingStage(s.request) && !s.found && s.arrived !== undefined) arrive(s, s.arrived);
+        drive(s);
     } else if (event.kind === "reply") {
         if (t.id === TIGHTEN_SELECTED_MAKER) {
             const result = ranked(s, false);
-            if (event.run) s.runs = replaceAlternativeInRuns(s.runs, event.run, result.alternatives[result.selected_index]);
+            const runs = event.run ? replaceAlternativeInRuns(s.runs, event.run, result.alternatives[result.selected_index]) : s.runs;
+            if (runs !== s.runs) s.untightened = s.runs;
+            s.runs = runs;
         } else {
             s.runs[t.slot] = event.run;
+            if (s.untightened) s.untightened[t.slot] = event.run;
             arrive(s, t.slot);
             if (t.id === "derived" && s.request.nested) omit(s, SMALLER_TIME_STUDY_MAKER, "nested");
             if (t.id === "derived" && !s.request.nested) {
@@ -520,6 +614,7 @@ export function continuePass(s: State, plan: PassPlan): State {
         initial: plan.initial, primary_signature: plan.primary_signature, witness, reused_plan: plan.reused_plan,
         seen: decision.seen, skipped: [...(q.skipped ?? []), ...(plan.skipped ?? [])], allowance: s.allowance }, modelOf(s));
     if (decision.next === null) next.output = { seen: decision.seen, report: decision.report };
+    next.checks = s.checks;
     next.work = s.work;
     next.unknown = s.unknown;
     next.receipts = [...s.receipts];

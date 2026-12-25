@@ -1,12 +1,12 @@
 {
  "about": "on_core selects additional suites for native accounting in the core-replay project. The counts and not_yet notes below describe their pre-removal inventory. Current core part and whole-run replays are in replays/.",
  "on_core": {
-  "src/crafting/belt-pickup-phases.test.ts": {
+  "src/crafting/trial/belt-pickup-phases.test.ts": {
    "core": 3,
    "none": 0,
    "skip": {}
   },
-  "src/crafting/judged-start.test.ts": {
+  "src/crafting/alternatives/judged-start.test.ts": {
    "core": 6,
    "none": 1,
    "skip": {}
@@ -36,7 +36,7 @@
    "tests": 82,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
   },
-  "src/crafting/plan-reads-traits.test.ts": {
+  "src/crafting/builds/plan-reads-traits.test.ts": {
    "tests": 2,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
   },
