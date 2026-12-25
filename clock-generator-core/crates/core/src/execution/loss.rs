@@ -37,7 +37,8 @@ const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
 /// A trial whose state does not repeat ends once it has been at its expected output for this long without a break: the
 /// ticks, in no fewer than the first and no more than the second count of window cycles. The second is a whole trial: a
 /// build on a short window cycle can fall short again after 16 of them. So a trial ends early only with a window cycle of
-/// more than 1200 ticks, or with bins of so many window cycles that a whole trial has more than 40.
+/// more than 1200 ticks, or with bins of so many window cycles that a whole trial has more than 40. A trial that also
+/// judges the belts a by-product leaves on (`watched_exports`) is never shortened: they can come back later than the output.
 const SETTLED_TICKS: f64 = 48_000.0;
 const SETTLED_WINDOW_CYCLES: (f64, f64) = (RECOVERY_HOLD_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES);
 /// The same for a build whose items spoil, which has a loss limit: a chain of them can run on for longer than
@@ -1260,7 +1261,8 @@ pub(super) fn loss_trials_with_jump(
     };
     let (max_recovery_bins, hold_bins) = recovery_bins_of(wc, hold_cycles);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
-    let settled_bins = settled_bins_of(opts, wc, hold_bins);
+    // `bins_at_rate` reads the copies' output only, and the judged bins hold the watched exports as well
+    let settled_bins = if args.watched_exports.is_empty() { settled_bins_of(opts, wc, hold_bins) } else { usize::MAX };
     let run_on_bins = libm::fmaximum(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
     let late_after_bins = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / wc).floor() as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
@@ -2326,6 +2328,10 @@ mod tests {
     /// One trial of gears on a clock of 2400 ticks, a gear every 50 ticks. The clock of the plates is 48 of these window
     /// cycles long, so no whole trial repeats a state; in the first of every `short_every` window cycles it leaves plates out.
     fn long_gear_trial(loss: Value, short_every: Option<usize>) -> Outcome {
+        long_gear_trial_with(loss, short_every, |_| {})
+    }
+
+    fn long_gear_trial_with(loss: Value, short_every: Option<usize>, change: impl FnOnce(&mut Value)) -> Outcome {
         const CYCLE: usize = 2400;
         const SWING: usize = 50;
         const PLATE_CYCLES: usize = 48;
@@ -2343,6 +2349,7 @@ mod tests {
             options["disturbance_trial"] = json!({
                 "loss": loss, "window_cycle_ticks": CYCLE, "expected_output_items": CYCLE / SWING, "places": [0], "shares": [1],
             });
+            change(request);
         }, &mut |_, _| {}).unwrap();
         let ClockResult::Run(run) = result else { panic!("expected a clock run") };
         let outcome = run.fields.disturbance_trial.unwrap();
@@ -2370,6 +2377,32 @@ mod tests {
         assert!(trial.output_per_bin[11] < 48.0);
         assert!(!trial.judged.recovers);
         assert_eq!((trial.output_per_bin.len(), trial.ran_on_bins), (200, Some(160.0)));
+    }
+
+    #[test]
+    fn a_trial_with_a_watched_export_is_not_shortened() {
+        // copper leaves on a belt from the 25th of the 48 window cycles on: after the gears have settled, before the whole trial ends
+        let trial = &long_gear_trial_with(supply_of_plates(), None, |request| {
+            let copper = json!({"name": "copper-plate", "quality": "normal"});
+            let swings: Vec<Value> = (24 * 2400..48 * 2400).step_by(50).map(|start| json!({"start": start + 14, "end": start + 19})).collect();
+            let config = &mut request["config"];
+            config["chests"].as_array_mut().unwrap().push(json!({
+                "type": "infinity-chest", "id": 3, "item_filter": [{"item_name": copper, "request_count": 100}],
+            }));
+            config["belts"] = json!([{"id": 1, "type": "transport-belt", "lanes": [
+                {"ingredient": copper, "stack_size": 1, "consumption_per_second": 1}, {"ingredient": null, "stack_size": 1},
+            ]}]);
+            let mut exporter = config["inserters"][0].clone();
+            exporter["id"] = json!(3);
+            exporter["source"] = json!({"type": "chest", "id": 3});
+            exporter["sink"] = json!({"type": "belt", "id": 1});
+            exporter["filters"] = json!([copper]);
+            exporter["overrides"]["enable_control"]["ranges"] = json!(swings);
+            exporter["overrides"]["enable_control"]["decider_build_order"] = json!(2);
+            config["inserters"].as_array_mut().unwrap().push(exporter);
+        }).trials[0];
+        assert_eq!(trial.output_per_bin[1..], [48.0; 39]);
+        assert!(trial.judged.recovers, "{:?}", trial.export_shortfalls);
     }
 
     #[test]

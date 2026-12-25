@@ -10,7 +10,7 @@ request adds to this file.
 
 ## perf: stop a loss trial once the build has held its output
 
-A loss trial whose state does not repeat now stops once the build has been at its expected output for 48,000 ticks, or 80,000 where its items spoil, in 8 to 40 window cycles. Before, it always ran for 40 window cycles. Only the results hash of five clocks in these three jobs moved. No selection, window, verdict, rate, hold or wakeup count moved. Each of the 292 shorter trials has the same verdict when it runs to its full length.
+A loss trial whose state does not repeat now stops once the build has been at its expected output for 48,000 ticks, or 80,000 where its items spoil, in 8 to 40 window cycles. Before, it ran for at least 40 window cycles. Only the results hash of five clocks in these three jobs moved. No selection, window, verdict, rate, hold or wakeup count moved. Each of the 292 shorter trials has the same verdict when it runs to its full length.
 
 - variants-SUPERCAPACITOR_960_11_WITNESS: `takt_batches_observed_witness`, selected, has 235 trials of 8 to 14 window cycles instead of 40 to 56. Later trials start from another state, so its slowest loss trial on the copies recovers after 6 window cycles instead of 4, and 5 of its recoveries are proved to repeat instead of 8.
 - config-ADVANCED_CIRCUIT_230: 16 trials of `pitch_pickups_subtick`, selected, have 46 window cycles instead of 69.
