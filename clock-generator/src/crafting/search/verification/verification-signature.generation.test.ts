@@ -3,7 +3,7 @@ import {config_paths} from "../../../config/config-paths";
 import {loadConfigFromFile} from "../../../config/loader";
 import {generateClockAlternatives} from "../../alternatives";
 import {quiet} from "../../generate-blueprint-test-helpers";
-import * as trial from "../../trial";
+import * as trial from "../../trial/trial";
 import * as planning from "../../plan/unclocked-run";
 import {combineClockAlternativeRuns} from "../index";
 import {windowCycleClocksOf} from "../../candidates/coordinated-sources-parts";

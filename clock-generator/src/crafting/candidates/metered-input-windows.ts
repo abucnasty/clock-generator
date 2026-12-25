@@ -5,7 +5,7 @@ import type { SerializableClockWindows } from "../clock/clock";
 import type { UnclockedRun } from "../plan/unclocked-run-build";
 import { costKey } from "../search";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
-import type { AsBuiltRun } from "../trial-as-built";
+import type { AsBuiltRun } from "../trial/trial-as-built";
 import { outputServiceWindow } from "./metered-output-windows";
 
 type Range = { start: number; end: number };

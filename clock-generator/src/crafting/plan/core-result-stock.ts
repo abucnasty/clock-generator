@@ -19,7 +19,7 @@ import { describedEntity } from '../sequence/state-transition-history';
 import type { CompactEntityStateTransitions, CompactStateTransitionHistory } from '../sequence/compact-history';
 import { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
 import type { InventoryTransfer } from '../sequence/inventory-transfer';
-import type { LossOutcome } from '../disturbance-trial';
+import type { LossOutcome } from '../trial/disturbance-trial';
 import { reasonId } from '../../state/reason-table';
 import type { InserterHandSeries, ItemStockSeries, MachineStockSeries, StockRecording } from '../wake-ups/machine-stock';
 import { ClockWindowCycleLimitError } from './clock-window-cycle-limit';

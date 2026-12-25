@@ -6,8 +6,8 @@ import { ConfigSchema, type Config } from "../config";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternative } from "./alternatives-types";
 import { plannedTerminalSwingCount } from "./sequence/cycle/output-cycle";
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, withExportedWiring } from "./trial-core";
-import { disturbanceTrialOf } from "./trial-long-run";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, withExportedWiring } from "./trial/trial-core";
+import { disturbanceTrialOf } from "./trial/trial-long-run";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 

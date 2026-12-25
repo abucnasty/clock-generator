@@ -1,6 +1,6 @@
 import { DEFAULT_TAKER_ORDER, TakerOrder } from "./taker-order";
-import { DeciderOrder } from "./installation";
-import type { JudgedStart } from "../config/schema";
+import { DeciderOrder } from "../installation";
+import type { JudgedStart } from "../../config/schema";
 
 /**
  * Whether a clock reaches its target from every sampled cold phase/order start, or only from some

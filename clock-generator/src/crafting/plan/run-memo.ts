@@ -1,6 +1,6 @@
 import type { BuildRun, RunOptions, SimulationStabilityCheck } from "./unclocked-run-types";
 import type { Config } from "../../config";
-import type { DisturbanceTrialAssessment } from "../trial";
+import type { DisturbanceTrialAssessment } from "../trial/trial";
 import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import type { SharedLaneJudgement } from "../shared-lane-verdict-types";
 import { SampledStartMemo } from "./sampled-start-memo";

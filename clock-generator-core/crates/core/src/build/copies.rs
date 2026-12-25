@@ -250,7 +250,7 @@ impl Copies {
 
     /// The config the install of the shared lanes and the output belt reads (`installSharedLanes(context, clocked,
     /// rows)`, shared-lane-model.ts 451-460): the copies record's where it is given, else the run's own, which the
-    /// seam's `buildAsBuiltConfig` makes from it by setting the controls alone (crafting/trial.ts 1850-1920)
+    /// seam's `buildAsBuiltConfig` makes from it by setting the controls alone (crafting/trial/trial.ts 1850-1920)
     pub fn install_config<'a>(&'a self, run: &'a Config) -> &'a Config {
         self.record.as_ref().unwrap_or(run)
     }

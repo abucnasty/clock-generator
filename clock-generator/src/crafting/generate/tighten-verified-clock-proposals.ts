@@ -9,7 +9,7 @@ import { windowsWithoutGhostWakeUps } from '../plan/ghost-windows';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf, type ClockWindow, type WindowRange } from '../run-log/timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
-import type { AsBuiltRun } from '../trial-as-built';
+import type { AsBuiltRun } from '../trial/trial-as-built';
 import { ledgerOfStock } from '../wake-ups/wake-ledger';
 import { ghostWakeUpsOfStock } from '../wake-ups/wake-ups';
 

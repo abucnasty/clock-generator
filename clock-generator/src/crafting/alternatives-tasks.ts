@@ -27,7 +27,7 @@ import { tightenInPasses } from './generate/tighten-verified-clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from './run-log/maker-log-events';
 import { hasStockTheClockDoesNotSet } from './wake-ups/wake-ups-from-starts';
-import { startDependenceNotChecked } from './start-dependence';
+import { startDependenceNotChecked } from './trial/start-dependence';
 import { NotMadeClock, WhyNotStable, whyNotStable, whyNotStableClockOf } from './why-not-stable';
 import { withBuildFeeders } from './copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from './lane-check-observer';

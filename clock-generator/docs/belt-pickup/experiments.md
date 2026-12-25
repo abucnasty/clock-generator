@@ -75,13 +75,12 @@ These rows cover the measured front approaches and both mirroring states.
 | Over-the-hood exit, moving — different items | Tested | Tested | Tested | Tested |
 | Over-the-hood exit, moving — same item on both lanes | Tested | Tested | Tested | Tested |
 | Over-the-hood exit, backed up — different and same items | Tested | Tested | Tested | Tested |
-| Front entrance, moving — different items | Tested — simulator timing mismatch | Tested | Tested — simulator timing mismatch | Tested — simulator timing mismatch |
-| Front entrance, moving — same item on both lanes | Tested — simulator timing mismatch | Tested | Tested — simulator timing mismatch | Tested — simulator timing mismatch |
+| Front entrance, moving — different items | Tested | Tested | Tested | Tested |
+| Front entrance, moving — same item on both lanes | Tested | Tested | Tested | Tested |
 | Front entrance, backed up — different and same items | Tested | Tested | Tested | Tested |
 
-In front of an entrance with a moving belt, the simulator's hand takes its first stack up to two ticks before the game's; on the
-turbo belt only at every second start tick. The number of items taken is the same
-([recordings](../../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md)).
+In front of an entrance with a moving belt, and beside an exit, every recording of the legendary stack inserter matches the
+simulator, first grab included ([recordings](../../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md)).
 
 The downstream front-exit fixture places the inserter on the next belt tile, physically blocking continuation.
 The supplied over-the-hood exit is a separate approach: its inserter sits upstream and leaves the downstream route open.

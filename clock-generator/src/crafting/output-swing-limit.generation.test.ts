@@ -14,7 +14,7 @@ import { verdictWithCopies } from "./copies-verdict";
 import { currentRunBackend, requestOf } from "./plan/run-backend";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { once } from "../../tests/crafting/once";
-import * as pricing from "./priced-proof";
+import * as pricing from "./trial/priced-proof";
 import * as swing from "./generate/output-swing-pass";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };

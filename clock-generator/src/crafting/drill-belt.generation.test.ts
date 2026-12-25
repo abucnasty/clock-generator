@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { disturbanceTrialOf } from "./trial-long-run";
+import { disturbanceTrialOf } from "./trial/trial-long-run";
 
 // that the generator makes a stable clock with windows on both inserters is held by the record (config-STONE_BRICK_HALF_DRILL_BELT)
 it("finds a recovery repeat with the drill feeding a steady belt", async () => {

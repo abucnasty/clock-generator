@@ -7,7 +7,7 @@ import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-p
 import { quiet } from "./generate-blueprint-test-helpers";
 import { copiesDisturbanceTrial } from "./shared-lane-trial";
 import { judgeSharedLanes, sharedLaneRunsOf } from "./shared-lane-verdict";
-import { disturbanceTrialOf } from "./trial-long-run";
+import { disturbanceTrialOf } from "./trial/trial-long-run";
 import { withRunMemo } from "./plan/run-memo";
 import { currentRunMemo } from "./plan/run-backend";
 import { lossOutcomeOnSharedLanes } from "./shared-lane-model";

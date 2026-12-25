@@ -7,7 +7,7 @@ import { openNativeSession } from "../../node";
 import { generateQuietClockAlternatives } from "../alternatives";
 import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 import { withTickLedger } from "../run-log/tick-ledger";
-import { clockSeamInputs } from "../trial-core";
+import { clockSeamInputs } from "../trial/trial-core";
 import { currentRunBackend, currentRunMemo } from "./run-backend";
 import { currentReusableShortStarts, withQuietSampledStarts } from "./run-memo";
 import { ShortStartMemo } from "./short-start-memo";

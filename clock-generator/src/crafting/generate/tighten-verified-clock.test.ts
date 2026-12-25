@@ -16,8 +16,8 @@ import { itemRef, recipeRef } from "../../data/item-ref";
 import { FactorioInserterState as State } from "../../state/factorio-state-names";
 import * as proposals from "./tighten-verified-clock-proposals";
 import * as tightening from "./tighten-verified-clock";
-import * as checks from "../trial-as-built";
-import * as trials from "../trial";
+import * as checks from "../trial/trial-as-built";
+import * as trials from "../trial/trial";
 import * as wakeLedger from "../wake-ups/wake-ledger";
 import * as wakeUpsFromStarts from "../wake-ups/wake-ups-from-starts";
 import type { InserterHandSeries, StockRecording } from "../wake-ups/machine-stock";
@@ -28,8 +28,8 @@ import { editedGroupsHoldMargin, marginOf, tightenInPasses, tightenVerifiedClock
 import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf } from "./tighten-verified-clock-proposals";
 import { screenTightening } from "../search/ordinary/tightening";
 import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
-import * as trialCore from "../trial-core";
-import * as trialLongRun from "../trial-long-run";
+import * as trialCore from "../trial/trial-core";
+import * as trialLongRun from "../trial/trial-long-run";
 import * as unclockedRunBuild from "../plan/unclocked-run-build";
 import * as unclockedRunTypes from "../plan/unclocked-run-types";
 

@@ -1,21 +1,21 @@
 import { verifiedCheck, type AsBuiltRun } from "./trial-as-built";
-import type { ItemRef } from '../data/item-ref';
-import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
-import type { Config } from '../config';
-import { OpenRange } from '../data-types';
-import type { Logger } from '../common/logger';
-import type { StockRecording } from './wake-ups/machine-stock';
-import { withFindProductionTrial } from './run-log/find-production-preview';
-import { canonicalKey } from './plan/canonical-key';
-import { currentRunMemo } from './plan/run-backend';
-import { type TrialRun } from './plan/unclocked-run-build';
-import { positionStep, rotateRanges, withWindowsLengthened } from './clock/clock';
-import { windowRecords } from './installation';
-import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from './candidates/loop-windows';
-import { loopStockShortOf } from './candidates/loop-stock-bound';
+import type { ItemRef } from '../../data/item-ref';
+import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
+import type { Config } from '../../config';
+import { OpenRange } from '../../data-types';
+import type { Logger } from '../../common/logger';
+import type { StockRecording } from '../wake-ups/machine-stock';
+import { withFindProductionTrial } from '../run-log/find-production-preview';
+import { canonicalKey } from '../plan/canonical-key';
+import { currentRunMemo } from '../plan/run-backend';
+import { type TrialRun } from '../plan/unclocked-run-build';
+import { positionStep, rotateRanges, withWindowsLengthened } from '../clock/clock';
+import { windowRecords } from '../installation';
+import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from '../candidates/loop-windows';
+import { loopStockShortOf } from '../candidates/loop-stock-bound';
 import { AS_BUILT_START_PHASES } from './trial-core';
-import { trial_wiring, type BlueprintGenerationResult, type FractionalSwings, type TrialConfig } from './plan/unclocked-run-types';
-import { type AsBuiltStabilityCheck } from "./assessment";
+import { trial_wiring, type BlueprintGenerationResult, type FractionalSwings, type TrialConfig } from '../plan/unclocked-run-types';
+import { type AsBuiltStabilityCheck } from "../assessment";
 import { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS } from './trial-long-run';
 
 /** Ticks between two places tried for windows out of a loop placed one a hand (see `placedOutOfLoopWindows`) */

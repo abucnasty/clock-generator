@@ -38,8 +38,8 @@ vi.mock("./run-log/tick-ledger", async importOriginal => {
     };
 });
 
-vi.mock("./trial-core", async importOriginal => {
-    const actual = await importOriginal<typeof import("./trial-core")>();
+vi.mock("./trial/trial-core", async importOriginal => {
+    const actual = await importOriginal<typeof import("./trial/trial-core")>();
     return {
         ...actual,
         runClockOnBuild: (...args: Parameters<typeof actual.runClockOnBuild>) => {

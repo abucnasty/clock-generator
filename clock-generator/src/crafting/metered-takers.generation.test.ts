@@ -5,7 +5,7 @@ import path from "path";
 import { OpenRange } from "../data-types";
 import { itemRef } from "../data/item-ref";
 import { stockSeriesOf } from "./wake-ups/machine-stock";
-import { buildAsBuiltConfig, runClockOnBuild } from "./trial-core";
+import { buildAsBuiltConfig, runClockOnBuild } from "./trial/trial-core";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { type ClockAlternativesResult, type ClockAlternativeRun } from "./alternatives-types";

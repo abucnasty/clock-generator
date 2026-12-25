@@ -10,16 +10,16 @@ import { type ClockAlternative, type ClockAlternativesResult } from "../../src/c
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "../../src/crafting/generate/tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "../../src/crafting/generate/tighten-verified-clock-proposals";
-import type { AsBuiltRun } from "../../src/crafting/trial-as-built";
+import type { AsBuiltRun } from "../../src/crafting/trial/trial-as-built";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
 const routing = requireBuilt("../../dist/crafting/clock/enable-control-router.js") as typeof import("../../src/crafting/clock/enable-control-router");
 const tasks = requireBuilt("../../dist/crafting/alternatives-tasks.js") as typeof import("../../src/crafting/alternatives-tasks");
 const selected_tasks = requireBuilt("../../dist/crafting/generate/tighten-selected-task.js") as typeof import("../../src/crafting/generate/tighten-selected-task");
-const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("../../src/crafting/trial");
-const trial_core = requireBuilt("../../dist/crafting/trial-core.js") as typeof import("../../src/crafting/trial-core");
-const verification = requireBuilt("../../dist/crafting/trial-as-built.js") as typeof import("../../src/crafting/trial-as-built");
+const trials = requireBuilt("../../dist/crafting/trial/trial.js") as typeof import("../../src/crafting/trial/trial");
+const trial_core = requireBuilt("../../dist/crafting/trial/trial-core.js") as typeof import("../../src/crafting/trial/trial-core");
+const verification = requireBuilt("../../dist/crafting/trial/trial-as-built.js") as typeof import("../../src/crafting/trial/trial-as-built");
 
 const options = { logger: quiet };
 

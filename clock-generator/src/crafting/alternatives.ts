@@ -19,9 +19,9 @@ import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, time
 import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from './generate/tighten-selected-task';
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
 import { resultEvents } from './run-log/maker-log-events';
-import { withStartPhaseProof } from './trial-core';
+import { withStartPhaseProof } from './trial/trial-core';
 import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from './assessment';
-import { priceClockLedger } from './priced-proof';
+import { priceClockLedger } from './trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from './clock/clock-strategy';
 import { exploredClocksOf, isExplored } from './explore';
 import type { NotMadeClock } from './why-not-stable';
@@ -30,7 +30,7 @@ import { withLaneCheckObserver, withLaneCheckScope } from './lane-check-observer
 import { buildRegionsOf, withBuildRegions } from './graph/build-regions';
 import { currentRegionScope, withRegionScope, type RegionScope } from './candidates/region-lift';
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
-import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
+import { confirmationCutApplies, madeUnderConfirmationCut } from './trial/confirmation-cut';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from './clock/enable-control-router';
 import { primaryExportBlueprint } from './installation';

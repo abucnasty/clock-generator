@@ -16,7 +16,7 @@ import { withCopies } from "../../tests/configs/small-builds";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withRunMemo } from "./plan/run-memo";
 import { currentRunMemo } from "./plan/run-backend";
-import { disturbanceTrialKey } from "./trial";
+import { disturbanceTrialKey } from "./trial/trial";
 import type { MakerLogEvent, MakerReason } from "./run-log/maker-log";
 
 const options = { logger: quiet };

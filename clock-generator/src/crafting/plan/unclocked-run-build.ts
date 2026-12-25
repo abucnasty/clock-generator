@@ -27,7 +27,7 @@ import { Logger, default_logger } from '../../common/logger';
 import type { FuelLevelSeries } from '../fuel-view';
 import type { StockRecording } from '../wake-ups/machine-stock';
 import type { TimelineRecording } from '../run-log/timeline-recording';
-import type { LossOutcome } from '../disturbance-trial';
+import type { LossOutcome } from '../trial/disturbance-trial';
 import { SerializableTransferHistory, serializeTransferHistory } from '../sequence/transfer-history-serializer';
 import type { MachineFactsEntry } from '../insights-core';
 import { machineFactsOfEntity } from '../../entities/traits/machine-facts-of';

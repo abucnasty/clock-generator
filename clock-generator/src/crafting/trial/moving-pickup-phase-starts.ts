@@ -1,7 +1,7 @@
-import {Config} from "../config";
-import {Entity} from "../entities";
-import {BeltSpeed} from "../entities/belt";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import {Config} from "../../config";
+import {Entity} from "../../entities";
+import {BeltSpeed} from "../../entities/belt";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 export type MovingPickupPhases = ReadonlyMap<string, readonly [number, number]>;
 
 /**

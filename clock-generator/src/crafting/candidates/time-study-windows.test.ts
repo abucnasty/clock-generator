@@ -16,7 +16,7 @@ import { pickupClockCase, pickupClockConfig } from "../../../tests/game/builds/p
 import * as windowSearch from "./search";
 import { timeStudyWindowsClock } from "./time-study-windows";
 import { paddedWindows } from "./transforms";
-import * as trialCore from "../trial-core";
+import * as trialCore from "../trial/trial-core";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const ranges = (...bounds: [start: number, end: number][]) => bounds.map(([start, end]) => OpenRange.from(start, end));

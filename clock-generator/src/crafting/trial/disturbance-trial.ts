@@ -1,5 +1,5 @@
-import { itemLabel } from "../data/item-ref";
-import { ItemSet, compareItems, sameItem } from "../data/item-ref";
+import { itemLabel } from "../../data/item-ref";
+import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
 /**
  * Whether a clock survives backpressure loss (GOALS.md, "Backpressure Loss"): an item of the build stops arriving for
  * a while, or its output stops being taken, the machines run dry or fill up, and when it comes back the build has to
@@ -24,19 +24,19 @@ import { ItemSet, compareItems, sameItem } from "../data/item-ref";
  * the first it does not recover from (see disturbanceTrialOf): the clock does not recover whatever the rest do, and the
  * losses left are reported as not tried. A clock that recovers from everything runs every trial once.
  */
-import assert from "../common/assert";
-import { FactorioDataService, ItemName } from "../data";
-import { Chest, Entity, EntityId, ReadableEntityRegistry } from "../entities";
+import assert from "../../common/assert";
+import { FactorioDataService, ItemName } from "../../data";
+import { Chest, Entity, EntityId, ReadableEntityRegistry } from "../../entities";
 import { ExportShortfall } from "./export-delivery";
-import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
-import type { CopiesTrialVerdict } from "./shared-lane-trial";
-import { textWords } from "./names/entity-name";
+import { SPOIL_LIMIT_SHARE } from "../../common/rule-constants";
+import type { CopiesTrialVerdict } from "../shared-lane-trial";
+import { textWords } from "../names/entity-name";
 import {
     attachRecoveryFailure, attachRecoveryWitness, recordRecoveryProof,
     recoveredOnSampledCounter, recoveryTrialPasses, withSampledCounterRecovery,
     type RecoveryProof, type RepeatProof,
-} from "./assessment";
-import type { RepeatCertificate } from "./plan/unclocked-run-build";
+} from "../assessment";
+import type { RepeatCertificate } from "../plan/unclocked-run-build";
 
 export type DisturbanceTrial =
     /** Nothing is cut: the run as it is, counted as the runs with a loss are */

@@ -5,7 +5,7 @@ import type { Config } from "../../src/config";
 import { OpenRange } from "../../src/data-types/open-range";
 import type { ClockAlternative } from "../../src/crafting/alternatives-types";
 import { currentRunBackend, requestOf } from "../../src/crafting/plan/run-backend";
-import { buildAsBuiltConfig, withExportedWiring } from "../../src/crafting/trial-core";
+import { buildAsBuiltConfig, withExportedWiring } from "../../src/crafting/trial/trial-core";
 import type { Roles } from "../../src/crafting/kepler/resolve";
 
 /** Separate cold observation, excluded from the comparison's ledger. Tick 1 is the first active update. */

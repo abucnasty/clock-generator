@@ -7,7 +7,7 @@ import { FeasibilityError } from "../config";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { judgeLongRun } from "./assessment";
-import { runAsBuiltCheck } from "./trial-as-built";
+import { runAsBuiltCheck } from "./trial/trial-as-built";
 
 const window_cycle_ticks = 40;
 const windows = () => new Map([

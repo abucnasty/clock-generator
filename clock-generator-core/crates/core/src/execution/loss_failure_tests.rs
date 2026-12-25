@@ -44,13 +44,13 @@ fn a_copy_that_stops_for_good_shows_the_hand_that_blocks_it() {
     assert!(hand["last_moved_tick"].as_f64() < failure["restored_tick"].as_f64(), "it stopped during the loss");
 }
 
-/// Automation science: one hand brings copper plates and gears, and in one of every 20 window cycles its window closes on 12
+/// Automation science: one hand brings copper plates and gears, and in some window cycles its window closes on 12
 /// of the 16 gears. The end of the trial does not show it.
 #[test]
 fn a_copy_short_now_and_then_shows_the_cycle_it_fell_short_in() {
     let trials = trials(include_bytes!("../../tests/fixtures/recovery-failure-automation-240-copies.json.zst"));
-    assert_eq!(trials.len(), 5, "the trials before it recover");
-    let failure = &trials[4]["failure"];
+    assert_eq!(trials.len(), 10, "the trials before it recover");
+    let failure = &trials[9]["failure"];
     assert_eq!((&failure["copy"], &failure["stopped_first"]), (&json!(2.0), &Value::Null));
     assert_eq!(failure["last_full_tick"], failure["first_short"]["tick"]);
     let hand = entity(&failure["first_short"], "inserters", "inserter:100001");
@@ -59,9 +59,9 @@ fn a_copy_short_now_and_then_shows_the_cycle_it_fell_short_in() {
     assert_eq!(machine["inputs"], json!({"copper-plate": 32.0, "iron-gear-wheel": 0.0}));
     let log = entity(failure, "hands", "inserter:100001");
     let short = failure["first_short"]["tick"].as_f64().unwrap() as i64;
-    assert_eq!(log["window_closed"][0], json!([short - 31, 12]), "part-full as its window closes");
+    assert_eq!(log["window_closed"][0], json!([short - 6, 12]), "part-full as its window closes");
     let next = log["moves"].as_array().unwrap().iter().find(|it| it[0].as_i64().unwrap() > short).unwrap();
-    assert_eq!(*next, json!([short + 18, "iron-gear-wheel", 4]), "the last gears come in the next cycle");
+    assert_eq!(*next, json!([short + 43, "iron-gear-wheel", 4]), "the last gears come in the next cycle");
 }
 
 fn sample(text: &str) -> (World, Labels) {
@@ -105,7 +105,8 @@ fn a_target_that_burns_what_the_hand_carries_shows_its_fuel() {
 fn a_window_that_closes_on_a_part_full_hand_tells_what_the_hand_waited_for() {
     let trials = trials(include_bytes!("../../tests/fixtures/recovery-failure-automation-240-full-output.json.zst"));
     let log = entity(&trials.last().unwrap()["failure"], "hands", "inserter:100001");
-    let [hand] = log["closed_part_full"].as_array().unwrap().as_slice() else { panic!("{log}") };
-    assert_eq!((&hand["hand"], &hand["waits_for"]), (&json!({"copper-plate": 8.0}), &json!("target_output")));
-    assert_eq!(log["window_closed"][0][1], 8);
+    let [plates, gears] = log["closed_part_full"].as_array().unwrap().as_slice() else { panic!("{log}") };
+    assert_eq!((&plates["hand"], &plates["waits_for"]), (&json!({"copper-plate": 12.0}), &json!("target_output")));
+    assert_eq!((&gears["hand"], &gears["target"]["holds"]["iron-gear-wheel"]), (&json!({"iron-gear-wheel": 4.0}), &json!(0.0)));
+    assert_eq!((&log["window_closed"][0][1], &log["window_closed"][1][1]), (&json!(12), &json!(4)));
 }

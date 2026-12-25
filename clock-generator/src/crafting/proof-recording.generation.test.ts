@@ -5,7 +5,7 @@ import { generateClockAlternatives, generateQuietClockAlternatives } from "./alt
 import { type ClockAlternativesResult } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { backendOwner, currentRunBackend } from "./plan/run-backend";
-import { hasPricedProof } from "./priced-proof";
+import { hasPricedProof } from "./trial/priced-proof";
 import * as ledger from "./assessment/proof-ledger";
 import { clockProofReplayOf, materializeReturnWitnesses, proofRecipeOf, type RecoveryProof } from "./assessment";
 import { once } from "../../tests/crafting/once";

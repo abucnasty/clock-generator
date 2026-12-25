@@ -1,26 +1,26 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import { OpenRange } from "../data-types";
-import { quiet } from "./generate-blueprint-test-helpers";
-import type { StockDetail } from "./wake-ups/machine-stock";
-import { runOfOneCopyOf, withMakerLog } from "./run-log/maker-log";
-import { runBuild } from "./plan/unclocked-run-build";
-import { currentRunBackend } from "./plan/run-backend";
-import type { RunOptions } from "./plan/unclocked-run-types";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { OpenRange } from "../../data-types";
+import { quiet } from "../generate-blueprint-test-helpers";
+import type { StockDetail } from "../wake-ups/machine-stock";
+import { runOfOneCopyOf, withMakerLog } from "../run-log/maker-log";
+import { runBuild } from "../plan/unclocked-run-build";
+import { currentRunBackend } from "../plan/run-backend";
+import type { RunOptions } from "../plan/unclocked-run-types";
 import { runAsBuiltCheck, verifiedCheck } from "./trial-as-built";
 import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, stopOffOutputOf, withLongRunsEndedWhereTheyFail } from "./trial-long-run";
-import type { InserterTimetableRecord } from "./run-log/timetable";
-import { wakeUpsAndCountersOfStock } from "./wake-ups/inserter-counters";
-import { longRunCounts, wakeCountOver } from "./wake-ups/wake-count";
+import type { InserterTimetableRecord } from "../run-log/timetable";
+import { wakeUpsAndCountersOfStock } from "../wake-ups/inserter-counters";
+import { longRunCounts, wakeCountOver } from "../wake-ups/wake-count";
 
 interface JobRecord { selected: string; selected_windows: Record<string, string>; alternatives: { id: string; window_cycle_ticks: number }[] }
 
 /** The selected clock of a job of the record */
 function recordedClock(name: string) {
-    const record = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../record/config-${name}.json`), "utf8")) as JobRecord;
+    const record = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../../record/config-${name}.json`), "utf8")) as JobRecord;
     const windows = new Map(Object.entries(record.selected_windows).map(([id, ranges]) => [id, ranges.split(",").map(range => {
         const [start, end] = range.split("-").map(Number);
         return OpenRange.from(start, end);

@@ -66,7 +66,7 @@ const MODE = process.env.BLAST_MODE ?? 'generate';
 const ONE = process.env.BLAST_ONE === '1';
 const LEDGER = process.env.BLAST_LEDGER;
 const EXPLORE = process.env.CLOCK_EXPLORE === '1';
-// CLOCK_CONFIRM_CUT (0: generate with the confirmation cut off, `confirmation_cut` false, see src/crafting/confirmation-cut.ts;
+// CLOCK_CONFIRM_CUT (0: generate with the confirmation cut off, `confirmation_cut` false, see src/crafting/trial/confirmation-cut.ts;
 // key.py keys it) and BLAST_CUT_LOG (a folder: with it, one JSON line a cut, with the job's key, written to <folder>/<job>.jsonl;
 // it changes no job file)
 const CONFIRM_CUT_OFF = process.env.CLOCK_CONFIRM_CUT === '0';

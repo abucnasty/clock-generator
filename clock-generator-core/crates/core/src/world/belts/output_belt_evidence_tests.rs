@@ -5,7 +5,7 @@ use crate::output_belt_hands::{Blocker, HandRecord};
 
 /// A line with no stacks; its links are set by `belt_of`
 fn line(length: i64, feeds: Option<usize>, end: End) -> JoinLine {
-    JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap: 16 }
+    JoinLine { length, feeds, end, side: None, splitter_input: None, cut: NO_CUT, ups: vec![], senders: vec![], stacks: Default::default(), cap: 16 }
 }
 
 /// The model of the lines, with each line's stacks at the positions given (ids from 1 in that order), the ups and senders
@@ -26,7 +26,7 @@ fn belt_of(mut lines: Vec<JoinLine>, stacks: &[(usize, &[i64])], splitters: Vec<
             id += 1;
         }
     }
-    OutputBelt { done: 0, resting: false, next_id: id, put: vec![], put_cap: 1, order, lines, splitters, drops: vec![drop], ends: Ends::default(), hands: Default::default() }
+    OutputBelt { closing: vec![], done: 0, resting: false, next_id: id, put: vec![], put_cap: 1, order, lines, splitters, drops: vec![drop], ends: Ends::default(), hands: Default::default() }
 }
 
 const TRAFFIC: usize = 7;
@@ -438,6 +438,7 @@ fn the_evidence_drops_the_slowed_stacks_a_loader_takes() {
         assert!(!e.slowed.is_empty(), "no stack held behind the shut end");
     }
     belt.resting = false;
+    belt.ends.loaders = vec![1];
     belt.lines[1].end = End::Opening;
     belt.advance_to(400);
     assert!(belt.lines.iter().all(|l| l.stacks.is_empty()));

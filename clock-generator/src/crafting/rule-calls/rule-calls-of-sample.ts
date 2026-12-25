@@ -10,8 +10,8 @@ import { runBuild } from "../plan/unclocked-run-build";
 import { removedBetween, RuleRemoval } from "./rule-call";
 import { ruleCount, RuleCountRun } from "./rule-count";
 import { ruleCountInputOfStock } from "./rule-count-stock";
-import { FREE_RUNNING_CHECK_TICKS, longRunWindowCyclesOf, LOOP_WINDOW_CHECK_TICKS, rateObservationOf } from "../trial-long-run";
-import { runClockOnBuild } from "../trial-core";
+import { FREE_RUNNING_CHECK_TICKS, longRunWindowCyclesOf, LOOP_WINDOW_CHECK_TICKS, rateObservationOf } from "../trial/trial-long-run";
+import { runClockOnBuild } from "../trial/trial-core";
 import { wakeUpsOfStock } from "../wake-ups/wake-ups";
 import { windowMap } from "../installation";
 

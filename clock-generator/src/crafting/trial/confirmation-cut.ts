@@ -1,8 +1,8 @@
-import type { Config } from "../config";
-import { needsSampledCounterRecovery } from "./assessment";
-import { costKey, type StableClockOnOffer } from "./search";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { hasStockTheClockDoesNotSet } from "./wake-ups/wake-ups-from-starts";
+import type { Config } from "../../config";
+import { needsSampledCounterRecovery } from "../assessment";
+import { costKey, type StableClockOnOffer } from "../search";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { hasStockTheClockDoesNotSet } from "../wake-ups/wake-ups-from-starts";
 
 /**
  * The confirmation cut, on by default; `GenerateClockOptions.confirmation_cut` false turns it off.

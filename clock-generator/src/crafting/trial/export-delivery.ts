@@ -1,7 +1,7 @@
-import { ItemMap } from "../data/item-ref";
-import { ItemName } from "../data";
-import { Entity, ReadableEntityRegistry } from "../entities";
-import { textWords } from "./names/entity-name";
+import { ItemMap } from "../../data/item-ref";
+import { ItemName } from "../../data";
+import { Entity, ReadableEntityRegistry } from "../../entities";
+import { textWords } from "../names/entity-name";
 
 /**
  * What a belt with a consumption rate has to receive. A lane of an export belt is emptied by consumers outside the

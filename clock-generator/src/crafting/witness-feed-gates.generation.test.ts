@@ -12,7 +12,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { intermediateStarvation } from "./plan/takt-output-witness";
 import { phaseOf, witnessWindows } from "./plan/witness-feed-gates";
 import { cyclicUnion } from "./plan/takt-window-room";
-import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
+import { runClockOnBuild, type ClockTrialOptions } from "./trial/trial-core";
 import { withTickPurpose } from "./run-log/tick-ledger";
 
 // The selected witness clock of this build is checked against the saved masks on its job of the record (SUPERCAPACITOR_960_11_WITNESS in
