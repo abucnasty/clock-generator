@@ -68,7 +68,7 @@ export const ADVISORY_COPY = {
     },
     outputLineFallback: OUTPUT_LINE_ADVISORY_COPY,
     pickupNotTested: {
-        why: 'Belt pickup timing is calibrated with 16-item hands on 4-item belt stacks only. At other belt stack sizes and hand sizes it has not been compared with the game.',
+        why: 'The timing of this belt pickup is not tested in the game.',
         /** For a pickup by another inserter than the legendary stack inserter (the engine's `recorded_hands` marks it) */
         whyOther: 'Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16).',
         cost: 'The clock may not match the game.',

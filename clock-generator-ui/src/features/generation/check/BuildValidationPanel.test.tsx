@@ -273,6 +273,7 @@ describe('an advisory as one line with a detail window', () => {
         expect(within(window).getByText('Inserter 1 picks up iron plate from belt 1 with a 12-item hand.')).toBeDefined();
         // the engine's words say why and what it can cost, and nothing of what to do
         expect(within(window).getAllByRole('term').map(term => term.textContent)).toEqual(['Why', 'What it can cost']);
+        expect(within(window).getByText('The timing of this belt pickup is not tested in the game.')).toBeDefined();
         expect(within(window).getByText('The clock may not match the game.')).toBeDefined();
     });
 

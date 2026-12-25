@@ -1624,7 +1624,7 @@ mod tests {
     }
 
     #[test]
-    fn recorded_pickup_keeps_distinct_quality_keys_until_admission() {
+    fn recorded_pickup_keeps_distinct_quality_keys() {
         let data = game_data();
         let config = |filters: &[ItemRef], arm| quality_pickup_config(&[ItemRef::normal("iron-plate"), uncommon("iron-plate")], filters,
             json!({"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}),
@@ -1637,7 +1637,8 @@ mod tests {
         let recorded = ("long-handed-inserter", "normal", 4);
         let mixed = config(&[], recorded);
         assert_eq!(prepared_items(&mixed), Ok(vec![ItemRef::normal("iron-plate"), uncommon("iron-plate")]));
-        let refused = build_of(&mixed, &data).err().expect("two carried keys are outside the recorded pickup");
+        assert_eq!(build_of(&mixed, &data).err(), None);
+        let refused = build_of(&config(&[], ("long-handed-inserter", "normal", 3)), &data).err().expect("no recording has a hand of 3");
         assert!(refused.contains("not in the game recordings"), "{refused}");
 
         let exact = config(&[uncommon("iron-plate")], recorded);

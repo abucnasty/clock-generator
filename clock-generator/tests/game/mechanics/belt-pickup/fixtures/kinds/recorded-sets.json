@@ -1,0 +1,42 @@
+{
+  "layouts": { "belt": "side-straight", "entrance": "side-entrance", "exit": "side-exit" },
+  "sets": [
+    {
+      "name": "matrix", "recordings": "full", "traces": 1760, "last": 600, "decides_admission": true, "everyday": null,
+      "places": [{ "layout": "side-straight", "lanes": "both" }]
+    },
+    {
+      "name": "underground", "recordings": "underground", "traces": 40, "last": 600, "decides_admission": true, "everyday": null,
+      "places": [{ "layout": "side-entrance", "lanes": "both" }, { "layout": "side-exit", "lanes": "both" }]
+    },
+    {
+      "name": "one-lane", "recordings": "lanes", "traces": 40, "last": 600, "decides_admission": true, "everyday": null,
+      "places": [{ "layout": "side-straight", "lanes": "near" }, { "layout": "side-straight", "lanes": "far" }]
+    },
+    {
+      "name": "underground-one-lane", "recordings": "underground-lanes", "traces": 7040, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 440 },
+      "places": [
+        { "layout": "side-entrance", "lanes": "near" }, { "layout": "side-entrance", "lanes": "far" },
+        { "layout": "side-exit", "lanes": "near" }, { "layout": "side-exit", "lanes": "far" }
+      ]
+    },
+    {
+      "name": "two-items", "recordings": "two-items", "traces": 5280, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 330 },
+      "places": [
+        { "layout": "side-straight", "lanes": "two-items" }, { "layout": "side-entrance", "lanes": "two-items" }, { "layout": "side-exit", "lanes": "two-items" }
+      ]
+    },
+    {
+      "name": "two-items-keep", "recordings": "two-items-keep", "traces": 5280, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 330 }, "places": []
+    },
+    { "name": "window", "recordings": "window", "traces": 12, "last": 600, "decides_admission": true, "everyday": null, "places": [] },
+    {
+      "name": "start-phase", "recordings": "phases", "traces": 880, "last": { "after_first_delivery": 10, "at_most": 400 },
+      "decides_admission": true, "everyday": null, "places": []
+    },
+    { "name": "sparse", "recordings": "sparse", "traces": 120, "last": 3000, "decides_admission": false, "everyday": null, "places": [] }
+  ]
+}
