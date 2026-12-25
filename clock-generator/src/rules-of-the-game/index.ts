@@ -139,10 +139,9 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
 // Native implementation: clock-generator-core/crates/core/src/world/drill.rs (Drill).
 
 /**
- * 17. A mining drill's progress (docs/drills.md): in recorded drill-fed builds, inserters act before the machine crafts
- * and its drill refills. The simulator follows this order for machine targets and reads the drill's planner control
- * before the inserters. Drills feeding chests or belts still update before inserters in the simulator.
- * In its update, an enabled drill first drops what it
+ * 17. A mining drill's progress (docs/drills.md): in one tick the inserters act first, then the machines craft,
+ * then the drills drop and mine, whether they feed a machine, a chest or a belt, as recorded in the game. A drill's
+ * control is read before the inserters act. In its update, an enabled drill first drops what it
  * holds (into a machine up to its limit, 3; into a chest by 16); while it still holds anything it waits, its bars
  * still; else it mines: its mining bar moves by (speed bonus + 1) x mining speed x
  * 0.016666666666666666 a tick, in doubles in this order, its bonus bar by that times its mining
