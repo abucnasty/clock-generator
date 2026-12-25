@@ -25,7 +25,8 @@ together once every product has room for its full amount. The game asks for the 
 by chance, too: with 10 of 10 seeds in the machine the first jellynut craft waited, though 98 of 100 give no seed.
 
 **The simulator differs in both** (`recordings.test.ts`, "the simulator's difference"): only the main product keeps
-ingredients out there, and a craft without room for a by-product does not start. So a clock that leaves a by-product in
+ingredients out there, and a craft without room for a by-product does not start. A machine that puts its products down
+itself, such as a recycler, is no part of this: there the simulator blocks at a full stack of any product. So a clock that leaves a by-product in
 the machine for long can be brought ingredients in the simulator that the game refuses.
 
 ## How it is recorded
