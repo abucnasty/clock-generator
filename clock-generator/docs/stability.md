@@ -49,24 +49,7 @@ The requested override alone is not evidence that a check completed. A null `ass
 
 ### The check of the selected clock
 
-The clock that is about to be selected gets one more check (`src/crafting/trial/selected-clock-check.ts`). Only this clock has it. It runs one copy of the build. Every other clock in the list keeps the verdict of the shorter checks above: one that says "Stable" there can still fall short later, or from a full build. If you use a clock that is not the selected one, it was not checked this way.
-
-The check makes these runs of the exported clock, and stops at the first one that falls short:
-
-- one run of 36,001 ticks from the start that every clock is judged from. It has no limit of 120 window cycles, which the usual long run has;
-- 16 runs of 108,000 ticks (30 minutes of game time) from a full build: it ran without its clock until everything in it was full and its output was blocked. The 16 runs start the clock at 16 places, spread evenly over its window cycle.
-
-The check stops a run early where the state of the build repeats.
-
-A chest, a car, a tank, a cargo wagon or a rocket silo that no inserter takes from has unlimited room in this check. This is not what the game does: there it fills up, the output stops, and the build stops with it, whatever the clock. The check leaves this out because you, robots, a train or a launch can empty it, and because a full container would hide a loss of the clock.
-
-The check runs no other copies, and no inserters that feed the belts from outside the build: a belt counts as supplied, as its lanes state. What the copies take from each other on a shared lane is not in it.
-
-A run falls short where more than one hand of items is missing and the loss goes on: over twice as many window cycles, more than one and a half times as many items are missing. A short dip that the build does not repeat is not a loss.
-
-A clock that falls short is not selected. It stays in the list as unstable, with the rate that it fell to, and the next clock in the order of the selection is checked. Where the close windows of the clock were merged, or its windows were tightened, the clock from before that step is checked next and takes its place. If no clock passes, the one nearest to the setpoint is selected, as for any build without a stable clock. Where a run gives no answer, the clock keeps its verdict and the result says that there was no answer (`assessment.longer_run`). A clock whose start phases were checked in part, because another clock was already better, gets all of them before it is selected.
-
-The check is a sample and no proof. It tries 16 places of a window cycle that can have thousands, so a long window cycle is checked thinly, and it does not find a loss that begins after the run ends. A clock rounded down to whole ticks that was not tried on its own window cycle does not get the check.
+Only the clock that is about to be selected gets one more check: one longer run from the usual start, then 16 runs from a full build, each with the clock at another place in its window cycle. Another clock in the list did not get it: one that says "Stable" can still fall short later, or from a full build. The check is a sample and no proof.
 
 ### The rate of a clock that fails its first check
 
