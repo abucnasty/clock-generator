@@ -406,7 +406,7 @@ A number in the section names an output inserter. Where a copy has one, it is th
 copy names each of its output inserters, and so does the section of copies of several. A list of side loads steps by
 `setpoint.copy_offset`, one copy a step, so such a section states each side load at a point of its own. The automation
 science row of nine assemblers on the sample's scaffold shows it (`src/test-data/automation-row.ts`, the test in
-`src/crafting/whole-build.generation.test.ts`). Under one clock in the game (Factorio 2.1.24), the third assembler made 80
+`src/crafting/builds/whole-build.generation.test.ts`). Under one clock in the game (Factorio 2.1.24), the third assembler made 80
 of its 96 packs in every second window cycle. The packs of the first two passed its join, and its side belt stood full.
 The other eight held. With the line, the run gives that assembler as the one short, at 80 in the worst window cycle. It holds
 the clock that keeps every assembler at 96, and the runs with the third's output, or the first two's, off the line.

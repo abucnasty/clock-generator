@@ -49,7 +49,7 @@ export { FuelSlot } from "../entities/machine/fuel/fuel-slot";
 
 /**
  * 6. Nearest lane first (GOALS.md "What an inserter takes off a belt first"): the order an inserter takes two items off
- * one belt. Cases: `rules-of-the-game.test.ts`, and `crafting/belt-near-lane.test.ts` for the split it makes on the
+ * one belt. Cases: `rules-of-the-game.test.ts`, and `crafting/clock/belt-near-lane.test.ts` for the split it makes on the
  * utility science build (64 and 128 against 96 and 96).
  */
 export { nearestLaneFirst } from "../entities/inserter/inserter";
@@ -88,7 +88,7 @@ export { laneHandRoomTicks } from "../crafting/clock/clock";
  * 377 of 400 a window cycle without it). Where such an inserter has the fuel on its near lane (docs/simulator.md, what an
  * inserter takes off a belt first), a hand of fuel comes whenever the fuel slot has room and the planned hand a hand cycle later:
  * the room for the hand it delays is the hand cycle, less the tick after the planned last hand is full, less the room
- * for one more hand, 6 of 11. Cases: `rules-of-the-game.test.ts`, `crafting/fuel-on-near-lane.generation.test.ts`.
+ * for one more hand, 6 of 11. Cases: `rules-of-the-game.test.ts`, `crafting/builds/fuel-on-near-lane.generation.test.ts`.
  */
 export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "../crafting/clock/clock";
 
@@ -96,8 +96,8 @@ export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "../craft
  * 12. Wake-ups (GOALS.md "Wake-ups, the measure for goal 2"): a machine wakes the enabled inserters asleep on its
  * lists at most once a tick: those that take from it when it finishes a craft or pays out a productivity bar, those
  * that put into it when it starts a craft (docs/mechanics D7, before which both were woken by finishes). Cases: `crafting/wake-ups/wake-ups.test.ts`; against the game,
- * `crafting/clock-from-windows.test.ts` (355 and 395.5 a minute by where the clock starts, 354.6 in the game) and
- * `crafting/belt-near-lane.test.ts` (10.7, 26.8 and 32.1).
+ * `crafting/plan/clock-from-windows.test.ts` (355 and 395.5 a minute by where the clock starts, 354.6 in the game) and
+ * `crafting/clock/belt-near-lane.test.ts` (10.7, 26.8 and 32.1).
  */
 export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
 
@@ -107,7 +107,7 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * slots in slot order; a slot filtered to another item never takes it (`SlotInventoryState.addQuantity`).
  * 14. What an inserter takes from one (the same section): the item of the last slot that holds one it may take, from
  * that slot backwards, a hand that holds some only more of its item (`SlotInventoryState.lastItemAmong`,
- * `MixedContainerHandPickup`). Cases of both: `state/slot-inventory.test.ts`, `crafting/container-chest.test.ts`; against the
+ * `MixedContainerHandPickup`). Cases of both: `state/slot-inventory.test.ts`, `crafting/builds/container-chest.test.ts`; against the
  * game, `tests/game/mechanics/containers` (339 of 339 hands, 120 of 120 slots, at two places and in both build orders).
  * An infinity chest keeps its slots in the game's inventory order (`FactorioDataService.itemInventoryRankOrThrow`, docs/simulator.md
  * "What an inserter takes from an infinity chest"), so it gives the item that order puts last of those the sink takes
@@ -133,7 +133,7 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * 16. A mining drill into a chest (docs/simulator.md "Cars, wagons and rocket silos as chests"): it drops what it
  * holds as far as the chest has room, by the chest's own rules (13, 15: free slots for a car, weight for a silo's
  * rocket inventory); what does not fit stays in the drill, which mines no more until it has dropped it, so a full chest
- * stops it. A clock gives it windows made from the takes out of the chest (`crafting/generate/chest-drill-windows.ts`). Cases: `crafting/drill-into-chest.test.ts`; against the game,
+ * stops it. A clock gives it windows made from the takes out of the chest (`crafting/generate/chest-drill-windows.ts`). Cases: `crafting/alternatives/drill-into-chest.test.ts`; against the game,
  * `tests/game/mechanics/containers` (a car, a car with filtered slots, a steel chest and a rocket silo, at two places).
  */
 // Native implementation: clock-generator-core/crates/core/src/world/drill.rs (Drill).
@@ -170,7 +170,7 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * (`CraftingMachineArchetype.create`); `Crafting.countPlacedInOutput` counts what a craft puts in its own output. At its
  * output an inserter that waits for a full hand (its prototype's `wait_for_full_hand`: the stack inserter) waits, and any
  * other swings what it holds. A result that comes by chance is made at its expected amount, the fraction carried to the next craft (`expectedAmount`: the chance times the amount and its
- * extra count fraction). Cases: `crafting/places-results.test.ts`. Recorded in the game (a lab on the ore voider
+ * extra count fraction). Cases: `crafting/sequence/places-results.test.ts`. Recorded in the game (a lab on the ore voider
  * benchmark's saves): 4 crafts a tick at crafting speed 7.5, iron ore back at 0.2511 a craft over 47,992, gears at 0.4978,
  * returns a tick a binomial of its crafts, and 50 ore waiting in its output when its car was full, its 12 result slots
  * not filled; on scrap (a lab beside it), each result in a slot of its own, a full stack of the rarest result stopping it

@@ -216,7 +216,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
   different clocks. Try a missing saved record and verify the actual copied clock after Undo. Identical inputs
   can also belong to different builds.
 - **Does a belt lane line up?** Exercise the geometry in a [configuration test](clock-generator/src/config/military-lanes.rule.test.ts).
-  Keep the [loaded build and generated clocks](clock-generator/src/crafting/military-science.test.ts) together.
+  Keep the [loaded build and generated clocks](clock-generator/src/crafting/alternatives/military-science.test.ts) together.
   Generate clocks inside the test group that needs it so a lane check can run alone.
 
 ## Coding standard
