@@ -200,7 +200,7 @@ describe("a bend", () => {
     test("every bend that flows on, built 600 ticks before, was one line with both neighbours from the first try to the end", () => {
         const late = lineCells(["bends-turbo", "lanes-turbo"]).filter(it => isFlowingBend(it.approach) && it.scenario.name.endsWith("-late"));
         expect(late.length).toBe(166);
-        for (const it of late) for (const {tick} of it.ready) expect(lineState(it.lane, it.approach, tick), it.scenario.name).toBe("one");
+        for (const it of late) for (let tick = it.ready[0].tick; tick <= it.from + it.run.ticks; tick++) expect(lineState(it.lane, it.approach, tick), it.scenario.name).toBe("one");
     });
 });
 
