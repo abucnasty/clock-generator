@@ -123,6 +123,11 @@ describe('maxRateText', () => {
             { why: 'a whole rate', rate: 30, text: '30/s' },
             { why: 'under 0.01, to 2 significant digits', rate: 0.0047, text: '0.0047/s' },
             { why: 'under 0.01, rounded down', rate: 0.00479, text: '0.0047/s' },
+            { why: 'just under 0.01, not rounded up to it', rate: 0.00999, text: '0.0099/s' },
+            { why: '0.01 but for float noise', rate: 0.009999999999999998, text: '0.01/s' },
+            { why: 'from 0.005 on, with both digits', rate: 0.00745, text: '0.0074/s' },
+            { why: 'nothing', rate: 0, text: '0/s' },
+            { why: 'less than nothing', rate: -1, text: '0/s' },
             { why: 'what the overbeaconed recycler destroys', rate: destroying(overbeaconed)!.per_copy, text: '639.22/s' },
         ];
         for (const { rate, text } of cases) {
@@ -132,6 +137,10 @@ describe('maxRateText', () => {
 });
 
 describe('the highest rounded setpoint', () => {
+    it.each([121.33, 9.99, 0.29, 0.0101, 0.01, 0.00999, 0.0099, 0.00745, 0.005, 0.0012])('is never more than the most printed beside it: %s', most => {
+        expect(highestRoundedRate(most)).toBeLessThanOrEqual(parseFloat(maxRateText(most, 'en-US')));
+    });
+
     it.each([
         // at 10 or more, a whole number
         [121.33, 121, 'Use 121/s'], [121, 121, 'Use 121/s'], [120.99999999999999, 121, 'Use 121/s'], [12345.6, 12345, 'Use 12345/s'],

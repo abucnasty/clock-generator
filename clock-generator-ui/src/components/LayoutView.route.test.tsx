@@ -340,6 +340,37 @@ describe('the import route mode of the Layout view', () => {
             expect(rings(inside.container)).toHaveLength(2);
         });
 
+        /** Whether the ring round the marked entity reaches under a box on the view */
+        const covered = (container: HTMLElement, cover: { left: number; top: number; right: number; bottom: number }) => {
+            const [[x, y, width]] = rings(container);
+            return x < cover.right && x + width > cover.left && y < cover.bottom && y + width > cover.top;
+        };
+        const zoom = 40 / LAYOUT_TILE_PX;
+        /** The view after the mark's pan, which its owner takes over */
+        const settled = (view: { x: number; y: number; zoom: number }, form: ConfigFormData) => {
+            const { container, onViewChange, redraw } = draw({ mark, view }, form);
+            redraw({ mark, view: onViewChange.mock.calls.at(-1)?.[0] ?? view });
+            return container;
+        };
+
+        it('brings it into view beside the overview map, not under it', () => {
+            // the machine is right of and below the view: the least pan ends in the lower right corner
+            const square = build({ machines: [...FORM.machines, machine(2, { prototype: 'assembling-machine-2', position: { x: 60, y: 60 } })] });
+            const container = settled({ x: 900, y: 700, zoom }, square);
+            const map = container.querySelector<HTMLElement>('[data-route-locator]')!;
+            const width = parseFloat(getComputedStyle(map).width), height = parseFloat(getComputedStyle(map).height);
+            expect([width, height].every(side => side > 50)).toBe(true);
+            expect(covered(container, { left: 800 - 8 - width - 2, top: 600 - 8 - height - 2, right: 792, bottom: 592 })).toBe(false);
+        });
+
+        it('brings it into view beside the zoom buttons, not under them, also one that was in view there', () => {
+            vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(32);
+            vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(92);
+            for (const view of [{ x: -1000, y: 900, zoom }, { x: 24 - 2.5 * 40, y: 600 - 24 - 2 * 40, zoom }]) {
+                expect(covered(settled(view, far), { left: 8, top: 500, right: 40, bottom: 592 })).toBe(false);
+            }
+        });
+
         it('rings each piece of a belt, moves to the named piece, and builds no scene for it', () => {
             const { container, redraw, onViewChange } = draw({}, far);
             const built = vi.mocked(routeSceneOf).mock.calls.length;
