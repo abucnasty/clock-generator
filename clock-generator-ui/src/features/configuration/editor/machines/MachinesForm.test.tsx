@@ -5,7 +5,6 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config, type FactorioData } from 'clock-generator/browser';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import '@/test/fastPage';
 import { serializeConfig } from '../../build/savedBuild';
 import { names, show } from '@/test/fixtures';
 import { furnaceBuild } from '@/test/furnaceBuild';
