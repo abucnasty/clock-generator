@@ -7,7 +7,7 @@ import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Duration, OpenRange } from "../../data-types";
 import { InserterStatus } from "../../state";
-import { withWindowsLengthened } from "../clock";
+import { withWindowsLengthened } from "../clock/clock";
 import { generateClockWithSwingBackoff } from "../generate-clock";
 import type { TrialRun } from "../plan/unclocked-run-build";
 import { portableFromSerializable, type SerializableEntityStateTransitions } from "../sequence/compact-history";

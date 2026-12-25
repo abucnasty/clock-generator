@@ -10,7 +10,7 @@ import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
 import * as planningBuild from "./plan/unclocked-run-build";
 import { constructPrimitiveRoundRobinPolling } from "./candidates/round-robin-polling-primitive";
-import { rotateRanges } from "./clock";
+import { rotateRanges } from "./clock/clock";
 import { exhaustiveCrossingKey } from "./trial";
 import { buildAsBuiltConfig, runClockOnBuild } from "./trial-core";
 import { exhaustiveStartPhases } from "./trial-start-phases";

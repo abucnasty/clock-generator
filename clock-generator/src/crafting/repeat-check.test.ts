@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../config/schema";
 import { Logger } from "../common/logger";
-import type { SerializableClockWindows } from "./clock";
+import type { SerializableClockWindows } from "./clock/clock";
 import { narrowedWindows, repeatCheckOf, sharedSourcesOf } from "./repeat-check";
 import type { TimetableLine } from "./run-log/timetable";
 import { observeFills, type FillReport } from "./fill-report";

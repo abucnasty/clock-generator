@@ -7,7 +7,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives } from "./alternatives-plan";
-import { switchesNothing } from "./enable-control-router";
+import { switchesNothing } from "./clock/enable-control-router";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
 
 const stub = vi.hoisted(() => ({

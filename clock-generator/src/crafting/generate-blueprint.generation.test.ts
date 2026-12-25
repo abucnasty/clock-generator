@@ -3,7 +3,7 @@ import { generateClockForConfig } from "./generate-clock";
 import { planClockAlternatives } from "./alternatives-plan";
 import { validateConfig, type ConfigValidation } from "./plan/validate-config";
 import { type ClockAlternative } from "./alternatives-types";
-import { type SerializableClockWindows } from "./clock";
+import { type SerializableClockWindows } from "./clock/clock";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { clocksOfTasks, entityRouteProblems, entityRouteProblemsOf, quiet, withSearches } from "./generate-blueprint-test-helpers";

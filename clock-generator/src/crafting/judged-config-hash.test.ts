@@ -8,7 +8,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
-import type { SerializableClockWindows } from "./clock";
+import type { SerializableClockWindows } from "./clock/clock";
 import { checkedLanesOf } from "./checked-lanes";
 import { type CopiesChecks, verdictWithCopies } from "./copies-verdict";
 import { quiet } from "./generate-blueprint-test-helpers";

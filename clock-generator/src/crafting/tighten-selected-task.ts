@@ -1,6 +1,6 @@
 import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
 import type { BlueprintGenerationResult, FractionalSwings } from "./plan/unclocked-run-types";
-import type { StrategyRef } from "./clock-strategy";
+import type { StrategyRef } from "./clock/clock-strategy";
 
 export const TIGHTEN_SELECTED_MAKER = "tighten-selected";
 const LABEL = "Tighten enable windows";

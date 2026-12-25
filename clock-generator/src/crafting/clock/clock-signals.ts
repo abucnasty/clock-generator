@@ -1,8 +1,8 @@
-import { FactorioBlueprint } from "../blueprints/blueprint";
-import { EntityId } from "../entities";
-import type { ChestDrillClock } from "./chest-drill-windows";
-import type { InserterCounters } from "./wake-ups/inserter-counters";
-import { windowDecidersOf } from "./installation";
+import { FactorioBlueprint } from "../../blueprints/blueprint";
+import { EntityId } from "../../entities";
+import type { ChestDrillClock } from "../chest-drill-windows";
+import type { InserterCounters } from "../wake-ups/inserter-counters";
+import { windowDecidersOf } from "../installation";
 
 /**
  * The signals a clock sends in a minute, beside its wake-ups (GOALS.md, goal 2): the activation signals of its window deciders.

@@ -11,7 +11,7 @@ import Fraction, { fraction } from "../../data-types/fraction";
 import { Entity, EntityId, type EntityRegistry } from "../../entities";
 import { ratioOf } from "../../entities/traits/ratio";
 import { createSignalPerInserterBlueprint, type SubtickClock } from "./blueprint";
-import { CircuitReplay } from "../circuit-replay";
+import { CircuitReplay } from "../clock/circuit-replay";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";

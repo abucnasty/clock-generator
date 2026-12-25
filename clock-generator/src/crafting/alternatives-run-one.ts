@@ -17,8 +17,8 @@ import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCo
 import { sharedItemDeadlockRisks } from './deadlock-risk';
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from './insights';
 import type { ChestDrillClock } from './chest-drill-windows';
-import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from './enable-control-router';
-import { clockBeltLabel } from './clock';
+import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from './clock/enable-control-router';
+import { clockBeltLabel } from './clock/clock';
 import { OpenRange } from '../data-types';
 import { primitive_recovery_rows, verificationPlanningConfigOf } from './candidates/round-robin-polling-primitive-policy';
 import { verifiedCheck } from './trial-as-built';
@@ -38,8 +38,8 @@ import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVe
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from './trial-core';
 import { disturbanceTrialOf, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, wakeUpsFromStartsOf } from './trial-long-run';
 import type { WakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
-import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from './clock-strategy';
-import { signalsPerMinuteOf } from './clock-signals';
+import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from './clock/clock-strategy';
+import { signalsPerMinuteOf } from './clock/clock-signals';
 import { StartDependence, startDependenceNote } from './start-dependence';
 import type { NotMadeClock } from './why-not-stable';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';

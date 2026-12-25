@@ -1,7 +1,7 @@
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, type Machine } from "../../entities";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { UnclockedRun } from "../plan/unclocked-run-build";
 import { costKey } from "../search";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";

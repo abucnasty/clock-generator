@@ -6,7 +6,7 @@ import { config_paths } from "../config/config-paths";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { withBuildFeeders } from "./copies-verdict";
 import { ConfigSchema, type Config } from "../config/schema";
-import type { SerializableClockWindows } from "./clock";
+import type { SerializableClockWindows } from "./clock/clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run-build";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";

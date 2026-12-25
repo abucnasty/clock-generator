@@ -6,7 +6,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema } from "../config/schema";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from "./clock";
+import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from "./clock/clock";
 import { test_config_paths } from "../../tests/configs/paths";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { blueprintFileFor, splitClockWindows } from "./installation";

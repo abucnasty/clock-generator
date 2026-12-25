@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CoordinatedSourcesNotApplicable, partGroups, sourceControlsOf, tiledWindows, upstreamOrder, type GroupedInserter } from "./coordinated-sources-groups";
 import { localChoiceFromStarts, localChoiceStarts, localChoiceWithCopies, onWindowCycles, type LocalChoiceJudge } from "../search/ordinary/coordinated-sources";
-import { EntityRouteError } from "../enable-control-router";
+import { EntityRouteError } from "../clock/enable-control-router";
 import { collectingParts, offerPart, partKey, partsWanted, coordinatedSourcesInputOf, type CoordinatedSourcesPart } from "./coordinated-sources-parts";
-import type { ClockStrategy } from "../clock-strategy";
+import type { ClockStrategy } from "../clock/clock-strategy";
 import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 
 const window = (start: number, end: number) => ({ start, end });

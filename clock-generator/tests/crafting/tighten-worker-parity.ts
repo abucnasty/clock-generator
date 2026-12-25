@@ -14,7 +14,7 @@ import type { AsBuiltRun } from "../../src/crafting/trial-as-built";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
-const routing = requireBuilt("../../dist/crafting/enable-control-router.js") as typeof import("../../src/crafting/enable-control-router");
+const routing = requireBuilt("../../dist/crafting/clock/enable-control-router.js") as typeof import("../../src/crafting/clock/enable-control-router");
 const tasks = requireBuilt("../../dist/crafting/alternatives-tasks.js") as typeof import("../../src/crafting/alternatives-tasks");
 const selected_tasks = requireBuilt("../../dist/crafting/tighten-selected-task.js") as typeof import("../../src/crafting/tighten-selected-task");
 const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("../../src/crafting/trial");

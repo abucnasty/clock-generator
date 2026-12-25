@@ -33,7 +33,7 @@ import { withBuildFeeders } from './copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from './lane-check-observer';
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
-import { EntityRouteError } from './enable-control-router';
+import { EntityRouteError } from './clock/enable-control-router';
 import { entityNamesInSentence } from './names/build-names';
 import { beltBufferChestIdsOf } from '../config/belt-buffer';
 import { modelLanesOf } from './shared-lane-lanes';

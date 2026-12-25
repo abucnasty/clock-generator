@@ -11,7 +11,7 @@ import { generateClockAlternatives } from "../../../src/crafting/alternatives";
 import {recordInFactorio} from "../../../src/harness/factorio-harness";
 import {recipesMaking} from "../../../src/harness/recording-output";
 import {composeProbeSource} from "../helpers/probe-source";
-import {clockHash} from "../../../src/crafting/clock-identity";
+import {clockHash} from "../../../src/crafting/clock/clock-identity";
 import {runSummary} from "./pickup-clock-capture";
 import {scaffold_clock_pins} from "./scaffold-recordings-clock-pins";
 
