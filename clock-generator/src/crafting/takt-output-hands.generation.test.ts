@@ -12,7 +12,7 @@ import * as exportWindows from "./generate/chest-drill-windows";
 import { generateClockForConfig } from "./generate/generate-clock";
 import type { AsBuiltStabilityCheck } from "./assessment";
 import { withMakerLog, type MakerLogEvent } from "./run-log/maker-log";
-import type { NotMadeClock } from "./why-not-stable";
+import type { NotMadeClock } from "./explain/why-not-stable";
 import { withQuietSampledStarts } from "./plan/run-memo";
 import { currentRunMemo } from "./plan/run-backend";
 import { checkTaktPlanningHands, checkTaktRecordedAllowance, checkTaktReplayHands } from "./plan/takt-output-hands";

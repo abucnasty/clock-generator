@@ -6,7 +6,7 @@ const [key, belts = "off", swings] = process.argv.slice(2);
 const { dist, quiet, loadSample } = require("./lib");
 const { generateClockAlternatives, generateQuietClockAlternatives } = dist("crafting/alternatives/alternatives.js");
 const { clockBeltLabel } = dist("crafting/clock/clock.js");
-const { deadlockRiskNote } = dist("crafting/deadlock-risk.js");
+const { deadlockRiskNote } = dist("crafting/explain/deadlock-risk.js");
 
 (async () => {
     const config = await loadSample(key, belts === "on");

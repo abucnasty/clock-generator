@@ -33,7 +33,7 @@ import { TargetProductionRate } from '../generate/target-production-rate';
 import { DisturbanceTrialAssessment } from '../trial/trial';
 import { isWakeLessLongRunPeriod } from '../trial/trial-long-run';
 import type { WakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
-import { notTriedSentence } from '../why-not-stable';
+import { notTriedSentence } from '../explain/why-not-stable';
 import { isInternalError } from '../shared-lanes/copies-verdict';
 import { confirmationCutNote } from '../trial/confirmation-cut';
 import { buildToNameOf } from '../names/build-names';

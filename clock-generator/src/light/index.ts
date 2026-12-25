@@ -71,7 +71,7 @@ export { canonicalVerificationJson, deeperVerificationSignature } from "../craft
 
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";
 
-export { whyNotStable, whyNotStableClockOf } from "../crafting/why-not-stable";
+export { whyNotStable, whyNotStableClockOf } from "../crafting/explain/why-not-stable";
 
 export { withOtherClocks } from "../crafting/shared-lanes/other-clocks";
 
