@@ -10,15 +10,62 @@ export interface DropCase {
     /** The hand to force, 16 for the legendary stack inserter of the calibration */
     hand?: number;
     /** Copper stacks put on both lanes at the start of the line from tick 1 to `stop`: at the ticks of `ticks` in every `period`, shifted by `phase` */
-    traffic?: {ticks: number[]; period: number; phase: number; stop: number};
+    traffic?: {ticks: number[]; period: number; phase: number; stop: number; /** How far along the line each of `ticks` is put, in 1/256 tile (default 0) */ ahead?: number[]};
     /** Copper stacks on each lane at the end of a dead-end line, put there before the chest is filled */
     queue?: number;
+    /** Tick this line's chest is filled, when not the run's; its stream and its log move with it */
+    go?: number;
+    /** Tick the line is built, when not before the first */
+    build?: number;
+    /** Free slots between the underground ends (default 2) */
+    tunnel?: number;
+    /** Belts that lead into the line before slot 0 */
+    lead?: number;
+    /** A machine of three tiles whose output the inserter takes, in place of the chest */
+    source?: string;
+    /** Every line is filled with standing stacks when it is built */
+    fill?: boolean;
+    /** The sink empties the last piece only every so many ticks */
+    gate?: number;
+    /** Log every line of every piece */
+    whole?: boolean;
+    /** Log which neighbouring lines the game holds as one */
+    joins?: boolean;
+    /** Iron plates in the source (default 64) */
+    items?: number;
+    /** Ticks logged after the chest is filled, when not the run's */
+    ticks?: number;
+    /** Log only the hand, and only when it changes */
+    brief?: boolean;
+    /** The slot an inserter beside a straight line drops in (default 3) */
+    drop_slot?: number;
+    /** A side belt of four pieces onto the line from this side, or one from each */
+    side?: "left" | "right" | "both";
+    /** The slot the side belt runs onto (default 3) */
+    side_slot?: number;
+    /** The stream of the side belt, on both its lanes */
+    side_traffic?: DropCase["traffic"];
+    /** Log this lane of the line alone, the last piece of a side belt, and every stack of the hand */
+    lane?: 1 | 2;
+    /** A straight line that ends without a sink */
+    dead_end?: boolean;
+    /** Copper stacks standing on `lane` from the end of the line backwards, over as many pieces as they need */
+    backlog?: number;
+    /** From tick `first` on `counts[k]` stacks of `lane` are removed, then `gaps[k]` ticks pass: those furthest along, or the first not past `at` (1/256 tile from the line's start) */
+    take?: {first: number; gaps: number[]; counts: number[]; at?: number};
+    /** An inserter across the line that takes from it beside `slot`, from tick `from` on */
+    consumer?: {name: string; quality?: string; hand?: number; slot: number; from: number};
+    /** The stream runs on `lane` only */
+    one_lane?: boolean;
 }
 
 export type Approach =
     | "left" | "right" | "back" | "front"
     | "entrance-left" | "entrance-right" | "exit-left" | "exit-right"
-    | "entrance-from-upstream" | "entrance-from-downstream" | "exit-from-upstream" | "exit-from-downstream";
+    | "entrance-from-upstream" | "entrance-from-downstream" | "exit-from-upstream" | "exit-from-downstream" | BendApproach;
+/** A bend in slot 3: from `beside` (upstream of the way it faces out) or `facing` (opposite the belt that feeds it), and from in `front` of one that ends the line;
+ *  a long-handed inserter two slots away, `over` the way the bend faces out or `behind` the belt that feeds it, drops on the outer lane */
+type BendApproach = `bend-${"left" | "right"}-${"beside" | "facing" | "end-front" | "end-beside" | "end-facing" | "over" | "behind"}`;
 
 /** One game run: the lines built side by side, logged every tick from just before the chest is filled */
 export interface DropRun {
@@ -29,7 +76,14 @@ export interface DropRun {
     ticks: number;
     force?: {inserter_stack_size_bonus?: number; bulk_inserter_capacity_bonus?: number; belt_stack_size_bonus?: number};
     scenarios: DropCase[];
+    /** The recording also keeps the lane around the drop spot, and which lines the game held as one */
+    lane?: boolean;
+    /** Scenarios that did not test what their name says. They are built, so that every other one stands where it was recorded, but not kept or compared */
+    left_out?: string[];
 }
+
+/** Belt speed in 1/256 tile a tick */
+export const STEP = 32;
 
 export const GO = 40;
 export const TICKS = 150;
@@ -118,4 +172,399 @@ export const KIND_RUNS: DropRun[] = ([1, 3, 4] as const).map(size => ({
     name: `kinds-${size}`, go: GO, ticks: TICKS, force: {belt_stack_size_bonus: size - 1}, scenarios: kindCases(),
 }));
 
+/** The room a stack takes on a lane, in 1/256 tile */
+export const SPACING = 64;
+/** A stream with a stack in one of every `places` places of the lane */
+const everyPlaces = (places: number) => ({ticks: [0], ahead: [0], period: places * SPACING / STEP});
+
+/**
+ * Streams for a test of the landing rule, made only when DROP_TIMING_RUNS names the run. Every stack is asked for once, by the place it
+ * reaches in one tick: the tick a hand first tries to drop, a place being in 1/256 tile along the line. The places are drawn by a seeded generator, so the cases are the same in every run.
+ */
+const FIRST_TRY = 5;
+const SPOTS = {left: 896, right: 896, back: 179} as const;
+type Side = keyof typeof SPOTS;
+/** The tick the second hand first tries to drop when the lane was empty for the first */
+const SECOND_TRY = 81;
+
+function random(seed: number): (from: number, to: number) => number {
+    let state = seed;
+    return (from, to) => {
+        state = (state + 0x6d2b79f5) | 0;
+        let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+        mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+        return from + Math.floor(((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296 * (to - from + 1));
+    };
+}
+/** Stacks that stand at `places` in tick `at` if nothing holds them up */
+function streamAt(at: number, places: number[]): NonNullable<DropCase["traffic"]> {
+    const ticks: number[] = [], ahead: number[] = [];
+    for (const place of [...places].sort((a, b) => b - a)) {
+        const steps = Math.floor((place - 1 - STEP) / STEP);
+        if (at - steps < 1) throw new Error(`a stack cannot reach ${place} by tick ${at}`);
+        ticks.push(at - steps);
+        ahead.push(place - 1 - STEP - steps * STEP);
+    }
+    return {ticks, ahead, period: 1_000_000, phase: 0, stop: 10_000};
+}
+
+function landingCases(): DropCase[] {
+    const at = GO + FIRST_TRY, draw = random(7001);
+    const {label, ...base} = LEGENDARY_STACK;
+    const cases: DropCase[] = [];
+    const add = (approach: Side, state: string, places?: number[], tick = at) =>
+        cases.push({name: `${approach}-east-${label}-${state}`, approach, direction: "east", ...base, ...(places && {traffic: streamAt(tick, places)})});
+    const sides = ["left", "right", "back"] as const;
+    for (const side of sides) add(side, "empty");
+    // a lone stack on the drop spot, just behind it and just before it, for the first hand and for the second
+    for (const side of sides) for (const off of [-2, -1, 0, 1, 2]) add(side, `lone${off}`, [SPOTS[side] + off]);
+    for (const side of sides) for (const off of [-1, 0, 1]) add(side, `second${off}`, [SPOTS[side] + off], SECOND_TRY);
+    // a stack on the spot behind another one
+    for (const side of ["left", "back"] as const) for (const gap of new Set([64, 65, 72, 64 + STEP / 2, 63 + STEP, 64 + STEP, 65 + STEP, 96 + STEP]))
+        add(side, `spot-behind${gap}`, [SPOTS[side] + gap, SPOTS[side]]);
+    // two stacks near the spot, their gap up to a step wider than a stack, and a third far behind
+    for (const [side, count] of [["left", 30], ["right", 10], ["back", 10]] as const) for (let k = 0; k < count; k++) {
+        const lead = SPOTS[side] + draw(0, STEP + 64), next = lead - 64 - draw(1, STEP + 12);
+        add(side, `pair${k}`, [lead, next, next - draw(200, 500)]);
+    }
+    // long streams with uneven gaps, at every place between the steps
+    const last = SPOTS.left + 300;
+    for (const [side, count] of [["left", 24], ["right", 12], ["back", 24]] as const) for (let k = 0; k < count; k++) {
+        const places: number[] = [];
+        for (let place = last - draw(0, 255); place > 1 + STEP - (TICKS + GO - at) * STEP;) {
+            places.push(place);
+            const kind = draw(0, 3);
+            place -= 64 + (k % 3 === 2 ? draw(0, 400) : kind === 0 ? 0 : kind === 1 ? draw(1, STEP + 8) : draw(0, k % 3 === 0 ? 128 : 224));
+        }
+        add(side, `uneven${k}`, places);
+    }
+    // even streams that stand at other places between the steps than one past a multiple of eight
+    for (const side of ["left", "back"] as const) for (const [state, gaps] of [["d25", [256]], ["d50", [128]], ["d75", [64, 64, 128]]] as const) for (let k = 0; k < 4; k++) {
+        const places: number[] = [], start = last - 8 * draw(0, 31) + [2, 3, 4, 7][k]! - 4;
+        for (let place = start, n = 0; place > 1 + STEP - (TICKS + GO - at) * STEP; place -= gaps[n++ % gaps.length]!) places.push(place);
+        add(side, `${state}-other${k}`, places);
+    }
+    // from behind, a lone stack around the start of the next piece; one state repeated in other cells, alone, behind another and before another
+    const border = 256;
+    for (let place = border - 1; place <= SPOTS.back + STEP + 65; place++) add("back", `border${place}`, [place]);
+    for (let k = 0; k < 14; k++) add("back", `border257-again${k}`, [257]);
+    for (let k = 0; k < 7; k++) add("back", `border257-led${k}`, [321, 257]);
+    for (let k = 0; k < 7; k++) add("back", `border257-followed${k}`, [257, 129]);
+    return cases;
+}
+const LANDING_RUN: DropRun = {name: "landing-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: landingCases()};
+
+/**
+ * Underground ends on lines of different age, made only when DROP_TIMING_RUNS names the run. Every state is built three ways: `early`, the chest is
+ * filled 40 ticks after the line was built, as in the stack runs; `late`, on a line 640 ticks old; and `fresh`, at the tick of `late` on a line that
+ * is then 40 ticks old. Cells of one state differ in that alone; cells of one age differ from the empty cell in what their name says.
+ */
+const LATE = 640;
+const AGES = {early: {}, late: {go: LATE}, fresh: {go: LATE, build: LATE - GO}} as const;
+type Age = keyof typeof AGES;
+const ENDS: Approach[] = ["entrance-left", "entrance-right", "entrance-from-upstream", "entrance-from-downstream", "exit-left", "exit-right", "exit-from-upstream", "exit-from-downstream"];
+function ageCases(): DropCase[] {
+    const {label, ...base} = LEGENDARY_STACK, cases: DropCase[] = [];
+    const add = (approach: Approach, state: string, ages: readonly Age[], more: Partial<DropCase> = {}) => {
+        for (const age of ages) cases.push({name: `${approach}-east-${label}-${state}-${age}`, approach, direction: "east", ...base, whole: true, joins: true, ...AGES[age], ...more});
+    };
+    const all = ["early", "late", "fresh"] as const, two = ["early", "late"] as const;
+    for (let copy = 0; copy < 3; copy++) for (const approach of ENDS) add(approach, `empty${copy}`, all);
+    for (const approach of ["left", "back", "front"] as const) add(approach, "empty", all);
+    // from behind on a straight line: a lone stack just over the start of the next piece
+    for (let copy = 0; copy < 10; copy++) add("back", `border${copy}`, all, {traffic: streamAt(GO + FIRST_TRY, [257])});
+    // what the inserter takes from
+    for (const approach of ["exit-left", "entrance-left"] as const) add(approach, "furnace", two, {source: "electric-furnace"});
+    add("exit-from-upstream", "tunnel4-chest", two, {tunnel: 4});
+    add("exit-from-upstream", "tunnel4-furnace", two, {tunnel: 4, source: "electric-furnace"});
+    // the length of the tunnel
+    for (const approach of ["exit-left", "entrance-left"] as const) for (const tunnel of [0, 1, 6]) add(approach, `tunnel${tunnel}`, two, {tunnel});
+    add("exit-from-upstream", "tunnel6", two, {tunnel: 6});
+    // belts that lead into the entrance (an inserter behind it leaves no room for them)
+    for (const approach of ENDS) if (approach !== "entrance-from-upstream") add(approach, "lead3", two, {lead: 3});
+    // a line that stands full and moves on every 16 or 32 ticks
+    for (const approach of ["exit-left", "entrance-left", "exit-from-upstream", "entrance-from-downstream"] as const) for (const gate of [16, 32]) add(approach, `standing${gate}`, two, {fill: true, gate});
+    // the streams of the stack runs, late
+    for (const approach of ENDS) if (approach !== "exit-from-downstream") {
+        for (const [state, density] of Object.entries(DENSITIES)) if (state !== "d75") for (const phase of density.phases)
+            add(approach, `${state}-p${phase}`, ["late"], {traffic: {ticks: [...density.ticks], period: density.period, phase, stop: 10_000}});
+        add(approach, "full", ["late"], {traffic: {ticks: [0], period: 2, phase: 0, stop: FULL_STOP}});
+    }
+    for (const queue of [2, 3, 4]) add("exit-from-downstream", `queue${queue}`, ["late"], {queue});
+    return cases;
+}
+const AGE_RUN: DropRun = {name: "age-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: ageCases(),
+    // the sink had emptied the filled line before these hands started
+    left_out: ageCases().map(it => it.name).filter(name => /-standing\d+-late$/.test(name))};
+
+/**
+ * New streams onto underground ends, made only when DROP_TIMING_RUNS names the run: every stream on a line built just before its first stack (`young`,
+ * the game has seldom joined its pieces yet) and on one built long before (`late`). The places are drawn as in the landing runs.
+ */
+const END_SPOTS = {"entrance-left": 128, "entrance-right": 128, "entrance-from-upstream": 128, "entrance-from-downstream": 77, "exit-left": 897, "exit-right": 897, "exit-from-upstream": 947} as const;
+function endCases(): DropCase[] {
+    const at = GO + FIRST_TRY, draw = random(9101), {label, ...base} = LEGENDARY_STACK, cases: DropCase[] = [];
+    const add = (approach: Approach, state: string, places?: number[]) => {
+        const traffic = places && streamAt(at, places), first = Math.min(GO, ...(traffic?.ticks ?? []));
+        for (const [age, build] of [["young", LATE - GO + first - 1], ["late", undefined]] as const) cases.push({name: `${approach}-east-${label}-${state}-${age}`, approach,
+            direction: "east", ...base, whole: true, joins: true, go: LATE, ...(build !== undefined && {build}), ...(traffic && {traffic})});
+    };
+    add("exit-from-downstream", "empty");
+    for (const [approach, spot] of Object.entries(END_SPOTS) as [Approach, number][]) {
+        add(approach, "empty");
+        for (const off of [-STEP - 1, -1, 0, 1, STEP, 63]) if (spot + off > 1) add(approach, `lone${off}`, [spot + off]);
+        for (let k = 0; k < 8; k++) {
+            const lead = spot + draw(0, STEP + 64), next = lead - 64 - draw(0, STEP + 12);
+            add(approach, `pair${k}`, [lead, next, next - draw(64, 300)]);
+        }
+        for (let k = 0; k < 9; k++) {
+            const places: number[] = [];
+            for (let place = spot + 100 - draw(0, 127); place > 1 + STEP - (TICKS + GO - at) * STEP;) {
+                places.push(place);
+                place -= 64 + (draw(0, 3) === 0 ? 0 : draw(1, k % 2 ? 128 : 300));
+            }
+            add(approach, `uneven${k}`, places);
+        }
+        for (let k = 0; k < 4; k++) cases.push({name: `${approach}-east-${label}-long${k}`, approach, direction: "east", ...base, joins: true, whole: true, brief: true, items: 4800, ticks: 5000,
+            ...(k % 2 === 1 && approach !== "entrance-from-upstream" && {lead: 3})});
+    }
+    return cases;
+}
+const END_RUN: DropRun = {name: "ends-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: endCases()};
+
+/**
+ * Drops onto a bend and around a tile that a belt loads from the side, made only when DROP_TIMING_RUNS names the run. As in the ends run every state is on a
+ * line built just before its first stack (`young`) and on one built long before (`late`); the two differ in that alone. The streams aim at BEND_AIM, places near
+ * the drop spot that were worked out before the game showed it; they are no measurement of it.
+ */
+const BEND_AIM = {beside: 838, facing: 804} as const;
+/** The first tick probe.lua puts a stack of a stream on: its period runs from before tick 1 */
+const firstTick = (stream: DropCase["traffic"]) => stream ? Math.min(...stream.ticks.map(it => ((it + stream.phase - 1) % stream.period + stream.period) % stream.period + 1)) : Infinity;
+/** Start ticks that bring a lane without gaps to the spot in every place it can have */
+const FULL_STARTS = [0, 1];
+function bendCases(): DropCase[] {
+    const at = GO + FIRST_TRY, draw = random(3301), cases: DropCase[] = [];
+    const {label: _, ...base} = LEGENDARY_STACK;
+    type Stream = DropCase["traffic"];
+    const add = (name: string, approach: Approach, lane: 1 | 2, more: Partial<DropCase> = {}, ages: readonly string[] = ["young", "late"]) => {
+        const first = Math.min(GO, firstTick(more.traffic), firstTick(more.side_traffic));
+        for (const age of ages) cases.push({name: `${name}-${age}`, approach, direction: "east", ...base, whole: true, joins: true, lane, go: LATE,
+            ...(age === "young" && {build: LATE - GO + first - 1}), ...more});
+    };
+    const long = (name: string, approach: Approach, lane: 1 | 2, more: Partial<DropCase> = {}) =>
+        cases.push({name: `${name}-long`, approach, direction: "east", ...base, whole: true, joins: true, lane, brief: true, items: 4800, ticks: 5000, ...more});
+    const full = (phase: number): Stream => ({...everyPlaces(1), phase, stop: FULL_STOP});
+    const even = (places: number, phase: number): Stream => ({...everyPlaces(places), phase, stop: 10_000});
+    const uneven = (last: number, gap: number): Stream => {
+        const places: number[] = [];
+        for (let place = last - draw(0, 127); place > 1 + STEP - (TICKS + GO - at) * STEP;) {
+            places.push(place);
+            place -= 64 + (draw(0, 3) === 0 ? 0 : draw(1, gap));
+        }
+        return streamAt(at, places);
+    };
+
+    for (const turn of ["right", "left"] as const) {
+        const inner = turn === "right" ? 2 : 1, outer = 3 - inner as 1 | 2;
+        for (const from of ["beside", "facing"] as const) {
+            const approach = `bend-${turn}-${from}` as const, spot = BEND_AIM[from];
+            const stream = (state: string, traffic?: Stream) => add(`${approach}-${state}`, approach, inner, {...(traffic && {traffic})});
+            stream("empty");
+            for (const phase of [0, 1, 2, 3]) stream(`d25p${phase}`, even(4, phase));
+            for (const phase of [0, 1]) stream(`d50p${phase}`, even(2, phase));
+            for (const phase of FULL_STARTS) stream(`full${phase}`, full(phase));
+            for (const off of [-STEP - 1, -1, 0, 1, STEP, 63]) stream(`lone${off}`, streamAt(at, [spot + off]));
+            for (let k = 0; k < 6; k++) {
+                const lead = spot + draw(0, STEP + 64), next = lead - 64 - draw(0, STEP + 12);
+                stream(`pair${k}`, streamAt(at, [lead, next, next - draw(64, 300)]));
+            }
+            for (let k = 0; k < 6; k++) stream(`uneven${k}`, uneven(spot + 100, k % 2 ? 128 : 300));
+            long(approach, approach, inner);
+            long(`${approach}-d50`, approach, inner, {traffic: even(2, 0)});
+        }
+        for (const from of ["end-front", "end-beside", "end-facing"] as const) {
+            const approach = `bend-${turn}-${from}` as const, lane = from === "end-front" ? outer : inner;
+            add(`${approach}-empty`, approach, lane);
+            for (const queue of from === "end-front" ? [1, 2, 3] : [1]) add(`${approach}-queue${queue}`, approach, lane, {queue});
+            if (from === "end-front") add(`${approach}-d25p0`, approach, lane, {traffic: even(4, 0)});
+        }
+    }
+
+    // a straight line: `at` the slot a side belt runs onto, one before it and one after it; `loaded` when that belt loads the lane the hand drops on
+    const place = {before: 2, at: 3, after: 4} as const, spotAt = (where: keyof typeof place) => place[where] * 256 + 128;
+    type Side = {side?: DropCase["side"]; side_slot?: number; side_traffic?: Stream};
+    const line = (name: string, approach: Approach, lane: 1 | 2, drop_slot: number | undefined, side: Side, mains: [string, Stream][], sides: [string, Stream][]) => {
+        for (const [main, traffic] of mains) for (const [load, side_traffic] of sides)
+            add(`${name}-${main}-by-${load}`, approach, lane, {...(drop_slot !== undefined && {drop_slot}), ...side, ...(traffic && {traffic}), ...(side_traffic && {side_traffic})});
+    };
+    const empty: [string, Stream] = ["empty", undefined], d50: [string, Stream] = ["d50", even(2, 0)], d25: [string, Stream] = ["d25", even(4, 1)];
+    const fulls = FULL_STARTS.map((phase): [string, Stream] => [`full${phase}`, full(phase)]), full0 = fulls[0]!;
+    const streams = (count: number, last: number): [string, Stream][] => Array.from({length: count}, (_, k): [string, Stream] => [`uneven${k}`, uneven(last, k % 2 ? 128 : 300)]);
+    const main = [empty, d25, d50, ...streams(4, spotAt("at") + 100)], load = [empty, d25, d50, full0, ...streams(3, 1100)];
+    line("at-loaded-left", "left", 2, 3, {side: "right"}, main, load);
+    line("at-loaded-left", "left", 2, 3, {side: "right"}, fulls, [empty, d50]);
+    // the same line and streams without a side belt
+    line("at-none-left", "left", 2, 3, {}, [...main, ...fulls], [empty]);
+    line("at-loaded-right", "right", 1, 3, {side: "left"}, [empty, d50, full0], [empty, d50, full0]);
+    for (const where of ["before", "after"] as const) {
+        const mains = [empty, d50, ...streams(3, spotAt(where) + 100)], loads = [empty, d50, full0, ...streams(1, 1100)];
+        line(`${where}-loaded-left`, "left", 2, place[where], {side: "right"}, mains, loads);
+        line(`${where}-loaded-left`, "left", 2, place[where], {side: "right"}, [full0], [empty, d50]);
+        // the other lane: the same inserter, line and streams, the side belt from its own side
+        line(`${where}-other-left`, "left", 2, place[where], {side: "left"}, [empty, d50, full0], [empty, d50, full0]);
+    }
+    // in line: from behind a tile with a belt from each side, and from in front of the line's last tile
+    line("at-loaded-back", "back", 2, undefined, {side: "both", side_slot: 0}, [empty], [empty, d25, d50, full0, ...streams(3, 1100)]);
+    line("at-loaded-front", "front", 2, undefined, {side: "right", side_slot: 7}, [empty], [empty, d25]);
+    line("at-other-front", "front", 2, undefined, {side: "left", side_slot: 7}, [empty], [empty, d25, full0]);
+    for (const queue of [2, 3]) for (const [name, side] of [["loaded", "right"], ["other", "left"]] as const) add(`at-${name}-front-queue${queue}-by-empty`, "front", 2, {side, side_slot: 7, queue});
+    long("at-loaded-left-empty-by-empty", "left", 2, {side: "right"});
+    long("at-loaded-left-empty-by-d25", "left", 2, {side: "right", side_traffic: even(4, 1)});
+    long("at-none-left-empty-by-empty", "left", 2);
+    long("at-loaded-left-d25-by-d25", "left", 2, {side: "right", traffic: even(4, 0), side_traffic: even(4, 1)});
+    long("at-loaded-right-empty-by-empty", "right", 1, {side: "left"});
+    long("at-loaded-back-empty-by-empty", "back", 2, {side: "both", side_slot: 0});
+    for (const where of ["before", "after"] as const) for (const side of ["right", "left"] as const)
+        long(`${where}-${side === "right" ? "loaded" : "other"}-left-empty-by-d25`, "left", 2, {drop_slot: place[where], side, side_traffic: even(4, 1)});
+    return cases;
+}
+const BEND_RUN: DropRun = {name: "bends-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: bendCases()};
+
+/**
+ * The other inserter kinds and qualities on an occupied lane, a lane that stands full up to the drop spot and moves on only when a stack is taken downstream, and the
+ * outer lane of a bend that flows on. Made only when DROP_TIMING_RUNS names the run. Every line is built 600 ticks before its chest is filled, but for the `young` bends.
+ * Each of the five electric kinds comes in two qualities and each quality twice; every one meets the same lane: its stream is timed to its own first try.
+ */
+export const FIRST_TRIES = {"inserter": {normal: 35, epic: 18}, "long-handed-inserter": {uncommon: 19, legendary: 9}, "fast-inserter": {normal: 12, rare: 7},
+    "bulk-inserter": {uncommon: 9, epic: 6}, "stack-inserter": {rare: 7, legendary: 4}} as const;
+interface Arm {inserter: string; quality: string; wait: number}
+const ARMS: Arm[] = Object.entries(FIRST_TRIES).flatMap(([inserter, qualities]) => Object.entries(qualities).map(([quality, wait]) => ({inserter, quality, wait})));
+const REFERENCE = ARMS.at(-1)!;
+/** Which of the drawn streams are used: those on which two rules for the landing part within the first four stacks, so that the game decides between them */
+const KEPT_STREAMS: Record<Side, {pair: number[]; uneven: number[]}> = {
+    left: {pair: [0, 1, 2], uneven: [0, 2, 3, 4]}, right: {pair: [0, 1], uneven: [1, 2]}, back: {pair: [0, 1, 2], uneven: [1, 3, 4]},
+};
+const LANES_SEED = 5501;
+/** The streams of a side, DRAWN of each sort, drawn by a seeded generator */
+const DRAWN = 60;
+function drawnStreams(): Record<Side, {pair: number[][]; uneven: number[][]}> {
+    const draw = random(LANES_SEED);
+    const of = (side: Side) => ({
+        pair: Array.from({length: DRAWN}, () => {
+            const lead = SPOTS[side] + draw(0, STEP + 64), next = lead - 64 - draw(1, STEP + 12);
+            return [lead, next, next - draw(200, 500)];
+        }),
+        uneven: Array.from({length: DRAWN}, (_, k) => {
+            const places: number[] = [];
+            for (let place = SPOTS[side] + 150 - draw(0, 127); place > 1 + STEP - (TICKS + GO) * STEP;) {
+                places.push(place);
+                place -= 64 + (draw(0, 3) === 0 ? 0 : draw(1, k % 2 ? 128 : 300));
+            }
+            return places;
+        }),
+    });
+    return {left: of("left"), right: of("right"), back: of("back")};
+}
+function kindLaneCases(): DropCase[] {
+    const cases: DropCase[] = [], streams = drawnStreams(), sides = ["left", "right", "back"] as const;
+    const laneOf = (side: Approach) => side === "right" ? 1 : 2;
+    const add = (name: string, approach: Approach, arm: Arm, more: Partial<DropCase>) =>
+        cases.push({name, approach, direction: "east", inserter: arm.inserter, quality: arm.quality, items: 480, whole: true, joins: true, lane: laneOf(approach), go: LATE, ...more});
+    const full = (phase: number, wait: number): DropCase["traffic"] => ({...everyPlaces(1), phase: phase + wait, stop: FULL_STOP + wait});
+
+    // a moving lane: the same streams for every kind and quality
+    for (const arm of ARMS) for (const side of sides) {
+        const at = GO + 1 + arm.wait, stream = (state: string, traffic?: DropCase["traffic"]) => add(`${side}-${arm.inserter}-${arm.quality}-${state}`, side, arm, {...(traffic && {traffic})});
+        for (const off of side === "left" ? [-1, 0, 1] : [0]) stream(`lone${off}`, streamAt(at, [SPOTS[side] + off]));
+        for (const sort of ["pair", "uneven"] as const) for (const k of KEPT_STREAMS[side][sort]) stream(`${sort}${k}`, streamAt(at, streams[side][sort][k]!));
+        for (const phase of side === "left" ? FULL_STARTS : [0]) stream(`full${phase}`, full(phase, arm.wait));
+    }
+
+    // a lane that stands full to a place near the spot; `taken` ticks are counted from the hand's first try
+    const draw = random(LANES_SEED + 500);
+    const standing = (name: string, approach: Approach, arm: Arm, backlog: number, more: Partial<DropCase>) =>
+        add(`standing-${approach}-${arm.inserter}-${arm.quality}-${backlog}-${name}`, approach, arm, {dead_end: true, one_lane: true, backlog, ...more});
+    const even = (arm: Arm, after: number, gap: number, count = 1, at?: number): DropCase["take"] => {
+        const times = Math.floor((TICKS - after - 10) / gap);
+        return {first: GO + 1 + arm.wait + after, gaps: Array(times).fill(gap) as number[], counts: Array(times).fill(count) as number[], ...(at !== undefined && {at})};
+    };
+    const irregular = Array.from({length: 6}, (_, k) => {
+        const gaps = Array.from({length: 40}, () => draw(1, k % 2 ? 6 : 12));
+        return {gaps, counts: gaps.map(() => k < 3 ? 1 : draw(1, 3))};
+    });
+    const taken = (arm: Arm, k: number, at?: number): DropCase["take"] => ({first: GO + 1 + arm.wait + 6, ...irregular[k]!, ...(at !== undefined && {at})});
+    // one stack at a time, far apart, in every start tick; the queue ends 3 stacks past the spot to 3 before it, or at the start of the line
+    const gap = 9;
+    for (const backlog of [16, 17, 18, 19, 20, 21, 22, 32]) for (const phase of FULL_STARTS) standing(`one${phase}`, "left", REFERENCE, backlog, {take: even(REFERENCE, 6 + phase, gap)});
+    // nothing is taken: the hand has to wait for good
+    for (const backlog of [16, 19, 20]) standing("none", "left", REFERENCE, backlog, {});
+    // several stacks at once, taken so fast that the lane never stands, or from the middle of the queue
+    for (const backlog of [19, 20, 32]) {
+        for (const count of [2, 4]) standing(`by${count}`, "left", REFERENCE, backlog, {take: even(REFERENCE, 6, gap * 2, count)});
+        for (const quick of [1, 2]) standing(`every${quick}`, "left", REFERENCE, backlog, {take: even(REFERENCE, 6, quick)});
+        for (const at of [SPOTS.left + 63, SPOTS.left + 128, 1400]) standing(`at${at}`, "left", REFERENCE, backlog, {take: even(REFERENCE, 6, gap, 1, at)});
+        for (let k = 0; k < 6; k++) standing(`uneven${k}`, "left", REFERENCE, backlog, {take: taken(REFERENCE, k)});
+    }
+    // stacks of a stream run onto the queue while it stands and moves
+    for (const backlog of [15, 17, 19]) for (let k = 0; k < 6; k++) {
+        // so few that the queue does not reach the start of the line
+        const places = streams.left.uneven[k]!.slice(0, 10).map(it => it - 160);
+        standing(`fed${k}`, "left", REFERENCE, backlog, {traffic: streamAt(GO + 1 + REFERENCE.wait, places), take: taken(REFERENCE, k)});
+    }
+    // from the other side, from behind and from in front
+    for (const [approach, backlogs] of [["right", [19, 20]], ["back", [28, 29, 30, 31, 32]], ["front", [1, 2, 3, 4, 8]]] as const) for (const backlog of backlogs) {
+        standing("one0", approach, REFERENCE, backlog, {take: even(REFERENCE, 6, gap)});
+        for (const k of [1, 4]) standing(`uneven${k}`, approach, REFERENCE, backlog, {take: taken(REFERENCE, k)});
+    }
+    // the other kinds, one quality each
+    for (const arm of ARMS.filter((_, k) => k % 2 === 1 && k < 8)) {
+        for (const backlog of [18, 19, 20]) standing("one0", "left", arm, backlog, {take: even(arm, 6, gap)});
+        for (const backlog of [19, 32]) for (const k of [1, 4]) standing(`uneven${k}`, "left", arm, backlog, {take: taken(arm, k)});
+        standing("uneven1", "back", arm, 30, {take: taken(arm, 1)});
+    }
+    // an inserter takes the stacks, one a swing
+    for (const backlog of [18, 19, 20, 32]) for (const [name, quality, from] of [["fast-inserter", "normal", 6], ["fast-inserter", "normal", 7], ["stack-inserter", "legendary", 6]] as const)
+        standing(`by-${name}-${from}`, "left", REFERENCE, backlog, {consumer: {name, quality, hand: 1, slot: 7, from: GO + 1 + REFERENCE.wait + from}});
+
+    // the outer lane of a bend that flows on, only in reach of the long-handed inserter
+    const long = ARMS.filter(it => it.inserter === "long-handed-inserter").at(-1)!, bend = {over: 916, behind: 766} as const;
+    for (const turn of ["right", "left"] as const) for (const from of ["over", "behind"] as const) {
+        const approach = `bend-${turn}-${from}` as const, spot = bend[from], lane = turn === "right" ? 1 : 2, at = GO + 1 + long.wait, bends = random(LANES_SEED + 900);
+        const stream = (state: string, traffic?: DropCase["traffic"], ages: readonly string[] = ["young", "late"]) => {
+            const first = Math.min(GO, firstTick(traffic));
+            for (const age of ages) add(`${approach}-${state}-${age}`, approach, long, {lane, ...(traffic && {traffic}), ...(age === "young" && {build: LATE - GO + first - 1})});
+        };
+        stream("empty");
+        for (const off of [-1, 0, 1]) stream(`lone${off}`, streamAt(at, [spot + off]), ["late"]);
+        for (const phase of [0, 1]) stream(`d50p${phase}`, {...everyPlaces(2), phase: phase + long.wait, stop: 10_000});
+        for (const phase of from === "over" ? FULL_STARTS : [0]) stream(`full${phase}`, full(phase, long.wait), ["late"]);
+        for (let k = 0; k < 3; k++) {
+            const lead = spot + bends(0, STEP + 64), next = lead - 64 - bends(1, STEP + 12);
+            stream(`pair${k}`, streamAt(at, [lead, next, next - bends(64, 300)]), ["late"]);
+        }
+        for (let k = 0; k < 4; k++) {
+            const places: number[] = [];
+            for (let place = spot + 140 - bends(0, 127); place > 1 + STEP - (TICKS + GO) * STEP;) {
+                places.push(place);
+                place -= 64 + (bends(0, 3) === 0 ? 0 : bends(1, k % 2 ? 128 : 300));
+            }
+            stream(`uneven${k}`, streamAt(at, places));
+        }
+    }
+    return cases;
+}
+const LANE_RUN: DropRun = {name: "lanes-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: kindLaneCases(),
+    // the inserter was built one tick before its chest was filled and picked up a tick late, so all its drops are a tick late
+    left_out: kindLaneCases().map(it => it.name).filter(name => /^bend-.*-empty-young$/.test(name))};
+
+/** The runs of every game test pass */
 export const ALL_RUNS: DropRun[] = [...VALIDATION_RUNS, ...STACK_RUNS, ...KIND_RUNS];
+/** The runs made only when DROP_TIMING_RUNS names them */
+export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN];
+/** The scenarios a run's recording keeps */
+export const keptScenarios = (run: DropRun): DropCase[] => run.scenarios.filter(it => !run.left_out?.includes(it.name));
+/** Ticks the probe logs of a scenario: from two before the chest is filled, or from when the line is built */
+export function loggedTicks(run: DropRun, scenario: DropCase): number {
+    const go = scenario.go ?? run.go;
+    return go + (scenario.ticks ?? run.ticks) + 1 - Math.max(go - 2, scenario.build ?? 0);
+}

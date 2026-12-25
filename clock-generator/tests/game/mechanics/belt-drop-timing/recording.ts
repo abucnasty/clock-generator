@@ -32,8 +32,31 @@ export interface DropScenarioInfo {
     drop_target: string;
     /** The drop position the game reports once the chest is filled, in the line's frame from the middle of slot 0: u along the travel, v to the right of it */
     drop: {u: number; v: number};
-    pieces: {u: number; kind: string; io?: string; lines: number}[];
+    pieces: {u: number; kind: string; io?: string; lines: number; /** The side a side belt's piece belongs to */ side?: number; /** Tiles, line by line */ lengths?: number[]}[];
     allow_custom_vectors: boolean;
+    /** The lane the hand drops on and the slot, where the scenario names the lane */
+    lane?: 1 | 2;
+    drop_slot?: number;
+    /** [tick, for each pair of neighbouring lines 1 when the game holds them as one line], a row each time it changes: lane 1, lane 2, then the side belts' */
+    joins?: [number, string][];
+    /** [tick, 1/256 tile from the start of the line, how it was removed] of the stacks taken from the line */
+    taken?: [number, number, string][];
+}
+
+/** A stack near the drop spot: [0 for the hand's iron or 1 for copper, first tick, place in that tick, then again and again a number of ticks and the 1/256 tile it moved in each] */
+export type KeptStack = number[];
+
+/** What the runs that keep the lane have of it besides the hands (lane.ts says what a place is) */
+export interface KeptLane {
+    /** Length of the drop line, the transport line with the drop spot, in 1/256 tile */
+    length: number;
+    stacks: KeptStack[];
+    /** How many lines of the lane come before the drop line */
+    before?: number;
+    /** [tick, for each pair of neighbouring lines of the lane 1 when the game holds them as one], a row each time it changes */
+    joins?: [number, string][];
+    /** [tick, place] of the stacks taken from the lane; a tick's log is written after it, so that stack is no longer among `stacks` */
+    taken?: [number, number][];
 }
 
 /**
@@ -47,8 +70,19 @@ export interface TrimmedRecording {
         research_unchanged: boolean;
         factorio: string;
     };
-    scenarios: Record<string, {rows: number; hands: TrimmedHand[]}>;
+    scenarios: Record<string, TrimmedScenario>;
 }
+
+export interface TrimmedScenario {
+    rows: number;
+    hands: TrimmedHand[];
+    lane?: KeptLane;
+    /** In place of the hands of a scenario watched for long, whose log has no stacks: hands in a row that emptied alike */
+    repeated?: RepeatedHand[];
+}
+
+/** `emptied`: the ticks after the pickup in which a stack left the hand; `times` hands in a row did so, the first picked up at `pickup` */
+export interface RepeatedHand {pickup: number; times: number; emptied: number[]}
 
 export type TrimmedScenarioInfo = Pick<DropScenarioInfo, "name" | "flows" | "pickup" | "drop_target" | "allow_custom_vectors"> & {drop: {u: number}};
 

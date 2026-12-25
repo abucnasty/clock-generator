@@ -4,7 +4,7 @@ import { Belt } from "../../../../src/entities/belt/belt";
 import { BeltSpeed } from "../../../../src/entities";
 import {rotationTicks} from "../../../../src/entities/inserter/metadata/inserter-spec";
 import {Hand, scenarioOf, summarise} from "./analysis";
-import {ALL_RUNS, DropRun, KIND_RUNS, STACK_RUNS, VALIDATION_RUNS} from "./cases";
+import {ALL_RUNS, DropRun, keptScenarios, KIND_RUNS, loggedTicks, NAMED_RUNS, STACK_RUNS, VALIDATION_RUNS} from "./cases";
 import {loadRecording, TrimmedRecording} from "./recording";
 import {runFigures} from "./summary";
 import {readCommittedJson} from "../../../committed-data.cjs";
@@ -13,15 +13,16 @@ import {readCommittedJson} from "../../../committed-data.cjs";
  * The retained recordings of the belt drop timing runs (timing.game.test.ts, probe.lua), read offline: when each hand of a turbo line's
  * inserter is picked up, the tick each stack of it lands, on which lane and where, from each side and end of a line and each end
  * of an underground pair, in each state of the receiving lane, with each inserter kind; and the simulator's lane rule set against them.
- * See README.md and docs/belt-drop/.
+ * See README.md and docs/belt-drop/. What the runs that also keep the lane show is in landing.test.ts.
  */
+const KEPT_RUNS = [...ALL_RUNS, ...NAMED_RUNS];
 const cache = new Map<string, TrimmedRecording>();
 const recording = (run: string): TrimmedRecording => {
     let loaded = cache.get(run);
     if (!loaded) { loaded = loadRecording(run); cache.set(run, loaded); }
     return loaded;
 };
-const run = (name: string): DropRun => ALL_RUNS.find(it => it.name === name)!;
+const run = (name: string): DropRun => KEPT_RUNS.find(it => it.name === name)!;
 const hands = (run_name: string, scenario: string): Hand[] => summarise(recording(run_name), scenario).hands;
 const first = (run_name: string, scenario: string): Hand => hands(run_name, scenario)[0];
 const offsetsOf = (hand: Hand): number[] => hand.drops.map(drop => drop.tick - hand.drops[0].tick);
@@ -31,25 +32,28 @@ const LEGENDARY = "legendary-stack";
 const name = (approach: string, state: string, kind = LEGENDARY, direction = "east") => `${approach}-${direction}-${kind}-${state}`;
 
 describe("the runs are what cases.ts says", () => {
-    test.each(ALL_RUNS.map(it => it.name))("%s: every scenario was recorded for its whole window, with the research unchanged", run_name => {
+    test.each(KEPT_RUNS.map(it => it.name))("%s: every scenario was recorded for its whole window, with the research unchanged", run_name => {
         const loaded = recording(run_name);
         expect(loaded.info.research_unchanged).toBe(true);
         expect(loaded.info.factorio).toMatch(/^2\.1\./);
-        expect(loaded.info.scenarios.map(scenario => scenario.name)).toEqual(run(run_name).scenarios.map(scenario => scenario.name));
-        for (const scenario of run(run_name).scenarios) expect(loaded.scenarios[scenario.name].rows, scenario.name).toBe(run(run_name).ticks + 3);
+        expect(loaded.info.scenarios.map(scenario => scenario.name)).toEqual(keptScenarios(run(run_name)).map(scenario => scenario.name));
+        for (const scenario of keptScenarios(run(run_name))) {
+            // of a scenario watched for long only the ticks the hand changes are logged
+            if (!scenario.brief) expect(loaded.scenarios[scenario.name].rows, scenario.name).toBe(loggedTicks(run(run_name), scenario));
+        }
         expect(loaded.info.force.belt_stack_size_bonus).toBe(run(run_name).force!.belt_stack_size_bonus);
     });
 
-    test("every inserter took from its chest and dropped on a turbo belt piece, and no drop position can be named", () => {
-        for (const run_name of ALL_RUNS.map(it => it.name)) for (const scenario of recording(run_name).info.scenarios) {
-            expect(scenario.pickup, scenario.name).toBe("steel-chest");
+    test("every inserter took from its chest or furnace and dropped on a turbo belt piece, and no drop position can be named", () => {
+        for (const run_name of KEPT_RUNS.map(it => it.name)) for (const scenario of recording(run_name).info.scenarios) {
+            expect(scenario.pickup, scenario.name).toBe(/-furnace-/.test(scenario.name) ? "electric-furnace" : "steel-chest");
             expect(scenario.drop_target, scenario.name).toMatch(/^turbo-(transport-belt|underground-belt)$/);
             expect(scenario.allow_custom_vectors, scenario.name).toBe(false);
         }
     });
 
     test("no hand drops more than it was picked up with, and a hand that is followed by another has dropped all of it", () => {
-        for (const run_name of ALL_RUNS.map(it => it.name)) for (const scenario of recording(run_name).info.scenarios) {
+        for (const run_name of KEPT_RUNS.map(it => it.name)) for (const scenario of recording(run_name).info.scenarios) {
             const list = hands(run_name, scenario.name);
             list.forEach((hand, index) => {
                 const dropped = hand.drops.reduce((sum, drop) => sum + drop.count, 0);
@@ -113,7 +117,8 @@ describe("the direction the line runs does not matter", () => {
 /** [lane, delay from pickup to the first stack, ticks of the stacks from the first, landings: tiles from the end of the piece, after the tick's step] */
 type EmptyRow = [number, number, string, number[]];
 describe("an empty lane, from each approach", () => {
-    // belt stack 4 (hand 16: four stacks) and belt stack 1 (sixteen stacks), the first hand
+    // belt stack 4 (hand 16: four stacks) and belt stack 1 (sixteen stacks), the first hand. The lines here are 40 ticks old and these runs do not
+    // log which of them the game holds as one: the figures at an underground end are those of an end held apart from its tunnel (landing.test.ts)
     const EMPTY: Record<string, {4: EmptyRow; 1: EmptyRow}> = {
         left: {4: [2, 4, "0,1,2,4", [0.375, 0.5, 0.625, 0.625]], 1: [2, 4, "0,1,2,4,6,8,10,12,14,16,18,20,22,24,26,28", [0.375, 0.5, 0.625, 0.625]]},
         right: {4: [1, 4, "0,1,2,4", [0.375, 0.5, 0.625, 0.625]], 1: [1, 4, "0,1,2,4,6,8,10,12,14,16,18,20,22,24,26,28", [0.375, 0.5, 0.625, 0.625]]},
@@ -150,7 +155,7 @@ describe("an empty lane, from each approach", () => {
         }
     });
 
-    test("an underground end takes its second stack at the third tick, not the second, unless the drop reaches across its hood to the open half from downstream of the entrance", () => {
+    test("the first hands at an underground end show the ticks of an end that the game holds apart from its tunnel: the third stack a tick later, but not from downstream of the entrance", () => {
         for (const approach of ["entrance-left", "entrance-right", "exit-left", "exit-right", "entrance-from-upstream", "exit-from-upstream"]) {
             expect(offsetsOf(first("stack-4", name(approach, "empty"))), approach).toEqual([0, 1, 3, 5]);
         }
@@ -236,7 +241,7 @@ describe("the end of a line", () => {
         }
     });
 
-    test("an underground exit that ends the line takes two stacks and then no more; with any queue at its end, none", () => {
+    test("an underground exit that ends the line, 40 ticks after it was built, takes two stacks, and none with a queue at its end (held as one line with its tunnel it takes three, and one: landing.test.ts)", () => {
         for (const size of [1, 2, 3, 4]) {
             const exit = (state: string) => first(`stack-${size}`, name("exit-from-downstream", state));
             expect(offsetsOf(exit("empty")), `${size}`).toEqual([0, 1]);
