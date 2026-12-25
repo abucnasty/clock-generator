@@ -124,7 +124,8 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
         const clocked = new Map(Object.entries(result.unplanned_inserter_clocks ?? {}).map(([id, control]) => {
             const entity = plan.entity_ids.get(id);
             if (entity === undefined) return witnessRefusal("An exported clock has no corresponding inserter.", { inserter: id });
-            return [id, { ...control, inserter_id: entity, window: OpenRange.from(control.window.start, control.window.end) }] as const;
+            return [id, { ...control, inserter_id: entity, window: OpenRange.from(control.window.start, control.window.end),
+                windows: control.windows?.map(window => OpenRange.from(window.start, window.end)) }] as const;
         }));
         const built = withExportedWiring(config, result);
         const replayOf = (shift: number, cycles: number) => runClockOnBuild(built, final, period, logger,

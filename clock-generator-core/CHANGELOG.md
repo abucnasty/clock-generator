@@ -55,6 +55,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- contracts: a supply loss on one copy also stops between the hands of an item that a machine needs for one hand of its product; `planned_trials` counts these stops
 - build: the workspace uses Rust edition 2024; the Node add-on uses `napi` 3.18 and `napi-derive` 3.9
 - build: dev test builds optimize outside dependencies (`opt-level = 2`) with line-table debug info
 - simulation: a machine's tick releases products once, finds its records by place and skips more settled asks
@@ -93,18 +94,23 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: a full productivity bar gives a by-product of a fixed amount, and craft and bar ask room for that amount; before, its bonus was spread over the crafts
 - simulation: a recycler stops, and takes no more items, when its next results might not fit, and holds the craft it has begun; before, it stopped with a whole stack of a result
 - simulation: an inserter that waits at a container is in sleep, and a take or a drop there wakes it for the next tick
 - simulation: an inserter that took a part of a hand from a container for a machine is also woken by that machine
+- simulation: an inserter with an empty hand on its way back from a full car, tank, wagon or rocket silo shows its own work and then waits for source items; before, it showed waiting for space
 - simulation: every product of a machine set to its recipe keeps ingredients out at its own output block; before, only the main product
 - simulation: a craft starts whatever the output holds and waits finished, with all its products, until each has room; before, a full by-product kept it from starting
 - planning: a by-product inserter's window repeats before the by-product reaches its output block, where that is less than its stack
 - planning: a by-product inserter's window repeats before more than one hand of the by-product builds up
 - planning: results of a destroyed target that come too slowly for whole hands are refused in words for the user, naming the machine
 - build: results placed into an infinity chest, or a buffer chest that cannot take them, are refused in words for the user
+- build: an inserter with enable windows of its own is no outside supply of a repeated build, whatever chest it takes from
+- planning: an inserter that fills a belt nothing takes from is refused in words for the user, naming the inserter, the item and the belt
 - planning: an inserter that does not wait for a full hand may take several results of a machine out of its result target
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
 - simulation: a front stack waits for a splitter's full priority output by the rule recorded in the game; side loads and drops cut the lane it counts
+- simulation: that cut is at the game's place also on underground entrances, before turns and undergrounds, and with several side loads and drops close together
 - simulation: a side load onto an underground entrance that ends a longer line of `output_belt` lands at the entrance; before, at the start of that line
 - simulation: a drill that still holds a full drop does not mine
 - simulation: an electric drill whose mining bar makes its first item while the belt has no room shows the wait in that tick

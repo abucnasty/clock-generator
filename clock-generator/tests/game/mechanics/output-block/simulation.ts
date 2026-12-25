@@ -54,3 +54,33 @@ export function machineThrough(info: MachineInfo, inputs: Record<string, number>
         return {status, progress, started, finished, output: Object.fromEntries(info.products.map((it, k) => [it.name, inventory[k].quantity]))};
     });
 }
+
+/** Every tick of the simulator's machine, `finished` counting its payouts: crafts and full bars */
+export interface TickRow {t: number; status: number; progress: number; finished: number; output: Record<string, number>}
+
+/**
+ * The simulator's machine through every tick of a case that logs them all, from the case's output and bar. It never lacks its
+ * ingredient. `removed`: the products taken out after each tick, as the probe does.
+ */
+export function machineRows(info: MachineInfo, ticks: number, start: {output?: Record<string, number>; bonus?: number}, removed: string[]): TickRow[] {
+    const products = info.products.map(it => it.name), ingredient = info.ingredients[0].name;
+    const read: PartStep = {machine: {machine, stock: products.map(name => itemRef(name))}};
+    // a product that is an ingredient too can only be taken from the output, so the run is made again with each such take
+    const taken = new Set<number>();
+    for (;;) {
+        const steps: PartStep[] = [{progress: {machine, progress: 0, bonus: start.bonus ?? 0}}, ...outputSteps(start.output ?? {}),
+            {add: {machine, item: itemRef(ingredient), quantity: ticks}}];
+        for (let t = 0; t < ticks; t++) {
+            steps.push({machine_tick: {machine}}, read);
+            for (const name of removed) if (name !== ingredient) steps.push({set: {machine, item: itemRef(name), quantity: 0}});
+            if (taken.has(t)) steps.push({output_take: {machine, item: itemRef(ingredient), quantity: 1}});
+        }
+        const rows = askCorePart(machineConfig(info), steps).answers.filter((_, k) => steps[k] === read).map((answer, t): TickRow => {
+            const {status, progress, finished, inventory} = answer as PartMachine & {inventory: {quantity: number}[]};
+            return {t, status, progress, finished, output: Object.fromEntries(products.map((name, k) => [name, inventory[k].quantity]))};
+        });
+        const next = removed.includes(ingredient) ? rows.find(row => row.output[ingredient] > 0 && !taken.has(row.t)) : undefined;
+        if (!next) return rows;
+        taken.add(next.t);
+    }
+}

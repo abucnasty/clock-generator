@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
-import { InserterClock, unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, ownWindowClocks, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
 import { EntityId } from '../../entities';
@@ -197,7 +197,8 @@ export function buildAsBuiltConfig(
     const windows = new Map<string, EnableControlRange[]>();
     const entity_registry = createEntityRegistryFromConfig(config);
     // inserters outside the plan swing on clocks that do not come from the windows of the plan
-    const inserter_clocks = unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, alwaysEnabledByConfig(config));
+    const inserter_clocks = new Map([...unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, alwaysEnabledByConfig(config)),
+        ...ownWindowClocks(config, window_cycle_ticks)]);
     const clocked = withInserterClocks(decider_windows, inserter_clocks, window_cycle_ticks);
     const wired = wiring?.resolve(clocked, inserter_clocks);
     assert(Number.isFinite(main_clock_shift), "The main clock shift must be finite");
@@ -218,12 +219,13 @@ export function buildAsBuiltConfig(
             return { mode: "ALWAYS" };
         }
         // a fuel inserter is on a clock of its own, which the run makes for it from the plan like the blueprint does
-        if (inserter_clocks.get(entity_key)?.own_clock) {
-            const fuel_clock = fuel_clocks?.get(entity_key);
-            return fuel_clock === undefined ? { mode: "AUTO" } : {
+        const own = inserter_clocks.get(entity_key);
+        if (own?.own_clock) {
+            const own_clock = own.kind === "own-windows" ? own : fuel_clocks?.get(entity_key);
+            return own_clock === undefined ? { mode: "AUTO" } : {
                 mode: "CLOCKED",
-                ranges: [{ start: fuel_clock.window.start_inclusive, end: fuel_clock.window.end_inclusive }],
-                window_cycle_ticks: fuel_clock.modulus,
+                ranges: windowsOfClock(own_clock).map(window => ({ start: window.start_inclusive, end: window.end_inclusive })),
+                window_cycle_ticks: own_clock.modulus,
                 decider_build_order: decider_build_order.get(entity_key),
             };
         }

@@ -152,8 +152,8 @@ splitter stop to count on that lane:
   past the cut, the rule above applies again. So as the only one there, that stack frees the front stack from a distance of 95.
 - **The place.** After a side load the cut is one belt nearer to the splitter than the tile that takes the side load. When
   the lane next to that tile is the inner lane of a turn and a straight belt follows, it is one belt further. After an
-  inserter's drop it is two belts nearer than the tile. Other forms, such as undergrounds, two turns in a
-  row or drops close together, can have the cut at another place, see [what the simulator does](#what-the-simulator-does).
+  inserter's drop it is two belts nearer than the tile. Undergrounds, two turns in a row and drops close together can move
+  the cut: [Lines of any pieces](../belt-drop-timing/README.md#lines-of-any-pieces-where-the-game-splits-a-lane).
 - **No cut** came with a side load onto the last belt before the splitter, nor with a drop one belt before it. All belts
   keep counting there.
 - **The tick** is another one in each copy: at most 78 ticks after the first side load or drop in one, at least 567 in
@@ -249,33 +249,31 @@ What is not measured, or not the same as in the game:
   [drop timing recordings](../belt-drop-timing/README.md) 33 lanes whose last drop is in the log were one line again, each
   3,002 ticks or more after that drop. Lanes on which the drops or the side belt's stacks went on stayed cut. What makes the
   game join a lane is not known.
-- A stretch that a config states as one long line counts as straight belts. The config does not say where its turns and
-  undergrounds lie, so the simulator's cut can lie at another place than the game's.
-- In these forms the simulator makes the cut at another place than the game. The game's places are from the drop timing
-  recordings. Nearly all of those lanes have no splitter, so this takes for granted that a splitter does not move the cut.
-  Only forms in the recordings were compared, so others can differ too. [cut-places.test.ts](cut-places.test.ts) checks both
-  places.
-
-  | Form | The game's cut | The simulator's cut |
-  | --- | --- | --- |
-  | A drop on the outer lane of a turn, and the next belt is a turn with this lane inside | three belts nearer to the splitter than the drop's tile (16 lanes) | two belts nearer |
-  | A side load, and a drop on the next belt | one belt nearer than the side load's tile, right behind the drop's tile (19 lanes) | two belts nearer than the drop's tile |
-  | A side load and a drop on the same belt | one belt nearer than that tile (69 lanes) | two belts nearer |
-  | A drop on an underground entrance, 2 free tiles | at the end of the entrance, before its tunnel (125 lanes; one lane each with 6, 8 and 9 free tiles is the same) | two tiles nearer, in the tunnel |
-  | A drop on an underground entrance, 1 free tile | behind the exit (1 lane) | before the exit |
-  | A drop on an underground entrance, no free tile | behind the belt after the exit (1 lane) | behind the exit |
-  | A side load onto an underground entrance, 1 to 4 or 7 free tiles | at the end of the entrance, before its tunnel (7 lanes) | one tile nearer, in the tunnel |
-  | A side load onto an underground entrance, no free tile | behind the exit (1 lane) | before the exit |
-  | A side load, then a turn with this lane inside, then a turn with this lane outside | between the two turns (2 lanes) | behind the second turn |
-  | A side load, then a straight belt, then a turn with this lane inside, then a straight belt | behind the turn (1 lane) | before the turn |
-  | A drop, then a straight belt, then a turn with this lane inside, then a straight belt | behind that last belt (1 lane) | behind the turn |
-  | A drop, then a left and a right turn in either order, then an underground entrance | at the end of the entrance, before its tunnel (5 lanes; in two of them a side load also joins at that entrance) | behind the second turn; with that side load, one tile nearer than the entrance, in the tunnel |
-  | Two drops, on neighbouring belts or with one belt between | two belts nearer than the drop further from the splitter (3 lanes and 2 lanes) | two belts nearer than the other drop |
-  | A drop, then an underground entrance with 3 free tiles | at the end of the entrance, before its tunnel (4 lanes) | one tile nearer, in the tunnel |
-  | A drop, then an underground entrance with 1 free tile | at the end of the tunnel, before the exit (1 lane) | in the tunnel |
-
-  A drop on a straight belt right before the inner lane of a turn is recorded only with the outer lane of a second turn and
-  an underground entrance behind it. With straight belts behind it, it is not recorded.
+- A stretch that a config states as one long line counts as straight belts, before an underground entrance's own half where the
+  stretch ends at an entrance that takes a side load or a drop. The config does not say where its turns and other undergrounds
+  lie, so the simulator's cut can lie at another place than the game's.
+- The simulator has the game's place of the cut in every form that [cut-places.test.ts](cut-places.test.ts) lists from the drop
+  timing recordings but one: side loads and drops before turns and undergrounds, on an underground entrance, and close
+  together. Nearly all of those lanes have no splitter, so this takes for granted that a splitter does not move the cut.
+- The form that differs: a drop on an underground entrance with 1 free tile, and another drop on the third belt before it. The
+  game cuts the lane at the end of the entrance, before its tunnel (2 lanes). The simulator cuts it behind the exit.
+- These lengths of the tunnel behind a touched entrance are recorded: for a drop 0, 1, 2, 3, 4, 6, 8 and 9 free tiles, for a
+  side load 0, 1, 2, 3, 4 and 7. The simulator takes a length that is recorded for one of the two as recorded for both. So a
+  drop with 7 free tiles and a side load with 6, 8 or 9 cut the lane at the end of the entrance, before its tunnel. These four
+  are not recorded.
+- A side load and a drop on the same underground entrance are not recorded. The simulator cuts the lane where the side load
+  alone would cut it.
+- In other forms that are not recorded, the simulator cuts the lane one belt nearer to the splitter than the tile of a side load,
+  or two when the inner lane of a turn is right behind that tile, and two belts nearer than the tile of a drop. An underground
+  entrance, an exit and each tile of a tunnel count as one belt. Such forms are:
+  - a side load or a drop on an underground entrance with 5 or 10 free tiles, with no other touch near it
+  - a drop right before an underground entrance that has not 1 or 3 free tiles
+  - a drop on a straight belt right before the inner lane of a turn, with straight belts behind it
+  - two turns in a row with the lane inside both, behind the tile of a side load or a drop
+- An `output_belt` section does not say how long the tunnel behind an entrance is. The simulator counts the belts behind the
+  entrance up to the next place that the section names, with the tile of that place but without the splitter: 1 belt is a
+  tunnel with no free tile, 2 belts are a tunnel with 1, and more are a longer tunnel, never one of 5 or 10. A drop on the belt
+  right before an entrance that also takes a side load or a drop, on either lane, makes the cut inside the entrance's tunnel.
 
 ## Run it again
 
@@ -289,6 +287,8 @@ again only when the Factorio version changes. They need Factorio and the harness
 npm test -- tests/game/mechanics/splitter
 # write the file again that gives the core these copies
 SPLITTER_CORE_FIXTURE_WRITE=1 npm test -- tests/game/mechanics/splitter/simulator.test.ts
+# write the file again that gives the core the lanes of the drop timing recordings and the game's places
+CUT_PLACES_WRITE=1 npm test -- tests/game/mechanics/splitter/cut-places.test.ts
 # record the first, the second and the third run
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-01 npm run test:game -- tests/game/mechanics/splitter/splitter.game.test.ts
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-02 npm run test:game -- tests/game/mechanics/splitter/held-out.game.test.ts

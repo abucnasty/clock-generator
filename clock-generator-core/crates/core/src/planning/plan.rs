@@ -1284,7 +1284,7 @@ pub fn plan_of(
     // assertBeltFillersPlanned
     for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
         if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
-            return Err(format!("{} puts items onto {}, but nothing in the configuration takes it off", a.key, a.sink));
+            return Err(belt_filler_refusal(a));
         }
     }
     let computed_lcm = lcm_of(&transfers, s.exact)?;
@@ -1674,7 +1674,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     let total_duration_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?;
     for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
         if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
-            return Err(format!("{} puts items onto {}, but nothing in the configuration takes it off", a.key, a.sink));
+            return Err(belt_filler_refusal(a));
         }
     }
     let computed_lcm = lcm_of(&transfers, None)?;
@@ -2023,6 +2023,21 @@ fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) ->
         return backed_up_belts == Some(true);
     }
     lanes_taken_from.iter().all(|&dead| dead)
+}
+
+/// assertBeltFillersPlanned (unclocked-run-helpers.ts): its refusal, in the same words
+fn belt_filler_refusal(a: &PlanInserter) -> String {
+    // itemLabel (item-ref.ts): the id, after its quality above normal
+    let label = |item: &ItemRef| match item.quality.as_str() {
+        "normal" => item.name.clone(),
+        quality => format!("{}{} {}", quality[..1].to_uppercase(), &quality[1..], item.name),
+    };
+    let items = a.items.iter().map(label).collect::<Vec<_>>().join(", ");
+    format!(
+        "Inserter {} puts {items} onto belt {}, but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.",
+        a.key.trim_start_matches("inserter:"),
+        a.sink.trim_start_matches("belt:"),
+    )
 }
 
 /// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes

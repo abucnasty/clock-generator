@@ -162,7 +162,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
     // Outside supply (outside-supply.ts) is supply from outside the copies: its inserters and their chests are left out of
     // the one copy, and the belt counts as supplied, as its lanes state. So is a chest nothing refers to. A chest something
     // drops into (an inserter, a machine that places its results, a drill) is part of the build's flow, and an inserter from
-    // it is not left out.
+    // it is not left out. Nor is one with enable windows of its own, which no copy holds: the conversion is refused.
     const supply = outsideSupplyOf(config);
     // a chest alone in its subsystem, that such inserters alone take from, or that nothing refers to
     const outsideChest = (nodes: Set<string>): boolean => nodes.size === 1
