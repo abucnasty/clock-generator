@@ -1644,14 +1644,24 @@ fn run_clock(
     if lines_statuses.is_none() && lines_asked && lines_config.output_belt.is_none() && lines_config.output_lines.is_none() {
         lines_statuses = Some(crate::output_belt_config::preflight(lines_config)?);
     }
+    let mut answer_size = crate::session::AnswerSize::default();
     let lines_member = lines_statuses.as_ref().map(|statuses| {
         let (last, origin) = match world.copies_record.as_ref() {
             Some(record) => (record.run_last_tick(), 0),
             None => (span_last_tick - relative_start, relative_start),
         };
         let window = crate::output_belt_config::judged_window(last, w);
-        let records = world.belts.output_belt.as_mut().map(|b| b.hand_records(b.done.max(world.tick))).unwrap_or_default();
-        written(crate::output_belt_config::lines_member(statuses, window, &records, origin, &labels.output_belt_lines, lines_config))
+        let records = world.belts.output_belt.as_mut().and_then(|belt| {
+            belt.advance_to(belt.done.max(world.tick));
+            belt.hands.evidence.as_ref().map(|e| e.records.as_slice())
+        }).unwrap_or_default();
+        let whole = crate::output_belt_config::lines_member(statuses, window, records, origin, &labels.output_belt_lines, lines_config);
+        if input.members.line_events {
+            let events = crate::output_belt_config::line_events(statuses, window, records, origin, &labels.output_belt_lines, lines_config);
+            answer_size.written_as(whole, events)
+        } else {
+            written(whole)
+        }
     });
     // the copies record goes in for `go_on_at` too; the member only where asked
     let mut beside = crate::copies_record::Beside::default();
@@ -1675,7 +1685,9 @@ fn run_clock(
         }).collect();
         beside.lanes = Some(serde_json::json!(lanes));
     }
-    let drops = world.drops_record.take().map(|r| written(r.member(&world)));
+    let drops = world.drops_record.take().map(|r| {
+        if input.members.flat_drops { answer_size.written_as(r.member(&world), r.flat_member(&world)) } else { written(r.member(&world)) }
+    });
     // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.
     let traced = copies.filter(|c| c.trace.is_some() && input.members.copies && world.copies_record.is_some());
     let mut copies_made = None;
@@ -1686,16 +1698,29 @@ fn run_clock(
         let lanes = crate::copies::trial_lanes(&c.rows, c.install_config(input.config))?;
         beside.trace = Some(crate::copies_trace::Trace::finish(&mut world, &labels, &cold_plan_build, &lanes)?);
         beside.output_belt = belt.as_ref();
+        beside.flat = input.members.flat_copies;
         copies_made = Some(written(record.member(&items, beside)));
     } else if let Some(record) = world.copies_record.as_ref().filter(|_| input.members.copies) {
         beside.output_belt = world.belts.output_belt.as_ref().map(|belt| &belt.hands);
-        copies_made = Some(written(record.member(&world.items, beside)));
+        let whole = record.member(&world.items, beside.clone());
+        copies_made = Some(if input.members.copies_belt && o.go_on_at.is_some() {
+            #[derive(serde::Serialize)]
+            struct Belt<B> {
+                #[serde(skip_serializing_if = "Option::is_none")]
+                output_belt: Option<B>,
+            }
+            answer_size.written_as(whole, Belt { output_belt: beside.output_belt.map(|belt| belt.member()) })
+        } else if input.members.flat_copies {
+            answer_size.written_as(whole, record.member(&world.items, crate::copies_record::Beside { flat: true, ..beside }))
+        } else {
+            written(whole)
+        });
     }
     let output_block_rows = o.output_block_trace.as_ref().map(|request|
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
     let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
         .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
-    Ok(ClockResult::Run(RunOutcome { final_hand_drops, timetable: next_repeat_table.or(span_table).or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loop_ledger, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))), priced_span,
+    Ok(ClockResult::Run(RunOutcome { answer_size, final_hand_drops, timetable: next_repeat_table.or(span_table).or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loop_ledger, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))), priced_span,
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {

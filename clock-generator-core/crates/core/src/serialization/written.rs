@@ -1,6 +1,6 @@
 //! Members of an answer written straight from the records of a run: their text is made once, with no tree of values in between.
 //! The members of an object are declared in the order of their names, as a tree of values writes them.
-use serde::{Serialize, Serializer};
+use serde::{ser::SerializeSeq, Serialize, Serializer};
 use serde_json::value::RawValue;
 use std::cell::Cell;
 
@@ -16,6 +16,21 @@ pub(crate) fn list<I: IntoIterator>(items: I) -> List<I> {
 impl<I: IntoIterator<Item: Serialize>> Serialize for List<I> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_seq(self.0.take().expect("a list is written once"))
+    }
+}
+
+/// Records of three values as one flat list `[a, b, c, a, b, c, ...]`
+pub(crate) struct Triples<'a, A, B, C>(pub(crate) &'a [(A, B, C)]);
+
+impl<A: Serialize, B: Serialize, C: Serialize> Serialize for Triples<'_, A, B, C> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut flat = serializer.serialize_seq(Some(self.0.len() * 3))?;
+        for (a, b, c) in self.0 {
+            flat.serialize_element(a)?;
+            flat.serialize_element(b)?;
+            flat.serialize_element(c)?;
+        }
+        flat.end()
     }
 }
 
