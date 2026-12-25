@@ -50,7 +50,7 @@ const narrowing: Partial<Record<(typeof cases)[number][0], (parity: WorkerParity
 };
 
 it("checks Region Layer worker parity on the shared generation in region-layer.generation.test.ts", () => {
-    const source = fs.readFileSync(path.join(__dirname, "region-layer.generation.test.ts"), "utf8");
+    const source = fs.readFileSync(path.join(__dirname, "alternatives", "region-layer.generation.test.ts"), "utf8");
     expect(source).toContain("build = await twoFoundries();");
     expect(source).toMatch(/captureTightenSelectedInput\(\(\) =>\s+generateClockAlternatives\(withSearches\(build\),/);
     // the test as a plain it(): a skipped or commented-out test fails here too
