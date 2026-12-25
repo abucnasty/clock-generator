@@ -102,8 +102,8 @@ Every pickup row above is a legendary stack inserter with a 16-item hand on four
 
 | Scenario | Turbo | Express | Fast | Normal (transport) |
 | --- | --- | --- | --- | --- |
-| Pickup from 1-, 2- or 3-item belt stacks, any geometry and supply | Not tested | Not tested | Not tested | Not tested |
-| Pickup with a hand other than 16 (an inserter `stack_size`, or an item that stacks to less), any geometry and supply | Not tested | Not tested | Not tested | Not tested |
+| Pickup from 1-, 2- or 3-item belt stacks, from the front or at a bend | Not tested | Not tested | Not tested | Not tested |
+| Pickup with a hand other than 16 (an inserter `stack_size`, or an item that stacks to less), from the front or at a bend | Not tested | Not tested | Not tested | Not tested |
 
 The same-item probes' 8- and 12-item hands ([calibration](../simulator.md#picking-up-from-moving-belts-and-underground-endpoints))
 matched subsequent grabs when seeded with the observed first grab, on moving turbo and express belts of four-item
