@@ -140,9 +140,11 @@ pub struct Machine {
     pub craft_needs: Vec<CraftNeed>,
     pub craft_takes: Vec<CraftNeed>,
     // Yield
-    /// The held craft: the recipe's full amount of the main product from the finish of a craft until every product has
-    /// room, else 0. What the craft gives is worked out when it comes out. Until then its bar stays full and it is not
-    /// counted
+    /// A finished craft whose products have not come out: until every product has room its bar stays full and it is not
+    /// counted. What it gives is worked out when it comes out
+    pub craft_held: bool,
+    /// The held craft's full amount of the main product, else 0, for the records and the repeat key. It is 0 too for a
+    /// held craft of a recipe that gives none, so `craft_held` is what the rules ask
     pub pending_output: f64,
     pub products_finished: i64,
     pub bonus_progress: f64,
@@ -429,17 +431,18 @@ impl Machine {
 
     #[inline]
     pub fn holds_products(&self) -> bool {
-        self.pending_output > 0.0 && !self.has_space_for_payout()
+        self.craft_held && !self.has_space_for_payout()
     }
 
     /// The crafts done, a held one too: what a plan reads after the machines filled up
     pub fn crafts_done(&self) -> i64 {
-        self.craft_count + i64::from(self.pending_output > 0.0)
+        self.craft_count + i64::from(self.craft_held)
     }
 
     /// Without the held craft and its full bar, for a start that names what the machine holds
     pub fn drop_held_craft(&mut self) {
-        if self.pending_output > 0.0 {
+        if self.craft_held {
+            self.craft_held = false;
             self.pending_output = 0.0;
             self.seconds = 0.0;
         }
@@ -508,9 +511,10 @@ impl Machine {
     /// Every product of the held craft into the output once all have room, by-products last. Only then the craft counts and
     /// its bar goes back to 0 (recorded in the game for a craft that waits)
     fn pay_held_craft(&mut self, sched: &mut Scheduling) {
-        if !(self.pending_output > 0.0 && self.has_space_for_payout()) {
+        if !(self.craft_held && self.has_space_for_payout()) {
             return;
         }
+        self.craft_held = false;
         self.pending_output = 0.0;
         self.seconds = 0.0;
         self.craft_count += 1;
@@ -534,7 +538,7 @@ impl Machine {
         // No payout: avoid entering the product loop when there is nothing held.
         // The margin still has to see every bar test.
         if !self.bonus_ready_noted() {
-            if self.pending_output > 0.0 {
+            if self.craft_held {
                 self.pay_held_craft(sched);
             }
             return;
@@ -570,12 +574,13 @@ impl Machine {
     /// Whether `release` would write nothing: no full bar has room for its product and nothing held back fits. Once true,
     /// more output or less room keeps it so; only a take, or progress of the bar, ends it
     fn nothing_to_release(&self) -> bool {
-        (!self.bonus_ready() || self.bar_waits()) && (self.pending_output <= 0.0 || self.holds_products())
+        (!self.bonus_ready() || self.bar_waits()) && (!self.craft_held || self.holds_products())
     }
 
     fn finish_craft(&mut self, sched: &mut Scheduling) {
         self.release(sched);
-        debug_assert!(self.pending_output == 0.0 && self.output_amount > 0.0);
+        debug_assert!(!self.craft_held);
+        self.craft_held = true;
         self.pending_output = self.output_amount;
         // the bars were released above and this craft only takes room, so no bar can pay here
         self.pay_held_craft(sched);
@@ -660,7 +665,7 @@ impl Machine {
         }
         let buffer = b.energy_buffer_j;
         // a held craft has its bar full but no work under way; no recording has one without fuel
-        if self.seconds > 0.0 && self.pending_output <= 0.0 && buffer > 0.0 {
+        if self.seconds > 0.0 && !self.craft_held && buffer > 0.0 {
             return false;
         }
         // between two crafts, a buffer one rounding short of a whole tick is out of fuel: this follows the game, which
@@ -766,7 +771,7 @@ impl Machine {
             self.advance_bonus(rest / recipe_seconds);
             self.seconds = recipe_seconds;
             self.finish_craft(sched);
-            if self.pending_output > 0.0 {
+            if self.craft_held {
                 break; // held: its bar stays full
             }
             step -= rest;
@@ -783,7 +788,7 @@ impl Machine {
     /// to the craft and the bar and `spend` draws a tick and tops the buffer up from the burning item without lighting
     /// another, and the Wakes run as in any visit. The same expressions in the same order as those calls, so the same bits.
     pub fn lean_step(&mut self) -> bool {
-        if !(self.seconds > 0.0) || self.pending_output > 0.0 || self.bonus_ready_noted() {
+        if !(self.seconds > 0.0) || self.craft_held || self.bonus_ready_noted() {
             return false;
         }
         if let Some(b) = &self.burner {
@@ -1404,9 +1409,21 @@ mod tests {
         assert_eq!((m.products_finished, m.craft_count, m.crafts_done(), m.inventory.get(1)), (2, 1, 1, 100.0));
         assert!(m.finished_craft_in_last_tick && m.seconds < m.recipe_seconds);
         // a start that names what the machine holds leaves nothing of a held craft
-        (m.pending_output, m.seconds) = (1.0, m.recipe_seconds);
+        (m.craft_held, m.pending_output, m.seconds) = (true, 1.0, m.recipe_seconds);
         m.drop_held_craft();
         assert_eq!((m.pending_output, m.seconds, m.craft_count), (0.0, 0.0, 1));
+    }
+
+    /// A recipe that gives nothing of its main product (none in the game's data) still ends and counts its crafts
+    #[test]
+    fn a_craft_that_gives_nothing_counts() {
+        let mut s = no_scheduling();
+        let mut m = gear_machine(1.0, 0.0);
+        m.output_amount = 0.0;
+        (m.seconds, m.status) = (m.recipe_seconds.next_down(), MachineStatus::Working);
+        m.status_step(&mut s);
+        assert_eq!((m.craft_count, m.products_finished, m.craft_held), (1, 1, false));
+        assert!(m.seconds < m.recipe_seconds);
     }
 
     /// uranium processing: items 0 uranium ore, 1 uranium-238 (main, 0.993 by chance), 2 uranium-235 (0.007)

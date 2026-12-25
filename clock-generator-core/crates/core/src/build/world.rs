@@ -714,6 +714,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 burner,
                 craft_takes: needs.clone(),
                 craft_needs: needs,
+                craft_held: false,
                 pending_output: 0.0,
                 products_finished: 0,
                 bonus_progress: 0.0,
