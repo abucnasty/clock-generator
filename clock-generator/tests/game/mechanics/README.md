@@ -13,6 +13,7 @@ targeted commands and screenshot regeneration. Screenshots are layout references
 - [Staged start](staged-start/README.md): saturated belts and fresh inserters of the build put down in a controlled order.
 - [Clock wiring](clock-wiring/README.md): replacing inserter conditions inherited from a real build.
 - [Containers](containers/README.md): cars, wagons and rocket silos as chests, against the simulator inserter by inserter.
+- [Rocket silo during a launch](rocket-silo/README.md): when the cargo takes full hands, new hands and a drill's ore, from the order to the next ready rocket, against the simulator's silo, which launches nothing.
 - [Drills](drills/README.md): mining drills at a low research level, their progress bars against the simulator tick by tick.
 - [Burner fuel](fuel/README.md): furnaces, a burner drill and a captive biter spawner against a biochamber, tick by tick: the energy buffer, the top-up, stops and restarts, running out of fuel, an inserter filling the slot.
 - [Insertion limit](insertion-limit/README.md): inserters dropping into assembling machines and furnaces near the automated insertion limit: where they stop, how much goes in, against the simulator's rule.
