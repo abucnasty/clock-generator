@@ -1,9 +1,15 @@
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
+import { ChestType } from '../../common/entity-types';
 import type { OpenRange } from '../../data-types';
+import { rateDecimal } from '../../config/setpoint-rate';
 import { Entity } from '../../entities';
-import { withWitnessDeciderOrder } from '../installation';
-import type { FractionalSwings } from '../plan/unclocked-run-types';
+import type { ClockAlternative } from '../alternatives/alternatives-types';
+import { verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
+import type { SerializableClockWindows } from '../clock/clock';
+import { isInternalError } from '../shared-lanes/copies-verdict';
+import { windowMap, withWitnessDeciderOrder } from '../installation';
+import { fractionalSwingsOf, withTrialWiring, type FractionalSwings } from '../plan/unclocked-run-types';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { quietLogger, runClockOnBuild, type ClockTrialOptions } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, withLongRunsEndedWhereTheyFail } from './trial-long-run';
@@ -52,8 +58,67 @@ export interface ClockLoss {
     output_items_per_window_cycle: number;
 }
 
+/** A loss with its rate: items a second over all copies, and that rate less the setpoint */
+export interface RatedClockLoss extends ClockLoss {
+    items_per_second: number;
+    rate_off_target: number;
+}
+
 /** `none`: a run gave no answer, which says nothing about the clock */
-export type SelectedClockCheck = { answer: "holds" } | { answer: "none" } | { answer: "falls_short"; loss: ClockLoss };
+export type SelectedClockCheck<L extends ClockLoss = ClockLoss> = { answer: "holds" } | { answer: "none" } | { answer: "falls_short"; loss: L };
+
+/** A finished clock as plain data, with what the check reads of it: the same for a run in this process and for a worker */
+export interface FinishedClock extends Omit<CheckedClock, "config" | "windows"> {
+    clock_windows: SerializableClockWindows;
+    wired_inserters: number[];
+    /** The output swings and crafting cycles the clock is verified on (`verificationPlanningConfigOf`) */
+    planned: { terminal_swing_count?: number; lcm?: number };
+}
+
+/**
+ * A listed clock as the check takes it: the clock its blueprint runs, with a subtick clock's counter or, rounded down, on whole
+ * ticks. Undefined for a rounded clock that was not tried on its own window cycle: its checks are of another clock.
+ */
+export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "result" | "rounded">): FinishedClock | undefined {
+    if (rounded !== undefined && !rounded.tried_on_its_window_cycle) return undefined;
+    const { ticks, exact_ticks } = result.simulation_duration;
+    const window_cycle_ticks = rounded?.window_cycle_ticks ?? ticks;
+    const subtick = rounded === undefined ? result.subtick : undefined;
+    if (subtick === undefined && !Number.isInteger(window_cycle_ticks)) return undefined;
+    const { terminal_swing_count, lcm } = verificationPlanningConfigOf({} as Config, result).overrides ?? {};
+    return {
+        clock_windows: result.clock_windows, window_cycle_ticks,
+        counter: subtick === undefined ? { ticks: window_cycle_ticks, scale: 1 }
+            : { ticks: subtick.clock.window_cycle_ticks, scale: subtick.clock.scale },
+        expected_output_items: result.stability_check.expected_output_items,
+        swings: fractionalSwingsOf(result.output_cycle_plan, rounded === undefined ? exact_ticks : undefined),
+        wired_inserters: (subtick ?? result).schedule.inserter_combinators.flatMap(decider => decider.inserter_ids),
+        planned: { ...(terminal_swing_count !== undefined && { terminal_swing_count }), ...(lcm !== undefined && { lcm }) },
+        ...(result.output_witness !== undefined && { witness_decider_order: true }),
+    };
+}
+
+/**
+ * The whole check of one finished clock on its build. It reads nothing of the other clocks. A run that cannot be made gives no
+ * answer; an error of the generator itself is thrown.
+ */
+export function checkFinishedClock(config: Config, clock: FinishedClock, logger: Logger, report?: (done: number, of: number) => void): SelectedClockCheck<RatedClockLoss> {
+    const { clock_windows, wired_inserters, planned, ...rest } = clock;
+    const wired = new Set(wired_inserters.map(id => `inserter:${id}`));
+    const build = withTrialWiring({ ...config, overrides: { ...config.overrides, ...planned } }, () => wired);
+    let check: SelectedClockCheck;
+    try {
+        check = checkSelectedClock({ ...rest, config: build, windows: windowMap(clock_windows) }, logger, report);
+    } catch (error) {
+        if (isInternalError(error)) throw error;
+        logger.log(`The longer run gave no answer: ${error instanceof Error ? error.message : String(error)}`);
+        return { answer: "none" };
+    }
+    if (check.answer !== "falls_short") return check;
+    const items_per_second = check.loss.output_items_per_window_cycle * 60 * (config.setpoint.copies ?? 1) / clock.window_cycle_ticks;
+    return { answer: "falls_short", loss: { ...check.loss, items_per_second,
+        rate_off_target: items_per_second - rateDecimal(config.setpoint.items_per_second) } };
+}
 
 /** The places a clock starts at on a full build: evenly over its counter, or every one of a counter with fewer */
 export function startPlacesOf(counter_ticks: number): number[] {
@@ -69,9 +134,23 @@ export function lossGoesOn(missing: number, missing_in_twice: number, hand: numb
     return missing > hand && missing_in_twice > 1.5 * missing;
 }
 
+/** Slots no run fills */
+const SLOTS_WITHOUT_END = 1_000_000;
+
+/**
+ * The build with room without end in the buffer chests that no inserter takes from: robots or a player empty such a chest, and
+ * one that filled during the longer run would hide what the clock does.
+ */
+function withRoomForTheOutput(config: Config): Config {
+    const emptied = new Set(config.inserters.flatMap(({ source }) => source.type === "chest" ? [source.id] : []));
+    return { ...config, chests: config.chests?.map(chest =>
+        chest.type === ChestType.BUFFER_CHEST && !emptied.has(chest.id) ? { ...chest, storage_size: SLOTS_WITHOUT_END } : chest) };
+}
+
 /** What the clock loses from one start; null where it holds, `"none"` where it has no long run */
 export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logger): ClockLoss | null | "none" {
-    const { config, windows, window_cycle_ticks, counter, expected_output_items } = clock;
+    const { windows, window_cycle_ticks, counter, expected_output_items } = clock;
+    const config = withRoomForTheOutput(clock.config);
     const full = start.build === "full";
     const quiet = quietLogger(logger);
     const options: ClockTrialOptions = {
@@ -89,16 +168,24 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         if (run.keeps_up) return null;
         const clock_tick = start.place / counter.scale;
         const at = `from the ${start.build} start with the clock at tick ${clock_tick}`;
+        // a car, a wagon or a silo has the slots of the game: the clock held until it was full, and then the build stops for good
+        if (run.full_output_chests?.length) return null;
         // a run that repeats does for good what it did
         if (run.proven) return { start: start.build, clock_tick, output_items_per_window_cycle: run.output_items_per_window_cycle };
         // counted again over whole counters, after as many window cycles as the run had
         const cycles = Math.ceil(check_ticks / window_cycle_ticks / counter.scale) * counter.scale;
-        const missingIn = (window_cycles: number) => expected_output_items * window_cycles - runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
-            ...options, warmup_window_cycles: cycles, simulate_window_cycles: window_cycles, factorio_states: false, record_histories: false,
-        }).stability_check.actual_output_items;
+        const countOver = (window_cycles: number) => {
+            const { actual_output_items, full_output_chests } = runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
+                ...options, warmup_window_cycles: cycles, simulate_window_cycles: window_cycles, factorio_states: false, record_histories: false,
+            }).stability_check;
+            return { missing: expected_output_items * window_cycles - actual_output_items, chest_is_full: (full_output_chests?.length ?? 0) > 0 };
+        };
         const hand = Math.max(1, ...createEntityRegistryFromConfig(config).getAll().filter(Entity.isInserter).map(it => it.metadata.stack_size));
-        const missing = missingIn(cycles);
-        if (missing <= hand || !lossGoesOn(missing, missingIn(2 * cycles), hand)) {
+        const { missing, chest_is_full } = countOver(cycles);
+        const twice = missing > hand && !chest_is_full ? countOver(2 * cycles) : undefined;
+        // a chest that filled in the count takes nothing more, and what is missing says nothing about the clock
+        if (chest_is_full || twice?.chest_is_full) return "none";
+        if (twice === undefined || !lossGoesOn(missing, twice.missing, hand)) {
             logger.log(`Longer run ${at}: it fell short, and the loss does not go on`);
             return null;
         }

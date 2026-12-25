@@ -6,7 +6,8 @@ import { tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { regionLayerTaskOf } from "../alternatives/region-layer-task";
 import { taktWitnessTaskOf } from "../alternatives/takt-witness-task";
-import { advance, continuePass, dispatchInput, eachRun, open, type Event, type PreferenceModel, type Row, type Run, type State, type Ticket } from "./index";
+import { finishedClockOf, type FinishedClock, type RatedClockLoss, type SelectedClockCheck } from "../trial/selected-clock-check";
+import { advance, continuePass, dispatchInput, eachRun, followChange, open, withRefusedRank, type CheckedRuns, type Event, type PreferenceModel, type Row, type Run, type State, type Ticket } from "./index";
 
 let sequence = 0;
 
@@ -67,6 +68,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
     }, model);
     attempt.previous = state;
     const can_tighten = !nested && !exhaustive && state.request.stage !== "find" && state.request.stage !== "improve";
+    const can_check = !nested && !exhaustive;
     const project = (run: ClockAlternativeRun | null): Run | null => {
         if (!run) return null;
         const row = (clock: ClockAlternative, merged: boolean): Row => ({
@@ -75,6 +77,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
             judged_output_wait: clock.judged_output_wait, assessment: { holds: clock.assessment.holds },
             ...(can_tighten && (merged ? { window_merge_cost: windowMergeCostOf(clock) }
                 : { tightenInput: tightenSelectedInputOf(clock, plan.output?.wait) })),
+            ...(can_check && { finished: finishedClockOf(clock), confirmation_cut: clock.result.stability_check.as_built?.confirmation_cut !== undefined }),
         });
         return { signature: run.signature, alternatives: run.alternatives.map(clock => row(clock, false)),
             merged_windows: run.merged_windows && Object.fromEntries(Object.entries(run.merged_windows)
@@ -97,7 +100,31 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
             ...(smaller !== undefined && { smaller: project(smaller) }),
             ...(allowance && { allowance: { decided: allowance.decided, tried: [...allowance.tried] } }) });
     };
-    return { state, pending, dispatch, send, reply };
+    let followed = 0;
+    /**
+     * Makes the checks the planner asks for before it selects a clock, and gives the runs as they left them. `confirm` makes a
+     * slot's clock again with its full confirmation.
+     */
+    const settleChecks = (held: CheckedRuns<ClockAlternative>, position: (slot: number) => number,
+        check: (clock: FinishedClock) => SelectedClockCheck<RatedClockLoss>, confirm: (slot: number) => ClockAlternativeRun | null): CheckedRuns<ClockAlternative> => {
+        const follow = () => {
+            for (; followed < state.changes.length; followed++) held = followChange(held, state.changes[followed], withRefusedRank, position);
+        };
+        follow();
+        for (let ticket; (ticket = state.pending.find(t => t.finished || t.try > 1)); follow()) {
+            if (ticket.finished) {
+                send({ kind: "checked", ticket, check: check(ticket.finished), work: null });
+                continue;
+            }
+            const run = confirm(ticket.slot);
+            const index = position(ticket.slot);
+            const put = (runs: CheckedRuns<ClockAlternative>["runs"]) => runs.map((it, i) => i === index ? run : it);
+            held = { runs: put(held.runs), untightened: held.untightened && put(held.untightened) };
+            reply(ticket, run);
+        }
+        return held;
+    };
+    return { state, pending, dispatch, send, reply, settleChecks };
 }
 
 // Node's manifest compacts absent smaller, composition and region slots. Resolve

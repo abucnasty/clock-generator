@@ -62,9 +62,11 @@ export {
     searchesToRun, SMALLER_TIME_STUDY_MAKER, signalsKey, stableClockOnOffer, type StableClockOnOffer,
     open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput,
     listing as ordinaryListing, continuePass as continueOrdinaryPass, ORDINARY_MODEL_VERSION,
+    CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, withRefusedRank,
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
     rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding,
 } from "../crafting/search";
+export type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../crafting/trial/selected-clock-check";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
 export { REGION_LAYER_LABEL } from "../crafting/alternatives/region-layer-task";
 export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";

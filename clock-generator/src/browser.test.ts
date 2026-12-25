@@ -122,6 +122,7 @@ describe("the light entry", () => {
             "crafting/search/ordinary/gates.ts",
             "crafting/search/ordinary/planner.ts",
             "crafting/search/ordinary/resume.ts",
+            "crafting/search/ordinary/selected-check.ts",
             "crafting/search/ordinary/stages.ts",
             "crafting/search/rank.ts",
             "crafting/search/verification/eligibility.ts",

@@ -3,10 +3,11 @@ import path from "path";
 import zlib from "zlib";
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
-import { loadConfigFromFile } from "../../config/loader";
+import { loadConfigFromFile, parseConfig } from "../../config/loader";
+import { itemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { quiet } from "../generate-blueprint-test-helpers";
-import { checkSelectedClock, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock } from "./selected-clock-check";
+import { checkFinishedClock, checkSelectedClock, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock } from "./selected-clock-check";
 
 interface KeptClock { build: keyof typeof config_paths; window_cycle_ticks: number; expected_output_items: number; terminal_swing_count: number; windows: Record<string, string> }
 
@@ -58,6 +59,91 @@ describe("the check of the selected clock over a longer run", () => {
         expect(lossFrom(clock, { build: "full", place: 24 }, { ...quiet, log: message => seen.push(String(message)) })).toBeNull();
         // the run itself fell short, and only the second look keeps the clock
         expect(seen.filter(message => message.includes("does not go on"))).toHaveLength(1);
+    });
+});
+
+describe("the check of a clock whose output goes into a chest that nothing empties", () => {
+    // a gear a second into ten slots of a hundred: the chest is full after 1,000 of the 1,800 seconds of the longer run
+    async function gearClock(expected_output_items: number): Promise<CheckedClock> {
+        const gear = itemRef("iron-gear-wheel"), plate = itemRef("iron-plate");
+        const config = await parseConfig(JSON.stringify({
+            format: 2,
+            setpoint: { item: gear, items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 1, productivity: 0 }],
+            belts: [],
+            chests: [
+                { type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] },
+                { type: "buffer-chest", id: 2, storage_size: 10, item_filter: gear },
+            ],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 2, filters: [plate] },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+            ],
+        }));
+        return {
+            config: { ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } },
+            windows: new Map([["inserter:1", [OpenRange.from(12, 17)]], ["inserter:2", [OpenRange.from(1, 8)]]]),
+            window_cycle_ticks: 60, expected_output_items, counter: { ticks: 60, scale: 1 }, swings: {},
+        };
+    }
+
+    it("keeps a clock that holds, though the chest is full before the run ends", async () => {
+        expect(checkSelectedClock(await gearClock(1), quiet)).toEqual({ answer: "holds" });
+    });
+
+    it("refuses a clock that falls short", async () => {
+        expect(checkSelectedClock(await gearClock(2), quiet)).toMatchObject({ answer: "falls_short", loss: { start: "judged", output_items_per_window_cycle: 1 } });
+    });
+});
+
+describe("a listed clock as the check takes it", () => {
+    type Listed = Parameters<typeof finishedClockOf>[0];
+    const schedule = (...inserter_ids: number[]) => ({ inserter_combinators: [{ inserter_ids }] });
+    const result = { clock_windows: { "inserter:1": [{ start: 0, end: 4 }] }, schedule: schedule(1), used_terminal_swing_count: 2,
+        output_cycle_plan: { production_rate: {} }, stability_check: { expected_output_items: 24 } };
+    const listed = (more: object, rounded?: object) => ({ result: { ...result, ...more }, rounded }) as unknown as Listed;
+
+    it("starts a clock of whole ticks at its ticks", () => {
+        expect(finishedClockOf(listed({ simulation_duration: { ticks: 960 } }))).toMatchObject({ window_cycle_ticks: 960,
+            counter: { ticks: 960, scale: 1 }, wired_inserters: [1], planned: { terminal_swing_count: 2 }, expected_output_items: 24 });
+    });
+
+    it("starts a subtick clock at the parts of its counter, with the inserters its own blueprint wires", () => {
+        const exact_ticks = { numerator: 1000, denominator: 3 };
+        const clock = finishedClockOf(listed({ simulation_duration: { ticks: 1000 / 3, exact_ticks },
+            subtick: { clock: { window_cycle_ticks: 1000, scale: 3 }, schedule: schedule(1, 2) } }));
+        expect(clock).toMatchObject({ window_cycle_ticks: 1000 / 3, counter: { ticks: 1000, scale: 3 }, wired_inserters: [1, 2],
+            swings: { exact_window_cycle: exact_ticks } });
+        // over the whole counter, which is three window cycles
+        expect(startPlacesOf(clock!.counter.ticks)).toHaveLength(16);
+        expect(Math.max(...startPlacesOf(clock!.counter.ticks))).toBe(938);
+    });
+
+    it("starts a clock rounded down at the ticks it counts, and leaves out one that was not tried on them", () => {
+        const fractional = { simulation_duration: { ticks: 2888.666, exact_ticks: { numerator: 8666, denominator: 3 } } };
+        const clock = finishedClockOf(listed(fractional, { window_cycle_ticks: 2888, tried_on_its_window_cycle: true }));
+        expect(clock).toMatchObject({ window_cycle_ticks: 2888, counter: { ticks: 2888, scale: 1 } });
+        expect(clock!.swings.exact_window_cycle).toBeUndefined();
+        expect(finishedClockOf(listed(fractional, { window_cycle_ticks: 2888, tried_on_its_window_cycle: false }))).toBeUndefined();
+    });
+});
+
+describe("the check of a finished clock on its config", () => {
+    it("says what the build makes a second, and gives no answer where the clock cannot be run", async () => {
+        const { config, counter, window_cycle_ticks, expected_output_items } = await keptClock("chest_chain");
+        const windows = clocks.chest_chain.windows;
+        const clock = { counter, window_cycle_ticks, expected_output_items, swings: {}, planned: {},
+            clock_windows: Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, ranges.split(",").map(range => {
+                const [start, end] = range.split("-").map(Number);
+                return { start, end };
+            })])),
+            wired_inserters: Object.keys(windows).filter(id => id.startsWith("inserter:")).map(id => Number(id.slice(9))) };
+        const check = checkFinishedClock(config, clock, quiet);
+        if (check.answer !== "falls_short") throw Error(check.answer);
+        const { items_per_second, output_items_per_window_cycle, rate_off_target } = check.loss;
+        expect(items_per_second).toBeCloseTo(output_items_per_window_cycle * 60 / 72 * (config.setpoint.copies ?? 1), 9);
+        expect(rate_off_target / (items_per_second - rate_off_target)).toBeCloseTo(-80 / 8016, 6);
+        expect(checkFinishedClock({ ...config, machines: [] }, clock, quiet)).toEqual({ answer: "none" });
     });
 });
 
