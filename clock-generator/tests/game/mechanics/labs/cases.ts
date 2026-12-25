@@ -67,7 +67,16 @@ export interface LabCell {
     tests?: LabTest[];
     /** The last tick of the log */
     until?: number;
-    events?: {t: number; op: "insert" | "count" | "bar"; count?: number; quality?: string; bar?: number}[];
+    /** The inserter is enabled by this clock of the run; the update of tick `opens`, or a whole cycle later, is the first of a window */
+    clock?: {name: string; opens: number};
+    /** A second kind of pack on the right lane of the belt, with its packs in the lab at the start; the tested kind is on the left lane */
+    second?: {name: string; count: number};
+    events?: {t: number; op: "insert" | "count" | "bar" | "others"; count?: number; quality?: string; bar?: number}[];
+}
+
+export interface LabClock {
+    cycle: [number, number];
+    window: number;
 }
 
 /** One game: every cell stands beside the others for the same ticks */
@@ -87,6 +96,12 @@ export interface LabRun {
     lead?: number;
     /** The research speed of the biolabs with `tests`, from which the probe sets the started pack */
     speed?: number;
+    /** A shorter log: see options.brief in probe.lua */
+    brief?: boolean;
+    /** Window cycles of p / q ticks, in which an inserter is enabled for `window` ticks */
+    clocks?: Record<string, LabClock>;
+    /** So many ticks after the position of the clock is in the window the inserter is enabled */
+    clock_delay?: number;
     forces: LabForce[];
     cells: LabCell[];
 }
@@ -98,6 +113,8 @@ export const HUNDRED_TWENTY = "research-productivity";
 /** A research of 60 seconds a unit that is done after its one level of 2,000 units; nothing follows from it */
 export const FINITE = "foundation";
 
+/** A kind of pack that both researches use, for the inserters that bring two kinds */
+const SECOND = "logistic-science-pack";
 const PRODUCTIVITY = {name: "productivity-module-3", count: 4};
 const OTHERS = 200;
 /** A level so high that it does not end in the run */
@@ -247,6 +264,24 @@ const swapped = (force: string): LabCell[] => {
     ];
 };
 
+/** Window cycles beside the 230400 / 889 = 259.168 ticks that a hand of 16 lasts at 60 seconds: A is that cycle, C is too short by 0.168 ticks */
+export const CLOCKS: Record<string, LabClock> = {
+    A: {cycle: [230400, 889], window: 20},
+    B: {cycle: [240, 1], window: 120},
+    C: {cycle: [259, 1], window: 20},
+    D: {cycle: [240, 1], window: 90},
+};
+/** The updates in which a level ends: every fourth cycle of the clocks of 240 ticks */
+const LEVELS = Array.from({length: 12}, (_, index) => 960 * (index + 1));
+/** From 60 to 120 seconds at the first of these ticks, back at the second, and so on; the update of the tick has the new research */
+export const SHIFTS = Array.from({length: 9}, (_, index) => 1200 * (index + 1) + 3);
+
+/** Inserters with a hand of 16 on a clock, or always enabled; two: a second kind of pack on the belt */
+const clocked = (force: string, source: "belt" | "chest" | "two", clocks: [name: string, opens?: number][]): LabCell[] => clocks.map(([clock, opens]) => ({
+    name: `${force}-${source}-${clock}${opens === undefined ? "" : `-${opens}`}`, force, beacons: 16, modules: PRODUCTIVITY, hand: 16,
+    source: source === "chest" ? "chest" : "belt", count: 20, others: OTHERS, mode: "run",
+    ...(opens !== undefined && {clock: {name: clock, opens}}), ...(source === "two" && {second: {name: SECOND, count: 20}})}));
+
 export const LAB_RUNS: LabRun[] = [{
     name: "limit-and-pack",
     ticks: 6000,
@@ -340,5 +375,65 @@ export const LAB_RUNS: LabRun[] = [{
     cells: [
         ...around("loop60"), ...around120("loop120"), ...around("second60"), ...around("relay60"), ...around("constant60"),
         ...around("gap1"), ...around("gap2"), ...around("gap5"), ...swapped("swap"),
+    ],
+}, {
+    name: "clock",
+    ticks: 12000,
+    columns: 8,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    ends: LEVELS,
+    brief: true,
+    clocks: CLOCKS,
+    clock_delay: 2,
+    forces: [
+        {name: "s60", research: [SIXTY], levels: LONG},
+        {name: "s120", research: [HUNDRED_TWENTY], levels: LONG},
+        {name: "shift", research: [SIXTY], levels: LONG, events: SHIFTS.map((t, index) => ({t, op: "queue" as const, technologies: [index % 2 ? SIXTY : HUNDRED_TWENTY]}))},
+        {name: "queued60", research: [SIXTY], levels: TWENTY, ends: {kind: "level", next: "same", pair: PAIR}},
+        {name: "queued120", research: [HUNDRED_TWENTY], levels: TWENTY, ends: {kind: "level", next: "same", pair: PAIR}},
+        {name: "loop60", levels: TWENTY, circuit: {technology: SIXTY, wiring: "loop"}, ends: {kind: "level", pair: PAIR}},
+        {name: "loop120", levels: TWENTY, circuit: {technology: HUNDRED_TWENTY, wiring: "loop"}, ends: {kind: "level", pair: PAIR}},
+    ],
+    cells: [
+        ...clocked("s60", "belt", [["A", 150], ["A", 144], ["B", 150], ["C", 150], ["D", 150], ["always"]]),
+        ...clocked("s60", "chest", [["A", 138], ["B", 138], ["C", 150], ["D", 138], ["always"]]),
+        ...clocked("s60", "two", [["A", 150], ["B", 150], ["always"]]),
+        ...clocked("s120", "belt", [["A", 180], ["B", 180], ["C", 180], ["D", 180], ["always"]]),
+        ...clocked("s120", "chest", [["A", 174], ["B", 180], ["C", 180], ["D", 180], ["always"]]),
+        ...clocked("s120", "two", [["A", 180], ["B", 180], ["always"]]),
+        // of clock A the worst phase of a change to 60 and to 120 seconds, and one in which a hand is loading at the first change; so for the others
+        ...clocked("shift", "belt", [["A", 12], ["A", 237], ["A", 160], ["B", 112], ["B", 1], ["B", 60], ["C", 14], ["C", 173],
+            ["D", 142], ["D", 1], ["D", 60], ["always"]]),
+        ...clocked("shift", "chest", [["B", 110], ["D", 140]]),
+        ...clocked("shift", "two", [["A", 12], ["B", 112], ["always"]]),
+        ...clocked("queued60", "belt", [["A", 150], ["B", 1], ["always"]]),
+        ...clocked("queued120", "belt", [["A", 180], ["B", 1]]),
+        // windows of clock B that open in the update that finishes a level, in the 2 updates after it, and in the one after those
+        ...clocked("loop60", "belt", [["B", 0], ["B", 1], ["B", 2], ["B", 3], ["A", 165], ["A", 154], ["always"]]),
+        ...clocked("loop60", "chest", [["B", 1]]),
+        ...clocked("loop120", "belt", [["B", 1], ["B", 2], ["A", 106]]),
+    ],
+}, {
+    name: "clock-long",
+    ticks: 30000,
+    columns: 4,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    brief: true,
+    clocks: CLOCKS,
+    clock_delay: 2,
+    forces: [
+        {name: "s60", research: [SIXTY], levels: LONG},
+        {name: "s120", research: [HUNDRED_TWENTY], levels: LONG},
+    ],
+    cells: [
+        // the other kinds would run out near tick 19,400 at 60 seconds
+        ...clocked("s60", "belt", [["A", 156], ["B", 156], ["C", 156], ["D", 156]]).map(cell => ({...cell, events: [{t: 12000, op: "others" as const}]})),
+        ...clocked("s120", "belt", [["A", 186], ["B", 186], ["C", 186], ["D", 186]]),
     ],
 }];
