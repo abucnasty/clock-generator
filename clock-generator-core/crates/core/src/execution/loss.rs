@@ -35,8 +35,9 @@ const RUN_ON_EXACT_WINDOW_CYCLES: f64 = 40.0;
 const MAX_RUN_ON_WINDOW_CYCLES: f64 = 200.0;
 const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
 /// A trial whose state does not repeat ends once it has been at its expected output for this long without a break: the
-/// ticks, in no fewer than the first and no more than the second count of window cycles. The second is a whole trial, so
-/// only a window cycle of more than 1200 ticks ends early: a build on a short one can fall short again after 16 of them.
+/// ticks, in no fewer than the first and no more than the second count of window cycles. The second is a whole trial: a
+/// build on a short window cycle can fall short again after 16 of them. So a trial ends early only with a window cycle of
+/// more than 1200 ticks, or with bins of so many window cycles that a whole trial has more than 40.
 const SETTLED_TICKS: f64 = 48_000.0;
 const SETTLED_WINDOW_CYCLES: (f64, f64) = (RECOVERY_HOLD_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES);
 /// The same for a build whose items spoil, which has a loss limit: a chain of them can run on for longer than
