@@ -1,6 +1,6 @@
 /**
  * A cargo wagon limited with the red bar keeps its limit when its blueprint is pasted: every slot from the bar on is a
- * blocked slot. The entities and the counts after 4,000 ticks are the game's own (Factorio 2.1.24), without the rails:
+ * blocked slot. The entities and the counts after 4,000 ticks are the game's own, without the rails:
  * a legendary stack inserter moves iron plates from an infinity chest into each container.
  */
 import fs from "fs";
