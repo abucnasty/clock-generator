@@ -42,18 +42,31 @@ export async function withScratch(run: (scratch: string) => Promise<void>): Prom
 
 type Controls = Record<string, { equal: boolean; first_other_tick: number }>;
 
-/** Records the copies, the controls among them, in one game, and sets the controls against their committed recordings */
-export async function recordCopies(all: SplitterCopy[], scratch: string, join_controls: JoinCopy[] = CONTROLS): Promise<{ info: JoinInfo; rowsOf: (name: string) => CopyRows; controls: Controls }> {
+/** Writes where each copy's splitter stands in the game. It goes behind the probe, which holds the copies in `runs` */
+export const PLACES_LUA = `
+local places = {}
+for _, run in ipairs(runs) do
+    for _, piece in ipairs(run.pieces) do
+        if piece.entity.type == "splitter" then
+            places[#places + 1] = {name = run.copy.name, x = piece.entity.position.x, y = piece.entity.position.y}
+        end
+    end
+end
+helpers.write_file("belt-join/places.json", helpers.table_to_json(places), false)
+`;
+
+/** Records the copies, the controls among them, in one game, and sets the controls against their committed recordings. `more_lua` goes behind the probe */
+export async function recordCopies(all: SplitterCopy[], scratch: string, join_controls: JoinCopy[] = CONTROLS, more_lua = ""): Promise<{ info: JoinInfo; rowsOf: (name: string) => CopyRows; controls: Controls }> {
     const ticks = Math.max(...all.map(copy => copy.ticks ?? TICKS));
     // The recorder starts only with a machine or an inserter in the build. Place an idle assembler away from the copies.
     const blueprint = encodeBlueprintFile({ blueprint: { item: "blueprint", label: "Splitter", version: 562949955649536,
         entities: [{ entity_number: 1, name: "assembling-machine-1", position: { x: 0.5, y: 0.5 }, recipe: "rail" }] } } as unknown as FactorioBlueprintFile);
     const lua = composeProbeSource(path.join(__dirname, "../belt-join/probe.lua"), { ticks, copies: all.map(copy => ({
-        name: copy.name, entities: copy.entities, priority: copy.priority, ends: copy.ends,
+        name: copy.name, entities: copy.entities, priority: copy.priority, ends: copy.ends, hands: copy.hands,
         streams: copy.streams.map(s => ({ line: s.line, spot: s.spot, ticks: streamTicks(s) })),
         // the probe logs a copy to its own last tick
         ...((copy.ticks ?? TICKS) !== ticks && { ticks: copy.ticks ?? TICKS }),
-    })) });
+    })) }) + more_lua;
     await recordInFactorio({ ...harness()!, blueprint, lua, out: path.join(scratch, "recording.json"),
         work_dir: path.join(scratch, "game"), ticks: ticks + 30, warmup_ticks: 1, settle_ticks: 0,
         seed: [], unclocked: true, game_speed: 1000, watch: false, timeout_seconds: 900, log() {} });

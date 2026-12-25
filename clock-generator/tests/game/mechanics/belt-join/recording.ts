@@ -113,7 +113,7 @@ const byLineAndPosition = (a: [string, number], b: [string, number]) => (a[0] < 
 /** The put-on events of a copy: its script inserts that were done, and on the turned shape the inserter's drops (the first row of each stack on the drop belt) */
 /** The explicit drop lanes of Piece 6 and the original turned copy's two candidate lanes. */
 export function dropLinesOf(copy: JoinCopy | PckCopy): string[] {
-    return "inserters" in copy ? copy.inserters.map(arm => arm.drop_line) : copy.hands ? ["8,2/1", "8,2/2"] : [];
+    return "inserters" in copy ? copy.inserters.map(arm => arm.drop_line) : copy.drop_line ? [copy.drop_line] : copy.hands ? ["8,2/1", "8,2/2"] : [];
 }
 
 export function putOnsOf(copy: JoinCopy | PckCopy, info: JoinInfo["copies"][number], rows: CopyRows): KeptCopy["put_ons"] {

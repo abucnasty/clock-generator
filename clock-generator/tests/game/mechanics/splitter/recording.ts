@@ -24,7 +24,7 @@ export const RECORDINGS_DIR = path.join(__dirname, "recordings");
 
 /** The belt join family's helpers read a copy's name, streams and hands alone */
 const asJoinCopy = (copy: SplitterCopy): JoinCopy =>
-    ({ name: copy.name, about: copy.about, shape: "splitter", kept: false, streams: copy.streams, ends: copy.ends });
+    ({ name: copy.name, about: copy.about, shape: "splitter", kept: false, streams: copy.streams, ends: copy.ends, hands: copy.hands, drop_line: copy.drops?.line });
 
 export function recordingOf(copy: SplitterCopy, info: JoinInfo, game: CopyRows): SplitterRecording {
     const own = info.copies.find(c => c.name === copy.name)!;
@@ -42,7 +42,7 @@ export function recordingOf(copy: SplitterCopy, info: JoinInfo, game: CopyRows):
         // front first on each line, the order in which landingsOf (judge.ts) puts them on
     }).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]));
     if (new Set(numbers.values()).size !== numbers.size) throw new Error(`${copy.name}: two stacks have the same put-on`);
-    return { ...kept, ends: own.actions.flatMap(({ t, action, chest }) => endChanges(copy, { t, action: action as EndAction["action"], chests: [chest!] })),
+    return { ...kept, ends: own.actions.filter(({ action }) => action !== "hand").flatMap(({ t, action, chest }) => endChanges(copy, { t, action: action as EndAction["action"], chests: [chest!] })),
         priority: own.splitter!, rows };
 }
 
