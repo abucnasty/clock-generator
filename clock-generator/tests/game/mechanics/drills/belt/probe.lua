@@ -5,11 +5,13 @@
 -- distance to the end of its tile in 1/256 of a tile: it falls as the stack moves on.
 -- What a cell does to its belt it does after the row is logged, so it shows in the next row:
 --   open    in these updates the end of the belt is emptied: its last two tiles, or with drain "end" only a stack that stands at the very end
---   feed    puts single items on the right lane at the start of the belt
+--   feed    puts single items on the right lane at the start of the belt, or `at` / 256 tiles from it
 --   frozen  in these updates a circuit condition holds every belt of the cell
 --   off     in these updates a circuit condition switches the drills off (its signal is taken away; the drills read it later)
 -- A cell with belt_after has its drills built first, and its belts before update belt_after + 1 (0: in the same handler call). Its rows
 -- end with the item stacks on the ground: [u, v, count] in tiles.
+-- A cell with joins also logs, in the info, which neighbouring belts the game holds as one transport line: [update, left lane, right lane] at
+-- each change, one digit a pair of belts from the start, 1 for one line.
 local _, _ = ...
 local DIRECTIONS = {north = defines.direction.north, east = defines.direction.east, south = defines.direction.south, west = defines.direction.west}
 local FRAMES = {north = {u = {0, -1}, v = {1, 0}}, east = {u = {1, 0}, v = {0, 1}}, south = {u = {0, 1}, v = {-1, 0}}, west = {u = {-1, 0}, v = {0, -1}}}
@@ -61,6 +63,17 @@ local function read_lines(cell)
         assert(belt.belt_shape == "straight" and belt.get_transport_line(1).line_length == 1, "a straight tile")
         cell.lines[u] = {belt.get_transport_line(1), belt.get_transport_line(2)}
     end
+end
+
+local function log_joins(cell, t)
+    local now = {}
+    for lane = 1, 2 do
+        local digits = {}
+        for u = 2, #cell.lines do digits[u - 1] = cell.lines[u - 1][lane].line_equals(cell.lines[u][lane]) and "1" or "0" end
+        now[lane] = table.concat(digits)
+    end
+    local last = cell.joins[#cell.joins]
+    if not last or last[2] ~= now[1] or last[3] ~= now[2] then table.insert(cell.joins, {t, now[1], now[2]}) end
 end
 
 local function build(index, spec)
@@ -141,6 +154,7 @@ local function build(index, spec)
     if spec.off then cell.switch = gate(create({name = "constant-combinator", position = at(4, -4)}), cell.drills) end
     read_lines(cell)
     info.cells[index] = {name = spec.name, capacity = force.belt_stack_size_bonus + 1, productivity = force.mining_drill_productivity_bonus, drills = {}}
+    if spec.joins then cell.joins = {}; info.cells[index].joins = cell.joins end
     return cell
 end
 
@@ -196,7 +210,9 @@ local function act(cell, t)
     local feed = spec.feed
     if feed and t % feed.period < feed.length and (t % feed.period) % feed.every == 0 then
         local line = cell.lines[1][2]
-        if line.can_insert_at_back() and line.insert_at_back({name = spec.ore, count = 1}, 1) then put = 1 end
+        if feed.at then
+            if line.insert_at(1 - feed.at / 256, {name = spec.ore, count = 1}, 1) then put = 1 end
+        elseif line.can_insert_at_back() and line.insert_at_back({name = spec.ore, count = 1}, 1) then put = 1 end
     end
     if spec.belt_after == t and t > 0 then
         build_belts(cell)
@@ -224,6 +240,7 @@ script.on_nth_tick(1, function()
             running = true
             cell.log = cell.log or {}
             local row, ground = row_of(cell, t)
+            if cell.joins then log_joins(cell, t) end
             local took, put = act(cell, t)
             table.insert(cell.log, string.format("%s,%d,%d%s]", row, took, put, ground))
             if #cell.log == 300 or t == cell.spec.ticks then

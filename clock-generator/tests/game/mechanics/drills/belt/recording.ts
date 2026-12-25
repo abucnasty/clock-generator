@@ -16,12 +16,14 @@ export interface CellRecording {
     drills: {type: string; speed_bonus: number; productivity_bonus: number; mining_speed: number; mining_time: number;
         drop: {u: number; v: number}; target_tile?: number}[];
     rows: Row[];
+    /** For a cell with `joins`: from that update on, for each lane a digit a pair of neighbouring belts, 1 when the game holds them as one line */
+    joins?: [t: number, left: string, right: string][];
 }
 
 /** What the probe wrote of a game, by cell */
 export function readGame(directory: string, cells: BeltCell[]): CellRecording[] {
     const info = JSON.parse(fs.readFileSync(path.join(directory, "info.json"), "utf8"));
-    return cells.map((cell, index) => ({factorio: info.factorio, status: info.status, cell, drills: info.cells[index].drills,
+    return cells.map((cell, index) => ({factorio: info.factorio, status: info.status, cell, drills: info.cells[index].drills, joins: info.cells[index].joins,
         rows: fs.readFileSync(path.join(directory, `${cell.name}.rows`), "utf8").trimEnd().split("\n").map(line => JSON.parse(line) as Row)}));
 }
 
@@ -65,6 +67,12 @@ export function dropsOf(recording: CellRecording): Drop[] {
     return drops;
 }
 
+/** The updates in which the first drill dropped and still waited: its bars stand, because it holds another full drop */
+export const heldAfterDrop = ({rows, status}: CellRecording, drops: Drop[]): number[] => drops.map(drop => drop.t).filter(t => {
+    const [mining, bonus, code] = rows[t][1][0], before = rows[t - 1][1][0];
+    return status[code] === "waiting_for_space_in_destination" && mining === before[0] && bonus === before[1];
+});
+
 /** A turbo belt moves 32/256 of a tile a tick, and two stacks keep 64/256 */
 const SPEED = 32, SPACING = 64;
 /** Where a stack stands from the belt's start, in 1/256 of a tile */
@@ -81,12 +89,22 @@ function landingAt(spot: number, stacks: number[]): number | undefined {
     return stacks.some(at => at === spot || at >= landing && at < spot) ? undefined : landing;
 }
 
-/** The drops of a cell with one drill on a moving belt that do not land by `landingAt`: none */
+/** Whether the game holds the belt of a tile and the one after it as one transport line after update t; taken as so where a cell does not log it */
+function joinedToNext(recording: CellRecording, lane: number, tile: number, t: number): boolean {
+    const state = recording.joins?.filter(([since]) => since <= t).at(-1);
+    return state === undefined || state[lane === 1 ? 1 : 2][tile - 1] === "1";
+}
+
+/**
+ * The drops of a cell with one drill on a moving belt that do not land by `landingAt`: none. A stack on the next belt counts only while the
+ * game holds both belts as one line
+ */
 export function strayLandings(recording: CellRecording, drops: Drop[]): string[] {
     const spot = spotOf(recording, 0);
     return drops.flatMap(drop => {
         const landed = placeOf(drop);
-        const others = stacksOf(recording.rows[drop.t][2][drop.lane - 1]).map(placeOf).filter(at => at !== landed);
+        const tile = recording.cell.drills[0].tile, joined = joinedToNext(recording, drop.lane, tile, drop.t);
+        const others = stacksOf(recording.rows[drop.t][2][drop.lane - 1]).filter(stack => joined || stack.tile <= tile).map(placeOf).filter(at => at !== landed);
         const landing = landingAt(spot, others);
         return landing === landed ? [] : [`${recording.cell.name}: at ${drop.t} on ${landed}, not ${landing}`];
     });
