@@ -1,7 +1,8 @@
 //! The arm of an inserter at a belt as two coordinates about the inserter: the angle it has turned from its pickup
 //! direction and how far it is extended. Each update it turns at most `turn` and extends at most `extension` towards
-//! where it is going, each coordinate by itself. Used for every kind and quality at a side pickup of a straight belt or
-//! of an underground belt's end, except the legendary stack inserter, which keeps its calibrated arm (`Arm`).
+//! where it is going, each coordinate by itself. Used for every kind and quality at every belt pickup. Only the legendary
+//! stack inserter keeps its calibrated arm (`Arm`), but not at a bend that names its physical lines. Where a stack lies
+//! from the inserter is a matter of the place (pickup_geometry.rs).
 //!
 //! Angles are in turns: 0 at the pickup position, the drop at half a turn either way. Lengths are in tiles.
 
@@ -26,10 +27,6 @@ pub struct TurningArm {
     pub reach: f64,
     /// The drop position's distance from the inserter
     pub drop: f64,
-    /// Where position 0 of a lane lies along the belt, in 1/256 tile from the inserter's line (128 on a straight belt)
-    pub origin: f64,
-    /// The index of the lane on the inserter's side
-    pub near_lane: usize,
     pub angle: f64,
     pub radius: f64,
     /// The direction of the last turn: 1 or -1
@@ -45,15 +42,8 @@ pub struct TurningArm {
 }
 
 impl TurningArm {
-    pub fn new(turn: f64, extension: f64, reach: f64, drop: f64, rest: f64, origin: f64, near_lane: usize) -> Self {
-        TurningArm { turn, extension, reach, drop, origin, near_lane, angle: 0.0, radius: rest, turned: 1.0, lock: None, since_grab: 0, shut: 0, at: None }
-    }
-
-    /// (angle, radius) of a stack at `position` (1/256 tile from the lane's end) on the lane of index `lane`
-    pub fn place(&self, lane: usize, position: f64) -> (f64, f64) {
-        let x = (self.origin - position) / 256.0;
-        let y = (self.reach - 1.0) + (if lane == self.near_lane { 196.0 } else { 316.0 }) / 256.0;
-        (libm::atan2(x, y) / TAU, libm::hypot(x, y))
+    pub fn new(turn: f64, extension: f64, reach: f64, drop: f64, rest: f64) -> Self {
+        TurningArm { turn, extension, reach, drop, angle: 0.0, radius: rest, turned: 1.0, lock: None, since_grab: 0, shut: 0, at: None }
     }
 
     /// One step towards (angle, radius). True, with the arm put there, when after the step neither coordinate is more
@@ -152,16 +142,7 @@ mod tests {
     use super::*;
 
     fn arm(turn: f64, extension: f64) -> TurningArm {
-        TurningArm::new(turn, extension, 1.0, 1.2, 0.7, 128.0, 0)
-    }
-
-    #[test]
-    fn a_stack_is_placed_by_its_lane_and_its_position_along_the_belt() {
-        let a = arm(0.04, 0.1);
-        let (angle, radius) = a.place(0, 192.0);
-        assert!((angle * 360.0 + 18.0835).abs() < 1e-3 && (radius - 0.80541).abs() < 1e-5, "{angle} {radius}");
-        let (angle, radius) = a.place(1, 128.0);
-        assert_eq!((angle, radius), (0.0, 316.0 / 256.0));
+        TurningArm::new(turn, extension, 1.0, 1.2, 0.7)
     }
 
     #[test]
@@ -189,7 +170,7 @@ mod tests {
     #[test]
     fn the_swing_out_of_a_normal_fast_inserter_from_a_stack_at_192_takes_11_updates() {
         let mut a = arm(0.04, 0.1);
-        (a.angle, a.radius) = a.place(0, 192.0);
+        (a.angle, a.radius) = crate::belts::PickupRadius::of_layout("side-straight", 1, a.reach).unwrap().place(0, 192.0);
         assert_eq!(a.swing_out(2), 10);
         assert_eq!((a.angle, a.radius, a.at), (-0.5, 1.2, Some(12)));
     }

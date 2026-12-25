@@ -142,7 +142,14 @@ A game with one item gets the same script as before, byte for byte.
 
 ## Other places to record
 
-No committed recording is of these places yet. `--at` takes the generator's name of the place:
+No set is of these places yet, because the generator admits them for the legendary stack inserter only. The folder `new/`
+holds one game for each kind of place, 7 games with 385 traces in 86,005 bytes: in front of an entrance (mirrored), in front of
+an exit, over the hood (mirrored), in front of a straight belt's last tile (mirrored), and a bend with an upstream, an open-side
+and a terminal pickup. The everyday tests replay them (`belt-pickup-kinds-new.test.ts`). 372 traces match. The test names the
+other 13 and the first sample that differs in each: six of the upstream bend, six of the open-side bend, and the legendary
+stack inserter with a hand of 15 in front of the straight belt.
+
+`--at` takes the generator's name of the place:
 
 | `--at` | Where the inserter stands | `--supply` |
 |---|---|---|

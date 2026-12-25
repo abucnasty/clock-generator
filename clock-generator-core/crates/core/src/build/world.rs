@@ -738,10 +738,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     for (k, a) in inserters.iter().enumerate() {
         let lets = |i: &crate::ItemRef| a.items.is_empty() || a.items.iter().any(|x| x == i);
         let mut arm = None;
-        let turning = a.turning.zip(a.belt_source.as_ref()).map(|(t, src)| {
-            let origin = if src.layout == "side-entrance" { 0.0 } else { 128.0 };
-            crate::world::belts::TurningArm::new(t.turn, t.extension, t.reach, t.drop, t.rest, origin, usize::from(src.near_lane.unwrap_or(1)) - 1)
-        });
+        let turning = a.turning.map(|t| crate::world::belts::TurningArm::new(t.turn, t.extension, t.reach, t.drop, t.rest));
         let pickup = match a.source.0.as_str() {
             "machine" => {
                 let mi = machine_index(a.source.1);
@@ -772,14 +769,16 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 if a.sink.0 != "machine" && !sink_is_chest {
                     return Err(format!("{}: a belt pickup into neither a machine nor a buffer chest", a.id));
                 }
-                let pickup_radius = if let Some(lines) = &src.physical_lines {
-                    crate::belts::PickupRadius::mapped_bend(&src.layout, lines.clone())
-                } else if let Some(extension) = a.arm_extension {
+                let pickup_radius = if let Some(turning) = &a.turning {
+                    match &src.physical_lines {
+                        Some(lines) => crate::belts::PickupRadius::mapped_bend(&src.layout, lines.clone(), turning.reach),
+                        None => crate::belts::PickupRadius::of_layout(&src.layout, src.near_lane.unwrap_or(1), turning.reach)?,
+                    }
+                } else {
+                    let extension = a.arm_extension.expect("a belt pickup without a turning arm has the calibrated one");
                     arm = Some(Arm { extension, radius: None, last_move_tick: f64::NEG_INFINITY });
                     let lengths = (0..b.lanes.len()).map(|lane| src.lane_length(lane) * 256.0);
                     radius.pickup(&src.layout, src.near_lane.unwrap_or(1), lengths)?
-                } else {
-                    crate::belts::PickupRadius::from_rows(Vec::new())
                 };
                 Pickup::Belt {
                     belt: bi,

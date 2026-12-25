@@ -852,10 +852,9 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     } else {
         None
     };
-    // every other kind at a side pickup: an arm that turns and extends at its prototype's speeds, from its rest place
-    // (0.3 tile short of the pickup position, 0.15 for a bulk kind) to its pickup and drop positions
-    let side_pickup = belt_source.as_ref().is_some_and(|b| matches!(b.layout.as_str(), "side-straight" | "side-entrance" | "side-exit"));
-    let turning = if mapped_bend || (arm_extension.is_none() && side_pickup) {
+    // at every other belt pickup: an arm that turns and extends at its prototype's speeds, from its rest place (0.3 tile
+    // short of the pickup position, 0.15 for a bulk kind) to its pickup and drop positions
+    let turning = if belt_source.is_some() && arm_extension.is_none() {
         let factor = 1.0 + 0.3 * level;
         let length = |name: &str| -> Result<f64, String> {
             let at = proto[name].as_array().ok_or(format!("{id}: no {name}"))?;
@@ -1650,6 +1649,40 @@ mod tests {
                 assert!(ordinary.contains(refused), "{layout} {kind} {hand} {belt} {stack}: {ordinary}");
                 let build = build_of_any_belt_pickup(&config, &data).unwrap_or_else(|why| panic!("{layout} {kind} {hand} {belt} {stack}: {why}"));
                 world_of(&build, &data, &RadiusTable::builtin(), false).unwrap_or_else(|why| panic!("{layout} {kind}: {why}"));
+            }
+        }
+    }
+
+    /// Every inserter in front of a belt and at a bend brings its hands to a machine that nothing empties. Once the machine
+    /// takes no more, its updates change neither the hand nor the machine, however long it waits.
+    #[test]
+    fn an_inserter_in_front_of_a_belt_or_at_a_bend_waits_for_its_sink_without_a_change() {
+        let data = game_data();
+        let iron = ItemRef::normal("iron-plate");
+        for layout in LAYOUTS.iter().filter(|layout| !layout.starts_with("side-")) {
+            for (kind, hand) in [("inserter", 4), ("long-handed-inserter", 4), ("bulk-inserter", 12), ("stack-inserter", 16)] {
+                let mut source = json!({"type": "belt", "id": 1, "near_lane": 1, "pickup_layout": layout});
+                if layout.starts_with("bend-") { source["pickup_lane_lines"] = json!([1, 2]) }
+                if *layout == "front-straight-end" { source["front_end_supply"] = json!("kept_fed") }
+                let lane = json!({"ingredient": iron, "stack_size": 4, "lane_end": {"kind": "dead_end"}});
+                let config = config_of_value(json!({
+                    "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 1, "copies": 1},
+                    "machines": [{"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "crafting_speed": 100, "productivity": 0}],
+                    "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [lane.clone(), lane]}],
+                    "inserters": [{"id": 1, "source": source, "sink": {"type": "machine", "id": 1}, "prototype": kind, "quality": "normal", "stack_size": hand, "filters": [iron]}],
+                })).expect("the config parses");
+                let build = build_of_any_belt_pickup(&config, &data).unwrap_or_else(|why| panic!("{layout} {kind}: {why}"));
+                let mut world = world_of(&build, &data, &RadiusTable::builtin(), false).unwrap_or_else(|why| panic!("{layout} {kind}: {why}")).0;
+                assert!(world.inserters[0].turning.is_some(), "{layout} {kind}: an arm that turns and extends");
+                let run = |world: &mut World, ticks| (0..ticks).for_each(|_| world.run_tick().unwrap());
+                run(&mut world, 20_000);
+                assert!(world.inserters[0].items_dropped > 0.0, "{layout} {kind}");
+                let state = |world: &World| format!("{:?} {:?}", world.inserters[0], world.machines[0].inventory);
+                let waiting = state(&world);
+                for ticks in [1, 1, 5, 500] {
+                    run(&mut world, ticks);
+                    assert_eq!(state(&world), waiting, "{layout} {kind}");
+                }
             }
         }
     }

@@ -1138,7 +1138,7 @@ mod turning_arm_tests {
     #[test]
     fn an_arm_that_stands_has_the_same_key_however_long_it_stood() {
         use crate::world::belts::{TurningArm, PART_HAND_WAIT};
-        let mut arm = TurningArm::new(0.014, 0.03, 1.0, 1.2, 1.0, 128.0, 0);
+        let mut arm = TurningArm::new(0.014, 0.03, 1.0, 1.2, 1.0);
         (arm.angle, arm.radius, arm.at) = (0.5, 1.2, Some(100));
         // over a full chest with its hand: the updates since it came there do not count
         assert_eq!(turning_key(&arm, true, 30, 200, word), turning_key(&arm, true, 30, 90_000, word));
@@ -1503,8 +1503,6 @@ mod proof_ledger_tests {
                 extension: 0.03,
                 reach: 1.0,
                 drop: 1.2,
-                origin: 128.0,
-                near_lane: 0,
                 angle: 0.25,
                 radius: 1.15,
                 turned: -1.0,

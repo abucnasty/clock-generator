@@ -29,7 +29,12 @@ impl PickupLayout {
     }
 }
 
+/// Where a stack lies from an inserter whose pickup position is one tile away, in the arm's pickup-facing frame: to the
+/// side and ahead, in 1/256 tile. In line with the belt the lanes lie on either side of the arm, the preferred lane's
+/// side taken as positive (an arm moves alike to either side).
 fn displacement(layout: PickupLayout, preferred: u8, lane: usize, position: f64) -> (f64, f64) {
+    let on_preferred = lane + 1 == usize::from(preferred);
+    let in_line = |ahead: f64| (if on_preferred { 60.0 } else { -60.0 }, ahead);
     match layout {
         PickupLayout::BendRightUpstream => {
             let radius = if lane == 0 { 188.0 } else { 68.0 };
@@ -45,16 +50,12 @@ fn displacement(layout: PickupLayout, preferred: u8, lane: usize, position: f64)
             };
             (
                 end - position,
-                if lane + 1 == usize::from(preferred) {
-                    196.0
-                } else {
-                    316.0
-                },
+                if on_preferred { 196.0 } else { 316.0 },
             )
         }
-        PickupLayout::FrontEntrance => (-256.0 - position, 60.0),
-        PickupLayout::FrontExit | PickupLayout::FrontStraightEnd => (-128.0 - position, 60.0),
-        PickupLayout::OverHoodExit => (384.0 - position, 60.0),
+        PickupLayout::FrontEntrance => in_line(256.0 + position),
+        PickupLayout::FrontExit | PickupLayout::FrontStraightEnd => in_line(128.0 + position),
+        PickupLayout::OverHoodExit => in_line(384.0 - position),
     }
 }
 
@@ -199,7 +200,7 @@ impl RadiusTable {
             }
             check_length(name, lane, layout.positions(lane), length)?;
         }
-        Ok(PickupRadius(Geometry::Builtin { layout, preferred }))
+        Ok(PickupRadius { geometry: Geometry::Builtin { layout, preferred }, beyond: 0.0 })
     }
 }
 
@@ -277,11 +278,15 @@ enum Geometry {
 
 /// An arm’s geometry. Raw worlds may always supply their own distance rows.
 #[derive(Debug, Clone, PartialEq)]
-pub struct PickupRadius(Geometry);
+pub struct PickupRadius {
+    geometry: Geometry,
+    /// How much further than one tile the inserter stands from its pickup position, in 1/256 tile
+    beyond: f64,
+}
 
 impl PickupRadius {
     pub(crate) fn continuation_clone_bytes(&self) -> usize {
-        match &self.0 {
+        match &self.geometry {
             Geometry::Builtin { .. } => 0,
             Geometry::Bend(bend) => bend.lines.len(),
             Geometry::Rows(rows) => crate::world::clone_bytes::nested_bytes(rows),
@@ -289,10 +294,17 @@ impl PickupRadius {
     }
 
     pub fn from_rows(rows: Vec<Vec<f64>>) -> Self {
-        Self(Geometry::Rows(rows))
+        Self { geometry: Geometry::Rows(rows), beyond: 0.0 }
     }
 
-    pub(crate) fn mapped_bend(layout: &str, lines: Vec<u8>) -> Self {
+    /// The place a layout names, for an arm that turns and extends from an inserter `reach` tiles from its pickup position
+    pub(crate) fn of_layout(name: &str, preferred: u8, reach: f64) -> Res<Self> {
+        let layout = PickupLayout::from_name(name).ok_or_else(|| format!("no pickup geometry for the layout {name}"))?;
+        Ok(Self { geometry: Geometry::Builtin { layout, preferred }, beyond: (reach - 1.0) * 256.0 })
+    }
+
+    /// A bend whose lanes name their physical lines, for an inserter `reach` tiles from its pickup position
+    pub(crate) fn mapped_bend(layout: &str, lines: Vec<u8>, reach: f64) -> Self {
         let approach = if layout.ends_with("-upstream") {
             BendApproach::Upstream
         } else if layout.ends_with("-open-side") {
@@ -300,27 +312,33 @@ impl PickupRadius {
         } else {
             BendApproach::Terminal
         };
-        Self(Geometry::Bend(Bend { right: layout.starts_with("bend-right-"), approach, lines }))
+        Self { geometry: Geometry::Bend(Bend { right: layout.starts_with("bend-right-"), approach, lines }), beyond: (reach - 1.0) * 256.0 }
     }
 
-    pub(crate) fn is_mapped_bend(&self) -> bool { matches!(self.0, Geometry::Bend(_)) }
+    pub(crate) fn is_mapped_bend(&self) -> bool { matches!(self.geometry, Geometry::Bend(_)) }
 
     /// Which path is searched first once the arm is moving. The first search at the release pose instead follows
     /// the lane order. Through and terminal bends reach the two arcs from different sides.
     pub(crate) fn bend_search_lane(&self) -> Option<usize> {
-        let Geometry::Bend(bend) = &self.0 else { return None };
+        let Geometry::Bend(bend) = &self.geometry else { return None };
         let outer = bend.approach != BendApproach::Terminal;
         bend.lines.iter().position(|&line| (bend.right == (line == 1)) == outer)
     }
 
-    pub(crate) fn bend_target(&self, lane: usize, position: f64) -> Option<(f64, f64)> {
-        let Geometry::Bend(bend) = &self.0 else { return None };
-        let (x, y) = bend.displacement(lane, position);
-        Some((libm::atan2(x, y) / std::f64::consts::TAU, libm::hypot(x, y) / 256.0))
+    /// (angle, radius) of a stack at `position` (1/256 tile from the lane's end) as a turning arm reaches it: in turns from
+    /// its pickup direction, and in tiles
+    pub(crate) fn place(&self, lane: usize, position: f64) -> (f64, f64) {
+        let (side, ahead) = match &self.geometry {
+            Geometry::Builtin { layout, preferred } => displacement(*layout, *preferred, lane, position),
+            Geometry::Bend(bend) => bend.displacement(lane, position),
+            Geometry::Rows(_) => unreachable!("distance rows give a turning arm no angle"),
+        };
+        let ahead = ahead + self.beyond;
+        (libm::atan2(side, ahead) / std::f64::consts::TAU, libm::hypot(side, ahead) / 256.0)
     }
 
     pub(crate) fn target(&self, lane: usize, position: f64) -> f64 {
-        let length = match &self.0 {
+        let length = match &self.geometry {
             Geometry::Builtin { layout, .. } => layout.positions(lane),
             Geometry::Bend(bend) => bend.positions(lane),
             Geometry::Rows(rows) => rows[lane].len(),
@@ -329,27 +347,23 @@ impl PickupRadius {
             position >= 0.0 && position.fract() == 0.0 && (position as usize) < length,
             "a stack at {position}, outside the radius table"
         );
-        match &self.0 {
-            Geometry::Builtin { layout, preferred } => target_radius(*layout, *preferred, lane, position),
-            Geometry::Bend(_) => self.bend_target(lane, position).expect("a bend").1 * 256.0,
+        match &self.geometry {
+            Geometry::Builtin { layout, preferred } if self.beyond == 0.0 => target_radius(*layout, *preferred, lane, position),
+            Geometry::Builtin { .. } | Geometry::Bend(_) => self.place(lane, position).1 * 256.0,
             Geometry::Rows(rows) => rows[lane][position as usize],
         }
     }
 
     /// The part response has always exposed every row in full.
     pub(crate) fn rows(&self, lanes: usize) -> std::borrow::Cow<'_, [Vec<f64>]> {
-        match &self.0 {
+        match &self.geometry {
             Geometry::Rows(rows) => std::borrow::Cow::Borrowed(rows),
             Geometry::Bend(bend) => std::borrow::Cow::Owned((0..lanes)
                 .map(|lane| (0..bend.positions(lane)).map(|position| self.target(lane, position as f64)).collect())
                 .collect()),
-            Geometry::Builtin { layout, preferred } => std::borrow::Cow::Owned(
+            Geometry::Builtin { layout, .. } => std::borrow::Cow::Owned(
                 (0..lanes)
-                    .map(|lane| {
-                        (0..layout.positions(lane))
-                            .map(|p| target_radius(*layout, *preferred, lane, p as f64))
-                            .collect()
-                    })
+                    .map(|lane| (0..layout.positions(lane)).map(|position| self.target(lane, position as f64)).collect())
                     .collect(),
             ),
         }
@@ -403,6 +417,49 @@ mod tests {
         assert!(builtin.pickup("side-exit", 3, [128.0].into_iter()).is_err());
         assert!(builtin.pickup("side-exit", 1, [128.0; 3].into_iter()).is_err());
         assert!(builtin.pickup("side-exit", 1, [127.0].into_iter()).is_err());
+    }
+
+    fn place(layout: &str, preferred: u8, reach: f64, lane: usize, position: f64) -> (f64, f64) {
+        PickupRadius::of_layout(layout, preferred, reach).unwrap().place(lane, position)
+    }
+
+    #[test]
+    fn a_turning_arm_reaches_a_stack_beside_the_belt_by_its_lane_and_its_position_along_the_belt() {
+        let (angle, radius) = place("side-straight", 1, 1.0, 0, 192.0);
+        assert!((angle * 360.0 + 18.0835).abs() < 1e-3 && (radius - 0.80541).abs() < 1e-5, "{angle} {radius}");
+        assert_eq!(place("side-straight", 1, 1.0, 1, 128.0), (0.0, 316.0 / 256.0));
+        assert_eq!(place("side-straight", 1, 2.0, 1, 128.0), (0.0, 1.0 + 316.0 / 256.0));
+    }
+
+    #[test]
+    fn in_line_with_the_belt_a_stack_lies_ahead_and_the_two_lanes_on_either_side_of_the_arm() {
+        // how far ahead a stack at 64 lies: behind the hood, at the end of the belt, and coming on over the hood
+        for (layout, ahead) in [("front-entrance", 320.0), ("front-exit", 192.0), ("front-straight-end", 192.0), ("over-hood-exit", 320.0)] {
+            for (reach, further) in [(1.0, 0.0), (2.0, 256.0)] {
+                let (angle, radius) = place(layout, 1, reach, 0, 64.0);
+                let (side, forward) = (radius * 256.0 * libm::sin(angle * std::f64::consts::TAU), radius * 256.0 * libm::cos(angle * std::f64::consts::TAU));
+                assert!((side - 60.0).abs() < 1e-9 && (forward - ahead - further).abs() < 1e-9, "{layout} {reach}: {side} {forward}");
+                assert_eq!(place(layout, 1, reach, 1, 64.0), (-angle, radius), "{layout}: the other lane");
+                assert_eq!(place(layout, 2, reach, 1, 64.0), (angle, radius), "{layout}: a mirrored inserter");
+            }
+        }
+        // over the hood a stack further from its lane's end lies nearer to the inserter, in front of the belt further away
+        assert!(place("over-hood-exit", 1, 1.0, 0, 100.0).1 < place("over-hood-exit", 1, 1.0, 0, 0.0).1);
+        assert!(place("front-exit", 1, 1.0, 0, 100.0).1 > place("front-exit", 1, 1.0, 0, 0.0).1);
+    }
+
+    #[test]
+    fn at_a_bend_a_longer_reach_puts_every_stack_that_much_further_ahead() {
+        for layout in ["bend-right-upstream", "bend-left-open-side", "bend-right-terminal"] {
+            for (lane, position) in [(0, 10.0), (0, 100.0), (1, 10.0), (1, 100.0)] {
+                let at = |reach| {
+                    let (angle, radius) = PickupRadius::mapped_bend(layout, vec![1, 2], reach).place(lane, position);
+                    (radius * libm::sin(angle * std::f64::consts::TAU), radius * libm::cos(angle * std::f64::consts::TAU))
+                };
+                let (near, far) = (at(1.0), at(2.0));
+                assert!((far.0 - near.0).abs() < 1e-12 && (far.1 - near.1 - 1.0).abs() < 1e-12, "{layout} {lane} {position}: {near:?} {far:?}");
+            }
+        }
     }
 
     #[test]

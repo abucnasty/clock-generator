@@ -137,11 +137,44 @@ history from repeat detection once the hand is empty/full, since the next hand i
 This matches all 198 side-pickup arrival phases and all 96 ordinary/reflected repeated-hand controls, including
 the normal moving entrance's four delayed phases. Sixteen fresh controls check all eight normal entrance
 phases from both physical near sides. This collection constraint is calibrated for through supply and
-legendary stack inserters; the other inserters have recordings of their own.
+legendary stack inserters; the other inserters have an [arm that turns and extends](#the-arm-that-turns-and-extends).
 Collection replay alone does not establish generated-clock parity; absolute arrival from placement is the startup
 contract below, for side and over-the-hood pickups (front pickups are measured from their first hand only).
 Generated clocks are checked in the game separately: the ordinary side pickups, the over-the-hood exit and the
 front entrance and exit each have native clock controls ([experiments](belt-pickup/experiments.md#generated-clocks-and-drops)).
+
+### The arm that turns and extends
+
+Every electric inserter but the legendary stack inserter has an arm that turns and extends, at every belt pickup
+([turning_arm.rs](../../clock-generator-core/crates/core/src/world/belts/turning_arm.rs)). The legendary stack inserter
+has it only at a bend that states `pickup_lane_lines`.
+
+- In each update the arm turns and extends together, each at the speed of its prototype and quality.
+- It goes straight to the stack furthest upstream in reach on the preferred lane, or on the other lane when the preferred
+  lane has none. It stays with this stack while the stack is in reach.
+- It takes the stack when both movements have less than one more step to go. Then it swings to its drop over the side on
+  which it took the stack.
+
+Where a stack lies from the inserter depends on the place, not on the kind of inserter. The distances are in 1/256 tile, for
+an inserter one tile from its pickup position. The long-handed inserter stands two tiles away, so every stack lies one tile
+further ahead.
+
+| Place | To the side | Ahead |
+|---|---|---|
+| Beside a belt | Along the belt | 196 on the near lane, 316 on the far lane |
+| In front of an underground entrance | 60, each lane on its own side | 256 at the lane end, more upstream |
+| In front of an underground exit, or of the last tile of a straight belt | 60, each lane on its own side | 128 at the lane end, more upstream |
+| Over the hood of an exit | 60, each lane on its own side | 384 at the lane end, less upstream |
+| At a bend | On the lane's arc | On the lane's arc, which has a radius of 188 (outer lane) or 68 (inner lane) |
+
+In line with the belt the preferred lane is lane 1, for a mirrored inserter lane 2. At a bend that states its lines it is the
+outer lane for an upstream or open-side pickup and the inner lane where the belt ends. Only the first search of a run starts
+with `near_lane` there.
+
+One recorded game for each kind of place [is replayed](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md#other-places-to-record).
+The generator admits the places in front of a belt and the bends for the legendary stack inserter only.
+
+### Limits of the belt model
 
 Scope remains one controlled through supply. Pickups from a side-loaded tile, with one side stream or two
 merging onto the pickup lane, are out of scope and refused, as are pickups from a splitter; see the

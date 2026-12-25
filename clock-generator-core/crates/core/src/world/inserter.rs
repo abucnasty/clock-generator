@@ -49,7 +49,7 @@ pub enum Pickup {
     Container { container: usize, offered: Vec<Item>, pick_order: Vec<usize>, mixed: bool },
     Machine { machine: usize, offered: Vec<Item> },
     /// BeltHandPickup: its reach on each lane of the belt (indices into the stocks), the lanes in the order it tries
-    /// them, and computed or supplied target distances by lane and whole position (empty without an arm)
+    /// them, and where a stack lies from the inserter by lane and position (world/belts/pickup_geometry.rs)
     Belt { belt: usize, stocks: Vec<usize>, lane_order: Vec<usize>, radius: crate::belts::PickupRadius, side_straight: bool, sink_is_chest: bool },
 }
 
@@ -100,7 +100,7 @@ pub struct Inserter {
     pub from_belt: bool,
     /// InserterState.pickup_arm
     pub arm: Option<Arm>,
-    /// The arm of another kind than the calibrated one at a belt: it turns and extends (world/belts/turning_arm.rs).
+    /// The arm at a belt of every inserter that has no calibrated one: it turns and extends (world/belts/turning_arm.rs).
     /// With one, `swing_ticks` is the length of the swing the hand is in
     pub turning: Option<TurningArm>,
     pub pickup: Pickup,
@@ -469,7 +469,7 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         arm.step_with_budget(0.0, arm.reach, false, &mut budget);
         return None;
     };
-    let (angle, radius) = radius.bend_target(index, position).unwrap_or_else(|| arm.place(index, position));
+    let (angle, radius) = radius.place(index, position);
     if !arm.step_with_budget(angle, radius, true, &mut budget) || taken_already {
         return None;
     }
