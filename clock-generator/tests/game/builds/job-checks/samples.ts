@@ -774,11 +774,12 @@ const military_science240: JobCheck[] = [{
     },
 }, {
     // from tighten-verified-clock.generation.test.ts: tightening the selected clock keeps the copies' recovery
-    name: 'the selected clock survives the loss trials on copies and recovers within 9 window cycles',
+    // 9 before the side loads of the output belt landed at their underground entrances: eight of the ten landed eight tiles upstream of theirs
+    name: 'the selected clock survives the loss trials on copies and recovers within 10 window cycles',
     run: ({ generated }) => {
         const trial = selectedOf(generated).assessment.disturbance_trial?.on_copies;
         expect(trial).toMatchObject({ survives: true });
-        expect(trial?.recovered_after_window_cycles).toBeLessThanOrEqual(9);
+        expect(trial?.recovered_after_window_cycles).toBeLessThanOrEqual(10);
     },
 }, {
     // from checked-lanes.generation.test.ts
