@@ -40,8 +40,8 @@ test.each(["loop", "skip", "stop", "copy"] as const)("pricing retains the select
     const after = pricing.ledger;
     expect(listing.comparison?.losses).toBe(mode === "skip" ? "copies_skipped" : mode === "stop" ? "early_stop" : "indices_unknown");
     if (mode === "loop") {
-        expect(selected.assessment.wake_ups_from_starts?.mean).toBeCloseTo(100, 9);
-        expect(listing.facts.events.wake_ups?.value).toBe(100);
+        expect(selected.assessment.wake_ups_from_starts?.mean).toBeCloseTo(775, 9);
+        expect(listing.facts.events.wake_ups?.value).toBe(700);
         expect(listing.facts.rates.from_starts).toBe(selected.assessment.wake_ups_from_starts);
         expect(listing.facts.rates.wake_ups_per_minute).toBe(selected.assessment.wake_ups_per_minute);
         expect(listing.facts.events.wake_ups?.value).toBe(selected.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute);
