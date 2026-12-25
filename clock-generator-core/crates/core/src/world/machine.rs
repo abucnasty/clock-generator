@@ -1407,7 +1407,7 @@ mod tests {
         assert_eq!(m.carry, vec![main, libm::fmaximum(0.0, by - (by + 1e-9).floor())]);
     }
 
-    /// A craft without room for a by-product starts, and waits whole when it is finished (Factorio 2.1.24,
+    /// A craft without room for a by-product starts, and waits whole when it is finished (recorded in the game,
     /// `tests/game/mechanics/output-block/`): the room is asked for the full amount, also where the craft gives none
     #[test]
     fn a_craft_without_room_for_a_by_product_starts_and_waits_whole() {

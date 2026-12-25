@@ -163,7 +163,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
     let overload = overload_multiplier(m.crafting_speed, recipe.energy_required);
     let limits = recipe.ingredients.iter().map(|(_, a)| (a * overload).ceil()).collect();
     // machineOutputBlock: a furnace-class machine and a recipe of no item ingredient block at the stack, any other at the
-    // overload times the product's amount, each product for itself (recorded in Factorio 2.1.24)
+    // overload times the product's amount, each product for itself (tests/game/mechanics/output-block/)
     let main = recipe.main();
     let block_of = |o: &crate::game_data::Output| o.stack.map_or(0.0, |stack| if furnace || recipe.ingredients.is_empty() { stack } else { overload * o.amount });
     let blocked_at = block_of(main);

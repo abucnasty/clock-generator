@@ -89,6 +89,9 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: every product of a machine set to its recipe keeps ingredients out at its own output block; before, only the main product
+- simulation: a craft starts whatever the output holds and waits finished, with all its products, until each has room; before, a full by-product kept it from starting
+- planning: a by-product inserter's window repeats before the by-product reaches its output block, where that is less than its stack
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
 - simulation: a drill that still holds a full drop does not mine
 - belts: a drop beside or downstream of an underground exit lands 1/256 tile inside its half

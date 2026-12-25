@@ -32,7 +32,7 @@ function forFurnace(recipe: RecipeMetadata, output: EnrichedIngredient = recipe.
 /**
  * A product (the main one unless given) of a machine set to its recipe: overload multiplier times a craft's amount, the stack
  * for a recipe with no item ingredients. Every product keeps ingredients out at its own block, whatever its chance: recorded
- * in Factorio 2.1.24 on recipes with several products (tests/game/mechanics/output-block/).
+ * in the game on recipes with several products (tests/game/mechanics/output-block/).
  */
 function forMachine(recipe: RecipeMetadata, overload_multiplier: OverloadMultiplier, output: EnrichedIngredient = recipe.outputs[0]): OutputBlock {
     const stack_size = output.item.stack_size

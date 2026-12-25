@@ -14,9 +14,8 @@ import { handSizeFor, Inserter, Machine } from "../../entities";
 export function outputAtWindow(machine: Machine, item: ItemRef, gap_ticks: number, window_ticks: number, drawn_per_tick: number = 0): number {
     const output = machine.outputs.find(it => sameItem(it.item_name, item));
     if (output === undefined) return 0;
-    const held_limit = sameItem(output.item_name, machine.output.item_name) ? output.output_block.held_limit : output.output_block.max_stack_size;
     const rate = output.production_rate.amount_per_tick.toDecimal() - drawn_per_tick;
-    return Math.min(held_limit, rate * Math.max(0, gap_ticks)) + rate * window_ticks;
+    return Math.min(output.output_block.held_limit, rate * Math.max(0, gap_ticks)) + rate * window_ticks;
 }
 
 /**

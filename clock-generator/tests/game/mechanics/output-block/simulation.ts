@@ -13,7 +13,7 @@ function machineConfig(info: MachineInfo) {
     return {
         setpoint: {item: itemRef(main), items_per_second: 0.1, copies: 1},
         machines: [{id: 1, recipe: {name: info.recipe, quality: "normal" as const}, crafting_speed: info.crafting_speed,
-            productivity: 0, prototype: info.entity === "biochamber" ? "assembling-machine-3" : info.entity}],
+            productivity: Math.round(info.productivity_bonus * 100), prototype: info.entity === "biochamber" ? "assembling-machine-3" : info.entity}],
         belts: [], inserters: [], chests: [],
     };
 }
@@ -30,17 +30,17 @@ export function refusesIngredient(info: MachineInfo, ingredient: string, output:
     return askCorePart(machineConfig(info), [...outputSteps(output), {blocked: {machine, item: itemRef(ingredient)}}]).answers.at(-1) as boolean;
 }
 
-export interface MachineRead {status: number; started: number; finished: number; output: Record<string, number>}
+export interface MachineRead {status: number; progress: number; started: number; finished: number; output: Record<string, number>}
 
 /**
  * The simulator's machine from the same inputs and output as a recorded case, read after each number of ticks in `at`, and
- * once more a tick after `take` left its output
+ * once more a tick after `take` left its output. `bonus`: the productivity bar at the start, 1 a full one
  */
 export function machineThrough(info: MachineInfo, inputs: Record<string, number>, output: Record<string, number>, at: number[],
-    take: Record<string, number>): MachineRead[] {
+    take: Record<string, number>, bonus = 0): MachineRead[] {
     const read: PartStep = {machine: {machine, stock: info.products.map(it => itemRef(it.name))}};
     const tick: PartStep = {machine_tick: {machine}};
-    const steps: PartStep[] = [...outputSteps(output),
+    const steps: PartStep[] = [{progress: {machine, progress: 0, bonus}}, ...outputSteps(output),
         ...Object.entries(inputs).map(([name, quantity]): PartStep => ({add: {machine, item: itemRef(name), quantity}}))];
     let ticks = 0;
     for (const until of at) {
@@ -50,7 +50,7 @@ export function machineThrough(info: MachineInfo, inputs: Record<string, number>
     for (const [name, quantity] of Object.entries(take)) steps.push({output_take: {machine, item: itemRef(name), quantity}});
     steps.push(tick, read);
     return askCorePart(machineConfig(info), steps).answers.filter((_, k) => steps[k] === read).map(answer => {
-        const {status, started, finished, inventory} = answer as PartMachine & {started: number; inventory: {quantity: number}[]};
-        return {status, started, finished, output: Object.fromEntries(info.products.map((it, k) => [it.name, inventory[k].quantity]))};
+        const {status, progress, started, finished, inventory} = answer as PartMachine & {started: number; inventory: {quantity: number}[]};
+        return {status, progress, started, finished, output: Object.fromEntries(info.products.map((it, k) => [it.name, inventory[k].quantity]))};
     });
 }

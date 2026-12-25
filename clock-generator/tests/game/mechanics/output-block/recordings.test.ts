@@ -99,6 +99,17 @@ describe("a craft whose product has no room starts, and waits when it is finishe
         expect(rows[released][`take:${product}`]).toBeGreaterThan(rows[released - 1][`take:${product}`]);
     });
 
+    test("a full productivity bar waits for the room of every product, in the middle of a craft", () => {
+        const [, first, waits, taker, released] = rowsOf("jellynut-bonus-seed-at-10").slice(1);
+        expect([first.t, first.finished]).toEqual([2, 0]);
+        // the bar was at 0.9 and gains 0.4 a craft, so it is full after a quarter of it
+        expect(waits.progress).toBeCloseTo(0.25, 9);
+        expect([waits.t, waits.finished, status(waits), waits["out:jelly"]]).toEqual([31, 0, "full_output", 0]);
+        expect(taker.t).toBe(3000);
+        expect([released.t, released.finished, released["out:jelly"], released["out:jellynut-seed"]]).toEqual([3008, 1, 4, 6]);
+        expect(released.progress).toBeGreaterThan(0.25);
+    });
+
     test("the room is asked for every product, also for one that a craft seldom gives", () => {
         // 98 of 100 jellynut crafts give no seed and 993 of 1000 uranium crafts no uranium-235; the first craft without room
         // for one waited in each of these four machines
@@ -140,11 +151,23 @@ describe("the simulator follows both rules", () => {
 
         const [waiting, later, after] = machineThrough(info, craft.inputs ?? {jellynut: craft.refill!.to}, craft.output!,
             [waits.t + 5, waits.t + 500], {[product]: taken});
-        expect(waiting).toEqual({status: FULL_OUTPUT, started: waits.finished + 1, finished: waits.finished, output: outputs(waits)});
+        expect(waiting).toMatchObject({status: FULL_OUTPUT, started: waits.finished + 1, finished: waits.finished, output: outputs(waits)});
         expect(later).toEqual(waiting);
         expect(after.finished).toBe(waits.finished + 1);
         // uranium-238 comes by chance, so the simulator's amount in one craft is not the recorded one
         if (info.recipe !== "uranium-processing") expect(after.output).toEqual(outputs(released));
+    });
+
+    test("jellynut-bonus-seed-at-10: the bar pays with the first room, and the craft goes on", () => {
+        const name = "jellynut-bonus-seed-at-10";
+        const info = recording.info.crafts.find(it => it.name === name)!, craft = CRAFTS.find(it => it.name === name)!;
+        const [, , , waits, taker, released] = rowsOf(name), hand = released["take:jellynut-seed"];
+        const [waiting, later, after] = machineThrough(info, {jellynut: craft.refill!.to}, craft.output!, [waits.t + 5, taker.t], {"jellynut-seed": hand}, craft.bonus);
+        expect(waiting).toMatchObject({status: FULL_OUTPUT, started: 1, finished: 0, output: {jelly: 0, "jellynut-seed": 10}});
+        expect(waiting.progress).toBeCloseTo(waits.progress, 9);
+        expect(later).toEqual(waiting);
+        expect(after).toMatchObject({started: 1, finished: 1, output: {jelly: released["out:jelly"], "jellynut-seed": released["out:jellynut-seed"]}});
+        expect(after.progress).toBeCloseTo(released.progress, 9);
     });
 
     test("crafts go on while the seeds have room for one more", () => {
