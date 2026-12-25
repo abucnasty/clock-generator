@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## refactor: give a right bend's upstream pickup the physical lines of every other bend
+
+The build of this job names the physical lines of its bend, so its inserter there has the arm that turns and extends, whose recordings match the
+game. No selected clock, verdict, rate, window cycle, wakeup count or window changed.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: the config hash, and the results hash of the listed clock round_robin_polling_shorter_window_cycle.
+
 ## fix: turn the legendary stack inserter's arm in front of an underground entrance
 
 In front of an underground entrance the arm of the legendary stack inserter now turns and extends as every other inserter's does, and its
