@@ -1182,7 +1182,7 @@ state to the first loss, and the whole window cycles of the last minute after th
   - **Outside the prediction made before the runs:** steady state at 6,968 here and 6,969 in the scaffold run (predicted 6,990 to 7,060), so the scaffold run has 10,569 samples (predicted 10,590 to 10,660), and a nutrients cut that lasts
     308 ticks (predicted 360 to 1,300).
   - The steady state has an explanation, found after the runs: the test cannot pass before tick 6,960, and from there the trailing minute swings around the target of 15,000 (14,860 to 15,140), so a few packs move the crossing by tens of ticks.
-    The short nutrients cut has no confirmed cause.
+    The short nutrients cut has no confirmed cause. On the clock before, this cut lasted 357 ticks in the game, also shorter than the 360 of the range, but only by 3 ticks, so that does not explain the 308.
   - As predicted: every copy makes its target in every judged window cycle, all three losses recover, and the baseline's lowest and highest minute are 14,860 and 15,140.
 - **Automation science 240 with one output swing.** Recorded again on 2026-12-25: the generator now checks every clock with the inserters that fill the shared belt from chests, and does not offer Coordinated Sources
   (72, `e531044d`) any more. That clock recovered from the three losses above (28,403; the history file keeps the run), and does not recover from every cut: with the two copper plate inserters stopped for 130 ticks and the lane left
