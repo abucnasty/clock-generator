@@ -101,6 +101,31 @@ function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: Subtic
     return { bin, end, seek_repeat: proof !== null && Math.min(seek, seek_cap) >= bin.ticks, limit };
 }
 
+let ends_where_it_fails = false;
+
+/** Makes checks of which a caller reads only whether the build keeps up: a long run ends at the first bin whose output is off */
+export function withLongRunsEndedWhereTheyFail<T>(check: () => T): T {
+    const outer = ends_where_it_fails;
+    ends_where_it_fails = true;
+    try {
+        return check();
+    } finally {
+        ends_where_it_fails = outer;
+    }
+}
+
+/** The bins that `judgeLongRun` judges in a run of this many window cycles; none where it has no bin of whole ticks */
+export function stopOffOutputOf(window_cycles: number, window_cycle_ticks: number, repeat: SubtickWindowCycle | null, expected_per_window_cycle: number,
+    hand: number): RunOptions["stop_off_output"] {
+    const bin = Number.isInteger(window_cycle_ticks) ? { ticks: window_cycle_ticks, window_cycles: 1 }
+        : repeat === null ? null : { ticks: repeat.window_cycle_ticks, window_cycles: repeat.scale };
+    if (bin === null) return undefined;
+    const settled = Math.floor(window_cycles / LONG_RUN_SETTLE_SHARE);
+    // a run of two window cycles is judged from its start: tick 0, never the -0 that rounding up gives, which the core refuses
+    const from_tick = Math.max(0, Math.ceil(settled * window_cycle_ticks - 1e-9));
+    return { from_tick, bin_ticks: bin.ticks, expected: expected_per_window_cycle * bin.window_cycles, tolerance: hand };
+}
+
 type LongRunStart = FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">;
 
 /** Build the request of the long run of a clock. */
@@ -205,6 +230,8 @@ export function longRunOfFreeRunningBuild(
     observe_proof = false,
 ): {
     keeps_up: boolean;
+    /** The run ended where its output fell off (`withLongRunsEndedWhereTheyFail`): it does not keep up, and no other figure here is of a whole run */
+    ended_early: boolean;
     /** Actual controls passed to the long run, for comparing a preview with its candidate. */
     built: Config;
     /** The judged span's amount under the strict target amount, which `keeps_up` requires */
@@ -247,19 +274,6 @@ export function longRunOfFreeRunningBuild(
     const inputs = longRunInputsOf(config, decider_windows, window_cycle_ticks, logger, check_ticks, start, stock_detail, keepTimetable !== undefined);
     if (inputs === null) return null;
     const { built, repeat, orbit, optionsOf, first, counted } = inputs;
-    // only its stock is read, which names the state of every inserter itself
-    const runOf = (options: RunOptions) => {
-        const observe = observe_proof && options.detect_repeat;
-        const build_run = withTickPurpose("long_run", () => runBuild(built, observe ? { ...options, observe_repeat_proof: true } : options));
-        if (keepTimetable && build_run.timetable) keepTimetable(build_run.timetable);
-        return { build_run, run: trialRunOf(build_run) };
-    };
-    const window_cycles = first.simulate_window_cycles!;
-    let simulated_window_cycles = window_cycles;
-    let { build_run, run } = runOf(first);
-    if (!run.machine_stock) {
-        return null;
-    }
     // what the output inserters drop, counted as the recordings of a build are: by whole window cycles of the clock that
     // is built, which for a fractional window cycle is the subtick clock and its repeat (see long-run.ts)
     // (or, for a target that counts an item destroyed, what the inserters that bring it in from outside drop)
@@ -272,6 +286,25 @@ export function longRunOfFreeRunningBuild(
     const fluid_machines = new Set(targetMachinesOf(target, registry)
         .filter(machine => machine.output.output_block === null).map(machine => machine.entity_id.id));
     const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.map(it => it.metadata.stack_size));
+    // only its stock is read, which names the state of every inserter itself
+    const runOf = (options: RunOptions, stop_off_output?: RunOptions["stop_off_output"]) => {
+        const observe = observe_proof && options.detect_repeat;
+        const build_run = withTickPurpose("long_run", () => runBuild(built,
+            { ...options, ...(observe && { observe_repeat_proof: true }), ...(stop_off_output !== undefined && { stop_off_output }) }));
+        if (keepTimetable && build_run.timetable) keepTimetable(build_run.timetable);
+        return { build_run, run: trialRunOf(build_run) };
+    };
+    const window_cycles = first.simulate_window_cycles!;
+    let simulated_window_cycles = window_cycles;
+    // only where the output inserters' drops are the whole judgment of a bin, and the bins are those of `judgeLongRun`
+    const stop_off_output = ends_where_it_fails && orbit === undefined && fluid_machines.size === 0 && target.counts !== "destroyed"
+        ? stopOffOutputOf(window_cycles, window_cycle_ticks, repeat, expected_output_items, hand) : undefined;
+    let { build_run, run } = runOf(first, stop_off_output);
+    if (!run.machine_stock) {
+        return null;
+    }
+    const ended_early = stop_off_output !== undefined && run.state_repeat === undefined
+        && build_run.recorded_duration.ticks < Math.floor(window_cycles * window_cycle_ticks);
     const judged = (recorded: StockRecording, state_repeat: TrialRun["state_repeat"], first_tick_drops: number = 0) => {
         const { held, produced } = recordedOutputOf(recorded, output_ids, fluid_machines);
         // the first third of the run carries its start-up, which a loop can take a dozen window cycles to work out of, as a
@@ -290,7 +323,7 @@ export function longRunOfFreeRunningBuild(
     // Under the strict amount a sample short by a hand or less is run on, up to the cap the long run is lengthened to
     // (LONG_RUN_MAX_TICKS), for its repeat: where the repeat is proven the amount is judged on it alone, so a start-up
     // loss inside the sampled span is not charged as rate; where it is not, the sample stands as it was judged.
-    if (orbit === undefined && target_production !== undefined && !target_production.valid && run.state_repeat === undefined && target_production.shortfall <= hand) {
+    if (!ended_early && orbit === undefined && target_production !== undefined && !target_production.valid && run.state_repeat === undefined && target_production.shortfall <= hand) {
         const longest = Math.min(Math.floor(LONG_RUN_MAX_TICKS / window_cycle_ticks), Math.floor((SIMULATION_BUDGET_TICKS - 1) / window_cycle_ticks));
         if (longest > window_cycles) {
             const longer = runOf(optionsOf(longest));
@@ -324,7 +357,7 @@ export function longRunOfFreeRunningBuild(
         logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${itemLabel(it.item)} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
     }
     const bins = verdict.bin_ticks === null ? "span(s)" : verdict.window_cycles_per_bin === 1 ? "window cycles" : `repeats of ${verdict.window_cycles_per_bin} window cycles (${verdict.bin_ticks} ticks)`;
-    logger.log(`Free running build over ${verdict.judged.length} ${bins}${proven ? " (repeats forever)" : ""}: moved ${verdict.total} of ${verdict.expected_total}, ${verdict.off_bins.length} more than a hand off the expected ${verdict.expected_per_bin} (${verdict.off_bins.map(it => `${it.index}: ${it.items}`).join(", ") || "none"})`);
+    logger.log(`Free running build${ended_early ? ", ended where its output fell off," : ""} over ${verdict.judged.length} ${bins}${proven ? " (repeats forever)" : ""}: moved ${verdict.total} of ${verdict.expected_total}, ${verdict.off_bins.length} more than a hand off the expected ${verdict.expected_per_bin} (${verdict.off_bins.map(it => `${it.index}: ${it.items}`).join(", ") || "none"})`);
     if (!results_kept_up) {
         logger.log(`Free running build: results not taken out as they came: ${JSON.stringify(results_taken)}`);
     }
@@ -341,11 +374,12 @@ export function longRunOfFreeRunningBuild(
         attachRowWitness(row, run.repeat_proof, SINGLE_COPY_SCOPE);
     }
     const fluid_ok = run.stability_check.fluid_balance === undefined || run.stability_check.holds;
-    const keeps_up = fluid_ok && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
+    const keeps_up = !ended_early && fluid_ok && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
     recordSpanProof(row, run.repeat_proof, keeps_up, { output_ids, fluid_machines, expected_output_items, hand,
         first_tick_drops: build_run.output_dropped_at_first_tick, fluid_ok, extras });
     return {
         keeps_up,
+        ended_early,
         built,
         target_production,
         start_up_shortfall,

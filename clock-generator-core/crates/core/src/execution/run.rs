@@ -332,6 +332,10 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             return Err("go_on_at with loss trials (no caller asks both; not ported)".into());
         }
     }
+    // a run that goes on past its span, or that is asked where to stop, would go on from a span that ended early
+    if o.stop_off_output.is_some() && (o.go_on_at.is_some() || o.prove_repeat_cycles.is_some() || o.disturbance_trial.is_some() || o.orbit_judging == Some(true)) {
+        return Err("stop_off_output with go_on_at, prove_repeat_cycles, disturbance_trial or orbit_judging (no caller asks both)".into());
+    }
     match o.stock_detail.as_deref() {
         None | Some("full" | "loop-windows" | "wake-ups" | "hands" | "hand-items" | "hand-inputs") => {}
         Some(d) => return Err(format!("the stock detail {d}")),
@@ -1180,6 +1184,8 @@ fn run_clock(
         world.sched.events = Some(Vec::new());
     }
     let mut return_witness: Option<Box<super::return_witness::ReturnWitness>> = None;
+    // what the outputs had dropped where the bin of `stop_off_output` that is running began
+    let mut bin_dropped_before = dropped_before;
     while (world.tick as f64) < span_end {
         crate::step(&mut world)?;
         let ticks = world.tick - span_start;
@@ -1282,6 +1288,16 @@ fn run_clock(
         }
         if state_repeat.is_some() {
             break;
+        }
+        if let Some(asked) = &o.stop_off_output {
+            let (from, bin) = (i64::from(asked.from_tick), i64::from(asked.bin_ticks.get()));
+            if ticks >= from && (ticks - from) % bin == 0 {
+                let now = dropped(&world);
+                if ticks > from && (now - bin_dropped_before - asked.expected).abs() > asked.tolerance {
+                    break;
+                }
+                bin_dropped_before = now;
+            }
         }
         // the go-on stop, after the repeat stop (`repeat() || go_on_stop()`): at the first end reached and not yet asked,
         // what the copies made so far and the tick; the answer the request gives

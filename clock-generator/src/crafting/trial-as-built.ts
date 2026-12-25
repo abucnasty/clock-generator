@@ -19,7 +19,7 @@ import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
 import { clock_run_proof, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
-import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from './search/verification/coverage';
 import { bindJudgment, belongsToJudgment, inheritedInterval } from './search/verification/provenance';
@@ -194,6 +194,12 @@ function executeAsBuiltCheck(
             // no long run when none is asked for (a quick trial of a search)
             const long_run = long_run_ticks > 0 ? longRunOfFreeRunningBuild(config, decider_windows, window_cycle_ticks, result.stability_check.expected_output_items, logger, long_run_ticks, swings, stock_detail,
                 for_log?.keepTimetable, true) : null;
+            if (long_run?.ended_early) {
+                // the run is not whole: that it failed is all the check takes from it, no stock, wake-ups, output or proof
+                check.holds = false;
+                return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
+                    { result, check }, swings, undefined, trace);
+            }
             observeFindProduction(check, config, swings.exact_window_cycle ?? window_cycle_ticks, decider_windows, long_run);
             if (strict && orbitJudgingOn()) {
                 check.long_run_proven = long_run?.proven ?? false;
@@ -540,6 +546,11 @@ type Kind = OrdinaryPass["kind"];
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): AsBuiltRun;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
+    // a screen that fails is dropped by whoever asked for it, so its long run ends where it fails
+    return kind === "screen" ? withLongRunsEndedWhereTheyFail(() => recordedCheck(kind, ...args)) : recordedCheck(kind, ...args);
+}
+
+function recordedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     const owner = recording();
     if (!owner) {
         const run = runAsBuiltCheck as (...input: typeof args) => AsBuiltRun | null;

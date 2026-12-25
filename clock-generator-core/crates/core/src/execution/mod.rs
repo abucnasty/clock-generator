@@ -14,4 +14,6 @@ pub(crate) mod repeat_certificate;
 mod repeat_ledger;
 pub(crate) mod return_witness;
 pub(crate) mod run;
+#[cfg(test)]
+mod stop_off_output_tests;
 pub(crate) mod traces;
