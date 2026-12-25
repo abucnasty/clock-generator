@@ -209,6 +209,8 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
         lanes[index] = laneFieldUpdate(lanes[index], field, value);
         onChange({ lanes });
     };
+    const { itemLabel } = useGameNames();
+    const note_id = useId();
     const fact_sx = { flex: '1 1 140px', minWidth: 'min(140px, 100%)' };
     return <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: dialog ? 2 : 1.5 }}>
@@ -225,6 +227,11 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
             const supply_shown = isTakenLane(fact) || lane.supply_rate !== undefined;
             // never an empty field: where the engine cannot give the lane's facts, only a stated sharing shows
             const sharing_shown = (copies > 1 && engine !== undefined) || lane.sharing !== undefined;
+            const by_product = belt.strategy === 'export' && fact?.by_product ? lane.ingredient : null;
+            const rate = belt.strategy === 'export' && <Box sx={{ flexShrink: 0 }}>
+                <LaneRateField label="Consumed /s" value={lane.consumption_per_second} described_by={by_product === null ? undefined : `${note_id}-${index}`}
+                    onChange={value => updateLane(index, 'consumption_per_second', value)} sx={{ width: 120 }} />
+            </Box>;
             return <Box key={index} sx={dialog
                 ? { display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 2 }
                 : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1, alignItems: 'start', mb: 1, minWidth: 0 }}>
@@ -243,11 +250,11 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
                     onChange={rate => updateLane(index, 'supply_rate', rate)} sx={fact_sx} />}
                 {sharing_shown && <LaneSharingField value={lane.sharing} engine_sharing={lane.sharing === undefined ? engine?.sharing : undefined} owner_name={owner}
                     onChange={sharing => updateLane(index, 'sharing', sharing)} sx={fact_sx} />}
-                {belt.strategy === 'export' && <Tooltip title={LANE_CONSUMPTION_TOOLTIP} describeChild><Box sx={{ flexShrink: 0 }}>
-                    <LaneRateField label="Consumed /s" value={lane.consumption_per_second}
-                        onChange={value => updateLane(index, 'consumption_per_second', value)} sx={{ width: 120 }} />
-                </Box></Tooltip>}
+                {rate && (by_product === null ? <Tooltip title={LANE_CONSUMPTION_TOOLTIP} describeChild>{rate}</Tooltip> : rate)}
                 </Box>
+                {by_product !== null && <Typography id={`${note_id}-${index}`} variant="body2" color="textSecondary" sx={{ flex: '1 1 100%' }}>
+                    {LANE_FACT_COPY.byProductRate(itemLabel(by_product))}
+                </Typography>}
             </Box>;
         })}
     </Box>;

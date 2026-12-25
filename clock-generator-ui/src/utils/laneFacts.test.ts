@@ -88,6 +88,9 @@ describe('formLaneFactsOf', () => {
         expect(laneRolesKeyOf(stated)).toBe(laneRolesKeyOf(config));
         const other_item = { ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], ingredient: { name: "iron-plate", quality: "normal" } }] }, ...config.belts.slice(1)] } as Config;
         expect(laneRolesKeyOf(other_item)).not.toBe(laneRolesKeyOf(config));
+        // the setpoint's item says which items are by-products, its rate does not
+        expect(laneRolesKeyOf({ ...config, setpoint: { ...config.setpoint, item: fixtureItem('iron-plate') } })).not.toBe(laneRolesKeyOf(config));
+        expect(laneRolesKeyOf({ ...config, setpoint: { ...config.setpoint, items_per_second: 1 } })).toBe(laneRolesKeyOf(config));
     });
 });
 
@@ -122,6 +125,7 @@ describe('beltRoleLine', () => {
 describe('the key of the lane roles', () => {
     it('changes with an inserter\'s filter mode alone: a blacklist and a whitelist of the same items move different items', () => {
         const build = (filter_mode: 'blacklist' | 'whitelist') => ({
+            setpoint: { item: null, items_per_second: 1, copies: 1 },
             belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }] }],
             machines: [], chests: [{ id: 1, type: 'infinity-chest', item_filter: [] }], drills: undefined,
             inserters: [{ id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: [{ name: "copper-plate", quality: "normal" }], filter_mode }],

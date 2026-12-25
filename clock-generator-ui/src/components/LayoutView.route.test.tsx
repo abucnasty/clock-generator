@@ -320,7 +320,7 @@ describe('the import route mode of the Layout view', () => {
         // a machine 5,000 tiles off makes the whole build far too small to read
         const far = build({ machines: [...FORM.machines, machine(2, { prototype: 'assembling-machine-2', position: { x: 5000, y: 0.5 } })] });
         const mark = { place: { key: 'machine:1' }, request: 1 };
-        const rings = (container: HTMLElement) => [...container.querySelectorAll('[data-route-mark] rect')].map(rect => ['x', 'y', 'width'].map(name => Number(rect.getAttribute(name))));
+        const rings = (container: HTMLElement) => [...container.querySelectorAll('[data-route-mark] rect')].map(rect => ['x', 'y', 'width', 'height'].map(name => Number(rect.getAttribute(name))));
 
         it('zooms in from the whole build', () => {
             const { container, onViewChange } = draw({ mark }, far);
@@ -328,7 +328,7 @@ describe('the import route mode of the Layout view', () => {
             expect(zoom * LAYOUT_TILE_PX).toBe(52);
             expect([x + 4 * 52, y + 0.5 * 52]).toEqual([400, 300]);
             // the ring stands three pixels round the three tiles, light over dark
-            expect(rings(container)).toEqual([0, 1].map(() => [400 - 1.5 * 52 - 3, 300 - 1.5 * 52 - 3, 3 * 52 + 6]));
+            expect(rings(container)).toEqual([0, 1].map(() => [400 - 1.5 * 52 - 3, 300 - 1.5 * 52 - 3, 3 * 52 + 6, 3 * 52 + 6]));
         });
 
         it('keeps the zoom of a closer view and pans the least, not at all for an entity in view', () => {
@@ -342,8 +342,8 @@ describe('the import route mode of the Layout view', () => {
 
         /** Whether the ring round the marked entity reaches under a box on the view */
         const covered = (container: HTMLElement, cover: { left: number; top: number; right: number; bottom: number }) => {
-            const [[x, y, width]] = rings(container);
-            return x < cover.right && x + width > cover.left && y < cover.bottom && y + width > cover.top;
+            const [[x, y, width, height]] = rings(container);
+            return x < cover.right && x + width > cover.left && y < cover.bottom && y + height > cover.top;
         };
         const zoom = 40 / LAYOUT_TILE_PX;
         /** The view after the mark's pan, which its owner takes over */
