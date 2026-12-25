@@ -10,12 +10,64 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
 use std::fmt;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum OrderedJsonValue {
     Object(Object),
     Array(Vec<OrderedJsonValue>),
     Scalar(Value),
+}
+
+// Dispatch on the JSON token once. Trying each variant of an untagged enum buffers
+// nested values and constructs two type errors for every scalar.
+impl<'de> Deserialize<'de> for OrderedJsonValue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Json;
+        impl<'de> Visitor<'de> for Json {
+            type Value = OrderedJsonValue;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a JSON value")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
+                Object::deserialize(MapAccessDeserializer::new(map)).map(OrderedJsonValue::Object)
+            }
+
+            fn visit_seq<S: SeqAccess<'de>>(self, seq: S) -> Result<Self::Value, S::Error> {
+                Vec::deserialize(de::value::SeqAccessDeserializer::new(seq)).map(OrderedJsonValue::Array)
+            }
+
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(Value::Null))
+            }
+
+            fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+        }
+        deserializer.deserialize_any(Json)
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -220,4 +272,75 @@ impl OrderedJsonValue {
 /// The codec's undefined
 pub fn undefined() -> Value {
     json!({"~": "u"})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reading that tries each form in turn, as the enum's derived reader does
+    #[derive(Debug, Deserialize)]
+    #[serde(untagged)]
+    enum InTurn {
+        Object(EntriesInTurn),
+        Array(Vec<InTurn>),
+        Scalar(Value),
+    }
+
+    #[derive(Debug)]
+    struct EntriesInTurn(Vec<(String, InTurn)>);
+
+    impl<'de> Deserialize<'de> for EntriesInTurn {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            struct Entries;
+            impl<'de> Visitor<'de> for Entries {
+                type Value = EntriesInTurn;
+                fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                    f.write_str("an object")
+                }
+                fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<EntriesInTurn, M::Error> {
+                    let mut entries: Vec<(String, InTurn)> = Vec::new();
+                    while let Some((name, value)) = map.next_entry()? {
+                        match entries.iter_mut().find(|(k, _)| k == &name) {
+                            Some((_, old)) => *old = value,
+                            None => entries.push((name, value)),
+                        }
+                    }
+                    Ok(EntriesInTurn(entries))
+                }
+            }
+            deserializer.deserialize_map(Entries)
+        }
+    }
+
+    impl From<InTurn> for OrderedJsonValue {
+        fn from(value: InTurn) -> Self {
+            match value {
+                InTurn::Object(o) => Self::Object(Object(o.0.into_iter().map(|(k, v)| (k, v.into())).collect())),
+                InTurn::Array(items) => Self::Array(items.into_iter().map(Self::from).collect()),
+                InTurn::Scalar(v) => Self::Scalar(v),
+            }
+        }
+    }
+
+    #[test]
+    fn one_pass_reads_and_refuses_what_trying_each_form_does() {
+        let deep = |n: usize| format!("{}1{}", "[".repeat(n), "]".repeat(n));
+        let texts = [
+            r#"{"b":1,"a":[1,-2,0,-0,-0.0,1.5,1e300,5e-324],"b":{"c":null},"d":true,"e":""}"#,
+            "18446744073709551615", "18446744073709551616", "-9223372036854775808", "-9223372036854775809", "0.1", "1e999", "-1e999",
+            r#""\u00e9\n\ud83d\ude00""#, r#""\ud83d""#, r#"{"~":"u"}"#, "[]", "{}", " [ 1 , 2 ] ",
+            "", " ", "nul", "tru", "[1,", "[1,]", "[1 2]", "{", r#"{"a""#, r#"{"a":}"#, r#"{"a":1,}"#, r#"{a:1}"#, r#"{1:1}"#,
+            "01", "1.", "-", "+1", "NaN", "[1]x", "{} {}", "\"a\nb\"", "\"open", "[\n1,\n  x]", r#"{"a":[{"b":tru}]}"#,
+        ].map(String::from).into_iter().chain([deep(127), deep(128), deep(200)]);
+        let mut refused = 0;
+        for text in texts {
+            let one = serde_json::from_str::<OrderedJsonValue>(&text).map_err(|e| e.to_string());
+            let in_turn = serde_json::from_str::<InTurn>(&text).map(OrderedJsonValue::from).map_err(|e| e.to_string());
+            refused += usize::from(one.is_err());
+            // the Debug form tells an integer from a double and -0 from 0
+            assert_eq!(format!("{one:?}"), format!("{in_turn:?}"), "{text}");
+        }
+        assert_eq!(refused, 29);
+    }
 }

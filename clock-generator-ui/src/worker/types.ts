@@ -514,6 +514,8 @@ export interface LaneRoleOfLane {
     belt_id: number;
     lane: 1 | 2;
     role: LaneRole | null;
+    /** Its item is a by-product of the build, so a rate it states has no effect */
+    by_product?: true;
 }
 
 

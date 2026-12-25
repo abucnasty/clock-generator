@@ -41,7 +41,8 @@ import { automationRow, mergeable_automation_period, mergeable_automation_row, m
 import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
-import type { PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
+import type { LaneRoleOfLane, PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
+import { byProductForm } from '../test/byProductBuild';
 import type { ClockAlternativeView } from './resultTypes';
 import { partOf } from '@/test/testPart';
 
@@ -2414,6 +2415,16 @@ if (part === 'main') describe('the lane roles query', () => {
         expect(await queryWorker(7, { kind: 'lane-roles', config: formDataToConfig(automationForm()) })).toMatchObject({ type: 'answer', answer: [
             { belt_id: 1, lane: 1, role: 'input' }, { belt_id: 1, lane: 2, role: 'input' }, { belt_id: 2, lane: 1, role: 'output' },
             { belt_id: 2, lane: 2, role: 'output' }] });
+    });
+
+    it('tells the lane of a by-product, as the setpoint makes it one', async () => {
+        const byProductsOf = async (setpoint: string) => {
+            const response = await queryWorker(7, { kind: 'lane-roles', config: formDataToConfig(byProductForm(fixtureItem(setpoint))) });
+            if (response.type !== 'answer') throw new Error(JSON.stringify(response));
+            return (response.answer as LaneRoleOfLane[]).filter(lane => lane.by_product).map(lane => [lane.belt_id, lane.lane]);
+        };
+        expect(await byProductsOf('jelly')).toEqual([[4, 1]]);
+        expect(await byProductsOf('jellynut-seed')).toEqual([]);
     });
 
     it('fails, so that the page shows no role, where a machine has no recipe yet', async () => {

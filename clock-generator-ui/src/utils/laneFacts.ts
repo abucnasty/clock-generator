@@ -6,13 +6,14 @@ import type { LaneRoleOfLane } from '../worker/types';
 /**
  * The fields of a config that the roles of its lanes come from, as the engine's own store of roles keys them
  * (build-traits.ts `laneRolesOfConfig`): the belts' items, the machines, chests and drills, and each inserter's ends and
- * filters and filter mode. Two configs with the same key have the same roles, so an edit of a lane's end or supply rate asks nothing new.
+ * filters and filter mode; and the setpoint's item, which says which items are by-products. Two configs with the same key have the same roles, so an edit of a lane's end or supply rate asks nothing new.
  */
-export function laneRolesKeyOf(config: Pick<Config, 'belts' | 'machines' | 'chests' | 'drills' | 'inserters'>): string {
+export function laneRolesKeyOf(config: Pick<Config, 'belts' | 'machines' | 'chests' | 'drills' | 'inserters' | 'setpoint'>): string {
     return JSON.stringify([
         config.belts.map(belt => [belt.id, belt.lanes.map(lane => lane.ingredient)]),
         config.machines, config.chests ?? null, config.drills ?? null,
         config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null, inserter.filter_mode ?? null]),
+        config.setpoint.item,
     ]);
 }
 
@@ -26,6 +27,8 @@ export interface FormLaneFact {
     capacity: number;
     /** Whether the copies share it: the stated value, else the engine's default */
     sharing: LaneSharing;
+    /** Its item is a by-product, so a rate it states has no effect; absent where it is none and while the engine cannot tell */
+    by_product?: true;
 }
 
 /** The lanes of a config as the engine reads them, by belt id and lane number */
@@ -43,10 +46,10 @@ const decimal = (ratio: { numerator: number; denominator: number }) => ratio.num
  * guessed. Null where the light entry cannot read the belts.
  */
 export function formLaneFactsOf(config: Pick<Config, 'belts' | 'overrides'>, roles: readonly LaneRoleOfLane[] | null): FormLaneFacts | null {
-    const by_lane = new Map((roles ?? []).map(lane => [`${lane.belt_id}.${lane.lane}`, lane.role]));
+    const by_lane = new Map((roles ?? []).map(lane => [`${lane.belt_id}.${lane.lane}`, lane]));
     let read: ReturnType<typeof beltLaneFactsOf>;
     try {
-        read = beltLaneFactsOf(config, { of: (belt_id, lane) => by_lane.get(`${belt_id}.${lane}`) ?? null });
+        read = beltLaneFactsOf(config, { of: (belt_id, lane) => by_lane.get(`${belt_id}.${lane}`)?.role ?? null });
     } catch {
         return null;
     }
@@ -57,6 +60,7 @@ export function formLaneFactsOf(config: Pick<Config, 'belts' | 'overrides'>, rol
         end: roles === null ? undefined : lane.lane_end.kind,
         capacity: decimal(lane.capacity),
         sharing: lane.sharing,
+        ...(by_lane.get(`${lane.belt_id}.${lane.lane}`)?.by_product && { by_product: true as const }),
     }));
     const of = new Map(lanes.map(lane => [`${lane.belt_id}.${lane.lane}`, lane]));
     return { of: (belt_id, lane) => of.get(`${belt_id}.${lane}`), lanes };
@@ -100,6 +104,7 @@ export const LANE_FACT_COPY = {
     notStated: 'Not stated',
     unknownChoice: 'Unknown: set the end',
     unknownNote: 'The blueprint did not tell this lane\'s end.',
+    byProductRate: (item: string) => `Consumed /s has no effect here: ${item} is a by-product.`,
     countLabel: 'Input lanes',
     outputBeltLabel: 'Output belt:',
     outputBeltStated: 'stated in the file.',

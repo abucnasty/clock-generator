@@ -13,6 +13,7 @@ import type { PastedBlueprint, PastedWhole } from '../worker/types';
 import { leftOutDrillText, notClockedText } from './blueprintPaste';
 import type { NotClockedRow } from './layoutOf';
 import { applyPaste } from './pastePreview';
+import { notClockedNumbers } from './selectionIds';
 
 /** What the picture is drawn from: the whole paste's lists and layout, whatever the selection is. */
 export const pictureOf = (pasted: PastedBlueprint): PastedWhole => pasted.whole ?? pasted;
@@ -68,7 +69,8 @@ export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
         guidance: O.none,
         suggested_target: O.none,
     }, EVERY_LIST);
-    const not_clocked = pasted.layout.not_clocked.map(row => ({ ...row, words: notClockedText(row.code) }));
+    const numbers = notClockedNumbers(pasted);
+    const not_clocked = pasted.layout.not_clocked.map(row => ({ ...row, number: numbers.get(row.entity_number), words: notClockedText(row.code) }));
     const left_out_drills = pasted.layout.left_out_drills.map(row => ({ ...row, words: leftOutDrillText(row.code) }));
     return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: [...made.drills?.configs ?? [], ...held_back.drills.map(drill => ({ ...drill, _uuid: crypto.randomUUID() }))], not_clocked, left_out_drills };
 }

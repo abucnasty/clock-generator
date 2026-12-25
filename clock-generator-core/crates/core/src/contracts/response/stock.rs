@@ -6,7 +6,7 @@ use crate::states;
 use crate::ItemRef;
 use serde::ser::SerializeSeq;
 use serde::{Serialize, Serializer};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 enum Samples<'a> {
@@ -227,23 +227,32 @@ impl Val {
             v => v,
         }
     }
+}
 
-    fn value(self) -> Value {
-        match self {
-            Val::Num(x) => compact_number(x),
-            Val::Code(c) => json!(c),
-            Val::Bool(b) => json!(b),
+impl Serialize for Val {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match *self {
+            // Compact whole doubles within 2^53, keeping the codec's marker for negative zero.
+            Val::Num(x) if x.fract() == 0.0 && x.abs() <= 9_007_199_254_740_992.0 && !(x == 0.0 && x.is_sign_negative()) =>
+                serializer.serialize_i64(x as i64),
+            Val::Num(x) => Number::from(x).serialize(serializer),
+            Val::Code(c) => serializer.serialize_u32(c),
+            Val::Bool(b) => serializer.serialize_bool(b),
         }
     }
 }
 
-/// A number of the periodic form: a JSON integer where the double is whole, at most 2^53 in magnitude and not minus
-/// zero; else as the codec writes it
-fn compact_number(x: f64) -> Value {
-    if x.fract() == 0.0 && x.abs() <= 9_007_199_254_740_992.0 && !(x == 0.0 && x.is_sign_negative()) {
-        json!(x as i64)
-    } else {
-        codec_number(x)
+/// Write runs straight into the answer, without constructing two JSON values per run.
+struct Segment<'a>(&'a [(Val, u64)]);
+
+impl Serialize for Segment<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut list = serializer.serialize_seq(Some(self.0.len() * 2))?;
+        for (v, count) in self.0 {
+            list.serialize_element(v)?;
+            list.serialize_element(count)?;
+        }
+        list.end()
     }
 }
 
@@ -274,9 +283,8 @@ fn best_period<K: PartialEq>(keys: &[K]) -> (usize, usize, usize, usize) {
                 k += 1;
             }
             pi[j] = k;
-        }
-        for len in 2..=e {
-            let p = len - pi[len - 1];
+            let len = j + 1;
+            let p = len - k;
             if len < 2 * p {
                 continue;
             }
@@ -303,37 +311,57 @@ fn copies_hold(pairs: &[(Val, u64)], s: usize, p: usize, r: usize, step: f64) ->
 /// A series in the periodic form: `[]` where empty, else `[prelude, period,
 /// repeat, step, tail]`, the cheapest of a plain period, a stepped one (a number series) and none that expands back to
 /// the pairs by bits
-fn periodic_series(pairs: &[(Val, u64)]) -> Value {
+fn write_period<S: Serializer>(pairs: &[(Val, u64)], serializer: S) -> Result<S::Ok, S::Error> {
     let m = pairs.len();
     if m == 0 {
-        return json!([]);
+        return Segment(&[]).serialize(serializer);
     }
-    let runs = |ps: &[(Val, u64)]| Value::Array(ps.iter().flat_map(|&(v, n)| [v.value(), json!(n)]).collect());
-    let mut choices: Vec<(usize, usize, usize, usize, f64)> = Vec::new();
-    let (cost, s, p, r) = best_period(&pairs.iter().map(|&(v, n)| (v.bits(), n)).collect::<Vec<_>>());
-    if cost < m {
-        choices.push((cost, s, p, r, 0.0));
-    }
-    let numbers: Option<Vec<f64>> = pairs.iter().map(|&(v, _)| if let Val::Num(x) = v { x.is_finite().then_some(x) } else { None }).collect();
-    // a stepped period is searched for in a series that never falls (a counter): elsewhere the census found almost none
-    if let Some(xs) = numbers.filter(|xs| xs.windows(2).all(|w| w[1] >= w[0])) {
-        // the differences to the previous value with the counts; the first pair equals nothing
-        let diffs: Vec<Option<(u64, u64)>> = (0..m).map(|i| (i > 0).then(|| ((xs[i] - xs[i - 1]).to_bits(), pairs[i].1))).collect();
-        let (cost, s, p, r) = best_period(&diffs);
-        if cost < m {
-            let step = xs[s + p] - xs[s];
-            if step.is_finite() {
-                choices.push((cost, s, p, r, if step == 0.0 { 0.0 } else { step }));
+    // A strictly increasing counter cannot repeat a plain period. Only
+    // finite, nondecreasing counters are eligible for a stepped one.
+    let number = |i: usize| match pairs[i].0 {
+        Val::Num(x) => x,
+        _ => f64::NAN,
+    };
+    let mut increasing = true;
+    let counter = m >= 3 && (0..m).all(|i| {
+        let x = number(i);
+        if !x.is_finite() { return false; }
+        if i == 0 { return true; }
+        let prev = number(i - 1);
+        increasing &= x > prev;
+        x >= prev
+    });
+    let plain = if m == 1 || (counter && increasing) {
+        (m, 0, 0, 0)
+    } else {
+        best_period(&pairs.iter().map(|&(v, n)| (v.bits(), n)).collect::<Vec<_>>())
+    };
+    let mut best = plain;
+    let mut step = 0.0;
+    if counter {
+        // All runs have positive lengths, so zero makes the first pair unique.
+        let mut diffs = Vec::with_capacity(m);
+        diffs.push((0, 0));
+        diffs.extend((1..m).map(|i| ((number(i) - number(i - 1)).to_bits(), pairs[i].1)));
+        let candidate @ (cost, s, p, r) = best_period(&diffs);
+        // A tie goes to the plain period. Its keys already establish bit
+        // equality, but stepping has to be checked with the decoder's arithmetic.
+        if cost < plain.0 {
+            let delta = number(s + p) - number(s);
+            if delta.is_finite() && copies_hold(pairs, s, p, r, delta) {
+                best = candidate;
+                if delta != 0.0 {
+                    step = delta;
+                }
             }
         }
     }
-    choices.sort_by_key(|c| c.0);
-    for (_, s, p, r, step) in choices {
-        if copies_hold(pairs, s, p, r, step) {
-            return json!([runs(&pairs[..s]), runs(&pairs[s..s + p]), r, compact_number(step), runs(&pairs[s + r * p..])]);
-        }
+    let (cost, s, p, r) = best;
+    if cost < m {
+        (Segment(&pairs[..s]), Segment(&pairs[s..s + p]), r, Val::Num(step), Segment(&pairs[s + r * p..])).serialize(serializer)
+    } else {
+        (Segment(pairs), Segment(&[]), 0, 0, Segment(&[])).serialize(serializer)
     }
-    json!([runs(pairs), [], 0, 0, []])
 }
 
 /// The answer's name table: each text once, in the order first met
@@ -350,74 +378,131 @@ impl Names {
     }
 }
 
-/// The stock recording in its periodic form (asked as the member `stock_periods`):
-/// The object `stock_as_value` gives with periodic series. The hand codes index `items`, with null at 0.
-/// Status and game-state codes index `names`.
+/// Keep the run lists borrowed. Only the series currently being written needs
+/// pairs and period-search scratch space.
+enum Periodic<'a> {
+    Numbers(&'a Runs<f64>),
+    Codes(&'a Runs<u8>, Vec<Val>),
+    Items(&'a Runs<Option<usize>>),
+    Flags(&'a Runs<bool>),
+}
+
+impl Serialize for Periodic<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let pairs = match self {
+            Self::Numbers(v) => pairs_of(v, Val::Num),
+            Self::Codes(v, codes) => pairs_of(v, |x| codes[x as usize]),
+            Self::Items(v) => pairs_of(v, |i| Val::Code(i.map_or(0, |i| i as u32 + 1))),
+            Self::Flags(v) => pairs_of(v, Val::Bool),
+        };
+        write_period(&pairs, serializer)
+    }
+}
+
+impl Names {
+    /// Assign names in recording order even though the wire fields are sorted.
+    fn series<'a>(&mut self, runs: &'a Runs<u8>, name: fn(u8) -> &'static str) -> Periodic<'a> {
+        let mut codes = vec![];
+        for (x, _) in runs.iter() {
+            let i = x as usize;
+            if i >= codes.len() {
+                codes.resize(i + 1, Val::Code(u32::MAX));
+            }
+            if matches!(codes[i], Val::Code(u32::MAX)) {
+                codes[i] = self.code(name(x));
+            }
+        }
+        Periodic::Codes(runs, codes)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Field<'a> {
+    Text(&'a str),
+    Inventory(Vec<ItemSeries<'a, Periodic<'a>>>),
+    Series(Periodic<'a>),
+    Null,
+}
+
+#[derive(Serialize)]
+pub(super) struct Periods<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<&'static str>,
+    form: &'static str,
+    inserters: Vec<BTreeMap<&'static str, Field<'a>>>,
+    items: Vec<Option<&'a ItemRef>>,
+    machines: Vec<BTreeMap<&'static str, Field<'a>>>,
+    names: Vec<String>,
+    ticks: u64,
+}
+
+impl<'a> From<&'a crate::stock::Stock> for Periods<'a> {
+    fn from(s: &'a crate::stock::Stock) -> Self {
+        use Field::{Inventory, Series, Text};
+        use Periodic::{Flags, Items, Numbers};
+        let mut names = Names::default();
+        let mut machines = Vec::with_capacity(s.machines.len());
+        for (m, (id, recipe)) in s.machines.iter().zip(&s.machine_names) {
+            let mut o = BTreeMap::new();
+            o.insert("machine_id", Text(id));
+            o.insert("recipe", Text(recipe));
+            o.insert("inputs", Inventory(inventory_series(m.inputs.iter().map(|(item, _, v)| (*item, Numbers(v))), &s.items)));
+            o.insert("outputs", Inventory(inventory_series(m.outputs.iter().map(|(item, v)| (*item, Numbers(v))), &s.items)));
+            if let Some((_, v)) = &m.fuel_items {
+                o.insert("fuel", Series(Numbers(v)));
+            } else if s.full() {
+                o.insert("fuel", Field::Null);
+            }
+            o.insert("status", Series(names.series(&m.status, machine_status_name)));
+            if s.detail != "hand-inputs" {
+                o.insert("products_finished", Series(Numbers(&m.products_finished)));
+                o.insert("crafts_started", Series(Numbers(&m.crafts_started)));
+            }
+            if let Some(v) = &m.fluid_produced {
+                o.insert("fluid_produced", Series(Numbers(v)));
+            }
+            if let Some(v) = &m.results_placed {
+                o.insert("results_placed", Series(Numbers(v)));
+            }
+            if let Some((taken, put_in)) = &m.fuel {
+                o.insert("fuel_taken", Series(Numbers(taken)));
+                o.insert("fuel_put_in", Series(Numbers(put_in)));
+            }
+            o.insert("crafting_progress", Series(Numbers(&m.crafting_progress)));
+            o.insert("bonus_progress", Series(Numbers(&m.bonus_progress)));
+            machines.push(o);
+        }
+        let mut inserters = Vec::with_capacity(s.inserters.len());
+        for (k, a) in s.inserters.iter().enumerate() {
+            let mut o = BTreeMap::new();
+            o.insert("inserter_id", Text(&s.inserter_ids[k]));
+            o.insert("held", Series(Numbers(&a.held)));
+            o.insert("held_item", Series(Items(&a.held_item)));
+            o.insert("status", Series(names.series(&a.status, inserter_status_name)));
+            o.insert("factorio_state", Series(names.series(&a.factorio_state, |x| states::FACTORIO_STATE_NAMES[x as usize])));
+            o.insert("at_pickup", Series(Flags(&a.at_pickup)));
+            if let Some(v) = &a.drop_room {
+                o.insert("drop_room", Series(Flags(v)));
+            }
+            inserters.push(o);
+        }
+        Self {
+            detail: (!s.full()).then_some(s.detail),
+            form: "periods",
+            inserters,
+            items: std::iter::once(None).chain(s.items.iter().map(Some)).collect(),
+            machines,
+            names: names.0,
+            ticks: s.ticks,
+        }
+    }
+}
+
+/// The stock recording in its periodic form (asked as the member `stock_periods`).
+/// The hand codes index `items`, with null at 0. Status and game-state codes index `names`.
 pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
-    use crate::states::FACTORIO_STATE_NAMES;
-    use serde_json::Map;
-    let items = &s.items;
-    let mut names = Names::default();
-    let numbers = |v: &Runs<f64>| periodic_series(&pairs_of(v, Val::Num));
-    let mut machines: Vec<Value> = Vec::with_capacity(s.machines.len());
-    for (m, (id, recipe)) in s.machines.iter().zip(&s.machine_names) {
-        let mut o = Map::new();
-        o.insert("machine_id".into(), json!(id));
-        o.insert("recipe".into(), json!(recipe));
-        o.insert("inputs".into(), json!(inventory_series(m.inputs.iter().map(|(item, _, v)| (*item, numbers(v))), items)));
-        o.insert("outputs".into(), json!(inventory_series(m.outputs.iter().map(|(item, v)| (*item, numbers(v))), items)));
-        match &m.fuel_items {
-            Some((_, v)) => {
-                o.insert("fuel".into(), numbers(v));
-            }
-            None if s.full() => {
-                o.insert("fuel".into(), Value::Null);
-            }
-            None => {}
-        }
-        let status: Vec<(Val, u64)> = m.status.iter().map(|(x, n)| (names.code(machine_status_name(x)), n as u64)).collect();
-        o.insert("status".into(), periodic_series(&status));
-        if s.detail != "hand-inputs" {
-            o.insert("products_finished".into(), numbers(&m.products_finished));
-            o.insert("crafts_started".into(), numbers(&m.crafts_started));
-        }
-        if let Some(v) = &m.fluid_produced {
-            o.insert("fluid_produced".into(), numbers(v));
-        }
-        if let Some(v) = &m.results_placed {
-            o.insert("results_placed".into(), numbers(v));
-        }
-        if let Some((taken, put_in)) = &m.fuel {
-            o.insert("fuel_taken".into(), numbers(taken));
-            o.insert("fuel_put_in".into(), numbers(put_in));
-        }
-        o.insert("crafting_progress".into(), numbers(&m.crafting_progress));
-        o.insert("bonus_progress".into(), numbers(&m.bonus_progress));
-        machines.push(Value::Object(o));
-    }
-    let mut inserters: Vec<Value> = Vec::with_capacity(s.inserters.len());
-    for (k, a) in s.inserters.iter().enumerate() {
-        let mut o = Map::new();
-        o.insert("inserter_id".into(), json!(s.inserter_ids[k]));
-        o.insert("held".into(), numbers(&a.held));
-        let held_item = pairs_of(&a.held_item, |i| Val::Code(i.map_or(0, |i| i as u32 + 1)));
-        o.insert("held_item".into(), periodic_series(&held_item));
-        let status: Vec<(Val, u64)> = a.status.iter().map(|(x, n)| (names.code(inserter_status_name(x)), n as u64)).collect();
-        o.insert("status".into(), periodic_series(&status));
-        let state: Vec<(Val, u64)> = a.factorio_state.iter().map(|(x, n)| (names.code(FACTORIO_STATE_NAMES[x as usize]), n as u64)).collect();
-        o.insert("factorio_state".into(), periodic_series(&state));
-        o.insert("at_pickup".into(), periodic_series(&pairs_of(&a.at_pickup, Val::Bool)));
-        if let Some(v) = &a.drop_room {
-            o.insert("drop_room".into(), periodic_series(&pairs_of(v, Val::Bool)));
-        }
-        inserters.push(Value::Object(o));
-    }
-    let item_table: Vec<Option<&ItemRef>> = std::iter::once(None).chain(items.iter().map(Some)).collect();
-    let mut stock = json!({"ticks": s.ticks, "form": "periods", "names": names.0, "items": item_table, "machines": machines, "inserters": inserters});
-    if !s.full() {
-        stock["detail"] = json!(s.detail);
-    }
-    stock
+    serde_json::to_value(Periods::from(s)).expect("stock serializes")
 }
 
 /// The reference expander of `stock_as_periods`: the same object `stock_as_value` gives (numbers in the codec's form,
@@ -497,6 +582,7 @@ pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
     use super::*;
     use super::super::same;
 
@@ -575,7 +661,58 @@ mod tests {
     }
 
     fn numbers(xs: &[f64]) -> Value {
-        periodic_series(&pairs_of(&xs.iter().copied().collect(), Val::Num))
+        serde_json::to_value(Periodic::Numbers(&xs.iter().copied().collect())).unwrap()
+    }
+
+    /// The form's definition: a plain period and, in a counter, a stepped one, the cheaper that holds first
+    fn defined(pairs: &[(Val, u64)]) -> Value {
+        let m = pairs.len();
+        if m == 0 {
+            return json!([]);
+        }
+        let runs = |ps: &[(Val, u64)]| Value::Array(ps.iter().flat_map(|(v, n)| [serde_json::to_value(v).unwrap(), json!(n)]).collect());
+        let mut choices = Vec::new();
+        let (cost, s, p, r) = best_period(&pairs.iter().map(|&(v, n)| (v.bits(), n)).collect::<Vec<_>>());
+        if cost < m {
+            choices.push((cost, s, p, r, 0.0));
+        }
+        let numbers: Option<Vec<f64>> = pairs.iter().map(|&(v, _)| if let Val::Num(x) = v { x.is_finite().then_some(x) } else { None }).collect();
+        if let Some(xs) = numbers.filter(|xs| xs.windows(2).all(|w| w[1] >= w[0])) {
+            let diffs: Vec<Option<(u64, u64)>> = (0..m).map(|i| (i > 0).then(|| ((xs[i] - xs[i - 1]).to_bits(), pairs[i].1))).collect();
+            let (cost, s, p, r) = best_period(&diffs);
+            if cost < m && (xs[s + p] - xs[s]).is_finite() {
+                let step = xs[s + p] - xs[s];
+                choices.push((cost, s, p, r, if step == 0.0 { 0.0 } else { step }));
+            }
+        }
+        choices.sort_by_key(|c| c.0);
+        for (_, s, p, r, step) in choices {
+            if copies_hold(pairs, s, p, r, step) {
+                return json!([runs(&pairs[..s]), runs(&pairs[s..s + p]), r, Val::Num(step), runs(&pairs[s + r * p..])]);
+            }
+        }
+        json!([runs(pairs), [], 0, 0, []])
+    }
+
+    #[test]
+    fn every_short_series_is_written_as_the_form_defines_it() {
+        let mut stepped = 0;
+        // every series of up to seven ticks over the values, some as they are and some summed into a counter
+        for values in [[0.0, -0.0, 1.0], [0.0, 0.1, 1.0], [0.0, 1.0, f64::MAX], [0.0, 2.0, f64::NAN]] {
+            for len in 0..=7u32 {
+                for code in 0..3usize.pow(len) {
+                    let plain: Vec<f64> = (0..len).map(|i| values[code / 3usize.pow(i) % 3]).collect();
+                    let summed: Vec<f64> = plain.iter().scan(0.0, |sum, x| { *sum += x; Some(*sum) }).collect();
+                    for xs in [plain, summed] {
+                        let written = numbers(&xs);
+                        let pairs = pairs_of(&xs.iter().copied().collect(), Val::Num);
+                        assert_eq!(written.to_string(), defined(&pairs).to_string(), "{xs:?}");
+                        stepped += usize::from(written.get(3).is_some_and(|step| step.as_f64().is_some_and(|step| step > 0.0)));
+                    }
+                }
+            }
+        }
+        assert!(stepped > 100, "{stepped} stepped periods");
     }
 
     #[test]

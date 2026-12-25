@@ -153,7 +153,7 @@ describe('the button for the highest rounded setpoint', () => {
         { case: 'an item', initial: { copies: 1 }, max: makes(121.33), typed: '500', most: 'At most 121.33/s', label: 'Use 121/s', rate: '121' },
         { case: 'a fluid', initial: { item: fixtureItem('molten-iron'), copies: 1 }, max: makes(121.33), typed: '500', most: 'At most 121.33 fluid/s', label: 'Use 121 fluid/s', rate: '121' },
         { case: 'several copies', initial: { copies: 7 }, max: makes(1.3), typed: '1000/3', most: 'At most 9.1/s', label: 'Use 9.1/s', rate: '9.1' },
-        { case: 'a very small most', initial: { copies: 1 }, max: makes(0.00999), typed: '1', most: 'At most 0.01/s', label: 'Use 0.0099/s', rate: '0.0099' },
+        { case: 'a very small most', initial: { copies: 1 }, max: makes(0.00999), typed: '1', most: 'At most 0.0099/s', label: 'Use 0.0099/s', rate: '0.0099' },
         { case: 'an item destroyed', initial: { copies: 1, counts: 'destroyed' as const }, max: makes(40.5), typed: '50', most: 'At most 40.5/s', label: 'Use 40/s', rate: '40' },
         { case: 'another limit than the machines', initial: { copies: 1 }, max: makes(60.5, { other_limit: 'The belt is full.' }), typed: '61', most: 'At most 60.5/s: The belt is full.', label: 'Use 60/s', rate: '60' },
     ])('sets it by one press, and gives the focus to the rate field: $case', async ({ initial, max, typed, most, label, rate }) => {
@@ -169,6 +169,14 @@ describe('the button for the highest rounded setpoint', () => {
         expect(screen.queryByText(/^At most/)).toBeNull();
         expect(offer()).toBeNull();
         expect(document.activeElement).toBe(field);
+    });
+
+    it.each([
+        { most: 0, line: 'At most 0/s: Machine 1 makes 0/s.' },
+        { most: 0.00999, line: 'At most 0.0099/s: Machine 1 makes 0.0099/s.' },
+    ])('stands beside a most that is a number and not less than it: $most', ({ most, line }) => {
+        form({ setpoint: { items_per_second: 5, copies: 1 }, state: { machines_max: makes(most) } });
+        expect(screen.getByText(text => text.startsWith(line))).toBeDefined();
     });
 
     it('is reached and pressed by the keyboard from the rate field', async () => {
