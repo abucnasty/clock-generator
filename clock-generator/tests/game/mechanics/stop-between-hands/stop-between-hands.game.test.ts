@@ -38,7 +38,7 @@ test("a supply that stops between two hands of one output hand", async context =
             clock: {blueprint: encodeBlueprintFile({blueprint: clock.blueprint}), schedule: clock.schedule},
             lua: composeProbeSource(path.join(__dirname, "probe.lua"), {stops: STOPS, cycles: CYCLES}),
             out: path.join(scratch, "recording.json"), work_dir: path.join(scratch, "game"), ticks: WINDOW_CYCLE, warmup_ticks: 0,
-            settle_ticks: WINDOW_CYCLE * (CYCLES + 2), staged_start: {}, seed: [], unclocked: false, cache: false,
+            settle_ticks: WINDOW_CYCLE * (CYCLES + 2), staged_start: {}, seed: [], unclocked: false,
             game_speed: 1000, watch: false, timeout_seconds: 600, log() {}});
         const output = path.join(scratch, "game/script-output/stop-between-hands.json");
         expect(fs.existsSync(output), "the probe wrote its log").toBe(true);
