@@ -85,7 +85,6 @@ describe("the simulator gives a by-product's bonus with the bar and asks for the
         const simulated = machineRows(infoOf(name), TAKEN_FROM, {output, bonus}, removes!), game = recorded(name);
         expect(payouts(simulated, ["copper-ore"])).toEqual(payouts(game.slice(0, TAKEN_FROM), ["copper-ore"]));
         expect(last(simulated).status === FULL_OUTPUT).toBe(recording.info.status[String(last(game).status)] === "full_output");
-        // the simulator holds a finished craft beside its progress, the game keeps the progress at 1
-        expect(last(simulated).progress).toBeCloseTo(last(game).progress % 1, 1);
+        expect(last(simulated).progress).toBeCloseTo(last(game).progress, 3);
     });
 });

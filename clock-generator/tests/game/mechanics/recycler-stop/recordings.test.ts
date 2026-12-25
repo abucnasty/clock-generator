@@ -99,18 +99,26 @@ describe("the simulator stops in the same tick", () => {
         return {
             game: recorded.map((row, k) => [k + 2, row.finished, input! - row.in, row[`out:${product}`]]),
             simulator: simulated.map((it, k) => [k + 2, it.finished, it.started, it.output[product]]),
+            // while a finished craft waits its bar is full and the machine has not counted it
+            waiting: {
+                game: recorded.flatMap((row, k) => row.progress === 1 ? [[k + 2, row.progress, row.finished]] : []),
+                simulator: simulated.flatMap((it, k) => it.started > it.crafts && it.progress >= 1 ? [[k + 2, it.progress, it.crafts]] : []),
+            },
         };
     };
 
     // one product that every craft gives in full stops the recycler, so luck plays no part in any tick of these
     const certain = ["processing-unit-electronic-circuit", "low-density-structure-copper-plate", "iron-chest-iron-plate"];
     test.each(CRAFTS.filter(it => certain.some(product => it.name.startsWith(`craft-${product}`))))("$name: every craft, in all 3,000 ticks", ({name}) => {
-        const {game, simulator} = compare(name, TICKS);
+        const {game, simulator, waiting} = compare(name, TICKS);
         expect(simulator).toEqual(game);
+        expect(waiting.game.length).toBeGreaterThan(1_000);
+        expect(waiting.simulator).toEqual(waiting.game);
     });
 
     test.each(CRAFTS.filter(it => it.predicted.crafts === 0 || it.target))("$name: until the output is emptied", ({name}) => {
-        const {game, simulator} = compare(name, RELEASED_AT - 1);
+        const {game, simulator, waiting} = compare(name, RELEASED_AT - 1);
         expect(simulator).toEqual(game);
+        expect(waiting.simulator).toEqual(waiting.game);
     });
 });

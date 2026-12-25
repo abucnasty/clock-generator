@@ -1,4 +1,6 @@
+import path from "path";
 import {describe, expect, test} from "vitest";
+import {decompressed} from "../../../committed-data.cjs";
 import {OverloadMultiplier} from "../../../../src/entities/machine/traits/overload-multiplier";
 import {loadRecording as loadLimitRecording} from "../insertion-limit/recording";
 import {CONTROL, CRAFTS, PREDICTIONS, TRIALS} from "./cases";
@@ -151,9 +153,10 @@ describe("the simulator follows both rules", () => {
 
         const [waiting, later, after] = machineThrough(info, craft.inputs ?? {jellynut: craft.refill!.to}, craft.output!,
             [waits.t + 5, waits.t + 500], {[product]: taken});
-        expect(waiting).toMatchObject({status: FULL_OUTPUT, started: waits.finished + 1, finished: waits.finished, output: outputs(waits)});
+        expect(waiting).toMatchObject({status: FULL_OUTPUT, started: waits.finished + 1, finished: waits.finished, progress: waits.progress, output: outputs(waits)});
         expect(later).toEqual(waiting);
         expect(after.finished).toBe(waits.finished + 1);
+        expect(after.progress).toBeCloseTo(released.progress, 9);
         // uranium-238 comes by chance, so the simulator's amount in one craft is not the recorded one
         if (info.recipe !== "uranium-processing") expect(after.output).toEqual(outputs(released));
     });
@@ -174,5 +177,39 @@ describe("the simulator follows both rules", () => {
         const info = recording.info.crafts.find(it => it.name === "jellynut-seed-at-9")!;
         const [ran] = machineThrough(info, {jellynut: 40}, {"jellynut-seed": 9}, [200], {});
         expect(ran.finished).toBeGreaterThan(5);
+    });
+});
+
+describe("a machine with one product counts a craft without room when its product comes out", () => {
+    // electric furnaces in a build of inserters, a sample for every tick, the bars to four decimals
+    const built = JSON.parse(decompressed(path.join(__dirname,
+        "../../builds/inserter-crafting-240-shared-signal-clock-recordings/generated-backed-up-one-copy.json.zst"))) as {
+        config: {machines: {id: number; crafting_speed: number; productivity: number}[]};
+        machines: {id: number; name: string; recipe: string; samples: {crafting_progress: number[]; bonus_progress: number[];
+            products_finished: number[]; inputs: Record<string, number[]>; outputs: Record<string, number[]>}}[];
+    };
+
+    // [furnace, what comes out with the first room]
+    test.each([
+        [6, "the craft", 1],
+        [2, "the full productivity bar and the craft", 2],
+    ])("furnace %i: %s", (id, _, comes_out) => {
+        const furnace = built.machines.find(it => it.id === id)!, {crafting_speed, productivity} = built.config.machines.find(it => it.id === id)!;
+        const {crafting_progress: bar, bonus_progress: bonus, products_finished: finished, inputs, outputs} = furnace.samples;
+        const ore = inputs["iron-ore"], plates = outputs["iron-plate"];
+        // the craft under way after sample 62 finishes in the next tick, and waits until a hand of 16 leaves in tick 69
+        for (let t = 63; t <= 68; t++) expect([bar[t], finished[t], plates[t]]).toEqual([1, finished[62], 100]);
+        expect([finished[69] - finished[68], plates[69]]).toEqual([comes_out, 100 - 16 + comes_out]);
+
+        const info: MachineInfo = {name: `furnace-${id}`, entity: furnace.name, recipe: furnace.recipe, crafting_speed, productivity_bonus: productivity / 100,
+            energy_required: 3.2, ingredients: [], products: [{type: "item", name: "iron-plate", amount: 1}]};
+        const [finish, waiting, later, after] = machineThrough(info, {"iron-ore": ore[62]}, {"iron-plate": plates[62]}, [1, 2, 6], {"iron-plate": 16}, bonus[62], bar[62]);
+        const held = {progress: 1, finished: 0, output: {"iron-plate": 100}};
+        // the simulator's status says so a tick after the game's
+        expect(finish).toMatchObject(held);
+        expect(waiting).toMatchObject({status: FULL_OUTPUT, ...held});
+        expect(later).toEqual(waiting);
+        expect(after).toMatchObject({finished: comes_out, output: {"iron-plate": plates[69]}});
+        expect(after.progress).toBeCloseTo(bar[69], 3);
     });
 });

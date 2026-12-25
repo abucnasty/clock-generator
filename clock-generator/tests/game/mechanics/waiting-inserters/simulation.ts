@@ -11,15 +11,18 @@ const STACK: Record<Letter, number> = {A: 100, B: 100, C: 100, R: 50};
 const wanted = (arm: WaitingArm): Letter => arm.filter ?? arm.hand![0];
 
 /**
- * A chest of the simulator holds one item. So a cargo wagon stands in for a steel chest of several: it has the wake lists
- * of a chest in the game and in the simulator (`states-steel-chest` and `states-cargo-wagon` are alike)
+ * A chest of the simulator holds one item. A steel chest that only one item goes into or out of is such a chest, with the slots
+ * that nothing else fills. Where several items move, a cargo wagon stands in: it has the wake lists of a chest in the game
+ * and in the simulator (`states-steel-chest` and `states-cargo-wagon` are alike), but not the state shown for an empty
+ * hand that comes back from a full one
  */
 function chestOf(id: number, box: Box, slots: number, carried: Letter[]): {config: object; steps: PartStep[]} {
     if (box.supply) return {config: {type: "infinity-chest", id, item_filter: [{item_name: item(box.supply), request_count: 200}]}, steps: []};
-    const held = box.slots ?? [], items = new Set([...held.map(([letter]) => letter), ...box.rest ? [box.rest] : [], ...carried]);
-    if (!box.name && items.size === 1) {
-        const [only] = items, count = held.reduce((sum, [, n]) => sum + n, 0);
-        return {config: {type: "buffer-chest", id, storage_size: slots, item_filter: item(only)},
+    const held = box.slots ?? [], moving = new Set(carried);
+    if (!box.name && moving.size === 1) {
+        const [only] = moving, own = held.filter(([letter]) => letter === only), count = own.reduce((sum, [, n]) => sum + n, 0);
+        const free = box.rest ? 0 : slots - held.length;
+        return {config: {type: "buffer-chest", id, storage_size: own.length + free, item_filter: item(only)},
             steps: count === 0 ? [] : [{container_add: {container: `chest:${id}`, item: item(only), quantity: count}}]};
     }
     const type = box.name ?? "cargo-wagon", size = box.name ? slots : 40;
