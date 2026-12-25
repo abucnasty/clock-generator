@@ -697,6 +697,8 @@ export interface RunOptions {
     record_next_repeat?: true;
     /** With `machine_stock`: the core counts the wake-ups of the recording (`BuildRun.wake_count`) */
     wake_count?: WakeCountRequest;
+    /** End the run at the first of these bins (from `from_tick` on) whose output is off `expected` by more than `tolerance` */
+    stop_off_output?: { from_tick: number; bin_ticks: number; expected: number; tolerance: number };
     observe_repeat_proof?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
