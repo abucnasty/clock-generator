@@ -223,8 +223,8 @@ In the rows of 3 and 6 labs with hands of 16 and 4 no lab stood in the last 3,00
 A hand of 16 lasts a lab of speed 3.5 for 16,457 ticks, so its rows show the first hands and not a whole round.
 
 **How long a row may be: calculated, not recorded.** A tick by tick model of the rules above has the same ticks without packs as the recording in 63 of the 84 rows,
-and in 83 the same answer to whether any lab stood. In the rows of ten with four kinds it gives some labs half as many
-or twice as many as recorded, and between 3 and 10 labs with four kinds nothing is recorded. For the 12 kinds it takes one belt inserter for each two kinds. The longest row in which it leaves no lab without packs over
+and in 83 the same answer to whether any lab stood. In the rows of ten with four kinds it gives some labs less than half as many
+or nearly twice as many as recorded, and between 3 and 10 labs with four kinds nothing is recorded. For the 12 kinds it takes one belt inserter for each two kinds. The longest row in which it leaves no lab without packs over
 60,000 ticks, after 40,000 ticks to settle:
 
 | Labs | Kinds of packs | Hand of 16 | 4 | 1 |
