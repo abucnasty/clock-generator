@@ -172,7 +172,8 @@ outer lane for an upstream or open-side pickup and the inner lane where the belt
 search of a run on.
 
 One recorded game for each kind of place [is replayed](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md#other-places-to-record).
-The generator admits the places in front of a belt and the bends for the legendary stack inserter only.
+In front of an underground belt and over the hood of an exit, the generator admits every electric inserter where all of its
+recordings match. It admits a bend and the last tile of a straight belt for the legendary stack inserter only.
 
 ### Limits of the belt model
 
