@@ -2,7 +2,7 @@ import { itemLabel } from "../../data/item-ref";
 import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
 import { BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
 import type { BeltDropSpot } from "../../common/belt-drop-spot";
-import { assertPickupCaptureSupported } from "../../config/pickup-capture";
+import { assertPickupCaptureSupported, isMirroredPickup } from "../../config/pickup-capture";
 import { assertInserterInScope, cellOfFacts } from "../../config/inserter-scope";
 import { filteredBeltItems } from "../../config/belt-buffer";
 import { InserterConfig } from "../../config";
@@ -17,7 +17,7 @@ import { Chest } from "../chest";
 import { EntityId } from "../entity-id";
 import { EntityRegistry } from "../entity-registry";
 import { BeltDropMetadata } from "./metadata/animation";
-import { assertSupportedInserterKind, bendRightUpstreamCalibrated, configuredHandSize } from "./metadata/inserter-spec";
+import { assertSupportedInserterKind, configuredHandSize } from "./metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "./metadata/inserter-type";
 import { machineRecipeSelection } from "../machine/machine";
 import { LaneFacts, LaneFactsOfBuild } from "../traits/lane-facts";
@@ -130,10 +130,7 @@ export class InserterFactory {
         }
 
         if (source.type === EntityType.BELT) {
-            const belt = this.entity_registry.getEntityByIdOrThrow(EntityId.forBelt(source.id));
-            assertIsBelt(belt)
-            assert(source.pickup_layout !== "bend-right-upstream" || bendRightUpstreamCalibrated(belt.belt_speed),
-                "Right-bend upstream pickup timing is calibrated for turbo belts only.");
+            assertIsBelt(this.entity_registry.getEntityByIdOrThrow(EntityId.forBelt(source.id)))
         }
 
         const ends = inserterEndItems(source, sink, this.end_view);
@@ -184,6 +181,7 @@ export class InserterFactory {
             const cell = cellOfFacts({
                 prototype, quality, hand: stack_size, belt: belt.prototype ?? null,
                 layout: source.pickup_layout ?? "side-straight", near_lane: source.near_lane, pickup_lane_lines: source.pickup_lane_lines,
+                mirrored: isMirroredPickup(source),
                 lanes: belt.lanes.map((lane, index) => {
                     const end = ends[index]?.lane_end.kind;
                     return { item: lane.ingredient_name, stack: lane.stack_size, end: end === "dead_end" || end === "infinite" || end === "unknown" ? end : null };

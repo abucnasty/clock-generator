@@ -15,8 +15,8 @@ const fromBelt = (fields: Partial<Source> = {}): Source => ({ type: 'belt', id: 
 /** Inserter 8 picks up from a straight belt; inserter 3, saved before pickup types, from a belt of no known type */
 const two_inputs = { inserters: [inserter(8, { source: fromBelt({ pickup_length: 1 }) }), inserter(3, { source: fromBelt() })] };
 const underground = { inserters: [inserter(4, { source: fromBelt({ pickup_length: 0.5 }) })] };
-const bend = fromBelt({ pickup_layout: 'bend-right-upstream', pickup_length: 1, near_lane: 1, pickup_capture: { status: 'supported', model: 'belt',
-    model_version: 3, entity_type: 'transport-belt' } });
+const bend = fromBelt({ pickup_layout: 'bend-right-upstream', pickup_length: 1, pickup_lane_lines: [1, 2], near_lane: 1, pickup_capture: { status: 'supported', model: 'belt',
+    model_version: 4, entity_type: 'transport-belt' } });
 /** A pickup Sidecar recorded but the generator cannot use, and why */
 const unsupported = (reason: string) => fromBelt({ pickup_capture: { status: 'unsupported', entity_type: 'transport-belt', reason } });
 const STRAIGHT_DEFAULT = 'Straight belt is the default. Choose the belt shape and pickup approach.';
@@ -157,5 +157,5 @@ it('explains the fixed lane of a measured right bend in either editor', () => {
     const belts = [belt(1, { lanes: [{ ingredient: { name: "superconductor", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "holmium-plate", quality: "normal" }, stack_size: 4 }] })];
     show(<>{[false, true].map(compact => <NearLaneSelect key={String(compact)} source={bend} belts={belts} compact={compact} entity_label="Inserter 4" onChange={vi.fn()} />)}</>);
     expect(screen.getAllByRole('combobox', { name: 'Nearest lane of the belt, Inserter 4',
-        description: 'This bend pickup takes from lane 1 first. Its supported layout fixes the lane.' })).toHaveLength(2);
+        description: 'The bend layout sets which physical line each lane uses.' })).toHaveLength(2);
 });

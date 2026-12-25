@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BELT_PICKUP_LAYOUTS, BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem, usesMappedBend, type PickupLaneLine } from "../common/belt-pickup-layout";
+import { BELT_PICKUP_LAYOUTS, BeltPickupLayout, isBendPickup, pickupLengthForLayout, pickupLayoutProblem, type PickupLaneLine } from "../common/belt-pickup-layout";
 import { OUT_OF_SCOPE, sideLoadedPickupRefusal } from "./errors";
 
 /** A positive model declaration is required before imported pickup data can drive a simulation. */
@@ -7,9 +7,10 @@ export const BeltPickupCaptureSchema = z.discriminatedUnion("status", [
     z.object({
         status: z.literal("supported").describe("The generator supports this pickup."),
         model: z.literal("belt").describe("The model of the pickup: belt."),
-        model_version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).describe("The version of the pickup model."),
+        model_version: z.union([z.literal(1), z.literal(2), z.literal(4)]).describe("The version of the pickup model."),
         entity_type: z.enum(["transport-belt", "underground-belt"]).describe("The type of the belt at the pickup."),
         entity_name: z.string().optional().describe("The prototype name of the belt at the pickup."),
+        mirrored: z.literal(true).optional().describe("The inserter that takes from the upstream side of a right bend is mirrored."),
     }),
     z.object({
         status: z.enum(["unsupported", "unclassified"]).describe("The generator does not support this pickup, or the capture did not classify it."),
@@ -52,17 +53,45 @@ function normalizeSource(source: Record<string, unknown>): Record<string, unknow
     return source;
 }
 
-/** Derive length only from explicit layouts, before defaults. */
+/** The capture version of a right bend's upstream pickup that did not name its physical lines */
+const BEND_WITHOUT_LINES_VERSION = 3;
+
+/**
+ * A right bend's upstream pickup of an older build does not name the physical lines of its lanes. Its lane 1 was always
+ * the bend's line 1, so it gets the lines in that order and the capture version of a bend that names them. A pickup that
+ * is not exactly of that form stays as it is, for the checks to refuse.
+ */
+function withBendLines(source: Record<string, unknown>, belts: unknown): Record<string, unknown> {
+    const capture = source.pickup_capture;
+    if (source.pickup_layout !== "bend-right-upstream" || source.pickup_lane_lines !== undefined || source.near_lane !== 1) return source;
+    const captured = object(capture) && capture.status === "supported" && capture.model === "belt"
+        && capture.model_version === BEND_WITHOUT_LINES_VERSION && capture.entity_type === "transport-belt";
+    if (capture !== undefined && !captured) return source;
+    const belt = Array.isArray(belts) ? belts.find(it => object(it) && it.id === source.id) : undefined;
+    const lane_count = object(belt) && Array.isArray(belt.lanes) ? belt.lanes.length : 2;
+    return { ...source, pickup_lane_lines: [1, 2].slice(0, lane_count), ...(captured && { pickup_capture: { ...capture, model_version: 4 } }) };
+}
+
+/** The belt source of an inserter as this version writes it: `belts` are those of the same build or recording */
+export function currentPickupSource(source: Record<string, unknown>, belts: unknown): Record<string, unknown> {
+    return source.type === "belt" ? withBendLines(normalizeSource(source), belts) : source;
+}
+
+/** Give every belt pickup the length of its layout and a bend its physical lines, before defaults. */
 export function normalizePickupCaptureConfig(value: unknown): unknown {
     if (!object(value) || !Array.isArray(value.inserters)) return value;
     // Layout can supply length, but length cannot recover an underground layout.
     const inserters = value.inserters.map(entry => {
-        if (!object(entry) || !object(entry.source) || entry.source.type !== "belt") return entry;
-        const source = normalizeSource(entry.source);
+        if (!object(entry) || !object(entry.source)) return entry;
+        const source = currentPickupSource(entry.source, value.belts);
         return source === entry.source ? entry : {...entry, source};
     });
     return {...value, inserters};
 }
+
+/** Whether the import recorded the inserter of this pickup as mirrored */
+export const isMirroredPickup = ({ pickup_capture }: Pick<PickupSource, "pickup_capture">): boolean =>
+    pickup_capture?.status === "supported" && pickup_capture.mirrored === true;
 
 /** A supported declaration still needs the matching model inputs; provenance alone is not a supply model. */
 export function pickupCaptureProblem(source: PickupSource): string | null {
@@ -80,21 +109,15 @@ export function pickupCaptureProblem(source: PickupSource): string | null {
     }
     // a two-stream capture of a development Sidecar: the merge it modelled is out of scope, not awaiting an update
     if ((capture.model as string) === "turbo-two-stream") return sideLoadedPickupRefusal("pickup_capture.model");
-    if (![1, 2, 3, 4].includes(capture.model_version) || capture.model !== "belt") {
+    if (![1, 2, 4].includes(capture.model_version) || capture.model !== "belt") {
         return "This pickup capture model is not supported by this engine. Update the generator before importing it.";
     }
     if (capture.model_version === 1 && capture.entity_type === "underground-belt") {
         return "Pickup layout was not captured. Paste the blueprint of the build again before generation.";
     }
-    const mapped_bend = usesMappedBend(source.pickup_layout, source.pickup_lane_lines);
-    if (mapped_bend !== (capture.model_version === 4) || (mapped_bend && capture.entity_type !== "transport-belt")) {
+    const at_bend = isBendPickup(source.pickup_layout);
+    if (at_bend !== (capture.model_version === 4) || (at_bend && capture.entity_type !== "transport-belt")) {
         return "Bend pickup capture needs matching physical lines and a bend layout.";
-    }
-    if (source.pickup_layout === "bend-right-upstream" && !mapped_bend && capture.model_version !== 3) {
-        return "Bend pickup geometry needs a new capture: paste the blueprint of the build again.";
-    }
-    if (capture.model_version === 3 && (source.pickup_layout !== "bend-right-upstream" || capture.entity_type !== "transport-belt")) {
-        return "Bend pickup capture needs a right bend with an upstream pickup.";
     }
     if (capture.model_version >= 2 && !source.pickup_layout) return "Supported pickup capture needs an explicit layout. Paste the blueprint of the build again.";
     const layout_problem = pickupLayoutProblem(source);

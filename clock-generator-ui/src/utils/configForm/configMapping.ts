@@ -211,7 +211,7 @@ export function formDataToConfig(form: ConfigFormData): Config {
         machines: config.machines.map(({ _prototype_source: _s, ...machine }) => { void _s; return toConfig(machine); }),
         inserters: config.inserters.map(ins => {
             const listed = ins.source.type === 'belt' && config.belts.some(belt => belt.id === ins.source.id);
-            return toConfig({ ...ins, source: withDefaultPickupType(ins, listed) });
+            return toConfig({ ...ins, source: withDefaultPickupType(ins.source, listed) });
         }),
         belts: config.belts.map(toConfig),
         chests: config.chests.map(({ _chest_settings: memory, ...chest }) => {

@@ -378,12 +378,12 @@ function storedBlueprint({ text, removed_entities }: Extract<EngineQuery, { kind
     return blueprint;
 }
 
-/** The saved form state, without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
+/** The saved form state, with its belt pickups as this version writes them and without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
 function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) return { problem: refused === 'old' ? 'made before this format' : 'made by a newer version of the site', form: config, refused };
     // the format is of the saved text; the form state loaded has none
-    const { format: _format, ...form } = clock_generator.withReadablePastedBuild(config) as Record<string, unknown>;
+    const { format: _format, ...form } = clock_generator.normalizePickupCaptureConfig(clock_generator.withReadablePastedBuild(config)) as Record<string, unknown>;
     void _format;
     const editable = withoutDestroyedFluidSetpoint(form);
     const result = parseFormConfig(clock_generator.ConfigSchema, editable);
@@ -397,7 +397,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
 function configFile(config: unknown): EngineAnswers['config-file'] {
     const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
-    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(clock_generator.withReadablePastedBuild(config)));
+    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(clock_generator.normalizePickupCaptureConfig(clock_generator.withReadablePastedBuild(config))));
     if (!result.success) {
         throw new clock_generator.ConfigValidationError(result.error);
     }

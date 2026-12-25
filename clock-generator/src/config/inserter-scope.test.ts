@@ -375,7 +375,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         for (const fields of [{}, { prototype: "stack-inserter" }, { quality: "legendary" }, { prototype: "stack-inserter", quality: "legendary" }]) {
             expect(() => validateConfig(withInserter(1, fields))).not.toThrow();
         }
-        expect(cellOfFacts(facts({ prototype: "stack-inserter", quality: "legendary", hand: 20, layout: "bend-right-upstream", belt: null,
+        expect(cellOfFacts(facts({ prototype: "stack-inserter", quality: "legendary", hand: 20, layout: "side-exit", belt: null,
             lanes: [{ item: { name: "iron-plate", quality: "normal" }, stack: 2, end: null }, { item: { name: "copper-plate", quality: "normal" }, stack: 4, end: null }], items: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }))).toEqual({ outcome: "legacy" });
     });
 });
@@ -450,21 +450,61 @@ describe("another inserter than the legendary stack inserter at a bend", () => {
         }
     });
 
-    it("is refused without its physical lines, the form of the right bend's upstream pickup that only the legendary stack inserter was measured with", () => {
-        const older = { layout: "bend-right-upstream", pickup_lane_lines: undefined };
-        for (const [prototype, hand] of Object.entries(HANDS)) {
-            expect(cell({ prototype, quality: "epic", hand, ...older }), prototype).toEqual(["layout", expect.stringMatching(/ is not supported yet: an older bend setting that only works with a legendary stack inserter\. Paste the blueprint of the build again$/)]);
-        }
-        expect(cell({ prototype: "stack-inserter", hand: 16, ...older })).toEqual(["legacy"]);
+    it("is refused without its physical lines", () => {
+        const config = fed({ source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "bend-right-upstream" } });
+        delete (config.inserters[0].source as { pickup_lane_lines?: number[] }).pickup_lane_lines;
+        expect(cellOf(config, config.inserters[0])).toEqual({ outcome: "refused", reason: "layout", problem: "Choose a distinct physical line for each configured bend lane." });
+    });
+});
+
+describe("the unmirrored legendary stack inserter opposite the way out of a right bend", () => {
+    const plate = { item: itemRef("iron-plate"), stack: 4, end: "dead_end" } as const;
+    const copper = { ...plate, item: itemRef("copper-plate") };
+    const both = [itemRef("iron-plate"), itemRef("copper-plate")];
+    const at = (fields: Partial<BeltPickupFacts> = {}) => cellOfFacts(facts({ prototype: "stack-inserter", quality: "legendary", hand: 16, layout: "bend-right-upstream", pickup_lane_lines: [1, 2], lanes: [plate, plate], ...fields }));
+    const CASES: [string, Partial<BeltPickupFacts>][] = [
+        ["two items", { lanes: [plate, copper], items: both }],
+        ["a hand of 12", { hand: 12 }],
+        ["a hand of 1", { hand: 1 }],
+        ["belt stacks of 1", { lanes: [{ ...plate, stack: 1 }, { ...plate, stack: 1 }] }],
+        ["belt stacks of 2 and 3", { lanes: [{ ...plate, stack: 2 }, { ...plate, stack: 3 }] }],
+        ["one item with different lane ends", { lanes: [plate, { ...plate, end: "infinite" }] }],
+        ["two items with different lane ends", { lanes: [plate, { ...copper, end: null }], items: both }],
+    ];
+
+    it.each(CASES)("runs with %s on a turbo belt only", (_name, fields) => {
+        expect(at(fields)).toEqual({ outcome: "admitted", keys: [] });
+        expect(at({ ...fields, belt: "express-transport-belt" })).toMatchObject({ outcome: "refused", problem: "This bend pickup requires a turbo belt." });
     });
 
-    it("gives no recorded key to the older form of the legendary stack inserter, so its recordings clear no warning there", () => {
-        const bend = (source: object) => {
-            const config = fed({ source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "bend-right-upstream", ...source } });
-            return beltPickupKeysOf(config, config.inserters[0]);
+    it.each(CASES)("keeps the limits of a bend with %s when it is mirrored, of another quality or kind, or at another bend", (_name, fields) => {
+        for (const other of [{ mirrored: true }, { quality: "epic" }, { prototype: "fast-inserter" }, { layout: "bend-left-upstream" }, { layout: "bend-right-open-side" }, { layout: "bend-right-terminal" }]) {
+            expect(at({ ...fields, ...other }), JSON.stringify(other)).toMatchObject({ outcome: "refused" });
+        }
+    });
+
+    it("is named by the keys of its recordings with one item, on either line", () => {
+        const keysOf = (lanes: object[]) => {
+            const config = fed({ source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2] } }, lanes);
+            return beltPickupKeysOf(config, config.inserters[0])?.map(key => key.lanes);
         };
-        expect(bend({})).toBeNull();
-        expect(bend({ pickup_lane_lines: [1, 2] })).toEqual([expect.objectContaining({ kind: "stack-inserter", quality: "legendary", hand: 16, layout: "bend-right-upstream", lanes: "both" })]);
+        expect(keysOf([lane("iron-plate"), lane("iron-plate")])).toEqual(["both"]);
+        expect(keysOf([lane("iron-plate"), { ...lane("iron-plate"), ingredient: null }])).toEqual(["near"]);
+        expect(keysOf([{ ...lane("iron-plate"), ingredient: null }, lane("iron-plate")])).toEqual(["far"]);
+    });
+
+    it("runs mirrored within the limits of a bend", () => {
+        expect(at({ mirrored: true })).toEqual({ outcome: "admitted", keys: [] });
+    });
+
+    it("reads from the capture that the inserter is mirrored", () => {
+        const refusal = (capture: object) => {
+            const config = fed({ stack_size: 12, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2],
+                pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt", ...capture } } });
+            return cellOf(config, config.inserters[0])?.outcome;
+        };
+        expect(refusal({})).toBe("admitted");
+        expect(refusal({ mirrored: true })).toBe("refused");
     });
 });
 

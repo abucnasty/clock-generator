@@ -335,7 +335,7 @@ pub(super) struct BeltPickup<'a> {
     pub lanes: Vec<(Option<&'a ItemRef>, f64, Option<bool>)>,
     /// For each lane, whether the config states its end as unknown
     pub unknown: Vec<bool>,
-    /// At a bend, the physical line of each lane; None for a pickup elsewhere, or a bend that does not name them
+    /// At a bend, the physical line of each lane; None for a pickup elsewhere
     pub physical_lines: Option<&'a [u8]>,
     /// The items the inserter carries, each with the hand it takes it with
     pub items: Vec<(&'a ItemRef, f64)>,
@@ -379,13 +379,25 @@ fn bend_hand_refusal(hand: f64) -> String {
     format!("This bend pickup requires a hand of {hand}.")
 }
 
-/// What a bend with explicit physical lines needs of every inserter: a turbo belt with stacks of 4, the hand of all the
-/// research, and lanes that are alike. `hands` holds the hand for each item, which the item's stack size cuts. The
-/// legendary stack inserter is judged by its own hand, as before the others were recorded. Which of the pickups within
-/// these limits run is `refusal`'s to say.
-pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, hands: &[f64], belt: &Belt, items: &[ItemRef], terminal: bool) -> Result<(), String> {
+/// The one bend pickup without the limits of the others: the unmirrored legendary stack inserter opposite the way out of a
+/// right bend. It runs on a turbo belt with any hand, belt stacks, items and lane ends. The reason: builds have used this
+/// pickup since before the other bends were recorded, and all its recordings match the game, two items included. The
+/// generator holds the same rule (`runsWithoutBendLimits`, inserter-spec.ts) and warns where a pickup has no recording.
+fn runs_without_bend_limits(kind: &str, quality: &str, layout: &str, mirrored: bool) -> bool {
+    layout == "bend-right-upstream" && !mirrored && is_legendary_stack_inserter(kind, quality)
+}
+
+/// What a bend needs of an inserter: a turbo belt with stacks of 4, the hand of all the research, and lanes that are
+/// alike. One pickup needs the turbo belt only (`runs_without_bend_limits`). `hands` holds the hand for each item, which
+/// the item's stack size cuts. The legendary stack inserter is judged by its own hand, as before the others were
+/// recorded. Which of the pickups within these limits run is `refusal`'s to say.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn bend_refusal(kind: &str, quality: &str, hand: f64, hands: &[f64], belt: &Belt, items: &[ItemRef], layout: &str, mirrored: bool) -> Result<(), String> {
     if belt.speed != 60.0 {
         return Err("This bend pickup requires a turbo belt.".into());
+    }
+    if runs_without_bend_limits(kind, quality, layout, mirrored) {
+        return Ok(());
     }
     let hands = if is_legendary_stack_inserter(kind, quality) { &[] } else { hands };
     if let Some(full) = hands_of_kind(kind).into_iter().max_by(f64::total_cmp) {
@@ -397,7 +409,7 @@ pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, hands: &
     if carried.iter().any(|lane| lane.stack != 4.0) {
         return Err("This bend pickup requires belt stacks of four.".into());
     }
-    if terminal && carried.iter().any(|lane| lane.stated_end != Some(true)) {
+    if layout.ends_with("-terminal") && carried.iter().any(|lane| lane.stated_end != Some(true)) {
         return Err("A terminal bend needs a dead end on each pickup lane.".into());
     }
     if let [first, second] = carried.as_slice() {
@@ -416,8 +428,7 @@ pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, hands: &
 /// differ were not recorded: the end is the one the lane states, an infinite end for a lane with a consumption that
 /// states none, and a dead end beside an infinite end for a lane that gives neither. An end stated as unknown runs only
 /// beside another unknown end. Of two items, one on each lane, each must be admitted with its own hand, and both hands
-/// must be recorded ones. At a bend the lane use is read from the physical lines; a bend that does not name them was
-/// recorded for the legendary stack inserter only.
+/// must be recorded ones. At a bend the lane use is read from the physical lines.
 pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if is_legendary_stack_inserter(p.kind, p.quality) {
         return None;
@@ -444,8 +455,7 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
         ))
     };
     let of_the_kind = hands_of_kind(p.kind);
-    let unnamed_lines = p.layout.starts_with("bend-") && p.physical_lines.is_none();
-    if of_the_kind.is_empty() || unnamed_lines || !PLACES.iter().any(|place| place.layout == p.layout) {
+    if of_the_kind.is_empty() || !PLACES.iter().any(|place| place.layout == p.layout) {
         return refused();
     }
     let Some(belt) = belt else { return refused() };
@@ -706,19 +716,6 @@ mod tests {
         assert_eq!(refusal(&one_lane), None);
         one_lane.physical_lines = Some(&[1]);
         assert!(refusal(&one_lane).is_some());
-    }
-
-    /// The right bend's upstream pickup without its physical lines was measured with the legendary stack inserter only
-    #[test]
-    fn a_bend_without_its_physical_lines_is_refused_for_the_other_inserters() {
-        for (kind, quality, hand) in [("inserter", "legendary", 4.0), ("long-handed-inserter", "epic", 4.0), ("fast-inserter", "normal", 4.0), ("bulk-inserter", "epic", 12.0), ("stack-inserter", "epic", 16.0)] {
-            let mut p = pickup(kind, quality, hand, Some(true));
-            p.layout = "bend-right-upstream";
-            assert!(refusal(&p).is_some(), "{quality} {kind}");
-        }
-        let mut legacy = pickup("stack-inserter", "legendary", 16.0, Some(true));
-        legacy.layout = "bend-right-upstream";
-        assert_eq!(refusal(&legacy), None);
     }
 
     #[test]

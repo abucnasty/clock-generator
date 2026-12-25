@@ -13,9 +13,19 @@ import { importBlueprint, type ImportInputs } from "./index";
 const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const research = JSON.parse(readFileSync(path.join(__dirname, "fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
 
+/** What the bend's way out holds, on the two tiles after it */
+const EXITS: Record<"straight" | "nothing" | "splitter" | "bend" | "underground" | "loader", (belt: string) => [number, string, number, number, number, object?][]> = {
+    straight: (belt: string) => [[4, belt, 0, 1, 8], [5, belt, 0, 2, 8]],
+    nothing: () => [],
+    splitter: () => [[4, "turbo-splitter", 0.5, 1, 8]],
+    bend: (belt: string) => [[4, belt, 0, 1, 4], [5, belt, 1, 1, 4]],
+    underground: () => [[4, "turbo-underground-belt", 0, 1, 8, { type: "input" }], [5, "turbo-underground-belt", 0, 4, 8, { type: "output" }]],
+    loader: () => [[4, "turbo-loader", 0, 1.5, 8, { type: "input" }]],
+};
+
 function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transport-belt",
-    { turn = "left", side = "open", mirror = false, second_feed = false, quality = "legendary", prototype = "stack-inserter" }:
-        { turn?: "left" | "right"; side?: "open" | "north" | "terminal"; mirror?: boolean; second_feed?: boolean; quality?: string; prototype?: string } = {}) {
+    { turn = "left", side = "open", mirror = false, second_feed = false, fed_loader = false, exit = "straight", quality = "legendary", prototype = "stack-inserter" }:
+        { turn?: "left" | "right"; side?: "open" | "north" | "terminal"; mirror?: boolean; second_feed?: boolean; fed_loader?: boolean; exit?: keyof typeof EXITS; quality?: string; prototype?: string } = {}) {
     const at = (entity_number: number, name: string, x: number, y: number, direction = 0, fields = {}) => {
         if (turn === "right") {
             x = -x;
@@ -24,14 +34,13 @@ function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transp
         for (let quarter = 0; quarter < quarters; quarter++) [x, y] = [-y, x];
         return { entity_number, name, position: { x: x + 0.5, y: y + 0.5 }, direction: (direction + 4 * quarters) % 16, ...fields };
     };
+    const plates = { infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 100, mode: "at-least" }] } };
     const supply = (lane: 1 | 2) => {
         // Reflecting the feeder swaps its physical line on the belt.
         const first_line = turn === "right" ? 2 : 1;
         const side = lane === first_line ? -1 : 1;
         return [
-            at(10 + lane, "infinity-chest", 2, 2 * side, 0, {
-                infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 100, mode: "at-least" }] },
-            }),
+            at(10 + lane, "infinity-chest", 2, 2 * side, 0, plates),
             at(20 + lane, "stack-inserter", 2, side, side === -1 ? 0 : 8, { quality: "legendary" }),
         ];
     };
@@ -44,9 +53,11 @@ function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transp
         at(1, belt, 0, 0, 8),
         at(2, belt, 1, 0, 12),
         at(3, belt, 2, 0, 12),
-        ...(side !== "terminal" ? [at(4, belt, 0, 1, 8), at(5, belt, 0, 2, 8)] : []),
+        ...(side !== "terminal" ? EXITS[exit](belt).map(tile => at(...tile)) : []),
         ...(second_feed ? [at(30, belt, 0, -1, 8)] : []),
-        at(6, prototype, reach * pickup.x, reach * pickup.y, pickup.direction, { quality, mirror }),
+        ...(fed_loader ? [at(31, "infinity-chest", 2, 2, 0, plates), at(32, "stack-inserter", 1, 2, 4, { quality: "legendary" })] : []),
+        at(6, prototype, reach * pickup.x, reach * pickup.y, pickup.direction, { quality, mirror,
+            ...(fed_loader && { use_filters: true, filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] }) }),
         at(7, "steel-chest", reach * (pickup.x + pickup.dx), reach * (pickup.y + pickup.dy)),
         at(8, "steel-chest", 3, 0),
         ...lanes.flatMap(supply),
@@ -118,34 +129,38 @@ it.each([
         pickup_capture: { status: "supported", model_version: 4 } });
 });
 
-it("keeps the right upstream capture readable as model 3", () => {
-    const { arm } = paste(0, [1, 2], undefined, { turn: "right", side: "north" });
-    expect(arm?.source).toMatchObject({ pickup_layout: "bend-right-upstream", pickup_capture: { status: "supported", model_version: 3 } });
-    expect(arm?.source).not.toHaveProperty("pickup_lane_lines");
+it.each([[[1, 2]], [[1]], [[2]]] as const)("captures the right upstream bend with items on physical lines %j, and says when the inserter is mirrored", lanes => {
+    for (const mirror of [false, true]) {
+        const { build, arm } = paste(0, lanes, undefined, { turn: "right", side: "north", mirror });
+        if (arm?.source.type !== "belt") throw new Error("Expected a pasted belt pickup");
+        const plates = (line: 1 | 2) => (lanes as readonly number[]).includes(line) ? { name: "iron-plate", quality: "normal" } : null;
+        expect(build.belts.find(belt => belt.id === arm.source.id)?.lanes.map(lane => lane.ingredient)).toEqual([plates(1), plates(2)]);
+        expect(arm.source).toMatchObject({ pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2], near_lane: 1 });
+        expect(arm.source.pickup_capture).toEqual({ status: "supported", model: "belt", model_version: 4,
+            entity_type: "transport-belt", entity_name: "turbo-transport-belt", ...(mirror && { mirrored: true }) });
+        expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+        expect(pasteRefusals(build)).toEqual([]);
+    }
 });
 
-it("refuses the unmirrored right upstream bend with only physical line 2", () => {
-    const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north" });
-    if (arm?.source.type !== "belt") throw new Error("Expected a pasted belt pickup");
-    expect(build.belts.find(belt => belt.id === arm.source.id)?.lanes.map(lane => lane.ingredient)).toEqual([null, { name: "iron-plate", quality: "normal" }]);
-    expect(arm.source.pickup_capture).toEqual({
-        status: "unsupported", reason: "bend", entity_type: "transport-belt", entity_name: "turbo-transport-belt",
-    });
-    expect(build.notes).toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
-    expect(pasteRefusals(build)).toContainEqual({
-        kind: "capture",
-        inserter_ids: [arm.id],
-        text: expect.stringContaining("Pickup captured as unsupported (transport-belt: bend)"),
-    });
+it.each(["straight", "nothing", "splitter", "bend", "underground"] as const)("captures the right upstream bend before %s for the unmirrored legendary stack inserter", exit => {
+    const { build, arm } = paste(0, [1, 2], undefined, { turn: "right", side: "north", exit });
+    expect(arm?.source).toMatchObject({ pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2], near_lane: 1,
+        pickup_capture: { status: "supported", model_version: 4 } });
+    expect(pasteRefusals(build)).toEqual([]);
+    for (const other of [{ mirror: true }, { quality: "epic" }, { side: "open" }, { turn: "left" }] as const) {
+        const { arm } = paste(0, [1, 2], undefined, { turn: "right", side: "north", exit, ...other });
+        expect(arm?.source, JSON.stringify(other)).toMatchObject({ pickup_capture: exit === "straight" ? { status: "supported" } : { status: "unsupported", reason: "bend" } });
+    }
 });
 
-it("captures the mirrored right upstream bend with only physical line 2", () => {
-    const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north", mirror: true });
-    expect(arm?.source).toMatchObject({
-        pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2], near_lane: 1,
-        pickup_capture: { status: "supported", model_version: 4 },
-    });
-    expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+it("captures the right upstream bend of a belt whose lanes are not known for the unmirrored legendary stack inserter only", () => {
+    const options = { turn: "right", side: "north", exit: "loader", fed_loader: true } as const;
+    const { build, arm } = paste(0, [], undefined, options);
+    expect(build.notes).toContainEqual(expect.objectContaining({ code: "ids:splitter-or-loader-lane" }));
+    expect(arm?.source).toMatchObject({ pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2], near_lane: 1,
+        pickup_capture: { status: "supported", model_version: 4 } });
+    expect(paste(0, [], undefined, { ...options, mirror: true }).arm?.source).toMatchObject({ pickup_capture: { status: "unsupported", reason: "bend" } });
 });
 
 const OTHERS = [["inserter", "legendary"], ["long-handed-inserter", "rare"], ["fast-inserter", "normal"], ["bulk-inserter", "epic"], ["stack-inserter", "normal"]] as const;

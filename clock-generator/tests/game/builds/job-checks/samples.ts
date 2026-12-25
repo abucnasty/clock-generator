@@ -337,7 +337,7 @@ const electromagnetic240: JobCheck[] = [
         name: 'uses the original curved pickup and sends advanced circuits onto a belt',
         run: ({ config }) => {
             expect(config.inserters.find(inserter => inserter.source.type === 'belt' && inserter.source.pickup_layout === 'bend-right-upstream')?.source)
-                .toMatchObject({ pickup_capture: { status: 'supported', model_version: 3 } });
+                .toMatchObject({ pickup_capture: { status: 'supported', model_version: 4 } });
             const byproduct = config.inserters.find(inserter => inserter.filters?.some(filter => sameItem(filter, itemRef('advanced-circuit'))))!;
             expect(byproduct.sink.type).toBe('belt');
         },

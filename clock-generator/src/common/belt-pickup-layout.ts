@@ -14,8 +14,9 @@ type PickupGeometry = {
     pickup_lane_lines?: readonly PickupLaneLine[];
 };
 
-export function usesMappedBend(layout?: string, lines?: readonly PickupLaneLine[]): boolean {
-    return layout !== undefined && layout.startsWith("bend-") && (layout !== "bend-right-upstream" || lines !== undefined);
+/** Whether a pickup is at a bend, where each configured lane names its physical line (`pickup_lane_lines`) */
+export function isBendPickup(layout?: string): boolean {
+    return layout?.startsWith("bend-") === true;
 }
 
 export function pickupLengthForLayout(layout: BeltPickupLayout): 0.5 | 1 {
@@ -41,7 +42,7 @@ export const BELT_PICKUP_LAYOUT_LABELS: Record<BeltPickupLayout, string> = {
 /** Geometry defaults are safe only for an ordinary straight belt. Underground layouts must be named. */
 export function pickupLayoutProblem(source: PickupGeometry, lane_count?: number): string | null {
     if (source.pickup_layout && !BELT_PICKUP_LAYOUTS.includes(source.pickup_layout)) return "Unknown pickup layout.";
-    if (usesMappedBend(source.pickup_layout, source.pickup_lane_lines)) {
+    if (isBendPickup(source.pickup_layout)) {
         const lines = source.pickup_lane_lines;
         if (!lines?.length || lines.length > 2 || (lane_count !== undefined && lines.length !== lane_count)
             || lines.some(line => line !== 1 && line !== 2) || new Set(lines).size !== lines.length) {
@@ -52,7 +53,6 @@ export function pickupLayoutProblem(source: PickupGeometry, lane_count?: number)
     } else if (source.pickup_lane_lines !== undefined) {
         return "Physical lines can only be set for a bend pickup.";
     }
-    if (source.pickup_layout === "bend-right-upstream" && source.pickup_lane_lines === undefined && source.near_lane !== 1) return "Right-bend upstream pickups use lane 1 first.";
     if (source.pickup_layout === "front-straight-end" && source.near_lane !== 1 && source.near_lane !== 2) {
         return "Choose lane 1 or 2 for a front pickup at a straight belt end.";
     }

@@ -1,5 +1,5 @@
 import { Box, Tooltip } from '@mui/material';
-import type { ItemRef } from 'clock-generator/light';
+import { isBendPickup, type ItemRef } from 'clock-generator/light';
 import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '@/utils/configForm/formData';
@@ -11,8 +11,7 @@ import { SelectField } from '@/controls/SelectField';
 const LABEL = 'Nearest lane of the belt';
 const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. Not set, the order of the filters is used.';
 const NOT_SET = 'Not set';
-const BEND_HELP = 'This bend pickup takes from lane 1 first. Its supported layout fixes the lane.';
-const MAPPED_BEND_HELP = 'The bend layout sets which physical line each lane uses.';
+const BEND_HELP = 'The bend layout sets which physical line each lane uses.';
 
 interface NearLaneSelectProps {
     source: InserterFormData['source'];
@@ -47,10 +46,10 @@ export function NearLaneSelect({ source, belts, onChange, entity_label, compact 
     const help_id = useId();
     const [tip_open, setTipOpen] = useState(false);
     const [menu_open, setMenuOpen] = useState(false);
-    const fixed_lane = source.pickup_layout?.startsWith('bend-');
+    const fixed_lane = isBendPickup(source.pickup_layout);
     const lanes = nearLaneItems(source, belts);
     if (!lanes) return null;
-    const help = source.pickup_lane_lines ? MAPPED_BEND_HELP : fixed_lane ? BEND_HELP : HELP;
+    const help = fixed_lane ? BEND_HELP : HELP;
 
     const field = (
         <SelectField
@@ -66,7 +65,7 @@ export function NearLaneSelect({ source, belts, onChange, entity_label, compact 
             onOpen={() => { setMenuOpen(true); setTipOpen(false); }}
             onClose={() => setMenuOpen(false)}
             render={lane => lane === 0 ? NOT_SET : <LaneText lane={lane} item={lanes[lane - 1]} />}
-            disabled={lane => Boolean(fixed_lane) && (lane === 0 || lane !== source.near_lane)}
+            disabled={lane => fixed_lane && (lane === 0 || lane !== source.near_lane)}
             input_aria_label={entity_label ? `${LABEL}, ${entity_label}` : undefined}
             described_by={compact ? help_id : undefined}
         />

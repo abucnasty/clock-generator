@@ -173,9 +173,10 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].source{type=belt}.pickup_capture` | one of 2 objects | no | What the blueprint import recorded about the belt at the pickup; a manual configuration does not have it. |
 | `inserters[].source{type=belt}.pickup_capture{1}.status` | `supported` | yes | The generator supports this pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.model` | `belt` | yes | The model of the pickup: belt. |
-| `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `3` or `4` | yes | The version of the pickup model. |
+| `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `4` | yes | The version of the pickup model. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_type` | one of `transport-belt`, `underground-belt` | yes | The type of the belt at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_name` | string | no | The prototype name of the belt at the pickup. |
+| `inserters[].source{type=belt}.pickup_capture{1}.mirrored` | `true` | no | The inserter that takes from the upstream side of a right bend is mirrored. |
 | `inserters[].source{type=belt}.pickup_capture{2}.status` | one of `unsupported`, `unclassified` | yes | The generator does not support this pickup, or the capture did not classify it. |
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_type` | string | no | The type of the entity at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_name` | string | no | The prototype name of the entity at the pickup. |

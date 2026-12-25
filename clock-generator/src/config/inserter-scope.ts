@@ -1,10 +1,10 @@
 import type { RecipeRef } from "../data/item-ref";
 import { isItemRef, ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
-import { pickupLayoutProblem, usesMappedBend, type PickupLaneLine } from "../common/belt-pickup-layout";
+import { isBendPickup, pickupLayoutProblem, type PickupLaneLine } from "../common/belt-pickup-layout";
 import {
     assertSupportedInserterKind, BELT_PICKUP_BELTS, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES,
-    beltPickupCalibrationOf, beltPickupHandsOfKind, beltPickupKeyAdmitted, beltPickupKeyRecorded, beltPickupPlaceOf, beltPickupRecordedHands, beltPickupRecordedKeys, configuredHandSize,
+    beltPickupCalibrationOf, beltPickupHandsOfKind, beltPickupKeyAdmitted, beltPickupKeyRecorded, beltPickupPlaceOf, beltPickupRecordedHands, beltPickupRecordedKeys, configuredHandSize, runsWithoutBendLimits,
     type BeltPickupKey, type BeltPickupPlace, type BeltPickupSupply,
 } from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
@@ -17,7 +17,7 @@ import type { BeltConfig, ChestConfig } from "./schema";
 import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
-import { frontEndPickupProblem, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
+import { frontEndPickupProblem, isMirroredPickup, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
 
 /** What the scope checks read of an inserter of a config or a capture */
 interface ScopedInserter {
@@ -50,6 +50,8 @@ export interface BeltPickupFacts {
     layout: string;
     near_lane: number | undefined;
     pickup_lane_lines?: readonly PickupLaneLine[];
+    /** Whether the import recorded the inserter as mirrored */
+    mirrored?: boolean;
     /** The lanes of the belt in the config's order, each with the end it states (null for none, or an unknown one) */
     lanes: readonly { item: ItemRef | null; stack: number; end: "dead_end" | "infinite" | "unknown" | null }[];
     /** The items the inserter carries */
@@ -120,13 +122,13 @@ type FactLane = BeltPickupFacts["lanes"][number];
 const carriedLanes = (facts: BeltPickupFacts): FactLane[] => facts.lanes.filter(lane => lane.item !== null && facts.items.some(entry => sameItem(entry, lane.item)));
 
 /**
- * On which lanes the item lies, or that each lane has an item of its own, as the recordings name it. At a bend that names
- * its physical lines the near lane is line 1, and the far lane line 2.
+ * On which lanes the item lies, or that each lane has an item of its own, as the recordings name it. At a bend the near
+ * lane is physical line 1, and the far lane line 2.
  */
 function laneUseOf(facts: BeltPickupFacts, carried: readonly FactLane[]): BeltPickupKey["lanes"] {
     if (carried.length === 2) return sameItem(carried[0].item, carried[1].item) ? "both" : "two-items";
     const lane = facts.lanes.indexOf(carried[0]);
-    const near = usesMappedBend(facts.layout, facts.pickup_lane_lines) ? facts.pickup_lane_lines?.[lane] === 1 : lane === (facts.near_lane ?? 1) - 1;
+    const near = isBendPickup(facts.layout) ? facts.pickup_lane_lines?.[lane] === 1 : lane === (facts.near_lane ?? 1) - 1;
     return near ? "near" : "far";
 }
 
@@ -148,20 +150,17 @@ const laneEndsDiffer = (carried: readonly FactLane[]): boolean => (["infinite", 
 /** The refusal of a bend for a hand that was not recorded there. The core says the same (bend_hand_refusal) */
 const bendHandProblem = (hand: number): string => `This bend pickup requires a hand of ${hand}.`;
 
-/** Whether a pickup is at a bend that does not say which physical line each lane uses: only the legendary stack inserter was measured in that form */
-const isBendWithoutLines = ({ layout, pickup_lane_lines }: Pick<BeltPickupFacts, "layout" | "pickup_lane_lines">): boolean =>
-    layout.startsWith("bend-") && !usesMappedBend(layout, pickup_lane_lines);
-
 /**
- * What a bend that names its physical lines needs of every inserter: a turbo belt with stacks of 4, the hand of all the
- * research, and lanes that are alike; null when the pickup is within these limits. An item that stacks to less than the
- * hand cuts it, but the legendary stack inserter is judged by its own hand, as before the others were recorded. The core
- * decides the same (mapped_bend_refusal).
+ * What a bend needs of an inserter: a turbo belt with stacks of 4, the hand of all the research, and lanes that are
+ * alike; null when the pickup is within these limits. One pickup needs the turbo belt only (runsWithoutBendLimits). An
+ * item that stacks to less than the hand cuts it, but the legendary stack inserter is judged by its own hand, as before
+ * the others were recorded. The core decides the same (bend_refusal).
  */
-function mappedBendProblem(facts: BeltPickupFacts, carried: readonly FactLane[], places: readonly BeltPickupPlace[]): string | null {
+function bendProblem(facts: BeltPickupFacts, carried: readonly FactLane[], places: readonly BeltPickupPlace[]): string | null {
     const hands = beltPickupCalibrationOf(facts) !== null ? [facts.hand] : [facts.hand, ...carried.flatMap(lane => lane.item === null ? [] : [pickupHandOf(facts.hand, lane.item)])];
     const full_hand = beltPickupHandsOfKind(facts.prototype, places).at(-1);
     if (facts.belt !== "turbo-transport-belt") return "This bend pickup requires a turbo belt.";
+    if (runsWithoutBendLimits(facts)) return null;
     if (full_hand !== undefined && hands.some(hand => hand !== full_hand)) return bendHandProblem(full_hand);
     if (carried.some(lane => lane.stack !== 4)) return "This bend pickup requires belt stacks of four.";
     if (facts.layout.endsWith("-terminal") && carried.some(lane => lane.end !== "dead_end")) return "A terminal bend needs a dead end on each pickup lane.";
@@ -183,12 +182,11 @@ function mappedBendProblem(facts: BeltPickupFacts, carried: readonly FactLane[],
  * Two lanes of which
  * one has an infinite end and the other has not (a dead end, or no stated end, which is built as a dead end) were not
  * recorded: refused. Of two items, one on each lane, each must be admitted with its own hand, and both hands must be
- * recorded ones. A bend has limits of its own (mappedBendProblem), and one that does not name its physical lines runs for
- * the legendary stack inserter only.
+ * recorded ones. A bend has limits of its own (bendProblem).
  */
 export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED, places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupCell {
-    if (usesMappedBend(facts.layout, facts.pickup_lane_lines)) {
-        const problem = mappedBendProblem(facts, carriedLanes(facts), places);
+    if (isBendPickup(facts.layout)) {
+        const problem = bendProblem(facts, carriedLanes(facts), places);
         if (problem !== null) return { outcome: "refused", reason: "not recorded", problem };
         if (beltPickupCalibrationOf(facts) !== null) return { outcome: "admitted", keys: [] };
     }
@@ -206,7 +204,6 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const notRecorded = (what: string) => `this combination is not in the game recordings (${what})`;
     const hands_of_kind = beltPickupHandsOfKind(facts.prototype, places);
     if (hands_of_kind.length === 0) return refused("kind", notRecorded(`no ${facts.prototype}`));
-    if (isBendWithoutLines(facts)) return refused("layout", "an older bend setting that only works with a legendary stack inserter", "Paste the blueprint of the build again");
     const no_layout = notRecorded(`no pickup layout "${facts.layout}" for this inserter`);
     if (!places.some(place => place.layout === facts.layout)) return refused("layout", no_layout);
     if (facts.belt === null) return refused("unknown", notRecorded("the build does not say which belt this is"));
@@ -275,6 +272,7 @@ function factsOf(config: BeltPickupCellConfig, inserter: ScopedInserter): BeltPi
     return {
         prototype, quality, hand: configuredHandSize(inserter), belt: belt?.type ?? null,
         layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane, pickup_lane_lines: inserter.source.pickup_lane_lines,
+        mirrored: isMirroredPickup(inserter.source),
         lanes: (belt?.lanes ?? []).map(lane => ({ item: lane.ingredient, stack: lane.stack_size,
             // a lane with a consumption that states no end has an infinite end (lane-facts.ts)
             end: lane.lane_end?.kind === "dead_end" || lane.lane_end?.kind === "infinite" || lane.lane_end?.kind === "unknown" ? lane.lane_end.kind
@@ -291,11 +289,11 @@ export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, n
     if (inserter.source.type !== "belt") return null;
     const prototype = inserter.prototype ?? InserterType.STACK_INSERTER;
     const quality = inserter.quality ?? DEFAULT_INSERTER_QUALITY;
-    if (!usesMappedBend(inserter.source.pickup_layout, inserter.source.pickup_lane_lines)
+    if (!isBendPickup(inserter.source.pickup_layout)
         && beltPickupCalibrationOf({ prototype, quality }) !== null) return { outcome: "legacy" };
     assertSupportedInserterKind(prototype, quality);
     const belt = config.belts?.find(it => it.id === inserter.source.id);
-    if (usesMappedBend(inserter.source.pickup_layout, inserter.source.pickup_lane_lines)) {
+    if (isBendPickup(inserter.source.pickup_layout)) {
         const problem = pickupLayoutProblem(inserter.source, belt?.lanes.length);
         if (problem) return { outcome: "refused", reason: "layout", problem };
     }
@@ -304,13 +302,11 @@ export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, n
 
 /**
  * A belt pickup by the keys of its recordings, one for each supply its lanes may have, and of two items for each of their
- * hands. Null where no key names it: it takes nothing, its lanes differ in belt stack or end, or it is at a bend that does
- * not name its physical lines, whose arm the recordings did not test.
+ * hands. Null where no key names it: it takes nothing, or its lanes differ in belt stack or end.
  */
 export function beltPickupKeysOf(config: BeltPickupCellConfig, inserter: ScopedInserter): BeltPickupKey[] | null {
     if (inserter.source.type !== "belt") return null;
     const facts = factsOf(config, inserter);
-    if (isBendWithoutLines(facts)) return null;
     const carried = carriedLanes(facts);
     const [first] = carried;
     if (first === undefined || first.item === null || facts.belt === null || laneEndsDiffer(carried)) return null;

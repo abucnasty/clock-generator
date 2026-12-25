@@ -1,5 +1,6 @@
 import { Config } from "../../config";
 import { withoutOutsideSupply } from "../../config/outside-supply";
+import { normalizePickupCaptureConfig } from "../../config/pickup-capture";
 import { EntityId } from "../../entities";
 import { OpenRange } from "../../data-types";
 import { Logger } from "../../common/logger";
@@ -44,7 +45,8 @@ export function recordSimulationTimeline(request: RecordTimelineRequest): Timeli
         throw new Error("This window cycle time cannot be recorded safely.");
     }
     // the build that was clocked: outside supply has no window and is not run (outside-supply.ts)
-    const clocked = withoutOutsideSupply(request.config);
+    // a saved result keeps the build as the version that made it wrote it
+    const clocked = withoutOutsideSupply(normalizePickupCaptureConfig(request.config) as Config);
     const config = { ...clocked, overrides: { ...clocked.overrides, terminal_swing_count: request.terminal_swing_count, derive_clock_windows: false } };
     const logger: Logger = { log() {}, warn() {}, error() {}, debug() {} };
     const settling = request.mode !== "clock" ? {} : request.settle_ticks !== undefined ? {settle_ticks: request.settle_ticks}

@@ -1052,6 +1052,54 @@ if (part === 'main') describe('a captured inserter kind, quality and filter mode
     });
 });
 
+if (part === 'main') describe('a build from before a right bend named its physical lines', () => {
+    const capture = { status: 'supported', model: 'belt', model_version: 3, entity_type: 'transport-belt', entity_name: 'turbo-transport-belt' };
+    const plates = { ingredient: fixtureItem('iron-plate'), lane_end: { kind: 'infinite' } };
+    /** Lanes of 2 and 3 plates a stack and a hand of 12: other bend pickups run neither */
+    const older = (extra: object = {}) => ({
+        format: 2, ...gearAssembler(),
+        inserters: [
+            { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'bend-right-upstream', pickup_capture: capture }, sink: { type: 'machine', id: 1 },
+                prototype: 'stack-inserter', quality: 'legendary', stack_size: 12 },
+            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 },
+        ],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ...plates, stack_size: 2 }, { ...plates, stack_size: 3 }] }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+        ...extra,
+    });
+    const named = { pickup_layout: 'bend-right-upstream', near_lane: 1, pickup_lane_lines: [1, 2], pickup_capture: { ...capture, model_version: 4 } };
+
+    it('opens saved, as a file and from a share link with the lines, and passes Check', async () => {
+        const saved = await openSaved(readSavedBuild(JSON.stringify(older())));
+        expect(saved.problem).toBeNull();
+        const link = await encodeShareLink({ name: 'Bend', config: older() as unknown as Config }, 'https://example.test/');
+        const shared = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
+        if (!('config' in shared)) throw new Error('Expected the shared build');
+        const forms = { saved: saved.form as ConfigFormData, file: configToFormData(await openFile(older())), link: configToFormData(await openFile(shared.config)) };
+        for (const [way, form] of Object.entries(forms)) {
+            expect(form.inserters[0].source, way).toMatchObject(named);
+            const config = formDataToConfig(form);
+            expect(listed(await coverageOf(config), config.machines).filter(issue => issue.blocks_generation), way).toEqual([]);
+            expect(await validate(56, config), way).toMatchObject({ type: 'validated' });
+        }
+    });
+
+    it('names the lines in a draft that is not ready for Check', async () => {
+        const draft = older({ belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ...plates, stack_size: 0 }, { ...plates, stack_size: 3 }] }] });
+        const saved = await openSaved(readSavedBuild(JSON.stringify(draft)));
+        expect(saved.problem).toBeNull();
+        expect((saved.form as ConfigFormData).inserters[0].source).toMatchObject(named);
+        expect((await openFile(draft)).inserters[0].source).toMatchObject(named);
+    });
+
+    it('records the timing of a saved result', async () => {
+        const { format: _format, ...config } = older();
+        void _format;
+        expect(await queryWorker(57, { kind: 'timeline-recording', request: { config: config as unknown as Config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {} } }))
+            .toMatchObject({ type: 'answer', answer: { mode: 'plan', end_tick: 240 } });
+    });
+});
+
 if (part === 'main') describe('engine verdicts for the editor pickup fixtures', () => {
     const lines = async (config: Config) => listed(await coverageOf(config), config.machines).map(({ text, blocks_generation }) => ({ text, blocks_generation: blocks_generation }));
     const refusal = 'Inserter 1: picking up from a belt with a normal inserter (hand 4, belt stack 4, transport-belt) is not supported yet';

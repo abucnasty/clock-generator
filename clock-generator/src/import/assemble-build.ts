@@ -7,8 +7,10 @@ import { laneStack } from '../config/research-values';
 import { inferSuggestedTarget, suggestedTargetOf } from '../config/suggested-target';
 import { terminalFluidProducts, unsupportedFluidRefusalOf } from '../config/setpoint-check';
 import assert from '../common/assert';
+import { isBendPickup } from '../common/belt-pickup-layout';
 import type { FactorioData } from '../data/factorio-data-types';
 import { beltSpeedOf, laneItemsPerSecond } from '../entities/belt/belt-speed';
+import { runsWithoutBendLimits } from '../entities/inserter/metadata/inserter-spec';
 import { applyResearch } from './apply-research';
 import type { BlueprintEntityRead } from './blueprint-entities';
 import type { DecodeOutcome } from './decode';
@@ -18,7 +20,7 @@ import { modeledFluidProducts } from '../config/setpoint-refusal';
 import { flowsOf } from './flows';
 import { decodedItemRef, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
-import { foldedLaneTiesOf, pickupPathOf, readsBendWithoutLines, type Based, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
+import { foldedLaneTiesOf, pickupPathOf, type Based, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
@@ -315,13 +317,11 @@ export function assemble(
             if (length === null || layout === null || entity_type === undefined) refusal ??= "unsupported";
             const source_belt = ids.belts.find(belt => belt.id === i.source.id);
             const physical_lines = source_belt?.lane_lines ?? null;
-            const lines = layout?.startsWith("bend-") ? physical_lines : null;
-            const legacy_bend = layout === "bend-right-upstream" && readsBendWithoutLines(e);
-            const mapped_bend = layout?.startsWith("bend-") && !legacy_bend;
-            // The unmirrored right upstream control has no record for a belt with an item on physical line 2 only.
-            const line2_only = lines !== null && source_belt !== undefined && source_belt.lanes[lines.indexOf(1)]?.ingredient === null
-                && source_belt.lanes[lines.indexOf(2)]?.ingredient != null;
-            if ((legacy_bend && line2_only) || (mapped_bend && lines === null)) {
+            const at_bend = isBendPickup(layout ?? undefined);
+            // where the lanes are not known, the pickup without the limits of a bend takes lane 1 as the bend's line 1
+            const lines = !at_bend ? null : physical_lines ?? (runsWithoutBendLimits({ prototype: e.name, quality: e.quality, layout: layout!, mirrored: e.mirror })
+                ? ([1, 2] as const).slice(0, source_belt?.lanes.length) : null);
+            if (at_bend && lines === null) {
                 refusal ??= "bend";
                 layout = null;
             }
@@ -332,12 +332,12 @@ export function assemble(
                 ...source,
                 ...(splitter_feeds.has(i.entity_number) && { splitter_feeds: splitter_feeds.get(i.entity_number) }),
                 ...(path_position !== undefined && { path_position }),
-                ...(mapped_bend && refusal === null && lines !== null && { pickup_lane_lines: lines }),
+                ...(refusal === null && lines !== null && { pickup_lane_lines: lines }),
                 ...(pickup?.near_lane.value != null && { near_lane: pickup.near_lane.value }),
                 ...(length !== null && { pickup_length: length }),
                 ...(layout !== null && { pickup_layout: layout }),
                 pickup_capture: refusal === null
-                    ? { status: "supported", model: "belt", model_version: mapped_bend ? 4 : layout === "bend-right-upstream" ? 3 : 2, entity_type, entity_name: piece!.name }
+                    ? { status: "supported", model: "belt", model_version: at_bend ? 4 : 2, entity_type, entity_name: piece!.name, ...(layout === "bend-right-upstream" && e.mirror && { mirrored: true }) }
                     : { status: "unsupported", ...(entity_type !== undefined && { entity_type }), ...(piece !== undefined && { entity_name: piece.name }), reason: refusal },
             };
             if (refusal !== null) notes.add(PICKUP_NOTES[refusal], i.entity_number);

@@ -149,7 +149,7 @@ front entrance and exit each have native clock controls ([experiments](belt-pick
 Every electric inserter but the legendary stack inserter has an arm that turns and extends, at every belt pickup
 ([turning_arm.rs](../../clock-generator-core/crates/core/src/world/belts/turning_arm.rs)). The legendary stack inserter
 has it beside an underground exit, in front of an underground entrance, in front of the last tile of a straight belt and
-at a bend that states `pickup_lane_lines`. At the other places it keeps its calibrated arm. With the calibrated arm, its
+at a bend. At the other places it keeps its calibrated arm. With the calibrated arm, its
 recordings match in front of an exit, over the hood of an exit and beside an entrance. On a straight belt all but two match.
 
 - In each update the arm turns and extends together, each at the speed of its prototype and quality.
@@ -718,11 +718,10 @@ A drill mines by two progress bars, as the game's does (since 0.20.0): each tick
 
 ## Right bend with an upstream pickup
 
-Model version 3 uses `bend-right-upstream` for the unmirrored legendary stack inserter one tile opposite a right-turn turbo
-belt's outgoing direction. In the recorded orientation the belt exits south and the inserter stands north.
+The layout `bend-right-upstream` is a pickup one tile opposite a right-turn turbo belt's outgoing direction. In the recorded orientation the belt exits south and the inserter stands north.
 The two lanes follow quarter circles of radii 188/256 and 68/256 tile, with exposed lengths 295/256 and
-106/256 tile. Collection reach is computed from each stack's position on its arc relative to the inserter
-pivot, rather than from a straight-belt radius. Preferred lane 1 is fixed for this approach.
+106/256 tile. The arm turns and extends to each stack's place on its arc
+([The arm that turns and extends](#the-arm-that-turns-and-extends)). The inserter prefers physical line 1.
 
 The supplied electromagnetic science build provided 170 measured full hands from backed-up/full-lane
 starts on four-item belt stacks: 85 outer-lane hands fill in four consecutive grabs, and 85 inner-lane hands
@@ -738,7 +737,8 @@ or recovery runs. With only the original feeders and forced continuous draw, sup
 captures do not establish full moving supply. Startup, generated-clock throughput and recovery need native
 build controls as well. Other bend approaches and belt speeds are not inferred from this measurement.
 
-The blueprint import still uses model version 3 for this control. Old captures marked unsupported require a new paste.
+These hands take two items, one from each line. The unmirrored legendary stack inserter runs them, and it runs hands and
+belt stacks without a recording here with a "not tested" warning. Old captures marked unsupported require a new paste.
 See [capture and configuration](belt-pickup/capture.md).
 
 ## Counting outputs through a buffer

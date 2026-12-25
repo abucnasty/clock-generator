@@ -97,7 +97,7 @@ export type { SetpointReason } from "../config/setpoint-refusal";
 export type { SetpointOutput } from "../data/setpoint-output";
 export { BLOCKED_SLOT_MARKERS } from "../config/slot-markers";
 
-export { BELT_PICKUP_LAYOUTS, BELT_PICKUP_LAYOUT_LABELS, pickupLengthForLayout } from "../common/belt-pickup-layout";
+export { BELT_PICKUP_LAYOUTS, BELT_PICKUP_LAYOUT_LABELS, isBendPickup, pickupLengthForLayout } from "../common/belt-pickup-layout";
 export type { BeltPickupLayout } from "../common/belt-pickup-layout";
 
 export type {
