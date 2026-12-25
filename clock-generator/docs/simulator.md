@@ -197,7 +197,7 @@ right bend, the legendary stack inserter must be mirrored. The generator refuses
 which physical lines the configured lanes use. See [pickup capture](belt-pickup/capture.md#physical-layout).
 
 At a moving bend a run starts with the stacks where they stand in the recordings of a bend after a straight belt: 7/256
-tile before the end of the belt piece on the outer line and 10/256 tile on the inner line. A turbo belt moves 32/256
+tile before the exit of the bend on the outer line and 10/256 tile on the inner line. A turbo belt moves 32/256
 tile a tick, so a stack keeps this remainder as long as the belt moves. No bend of a normal, fast or express belt was
 recorded, and the generator refuses a pickup there. At every other pickup a moving lane starts at 0. A lane phase of a
 trial counts from the start of its lane.
