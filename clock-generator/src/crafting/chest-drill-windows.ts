@@ -1,7 +1,7 @@
 import { ItemMap, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { Config } from "../config";
-import { drillNameInText, inserterNameInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
+import { drillNameInText, inserterNameInText, NO_BUILD, textWords, theName, type BuildToName } from "./names/entity-name";
 import { EnableControlMode } from "../common/enable-control-types";
 import { ChestType, chestName } from "../common/entity-types";
 import { clockPosition } from "../common/clock-position";

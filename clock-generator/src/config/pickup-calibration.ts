@@ -14,8 +14,8 @@ import { filtersExclude } from "./inserter-filters";
 import { Config } from "./schema";
 import { InserterConfig } from "./schema-entities";
 import { chestAsModelled } from "./modelled-chest";
-import { buildToNameOf } from "../crafting/build-names";
-import { beltNameInText, capitalized, inserterNameInText, NO_BUILD, textWords, theName, type BuildToName } from "../crafting/entity-name";
+import { buildToNameOf } from "../crafting/names/build-names";
+import { beltNameInText, capitalized, inserterNameInText, NO_BUILD, textWords, theName, type BuildToName } from "../crafting/names/entity-name";
 
 /**
  * A belt pickup outside what belt pickup timing was calibrated on: an item an inserter takes off a belt in stacks other

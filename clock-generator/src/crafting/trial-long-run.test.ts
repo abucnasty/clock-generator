@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
@@ -8,8 +8,10 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import type { StockDetail } from "./machine-stock";
 import { runOfOneCopyOf, withMakerLog } from "./maker-log";
 import { runBuild } from "./plan/unclocked-run-build";
-import { runAsBuiltCheck } from "./trial-as-built";
-import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild } from "./trial-long-run";
+import { currentRunBackend } from "./plan/run-backend";
+import type { RunOptions } from "./plan/unclocked-run-types";
+import { runAsBuiltCheck, verifiedCheck } from "./trial-as-built";
+import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, stopOffOutputOf, withLongRunsEndedWhereTheyFail } from "./trial-long-run";
 import type { InserterTimetableRecord } from "./timetable";
 import { wakeUpsAndCountersOfStock } from "./inserter-counters";
 import { longRunCounts, wakeCountOver } from "./wake-count";
@@ -127,5 +129,116 @@ describe("the rates and wake-ups of a long run that repeats", () => {
         expect(kept.ticks_before_stock).toBe(starts);
         const { from_tick, to_tick } = long_run.rateObservation();
         expect(kept.timetable).toMatchObject({ from_tick: from_tick + starts, to_tick: to_tick + starts });
+    });
+});
+
+describe("the long run of a clock that is only screened", () => {
+    /** The clock of the sample with the windows of its input inserter `ticks` shorter; one output hand of 16, and 32 items a window cycle */
+    const clockOf = async (ticks: number) => {
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
+        const { windows, period } = recordedClock("AUTOMATION_SCIENCE_240");
+        const clock = new Map([...windows, ["inserter:1", windows.get("inserter:1")!.map(it => OpenRange.from(it.start_inclusive, it.end_inclusive - ticks))]]);
+        return { config, clock, period };
+    };
+    type Clock = Awaited<ReturnType<typeof clockOf>>;
+    const longRunOf = ({ config, clock, period }: Clock, check_ticks?: number) =>
+        longRunOfFreeRunningBuild(config, clock, period, 32, quiet, check_ticks, {}, "full", undefined, true)!;
+    /** The options of every run that `work` asks the core for */
+    const optionsAskedBy = (work: () => void): RunOptions[] => {
+        const run = vi.spyOn(currentRunBackend()!.core!, "run");
+        try {
+            work();
+            return run.mock.calls.map(([request]) => JSON.parse((JSON.parse(request) as { options: string }).options) as RunOptions);
+        } finally { run.mockRestore(); }
+    };
+
+    it("is the whole long run where the clock keeps up", async () => {
+        const clock = await clockOf(0);
+        const whole = longRunOf(clock), screened = withLongRunsEndedWhereTheyFail(() => longRunOf(clock));
+        expect([screened.keeps_up, screened.ended_early, screened.proven]).toEqual([true, false, true]);
+        for (const figure of ["judged", "stock", "first_judged_tick", "target_production", "cycle_window_cycles"] as const) {
+            expect(screened[figure], figure).toEqual(whole[figure]);
+        }
+        expect(screened.wake_count!.count).toEqual(whole.wake_count!.count);
+        expect(screened.rateObservation()).toEqual(whole.rateObservation());
+    });
+
+    it("ends after its first judged window cycle where that is short, and fails as the whole run does", async () => {
+        // three window cycles, which give 32, 0 and 32 items: the first settles, and the other two are judged
+        const clock = await clockOf(10);
+        const check_ticks = 3 * clock.period;
+        const whole = longRunOf(clock, check_ticks), screened = withLongRunsEndedWhereTheyFail(() => longRunOf(clock, check_ticks));
+        expect([whole.keeps_up, whole.ended_early, screened.keeps_up, screened.ended_early]).toEqual([false, false, false, true]);
+        expect([whole.stock.ticks, screened.stock.ticks]).toEqual([216, 144]);
+    });
+
+    it("ends at the first bin off by more than a hand, and not before", async () => {
+        const ticksOf = async (ticks: number, stops: boolean) => {
+            const { config, clock, period } = await clockOf(ticks);
+            const { built, first } = longRunInputsOf(config, clock, period, quiet, FREE_RUNNING_CHECK_TICKS, {}, "full")!;
+            return runBuild(built, { ...first, ...(stops && { stop_off_output: { from_tick: 0, bin_ticks: period, expected: 32, tolerance: 16 } }) }).machine_stock!.ticks;
+        };
+        expect(await ticksOf(0, true)).toBe(await ticksOf(0, false));
+        // its window cycles give 32, 0, 32 and 32 items
+        expect([await ticksOf(10, false), await ticksOf(10, true)]).toEqual([288, 144]);
+    });
+
+    it("is judged from tick 0 where it has two window cycles, and is asked for so", async () => {
+        const { config, clock, period } = await clockOf(0);
+        // two window cycles of 18,000 ticks or more, as the standard check makes of a long one
+        const times = Math.ceil(18_000 / period), long_period = times * period;
+        const clockFrom = (short: number) => new Map([...clock].map(([id, ranges]) => [id, Array.from({ length: times }, (_, n) =>
+            ranges.map(it => OpenRange.from(it.start_inclusive + n * period, it.end_inclusive - (id === "inserter:1" ? short : 0) + n * period))).flat()]));
+        const runOf = (short: number) => longRunOfFreeRunningBuild(config, clockFrom(short), long_period, 32 * times, quiet)!;
+        for (const short of [0, 13]) {
+            const whole = runOf(short);
+            let screened: ReturnType<typeof runOf> | undefined;
+            const asked = optionsAskedBy(() => { screened = withLongRunsEndedWhereTheyFail(() => runOf(short)); });
+            expect(asked[0].simulate_window_cycles).toBe(2);
+            expect(asked[0].stop_off_output).toEqual({ from_tick: 0, bin_ticks: long_period, expected: 32 * times, tolerance: 16 });
+            expect(screened!.keeps_up).toBe(whole.keeps_up);
+            expect(whole.keeps_up).toBe(short === 0);
+        }
+    });
+
+    it.each([
+        ["two window cycles", 2, 18_000, null, { from_tick: 0, bin_ticks: 18_000, expected: 5, tolerance: 2 }],
+        ["a whole window cycle", 120, 200, null, { from_tick: 8_000, bin_ticks: 200, expected: 5, tolerance: 2 }],
+        ["a fractional window cycle, by its repeat", 120, 640 / 3, { window_cycle_ticks: 640, scale: 3 }, { from_tick: 8_534, bin_ticks: 640, expected: 15, tolerance: 2 }],
+        ["a fractional window cycle without a repeat", 120, 200.123, null, undefined],
+    ])("ends only at the bins that a whole run is judged in: %s", (_what, window_cycles, period, repeat, bins) => {
+        const asked = stopOffOutputOf(window_cycles, period, repeat, 5, 2);
+        expect(asked).toStrictEqual(bins);
+        // the core refuses -0
+        expect(Object.is(asked?.from_tick, -0)).toBe(false);
+    });
+
+    it("gives a failed screen no figure of the run that ended, and every other check makes its long run whole", async () => {
+        // it passes its first span, and its long run falls off
+        const name = "INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK";
+        const config = await loadConfigFromFile(config_paths[name]);
+        const { windows, period } = recordedClock(name);
+        windows.set("inserter:1", windows.get("inserter:1")!.map(it => OpenRange.from(it.start_inclusive, it.end_inclusive - 2)));
+        const checkOf = (kind: "screen" | "check") => verifiedCheck(kind, config, windows, period, quiet, 1, undefined, 3 * period, undefined, false, "wake-ups");
+        let screen: ReturnType<typeof checkOf> | undefined, check: ReturnType<typeof checkOf> | undefined;
+        const asked = optionsAskedBy(() => { screen = checkOf("screen"); });
+        expect(asked.filter(it => it.stop_off_output !== undefined)).toHaveLength(1);
+        expect(optionsAskedBy(() => { check = checkOf("check"); }).some(it => it.stop_off_output !== undefined)).toBe(false);
+        expect(check!.stock).toBeDefined();
+        expect([screen!.check.holds, screen!.check.failed_start_offset]).toEqual([check!.check.holds, check!.check.failed_start_offset]);
+        expect(screen!.check.holds).toBe(false);
+        expect(screen!.stock).toBeUndefined();
+        for (const figure of ["wake_ups", "counters", "long_run_proven", "first_judged_tick", "target_production", "output_reason"] as const) {
+            expect(screen!.check[figure], figure).toBeUndefined();
+        }
+    });
+
+    it("gives no run that ended early to a check that asks for the whole one, and none the other way round", async () => {
+        const clock = await clockOf(10);
+        const whole = () => longRunOf(clock, 3 * clock.period), screened = () => withLongRunsEndedWhereTheyFail(whole);
+        const seen = (runs: (() => ReturnType<typeof whole>)[]) => runs.map(run => run()).map(it => [it.ended_early, it.stock.ticks]);
+        const [first, second] = seen([whole, screened]);
+        expect([first[0], second[0]]).toEqual([false, true]);
+        expect(seen([screened, whole, screened, whole])).toEqual([second, first, second, first]);
     });
 });

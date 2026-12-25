@@ -3,7 +3,7 @@ import { itemLabel } from '../data/item-ref';
 import { sameItem, type ItemRef } from '../data/item-ref';
 import type { ZodError } from 'zod';
 import { chestName, type ChestType } from '../common/entity-types';
-import { textWords } from '../crafting/entity-name';
+import { textWords } from '../crafting/names/entity-name';
 import { setpointReasonOf, type SetpointReason } from './setpoint-refusal';
 import { formatRate, listed } from './feasibility-errors';
 

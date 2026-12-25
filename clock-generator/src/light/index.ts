@@ -36,10 +36,10 @@ export { EntityType } from "../entities/entity-type";
 
 export { machineCanMake, machineForRecipe, machineForRule } from "../entities/machine/machine-rule";
 
-export { machineNameInText, machineNameOf } from "../crafting/machine-name";
-export type { MachineToName, MachineWords } from "../crafting/machine-name";
-export { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, inserterNameInText, insertersInSentence, laneNameInText, lanesInSentence, NO_BUILD, theName } from "../crafting/entity-name";
-export type { BuildToName, ItemWords, TextWords } from "../crafting/entity-name";
+export { machineNameInText, machineNameOf } from "../crafting/names/machine-name";
+export type { MachineToName, MachineWords } from "../crafting/names/machine-name";
+export { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, inserterNameInText, insertersInSentence, laneNameInText, lanesInSentence, NO_BUILD, theName } from "../crafting/names/entity-name";
+export type { BuildToName, ItemWords, TextWords } from "../crafting/names/entity-name";
 export type { CraftingMachineRuleFacts, NamedCraftingMachine } from "../entities/machine/machine-rule";
 export { prototypeTraitsOf } from "../entities/traits/prototype-traits";
 export type { CraftingMachineTraitFacts, PrototypeTraits } from "../entities/traits/prototype-traits";

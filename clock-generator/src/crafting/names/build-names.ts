@@ -1,10 +1,10 @@
-import { ItemSet, sameItem } from "../data/item-ref";
-import { type ItemRef } from "../data/item-ref";
-import type { Config } from "../config/schema";
-import { filterRowsOf, infinityBeltVerdict } from "../config/belt-buffer";
-import { Entity, EntityId } from "../entities";
+import { ItemSet, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
+import type { Config } from "../../config/schema";
+import { filterRowsOf, infinityBeltVerdict } from "../../config/belt-buffer";
+import { Entity, EntityId } from "../../entities";
 import { entityNameOf, type BuildToName, type EndToName } from "./entity-name";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 
 /** Where an inserter's end is, as entity-name.ts names an inserter by it */
 const endOf = (type: string): EndToName => type === "belt" || type === "machine" || type === "chest" ? type : "other";

@@ -9,7 +9,7 @@
  * It imports only entity-name.ts, which has no imports: the light entry carries both, so the site names a machine in its
  * own texts the same way.
  */
-import { isItemRef, recipeLabel, sameRecipe, type RecipeRef } from "../data/item-ref";
+import { isItemRef, recipeLabel, sameRecipe, type RecipeRef } from "../../data/item-ref";
 import { textWords } from "./entity-name";
 
 /** A machine of the configuration, as a text names it: its number, its prototype where it has one, and its recipe */

@@ -20,7 +20,7 @@ import { laneRolesOf } from "../entities/traits/lane-role";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { OpenRange } from "../data-types/open-range";
 import { beltBufferChestIdsOf, beltBufferItemsOf, infinityBeltVerdict, type BeltBufferConfig, isBeltBuffer } from "./belt-buffer";
-import { entityNamesInSentence } from "../crafting/build-names";
+import { entityNamesInSentence } from "../crafting/names/build-names";
 import { chestAsModelled, withBeltBuffers } from "./modelled-chest";
 import { configForSimulator } from "../crafting/plan/core-config";
 import { loadConfigFromFile } from "./loader";

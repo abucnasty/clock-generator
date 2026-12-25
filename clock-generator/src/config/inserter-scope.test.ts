@@ -19,7 +19,7 @@ import { createInserterCoverageValidator, validateInserterCoverage } from "./ins
 import { config_paths } from "./config-paths";
 import { loadConfigFromFile } from "./loader";
 import { pasteRefusals } from "./paste-refusals";
-import { setGameWords, type TextWords } from "../crafting/entity-name";
+import { setGameWords, type TextWords } from "../crafting/names/entity-name";
 import { beltPickupItemsOf } from "./belt-buffer";
 import { beltPickupNotTestedNote, uncalibratedBeltPickups } from "./pickup-calibration";
 

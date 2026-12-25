@@ -55,7 +55,7 @@ import { currentRegionScope } from './candidates/region-lift';
 import { mergedClockCheck } from './confirmation-cut';
 import { checkedLanesOf } from './checked-lanes';
 import { CheckedLanes } from './checked-lanes-types';
-import { buildToNameOf } from './build-names';
+import { buildToNameOf } from './names/build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';

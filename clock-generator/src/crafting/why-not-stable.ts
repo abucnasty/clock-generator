@@ -20,7 +20,7 @@ import { itemLabel } from "../data/item-ref";
  */
 import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
-import { capitalized, theName } from "./entity-name";
+import { capitalized, theName } from "./names/entity-name";
 import type { ClockBelt } from "./clock";
 import type { ExportShortfall } from "./export-delivery";
 import type { ResultsTaken } from "./results-taken";
