@@ -52,15 +52,15 @@ const deciderDescriptions = (alternative: ClockAlternative) => alternative.resul
 const productivity_chain: JobCheck[] = [
     { name: 'runs no search: some are skipped', run: ({ generated }) => { expect(generated.skipped_searches.length).toBeGreaterThan(0); } },
     {
-        // from tighten-verified-clock.generation.test.ts: narrowing one of two inserters that share a decider would split it, one more
-        // decider and more signals
-        name: 'the tightened selected clock keeps its decider grouping: 700 signals a minute',
-        run: ({ generated }) => { expect(selectedOf(generated).assessment.signals_per_minute).toBe(700); },
+        // the check of the selected clock refuses the tightened one (11 deciders, 700 signals, 308.75 wake-ups), which loses a hand every
+        // hundred window cycles
+        name: 'the selected clock is the one from before its windows were tightened: 620 wake-ups and 750 signals a minute',
+        run: ({ generated }) => { expect(selectedOf(generated).assessment).toMatchObject({ wake_ups_per_minute: 620, signals_per_minute: 750 }); },
     },
     {
-        name: 'the selected clock has 11 deciders, and a decider of inserters that carry different items outputs them all',
+        name: 'the selected clock has 12 deciders, and a decider of inserters that carry different items outputs them all',
         run: ({ generated }) => {
-            expect(selectedOf(generated).deciders).toBe(11);
+            expect(selectedOf(generated).deciders).toBe(12);
             const outputs = selectedOf(generated).result.blueprint.entities.flatMap(entity => {
                 const conditions = (entity as { control_behavior?: { decider_conditions?: { outputs?: unknown[] } } }).control_behavior?.decider_conditions;
                 return entity.name === 'decider-combinator' && conditions?.outputs && conditions.outputs.length > 1 ? [conditions.outputs.length] : [];
@@ -119,7 +119,7 @@ const agricultural_science: JobCheck[] = [
         },
     },
     // the 5-swing clock leaving the inserters of the egg loop always on is held on the sample's config before its five copies, where
-    // the loop's windows show: src/crafting/agricultural-science-loop-windows.generation.test.ts
+    // the loop's windows show: src/crafting/builds/agricultural-science-loop-windows.generation.test.ts
     {
         name: 'can be run on its clock alone for a few periods, with what every machine and inserter holds after each tick',
         run: ({ config, generated }) => {
@@ -141,7 +141,7 @@ const agricultural_science: JobCheck[] = [
         // get a window a hand, 20 ticks of every 96, placed where the clock holds with them; 5 and 8 take turns after each output
         // window, 11 ticks of every 19.2, which leaves an egg biochamber 9 ticks without a window of its feeder: it holds a
         // craft's egg to spare and more (loopStockShortOf). The clock gets back from every loss on every copy. That it holds from every
-        // start: src/crafting/agricultural-science-loop-windows-ranking.generation.test.ts, on the windows held here
+        // start: src/crafting/builds/agricultural-science-loop-windows-ranking.generation.test.ts, on the windows held here
         name: 'Time-Study Windows has windows on 5, 8, 9 and 10, is stable through every loss, and has a craft to spare',
         run: ({ generated }) => {
             const { result, assessment, verdict } = byMaker(generated, 'derived');
@@ -287,7 +287,7 @@ const utility480: JobCheck[] = [
 
 // The utility science build at 320 a second over 3 copies (UTILITY_SCIENCE_320_METERED_TAKERS): two foundries each hand low density structure to
 // three of the six assemblers, and no clock made before Round-Robin Polling with metered takers is stable. The mechanism tests are
-// on its fixture and on one of its foundries in src/crafting/metered-takers.generation.test.ts
+// on its fixture and on one of its foundries in src/crafting/builds/metered-takers.generation.test.ts
 const utility320: JobCheck[] = [
     {
         name: 'the metered clock is made by the metered takers maker, as Round-Robin Polling with metered takers, on 6 output swings',
@@ -1088,7 +1088,7 @@ const rocket_fuel: JobCheck[] = [always_on_reasons, {
 // Recorded on that scaffold, 36,000 ticks each: batched swings at 2 output swings a cycle and
 // observed windows move 10,944 in each of 20 repeats too. The simulator had batched swings at 2 swings at 338 a
 // second for as long as it opened every window a tick early.
-// The clock at 6 output swings, which the job does not list: src/crafting/generate-blueprint.generation.test.ts
+// The clock at 6 output swings, which the job does not list: src/crafting/builds/generate-blueprint.generation.test.ts
 const LOOP_INSERTERS = ['inserter:7', 'inserter:8'];
 const iron_bacteria: JobCheck[] = [always_on_reasons, {
     // the observed windows give the loop's inserters windows too, so they wake fewest
@@ -1153,7 +1153,7 @@ const advanced_circuit_230: JobCheck[] = [{
 
 // Utility science with the processing units and the low density structure on one belt (UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT).
 // Its clocks were confirmed to hold full output in game with their windows from before the belt window trim. The observed windows
-// before the tightening of the selected clock: src/crafting/output-swings.generation.test.ts
+// before the tightening of the selected clock: src/crafting/builds/output-swings.generation.test.ts
 const utility120_one_belt: JobCheck[] = [always_on_reasons, {
     // two other range sets, now in the git history, were also confirmed in the game with this configuration.
     // the configuration, as a blueprint to try it in the game:

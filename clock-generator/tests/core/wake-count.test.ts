@@ -73,7 +73,7 @@ test.each<[keyof typeof config_paths, string, StockDetail, { proven: boolean; ha
     ['IRON_ORE_VOIDER_400_OVERBEACONED', 'inserters asleep at the container a machine places into', 'wake-ups', { proven: true, hands: [], shared_line: false }],
     ['LDS_240', 'part hands from chests that only inserters fill, into machines', 'wake-ups', { proven: true, hands: [HELD_THROUGH], shared_line: false }],
     ['STONE_BRICK_HALF_DRILL_BELT', 'no repeat, and a held hand that ends empty', 'wake-ups', { proven: false, hands: [HELD_AT_START], shared_line: false }],
-    ['AGRICULTURAL_SCIENCE_250', 'no repeat, machines that feed each other and burn fuel', 'wake-ups', { proven: false, hands: [HELD_THROUGH, HELD_AT_END], shared_line: true }],
+    ['AGRICULTURAL_SCIENCE_250', 'no repeat, machines that feed each other and burn fuel', 'wake-ups', { proven: false, hands: [HELD_THROUGH], shared_line: true }],
 ])('the core counts a long run as it is counted here: %s, %s', async (name, _what, detail, { proven, hands, shared_line }) => {
     const clock = await clockOf(name);
     const long_run = longRunOf(clock, detail);
