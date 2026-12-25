@@ -221,9 +221,12 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             { layout: "side-exit", belt: "fast-transport-belt", quality: "epic", stack: 1, end: "dead_end", nearest: "an epic inserter with hand 1 on belt stack 1 of a fast-transport-belt" },
         ] as const)("names the nearest one that runs where a recording does not match: $quality, $layout, $belt", ({ layout, belt: type, quality, stack, end, nearest }) => {
             const made = beside(layout, 2, { prototype: "inserter", quality }, [lane("iron-plate", stack, end), lane("", 4, null)]);
-            expect(insertersScopeProblem(ConfigSchema.parse({ ...made, belts: made.belts.map(belt => ({ ...belt, type })) })))
-                .toBe(`Inserter 1: picking up from a belt with ${quality === "epic" ? "an" : "a"} ${quality} inserter (hand 4, belt stack ${stack}, ${type}) is not supported yet: `
-                    + `this combination does not match the game recordings. The nearest supported combination: ${nearest}`);
+            const config = ConfigSchema.parse({ ...made, belts: made.belts.map(belt => ({ ...belt, type })) });
+            const text = `Inserter 1: picking up from a belt with ${quality === "epic" ? "an" : "a"} ${quality} inserter (hand 4, belt stack ${stack}, ${type}) is not supported yet: `
+                + `this combination does not match the game recordings. The nearest supported combination: ${nearest}`;
+            expect(insertersScopeProblem(config)).toBe(text);
+            expect(() => validateConfig(config)).toThrow(new Error(text));
+            expect(pasteRefusals(config)).toEqual([{ inserter_ids: [1], text, kind: "scope" }]);
         });
 
         it("keeps the words of its neighbours: both lanes there, and one lane of a straight belt", () => {
