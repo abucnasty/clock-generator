@@ -34,13 +34,16 @@ export function slotRange(from: number, to: number): number[] {
     return Array.from({ length: Math.abs(to - from) + 1 }, (_, index) => first + index);
 }
 
+/** The filters that hold for an inventory of `count` slots: on one of its slots, and blocked or with an item */
+export function filtersInside(filters: readonly SlotFilterFormData[], count: number): SlotFilterFormData[] {
+    return filters.filter(filter => Number.isInteger(filter.slot) && filter.slot >= 1 && filter.slot <= count && (filter.blocked || filter.item !== null));
+}
+
 /** The slots of an inventory: filtered to an item, blocked, and free (unfiltered, taking any item); slots past its last are not counted */
 interface SlotCounts { filtered: number; blocked: number; free: number }
 
 export function slotCounts(filters: readonly SlotFilterFormData[], count: number): SlotCounts {
-    const inside = new Map(filters
-        .filter(filter => Number.isInteger(filter.slot) && filter.slot >= 1 && filter.slot <= count && (filter.blocked || filter.item !== null))
-        .map(filter => [filter.slot, filter]));
+    const inside = new Map(filtersInside(filters, count).map(filter => [filter.slot, filter]));
     const blocked = [...inside.values()].filter(filter => filter.blocked).length;
     return { filtered: inside.size - blocked, blocked, free: count - inside.size };
 }
