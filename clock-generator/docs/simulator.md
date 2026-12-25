@@ -196,10 +196,12 @@ right bend, the legendary stack inserter must be mirrored. The generator refuses
 [recordings](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md) differ from the simulator. Model version 4 records
 which physical lines the configured lanes use. See [pickup capture](belt-pickup/capture.md#physical-layout).
 
-On the arcs of a moving bend the stacks of the game do not stand on the steps of 8/256 tile that a trial's lane phase gives:
-they stand 7/256 tile past a step on the outer lane and 2/256 tile past one on the inner lane. With the recorded position the simulator gives the
-recorded hands. A trial starts at a step, so there its hands can differ from the game's. A clock that takes from a moving bend can deliver less
-in the game than the generator says, above all near the most that the inserter can take.
+At a moving bend a run starts with the stacks where they stand in the recordings of a bend after a straight belt: 7/256 tile before
+the end of the belt piece on the outer line and 10/256 tile on the inner line. A turbo belt moves 32/256 tile a tick, so a stack keeps this remainder as
+long as the belt moves. At every other pickup a moving lane starts at 0. A lane phase of a trial counts from the start of its lane.
+
+A trial does not know what is upstream of the bend. After a side load, a second bend or a queue before the pickup, the stacks
+can stand elsewhere: in the recordings of one build at 22/256 and 25/256 tile. There a clock near the most that the inserter can take can still deliver less in the game than the generator says.
 
 A moving front exit cannot be built: the inserter on the exit's output tile blocks the belt. A config that says
 moving supply gets a clock for moving belts there anyway; on the backed-up exit the game holds it, with recovery
@@ -230,7 +232,8 @@ first one included, with no arm arrival, drop or later lane state taken from the
 - **A backed-up supply** is a full queue of full stacks, a quarter tile apart, at rest at the endpoint: the same at every
   start, so it has no phase.
 - **A moving supply** has every slot of each pickup lane filled, moving at the tier's speed `u` (in 1/32 tile a tick:
-  normal 1, fast 2, express 3, turbo 4). Its phase `p` (0-7, in 1/32 tile) puts the stacks at tick `t` at `p - u·t` mod 8.
+  normal 1, fast 2, express 3, turbo 4). Its phase `p` (0-7, in 1/32 tile) puts the stacks at tick `t` at `p - u·t` mod 8,
+  counted from the lane's own start: 0, but 7/256 or 10/256 tile at a [bend](#limits-of-the-belt-model).
   A trial starts at phase 0 unless an internal run option (`moving_pickup_phases`) names others; the lane-phase checks
   sample the rest. In the game the phase is wherever the stream stands when the clock starts.
 - **The frame.** The simulator's tick `t` of a run is the clock's; its `held[i]` (after tick `i + 1`) is the

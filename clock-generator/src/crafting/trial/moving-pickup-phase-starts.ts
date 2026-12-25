@@ -2,6 +2,8 @@ import {Config} from "../../config";
 import {Entity} from "../../entities";
 import {BeltSpeed} from "../../entities/belt";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+
+/** The start phase of each lane by inserter, in 1/32 tile from the lane's own start (at a moving bend not the end of its piece) */
 export type MovingPickupPhases = ReadonlyMap<string, readonly [number, number]>;
 
 /**

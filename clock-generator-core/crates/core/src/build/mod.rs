@@ -554,13 +554,25 @@ impl BeltSource {
         self.physical_lines.is_none() && !matches!(self.layout.as_str(), "side-exit" | "front-entrance" | "front-straight-end")
     }
 
-    fn lane_length(&self, lane: usize) -> f64 {
-        if self.layout.starts_with("bend-") {
+    /// Whether a lane runs on the outer line of the bend; None at a place that is no bend
+    fn on_outer_line(&self, lane: usize) -> Option<bool> {
+        self.layout.starts_with("bend-").then(|| {
             let line = self.physical_lines.as_ref().map_or(lane + 1, |lines| usize::from(lines[lane]));
-            (if self.layout.starts_with("bend-right-") == (line == 1) { 295.0 } else { 106.0 }) / 256.0
-        } else {
-            self.length
-        }
+            self.layout.starts_with("bend-right-") == (line == 1)
+        })
+    }
+
+    fn lane_length(&self, lane: usize) -> f64 {
+        self.on_outer_line(lane).map_or(self.length, |outer| (if outer { 295.0 } else { 106.0 }) / 256.0)
+    }
+
+    /// Where a stack of a moving lane stands at tick 0: its distance to the downstream end of the pickup's belt piece, in
+    /// 1/256 tile. In the recordings of a left or right turbo bend after a straight belt it is 7 on the outer line and 10 on
+    /// the inner line, modulo the 32 that the belt moves in a tick: the remainders of 295 and 106. On straight belts and
+    /// underground belts the recordings are at whole steps of 8. After a side load, another bend or a queue the stacks can
+    /// stand elsewhere (22 and 25 in one recorded build), which is not modelled.
+    fn moving_start(&self, lane: usize) -> f64 {
+        self.on_outer_line(lane).map_or(0.0, |outer| if outer { 7.0 } else { 10.0 })
     }
 }
 
@@ -1593,6 +1605,8 @@ impl Build {
     }
 }
 
+#[cfg(test)]
+mod moving_start_tests;
 #[cfg(test)]
 mod tests {
     use crate::Quality;

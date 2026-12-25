@@ -10,9 +10,10 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// `initializeMovingPickupPhases` (simulation-context.ts 92-110), on a built World before its first tick: each named
-/// inserter's moving stock on each lane of its belt starts at `phase x 8` (1/256 tile units). A fresh stock and the built
-/// one differ at tick 0 in the phase alone, so the slot keeps its stock and only the phase is set. What the TypeScript
-/// asserts is refused by name.
+/// inserter's moving stock on each lane of its belt starts `phase x 8` (1/256 tile units) after the lane's own start
+/// (`BeltSource::moving_start`, which the build gives it), modulo the 64 between two stacks. A fresh stock and the built one
+/// differ at tick 0 in the phase alone, so the slot keeps its stock and only the phase is set. What the TypeScript asserts is
+/// refused by name.
 pub fn seed_moving_phases(world: &mut World, labels: &Labels, phases: &[(String, Vec<f64>)]) -> Res<()> {
     if world.tick != 0 {
         return Err("pickup phases after the first tick".into());
@@ -30,7 +31,7 @@ pub fn seed_moving_phases(world: &mut World, labels: &Labels, phases: &[(String,
         }
         for (lane, &s) in stocks.clone().iter().enumerate() {
             if let Stock::Moving { phase, .. } = &mut world.belts.stocks[s] {
-                *phase = lane_phases[lane] * 8.0;
+                *phase = (*phase + lane_phases[lane] * 8.0) % 64.0;
             }
         }
     }
@@ -391,7 +392,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     (Stock::Backpressure { stock, speed, length, stack_size: lane.stack, head_offset: 0.0, tick: 0, last_take_tick: f64::NEG_INFINITY }, n)
                 } else {
                     let cap = (length / 64.0).ceil() as usize + 2;
-                    (Stock::Moving { remaining: vec![], speed, length, stack_size: lane.stack, phase: 0.0, last_take_tick: f64::NEG_INFINITY }, cap)
+                    (Stock::Moving { remaining: vec![], speed, length, stack_size: lane.stack, phase: src.moving_start(li), last_take_tick: f64::NEG_INFINITY }, cap)
                 };
                 parts[bi][li].pickups.push((k, stock, cap));
             }

@@ -36,8 +36,8 @@
 //!   `Stock::moving_snapshot`), and a moving one's taken counts (`taken`)
 //! - `seed_stock {inserter, lane, head_offset}`: the lane's stock set to a backpressure stock of the built one's
 //!   length, speed and stack, its head at the offset (a recording's full stock); null
-//! - `seed_phase {inserter, lane, phase}`: the phase of the lane's moving stock written as `seed_moving_phases` writes
-//!   it (phase x 8); null
+//! - `seed_phase {inserter, lane, phase}`: the place of the lane's moving stock written as it was recorded (phase x 8,
+//!   whatever the lane's own start); null
 //! - `seed_moving {inserter, lane, phase, stack_size}`: the lane's moving stock made anew (seedPickups' new
 //!   BeltPickupLane) of the built one's speed and length, the stack size and the phase given (phase x 8), nothing taken;
 //!   null
