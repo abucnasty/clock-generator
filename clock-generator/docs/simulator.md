@@ -177,7 +177,7 @@ search of a run on.
 
 One recorded game for each kind of place [is replayed](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md#other-places-to-record).
 In front of an underground belt, over the hood of an exit, at a bend and in front of the last tile of a straight belt, the
-generator admits every electric inserter where all of its recordings match. A bend and the end of a straight belt have
+generator admits every electric inserter where all of its recordings match. A bend and the last tile of a straight belt have
 [limits of their own](#limits-of-the-belt-model).
 
 ### Limits of the belt model

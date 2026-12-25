@@ -147,7 +147,7 @@ Every run sends each key of the table through the generator and the core.
 4. `clears_not_tested_warning` on the place ends the "not tested" warning of the legendary stack inserter there, except
    for a hand that was not recorded and for a known mismatch.
 
-A bend and the end of a straight belt also have limits outside the tables (`bendProblem` and `frontEndPickupProblem`, and in
+A bend and the last tile of a straight belt also have limits outside the tables (`bendProblem` and `frontEndPickupProblem`, and in
 the core `bend_refusal` and `assert_front_end_pickups`). For a place with the lane use `two-items` the
 recordings of the same place with one item on the far lane decide too (`farLaneAloneDiffers`).
 
