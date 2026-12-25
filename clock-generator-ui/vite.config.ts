@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildForPage } from 'clock-generator/page-build'
 import { defineConfig, loadEnv, normalizePath, searchForWorkspaceRoot, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { aliasesOf } from './scripts/aliases.ts'
 import { durationSequencer } from './scripts/duration-sequencer.ts'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
 import { uiBoundaries } from './scripts/ui-boundaries.ts'
@@ -47,11 +48,8 @@ function localCoreWasm(wasm_file: string): Plugin {
   }
 }
 
-// Vitest inherits these paths too. A feature entry matches only its exact name.
-const aliases = Object.entries(app_tsconfig.compilerOptions.paths).map(([name, [target]]) => ({
-  find: name.endsWith('/*') ? name.slice(0, -2) : new RegExp(`^${name}$`),
-  replacement: fileURLToPath(new URL(target.replace(/\/\*$/, ''), import.meta.url)),
-}))
+// Vitest inherits these paths too.
+const aliases = aliasesOf(app_tsconfig.compilerOptions, import.meta.dirname)
 
 // What `import { … } from '@mui/material'` names without a folder of its own
 const mui_shared: Record<string, string> = {

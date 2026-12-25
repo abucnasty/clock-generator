@@ -1,8 +1,9 @@
-import pureEntries from './pure-entries.json' with { type: 'json' }
+import pure_entries from './pure-entries.json' with { type: 'json' }
 import { fileURLToPath } from 'node:url'
 import { normalizePath, type Plugin } from 'vite'
 
 const root = normalizePath(fileURLToPath(new URL('../src/', import.meta.url)))
+const { checked, direct_import } = pure_entries
 const storage = new Set(['hooks/browserStorage.ts', 'utils/resultsStore.ts'])
 // A package such as @mui/material or @xyflow/react loads React through node_modules, so the walk follows packages too.
 const react = /\/node_modules\/react\//
@@ -24,8 +25,10 @@ export function uiBoundaries(): Plugin {
         graph.set(name(id), [...info.importedIds, ...info.dynamicallyImportedIds].map(name))
       }
       if (!graph.has('main.tsx')) this.error('Cannot check UI dependencies without src/main.tsx')
+      // Lint lets every feature import these files, so they stay checked.
+      for (const entry of direct_import) if (!checked.includes(entry)) this.error('Entry is imported directly but not checked: ' + entry + '. Add it to "checked" in scripts/pure-entries.json.')
       // An entry the build never loads is never checked here.
-      for (const entry of pureEntries) if (!graph.has(entry)) this.error('Pure entry is not in the build: ' + entry)
+      for (const entry of checked) if (!graph.has(entry)) this.error('Pure entry is not in the build: ' + entry)
 
       const visited = new Set<string>()
       const stack = new Set<string>()
@@ -39,8 +42,8 @@ export function uiBoundaries(): Plugin {
       }
       for (const file of sources) visit(file)
 
-      for (const area of ['controls/', 'features/', ...pureEntries]) {
-        const pure = pureEntries.includes(area)
+      for (const area of ['controls/', 'features/', ...checked]) {
+        const pure = checked.includes(area)
         const seen = new Set<string>()
         const check = (file: string, path: string[]) => {
           if (seen.has(file)) return
