@@ -58,9 +58,54 @@ export function writeCorpus(value: unknown, emit: (text: string) => void): strin
 
 /** A value as corpus text, and the paths of what it wrote as live */
 export function encodeCorpus(value: unknown): { text: string; live: string[] } {
+    const plain = plainText(value, 0);
+    if (plain !== undefined) return { text: plain, live: [] };
     const out: string[] = [];
     const live = writeCorpus(value, text => out.push(text));
     return { text: out.join(""), live };
+}
+
+/**
+ * The corpus text of a value that has no live member, the same as `write` gives; undefined where it has one. Most requests have
+ * none, and naming the path of every member, as `write` does for the live ones, costs more than writing the text.
+ */
+function plainText(value: unknown, level: number): string | undefined {
+    switch (typeof value) {
+        case "string": return JSON.stringify(value);
+        case "number":
+            if (Number.isFinite(value) && !Object.is(value, -0)) return String(value);
+            return `{"~":"${Object.is(value, -0) ? "-0" : Number.isNaN(value) ? "NaN" : value > 0 ? "+Inf" : "-Inf"}"}`;
+        case "boolean": return value ? "true" : "false";
+        case "undefined": return '{"~":"u"}';
+        case "function": return '{"~fn":"function"}';
+        case "object": break;
+        default: return undefined;
+    }
+    if (value === null) return "null";
+    if (level >= MAX_DEPTH) return undefined;
+    const listed = Array.isArray(value);
+    if (listed || value instanceof Map || value instanceof Set) {
+        let text = listed ? "[" : value instanceof Map ? '{"~map":[' : '{"~set":[';
+        let first = true;
+        for (const entry of value) {
+            const part = plainText(entry, level + 1);
+            if (part === undefined) return undefined;
+            text += first ? part : "," + part;
+            first = false;
+        }
+        return text + (listed ? "]" : "]}");
+    }
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return undefined;
+    const members = Object.keys(value);
+    if (members.length === 1 && MARKERS.has(members[0])) return undefined;
+    let text = "{";
+    for (let index = 0; index < members.length; index++) {
+        const part = plainText((value as Record<string, unknown>)[members[index]], level + 1);
+        if (part === undefined) return undefined;
+        text += (index > 0 ? "," : "") + JSON.stringify(members[index]) + ":" + part;
+    }
+    return text + "}";
 }
 
 function write(value: unknown, emit: (text: string) => void, at: string, live: string[], level: number): void {
