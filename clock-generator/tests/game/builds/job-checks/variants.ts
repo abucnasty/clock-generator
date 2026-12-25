@@ -14,7 +14,7 @@ import { startDependenceNotChecked } from '../../../../src/crafting/trial/start-
 import { entityRouteProblems, SEARCH_MAKERS } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { withoutOutsideSupply } from '../../../../src/config/outside-supply';
-import { judgeSharedLanes } from '../../../../src/crafting/shared-lane-verdict';
+import { judgeSharedLanes } from '../../../../src/crafting/shared-lanes/shared-lane-verdict';
 import { clockSeamInputs, withExportedWiring } from '../../../../src/crafting/trial/trial-core';
 import { disturbanceTrialsOf } from '../../../../src/crafting/trial/disturbance-trial';
 import { createEntityRegistryFromConfig } from '../../../../src/crafting/sequence/config-registry';

@@ -1,5 +1,5 @@
 import type { Config, EnableControlOverrideConfig } from '../../config';
-import type { LaneCheckObserver } from '../lane-check-observer';
+import type { LaneCheckObserver } from '../shared-lanes/lane-check-observer';
 import type { ItemRef } from '../../data/item-ref';
 import type { WitnessSummary } from './takt-output-witness-helpers';
 import type { InserterTimetableRecord } from '../run-log/timetable';
@@ -617,7 +617,7 @@ export interface RunOptions {
     /** Initial lane phases for a simulation trial; transient stock state, separate from saved config geometry. */
     moving_pickup_phases?: MovingPickupPhases;
     /**
-     * Run the output belt the config states (`output_belt`, crafting/output-belt-run.ts) in place of each drop tile's own lane,
+     * Run the output belt the config states (`output_belt`, crafting/shared-lanes/output-belt-run.ts) in place of each drop tile's own lane,
      * from the run's start: a run of a clock's windows does (`runClockOnBuild`). A run of the copies puts it in with the lanes
      * they share (`installSharedLanes`) and never here.
      */

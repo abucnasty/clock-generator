@@ -11,10 +11,10 @@ import { type ClockAlternative, type ClockAlternativesResult } from "./alternati
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import { TargetProductionRate } from "./generate/target-production-rate";
 import { fraction } from "../data-types/fraction";
-import { checkedLanesOf } from "./checked-lanes";
+import { checkedLanesOf } from "./shared-lanes/checked-lanes";
 import { findTopologyOf } from "./run-log/find-topology";
 import { eachRun, findFailedClause, type FindFailedClause } from "./search";
-import type { CopiesTrialVerdict } from "./shared-lane-trial";
+import type { CopiesTrialVerdict } from "./shared-lanes/shared-lane-trial";
 
 /** A logger for the generations whose log the test does not read */
 export const quiet = { log() { }, warn() { }, error() { }, debug() { } };

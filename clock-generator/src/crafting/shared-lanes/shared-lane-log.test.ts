@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Config, ConfigSchema } from "../config/schema";
-import { fraction } from "../data-types/fraction";
+import { Config, ConfigSchema } from "../../config/schema";
+import { fraction } from "../../data-types/fraction";
 import { claimedStacksOf, clockLaneLoadOf, jobLaneLoadsOf, laneFillOf } from "./shared-lane-log";
 import type { LaneRow } from "./shared-lane-model";
 

@@ -1,15 +1,15 @@
-import { ItemMap, sameItem } from '../data/item-ref';
-import type { ItemRef } from '../data/item-ref';
-import type { OutputLinesEvidence } from './plan/core-result';
-import type { WindowCycle } from '../common/subtick-window-cycle';
-import type { Config } from '../config';
-import type { Logger } from '../common/logger';
-import type { OpenRange } from '../data-types';
-import Fraction, { fraction } from '../data-types/fraction';
-import { laneFactsOfConfig } from '../entities/traits/build-traits';
-import type { FlowDirection, LaneEnd } from '../entities/traits/lane-facts';
-import type { SerializableClockWindows } from './clock/clock';
-import { capitalized, inserterNameInText, theName, lanesInSentence, NO_BUILD, textWords, type BuildToName } from './names/entity-name';
+import { ItemMap, sameItem } from '../../data/item-ref';
+import type { ItemRef } from '../../data/item-ref';
+import type { OutputLinesEvidence } from '../plan/core-result';
+import type { WindowCycle } from '../../common/subtick-window-cycle';
+import type { Config } from '../../config';
+import type { Logger } from '../../common/logger';
+import type { OpenRange } from '../../data-types';
+import Fraction, { fraction } from '../../data-types/fraction';
+import { laneFactsOfConfig } from '../../entities/traits/build-traits';
+import type { FlowDirection, LaneEnd } from '../../entities/traits/lane-facts';
+import type { SerializableClockWindows } from '../clock/clock';
+import { capitalized, inserterNameInText, theName, lanesInSentence, NO_BUILD, textWords, type BuildToName } from '../names/entity-name';
 import { droppedOnto, ModelLane, modelLanesOf, takenLanesOf, takenTogether, takerSpacingUnknown } from './shared-lane-lanes';
 import { HandDropped, LaidOutLane, LaneRow, type LaneRowLayout, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf } from './shared-lane-model';
 import type { OutputBeltRun } from './output-belt-run';
@@ -18,7 +18,7 @@ import { FillOfOpening, laneFillOf, SharedLanesForLog } from './shared-lane-log'
 /**
  * Whether a clock holds on the lanes its copies share. One run holds every copy of the build, each with its own machines
  * and inserters, `copy_offset` apart along the lanes they share; each such lane runs tick by tick with every copy's
- * takers on it, whatever its end (crafting/shared-lane-model.ts). A copy that loses swings there fails the clock.
+ * takers on it, whatever its end (crafting/shared-lanes/shared-lane-model.ts). A copy that loses swings there fails the clock.
  *
  * The lanes judged: every lane a belt pickup takes from that the copies share (`sharing`) and that two or more takers take
  * from, counting those of every copy (`takenTogether`): the takers of several copies, or several takers of a build of one

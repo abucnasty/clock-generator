@@ -11,7 +11,7 @@
    "none": 1,
    "skip": {}
   },
-  "src/crafting/output-belt-run.test.ts": {
+  "src/crafting/shared-lanes/output-belt-run.test.ts": {
    "core": 1,
    "none": 7,
    "skip": {}

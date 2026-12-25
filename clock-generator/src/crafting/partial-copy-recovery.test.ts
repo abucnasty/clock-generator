@@ -4,9 +4,9 @@ import type { Config } from "../config";
 import { OpenRange } from "../data-types";
 import { findClauseWithCopies, quiet } from "./generate-blueprint-test-helpers";
 import { copiesLossRun } from "./plan/run-backend";
-import { copiesLossSeamInput, copyMembershipAssumed } from "./shared-lane-model";
-import { copiesDisturbanceTrial } from "./shared-lane-trial";
-import { sharedLaneRunsOf } from "./shared-lane-verdict";
+import { copiesLossSeamInput, copyMembershipAssumed } from "./shared-lanes/shared-lane-model";
+import { copiesDisturbanceTrial } from "./shared-lanes/shared-lane-trial";
+import { sharedLaneRunsOf } from "./shared-lanes/shared-lane-verdict";
 
 /**
  * FIO-6: a partial copy is judged at its share of the output. Three automation science assemblers a copy at 1.5

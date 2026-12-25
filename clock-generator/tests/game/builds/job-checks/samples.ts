@@ -19,10 +19,10 @@ import { recordSimulationTimeline } from '../../../../src/crafting/run-log/recor
 import { EntityId } from '../../../../src/entities';
 import { GROUP_GAP_TILES } from '../../../../src/crafting/installation';
 import { reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
-import { judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lane-verdict';
-import type { SharedLaneLoss } from '../../../../src/crafting/shared-lane-verdict-types';
+import { judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lanes/shared-lane-verdict';
+import type { SharedLaneLoss } from '../../../../src/crafting/shared-lanes/shared-lane-verdict-types';
 import { isNotChecked } from '../../../../src/crafting/assessment';
-import { runOnSharedLanes } from '../../../../src/crafting/shared-lane-model';
+import { runOnSharedLanes } from '../../../../src/crafting/shared-lanes/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { lithiumSiloCases } from '../lithium-plate-80-silo-chest-clock-fixtures';

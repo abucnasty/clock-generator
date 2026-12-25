@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { sharedLaneLossesOf } from "./copies-verdict";
+import { sharedLaneLossesOf } from "./shared-lanes/copies-verdict";
 import { SecondaryPlanningInvariantError } from "./candidates/round-robin-polling-primitive-policy";
-import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
+import type { SharedLaneJudgement } from "./shared-lanes/shared-lane-verdict-types";
 import { ClockAssessment, clockVerdictOf } from "./assessment";
 
 describe("the shared-lane losses of a clock whose check cannot run", () => {

@@ -135,7 +135,7 @@ function insert(line: Line, stack: Stack): void {
     line.stacks.splice(index, 0, stack);
 }
 
-/** The per-tick model of the lines of one layout. The run of the copies moves an output belt with it (crafting/output-belt-run.ts). */
+/** The per-tick model of the lines of one layout. The run of the copies moves an output belt with it (crafting/shared-lanes/output-belt-run.ts). */
 export class JoinModel {
     private readonly lines = new Map<string, Line>();
     private readonly order: Line[];

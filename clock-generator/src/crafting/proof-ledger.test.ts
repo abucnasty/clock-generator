@@ -8,7 +8,7 @@ import { Duration, OpenRange } from "../data-types";
 import { automationRow } from "../test-data/automation-row";
 import { runAlternativeOf } from "./alternatives/alternatives-run-one";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives/alternatives-tasks";
-import * as copies from "./copies-verdict";
+import * as copies from "./shared-lanes/copies-verdict";
 import { confirmationCutOf, madeUnderConfirmationCut, type ConfirmationCutEvent } from "./trial/confirmation-cut";
 import { recoveryProofRows, type LossOutcome } from "./trial/disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";

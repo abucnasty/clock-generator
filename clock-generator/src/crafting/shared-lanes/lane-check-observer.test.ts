@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../test-data/automation-row";
-import type { SerializableClockWindows } from "./clock/clock";
+import { automationRow } from "../../test-data/automation-row";
+import type { SerializableClockWindows } from "../clock/clock";
 import { noteMakerCopiesVerdict, verdictWithCopies, type ClockOnCopies, type CopiesChecks, type VerdictWithCopies } from "./copies-verdict";
 import { judgedConfigHashOf } from "./judged-config-hash";
 import { emitLaneCheck, laneCheckObserved, withLaneCheckObserver, withLaneCheckScope, type LaneCheckEvent } from "./lane-check-observer";

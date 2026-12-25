@@ -1,26 +1,26 @@
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./alternatives/alternatives";
-import { type ClockAlternativesResult } from "./alternatives/alternatives-types";
-import { loadConfigFromFile, parseConfig } from "../config/loader";
+import { generateClockAlternatives } from "../alternatives/alternatives";
+import { type ClockAlternativesResult } from "../alternatives/alternatives-types";
+import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import { readFileSync } from "fs";
-import { config_paths } from "../config/config-paths";
-import type { Config } from "../config/schema";
-import type { MakerLogEvent } from "./run-log/maker-log";
+import { config_paths } from "../../config/config-paths";
+import type { Config } from "../../config/schema";
+import type { MakerLogEvent } from "../run-log/maker-log";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { JudgedConfigHash, JudgedConfigInput } from "./judged-config-hash";
 import type { ClockOnCopies } from "./copies-verdict";
-import { openNativeSession } from "../node";
+import { openNativeSession } from "../../node";
 import { localFeedsOf } from "./checked-lanes-types";
-import { watchNativeTicks } from "../../tests/core/core-backend";
+import { watchNativeTicks } from "../../../tests/core/core-backend";
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the checks are watched on the modules the engine calls
-const dist = path.join(__dirname, "..", "..", "dist", "crafting");
+const dist = path.join(__dirname, "..", "..", "..", "dist", "crafting");
 const load = createRequire(__filename);
-const copies = load(path.join(dist, "copies-verdict.js"));
-const hashing = load(path.join(dist, "judged-config-hash.js"));
-const lanes = load(path.join(dist, "shared-lane-verdict.js"));
+const copies = load(path.join(dist, "shared-lanes", "copies-verdict.js"));
+const hashing = load(path.join(dist, "shared-lanes", "judged-config-hash.js"));
+const lanes = load(path.join(dist, "shared-lanes", "shared-lane-verdict.js"));
 const { windowKey } = load(path.join(dist, "installation", "index.js"));
 const { RunMemo } = load(path.join(dist, "plan", "run-memo.js"));
 
@@ -206,7 +206,7 @@ describe("the checks of a build of one copy, watched", () => {
 describe("a rounded clock whose output lines are not judged, watched", () => {
     it("gives an event that it has no row, for that reason, with the hash of what its check would have been given", async () => {
         const sample = JSON.parse(readFileSync(config_paths.IRON_PLATE_80_CAR_CHEST, "utf8"));
-        const lines = JSON.parse(readFileSync(path.join(__dirname, "..", "entities", "belt", "join", "fixtures", "converted-output-lines", "iron-plate-80-car-chest.json"), "utf8"));
+        const lines = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "entities", "belt", "join", "fixtures", "converted-output-lines", "iron-plate-80-car-chest.json"), "utf8"));
         const { output_belt: _output_belt, ...without } = sample;
         const config = await parseConfig(JSON.stringify({ ...without, setpoint: { ...sample.setpoint, items_per_second: 80.78 }, output_lines: lines,
             overrides: { ...sample.overrides, terminal_swing_count: 5 } }));

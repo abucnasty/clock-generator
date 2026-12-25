@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { automationRow } from "../test-data/automation-row";
 import type { Config } from "../config";
 import { findClauseWithCopies, quiet } from "./generate-blueprint-test-helpers";
-import { copiesDisturbanceTrial } from "./shared-lane-trial";
+import { copiesDisturbanceTrial } from "./shared-lanes/shared-lane-trial";
 
 /**
  * FIO-6: a partial copy that is not back at its share after a loss, on the core's own run (no mock). Three automation

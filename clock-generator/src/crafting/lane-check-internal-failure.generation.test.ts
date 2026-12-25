@@ -8,15 +8,15 @@ import type { WindowCycle } from "../common/subtick-window-cycle";
 import type { Logger } from "../common/logger";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { twoFoundries } from "../../tests/configs/foundry-takers";
-import type { LaneCheckEvent } from "./lane-check-observer";
-import type { ClockOnCopies, CopiesChecks } from "./copies-verdict";
-import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";
+import type { LaneCheckEvent } from "./shared-lanes/lane-check-observer";
+import type { ClockOnCopies, CopiesChecks } from "./shared-lanes/copies-verdict";
+import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lanes/shared-lane-verdict-types";
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the checks are changed on the modules the engine calls
 const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", ...file));
-const copies = crafting("copies-verdict.js");
-const lanes = crafting("shared-lane-verdict.js");
-const trials = crafting("shared-lane-trial.js");
+const copies = crafting("shared-lanes", "copies-verdict.js");
+const lanes = crafting("shared-lanes", "shared-lane-verdict.js");
+const trials = crafting("shared-lanes", "shared-lane-trial.js");
 const { windowKey } = crafting("installation", "index.js");
 
 /** The check of the shared lanes as the generator makes it */

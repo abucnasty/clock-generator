@@ -1,28 +1,28 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../test-data/automation-row";
-import { sha256 } from "../common/sha256";
-import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import { withoutOutsideSupply } from "../config/outside-supply";
-import type { Config } from "../config/schema";
-import { OpenRange } from "../data-types";
-import type { SerializableClockWindows } from "./clock/clock";
+import { automationRow } from "../../test-data/automation-row";
+import { sha256 } from "../../common/sha256";
+import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { withoutOutsideSupply } from "../../config/outside-supply";
+import type { Config } from "../../config/schema";
+import { OpenRange } from "../../data-types";
+import type { SerializableClockWindows } from "../clock/clock";
 import { checkedLanesOf } from "./checked-lanes";
 import { type CopiesChecks, verdictWithCopies } from "./copies-verdict";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { quiet } from "../generate-blueprint-test-helpers";
 import { judgedConfigHashOf } from "./judged-config-hash";
-import { withRunMemo } from "./plan/run-memo";
-import { canonicalKey } from "./plan/canonical-key";
+import { withRunMemo } from "../plan/run-memo";
+import { canonicalKey } from "../plan/canonical-key";
 import { type LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 import { copiesCheckKeys, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
-import { isNotChecked } from "./assessment";
-import { deciderBuildOrderOf } from "./trial/trial-core";
-import { withTrialWiring } from "./plan/unclocked-run-types";
+import { isNotChecked } from "../assessment";
+import { deciderBuildOrderOf } from "../trial/trial-core";
+import { withTrialWiring } from "../plan/unclocked-run-types";
 
 /**
  * The keys of the two checks with the copies exactly as `checkKeysOf` (shared-lane-trial.ts) made them before the key of the

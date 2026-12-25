@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../test-data/automation-row";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { automationRow } from "../../test-data/automation-row";
+import { quiet } from "../generate-blueprint-test-helpers";
 import { buildFeeders, type CopiesChecks, verdictWithCopies, withBuildFeeders } from "./copies-verdict";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import { withoutOutsideSupply } from "../config/outside-supply";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { withoutOutsideSupply } from "../../config/outside-supply";
 import { type LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
 import { copiesCheckKeys } from "./shared-lane-trial";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
-import { withRunMemo } from "./plan/run-memo";
-import { currentRunMemo } from "./plan/run-backend";
-import { SecondaryPlanningInvariantError } from "./candidates/round-robin-polling-primitive-policy";
+import { withRunMemo } from "../plan/run-memo";
+import { currentRunMemo } from "../plan/run-backend";
+import { SecondaryPlanningInvariantError } from "../candidates/round-robin-polling-primitive-policy";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";
 

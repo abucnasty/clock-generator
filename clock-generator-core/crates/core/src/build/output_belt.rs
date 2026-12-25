@@ -1,7 +1,7 @@
 //! The output belt of a config (`output_belt`) to the run `world/belts/output_belt.rs` moves: the geometry of
 //! config/output-belt.ts `outputBeltGeometry`, the lines of entities/belt/join/output-belt-join.ts `outputBeltJoinOf`, the
 //! JoinModel's constructor (join-model.ts 138-173, `movementOrder` 271-295), and the one-copy install of
-//! crafting/output-belt-run.ts (`oneCopyOutputBelt`, `putOutputBelt`). Line names are the TypeScript's strings: the build
+//! crafting/shared-lanes/output-belt-run.ts (`oneCopyOutputBelt`, `putOutputBelt`). Line names are the TypeScript's strings: the build
 //! description writes them as ids, and the join finds its lines by them. Every throw and every place the TypeScript
 //! leaves to its validator (`outputBeltProblems`, which stays TypeScript) is a refusal by name. Ported: a run of one copy,
 //! its unproven parts refused by name.

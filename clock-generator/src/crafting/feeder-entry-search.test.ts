@@ -6,9 +6,9 @@ import * as supply from "../config/outside-supply";
 import { generateClockAlternatives } from "./alternatives/alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { runCoordinatedSourcesTask } from "./alternatives/alternatives-tasks";
-import { buildFeeders, verdictWithCopies, withBuildFeeders } from "./copies-verdict";
+import { buildFeeders, verdictWithCopies, withBuildFeeders } from "./shared-lanes/copies-verdict";
 import { quiet } from "./generate-blueprint-test-helpers";
-import type { LaneFeeders } from "./shared-lane-model";
+import type { LaneFeeders } from "./shared-lanes/shared-lane-model";
 
 /** What the clock search's steps below saw of the build's feeders */
 const seen = vi.hoisted(() => ({ stripped: [] as unknown[], judged: [] as unknown[], tried: [] as unknown[], stop: false }));
@@ -17,7 +17,7 @@ const STOPPED = "the search stopped where it left out the outside supply";
 // the strip of the outside supply, where every entry of the clock search starts: what the feeders are there, then a stop
 vi.mock("../config/outside-supply", async importOriginal => {
     const actual = await importOriginal<typeof import("../config/outside-supply")>();
-    const { buildFeeders: feeders } = await import("./copies-verdict");
+    const { buildFeeders: feeders } = await import("./shared-lanes/copies-verdict");
     return {
         ...actual,
         withoutOutsideSupply: <C extends Config>(config: C): C => {
@@ -30,8 +30,8 @@ vi.mock("../config/outside-supply", async importOriginal => {
     };
 });
 // the checks with the copies, as the generation's verdict makes them: what feeders they are given, and nothing run
-vi.mock("./shared-lane-verdict", async importOriginal => {
-    const actual = await importOriginal<typeof import("./shared-lane-verdict")>();
+vi.mock("./shared-lanes/shared-lane-verdict", async importOriginal => {
+    const actual = await importOriginal<typeof import("./shared-lanes/shared-lane-verdict")>();
     return {
         ...actual,
         judgeSharedLanes: (...args: Parameters<typeof actual.judgeSharedLanes>) => {
@@ -40,8 +40,8 @@ vi.mock("./shared-lane-verdict", async importOriginal => {
         },
     };
 });
-vi.mock("./shared-lane-trial", async importOriginal => {
-    const actual = await importOriginal<typeof import("./shared-lane-trial")>();
+vi.mock("./shared-lanes/shared-lane-trial", async importOriginal => {
+    const actual = await importOriginal<typeof import("./shared-lanes/shared-lane-trial")>();
     return {
         ...actual,
         copiesDisturbanceTrial: (...args: Parameters<typeof actual.copiesDisturbanceTrial>) => {

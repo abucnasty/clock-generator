@@ -9,7 +9,7 @@ import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { OpenRange } from "../../../src/data-types";
 import { Logger } from "../../../src/common/logger";
-import { sharedLaneRunsOf } from "../../../src/crafting/shared-lane-verdict";
+import { sharedLaneRunsOf } from "../../../src/crafting/shared-lanes/shared-lane-verdict";
 
 /**
  * The game's opening of the nine copies of AUTOMATION_SCIENCE_240 with one output swing, from the tick the clock starts

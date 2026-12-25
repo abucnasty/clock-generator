@@ -15,7 +15,7 @@ import { generateClockForConfig, generateClockWithSwingBackoff } from "./generat
 import type { StockRecording } from "./wake-ups/machine-stock";
 import { withMakerLog, type MakerLogEvent } from "./run-log/maker-log";
 import { resultEvents } from "./run-log/maker-log-events";
-import { copiesDisturbanceTrial } from "./shared-lane-trial";
+import { copiesDisturbanceTrial } from "./shared-lanes/shared-lane-trial";
 import type { ExportedItem } from "./trial/export-delivery";
 import { currentRunBackend } from "./plan/run-backend";
 import { checkedClock, clockOfPlan, clockOfWindows } from "./plan/unclocked-run";
