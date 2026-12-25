@@ -8,6 +8,7 @@ import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {ledger} from "./checks";
 import {FUEL_RUNS} from "./cases";
+import {DETAIL_RUNS} from "./detail-cases";
 import {parseRecording, rowsOf} from "./recording";
 import {writeCommitted} from "../../../committed-data.cjs";
 
@@ -16,7 +17,7 @@ import {writeCommitted} from "../../../committed-data.cjs";
  * FUEL_CAPTURE_DIR/<run>/<run>.json.zst when it is named; recordings/ holds the ones the offline checks (recordings.test.ts) read.
  * See README.md.
  */
-for (const run of FUEL_RUNS) test(`burners: ${run.name}`, async context => {
+for (const run of [...FUEL_RUNS, ...DETAIL_RUNS]) test(`burners: ${run.name}`, async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const retained = process.env.FUEL_CAPTURE_DIR;
@@ -28,7 +29,8 @@ for (const run of FUEL_RUNS) test(`burners: ${run.name}`, async context => {
         const blueprint = encodeBlueprintFile({blueprint: {item: "blueprint", label: `Burners ${run.name}`, version: 562949955649536,
             entities: [{entity_number: 1, name: "assembling-machine-1", position: {x: 0.5, y: 0.5}, recipe: "rail"}]}} as unknown as FactorioBlueprintFile);
         const lua = composeProbeSource(path.join(__dirname, "probe.lua"),
-            {scenarios: run.scenarios, ticks: run.ticks, productivity: run.productivity ?? false, ...(run.force && {force: run.force})});
+            {scenarios: run.scenarios, ticks: run.ticks, productivity: run.productivity ?? false, ...(run.force && {force: run.force}),
+                ...(run.detail && {detail: true, pitch: run.pitch, global_power: run.global_power ?? false, prototypes: run.prototypes ?? false})});
         await recordInFactorio({factorio: factorio!, save: save!, blueprint, lua, out: path.join(scratch, "recording.json"),
             work_dir: path.join(scratch, "game"), ticks: run.ticks + 30, warmup_ticks: 1, settle_ticks: 0, seed: [], unclocked: true,
             game_speed: 1000, watch: false, timeout_seconds: 900, log() {}});
@@ -37,7 +39,8 @@ for (const run of FUEL_RUNS) test(`burners: ${run.name}`, async context => {
         // every machine's every tick follows the buffer and top-up rule (recordings.test.ts asserts the rest on the retained logs)
         const recording = parseRecording(fs.readFileSync(output, "utf8"));
         expect(recording.info.energy_gap, "the entity's energy is its burner's heat").toBe(0);
-        for (const scenario of recording.info.scenarios) {
+        // (a run with `detail` has other fuels, effects and spoiled items: its log is judged by its own offline checks)
+        if (!run.detail) for (const scenario of recording.info.scenarios) {
             expect(ledger(rowsOf(recording, scenario.name), scenario.energy_usage, scenario.heat_capacity, scenario.fuel_value), scenario.name).toEqual([]);
         }
         if (retained) {

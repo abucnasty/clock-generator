@@ -1,3 +1,12 @@
+export interface ModuleOf { name: string; quality: string }
+
+/** What the probe does before it reads the row of tick `t` (probe.lua, ACTIONS) */
+export type FuelAction = { t: number } & (
+    | { act: "insert"; name: string; count?: number; quality?: string; spoiled?: number }
+    | { act: "spoil_slot" | "spoil_hand" | "spoil_chest"; ticks: number }
+    | { act: "signal"; on: boolean }
+);
+
 /** One scenario of probe.lua: a burner on its own spot beside the build, its fuel and its supply */
 export interface FuelCase {
     name: string;
@@ -23,6 +32,19 @@ export interface FuelCase {
     /** Stands where the drill of the scenario with this number (from 1) drops, which has no chest */
     at_drop_of?: number;
     no_chest?: boolean;
+    /** The rest needs a run with `detail` */
+    modules?: (string | ModuleOf)[];
+    beacons?: {count: number; quality?: string; modules: (string | ModuleOf)[]};
+    fuel_quality?: string;
+    /** The spoiled share (0 to 1) of the fuel in the slot at the start */
+    fuel_spoiled?: number;
+    /** The item that burns at the start, where it is not `fuel` */
+    burning?: string;
+    /** What the chest of a feed holds, where it is not 500 of `fuel` */
+    chest?: {name: string; count: number; quality?: string}[];
+    /** Wired to a constant combinator; the machine works while the signal is on, which it is at the start */
+    circuit?: boolean;
+    actions?: FuelAction[];
 }
 
 /** One game run: scenarios built side by side, logged every tick */
@@ -33,6 +55,11 @@ export interface FuelRun {
     force?: {inserter_stack_size_bonus: number; bulk_inserter_capacity_bonus: number};
     /** Whether the save's mining productivity research stands; absent, it is put at 0 */
     productivity?: boolean;
+    /** Full doubles and the columns of probe.lua's DETAIL */
+    detail?: boolean;
+    pitch?: {x: number; y: number; per_row: number};
+    global_power?: boolean;
+    prototypes?: boolean;
     scenarios: FuelCase[];
 }
 
