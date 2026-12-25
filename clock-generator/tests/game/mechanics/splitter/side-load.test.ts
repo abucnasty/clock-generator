@@ -1,10 +1,10 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, test } from "vitest";
-import { differences, loadRecording, replay } from "./recording";
+import { differences, loadRecording, predict, replay } from "./recording";
 import { MeasuredCut, Rule, RULE } from "./reference";
 import { setupOf, SOUND_SETUP } from "./run-game";
-import { plannedPutOns, SIDE_LOAD_CUTS, SIDE_LOAD_FIRST_DIFFERENCES, SIDE_LOAD_KEPT } from "./side-load-cases";
+import { plannedPutOns, SIDE_LOAD_CUTS, SIDE_LOAD_FIRST_DIFFERENCES, SIDE_LOAD_KEPT, SIDE_LOAD_RUN } from "./side-load-cases";
 
 /** The recordings with side loads, drops and an output that still moves, read without Factorio, against the rule of reference.ts. See README.md. */
 const DIR = path.join(__dirname, "side-load-recordings");
@@ -43,4 +43,21 @@ describe.each(copies.filter(({ name }) => SIDE_LOAD_CUTS[name] && !SIDE_LOAD_FIR
 
 test("the game's rows refute: an output that still moves sends the front stack to the other output like a full one", () => {
     expect(lanesOf(copies.find(({ name }) => name === "moving-free-drawn-1")!, [], { refusing_output: "any" })).not.toEqual([]);
+});
+
+test("the first cut came at most 78 ticks after the first side load in one copy, and at least 567 in another", () => {
+    // The three copies with an inserter's drop are left out. They would change neither value: from the first drop their cuts came
+    // after 111 to 131, 353 to 377 and 545 to 584 ticks (`drop-drawn-3-belts`, `drop-3-belts`, `drop-drawn-4-belts`)
+    const waits = SIDE_LOAD_RUN.filter(copy => SIDE_LOAD_CUTS[copy.name] && !copy.drops).map(copy => {
+        const { lines, put_ons, rows } = predict(copy);
+        const senders = new Set(copy.layout.side_loads!.map(({ sender }) => sender));
+        const feeds = new Map(copy.layout.lines.map(line => [line.id, line.feeds]));
+        const comesFromSide = (line: string): boolean => senders.has(line) || (feeds.get(line) !== undefined && comesFromSide(feeds.get(line)!));
+        const first = rows.findIndex(stacks => stacks.some(([line, , id]) => comesFromSide(put_ons[id - 1][1]) && !comesFromSide(lines[line][0])));
+        const [{ from, to }] = SIDE_LOAD_CUTS[copy.name];
+        return { name: copy.name, at_least: from - first, at_most: to - first };
+    });
+    expect(waits.length).toBe(17);
+    expect(waits.reduce((a, b) => b.at_most < a.at_most ? b : a)).toEqual({ name: "side-load-drawn-then-nearer", at_least: 0, at_most: 78 });
+    expect(waits.reduce((a, b) => b.at_least > a.at_least ? b : a)).toEqual({ name: "side-load-once-3-belts", at_least: 567, at_most: 605 });
 });

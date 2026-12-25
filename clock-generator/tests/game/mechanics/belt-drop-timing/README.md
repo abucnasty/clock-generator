@@ -75,8 +75,9 @@ when `DROP_TIMING_RUNS` names it. Their recordings also hold, for each scenario 
 `landing.test.ts` reads them without Factorio and without the simulator, which uses the rule for one line. Places are in 1/256 tile, 64 to a stack,
 32 to a tick of the turbo belt; 0 is the drop spot, minus is behind it.
 
-**One transport line.** On new belts every tile starts as a line of its own. The game joins them later, at uneven times, and may split a lane again near an
-inserter that drops on it. Where the belt with the drop spot is one line with its neighbours, a single rule gives every recorded drop tick and landing (152,587 ticks in
+**One transport line.** On new belts every tile starts as a line of its own. The game joins them later, at uneven times, and splits a lane again near a
+tile that takes drops or a side load (see ["Where a lane is split"](../../../../docs/belt-drop/timing.md#where-a-lane-is-split)).
+Where the belt with the drop spot is one line with its neighbours, a single rule gives every recorded drop tick and landing (152,587 ticks in
 which a hand was ready, 52,680 drops): the stack lands at 32, or 64 behind every stack that stands at or past the spot, or at or past the landing found so
 far, whichever is furthest back. The hand waits when that is 64 or more behind the spot. The stacks count where they stand after their move in that tick.
 
@@ -147,8 +148,8 @@ before the chest was filled and picked up a tick late. The first five of `joins-
 The two `right-side-belt-upstream-*` of `close-turbo` drop on the lane that their side belt does not feed. In twelve scenarios of `ends-turbo` (entrance from downstream) and four of `bends-turbo` one or more stream stacks found
 no room at the start of the line, and side belts that stood full took fewer stacks than they were offered; the recording holds the lane as it was.
 
-**Not known.** What makes the game join or split a line, and where. The rule for two lines: there the game also waits in ticks in which the rule above would drop, never the other
-way round. After a stop, a line that is split can start a tick later than one that is not; why is open. Which state
+**Not known from the recordings.** What sets the tick in which the game joins or splits a line. The rule for two lines: there the game also waits in ticks in which the rule above would drop,
+never the other way round. After a stop, a line that is split can start a tick later than one that is not; why is open. Which state
 the lines of a real build are in.
 
 **Not covered by these seven runs.** Belt stack sizes 2 to 4 anywhere but on a bend that side-loads, and 4 on a stopping straight line: `stack-1` to `stack-4` hold all four for the legendary stack inserter, but without the lane and the state of its

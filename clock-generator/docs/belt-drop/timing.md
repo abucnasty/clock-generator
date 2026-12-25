@@ -71,10 +71,28 @@ state did not change. Landings are from the drop spot in 1/256 tile: plus is dow
 
 - Behind a queue of 2, 3 or 4 stacks, an exit that ends the line takes one stack when it is one line. A queue there with the lines logged as two was not recorded.
 - In 28 cells an inserter dropped for 5,000 ticks at a tunnel of two tiles. All 12 entrances from beside or from upstream ended as two lines, and so did the 4
-  from downstream. All 12 exits ended as one line. What makes the game join or split a line is not known.
+  from downstream. All 12 exits ended as one line. The tick in which the game joins or splits a line is different in each case.
 - Ten inserters that drop onto an underground end on the scaffolds of three sample builds (2.1.24) read their hand emptying at `0,1,2,4`
   ([#678](https://github.com/abucnasty/clock-generator/issues/678)). The state of the lines was not logged there. For a drop from
   downstream of an entrance both states give these ticks. For the other approaches they are the ticks of one line.
+
+## Where a lane is split
+
+Read from the logged lines of `age-turbo`, `ends-turbo`, `bends-turbo` and `lanes-turbo`, turbo belts, and for a side load without a drop from the recordings
+of the splitter page ([`tests/game/mechanics/splitter/README.md`](../../tests/game/mechanics/splitter/README.md#side-loads-drops-and-an-output-that-still-moves), "The cut"). Some time after a
+hand is first ready to drop, or after the first side load, the game splits the lane. On a joined lane without a side load this came 1 to 595 ticks after the
+hand was first ready. In some cells the hand was still waiting for room then. On the splitter page it came at most 78 ticks after the first side load in one
+copy, and at least 567 in another. The places:
+
+- after drops onto a straight belt, an underground exit or a turn: behind the second belt after that tile, or the third when the inner lane of another turn
+  lies in between;
+- after a side load: behind the first belt after the tile (splitter page), also when an inserter drops on that tile (`bends-turbo`);
+- after a side load onto the tile just before the drop tile: right behind the drop tile;
+- after drops onto an entrance with a tunnel of two tiles: between the entrance and its tunnel.
+
+With one belt or none after a drop tile, no split was seen. One belt was recorded in 5 lanes (`joins-turbo`, `close-turbo`), for less time than a split can
+take. The split stays while drops go on. After the last drop it stayed at least 3,002 ticks in 44 cells. Two inserters that drop onto one lane were not
+recorded.
 
 ## Bends, side-loaded tiles and a standing queue
 
