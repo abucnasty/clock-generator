@@ -64,6 +64,8 @@ export interface TimingRow {
     bars: Bar[];
     /** Programmed bars repeat every window cycle; recorded bars (swings, activity) stand once */
     repeats: boolean;
+    /** The ticks after which the bars repeat, where the inserter has a clock of its own; else the window cycle's */
+    own_cycle?: number;
     /** Recorded rows: the recording covers ticks [0, recordedEnd) */
     recorded_end?: number;
     /** Said in place of bars: "Always on", "No windows" */
@@ -206,11 +208,12 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
     const by_entity = loadsByEntity(recording);
     const rows = baseRows(config, clock, recording, known).map((route): TimingRow => {
         const loads = by_entity.get(route.id) ?? [];
-        const raw = clock.clockWindows[route.id];
-        const windows = raw === undefined ? null : normalizeWindows(raw, W);
+        const control = clock.inserterClocks?.[route.id], own_clock = control?.own_clock ? control : undefined;
+        const raw = own_clock ? own_clock.windows ?? [own_clock.window] : clock.clockWindows[route.id];
+        const windows = raw === undefined ? null : normalizeWindows(raw, own_clock?.modulus ?? W);
         const row: TimingRow = {
-            ...route, bars: [], repeats: true,
-            windows_key: windows === null ? 'always' : JSON.stringify(windows.map(window => window.segments.map(segment => [segment.start, segment.end]))),
+            ...route, bars: [], repeats: true, ...(own_clock && { own_cycle: own_clock.modulus }),
+            windows_key: windows === null ? 'always' : (own_clock ? `${own_clock.modulus}:` : '') + JSON.stringify(windows.map(window => window.segments.map(segment => [segment.start, segment.end]))),
             window_count: windows?.length ?? 0, swing_count: loads.filter(load => load.dropped > 0).length,
         };
         if (view === 'transfers') {
@@ -225,7 +228,8 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         const swings = swingBars(loads, styles, itemLabel);
         const bars = windows.flatMap((window, index) => window.segments.flatMap(segment => {
             const start = segment.start, end = segment.end + 1, text = `On (window ${window.start}–${window.end})`;
-            if (!recording) return [{ start, end, styles: [own], text, window: index }];
+            // a clock of its own repeats apart from the window cycle, so no window of it stands for the swings of one recording
+            if (!recording || own_clock) return [{ start, end, styles: [own], text, window: index }];
             // the swings inside this segment (a swing past the end of the cycle comes round to its start)
             const inside = swings.flatMap(swing => [0, -W, W].flatMap(shift => {
                 const from = Math.max(start, swing.start + shift), to = Math.min(end, swing.end + shift);

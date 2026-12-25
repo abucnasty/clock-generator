@@ -9,7 +9,7 @@ import type { WitnessProgram } from './witness-feed-gates';
 import { corePrepare } from './core-check';
 import type { Config } from '../../config';
 import { splitterRouteNoteOf } from '../../config/splitter-feeds';
-import { InserterClock, fuelOnlyInserters, unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, fuelOnlyInserters, ownWindowClocks, unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, ReadableEntityRegistry, handSizeFor } from '../../entities';
@@ -545,7 +545,8 @@ function settledFuelClocks(
     const measured_intervals = limit_lasted;
     let measured_clocks: Map<string, InserterClock>;
     try {
-        measured_clocks = unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals, always_enabled_by_config);
+        measured_clocks = new Map([...unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals, always_enabled_by_config),
+            ...ownWindowClocks(config, duration.ticks)]);
     } catch (error) {
         logger.log(`Fuel clocks: kept from the plan, the measured ones cannot be made (${error instanceof Error ? error.message : error})`);
         return keptFromThePlan(planned_view);

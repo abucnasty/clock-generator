@@ -23,7 +23,7 @@ import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePl
 import { composedPeriod } from '../../config/setpoint-rate';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
-import type { InserterClock } from '../sequence/unplanned-inserter-clock';
+import { ownWindowClocks, type InserterClock } from '../sequence/unplanned-inserter-clock';
 import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../run-log/tick-ledger';
 import { reportFill, type FillReport } from '../generate/fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../shared-lanes/output-belt-run';
@@ -560,6 +560,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
     const inserter_clocks = new Map<string, InserterClock>(Object.entries(clocks).map(([id, c]) => [id, {
         inserter_id: idOf(id), kind: c.kind, modulus: c.modulus, own_clock: c.own_clock, window: OpenRange.from(c.window.start, c.window.end),
     }]));
+    for (const [id, clock] of ownWindowClocks(config, duration.ticks)) inserter_clocks.set(id, clock);
     // the late output hands in the order the controls were made, the context's inserters' (`orderInsertersDownstreamFirst` of the
     // registry's; the member sends them sorted as text)
     const inserter_order = new Map(orderInsertersDownstreamFirst(registry.getAll().filter(Entity.isInserter), inserter => inserter)

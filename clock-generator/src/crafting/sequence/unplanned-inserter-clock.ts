@@ -1,6 +1,8 @@
 import { itemLabel } from "../../data/item-ref";
 import { ItemSet, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
+import type { Config } from "../../config/schema";
+import { ownWindowFeeders } from "../../config/outside-supply";
 import { OpenRange } from "../../data-types";
 import { Belt, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import type { MachineOutput } from "../../entities/machine/output";
@@ -9,7 +11,7 @@ import type { MachineOutput } from "../../entities/machine/output";
 const WINDOW_SLACK_TICKS = 4;
 
 /**
- * An inserter that is not part of the transfer plan is enabled by a window that repeats every `modulus` ticks. Its
+ * An inserter whose windows do not come from the transfer plan is enabled by a window that repeats every `modulus` ticks. Its
  * machine's inventory is only looked at inside the window: the rest of the time the inserter ignores it.
  *
  * - "fuel": fills the fuel slot of a burner machine. Nothing in the plan depends on when it swings, so it runs on a
@@ -17,16 +19,41 @@ const WINDOW_SLACK_TICKS = 4;
  *   inserter is woken up to find the fuel slot full.
  * - "by-product": takes a by-product, which no machine in the config uses, off its machine. Its `modulus` is a divisor
  *   of the window cycle, so the clock of the window cycle holds a whole number of repeats.
+ * - "own-windows": brings items onto a belt from a chest that nothing fills, in the windows that the user gives it
+ *   (outside-supply.ts). It has a clock of its own where the window cycle does not hold a whole number of its repeats.
  */
 export interface InserterClock {
     inserter_id: EntityId;
-    kind: "fuel" | "by-product";
+    kind: "fuel" | "by-product" | "own-windows";
     /** Ticks between the starts of two windows; divides the window cycle unless the inserter has a clock of its own */
     modulus: number;
     /** The window is on a clock of its own that counts `modulus` ticks, not on the clock of the window cycle */
     own_clock: boolean;
     /** The window within the first `modulus` ticks */
     window: OpenRange;
+    /** Every window within the first `modulus` ticks, where there are several ("own-windows"); `window` is the first */
+    windows?: readonly OpenRange[];
+}
+
+/** The windows of a clock within its first `modulus` ticks */
+export const windowsOfClock = (clock: InserterClock): readonly OpenRange[] => clock.windows ?? [clock.window];
+
+/**
+ * The clocks of the inserters that bring items onto a belt in windows of the user's (`ownWindowFeeders`), by inserter id.
+ * The windows are the user's, less what is past the end of their window cycle, which is the clock's where none is given.
+ */
+export function ownWindowClocks(config: Config, window_cycle_ticks: number): Map<string, InserterClock> {
+    return new Map(ownWindowFeeders(config).flatMap(index => {
+        const inserter = config.inserters[index], control = inserter.overrides?.enable_control;
+        if (control?.mode !== "CLOCKED") return [];
+        const modulus = control.window_cycle_ticks ?? window_cycle_ticks;
+        const ranges = control.ranges.map(({ start, end }) => ({ start, end: Math.min(end, Math.ceil(modulus) - 1) })).filter(({ start, end }) => start <= end);
+        if (ranges.length === 0) return [];
+        const windows = OpenRange.reduceRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)));
+        const inserter_id = EntityId.forInserter(inserter.id ?? index + 1);
+        return [[inserter_id.id, { inserter_id, kind: "own-windows", modulus, own_clock: window_cycle_ticks % modulus !== 0, window: windows[0],
+            ...(windows.length > 1 && { windows }) }] as const];
+    }));
 }
 
 export function fuelOnlyInserters(entity_registry: ReadableEntityRegistry): Inserter[] {
@@ -410,7 +437,7 @@ export function unplannedInserterClocks(
 export function clockWindowsOverWindowCycle(clock: InserterClock, window_cycle_ticks: number): OpenRange[] {
     const windows: OpenRange[] = [];
     for (let start = 0; start < window_cycle_ticks; start += clock.modulus) {
-        windows.push(OpenRange.from(start + clock.window.start_inclusive, start + clock.window.end_inclusive));
+        for (const window of windowsOfClock(clock)) windows.push(OpenRange.from(start + window.start_inclusive, start + window.end_inclusive));
     }
     return windows;
 }

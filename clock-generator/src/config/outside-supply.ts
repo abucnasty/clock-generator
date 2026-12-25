@@ -1,4 +1,8 @@
+import { EnableControlMode } from '../common/enable-control-types';
+import { chestName } from '../common/entity-types';
+import { filterRowsOf } from './belt-buffer';
 import { withByProductLanes, withDemandsKept } from './by-product-lanes';
+import { filtersExclude } from './inserter-filters';
 import type { Config } from './schema';
 
 /**
@@ -8,6 +12,11 @@ import type { Config } from './schema';
  * a rocket silo) is outside supply. A buffer chest is part of a subsystem: it is outside the build only when every inserter
  * that takes from it drops onto a belt. A chest something drops into is part of the build's flow, and
  * an inserter from it is a member of the build.
+ *
+ * An inserter that the user gives enable windows of its own (`enable_control` CLOCKED) is no outside supply, whatever chest
+ * it takes from: it belongs to the build and keeps its windows. Such an inserter needs an infinity chest that supplies its
+ * items: any other chest that nothing fills runs empty, and the build is refused (`assertOwnWindowsSupplied`). Its belt
+ * still counts as supplied, as its lanes state: its drops add nothing to them (`feedersFromOutside`).
  *
  * The conversion to one copy leaves outside supply out of the one copy (repeated-unit-conversion.ts), and a run of the
  * build as given clocks none of it (`withoutOutsideSupply`): in both, the belt counts as supplied, as its lanes state.
@@ -30,8 +39,23 @@ function filledChests(config: SupplyConfig): Set<number> {
     ]);
 }
 
+/** Whether the user gives the inserter enable windows of its own. ALWAYS and AUTO give none, and CONDITIONAL gives a rule, not windows */
+const hasOwnWindows = (inserter: Config['inserters'][number]): boolean => inserter.overrides?.enable_control?.mode === EnableControlMode.CLOCKED;
+
 /** The outside supply of a configuration (see `OutsideSupply`) */
 export function outsideSupplyOf(config: SupplyConfig): OutsideSupply {
+    const { inserters, chests } = feedersFromOutside(config);
+    const kept = [...inserters].filter(index => hasOwnWindows(config.inserters[index]));
+    if (kept.length === 0) return { inserters, chests };
+    const kept_chests = new Set(kept.map(index => config.inserters[index].source.id));
+    return { inserters: new Set([...inserters].filter(index => !kept.includes(index))), chests: new Set([...chests].filter(id => !kept_chests.has(id))) };
+}
+
+/**
+ * What puts items onto a belt from a chest nothing drops into, with or without enable windows of its own. No such inserter
+ * makes its belt one that the build drops onto: the lanes of the belt state its supply, and the copies share them.
+ */
+export function feedersFromOutside(config: SupplyConfig): OutsideSupply {
     const filled = filledChests(config);
     const fillsBelt = (inserter: Config['inserters'][number]): boolean =>
         inserter.source.type === 'chest' && inserter.sink.type === 'belt' && !filled.has(inserter.source.id);
@@ -43,6 +67,25 @@ export function outsideSupplyOf(config: SupplyConfig): OutsideSupply {
         fillsBelt(inserter) && (!isBufferChest(inserter.source.id) || apart(inserter.source.id)) ? [index] : []));
     const chests = new Set((config.chests ?? []).flatMap(chest => apart(chest.id) ? [chest.id] : []));
     return { inserters, chests };
+}
+
+/** The inserters with enable windows of their own that take from a chest nothing drops into and drop onto a belt, by their place */
+export function ownWindowFeeders(config: SupplyConfig): number[] {
+    const filled = filledChests(config);
+    return config.inserters.flatMap((inserter, index) => hasOwnWindows(inserter) && inserter.source.type === 'chest'
+        && inserter.sink.type === 'belt' && !filled.has(inserter.source.id) ? [index] : []);
+}
+
+/** Refuses a build with an inserter that has enable windows of its own and takes from a chest that never gets its items */
+export function assertOwnWindowsSupplied(config: SupplyConfig): void {
+    for (const index of ownWindowFeeders(config)) {
+        const inserter = config.inserters[index];
+        const chest = config.chests?.find(it => it.id === inserter.source.id);
+        if (chest?.type === 'infinity-chest' && filterRowsOf(chest).some(row => row.request_count > 0 && !filtersExclude(inserter, row.item_name))) continue;
+        const name = chestName(chest?.type, inserter.source.id);
+        throw new Error(`Inserter ${inserter.id ?? index + 1} has its own enable windows, but nothing puts its items into ${name.charAt(0).toLowerCase()}${name.slice(1)}: `
+            + "remove the enable windows, or take the items from an infinity chest that supplies them.");
+    }
 }
 
 /**

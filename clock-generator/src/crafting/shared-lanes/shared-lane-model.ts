@@ -4,7 +4,7 @@ import { type WindowCycle } from "../../common/subtick-window-cycle";
 import assert from "../../common/assert";
 import { configuredPickupLaneLength } from "../../common/belt-pickup-layout";
 import { Config } from "../../config";
-import { outsideSupplyOf, withoutOutsideSupply } from "../../config/outside-supply";
+import { feedersFromOutside, outsideSupplyOf, withoutOutsideSupply } from "../../config/outside-supply";
 import { TargetType } from "../../common/enable-control-types";
 import { EntityId } from "../../entities";
 import { fullResearchHandSize, inserterSpecFor, rotationTicks } from "../../entities/inserter/metadata/inserter-spec";
@@ -120,14 +120,18 @@ export function laneFeedersOfConfig(config: Config): LaneFeeders {
  * one at the lane's entry (its `supply_tiles` before copy 1's pickup), the others downstream of it by the distance between
  * their drop positions. Each one's arm is its prototype's and quality's (`rotationTicks`), and its hand is its stack size
  * or what all research gives. Empty where the config states none, or one without a drop spot on the lane: the lane then
- * takes its items as a flow at its supply rate.
+ * takes its items as a flow at its supply rate. So does a lane that an inserter with enable windows of its own drops onto:
+ * that one is part of every copy, and the feeders beside it alone would give the lane less than it states.
  */
 export function laneFeedersOf(config: Config, belt_id: number, lane: 1 | 2): SharedLaneFeeder[] {
     const supply = outsideSupplyOf(config);
-    const on_lane = config.inserters.flatMap((inserter, index) => supply.inserters.has(index) && inserter.sink.type === TargetType.BELT
-        && inserter.sink.id === belt_id && inserter.sink.drop !== undefined && dropSpotLaneOf(inserter.sink.drop) === lane
+    const dropsOntoLane = ({ sink }: Config["inserters"][number]) => sink.type === TargetType.BELT && sink.id === belt_id
+        && (sink.drop === undefined || dropSpotLaneOf(sink.drop) === lane);
+    const on_lane = config.inserters.flatMap((inserter, index) => supply.inserters.has(index) && dropsOntoLane(inserter)
+        && inserter.sink.type === TargetType.BELT && inserter.sink.drop !== undefined
         ? [{ inserter, position: inserter.sink.drop.position }] : []);
-    if (on_lane.length === 0) return [];
+    const part_of_the_build = [...feedersFromOutside(config).inserters].some(index => !supply.inserters.has(index) && dropsOntoLane(config.inserters[index]));
+    if (on_lane.length === 0 || part_of_the_build) return [];
     const upstream = Math.min(...on_lane.map(it => it.position));
     return on_lane.sort((a, b) => a.position - b.position).map(({ inserter, position }) => {
         const prototype = inserter.prototype ?? InserterType.STACK_INSERTER, quality = inserter.quality ?? DEFAULT_INSERTER_QUALITY;
