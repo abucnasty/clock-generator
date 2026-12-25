@@ -761,7 +761,7 @@ drill is no supply that stops in the generator's checks; here it is stopped as t
 recordings window cycle for window cycle with the 2-window-cycle families.
 
 [steel-plate-26-wagon-chest-clock-controls.json](steel-plate-26-wagon-chest-clock-controls.json) holds the 2 native summaries, recorded on Factorio
-2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **Both meet their target over a baseline of one whole window cycle (11,520 ticks, 4,992 of 4,992), fall in every
+2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **Both meet their target over a baseline of one whole clock cycle (11,520 ticks, 4,992 of 4,992), fall in every
 disturbance and recover from each; the two build orders give the same summary.** A
 full plate or steel filter stops a furnace a few ticks a window cycle in some states, with no steel lost (the sample's README).
 `clock-controls.test.ts` pins each clock against the record and checks it against its native summary.
@@ -1394,7 +1394,7 @@ A loss that ends before the minute's output has fallen far takes less.
 | `lds-240` | 225 | 187.5 |
 | `electronic-circuit-2-belt-chest` | 67.5 | 67.5 |
 
-- **Lithium with 1 output swing, and `lds-240`:** the wakeups that the simulator does not have are at inserters that take from a machine and drop on a belt, not at the container. The cause is not found.
+- **Lithium with 1 output swing, and `lds-240`:** the wakeups that the simulator does not have are at inserters that take from a machine, not at the container. The simulator counts from a start without a loss, the game after the losses. After a loss a machine can keep another amount of its product, so an inserter finds only a part of its hand there and is woken again. Before the first loss of `lds-240` the game and the simulator agree. The output is the same in both states.
 - **Ore voider:** the simulator gives the returned ore back evenly, at its expected amount. The game rolls for each craft, so the wakeups of the two inserters at the car vary from cycle to cycle.
   The clock before it has 314 a minute in the game and 300 in the simulator. Both game figures come from an extra reading of the car's contents, which the recording does not hold. The count leaves out an inserter that goes to sleep and is woken in the same tick.
 - The steel wagon and the lithium clock with 7 output swings are not in the table: their cycles are longer than the recording.
