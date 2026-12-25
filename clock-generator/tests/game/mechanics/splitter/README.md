@@ -68,6 +68,8 @@ stack goes in the same tick, and all stacks go on by that part.
 As a sum: take the front stack's distance to 0, and add for each gap behind it the part beyond 64. The front stack goes in
 this tick when the sum is below 32. It then lands at 45 plus the sum on the other output. With one stack behind a front stack
 that stands at 0, it goes from a distance of 95, and at 96 it waits one tick more.
+When the next stack is 64 behind already, later gaps do
+not count: the front stack goes and lands at 45 plus its own distance to 0.
 
 **All belts before the splitter count.** A front stack stood for 64 ticks and waited for a stack that was eight belts away.
 A stack that has not come onto the first belt yet does not count.
