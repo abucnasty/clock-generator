@@ -836,7 +836,7 @@ nothing), and the drills stopped for 2. The probe counts the drops of the output
 ticks each waits for room on the belt.
 
 [grenade-clock-controls.json](grenade-clock-controls.json) holds the 4 native summaries; `clock-controls.test.ts`
-pins the generated clock, `game-runs-hold.test.ts` checks the runs, and `src/crafting/grenade-clock.generation.test.ts` checks the hand-made clock in the simulator. All four hold their target in every baseline window cycle
+pins the generated clock, `game-runs-hold.test.ts` checks the runs, and `src/crafting/builds/grenade-clock.generation.test.ts` checks the hand-made clock in the simulator. All four hold their target in every baseline window cycle
 (64 on a copy, 448 on seven) with no wait for the belt, and go back to it after every disturbance.
 On the full build each copy is judged by itself as well, as on the inserter build's three copies: each copy's four final machines
 make its 2,048 over the baseline's 3,584 ticks of whole clock cycles, with both clocks (2026-11-11, Factorio 2.1.24).
@@ -1389,14 +1389,14 @@ A loss that ends before the minute's output has fallen far takes less.
 | `container-car-mixed`, `-tank-mixed`, `-wagon-legendary-mixed` | 18.75 | 18.7 |
 | `lithium-silo-selected-staged` | 6.67 | 6.67 |
 | `lithium-silo-swings-1` | 346.67 | 266.67 |
-| `ore-voider-overbeaconed` | 121 | 100 |
+| `ore-voider-overbeaconed` | 673 | 700 |
 | `car-derived`, `car-derived-takers-last` | 200 | 200 |
 | `lds-240` | 225 | 187.5 |
 | `electronic-circuit-2-belt-chest` | 67.5 | 67.5 |
 
 - **Lithium with 1 output swing, and `lds-240`:** the wakeups that the simulator does not have are at inserters that take from a machine, not at the container. The simulator counts from a start without a loss, the game after the losses. After a loss a machine can keep another amount of its product, so an inserter finds only a part of its hand there and is woken again. Before the first loss of `lds-240` the game and the simulator agree. The output is the same in both states.
 - **Ore voider:** the simulator gives the returned ore back evenly, at its expected amount. The game rolls for each craft, so the wakeups of the two inserters at the car vary from cycle to cycle.
-  The clock before it has 314 a minute in the game and 300 in the simulator. Both game figures come from an extra reading of the car's contents, which the recording does not hold. The count leaves out an inserter that goes to sleep and is woken in the same tick.
+  The clock before it has 1,414 a minute in the game and 1,575 in the simulator. Both game figures come from an extra reading of the car's contents, which the recording does not hold. The simulator's figures are from the single start of the record. Over 12 start points it has 775 a minute on average for the selected clock and 1,475 for the one before.
 - The steel wagon and the lithium clock with 7 output swings are not in the table: their cycles are longer than the recording.
 
 The summaries of the clocks before are in the `*-clock-history-controls.json` file of each family.

@@ -173,7 +173,7 @@ jobs:
         if: steps.due.outputs.due != 'false'
         env:
           CLOCK_CORE_REQUIRED: '1'
-        run: npx --no-install vitest run --project unit --project unit-source --project core-replay --project core-replay-source --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
+        run: npx --no-install vitest run --project unit --project unit-shared --project unit-source --project core-replay --project core-replay-source --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
       - name: Peak memory and processor time
         if: always()

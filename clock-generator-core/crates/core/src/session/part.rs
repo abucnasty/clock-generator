@@ -651,6 +651,7 @@ impl Parts {
                     return Err(format!("part: a bar of {progress} or a bonus of {bonus} for {}", labels.machines[m]));
                 }
                 let a = &mut world.machines[m];
+                a.drop_held_craft();
                 a.seconds = progress * a.recipe_seconds;
                 a.bonus_progress = bonus;
                 world.machines_changed();
