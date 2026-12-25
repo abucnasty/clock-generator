@@ -1,7 +1,7 @@
 import { ItemMap, type ItemRef } from "../../data/item-ref";
 import { FactorioBlueprint } from "../../blueprints/blueprint";
 import { Config } from "../../config";
-import { Entity, EntityId, handSizeFor, Inserter } from "../../entities";
+import { Chest, Entity, EntityId, handSizeFor, Inserter, type ReadableEntityRegistry } from "../../entities";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { isDeadEnd } from "../../entities/traits/lane-facts";
 import { FactorioInserterState } from "../../state/factorio-state-names";
@@ -154,6 +154,12 @@ export interface CountedInserter extends InserterEnds {
     pickup_has_backpressure?: boolean;
 }
 
+/** Whether an inserter takes from a container that can run empty: any but an infinity chest */
+export function takesFromContainer(registry: Pick<ReadableEntityRegistry, "getEntityById">, inserter: Inserter): boolean {
+    const source = registry.getEntityById(inserter.source.entity_id);
+    return source !== null && Entity.isChest(source) && !Chest.isInfinityChest(source);
+}
+
 /** The machines at the ends of every inserter of the config, and what is at each of their ends */
 export function countedInserters(config: Config): CountedInserter[] {
     const machineId = (entity_id: EntityId) => EntityId.isMachine(entity_id) ? entity_id.id : null;
@@ -171,6 +177,7 @@ export function countedInserters(config: Config): CountedInserter[] {
         source_machine_id: machineId(inserter.source.entity_id),
         sink_machine_id: machineId(inserter.sink.entity_id),
         ...(placers.has(inserter.source.entity_id.id) && { source_placer_id: placers.get(inserter.source.entity_id.id)! }),
+        ...(takesFromContainer(registry, inserter) && { takes_from_container: true }),
         return_ticks: returnTicksOf(inserter.animation.rotation.ticks),
         handSizeOf: (item_name: ItemRef) => handSizeFor(inserter, item_name),
         ...(belt_lines.has(inserter.entity_id.id) && { belt_lines: belt_lines.get(inserter.entity_id.id)! }),

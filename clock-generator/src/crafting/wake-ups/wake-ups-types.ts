@@ -51,6 +51,8 @@ export interface WatchingInserter {
      * target): its placings wake it while it waits there for items. Null or absent for any other source.
      */
     source_placer_id?: string | null;
+    /** Whether it takes from a container that can run empty (a chest, a vehicle, a wagon or a silo, no infinity chest) */
+    takes_from_container?: boolean;
     /** The state the game shows for it after each tick (`defines.entity_status`) */
     states: readonly string[];
     /**
