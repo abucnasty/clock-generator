@@ -46,9 +46,8 @@ const STRAIGHT_FAR_LANE_DIFFERS = new Set([
 ].map(text => `normal inserter ${text}, side-straight, far`));
 
 /**
- * Whether the same pickup as one of two items, but with one item on the far lane, differs from the game. A hand takes the
- * far lane's item only when the sink takes no more of the near one's, which the recordings of two items show on some belts
- * and belt stacks only. So a pickup of two items is admitted only where the far lane alone matches too.
+ * Whether the same pickup as one of two items, but with one item on the far lane, differs from the game. Its own recordings
+ * change to the far lane a few times only, so a pickup of two items is admitted only where the far lane alone matches too.
  */
 export function farLaneAloneDiffers(key: KindKey): boolean {
     if (key.lanes !== "two-items") return false;

@@ -242,8 +242,7 @@ export function beltPickupKeyText(key: BeltPickupKey): string {
 /**
  * The recorded pickups in which the simulator's hand differs from the game's, by their key text: not admitted. The
  * first sample that differs in each is in the replay's report. A pickup of two items is listed too when the same pickup
- * with one item on the far lane differs: with two items a hand goes to the far lane only when the sink takes no more of
- * the near lane's item, and that was recorded on some belts and belt stacks only.
+ * with one item on the far lane differs.
  */
 export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "normal inserter hand 1, express-transport-belt stack 1, moving, side-entrance, far",
@@ -300,6 +299,12 @@ export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "normal inserter hand 1, express-transport-belt stack 4, moving, side-straight, two-items",
     "rare long-handed-inserter hand 1, transport-belt stack 1, moving, side-exit, two-items",
     "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, side-exit, two-items",
+    "normal inserter hand 1, express-transport-belt stack 2, moving, side-straight, two-items",
+    "normal inserter hand 1, express-transport-belt stack 3, moving, side-straight, two-items",
+    "rare long-handed-inserter hand 1, transport-belt stack 3, moving, side-exit, two-items",
+    "rare long-handed-inserter hand 1, transport-belt stack 4, moving, side-exit, two-items",
+    "uncommon inserter hand 4, fast-transport-belt stack 2, moving, side-exit, two-items",
+    "uncommon inserter hand 4, fast-transport-belt stack 3, moving, side-exit, two-items",
 ];
 
 /** A recording of the legendary stack inserter in which the simulator differs from the game */

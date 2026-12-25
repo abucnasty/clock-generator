@@ -21,7 +21,7 @@ import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
- * Belt pickup by every inserter kind, against the game: each trace of the fixture (17,152 recordings of Factorio:
+ * Belt pickup by every inserter kind, against the game: each trace of the fixture (20,397 recordings of Factorio:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
  * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
