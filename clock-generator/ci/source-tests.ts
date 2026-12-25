@@ -15,6 +15,6 @@ export const source_tests: Readonly<Record<string, string>> = {
     'src/crafting/search/models/ordinary-wiring.test.ts': MOCKS,
     'src/crafting/search/models/ordinary.test.ts': MOCKS,
     'src/crafting/slot-limited-chest-clock.test.ts': MOCKS,
-    'src/crafting/staged-exhaustive.test.ts': MOCKS,
+    'src/crafting/alternatives/staged-exhaustive.test.ts': MOCKS,
     'tests/core/output-share-backoff-primitive.test.ts': MOCKS,
 };

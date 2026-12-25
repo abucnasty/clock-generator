@@ -10,8 +10,8 @@ import { compareItems, sameItem } from "../data/item-ref";
  */
 import { ItemName } from "../data";
 import { Entity, EntityId, ReadableEntityRegistry } from "../entities";
-import { machineNameOf } from "./machine-name";
-import { capitalized, insertersInSentence, NO_BUILD, textWords, type BuildToName } from "./entity-name";
+import { machineNameOf } from "./names/machine-name";
+import { capitalized, insertersInSentence, NO_BUILD, textWords, type BuildToName } from "./names/entity-name";
 
 /** Two inserters that bring the same item to a machine, at least one of which brings another item too */
 export interface SharedItemDeadlockRisk {

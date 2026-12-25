@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import data from "../../resources/data-filtered.json";
 import { encodeBlueprintFile } from "../blueprints/serde";
 import { ConfigSchema } from "../config/schema";
-import { generateClockAlternatives } from "../crafting/alternatives";
+import { generateClockAlternatives } from "../crafting/alternatives/alternatives";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { itemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";

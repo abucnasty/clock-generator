@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
-import { generateClockAlternatives } from "../../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../../src/crafting/alternatives/alternatives";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { gearRow, gearRowEuclideanWindows } from "../../../configs/gear-row";
 

@@ -2,14 +2,14 @@ import { expect, it, vi } from "vitest";
 import { sample } from "../../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../../config/config-browser";
 import { OpenRange } from "../../../data-types";
-import { planClockAlternatives } from "../../alternatives-plan";
-import { runCoordinatedSourcesTask } from "../../alternatives-tasks";
+import { planClockAlternatives } from "../../alternatives/alternatives-plan";
+import { runCoordinatedSourcesTask } from "../../alternatives/alternatives-tasks";
 import { quiet, sharedPlan } from "../../candidates/coordinated-sources-groups";
 import type { CoordinatedSourcesPart } from "../../candidates/coordinated-sources-parts";
 import * as polling from "../../candidates/round-robin-polling";
-import type { SerializableClockWindows } from "../../clock";
+import type { SerializableClockWindows } from "../../clock/clock";
 import { proposeChest } from "../../kepler/propose";
-import { withMakerLog, type MakerLogEvent } from "../../maker-log";
+import { withMakerLog, type MakerLogEvent } from "../../run-log/maker-log";
 
 it("keeps the comparison out of the ordinary task plan even on the supported chest build", () => {
     const build = parseConfigFromObject(sample());

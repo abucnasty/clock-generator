@@ -7,6 +7,7 @@
 -- {product = count}: a trial each, from an empty machine and a full chest, with these products in its output.
 -- A craft scenario: {name, entity, recipe, modules, inputs, output, refill, feeds, takers}. A machine that crafts.
 --   inputs, output  what the script puts in the machine at the start
+--   bonus           the productivity bar at the start
 --   refill          {name, below, to}: the script tops the ingredient up, so no inserter is needed for it
 --   feeds           {item, inserter}: an inserter from an infinity chest into the machine
 --   takers          {item, inserter, from}: a filtered inserter out of the machine into a voiding chest, kept still by
@@ -173,6 +174,7 @@ for index, spec in ipairs(options.crafts) do
     for row, it in ipairs(spec.takers or {}) do arm(it, row - 1, 1, "take") end
     put(run.output, spec.output, spec.name)
     put(run.input, spec.inputs, spec.name)
+    if spec.bonus then run.entity.bonus_progress = spec.bonus end
     run.log = {}
     craft_runs[index], info.crafts[index] = run, facts
 end

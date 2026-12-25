@@ -31,7 +31,7 @@ describe.each(copies)("$name", ({ copy, recording }) => {
     });
 });
 
-/** The simulator's answer, and the wait without the part of the step that is left. One copy is enough; README.md has the others. */
+/** No wait, and the wait without the part of the step that is left. One copy is enough; README.md has the others. */
 test.each<Rule["refused_head"]>(["at-once", "next-at-64"])("the game's rows refute: %s", refused_head => {
     const [{ copy, recording }] = copies;
     expect(differences(recording, replay(copy, recording, { ...RULE, refused_head })).map(({ lane }) => lane)).toEqual([1, 2]);

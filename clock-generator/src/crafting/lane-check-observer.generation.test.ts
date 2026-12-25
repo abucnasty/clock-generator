@@ -1,13 +1,13 @@
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./alternatives";
-import { type ClockAlternativesResult } from "./alternatives-types";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { type ClockAlternativesResult } from "./alternatives/alternatives-types";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { readFileSync } from "fs";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import type { MakerLogEvent } from "./maker-log";
+import type { MakerLogEvent } from "./run-log/maker-log";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { JudgedConfigHash, JudgedConfigInput } from "./judged-config-hash";
 import type { ClockOnCopies } from "./copies-verdict";

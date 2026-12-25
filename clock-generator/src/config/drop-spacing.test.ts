@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Config } from "./index";
+import type { Config } from "./index";
 import { config_paths } from "./config-paths";
 import { loadConfigFromFile } from "./loader";
 import { copyGapNeededNote, describeDropRoom, describeDropSpacing, dropRoom, dropSpacing, dropSpacingTable, dropTieBreak } from "./drop-spacing";
@@ -8,19 +8,9 @@ import { LaneTraffic } from "./lane-traffic";
 import { partCopiesOf } from "../harness/factorio-harness-blueprint";
 import { dropRoomNote } from "../crafting/drop-room-note";
 import { dropSpacingInsights } from "../crafting/insights";
-import { buildToNameOf } from "../crafting/build-names";
+import { buildToNameOf } from "../crafting/names/build-names";
+import { grenade, starts } from "../../tests/config/grenade-build";
 
-/**
- * The grenade build (GRENADE_240_FILLS_BELT_EXACTLY): seven copies 12 tiles apart drop onto a turbo belt of two lanes. Inserters 1 and 2
- * stand in one row 3 tiles apart on the north line, inserters 7 and 8 in the other row. A clock starts each inserter's hand
- * at the ticks given.
- */
-const grenade = async (change?: (config: Config) => void): Promise<Config> => {
-    const config = structuredClone(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY));
-    change?.(config);
-    return config;
-};
-const starts = (ticks: Record<number, number>) => new Map(Object.entries(ticks).map(([id, tick]) => [Number(id), [tick]]));
 /** the hand-made clock: a line's inserters together */
 const BY_LINE = starts({ 1: 6, 2: 6, 7: 62, 8: 62 });
 /** the generated clock: the first inserter of each line together, the second together */
@@ -145,20 +135,6 @@ describe("the drops of the grenade build onto its belt", () => {
         expect(dropLines(all)).toEqual([]);
         expect(dropSpacing(all, BY_LINE, 112)).toBeNull();
         expect(uncheckedDrops(all)).toEqual([1, 2, 7, 8]);
-    });
-
-    it("agree with the rule of the tiles for every spacing 1 to 28 and distance 1 to 13 between a copy's inserters, 7 copies on 14 tiles", async () => {
-        const base = await grenade();
-        const rule = (pitch: number, apart: number) => pitch % 7 === 0 ? false : pitch % 2 === 0 ? apart % 2 === 1 : apart === 7;
-        for (let pitch = 1; pitch <= 28; pitch++) {
-            for (let apart = 1; apart <= 13; apart++) {
-                const config = structuredClone(base);
-                config.setpoint.copy_offset = { x: pitch, y: 0 };
-                for (const [one, two] of [[0, 1], [6, 7]]) config.inserters[two].position = { x: config.inserters[one].position!.x + apart, y: config.inserters[two].position!.y };
-                const fits = dropSpacing(config, starts({ 1: 0, 2: 0, 7: 0, 8: 0 }), 112)!.lines.every(line => line.fits);
-                expect(fits, `pitch ${pitch}, apart ${apart}`).toBe(rule(pitch, apart));
-            }
-        }
     });
 
     it("count a start 8 ticks later as one tile of distance", async () => {

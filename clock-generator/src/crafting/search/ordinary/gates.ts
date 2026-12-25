@@ -1,5 +1,5 @@
 import type { PreferenceModel } from "../models/ordinary";
-import type { ClockAlternativeTask, ClockAlternativeRun } from "../../alternatives-types";
+import type { ClockAlternativeTask, ClockAlternativeRun } from "../../alternatives/alternatives-types";
 import { openOrdinaryModel, derivedQualifies, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel, type StableClockOnOffer } from "../rank";
 import { type ClockRanking, type FindQualification } from "../verification/eligibility";
 

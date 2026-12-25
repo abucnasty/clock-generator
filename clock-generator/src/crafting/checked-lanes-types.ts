@@ -4,15 +4,16 @@ import type { Config } from '../config/schema';
 import type { Logger } from '../common/logger';
 import { recipeForItemTransfers } from '../config/output-transfer';
 import { withoutOutsideSupply } from '../config/outside-supply';
-import { heaviestLoad, laneLoads } from '../config/lane-capacity-validator';
+import { fraction } from '../data-types/fraction';
+import { dropLoadOnLane, heaviestLoad, laneLoads } from '../config/lane-capacity-validator';
 import { isEitherLaneBelt } from '../entities/inserter/inserter';
 import { carriedItemsOf, laneFactsOfConfig } from '../entities/traits/build-traits';
 import { withByProductLanes } from '../config/by-product-lanes';
 import { beltLaneFactsOf, LaneEnd, LaneSharing } from '../entities/traits/lane-facts';
 import type { LaneRole } from '../entities/traits/lane-role';
 import { fractionOf, Ratio } from '../entities/traits/ratio';
-import { buildToNameOf } from './build-names';
-import { capitalized, inserterNameInText, lanesInSentence, listedInText, textWords, theName, type BuildToName } from './entity-name';
+import { buildToNameOf } from './names/build-names';
+import { capitalized, inserterNameInText, lanesInSentence, listedInText, textWords, theName, type BuildToName } from './names/entity-name';
 import { figure } from './other-clocks';
 import { takenTogether } from './shared-lane-lanes';
 import type { CopiesTrialVerdict, JudgedKeyUnavailable } from './shared-lane-trial';
@@ -534,20 +535,22 @@ export function copiesAtFullJoin(losses: readonly SharedLaneLoss[], sum = false)
 
 
 /**
- * The copies' together on a lane, from the targets' takes and drops of one copy (laneLoads) times the copies. The drops
- * onto a belt whose drops name no lane are read by their sides (laneLoadsWithSides): the side that is fullest for what it
- * carries, given as the belt's lane 1.
+ * The copies' together on a lane, from the targets' takes and drops of one copy (laneLoads) times the copies. Drops that name
+ * no lane are read by the side they land on, as the warnings read them (laneLoadsWithSides): on a belt that lists the item on
+ * both lanes, what lands on this lane (dropLoadOnLane); on an either-lane belt, the side that is fullest for what it carries,
+ * given as the belt's lane 1.
  */
 export function togetherOf(config: Config, lane: BuildLane, loads: ReturnType<typeof laneLoads> | null, side_loads: ReturnType<typeof laneLoads> | null): LaneTogether | null {
     const kind = lane.role === "output" ? "drop" : "take";
     const one_lane = kind === "drop" && isEitherLaneBelt(config.inserters, lane.belt_id);
-    const from = one_lane ? side_loads : loads;
-    if (from === null) return null;
-    const of_belt = from.filter(load => load.kind === kind && load.belt_id === lane.belt_id && (one_lane || load.lanes.includes(lane.lane)));
-    if (of_belt.length === 0) return null;
-    const load = one_lane ? heaviestLoad(of_belt)
-        : of_belt.find(it => it.lanes.length === 1) ?? of_belt.reduce((a, b) => b.lanes.length > a.lanes.length ? b : a);
+    if (loads === null || side_loads === null) return null;
+    const onBelt = (from: ReturnType<typeof laneLoads>) => from.filter(load => load.kind === kind && load.belt_id === lane.belt_id);
+    const of_lane = onBelt(loads).filter(load => one_lane || load.lanes.includes(lane.lane));
+    if (of_lane.length === 0) return null;
     const copies = config.setpoint.copies;
+    const load = one_lane ? heaviestLoad(onBelt(side_loads))
+        : kind === "drop" ? dropLoadOnLane(config.belts.find(belt => belt.id === lane.belt_id)!, onBelt(side_loads), lane.lane, fraction(copies))
+        : of_lane.find(it => it.lanes.length === 1) ?? of_lane.reduce((a, b) => b.lanes.length > a.lanes.length ? b : a);
     return { kind, items_per_second: rounded(load.items_per_second.toDecimal() * copies), lanes: one_lane && load.lanes.length === 1 ? [1] : [...load.lanes],
         ...(kind === "drop" && { carries_per_second: rounded(load.capacity_per_second.toDecimal()) }) };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     aggregateRecoveryCoverage, clockVerdictOf, copiesRecoveryCoverage, type ClockAssessment, type RecoveryCoverage,
 } from "../../assessment";
-import type { DisturbanceTrialVerdict } from "../../disturbance-trial";
+import type { DisturbanceTrialVerdict } from "../../trial/disturbance-trial";
 import type { CopiesTrialVerdict } from "../../shared-lane-trial";
 import { findFailedClause, recoveryUntried, type FindTopology } from "./eligibility";
 

@@ -4,7 +4,7 @@ import { config_paths } from "../config/config-paths";
 import { FeasibilityError } from "../config";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { capturePreflightRefusal } from "../../tests/crafting/plan/preflight-test-helpers";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 
 describe("why a build is refused", () => {
     // a hand of 2 every 8 ticks takes at most 15 packs a second out of a copy (the simulator's inserter, free-running, moves

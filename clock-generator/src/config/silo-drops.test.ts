@@ -4,7 +4,7 @@ import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import { itemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";
-import { generateClockAlternatives } from "../crafting/alternatives";
+import { generateClockAlternatives } from "../crafting/alternatives/alternatives";
 import { targetRateMaxOf } from "../crafting/plan/max-rate";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { importBlueprint, type ImportInputs } from "../import";

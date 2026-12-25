@@ -14,7 +14,8 @@ import {
 } from '@mui/material';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { afterFocusRelease } from '../useConfigurationFocus';
-import { useConfigurationActions, useConfigurationState } from '../useConfiguration';
+import type { ConfigurationState } from '../configurationTypes';
+import { ConfigurationStateContext, useConfigurationActions, useConfigurationState } from '../useConfiguration';
 import { flushSync } from 'react-dom';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useAnnounce } from '@/hooks/useMessages';
@@ -117,11 +118,17 @@ function DrillEditSection({
 // ---- Main dialog ----
 
 export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDelete }: EntityEditDialogProps) {
+    const current_page = useConfigurationState();
+    // The page as it was when Delete was pressed: the dialog shows the deleted entity until it has faded out, while the
+    // page's rows are without it and the next one may have its number
+    const [page_before_delete, setPageBeforeDelete] = useState<ConfigurationState | null>(null);
+    if (open && page_before_delete) setPageBeforeDelete(null);
+    const page = page_before_delete ?? current_page;
     const {
         config: { machines, inserters, belts, chests, setpoint: { copies } }, drill_configs: drills, recipe_names,
         item_names_composite: item_names, mined_item_names, getRecipeInfo, laneFactsOf,
         output_transfers, output_generation_issues, output_transfers_loading,
-    } = useConfigurationState();
+    } = page;
     const { patchMachine, updateInserter, updateBelt, updateChest, updateDrill, undoable, fixOutputRoute, editOutputInserter } = useConfigurationActions();
     const announce = useAnnounce();
     const crafting_machines = useCraftingMachines();
@@ -145,11 +152,13 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
     }, [entity_type, entity_id, machines, inserters, belts, chests, drills]);
     const drill_target_build = useMemo(() => ({ machines, belts, chests, inserters, drills }), [machines, belts, chests, inserters, drills]);
     const deleteEntity = () => {
-        if (!entity_type) return;
+        // a dialog that fades out still has the button, and its row may be gone
+        if (!open || !entity_type) return;
         const remove = {
             machine: undoable.removeMachine, belt: undoable.removeBelt, chest: undoable.removeChest,
             inserter: undoable.removeInserter, drill: undoable.removeDrill,
         }[entity_type];
+        setPageBeforeDelete(page);
         onDelete?.();
         remove(entityIndex);
         onClose();
@@ -160,8 +169,8 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
     const saved_inserter = entity_type === 'inserter' ? entity as InserterFormData | null : null;
     const opening = open && entity ? `${saved_chest?.type ?? entity_type}:${entity._uuid}` : null;
     const [open_count, setOpenCount] = useState(0);
-    // Keep the inserter draft through the closing transition, then reset with the panel on reopen.
-    const draft_key = saved_inserter ? `${open_count}:${saved_inserter._uuid}` : opening;
+    // Keep the draft of an inserter or a deleted entity through the closing transition, then reset with the panel on reopen.
+    const draft_key = entity && (open || page_before_delete || saved_inserter) ? `${open_count}:${entity._uuid}` : null;
     // A switch changes the shape of the row. Compare against the same conversion Save will apply.
     const [switched, setSwitched] = useState<ChestType | null>(null);
     const chest_base = useMemo(() => saved_chest && switched ? switchedChest(saved_chest, switched) : saved_chest, [saved_chest, switched]);
@@ -174,7 +183,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
         return belt.lanes.some(lane => lane.consumption_per_second !== undefined) ? { ...fields, ...beltStrategyUpdate(belt, 'normal') } : fields;
     }, [entity_type, base, fields]);
     // An inactive chest setting follows the latest row unless it too was edited before switching.
-    const memory = useDraftFields<NonNullable<ChestFormData['_chest_settings']>>(chest_base?._chest_settings ?? {}, opening);
+    const memory = useDraftFields<NonNullable<ChestFormData['_chest_settings']>>(chest_base?._chest_settings ?? {}, draft_key);
     const draft = useMemo(() => base && {
         ...base, ...edits, ...(chest_base && switched && { _chest_settings: { ...chest_base._chest_settings, ...memory.fields } }),
     } as typeof entity, [base, edits, chest_base, switched, memory.fields]);
@@ -285,7 +294,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
 
     const machine_entity = draft && entity_type === 'machine' ? draft as MachineFormData : null;
     const { facts: machine_facts, error: machine_facts_error, updating: machine_facts_updating } = useMachineFacts(
-        machine_entity ?? { recipe: null, productivity: 0, crafting_speed: 1 }, open);
+        machine_entity ?? { recipe: null, productivity: 0, crafting_speed: 1 }, open || page_before_delete !== null);
     const saved_machine = entity_type === 'machine' ? entity as MachineFormData | null : null;
     // The saved routes describe this draft only while it keeps the recipe, machine and result target.
     const routes_match_draft = machine_entity && saved_machine && sameRecipe(machine_entity.recipe, saved_machine.recipe)
@@ -293,7 +302,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
     const machine_routes = routes_match_draft ? machineOutputRoutes(output_transfers, output_generation_issues, entity_id) : { transfer: null, issues: [] };
 
     return (
-        <>
+        <ConfigurationStateContext value={page}>
             <EditingDialog
                 open={open}
                 onClose={requestClose}
@@ -422,6 +431,6 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                     onClose();
                 }}
             />
-        </>
+        </ConfigurationStateContext>
     );
 }

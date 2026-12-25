@@ -3,7 +3,7 @@ import assert from "../../../common/assert";
 import { assertIsInserter, assertIsMachine, Entity, EntityId, ReadableEntityRegistry } from "../../../entities";
 import { EntityTransferCount, EntityTransferCountMap } from "./swing-counts";
 import type Fraction from "../../../data-types/fraction";
-import { CodedError, reasonOf, type MakerReason } from "../../maker-log";
+import { CodedError, reasonOf, type MakerReason } from "../../run-log/maker-log";
 
 /**
  * Euclidean Swings the insertion limits do not allow: an inserter into a machine would have to swing more often in a

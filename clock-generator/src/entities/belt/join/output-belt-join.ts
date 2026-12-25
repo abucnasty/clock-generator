@@ -118,6 +118,7 @@ export function outputBeltJoinOf(geometry: OutputBeltGeometry): OutputBeltJoin {
             ...(splitter !== undefined && { splitters: [{ inputs: { left: pair("input", "left"), right: pair("input", "right") },
                 outputs: { left: pair("output", "left"), right: pair("output", "right") },
                 input_priority: splitter.input_priority, output_priority: splitter.output_priority }] }),
+            drops: [...drops.values()],
         },
         drops,
         infinite_end_lines,

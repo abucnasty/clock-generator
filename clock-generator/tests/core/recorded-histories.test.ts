@@ -17,7 +17,7 @@ const recordsOf = (file: string): any[] => zlib.zstdDecompressSync(fs.readFileSy
 
 test('the histories of real runs are accepted by hand, and are what the schemas make of them', () => {
     const configs = new Map<string, string>();
-    const last_run = new Map<string, { config: string; options: string }>();
+    const last_run = new Map<string, { config: string; copies?: string; options: string }>();
     for (const record of recordsOf('requests.jsonl.zst')) {
         if (record.sha256 !== undefined) configs.set(record.sha256, record.text);
         else last_run.set(record.job, record);
@@ -26,7 +26,9 @@ test('the histories of real runs are accepted by hand, and are what the schemas 
     let changes = 0, transfers = 0;
     for (const [job, request] of last_run) {
         const config = configs.get(request.config)!;
-        const answer = recordedCoreRun(JSON.stringify({ config, options: request.options, members: { final_history: true, transitions: true } }));
+        // a run of all copies of a build comes with its copies record
+        const copies = request.copies && configs.get(request.copies);
+        const answer = recordedCoreRun(JSON.stringify({ config, options: request.options, copies, members: { final_history: true, transitions: true } }));
         const states = decodeCorpusValue(answer.transitions);
         const history = decodeCorpusValue(answer.final_history);
         expect(transitionsRead(states), job).toBe(states);

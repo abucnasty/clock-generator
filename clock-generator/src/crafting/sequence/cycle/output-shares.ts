@@ -5,10 +5,10 @@ import type { Config } from "../../../config";
 import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
 import { Entity, handSizeFor, type Machine, type ReadableEntityRegistry } from "../../../entities";
 import { mainProductRateOf, traitsOf } from "../../../entities/traits/traits-of";
-import { CodedError, reasonOf, type MakerReason } from "../../maker-log";
+import { CodedError, reasonOf, type MakerReason } from "../../run-log/maker-log";
 import type { Balance } from "../../plan";
 import { periodLimitViolation, SIMULATION_BUDGET_TICKS } from "../../plan/clock-window-cycle-limit";
-import type { TargetProductionRate } from "../../target-production-rate";
+import type { TargetProductionRate } from "../../generate/target-production-rate";
 import { EntityTransferCountMap, outputPathOf } from "./swing-counts";
 
 interface OutputMachine {

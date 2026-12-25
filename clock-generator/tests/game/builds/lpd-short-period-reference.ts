@@ -2,7 +2,7 @@ import path from "node:path";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {type PlanningConfig, withPlanningPeriod} from "../../../src/config/planning-period";
 import type {Config} from "../../../src/config/schema";
-import {stockSeriesOf, type StockRecording} from "../../../src/crafting/machine-stock";
+import {stockSeriesOf, type StockRecording} from "../../../src/crafting/wake-ups/machine-stock";
 import {itemRef, type ItemRef} from "../../../src/data/item-ref";
 import {OverloadMultiplier} from "../../../src/entities/machine/traits/overload-multiplier";
 import {RecipeMetadata} from "../../../src/entities/machine/recipe/recipe-metadata";

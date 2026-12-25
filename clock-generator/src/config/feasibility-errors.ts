@@ -1,6 +1,6 @@
 import type { ItemRef } from '../data/item-ref';
 import { rateText, type SetpointRate } from './setpoint-rate';
-import { placedChestInSentence, textWords, type BuildToName } from '../crafting/entity-name';
+import { placedChestInSentence, textWords, type BuildToName } from '../crafting/names/entity-name';
 
 /** A rate with at most two decimals, more when two decimals would show it equal to what it is compared with */
 export function formatRate(value: number, against?: number): string {

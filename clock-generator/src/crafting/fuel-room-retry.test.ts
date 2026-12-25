@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withFuelHandRoomWhereNeeded } from "./alternatives-definitions";
+import { withFuelHandRoomWhereNeeded } from "./alternatives/alternatives-definitions";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 

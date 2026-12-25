@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
-import { type ClockAlternative } from "./alternatives-types";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
+import { type ClockAlternative } from "./alternatives/alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { laneFactsOfConfig } from "../entities/traits/build-traits";
 import { OutputBeltSchema, outputBeltProblems } from "../config/output-belt";
-import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
+import { withTickLedger, type TickLedgerRow } from "./run-log/tick-ledger";
 import { judgeSharedLanes } from "./shared-lane-verdict";
 import { recordedClockOf } from "../../tests/configs/recorded-clock";
 

@@ -1,8 +1,8 @@
 import { compareListed, compareRank, ordinaryModel, type PreferenceModel } from "./models/ordinary";
-import type { ClockAlternative, ClockAlternativeRun } from "../alternatives-types";
-import type { SerializableClockWindows } from "../clock";
+import type { ClockAlternative, ClockAlternativeRun } from "../alternatives/alternatives-types";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
-import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../output-swing-pass";
+import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../generate/output-swing-pass";
 import { selectableAsStable, type ClockRanking, type FindQualification } from "./verification/eligibility";
 
 type FindListingClock = Pick<ClockAlternative, "ranking" | "qualification" | "judged_output_wait" | "verdict">;

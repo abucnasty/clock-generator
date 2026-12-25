@@ -3,7 +3,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { clockOfPlan, type PlannedClock } from "./plan/unclocked-run";
 import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run-build";
-import { laneHandRoomTicks } from "./clock";
+import { laneHandRoomTicks } from "./clock/clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // Iron bacteria cultivation at 380 a second with 6 output swings each output cycle, its selected clock: a window cycle

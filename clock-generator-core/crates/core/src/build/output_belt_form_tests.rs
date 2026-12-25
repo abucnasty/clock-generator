@@ -35,6 +35,13 @@ fn onto_word(entity: Layout) -> &'static str {
     }
 }
 
+fn sample_config(file: &str) -> Config {
+    let mut sample: Value = serde_json::from_str(&std::fs::read_to_string(format!("{SAMPLES}/{file}")).expect("the sample")).expect("JSON");
+    // the sample file's format version is the generator's, not a config member
+    sample.as_object_mut().expect("an object").remove("format");
+    config_of_value(sample).expect("the config")
+}
+
 /// The join of a config's section in the words of `output_lines`, with its loader lines (`OutputLineForm`)
 fn form_of(config: &Config) -> Value {
     let section = section_of(config).expect("the section").expect("a section");
@@ -91,10 +98,7 @@ fn form_of(config: &Config) -> Value {
 #[test]
 fn the_core_join_of_each_hand_section_equals_the_accessor_form() {
     for file in HAND_SECTION_SAMPLES {
-        let mut sample: Value = serde_json::from_str(&std::fs::read_to_string(format!("{SAMPLES}/{file}")).expect("the sample")).expect("JSON");
-        // the sample file's format version is the generator's, not a config member
-        sample.as_object_mut().expect("an object").remove("format");
-        let config = config_of_value(sample).expect("the config");
+        let config = sample_config(file);
         let name = file.rsplit('/').next().expect("a name");
         let form: Value = serde_json::from_str(&std::fs::read_to_string(format!("{FORMS}/{name}")).expect("the form")).expect("JSON");
         let ours = form_of(&config);
@@ -103,4 +107,31 @@ fn the_core_join_of_each_hand_section_equals_the_accessor_form() {
         }
         assert_eq!(ours, form, "{file}");
     }
+}
+
+/// Both ways into the run give the join the inserters' drops, so both cut the lanes before a splitter at the same places. The
+/// drop onto the logistic science build's splitter lane has 3 belts between, which the game cuts 435 from the splitter
+/// (`drop-3-belts` in clock-generator/tests/game/mechanics/splitter/side-load-cases.ts)
+#[test]
+fn both_sections_cut_the_lanes_before_a_splitter_alike() {
+    let mut splitters = 0;
+    for file in HAND_SECTION_SAMPLES {
+        let config = sample_config(file);
+        let section = section_of(&config).unwrap().unwrap();
+        let join = join_of(&geometry(&section, copy_spacing_of(&config).unwrap()).unwrap()).unwrap();
+        let (belt, _, _) = model_of(&join, 0).unwrap();
+        let cuts = |belt: &OutputBelt| belt.lines.iter().filter(|l| l.splitter_input.is_some()).map(|l| l.cut).collect::<Vec<_>>();
+        let mut form: Value = serde_json::from_str(&std::fs::read_to_string(format!("{FORMS}/{}", file.rsplit('/').next().unwrap())).unwrap()).unwrap();
+        form.as_object_mut().unwrap().remove("end_lines");
+        form["terminal_lanes"] = json!([]);
+        form["fallbacks"] = json!([]);
+        let graph = serde_json::from_value::<crate::contracts::output_lines::OutputLines>(form).unwrap().decoded().unwrap();
+        assert_eq!(cuts(&replay_output_lines(&graph).unwrap().0), cuts(&belt), "{file}");
+        splitters += belt.splitters.len();
+        if file.ends_with("logistic-240.json") {
+            let cut: Vec<i64> = cuts(&belt).into_iter().filter(|&cut| cut != crate::output_belt::NO_CUT).collect();
+            assert_eq!(cut, [435], "{file}");
+        }
+    }
+    assert_eq!(splitters, 2, "the automation science and logistic science samples have a splitter");
 }

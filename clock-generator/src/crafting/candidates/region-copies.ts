@@ -1,6 +1,6 @@
 // This step makes windows only by copying windows the clock already has from one region onto its copies, moved by one shift.
 import type { Config } from "../../config";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import { regionOrbitsOfConfig, type FoundOrbit, type RegionOrbit } from "../graph/regions";
 import { currentBuildRegions } from "../graph/build-regions";
 import { costKey } from "../search";

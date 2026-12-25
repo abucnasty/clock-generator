@@ -57,8 +57,8 @@ not changed for them.
 
 ## With priorities: the output with the priority is shut
 
-The shut output is full. When does the front stack of an input go to the other output? The simulator sends it on at once. The
-game often makes it wait. The rule here is for an empty other input;
+The shut output is full. When does the front stack of an input go to the other output? Often it waits. The simulator follows
+the rule, with [some limits](#what-the-simulator-does). The rule here is for an empty other input;
 [what a stack on the other input does](#turns-underground-belts-side-belts-and-the-other-input) comes after it.
 
 **The rule.** The front stack goes when the next stack is 64 behind it, or when no other stack is on the belts before the
@@ -148,15 +148,15 @@ before the game. The [copies](side-load-cases.ts) have 13 known shapes and 21 he
 splitter stop to count on that lane:
 
 - Only the stacks between the splitter and the cut count and close up.
-- With none there, a front stack that has no room waits at 0, however long the belts stay empty. It goes when the next stack,
-  from beyond the cut, is within 64.
+- With none there, a front stack that has no room waits at 0, however long the belts stay empty. When the next stack is
+  past the cut, the rule above applies again. So as the only one there, that stack frees the front stack from a distance of 95.
 - **The place.** After a side load the cut is one belt nearer to the splitter than the tile that takes the side load. When
   the lane next to that tile is the inner lane of a turn, it is one belt further, before that turn. After an inserter's drop
   it is two belts nearer than the tile.
 - **No cut** came with a side load onto the last belt before the splitter, nor with a drop one belt before it. All belts
   keep counting there.
-- **The tick** is another one in each copy: from at most 30 to at least 571 ticks after the first side load or drop. More
-  side loads on the same tile do not change it. There is no rule for it here: the ticks are measured, copy by copy.
+- **The tick** is another one in each copy: at most 78 ticks after the first side load or drop in one, at least 567 in
+  another. More side loads on the same tile do not change it. There is no rule for it here: the ticks are measured, copy by copy.
 - A later side load nearer to the splitter brings a second cut, nearer too.
 - No lane was seen to go back to the longer count. `side-load-drawn-2` has one side load, at tick 312, and its cut by
   tick 405. All belts do not count again there up to tick 1169.
@@ -225,6 +225,43 @@ Each other rule has wrong choices in both orders:
 Twelve of the copies are kept in [side-load-recordings/](side-load-recordings), and [side-load.test.ts](side-load.test.ts)
 replays them with the measured cuts.
 
+### What the simulator does
+
+The simulator has the rule with the lasting cut, in the [join model](../../../../src/entities/belt/join/join-model.ts) and in the
+core. [simulator.test.ts](simulator.test.ts) replays 30 of the kept copies with side loads, drops, turns and shut outputs through
+the simulator: from the build, and from the game's stacks once the lane is cut. It names the first difference of each copy that
+has one. The core replays the same copies from `core-fixture.json.zst`, with and without skipped ticks.
+
+What is not measured, or not the same as in the game:
+
+- The simulator has the cut from the start. The game makes it later, within 948 ticks of the build in these copies. Eight copies
+  differ before that.
+- A drop with two belts between its tile and the splitter's input line cuts at 179, the upstream edge of that line. A drop with no
+  belt between makes no cut. The recordings here show neither.
+- An output that starts to move again always moves before the splitter chooses. The game also has the other order.
+  `moving-slow-both-inputs-drawn-2` differs for this reason.
+- At an output that still moves, a front stack of the input without the priority waits also when a stack on the other input is
+  near enough to free it. This is not recorded.
+- Stacks before another splitter upstream do not count. This is not recorded.
+- A lane that is cut stays cut. The game can make it one line again. In the runs `bends-turbo` and `ends-turbo` of the
+  [drop timing recordings](../belt-drop-timing/README.md) 33 lanes whose last drop is in the log were one line again, each
+  3,002 ticks or more after that drop. Lanes on which the drops or the side belt's stacks went on stayed cut. What makes the
+  game join a lane is not known.
+- A stretch that a config states as one long line counts as straight belts. The config does not say where its turns and
+  undergrounds lie, so the simulator's cut can lie at another place than the game's.
+- In three forms the simulator makes the cut at another belt than the game. The game's places are from the drop timing
+  recordings. Those lanes have no splitter, so this takes for granted that a splitter does not move the cut.
+  [cut-places.test.ts](cut-places.test.ts) checks both places.
+
+  | Form | The game's cut | The simulator's cut |
+  | --- | --- | --- |
+  | A drop on the outer lane of a turn, and the next belt is a turn with this lane inside | three belts nearer to the splitter than the drop's tile (16 lanes) | two belts nearer |
+  | A side load, and a drop on the next belt | one belt nearer than the side load's tile, right behind the drop's tile (19 lanes) | two belts nearer than the drop's tile |
+  | A side load and a drop on the same belt | one belt nearer than that tile (69 lanes) | two belts nearer |
+
+  A drop on a straight belt right before the inner lane of a turn is not recorded. The simulator makes that cut two belts
+  nearer too.
+
 ## Run it again
 
 The offline tests run in `npm test`: [recordings.test.ts](recordings.test.ts) replays each recording once against the rule and
@@ -235,6 +272,8 @@ again only when the Factorio version changes. They need Factorio and the harness
 ```bash
 # offline: the rule against the recordings
 npm test -- tests/game/mechanics/splitter
+# write the file again that gives the core these copies
+SPLITTER_CORE_FIXTURE_WRITE=1 npm test -- tests/game/mechanics/splitter/simulator.test.ts
 # record the first, the second and the third run
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-01 npm run test:game -- tests/game/mechanics/splitter/splitter.game.test.ts
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-02 npm run test:game -- tests/game/mechanics/splitter/held-out.game.test.ts

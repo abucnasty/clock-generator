@@ -5,7 +5,7 @@ import type { Config } from "../config";
 import { Duration } from "../data-types";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { constructPrimitiveRoundRobinPolling } from "./candidates/round-robin-polling-primitive";
-import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "./trial";
+import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "./trial/trial";
 import { withRunMemo } from "./plan/run-memo";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };

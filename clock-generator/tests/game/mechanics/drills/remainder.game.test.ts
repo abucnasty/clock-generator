@@ -4,7 +4,7 @@ import path from "path";
 import {expect, test} from "vitest";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
-import {moveBonusBar} from "../../../../src/crafting/drill-bonus-bar";
+import {moveBonusBar} from "../../../../src/crafting/generate/drill-bonus-bar";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 
