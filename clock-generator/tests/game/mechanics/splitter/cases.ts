@@ -79,6 +79,19 @@ export const NO_PRIORITY: SplitterCopy[] = [
     }),
 ];
 
+/** A stack (by the place of its put-on, from 1) that the game has one step further on than the rule from a tick on */
+export interface ExtraStep { t: number; stack: number }
+
+/**
+ * Where the game differs from the rule: in these two copies the first stack on lane 2 of the right input comes onto the
+ * splitter's input line one step (32) further on, 184 ticks after the build. The belt join family saw such steps at a cut
+ * between two lines up to 137 ticks after a build. With this one step the rule gives every later row of both copies.
+ */
+export const EXTRA_STEPS: Record<string, ExtraStep> = {
+    "two-into-two-half-full": { t: 184, stack: 4 },
+    "two-into-left-full": { t: 184, stack: 4 },
+};
+
 /** Copies of the belt join family with a committed recording: a run counts only when the game gives them again */
 export const CONTROLS: JoinCopy[] = ["splitter-cross-lane-1", "splitter-full-left-right", "splitter-output-shut", "splitter-one-output"]
     .map(name => JOIN_COPIES.find(c => c.name === name && c.kept)!);

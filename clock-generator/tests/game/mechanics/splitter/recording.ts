@@ -4,7 +4,7 @@ import type { LineEnd } from "../../../../src/entities/belt/join/join-model";
 import { STRAIGHT_LINE_LENGTH } from "../../../../src/entities/belt/join/join-rules";
 import { JoinCopy, streamTicks } from "../belt-join/cases";
 import { compressed, CopyRows, decompressed, JoinInfo, KeptCopy, keptCopy } from "../belt-join/recording";
-import { SplitterCopy, TICKS } from "./cases";
+import { ExtraStep, SplitterCopy, TICKS } from "./cases";
 import { Rule, RULE, SplitterReference, Stack } from "./reference";
 
 /** A stack in a tick: its line's index in `lines`, its position, and its number: the place of its put-on in `put_ons`, from 1 */
@@ -45,17 +45,36 @@ export function recordingOf(copy: SplitterCopy, info: JoinInfo, game: CopyRows):
 
 const sorted = (rows: StackRow[]) => rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
 
-export const writeRecording = (dir: string, recording: SplitterRecording) => {
+/**
+ * A file holds the rows stack by stack, a thirtieth of the size: for each put-on, the line and the position of its stack in
+ * each tick from the put-on's on, one after the other, until the loader takes it.
+ */
+export function writeRecording(dir: string, { rows, ...rest }: SplitterRecording): void {
+    const tracks = rest.put_ons.map((): number[] => []);
+    rows.forEach((stacks, t) => {
+        for (const [line, position, id] of stacks) {
+            if (rest.put_ons[id - 1][0] + tracks[id - 1].length / 2 !== t) throw new Error(`${rest.name}: stack ${id} is missing before tick ${t}`);
+            tracks[id - 1].push(line, position);
+        }
+    });
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${recording.name}.json.zst`), compressed(JSON.stringify(recording)));
-};
-export const loadRecording = (name: string, dir = RECORDINGS_DIR): SplitterRecording =>
-    JSON.parse(decompressed(path.join(dir, `${name}.json.zst`))) as SplitterRecording;
+    fs.writeFileSync(path.join(dir, `${rest.name}.json.zst`), compressed(JSON.stringify({ ...rest, last_tick: rows.length - 1, tracks })));
+}
+
+export function loadRecording(name: string, dir = RECORDINGS_DIR): SplitterRecording {
+    const { tracks, last_tick, ...rest } = JSON.parse(decompressed(path.join(dir, `${name}.json.zst`))) as
+        Omit<SplitterRecording, "rows"> & { tracks: number[][]; last_tick: number };
+    const rows = Array.from({ length: last_tick + 1 }, (): StackRow[] => []);
+    tracks.forEach((track, i) => {
+        for (let at = 0; at < track.length; at += 2) rows[rest.put_ons[i][0] + at / 2].push([track[at], track[at + 1], i + 1]);
+    });
+    return { ...rest, rows: rows.map(sorted) };
+}
 
 type Run = Pick<SplitterRecording, "lines" | "put_ons" | "ends" | "rows">;
 
 function run(copy: SplitterCopy, rule: Rule, lines: KeptCopy["lines"], ends: KeptCopy["ends"], ticks: number,
-    putOnsAt: (t: number, reference: SplitterReference) => [string, number][]): Run {
+    putOnsAt: (t: number, reference: SplitterReference) => [string, number][], extra?: ExtraStep): Run {
     const reference = new SplitterReference(copy.layout, rule);
     const index = new Map(lines.map(([line], i) => [line, i]));
     const put_ons: KeptCopy["put_ons"] = [];
@@ -65,17 +84,18 @@ function run(copy: SplitterCopy, rule: Rule, lines: KeptCopy["lines"], ends: Kep
             put_ons.push([t, line, position, 0]);
             return { line, position, id: put_ons.length };
         });
-        const stacks = reference.tick({ put_ons: now, ends: ends.filter(e => e[0] === t).map(([, line, end]): { line: string; end: LineEnd } => ({ line, end })) });
+        const stacks = reference.tick({ put_ons: now, ends: ends.filter(e => e[0] === t).map(([, line, end]): { line: string; end: LineEnd } => ({ line, end })),
+            extra_step: extra?.t === t ? extra.stack : undefined });
         rows.push(sorted(stacks.map(({ line, position, id }): StackRow => [index.get(line)!, position, id])));
     }
     return { lines, put_ons, ends, rows };
 }
 
 /** The reference fed with a recording's put-ons and end changes */
-export function replay(copy: SplitterCopy, recording: Pick<KeptCopy, "lines" | "put_ons" | "ends"> & { rows: ArrayLike<unknown> }, rule: Rule = RULE): Run {
+export function replay(copy: SplitterCopy, recording: Pick<KeptCopy, "lines" | "put_ons" | "ends"> & { rows: ArrayLike<unknown> }, rule: Rule = RULE, extra?: ExtraStep): Run {
     const at = new Map<number, [string, number][]>();
     for (const [t, line, position] of recording.put_ons) at.set(t, [...(at.get(t) ?? []), [line, position]]);
-    return run(copy, rule, recording.lines, recording.ends, recording.rows.length - 1, t => at.get(t) ?? []);
+    return run(copy, rule, recording.lines, recording.ends, recording.rows.length - 1, t => at.get(t) ?? [], extra);
 }
 
 /** The rows of a copy before any game run: an insert that finds no room on its belt is not done, as the game does it */

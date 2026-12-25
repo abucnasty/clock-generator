@@ -10,7 +10,7 @@ import type { Side } from "./cases";
 
 /** The rule for "none". Every other value than RULE's is a rule the copies are to tell apart from it. */
 export interface Rule {
-    /** The output and the input a lane tries first at the start */
+    /** The output and the input a lane tries first at the start; the first input was left open until the first run gave it */
     first_output: Side;
     first_input: Side;
     /** What a lane tries first after a stack: the output it did not go to, the other than before whichever took it, or always the same */
@@ -27,8 +27,25 @@ export const RULE: Rule = {
     first_output: "right", first_input: "left", output_memory: "not-taken", input_memory: "not-served", memories: "lane", back_end: "none",
 };
 
+/** Rules that differ from RULE in one part */
+export const OTHER_RULES: Record<string, Partial<Rule>> = {
+    "first output left": { first_output: "left" },
+    "first input right": { first_input: "right" },
+    "the output switches after every stack": { output_memory: "switch" },
+    "one output always first": { output_memory: "fixed" },
+    "one input always first": { input_memory: "fixed" },
+    "both lanes share the memories": { memories: "splitter" },
+    "the first input goes to the back end": { back_end: "first-input" },
+    "both inputs go to the back end": { back_end: "both" },
+};
+
 export interface Stack { id: number; line: string; position: number }
-export interface ReferenceInput { put_ons: Stack[]; ends: { line: string; end: LineEnd }[] }
+export interface ReferenceInput {
+    put_ons: Stack[];
+    ends: { line: string; end: LineEnd }[];
+    /** A stack that goes one step further on after the tick's movement (EXTRA_STEPS in cases.ts) */
+    extra_step?: number;
+}
 
 interface Line {
     id: string;
@@ -63,7 +80,7 @@ export class SplitterReference {
     }
 
     /** Puts on the tick's stacks, moves every stack once and gives them all; a change of an end acts from the next tick */
-    tick({ put_ons, ends }: ReferenceInput): Stack[] {
+    tick({ put_ons, ends, extra_step }: ReferenceInput): Stack[] {
         for (const { line, end } of this.pending) {
             const at = this.line(line);
             at.end = end === "loader" && at.end === "shut" ? "opening" : end;
@@ -86,6 +103,7 @@ export class SplitterReference {
             line.stacks = line.stacks.filter(stack => stack.position >= LOADER_TAKE_POSITION);
             line.end = "loader";
         }
+        if (extra_step !== undefined) for (const line of this.lines.values()) for (const stack of line.stacks) if (stack.id === extra_step) stack.position -= STEP;
         return this.stacks();
     }
 

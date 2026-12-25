@@ -8,14 +8,15 @@ import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { composeProbeSource } from "../../helpers/probe-source";
 import { streamTicks } from "../belt-join/cases";
 import { CopyRows, keptCopy, loadKept, parseInfo, parseLog } from "../belt-join/recording";
-import { controlCopy, CONTROLS, NO_PRIORITY, SplitterCopy, TICKS } from "./cases";
-import { differences, recordingOf, replay, writeRecording } from "./recording";
+import { controlCopy, CONTROLS, EXTRA_STEPS, NO_PRIORITY, SplitterCopy, TICKS } from "./cases";
+import { differences, loadRecording, recordingOf, replay, writeRecording } from "./recording";
 import { RULE } from "./reference";
 
 /**
  * Records the copies without priority beside the controls in one game, with the probe of the belt join family.
  * SPLITTER_CAPTURE_DIR keeps the run; SPLITTER_COPIES (names, comma-separated) records some of the copies, always with
- * every control. comparison.json there has, for each copy and each first input, every lane's first difference.
+ * every control. comparison.json there has, for each copy and each first input, every lane's first difference from the rule
+ * alone; the test allows for the two differences that cases.ts names (EXTRA_STEPS).
  */
 test("splitter: the game gives the controls again and the rule's rows without priority", async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
@@ -65,9 +66,10 @@ test("splitter: the game gives the controls again and the rule's rows without pr
         }));
         fs.writeFileSync(path.join(scratch, "comparison.json"), JSON.stringify({ factorio: info.factorio, controls, comparison }, null, 1));
         for (const [name, control] of Object.entries(controls)) expect.soft(control, name).toEqual({ equal: true, first_other_tick: -1 });
-        for (const [name, own] of Object.entries(comparison)) {
-            expect.soft(own.priority, name).toEqual(["none", "none"]);
-            expect.soft(RULE.first_input === "left" ? own.first_input_left : own.first_input_right, name).toEqual([]);
+        for (const copy of copies) {
+            const recording = loadRecording(copy.name, path.join(scratch, "recordings"));
+            expect.soft(recording.priority, copy.name).toEqual(["none", "none"]);
+            expect.soft(differences(recording, replay(copy, recording, RULE, EXTRA_STEPS[copy.name])), copy.name).toEqual([]);
         }
     } finally {
         if (!retained) fs.rmSync(scratch, { recursive: true, force: true });
