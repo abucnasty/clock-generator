@@ -1,0 +1,165 @@
+{
+  "meaning": "Superseded native recordings of the steel plate 26 wagon chest clock cases, oldest first for each case. Current recordings are in steel-plate-26-wagon-chest-clock-controls.json.",
+  "cases": {
+    "steel-wagon-belt-slack": [
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "038ed41a",
+          "frozen_head": "038ed41a",
+          "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
+          "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 26,
+          "period": 11520,
+          "window": 3600,
+          "expected": 1560,
+          "steady": 15120,
+          "baseline": {
+            "ticks": 11520,
+            "total": 4992,
+            "expected": 4992,
+            "min": 1556,
+            "max": 1562,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 11520,
+              "items": 4992,
+              "expected": 4992,
+              "stock_start": 0,
+              "stock_end": 0,
+              "net": 4992
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "stop drill",
+              "start": 26640,
+              "drop": 27274,
+              "release": 27274,
+              "recovered": 32098
+            },
+            {
+              "kind": "block output",
+              "start": 32098,
+              "drop": 33834,
+              "release": 33834,
+              "recovered": 37858
+            },
+            {
+              "kind": "stop drill",
+              "start": 37858,
+              "drop": 38135,
+              "release": 38135,
+              "recovered": 42732
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 2,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 42732
+        },
+        "generation": {
+          "period": 11520,
+          "expected": 4992,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed_subtick",
+            "holds": true,
+            "rate": 26,
+            "supply": null
+          },
+          "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd"
+        }
+      }
+    ],
+    "steel-wagon-belt-slack-fill-last": [
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "038ed41a",
+          "frozen_head": "038ed41a",
+          "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
+          "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 26,
+          "period": 11520,
+          "window": 3600,
+          "expected": 1560,
+          "steady": 15120,
+          "baseline": {
+            "ticks": 11520,
+            "total": 4992,
+            "expected": 4992,
+            "min": 1556,
+            "max": 1562,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 11520,
+              "items": 4992,
+              "expected": 4992,
+              "stock_start": 0,
+              "stock_end": 0,
+              "net": 4992
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "stop drill",
+              "start": 26640,
+              "drop": 27274,
+              "release": 27274,
+              "recovered": 32098
+            },
+            {
+              "kind": "block output",
+              "start": 32098,
+              "drop": 33834,
+              "release": 33834,
+              "recovered": 37858
+            },
+            {
+              "kind": "stop drill",
+              "start": 37858,
+              "drop": 38135,
+              "release": 38135,
+              "recovered": 42732
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 2,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 42732
+        },
+        "generation": {
+          "period": 11520,
+          "expected": 4992,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed_subtick",
+            "holds": true,
+            "rate": 26,
+            "supply": null
+          },
+          "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd"
+        }
+      }
+    ]
+  }
+}
