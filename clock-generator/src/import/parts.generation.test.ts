@@ -3,7 +3,7 @@ import path from "node:path";
 import * as pako from "pako";
 import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
-import { generateClockAlternatives } from "../crafting/alternatives";
+import { generateClockAlternatives } from "../crafting/alternatives/alternatives";
 import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";

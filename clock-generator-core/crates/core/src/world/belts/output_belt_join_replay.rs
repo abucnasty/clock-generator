@@ -91,7 +91,7 @@ fn belt_of(f: &Fixture) -> OutputBelt {
             feeds: l.feeds.as_deref().map(at),
             end: l.end.as_deref().map_or(End::None, end_of),
             side: None,
-            splitter_input: None,
+            splitter_input: None, cut: NO_CUT,
             ups: vec![],
             senders: vec![],
             stacks: Default::default(),
@@ -166,7 +166,12 @@ fn belt_of(f: &Fixture) -> OutputBelt {
         waiting = rest;
     }
     assert!(seen.iter().all(|&s| s), "{}: a line is reached from no end", f.name);
-    OutputBelt { done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order, lines, splitters, drops: vec![], ends: Ends::default(), hands: Default::default() }
+    // the lines whose ends a recording shuts and opens
+    let loaders = f.lines.iter().enumerate().filter(|(_, l)| l.end.is_some()).map(|(k, _)| k).collect();
+    OutputBelt {
+        closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order, lines, splitters, drops: vec![],
+        ends: Ends { loaders, ..Ends::default() }, hands: Default::default(),
+    }
 }
 
 /// The stacks of a row as `line@position`
@@ -254,15 +259,16 @@ fn computed_movement_matches_the_tick_model_on_every_kept_layout() {
         let fixture = read_fixture(file);
         for round in 0..ROUNDS {
             let mut belt = belt_of(&fixture);
+            let ends: Vec<_> = belt.order.iter().copied().filter(|&l| {
+                let line = &belt.lines[l];
+                line.feeds.is_none() && line.side.is_none() && line.splitter_input.is_none()
+            }).collect();
+            belt.ends.loaders = ends.clone();
             if round == 0 {
                 belt.record_evidence(&[]);
             }
             let mut oracle = belt.clone();
             let n = belt.lines.len() as i64;
-            let ends: Vec<_> = belt.order.iter().copied().filter(|&l| {
-                let line = &belt.lines[l];
-                line.feeds.is_none() && line.side.is_none() && line.splitter_input.is_none()
-            }).collect();
             let density = 1 + rng.below(6);
             while belt.done < TICKS {
                 if !ends.is_empty() && rng.below(if round % 2 == 0 { 60 } else { 400 }) == 0 {

@@ -3,7 +3,7 @@ import { ItemSet } from "../../data/item-ref";
 import { Entity, EntityId, ReadableEntityRegistry } from "../../entities";
 import { FACTORIO_MACHINE_STATE, FactorioMachineState } from "../../state/factorio-state-names";
 import { MachineStatus } from "../../state";
-import { StockRecording } from "../machine-stock";
+import { StockRecording } from "../wake-ups/machine-stock";
 import { EndKind, RuleCountInserter, RuleCountMachine } from "./rule-count";
 
 /** What the rule count reads of a run: its inserters with their ends, and its machines */

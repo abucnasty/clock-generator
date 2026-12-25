@@ -5,9 +5,9 @@ import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type Config } from "../config/schema";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { isItemRef, itemRef, type ItemRef } from "../data/item-ref";
-import { generateClockAlternatives } from "./alternatives";
-import { planClockAlternatives } from "./alternatives-plan";
-import type { ClockAlternativesResult } from "./alternatives-types";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { planClockAlternatives } from "./alternatives/alternatives-plan";
+import type { ClockAlternativesResult } from "./alternatives/alternatives-types";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
 import { cutRegionConfig } from "./graph/region-config";
 

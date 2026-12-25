@@ -1,18 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { simulateClockOnly } from "./trial-long-run";
-import { generateClockForConfig } from "./generate-clock";
+import { simulateClockOnly } from "./trial/trial-long-run";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { InserterStatus } from "../state";
-import { stockSeriesOf, type StockRecording } from "./machine-stock";
+import { stockSeriesOf, type StockRecording } from "./wake-ups/machine-stock";
 import { itemRef, sameItem } from "../data/item-ref";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { Entity } from "../entities";
-import { runClockOnBuild } from "./trial-core";
+import { runClockOnBuild } from "./trial/trial-core";
 
 // docs/stability.md, "How a clock is started": a clock is tried from the staged scaffold, belts full and nothing else in the build
 describe("a clock-only run starts as the staged scaffold does", () => {

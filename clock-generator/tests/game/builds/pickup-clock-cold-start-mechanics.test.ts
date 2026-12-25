@@ -1,9 +1,9 @@
 import {createHash} from "crypto";
 import {describe, expect, test} from "vitest";
 import { clockFromWindows } from "../../../src/crafting/plan/unclocked-run";
-import { runClockOnBuild } from "../../../src/crafting/trial-core";
+import { runClockOnBuild } from "../../../src/crafting/trial/trial-core";
 import {OpenRange} from "../../../src/data-types";
-import {clockHash} from "../../../src/crafting/clock-identity";
+import {clockHash} from "../../../src/crafting/clock/clock-identity";
 import {readControls} from "./clock-controls";
 import {reversedDeciders} from "./reversed-deciders";
 import {cold_start as controls, configOf, perWindowCycle, physicalColdClockOf} from "./pickup-clock-cold-start-runs";

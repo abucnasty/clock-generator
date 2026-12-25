@@ -14,11 +14,11 @@ import type { Config } from "../../../config/schema";
 import type { ExhaustDecision, ExhaustTerms } from "../../../data-types/build-plan";
 import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
 import { Entity, handSizeFor, Machine, ReadableEntityRegistry } from "../../../entities";
-import { EXHAUST_WINDOW_CYCLE_BUDGET_TICKS, resultsFitContainer, exhaustFeasible, exhaustPlan, sharedHandRefusal } from "../../exhaust";
+import { EXHAUST_WINDOW_CYCLE_BUDGET_TICKS, resultsFitContainer, exhaustFeasible, exhaustPlan, sharedHandRefusal } from "../../candidates/exhaust";
 import { destroyedTargetBalance, transfersOfBalance } from "../../sequence/cycle/cycle-transfers";
 import { destroyedTargetCrafts, EntityTransferCountMap } from "../../sequence/cycle/swing-counts";
 import { targetInsertersOf, targetMachinesOf } from "../../sequence/cycle/target-ends";
-import type { TargetProductionRate } from "../../target-production-rate";
+import type { TargetProductionRate } from "../../generate/target-production-rate";
 
 /** Hands of the target item a target machine is brought in a cycle can be this many at most, for a cycle of whole ticks */
 const MAX_DESTROYED_CYCLE_HANDS = 1000;

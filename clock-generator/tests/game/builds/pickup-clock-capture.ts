@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import { generateClockAlternatives } from "../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../src/crafting/alternatives/alternatives";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {BuiltClock} from "../../../src/harness/built-clock";
 import { recordInFactorio } from "../../../src/harness/factorio-harness";
@@ -15,7 +15,7 @@ import {composeProbeSource} from "../helpers/probe-source";
 import {assertPickupClockHardware} from "./pickup-clock-speed-hardware";
 import {judgeBaseline, judgeBaselineOfFinals, RunRecord} from "../helpers/run-judgement";
 import {matchCopies} from "../../../src/verification/entity-copies";
-import {clockHash} from "../../../src/crafting/clock-identity";
+import {clockHash} from "../../../src/crafting/clock/clock-identity";
 import {clockToRun, expectedNativeSummary, NativeRunSummary} from "./clock-controls";
 
 /** One lane of a belt tile an inserter picks up from, as a probe read it: its stacks by item and the unique ids of the stacks with their places */

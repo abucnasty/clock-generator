@@ -4,7 +4,7 @@ import type { Config } from "../../../config/schema";
 import { plannedOutputCycleOf } from "../../plan/unclocked-run-helpers";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { createEntityRegistryFromConfig } from "../config-registry";
-import { TargetProductionRate } from "../../target-production-rate";
+import { TargetProductionRate } from "../../generate/target-production-rate";
 import { OutputCyclePlan } from "./output-cycle";
 import { targetInsertersOf, targetMachinesOf } from "./target-ends";
 import { fraction } from "../../../data-types/fraction";

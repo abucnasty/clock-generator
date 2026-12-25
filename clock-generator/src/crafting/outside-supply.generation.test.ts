@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { automationRow } from "../test-data/automation-row";
-import { generateClockAlternatives } from "./alternatives";
-import { type ClockAlternativesResult } from "./alternatives-types";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { type ClockAlternativesResult } from "./alternatives/alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /** The clock windows with each inserter renumbered by `shift` */

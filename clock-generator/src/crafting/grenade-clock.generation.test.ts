@@ -1,10 +1,10 @@
 import {expect, test} from "vitest";
-import { disturbanceTrialOf } from "./trial-long-run";
+import { disturbanceTrialOf } from "./trial/trial-long-run";
 import { clocksOfTasks } from "./generate-blueprint-test-helpers";
 import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {timeStudyWindowsClock} from "./candidates/time-study-windows";
-import {verificationPlanningConfigOf} from "./round-robin-polling-primitive-policy";
+import {verificationPlanningConfigOf} from "./candidates/round-robin-polling-primitive-policy";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { fractionalSwingsOf } from "./plan/unclocked-run-types";
 import {clockInsights} from "./insights";

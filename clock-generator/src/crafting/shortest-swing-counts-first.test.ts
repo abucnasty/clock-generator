@@ -6,15 +6,15 @@ import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import {
     generateClockAlternatives,
-} from "./alternatives";
-import { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions } from "./alternatives-definitions";
-import { planClockAlternatives } from "./alternatives-plan";
-import * as generation from "./generate-clock";
+} from "./alternatives/alternatives";
+import { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions } from "./alternatives/alternatives-definitions";
+import { planClockAlternatives } from "./alternatives/alternatives-plan";
+import * as generation from "./generate/generate-clock";
 import * as phaseShiftedBatch from "./candidates/phase-shifted-batch";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { userForcedTerminalSwingCount, type OutputSwingPass } from "./output-swing-pass";
+import { userForcedTerminalSwingCount, type OutputSwingPass } from "./generate/output-swing-pass";
 import { otherSwingCountsOffered } from "./plan/allocation";
-import { CodedError, reasonOf } from "./maker-log";
+import { CodedError, reasonOf } from "./run-log/maker-log";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };
 

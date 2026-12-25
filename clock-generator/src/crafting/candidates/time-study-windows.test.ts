@@ -1,5 +1,5 @@
 import { withPlanningPeriod } from "../../config/planning-period";
-import { CodedError } from "../maker-log";
+import { CodedError } from "../run-log/maker-log";
 import * as moved from "./time-study-derive";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
@@ -7,8 +7,8 @@ import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Duration, OpenRange } from "../../data-types";
 import { InserterStatus } from "../../state";
-import { withWindowsLengthened } from "../clock";
-import { generateClockWithSwingBackoff } from "../generate-clock";
+import { withWindowsLengthened } from "../clock/clock";
+import { generateClockWithSwingBackoff } from "../generate/generate-clock";
 import type { TrialRun } from "../plan/unclocked-run-build";
 import { portableFromSerializable, type SerializableEntityStateTransitions } from "../sequence/compact-history";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
@@ -16,7 +16,7 @@ import { pickupClockCase, pickupClockConfig } from "../../../tests/game/builds/p
 import * as windowSearch from "./search";
 import { timeStudyWindowsClock } from "./time-study-windows";
 import { paddedWindows } from "./transforms";
-import * as trialCore from "../trial-core";
+import * as trialCore from "../trial/trial-core";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const ranges = (...bounds: [start: number, end: number][]) => bounds.map(([start, end]) => OpenRange.from(start, end));

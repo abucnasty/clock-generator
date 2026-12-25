@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import path from "node:path";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockWithSwingBackoff } from "./generate-clock";
+import { generateClockWithSwingBackoff } from "./generate/generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The agricultural science sample with its egg biochambers at speed 80 and the feeders' hands at 8. In a planned clock of

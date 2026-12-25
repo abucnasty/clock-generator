@@ -42,6 +42,10 @@ pub struct JoinStack {
 mod stacks;
 pub use stacks::LineStacks;
 
+#[path = "output_belt_splitter.rs"]
+mod splitter;
+pub(crate) use splitter::{cut_before, NO_CUT};
+
 /// A line of the model (join-model.ts `Line`), its links as indices into the lines
 #[derive(Debug, Clone)]
 pub struct JoinLine {
@@ -52,6 +56,8 @@ pub struct JoinLine {
     pub side: Option<(usize, i64)>,
     /// As a splitter's input: the splitter and its lane (0, 1)
     pub splitter_input: Option<(usize, usize)>,
+    /// As a splitter's input: only stacks nearer to its end than this hold its head back (`cut_before`)
+    pub cut: i64,
     pub ups: Vec<usize>,
     pub senders: Vec<usize>,
     /// Front (small position) first
@@ -84,6 +90,8 @@ pub struct OutputBelt {
     pub order: Vec<usize>,
     pub lines: Vec<JoinLine>,
     pub splitters: Vec<JoinSplitter>,
+    /// In a movement, how far each stack goes that closed up behind a splitter's head, by id (output_belt_splitter.rs); empty between ticks
+    pub(crate) closing: Vec<(i64, i64)>,
     /// Each drop number's line and spot (output-belt-join.ts `drops`)
     pub drops: Vec<(i64, usize, i64)>,
     /// The infinite end and its changes
@@ -214,9 +222,11 @@ impl OutputBelt {
         for k in 0..self.order.len() {
             self.move_event_line(self.order[k]);
         }
+        self.closing.clear();
         self.trace_new_holds();
-        for k in 0..self.order.len() {
-            let l = self.order[k];
+        // only a loader's line opens
+        for k in 0..self.ends.loaders.len() {
+            let l = self.ends.loaders[k];
             if self.lines[l].end == End::Opening {
                 self.resting = false;
                 let taken: Vec<i64> = self.lines[l].stacks.iter().filter(|s| s.position < LOADER_TAKE_POSITION).map(|s| s.id).collect();
@@ -241,6 +251,9 @@ impl OutputBelt {
     fn move_event_line(&mut self, l: usize) {
         let line = &self.lines[l];
         let Some(head) = line.stacks.first() else { return };
+        if !self.closing.is_empty() {
+            return self.move_closing_line(l);
+        }
         let free = head.position - STEP;
         let take = line.end == End::Loader && free < LOADER_TAKE_POSITION;
         // A nonnegative head leaves its follower at least GAP - STEP
@@ -277,6 +290,18 @@ impl OutputBelt {
             }
             return;
         }
+        self.walk_line::<false>(l);
+    }
+
+    /// `move_event_line` where stacks closed up behind a splitter's head in this tick
+    #[cold]
+    #[inline(never)]
+    fn move_closing_line(&mut self, l: usize) {
+        self.walk_line::<true>(l);
+    }
+
+    #[inline(always)]
+    fn walk_line<const CLOSING: bool>(&mut self, l: usize) {
         let mut stacks = std::mem::take(&mut self.lines[l].stacks).into_vec();
         let line = &self.lines[l];
         let (side, splitter, end, feeds) = (line.side.is_some(), line.splitter_input.is_some(), line.end, line.feeds);
@@ -286,9 +311,13 @@ impl OutputBelt {
             let stack = stacks[i];
             let free = stack.position - STEP;
             if kept == 0 && free < 0 && (side || splitter) {
-                let gone = if side { self.land(l, stack) } else { self.hand_over(l, stack) };
+                let gone = if side { self.land(l, stack) } else { self.hand_over(l, stack, &stacks[i + 1..]) };
                 if gone {
                     self.resting = false;
+                    if !CLOSING && splitter && !self.closing.is_empty() {
+                        self.lines[l].stacks = stacks.split_off(i + 1).into();
+                        return self.move_closing_line(l);
+                    }
                     continue;
                 }
                 self.note_hold(l, stack.id);
@@ -299,6 +328,9 @@ impl OutputBelt {
                 continue;
             }
             let mut position = ahead.map_or(free, |p| stack.position.min(free.max(p + GAP)));
+            if CLOSING {
+                position = self.closing_way(stack.id).map_or(position, |way| stack.position - way);
+            }
             if end == End::Loader && position < LOADER_TAKE_POSITION {
                 self.forget(stack.id);
                 self.resting = false;
@@ -401,36 +433,6 @@ impl OutputBelt {
             offset -= self.lines[line].length;
             visit(line, offset);
         }
-    }
-
-    /// join-model.ts `handOver`
-    fn hand_over(&mut self, input: usize, stack: JoinStack) -> bool {
-        let (s, lane) = self.lines[input].splitter_input.expect("a splitter's input");
-        let splitter = self.splitters[s].clone();
-        let priority = splitter.inputs[splitter.input_priority][lane] == input;
-        let natural = SPLITTER_LANE_LENGTH - self.lines[input].length + stack.position - STEP;
-        for side in [splitter.output_priority, 1 - splitter.output_priority] {
-            let output = splitter.outputs[side][lane];
-            let back = self.lines[output].length - 1;
-            let last = match self.lines[output].stacks.last() {
-                Some(l) => Some(l.position),
-                None => self.ahead_on_path(output),
-            };
-            let mut spot = Some(match last {
-                None => natural,
-                Some(last) => natural.max(last + GAP),
-            });
-            if spot.unwrap() > back {
-                // `last! < back` in JavaScript: a null last compares as 0
-                spot = if priority && last.unwrap_or(0) < back { Some(back) } else { None };
-            }
-            if let Some(spot) = spot {
-                insert(&mut self.lines[output], JoinStack { id: stack.id, position: spot });
-                self.note_merge(output, stack.id);
-                return true;
-            }
-        }
-        false
     }
 
     /// OutputBeltRun.landing: where a stack put down on number `at`'s drop tile in this tick lands, or None
@@ -709,7 +711,7 @@ impl OutputBelt {
     /// The join at the head of the queue a stack on `l` stands in: downstream along the feeds; at a side load, on into the
     /// receiving lane where the stacks of it that refuse the sender's head stood held in the tick (moved less than a step),
     /// else that side load; at a splitter, on into the output of the first side (the output priority's first) whose stack
-    /// the input's head meets stood held, else that splitter; at the last, the end of the line
+    /// the input's head meets stood held, the other side only where it has no room for the head, else that splitter; at the last, the end of the line
     pub fn blocker(&self, mut l: usize) -> crate::output_belt_hands::Blocker {
         use crate::output_belt_hands::Blocker;
         let held = |id: i64| self.hands.evidence.as_ref().is_some_and(|e| e.held_now.contains(&id));
@@ -727,7 +729,7 @@ impl OutputBelt {
             }
             if let Some((s, lane)) = line.splitter_input {
                 let splitter = &self.splitters[s];
-                let sides = [splitter.output_priority, 1 - splitter.output_priority];
+                let sides = if self.other_has_room(l) { &[splitter.output_priority][..] } else { &[splitter.output_priority, 1 - splitter.output_priority] };
                 match sides.iter().map(|&side| splitter.outputs[side][lane]).find(|&o| self.last_on_path(o).is_some_and(held)) {
                     Some(output) => {
                         l = output;
@@ -862,6 +864,10 @@ mod differential_tests;
 mod join_replay;
 
 #[cfg(test)]
+#[path = "output_belt_splitter_replay.rs"]
+mod splitter_replay;
+
+#[cfg(test)]
 #[path = "output_belt_evidence_tests.rs"]
 mod evidence_tests;
 
@@ -870,7 +876,7 @@ mod tests {
     use super::*;
 
     fn line(length: i64, feeds: Option<usize>, end: End) -> JoinLine {
-        JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap: 8 }
+        JoinLine { length, feeds, end, side: None, splitter_input: None, cut: NO_CUT, ups: vec![], senders: vec![], stacks: Default::default(), cap: 8 }
     }
 
     /// One straight tile into a loader: a stack put down at the middle moves a step a tick, crosses onto the loader's
@@ -878,7 +884,7 @@ mod tests {
     #[test]
     fn a_stack_moves_a_step_a_tick_onto_the_loader_and_is_taken() {
         let mut belt = OutputBelt {
-            done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![1, 0],
+            closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![1, 0],
             lines: vec![line(256, Some(1), End::None), line(128, None, End::Loader)],
             splitters: vec![], drops: vec![(1, 0, 128)], ends: Ends::default(), hands: Default::default(),
         };
@@ -908,7 +914,7 @@ mod tests {
     #[test]
     fn a_shut_end_holds_the_stacks_a_gap_apart() {
         let mut belt = OutputBelt {
-            done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![0],
+            closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![0],
             lines: vec![line(256, None, End::Shut)], splitters: vec![], drops: vec![(1, 0, 128)], ends: Ends::default(), hands: Default::default(),
         };
         for tick in 0..12 {
@@ -928,7 +934,7 @@ mod tests {
         lines[1].senders = vec![0];
         lines[2].ups = vec![1];
         let ends = Ends { loaders: vec![2], ..Ends::default() };
-        OutputBelt { done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![2, 1, 0], lines, splitters: vec![], drops: vec![(1, 0, 551 - 128)], ends, hands: Default::default() }
+        OutputBelt { closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![2, 1, 0], lines, splitters: vec![], drops: vec![(1, 0, 551 - 128)], ends, hands: Default::default() }
     }
 
     #[test]

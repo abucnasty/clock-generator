@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockAlternatives } from "./alternatives";
-import { planClockAlternatives } from "./alternatives-plan";
-import { switchesNothing } from "./enable-control-router";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { planClockAlternatives } from "./alternatives/alternatives-plan";
+import { switchesNothing } from "./clock/enable-control-router";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
 
 const stub = vi.hoisted(() => ({
@@ -17,8 +17,8 @@ const stub = vi.hoisted(() => ({
     empty: false,
 }));
 
-vi.mock("./generate-clock", async importOriginal => {
-    const actual = await importOriginal<typeof import("./generate-clock")>();
+vi.mock("./generate/generate-clock", async importOriginal => {
+    const actual = await importOriginal<typeof import("./generate/generate-clock")>();
     const original = actual.generateClockWithSwingBackoff as (config: Config, options: GenerateClockOptions, ...rest: unknown[]) => BlueprintGenerationResult;
     return {
         ...actual,

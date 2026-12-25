@@ -10,7 +10,7 @@ import { copiesCheckKeys } from "./shared-lane-trial";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { withRunMemo } from "./plan/run-memo";
 import { currentRunMemo } from "./plan/run-backend";
-import { SecondaryPlanningInvariantError } from "./round-robin-polling-primitive-policy";
+import { SecondaryPlanningInvariantError } from "./candidates/round-robin-polling-primitive-policy";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";
 

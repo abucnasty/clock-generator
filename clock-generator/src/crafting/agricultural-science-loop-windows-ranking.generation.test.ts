@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { loadConfigFromFile } from "../config/loader";
 import { test_config_paths } from "../../tests/configs/paths";
 import { config_paths } from "../config/config-paths";
-import { runClockAlternativeTask } from "./alternatives-plan";
+import { runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { rankingWindowCount } from "./search";
 import { checkTaktPlanningHands } from "./plan/takt-output-hands";
 import { unclockedRun } from "./plan/unclocked-run-build";

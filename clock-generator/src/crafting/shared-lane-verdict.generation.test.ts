@@ -1,7 +1,7 @@
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ClockAlternativesResult } from "./alternatives-types";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { ClockAlternativesResult } from "./alternatives/alternatives-types";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { combineClockAlternativeRuns } from "./search";
 import { loadConfigFromFile } from "../config/loader";
 import { Config } from "../config/schema";

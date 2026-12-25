@@ -1,5 +1,5 @@
 import { planningPeriodOf } from "../../../config/planning-period";
-import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, withOutputSwingPass, type OutputSwingPass } from "../../output-swing-pass";
+import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, withOutputSwingPass, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { composedPeriod } from "../../../config/setpoint-rate";
 /**
  * The main-period choices of a build: the output swing counts today's alternatives are listed for (the planned count,
@@ -22,7 +22,7 @@ import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS, perio
 import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../../sequence/cycle/output-cycle";
 import { OutputShareAllocationError } from "../../sequence/cycle/output-shares";
 import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "../../sequence/cycle/swing-distribution";
-import { TargetProductionRate } from "../../target-production-rate";
+import { TargetProductionRate } from "../../generate/target-production-rate";
 import { CycleMeasure, cycleMeasureOf, ratioOf, type TransferGroups } from "./composition";
 import type { GroupShape } from "./groups";
 

@@ -11,7 +11,7 @@ import { MiningDrill } from '../entities/drill/mining-drill';
 import type { Logger } from '../common/logger';
 import { OutputCyclePlan } from '../crafting/sequence/cycle/output-cycle';
 import { createEntityRegistryFromConfig } from '../crafting/sequence/config-registry';
-import { TargetProductionRate } from '../crafting/target-production-rate';
+import { TargetProductionRate } from '../crafting/generate/target-production-rate';
 import { buildToNameOf } from '../crafting/names/build-names';
 import { capitalized, lanesInSentence, type BuildToName } from '../crafting/names/entity-name';
 import { describeLanes, LaneCapacityError, LaneCapacityIssue, LaneFlowKind, LaneRateError, LaneRateIssue, SharedLaneSupplyError, SharedLaneSupplyIssue } from './errors';

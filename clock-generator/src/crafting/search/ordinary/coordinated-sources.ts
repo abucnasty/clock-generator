@@ -1,5 +1,5 @@
 import type { Logger } from '../../../common/logger';
-import { reasonOf, type MakerReason } from '../../maker-log';
+import { reasonOf, type MakerReason } from '../../run-log/maker-log';
 import { costKey } from '../rank';
 import type { CoordinatedSourcesInput, CoordinatedSourcesPart } from '../../candidates/coordinated-sources-parts';
 import { COORDINATED_SOURCES_MAX_PASSES, CoordinatedSourcesNotApplicable, partGroups, partName, refuse,

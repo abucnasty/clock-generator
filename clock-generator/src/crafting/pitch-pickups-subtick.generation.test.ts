@@ -3,7 +3,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { pitchPickupsClock } from "./candidates/pitch-pickups";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { generateClockWithSwingBackoff } from "./generate-clock";
+import { generateClockWithSwingBackoff } from "./generate/generate-clock";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 
 // Advanced circuits at 230 a second: a window cycle of 12672/23 ticks, a subtick clock. Pitch Pickups builds on the Takt

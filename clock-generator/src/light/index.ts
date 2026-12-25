@@ -21,7 +21,7 @@ export { combinatorLetters } from "../crafting/installation/combinator-letters";
 export type { CombinatorGroups, CombinatorLetter } from "../crafting/installation/combinator-letters";
 export { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "../crafting/installation/wiring-summary";
 export { loopMembership } from "../crafting/graph/components";
-export { FindPreviewTracker, findPreviewKey } from "../crafting/find-preview-events";
+export { FindPreviewTracker, findPreviewKey } from "../crafting/run-log/find-preview-events";
 
 export {
     EnableControlMode,
@@ -65,9 +65,9 @@ export {
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
     rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding,
 } from "../crafting/search";
-export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/fill-report";
-export { REGION_LAYER_LABEL } from "../crafting/region-layer-task";
-export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/verification-signature";
+export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
+export { REGION_LAYER_LABEL } from "../crafting/alternatives/region-layer-task";
+export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";
 
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";
 
@@ -145,7 +145,7 @@ export type {
     TerminalKind,
 } from "../data-types/planner-graph";
 
-export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/strategy-catalog";
+export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/clock/strategy-catalog";
 
 export { buildKeyOf, withoutPastedBuild } from "../config/pasted-build";
 export type { SetpointRate } from "../config/setpoint-rate";
@@ -155,12 +155,12 @@ export type { SideLoadedDrop } from "../config/side-loaded-drop";
 export { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, unmappedSideLoadCopies, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
 export type { OutputLineAdvisoryGroup, OutputLineFallbackFact } from "../config/output-line-advisories";
 export { outputLinesAtSetpoint, refusedOutputLines } from "../config/output-lines-at-setpoint";
-export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "../crafting/takt-witness-task";
+export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "../crafting/alternatives/takt-witness-task";
 
 export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementOf, replaceAlternativeInRuns,
-    type TightenSelectedInput, type WindowMergeCost } from "../crafting/tighten-selected-task";
+    type TightenSelectedInput, type WindowMergeCost } from "../crafting/generate/tighten-selected-task";
 
-export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/output-swing-pass";
+export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/generate/output-swing-pass";
 
 export { isBlockingQuestion, OUTPUT_END_ANSWERS, type ImportList, type OutputEndAnswer } from "../import/outcome";
 export { configurationFromImport, importReplaces, IMPORT_LISTS } from "../import/configuration-from-import";

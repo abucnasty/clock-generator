@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { bioflux, jellynut } from "../../tests/crafting/by-product-builds";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /** The seeds leave on a belt that states 7.5 a second of them, which would ask 375 crafts a second of a machine that makes 2 or 4 */

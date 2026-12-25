@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClockRanking, ClockVerdict, Config } from 'clock-generator/browser';
 import { combineClockAlternativeRuns } from 'clock-generator/light';
-import { heldOrderOf, partitionClockRows } from './table/clockTable';
+import { clockTableOf, heldOrderOf } from './table/clockTable';
 import {
     pickRuleOf,
     rankOrderOf,
@@ -9,7 +9,7 @@ import {
     restoredRecommendation,
     type PickRule,
 } from './recommendedClock';
-import { ELECTROMAGNETIC_330_TWO_SWINGS, viewsOf } from '@/test/checkedLanesFixtures';
+import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, viewsOf } from '@/test/checkedLanesFixtures';
 
 interface Clock {
     id: string;
@@ -179,14 +179,22 @@ describe('rankOrderOf', () => {
     });
 });
 
-describe('partitionClockRows', () => {
-    type Options = Parameters<typeof partitionClockRows>[1];
+const automation = viewsOf(AUTOMATION_240);
+/** The rows of the table the page draws, the stable clocks and the others. What a test clock lacks comes from a kept clock of its verdict */
+function tableRowsOf(clocks: Clock[], held?: readonly string[]) {
+    const { rows } = clockTableOf(clocks.map(it => {
+        const kept = automation.find(view => view.verdict === it.verdict)!;
+        return { ...kept, ...it, assessment: { ...kept.assessment, ...it.assessment } };
+    }), held);
+    return { stable: rows.filter(row => row.status.kind === 'stable'), unstable: rows.filter(row => row.status.kind !== 'stable') };
+}
+
+describe('clockTableOf', () => {
     // in list order: 0 stable with 20 wakeups, 1 unstable 2/s short, 2 stable with 5, 3 no recovery 1/s short, 4 unstable 3/s short
     const clocks = [clock('a', { wake_ups_per_minute: 20 }), short('b', -2, false), clock('c', { wake_ups_per_minute: 5 }), short('d', -1), short('e', -3, false)];
-    const isStable = (it: Clock) => it.verdict === 'stable';
     /** The groups by the indexes of their rows with their ranks */
-    const groups = (rows: Clock[], options: Omit<Options, 'isStable'> = {}) => {
-        const { stable, unstable } = partitionClockRows(rows, { ...options, isStable });
+    const groups = (rows: Clock[], options: { held?: readonly string[] } = {}) => {
+        const { stable, unstable } = tableRowsOf(rows, options.held);
         const of = (group: typeof stable) => group.map(it => [it.index, it.rank]);
         return { stable: of(stable), unstable: of(unstable) };
     };
@@ -268,7 +276,7 @@ it('uses returned ranks and nullable picks even when equal ids and raw metrics s
     expect(rankOrderOf(rows)).toEqual([1, 0]);
     expect(recommendedIndexOf(rows)).toBeNull();
     expect(heldOrderOf(['slot-0'], rows)).toEqual(['slot-0', 'slot-1']);
-    const groups = partitionClockRows(rows, { held: ['slot-0'], isStable: () => true });
+    const groups = tableRowsOf(rows, ['slot-0']);
     expect(groups.stable.map(row => row.rank)).toEqual([2, 1]);
     expect(restoredRecommendation(rows)).toBeNull();
     rows[1].ordinary.recommendation = true;

@@ -1,9 +1,9 @@
 // What the tests of the maker log share: a job generated as the blast generates it, and its log read back.
 import fs from 'fs'; import path from 'path';
 import type { Config } from '../../../src/config';
-import { type MakerLogEvent } from '../../../src/crafting/maker-log';
+import { type MakerLogEvent } from '../../../src/crafting/run-log/maker-log';
 import { generatedWithMakerLog, makerLogFolder } from './blast-log';
-import { generateClockAlternatives } from '../../../src/crafting/alternatives';
+import { generateClockAlternatives } from '../../../src/crafting/alternatives/alternatives';
 
 export const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 

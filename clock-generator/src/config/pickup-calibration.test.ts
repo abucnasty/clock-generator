@@ -4,7 +4,7 @@ import { BELT_PICKUP_PLACES } from "../entities/inserter/metadata/inserter-spec"
 import { buildToNameOf } from "../crafting/names/build-names";
 import { ConfigSchema } from "./schema";
 import { Config } from "./index";
-import { generateClockAlternatives } from "../crafting/alternatives";
+import { generateClockAlternatives } from "../crafting/alternatives/alternatives";
 import { insertersScopeProblem } from "./inserter-scope";
 import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltPickupNotTestedNote, describeUncalibratedPickup, uncalibratedBeltPickups } from "./pickup-calibration";

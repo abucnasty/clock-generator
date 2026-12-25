@@ -1,5 +1,5 @@
 import type { SubtickWindowCycle } from "../../../common/subtick-window-cycle";
-import { startShiftsOf, type ExhaustiveStartPhasesOutcome } from "../../trial-start-phases";
+import { startShiftsOf, type ExhaustiveStartPhasesOutcome } from "../../trial/trial-start-phases";
 import type { AsBuiltStabilityCheck } from "../../assessment";
 
 /** The ordinary sampled schedule, including phase zero. Exhaustive proof can supersede it. */

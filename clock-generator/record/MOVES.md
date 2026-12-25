@@ -8,6 +8,24 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: give every product of a machine its own output block
+
+Each product of a machine has its own limit in the output, as in the game. Before, 10 jellynut seeds (one stack) in the output kept jellynuts out
+of the machine; by the rule of the game 67 seeds do. No selected clock, verdict, rate, window cycle or window changed.
+
+- config-ROCKET_FUEL_60: worse, `takt_batches_observed`, selected, counts 530.156 wakeups a minute instead of 507.656. Accepted: the clock is the same, and the higher count comes from the limit the game has. Not selected: `phase_shifted_batch` counts 922.5 instead of 900.352, `euclidean_swings` 1,616.836 instead of 1,622.461, `time_study_windows` 1,442.812 instead of 1,448.438; of `takt_batches_observed_swings_2` only the results hash moved.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP: only the results hash of `euclidean_swings`, selected, and of `time_study_windows`, not selected, moved.
+
+## fix: let a splitter's stacks wait for its full priority output
+
+A front stack before a splitter with priorities waits by the rule recorded in the game when the output with the priority is full. Before, it went
+to the other output at once. Only the results hash of eight listed clocks in these three jobs moved. No selected clock, verdict, rate, window
+cycle, wakeup count or window changed.
+
+- config-AUTOMATION_SCIENCE_240: `coordinated_sources`, selected, recovers from a lost supply after 60 window cycles in its slowest trial instead of 50. Of `pitch_pickups`, not selected, 15 loss trials in place of 14 recover before the first that does not. For `euclidean_swings`, not selected, the text of its loss trial names other window cycles that fall short.
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: the same three clocks; `coordinated_sources`, selected, recovers after 160 window cycles instead of 142.
+- config-LOGISTIC_SCIENCE_240: in the runs of `time_study_windows` and `takt_batches_swings_2`, not selected, some proofs close one or two window cycles earlier or later.
+
 ## fix: land drops on occupied belts where the game does
 
 A stack lands on an occupied belt by the rule recorded in the game. Only the results hash of one listed clock in each of these four jobs moved.

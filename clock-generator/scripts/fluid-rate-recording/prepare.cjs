@@ -30,7 +30,7 @@ const read = file => JSON.parse(fs.readFileSync(file, "utf8"));
 const write = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n", { flag: "wx" });
 
 function timingOf(config, clock, prediction, metal) {
-    const { recordSimulationTimeline } = require("../../dist/crafting/record-timeline");
+    const { recordSimulationTimeline } = require("../../dist/crafting/run-log/record-timeline");
     const native = prediction.stability_check.as_built;
     const timeline = recordSimulationTimeline({
         config, mode: "clock", window_cycle_ticks: PERIOD,
