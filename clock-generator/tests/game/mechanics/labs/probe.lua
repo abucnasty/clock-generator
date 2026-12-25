@@ -7,10 +7,17 @@
 --   speed         laboratory_speed_modifier (2.5 is every bonus the game has)
 --   events        {t, op, ...}: queue (technologies: the whole queue), add (technology), cancel, clear, progress (value).
 --                   The log has what was researched before each, and what came of it. The probe never restarts a research
---   circuit       {technology, level}: the first biolab of the force sets this research by circuit, on a signal that is always there
+--   circuit       {technology, level, wiring}: the first biolab of the force sets this research by circuit. wiring:
+--                   none: on a signal that is always there. The others read the level of the research from the same biolab;
+--                   loop: a decider combinator gives the signal while the level reads 0, so while nothing is researched
+--                   loop2: the same with an arithmetic combinator behind the decider, which passes the signal on
+--                   relay: an arithmetic combinator passes the level on, so the signal is there while something is researched
 --   ends          {kind, next, pair, count}: what happens at each tick of options.ends. kind level: the level ends in the update of
 --                   that tick; kind change: after that update the probe makes the other technology of the pair the research.
 --                   next: same or other, what is queued behind the current research before; count: only the first so many ends
+--                   gap: nothing is queued; after so many updates without a research the probe starts it again, or with next = other
+--                   the other one; every: only each so many-th end, from the first on
+-- options.lead: so many ticks before an end the probe sets the progress and the started packs; 10 without it
 -- options.technologies: the technologies whose units the log describes
 -- options.cells: {name, force, beacons, modules, hand, source, quality, count, bar, others, mode, trials_from, events}
 --   beacons       16 or 14 legendary beacons with two legendary speed modules 3 each; 0 for none
@@ -94,7 +101,8 @@ for _, spec in ipairs(options.forces) do
             packs = #technology.research_unit_ingredients}
     end
     forces[spec.name] = {spec = spec, force = force,
-        log = new_log({"t", "research", "level", "progress", "queue"}), done = {}}
+        log = new_log(spec.circuit and spec.circuit.wiring and {"t", "research", "level", "progress", "queue", "read", "set"}
+            or {"t", "research", "level", "progress", "queue"}), done = {}}
     info.forces[spec.name] = {speed = force.laboratory_speed_modifier, queue = queue_text(force), technologies = units, applied = {}}
 end
 
@@ -142,6 +150,50 @@ local function fill_chest(cell, count)
     local chest = cell.chest.get_inventory(defines.inventory.chest)
     chest.clear()
     if count > 0 then chest.insert({name = PACK, count = count, quality = cell.quality}) end
+end
+
+local LEVEL, SIGNAL = {type = "virtual", name = "signal-L"}, {type = "virtual", name = "signal-A"}
+local WIRE = defines.wire_connector_id
+
+local function connect(from, output, to, input)
+    assert(from.get_wire_connector(output, true).connect_to(to.get_wire_connector(input, true), false, defines.wire_origin.player), "no wire")
+end
+
+-- what the biolab reads goes to the combinator on red, the signal that sets the research comes back on green
+local function wire_circuit(cell, circuit, ox, oy)
+    local lab, force = cell.lab, cell.force
+    local control = lab.get_or_create_control_behavior()
+    local more = {force = force, direction = defines.direction.north}
+    if not circuit.wiring then
+        local constant = place("constant-combinator", ox - 3, oy - 4, {force = force})
+        constant.get_or_create_control_behavior().get_section(1).set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
+        connect(constant, WIRE.circuit_red, lab, WIRE.circuit_red)
+    else
+        local first
+        if circuit.wiring == "relay" then
+            first = place("arithmetic-combinator", ox - 2, oy - 3.5, more)
+            first.get_or_create_control_behavior().parameters = {first_signal = LEVEL, operation = "*", second_constant = 1, output_signal = SIGNAL}
+        else
+            first = place("decider-combinator", ox - 2, oy - 3.5, more)
+            first.get_or_create_control_behavior().parameters = {conditions = {{first_signal = LEVEL, comparator = "=", constant = 0}},
+                outputs = {{signal = SIGNAL, copy_count_from_input = false, constant = 1}}, else_outputs = {}}
+        end
+        connect(lab, WIRE.circuit_red, first, WIRE.combinator_input_red)
+        local last = first
+        if circuit.wiring == "loop2" then
+            last = place("arithmetic-combinator", ox - 1, oy - 3.5, more)
+            last.get_or_create_control_behavior().parameters = {first_signal = SIGNAL, operation = "*", second_constant = 1, output_signal = SIGNAL}
+            connect(first, WIRE.combinator_output_green, last, WIRE.combinator_input_green)
+        end
+        connect(last, WIRE.combinator_output_green, lab, WIRE.circuit_green)
+        control.read_technology_level = true
+        control.technology_level_signal = LEVEL
+    end
+    control.set_research = true
+    control.research_conditions = {{condition = {first_signal = SIGNAL, comparator = ">", constant = 0},
+        name = circuit.technology, count = circuit.level}}
+    info.forces[cell.spec.force].circuit = {set_research = control.set_research, conditions = control.research_conditions, wiring = circuit.wiring}
+    return lab
 end
 
 local function build(spec, index)
@@ -198,16 +250,7 @@ local function build(spec, index)
     cell.inventory = cell.lab.get_inventory(defines.inventory.lab_input)
     local circuit = forces[spec.force].spec.circuit
     if circuit and not forces[spec.force].wired then
-        forces[spec.force].wired = true
-        local constant = place("constant-combinator", ox - 3, oy - 4, {force = force})
-        constant.get_or_create_control_behavior().get_section(1).set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
-        local red = defines.wire_connector_id.circuit_red
-        assert(constant.get_wire_connector(red, true).connect_to(cell.lab.get_wire_connector(red, true), false, defines.wire_origin.player), "no wire")
-        local control = cell.lab.get_or_create_control_behavior()
-        control.set_research = true
-        control.research_conditions = {{condition = {first_signal = {type = "virtual", name = "signal-A"}, comparator = ">", constant = 0},
-            name = circuit.technology, count = circuit.level}}
-        info.forces[spec.force].circuit = {set_research = control.set_research, conditions = control.research_conditions}
+        forces[spec.force].wired = wire_circuit(cell, circuit, ox, oy)
     end
     if spec.others then
         for slot, name in ipairs(info.packs) do
@@ -371,7 +414,8 @@ local function write_log(t, problem)
 end
 
 ---------------------------------------------------------------- the ends of a level and the changes of the research
-local LEAD, CLEAR, HOLD = 10, 30, 60
+local LEAD, CLEAR, HOLD = options.lead or 10, 30, 60
+local LAST_GAP = 10
 
 local function note(name, kind, entry)
     local applied = info[kind][name].applied
@@ -380,10 +424,11 @@ end
 
 local function run_end(run, index, at, t)
     local spec, force = run.spec.ends, run.force
-    if spec.count and index > spec.count then return end
+    if spec.count and index > spec.count or spec.every and (index - 1) % spec.every > 0 then return end
     local research = force.current_research
     if t == at - LEAD - 1 then run.progress_before = force.research_progress
-        if spec.next then
+        run.last = research and research.name or "none"
+        if spec.next and not spec.gap then
             local name = research and research.name or "none"
             local other = name == spec.pair[1] and spec.pair[2] or spec.pair[1]
             local technology = spec.next == "same" and name or other
@@ -397,6 +442,13 @@ local function run_end(run, index, at, t)
         if result then force.research_progress = 1 - (LEAD + 0.5) * step end
         note(run.spec.name, "forces", {t = t, op = "progress", result = result, step = number(step), research = research and research.name or "none",
             level = research and research.level or 0})
+    elseif spec.gap and t == at + 1 + spec.gap then
+        -- the updates of the ticks at + 1 to at + gap had no research, if the level ended in time
+        local result = research == nil and run.last ~= "none"
+        if result then
+            force.research_queue = {spec.next ~= "other" and run.last or run.last == spec.pair[1] and spec.pair[2] or spec.pair[1]}
+        end
+        note(run.spec.name, "forces", {t = t, op = "start", from = research and research.name or "none", result = result, queue = queue_text(force)})
     elseif spec.kind == "change" and t == at + 1 then
         local name = research and research.name or "none"
         force.research_queue = {name == spec.pair[1] and spec.pair[2] or spec.pair[1]}
@@ -419,8 +471,10 @@ local function run_test(cell, index, at, t)
         if research then
             -- the lab uses its speed times its drain over the time of a unit, a tick
             local use = options.speed * 0.5 / research.research_unit_energy
-            set_count(cell, test.count + 1)
-            cell.lab.set_stored_durability(PACK, {quality = cell.quality, durability = (LEAD + test.fall + 0.5) * use})
+            local left = (LEAD + test.fall + 0.5) * use
+            local whole = math.floor(left)
+            set_count(cell, test.count + 1 + whole)
+            cell.lab.set_stored_durability(PACK, {quality = cell.quality, durability = left - whole})
         end
         note(cell.spec.name, "cells", {t = t, op = "test", count = test.count, fall = test.fall, set = research ~= nil, hand = held.valid_for_read and held.count or 0})
     end
@@ -431,7 +485,12 @@ local function run_tick(t)
     for _, run in pairs(forces) do
         local force = run.force
         local research = force.current_research
-        add_row(run.log, {t, research and research.name or "none", research and research.level or 0, number(force.research_progress), queue_text(force)})
+        local row = {t, research and research.name or "none", research and research.level or 0, number(force.research_progress), queue_text(force)}
+        if run.spec.circuit and run.spec.circuit.wiring then
+            row[6] = run.wired.get_signal(LEVEL, WIRE.circuit_red)
+            row[7] = run.wired.get_signal(SIGNAL, WIRE.circuit_green)
+        end
+        add_row(run.log, row)
     end
     for _, cell in ipairs(cells) do if not cell.spec["until"] or t <= cell.spec["until"] then read_cell(cell, t) end end
     if t == 5 or t == options.ticks then
@@ -453,7 +512,7 @@ local function run_tick(t)
         for _, event in ipairs(spec.events or {}) do if event.t == t then apply_force(forces[spec.name], event, t) end end
     end
     for index, at in ipairs(options.ends or {}) do
-        if t >= at - HOLD and t <= at + 1 then
+        if t >= at - HOLD and t <= at + 1 + LAST_GAP then
             for _, spec in ipairs(options.forces) do if spec.ends then run_end(forces[spec.name], index, at, t) end end
             for _, cell in ipairs(cells) do if cell.spec.tests then run_test(cell, index, at, t) end end
         end

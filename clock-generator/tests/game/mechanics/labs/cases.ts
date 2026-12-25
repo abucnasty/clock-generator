@@ -22,13 +22,18 @@ export interface LabForce {
     /** The bonus of the force for lab speed; 2.5 (+250%) without it, all bonuses of the game */
     speed?: number;
     events?: ForceEvent[];
-    /** The first biolab of the force sets this research by circuit, on a signal that is always there */
-    circuit?: {technology: string; level?: number};
+    /**
+     * The first biolab of the force sets this research by circuit: on a signal that is always there, or on one made from the level it
+     * reads. loop: a decider gives the signal while the level reads 0; loop2: one more combinator behind it; relay: the signal is the level
+     */
+    circuit?: {technology: string; level?: number; wiring?: "loop" | "loop2" | "relay"};
     /**
      * What happens at each tick of the run's `ends`. level: the level ends in the update of that tick; change: after that update the
-     * probe makes the other technology of the pair the research. next: what is queued behind the current research before that
+     * probe makes the other technology of the pair the research. next: what is queued behind the current research before that.
+     * gap: nothing is queued, and after so many updates without a research the probe starts it again (or the other one, with next: other).
+     * every: only each so many-th end, from the first on
      */
-    ends?: {kind: "level" | "change"; next?: "same" | "other"; pair: [string, string]; count?: number};
+    ends?: {kind: "level" | "change"; next?: "same" | "other"; pair: [string, string]; count?: number; gap?: number; every?: number};
 }
 
 /** The update of tick end + fall takes a pack from the lab and leaves `count` */
@@ -78,6 +83,8 @@ export interface LabRun {
     rest_ticks: number;
     /** The ticks in which a level ends or the research changes */
     ends?: number[];
+    /** So many ticks before an end the probe sets the progress and the started packs; 10 without it, and more than any `fall` before it */
+    lead?: number;
     /** The research speed of the biolabs with `tests`, from which the probe sets the started pack */
     speed?: number;
     forces: LabForce[];
@@ -186,6 +193,60 @@ const PAIR: [string, string] = [SIXTY, HUNDRED_TWENTY];
 /** Levels of so many units that none ends before its time */
 const TWENTY = {[SIXTY]: 20, [HUNDRED_TWENTY]: 20};
 
+const until = (last: number, length: number) => Array.from({length}, (_, index) => last - length + 1 + index);
+
+/**
+ * Every cell of a force whose level ends 7 times at 60 seconds. Labs are updated in the order they were built or the reverse, and the probe
+ * lets the lab in the middle of its force end the level: `zero` is that lab and takes a pack in the same update, its neighbours too
+ */
+const around = (force: string): LabCell[] => [
+    tested(force, "asleep", 16, "chest", at([10, 11, 12, 14, 16, 18, 19], 5)),
+    tested(force, "on-its-way", 16, "chest", falls(9, until(0, 7))),
+    tested(force, "belt-on-its-way", 16, "belt", falls(9, until(0, 7))),
+    tested(force, "back-4-early", 4, "chest", falls(9, until(-7, 7))),
+    tested(force, "back-8-early", 8, "chest", falls(9, until(-7, 7))),
+    tested(force, "back-1-early", 1, "chest", falls(9, until(-7, 7))),
+    tested(force, "before-zero", 16, "chest", at([10, 11, 12, 14, 16, 18, 19])),
+    tested(force, "zero", 16, "chest", at([14, 9, 10, 9, 12, 18, 14])),
+    tested(force, "after-zero", 16, "belt", at([10, 9, 12, 14, 9, 16, 18])),
+    tested(force, "back-1-late", 1, "chest", falls(9, until(0, 7))),
+    tested(force, "back-4-late", 4, "chest", falls(9, until(0, 7))),
+    tested(force, "back-8-late", 8, "chest", falls(9, until(0, 7))),
+    tested(force, "belt-back-4", 4, "belt", falls(9, until(-3, 7))),
+    tested(force, "belt-back-8-early", 8, "belt", falls(9, until(-7, 7))),
+    tested(force, "belt-back-8-late", 8, "belt", falls(9, until(0, 7))),
+];
+
+/** The same at 120 seconds, with 4 ends: a hand that is stuck there needs up to 300 ticks */
+const around120 = (force: string): LabCell[] => {
+    const some = (tests: LabTest[]) => tests.flatMap(test => [test, {count: 60, fall: 0}]).slice(0, 7);
+    return [
+        tested(force, "asleep", 16, "chest", some(at([6, 9, 14, 18], 5))),
+        tested(force, "on-its-way", 16, "chest", some(falls(5, until(0, 4)))),
+        tested(force, "belt-on-its-way", 16, "belt", some(falls(5, until(0, 4)))),
+        tested(force, "back-4-early", 4, "chest", some(falls(5, until(-8, 4)))),
+        tested(force, "back-8-early", 8, "chest", some(falls(5, until(-8, 4)))),
+        tested(force, "zero", 16, "chest", some(at([14, 5, 6, 18]))),
+        tested(force, "back-4-late", 4, "chest", some(falls(5, until(-4, 4)))),
+        tested(force, "back-8-late", 8, "chest", some(falls(5, until(-4, 4)))),
+        tested(force, "back-1", 1, "chest", some(falls(5, until(-6, 4)))),
+        tested(force, "belt-back-8-early", 8, "belt", some(falls(5, until(-8, 4)))),
+        tested(force, "belt-back-8-late", 8, "belt", some(falls(5, until(-4, 4)))),
+    ];
+};
+
+/** From 120 to 60 seconds at the first end, back at the second, with updates without a research between: what wakes a sleeping arm */
+const swapped = (force: string): LabCell[] => {
+    const back = turns(at([6, 7, 9, 10], 5), at([10, 12, 14], 5));
+    return [
+        tested(force, "asleep-16", 16, "chest", back),
+        tested(force, "asleep-4", 4, "chest", back),
+        tested(force, "asleep-belt", 16, "belt", back),
+        tested(force, "zero", 16, "chest", turns(at([6, 9, 10, 14]), at([9, 10, 14]))),
+        tested(force, "asleep-1", 1, "chest", back),
+    ];
+};
+
 export const LAB_RUNS: LabRun[] = [{
     name: "limit-and-pack",
     ticks: 6000,
@@ -253,5 +314,31 @@ export const LAB_RUNS: LabRun[] = [{
         ...changes("by-queue"), ...changes("mid-level"),
         tested("circuit60-level", "low", 16, "chest", at([4, 5, 6, 7, 8, 9, 10, 11, 12])),
         tested("circuit60-started", "high", 16, "chest", at([13, 14, 15, 16, 17, 18, 19, 20, 21])),
+    ],
+}, {
+    name: "gap",
+    ticks: 2400,
+    columns: 12,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    ends: Array.from({length: 7}, (_, index) => 300 * (index + 1)),
+    lead: 14,
+    speed: 444.5,
+    forces: [
+        {name: "loop60", levels: TWENTY, circuit: {technology: SIXTY, wiring: "loop"}, ends: {kind: "level", pair: PAIR}},
+        {name: "loop120", levels: TWENTY, circuit: {technology: HUNDRED_TWENTY, wiring: "loop"}, ends: {kind: "level", pair: PAIR, every: 2}},
+        {name: "second60", levels: TWENTY, circuit: {technology: SIXTY, wiring: "loop2"}, ends: {kind: "level", pair: PAIR}},
+        {name: "relay60", research: [SIXTY], levels: TWENTY, circuit: {technology: SIXTY, wiring: "relay"}, ends: {kind: "level", pair: PAIR}},
+        {name: "constant60", levels: TWENTY, circuit: {technology: SIXTY}, ends: {kind: "level", pair: PAIR}},
+        {name: "gap1", research: [SIXTY], levels: TWENTY, ends: {kind: "level", pair: PAIR, gap: 1}},
+        {name: "gap2", research: [SIXTY], levels: TWENTY, ends: {kind: "level", pair: PAIR, gap: 2}},
+        {name: "gap5", research: [SIXTY], levels: TWENTY, ends: {kind: "level", pair: PAIR, gap: 5}},
+        {name: "swap", research: [HUNDRED_TWENTY], levels: TWENTY, ends: {kind: "level", next: "other", pair: PAIR, gap: 5}},
+    ],
+    cells: [
+        ...around("loop60"), ...around120("loop120"), ...around("second60"), ...around("relay60"), ...around("constant60"),
+        ...around("gap1"), ...around("gap2"), ...around("gap5"), ...swapped("swap"),
     ],
 }];
