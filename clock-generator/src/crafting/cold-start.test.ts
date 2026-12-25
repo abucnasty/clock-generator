@@ -9,7 +9,7 @@ import { InserterStatus } from "../state";
 import { stockSeriesOf, type StockRecording } from "./wake-ups/machine-stock";
 import { itemRef, sameItem } from "../data/item-ref";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
+import { DEFAULT_KICK_START_ITEMS } from "./explain/kick-start";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { Entity } from "../entities";
 import { runClockOnBuild } from "./trial/trial-core";

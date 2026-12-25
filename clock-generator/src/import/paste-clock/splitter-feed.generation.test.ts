@@ -7,7 +7,7 @@ import { ConfigSchema } from "../../config/schema";
 import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { validateConfig } from "../../crafting/plan/validate-config";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
-import { clockInsights } from "../../crafting/insights";
+import { clockInsights } from "../../crafting/explain/insights";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { itemRef } from "../../data/item-ref";
 import { importBlueprint, type ImportInputs } from "../index";

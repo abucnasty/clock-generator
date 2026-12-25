@@ -3,7 +3,7 @@ import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { generateClockAlternatives } from "./alternatives/alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { MakerLogEvent } from "./run-log/maker-log";
-import type { NotMadeClock } from "./why-not-stable";
+import type { NotMadeClock } from "./explain/why-not-stable";
 
 // One gear assembler at 1/41 items a second has a 2,460-tick primary window cycle, just over the 2,400-tick limit, so the two
 // observed-window makers are left out. That a large build reaches the limit too is a per-job check of the record on utility

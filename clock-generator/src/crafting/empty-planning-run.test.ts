@@ -12,7 +12,7 @@ import { planClockAlternatives } from "./alternatives/alternatives-plan";
 import { type ClockAlternativeContext, type ClockAlternativeTask } from "./alternatives/alternatives-types";
 import type { MakerLogEvent } from "./run-log/maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
-import type { NotMadeClock } from "./why-not-stable";
+import type { NotMadeClock } from "./explain/why-not-stable";
 
 /** One call of the clock maker: what it was asked for, and the result it gave (after the stub's change) */
 interface MakerCall {

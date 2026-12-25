@@ -30,7 +30,7 @@ import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, start
 import { withChestDrillWindows } from '../generate/chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
 import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
-import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../results-taken';
+import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../explain/results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';

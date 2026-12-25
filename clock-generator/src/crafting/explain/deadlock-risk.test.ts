@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import type { Config } from "../config/schema";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import type { Config } from "../../config/schema";
 import { deadlockRiskNote, describeSharedItem, sharedItemDeadlockRisks } from "./deadlock-risk";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 
 const risksOf = (config: Config) => sharedItemDeadlockRisks(createEntityRegistryFromConfig(structuredClone(config)));
 

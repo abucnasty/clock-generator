@@ -1,0 +1,111 @@
+{
+  "meaning": "Superseded native recordings of the iron ore voider 400 clock cases, oldest first for each case. Current recordings are in iron-ore-voider-400-clock-controls.json.",
+  "cases": {
+    "ore-voider-overbeaconed": [
+      {
+        "recorded": {
+          "pr": 858,
+          "commit": "8e0cd17e",
+          "frozen_head": "8e0cd17e",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
+          "clock_sha256": "7e7753744a9862140a9fe6b0b3866e2e37bbff2bdfa40e9156fd2c890984f787",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 400,
+          "period": 144,
+          "window": 3600,
+          "expected": 24000,
+          "steady": 7200,
+          "baseline": {
+            "ticks": 3600,
+            "total": 24000,
+            "expected": 24000,
+            "min": 24000,
+            "max": 24000,
+            "held": true,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 24000,
+              "expected": 24000,
+              "net": 24000
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut ore",
+              "start": 10800,
+              "drop": 10810,
+              "release": 10810,
+              "recovered": 10816
+            },
+            {
+              "kind": "block output",
+              "start": 10816,
+              "drop": 10818,
+              "release": 10818,
+              "recovered": 10824
+            }
+          ],
+          "stock": null,
+          "result": "holds",
+          "ended": 10824,
+          "observed": {
+            "clock": {
+              "id": "takt_batches_observed",
+              "period": 144,
+              "expected": 960,
+              "verdict": "stable",
+              "wake_ups_per_minute": 8.391608391608392,
+              "taker_wake_ups_per_minute": 0
+            },
+            "baseline": {
+              "ticks": 3600,
+              "periods": 25,
+              "crafts": 31936,
+              "placed": 7934,
+              "destroyed": 24002,
+              "destroyed_expected": 24000,
+              "destroyed_range": 232.37900077244504,
+              "returned_share": 0.24843436873747496,
+              "returned_range": 0.0072691165288651435,
+              "car_max": 32,
+              "car_capacity": 4000,
+              "full_ticks": 0,
+              "recycler_status": {
+                "no_ingredients": 1604,
+                "working": 1996
+              },
+              "result_after_tick": {
+                "0": 3600
+              },
+              "taker_wake_ups_per_minute": 355
+            },
+            "blocked_input": {
+              "started": 10816,
+              "filled": 3994,
+              "watched": 0,
+              "status": "working",
+              "result_waiting": 6
+            }
+          }
+        },
+        "generation": {
+          "period": 144,
+          "expected": 960,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed",
+            "holds": true,
+            "rate": 400,
+            "supply": null
+          },
+          "clock_sha256": "7e7753744a9862140a9fe6b0b3866e2e37bbff2bdfa40e9156fd2c890984f787"
+        }
+      }
+    ]
+  }
+}

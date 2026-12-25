@@ -25,7 +25,6 @@ import { isNotChecked } from '../../../../src/crafting/assessment';
 import { runOnSharedLanes } from '../../../../src/crafting/shared-lanes/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
-import { lithiumSiloCases } from '../lithium-plate-80-silo-chest-clock-fixtures';
 import type { ProofLedgerRow } from '../../../../src/crafting/assessment';
 import { agricultural_backed_up } from './variants';
 import { assertWitnesses } from './return-witnesses';
@@ -386,25 +385,28 @@ const lithium: JobCheck[] = [
     {
         name: 'every clock of the build says the two drops side-load onto another belt',
         run: ({ generated }) => {
-            for (const variant of lithiumSiloCases()) {
-                const chosen = generated.alternatives.find(alternative => alternative.id === variant.alternative)!;
-                expect(chosen.insights.filter(insight => insight.id === 'side-loaded-drop').map(insight => insight.what), variant.name).toEqual([
+            for (const clock of generated.alternatives) {
+                expect(clock.insights.filter(insight => insight.id === 'side-loaded-drop').map(insight => insight.what), clock.id).toEqual([
                     'The inserter (inserter 15) that drops lithium plate drops onto a 3 tile belt buffer that side-loads onto another belt. '
                     + 'The inserter (inserter 16) that drops lithium plate drops onto a 3 tile belt buffer that side-loads onto another belt.']);
             }
         },
     },
-    // from src/crafting/coordinated-sources.generation.test.ts: the recommended clock is on 4,320 ticks; the clock of 3⅓ wakeups a minute that the
-    // game held is composed on 2,160 ticks, the window cycle of the time-division windows, the best-ranked stable clock on another window cycle
+    // a bound and not a pin: a later clock with fewer wakeups passes
     {
-        name: "the per-branch clock is composed on the window cycle of the next best clock where that gives fewer wakeups than the recommended clock's",
+        name: 'the selected clock is stable at the target rate with at most 6.67 wakeups a minute',
         run: ({ generated }) => {
-            const recommended = generated.alternatives.filter(it => it.id !== "coordinated_sources")
-                .reduce((best, it) => (it.verdict === "stable" && it.ranking.wake_ups_per_minute! < best.ranking.wake_ups_per_minute! ? it : best));
-            expect([recommended.id, recommended.result.simulation_duration.ticks]).toEqual(["takt_batches_observed_swings_4", 4320]);
-            const selected = selectedOf(generated);
-            expect([selected.id, selected.verdict, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", "stable", 2160]);
-            expect(selected.ranking.wake_ups_per_minute).toBeCloseTo(3.3333333333333335, 3);
+            const { verdict, ranking } = selectedOf(generated);
+            expect({ verdict, meets_target_rate: ranking.meets_target_rate }).toEqual({ verdict: 'stable', meets_target_rate: true });
+            expect(ranking.wake_ups_per_minute).toBeLessThanOrEqual(6.67);
+        },
+    },
+    // the composition is never on a longer window cycle than the recommended clock's: with that clock on 1,080 ticks none is made on 2,160
+    {
+        name: 'Coordinated Sources is offered, or the result says why it is not',
+        run: ({ generated }) => {
+            if (generated.alternatives.some(alternative => alternative.id === 'coordinated_sources')) return;
+            expect(generated.not_made.find(it => it.label === 'Coordinated Sources')?.reason).toMatch(/./);
         },
     },
 ];

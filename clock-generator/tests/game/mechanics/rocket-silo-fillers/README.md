@@ -76,8 +76,8 @@ The build order changes no row.
 
 - **The simulator's drill fills a tick after the take,** from the first take on. For one tick the container lacks 16 items.
 - **Of two drills only the first in the config fills.** It runs empty in rows 158, 262 and 366, the other never does.
-- **A waiting inserter drops in the tick of the second take** when it is built before the taker, where the game's drill fills. It
-  brings 128 ore in 17 takes, in the game 9. Built after the taker it never drops.
+- **A waiting inserter beside a drill drops when the game's does,** 9 ore after take 13, in all three build orders. Only the
+  drill's late fill differs there, in the 17 rows of the takes.
 
 ## Not recorded
 

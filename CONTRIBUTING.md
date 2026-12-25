@@ -259,6 +259,9 @@ Use `npm test -- <file>` for unit/helper tests and `npm run test:generation -- <
 Both build the engine first and run the build in `dist/`; Vitest started directly stops when that build is older than `src/`.
 A test of `npm test` that replaces a module (`vi.mock`) or loads the engine again (`vi.resetModules`) runs the source instead: list it in
 [`ci/source-tests.ts`](clock-generator/ci/source-tests.ts).
+A new test file runs apart from all others. When it takes under a second and leaves nothing behind, add it to
+[`ci/shared-tests.json`](clock-generator/ci/shared-tests.json): there the engine is loaded once for many files and not for it alone.
+[Running tests](clock-generator/README.md#running-tests) says what such a file may not do; the run fails when it does.
 Start with checks that cover the change; broaden them when failures or changes across several components justify it.
 Broad sample sweeps, the full game suite and repeated full test runs can be expensive and often add little to a scoped change.
 
