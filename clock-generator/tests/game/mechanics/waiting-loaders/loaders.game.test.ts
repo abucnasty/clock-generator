@@ -10,6 +10,8 @@ import {writeCommitted} from "../../../committed-data.cjs";
 import {LOADERS, SETUP, type LoaderRun} from "./cases";
 import {ORDER, ORDER_SETUP, orderCell, withoutTakes, type OrderRun} from "./order-cases";
 import {orderSetupFaults} from "./order-recording";
+import {SWITCHED_OFF} from "./switched-off-cases";
+import {switchedOffFaults} from "./switched-off-recording";
 import {parseRecording, rowsOf, setupFaults, type LoaderRecording} from "./recording";
 
 interface ProbeRun extends OrderRun {faults(recording: LoaderRecording): string[]}
@@ -21,15 +23,16 @@ const pairRun = (run: LoaderRun): ProbeRun => {
         faults: recording => run.cells.flatMap(cell => setupFaults(rowsOf(recording, cell.name), cell, run))};
 };
 const orderRun = (run: OrderRun): ProbeRun => ({...run, faults: recording => orderSetupFaults(recording, run)});
+const switched_off: ProbeRun = {...SWITCHED_OFF, faults: recording => switchedOffFaults(recording, SWITCHED_OFF)};
 
 /**
  * Inserters that fill and empty one container, many cells to a game run, read every tick (probe.lua). `loaders` has a
- * loader and a taker at each, `order` several inserters that wait at one. Their setup runs stop after 59 ticks and hold no
- * take: they show that every hand is where its cell wants it. Each run's recording is written to
- * WAITING_LOADERS_CAPTURE_DIR/<run>/<run>.json.zst when it is named; recordings/ holds those the offline checks
- * (recordings.test.ts) read. See README.md.
+ * loader and a taker at each, `order` several inserters that wait at one, `switched-off` a loader that is switched off with
+ * a part of its hand left. The setup runs of the first two stop after 59 ticks and hold no take: they show that every hand
+ * is where its cell wants it. Each run's recording is written to WAITING_LOADERS_CAPTURE_DIR/<run>/<run>.json.zst when it
+ * is named; recordings/ holds those the offline checks (recordings.test.ts) read. See README.md.
  */
-for (const {faults, ...run} of [pairRun(SETUP), pairRun(LOADERS), orderRun(ORDER_SETUP), orderRun(ORDER)]) test(`waiting loaders: ${run.name}`, async context => {
+for (const {faults, ...run} of [pairRun(SETUP), pairRun(LOADERS), orderRun(ORDER_SETUP), orderRun(ORDER), switched_off]) test(`waiting loaders: ${run.name}`, async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const retained = process.env.WAITING_LOADERS_CAPTURE_DIR;
