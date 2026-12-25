@@ -43,7 +43,7 @@ Ticks are counted from the tick in which the game raises the train's state event
   rolls, at 0.02 tiles a tick, nothing goes in or out.
 - **Passing.** Nothing goes into or out of a train that does not stop.
 
-A sleeping inserter is not visible from Lua. The recordings show when a hand or a status changes, not when an inserter wakes.
+An inserter's sleep is not visible from Lua. The recordings show when a hand or a status changes, not when an inserter wakes.
 
 ## Against the simulator
 
@@ -53,7 +53,7 @@ part request can put items only into a hand at the pickup side. So in the 13 sta
 each inserter is compared by itself, the filling one from the drop of that hand on: every hand is equal. Two stands
 are not compared, because the item in the hand is nowhere else in the build.
 
-## What a player's train would not do
+## What the script does that a normal train would not
 
 - The probe builds the tracks, trains and stops by script, on cleared ground, with power on the whole surface. It loads the
   wagons and fuels the locomotives before the start.
