@@ -20,3 +20,4 @@ setup	setup(/gate smoke runs| pilots)	A probe's trial runs in a game test of the
 backed-up	ordinary backed-up supply retains finite stock and refills gaps at belt speed\.	Existing sentence in the simulator goals
 zone	and the zone	A DNS zone of Cloudflare, not a part of a layout
 consumption	consumption rate	The rate at which consumers outside the build empty a belt lane, not a setpoint
+backed-up	removal trial worsens backed-up belted Utility	Existing sentence in the clock candidates
