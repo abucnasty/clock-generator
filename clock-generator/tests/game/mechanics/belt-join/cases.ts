@@ -283,7 +283,23 @@ const THIN: JoinCopy[] = (["priority", "other"] as const).flatMap(fed => ([[4, 1
     streams: lanes(fed === "priority" ? "0,0" : "0,1", 121, every, count), ends: [{ t: 0, action: "block", chests: [[19, 1]] }],
 })));
 
-export const COPIES: JoinCopy[] = [...KEPT, ...SPLITTER, ...BOUNDARY, ...SHUT_OUTPUT, ...PATH, ...BACK_END, ...THIN];
+/**
+ * The contest onto an underground entrance, from its upstream side (side-load point 60), on both rows. The free landings
+ * onto an entrance meet an empty lane, so they do not say who goes first. A line stack exactly at the point, and one just
+ * behind it, at a side head's first chance; and a line with a stack every 80, where most heads land behind a stack ahead
+ * with the next line stack less than 64 behind them.
+ */
+const ENTRANCE_CONTEST: JoinCopy[] = [
+    ...([["entrance-line-at-point", 28, "a line stack at the entrance's side-load point 60"],
+        ["entrance-line-behind-point", 29, "a line stack at 61, just behind the entrance's side-load point 60"]] as const).map(([name, q, about]): JoinCopy => ({
+        name, shape: "entrance", kept: true, about, streams: [...mainLine(120, 4, 41, phase(q, STRAIGHT_LINE_LENGTH)), ...sides(2, 1, 170, 5, 12, 231)],
+    })),
+    { name: "entrance-behind-stack-ahead", shape: "entrance", kept: true,
+        about: "side stacks every 16 ticks onto a line with a stack every 80: landings behind a stack ahead and in front of a near line stack",
+        streams: [...mainLine(123, 5, 60, 236), ...mainLine(125, 5, 60, 252), ...sides(2, 1, 170, 16, 12, 231)] },
+];
+
+export const COPIES: JoinCopy[] = [...KEPT, ...SPLITTER, ...BOUNDARY, ...SHUT_OUTPUT, ...PATH, ...BACK_END, ...THIN, ...ENTRANCE_CONTEST];
 
 /** The ticks of a stream's inserts */
 export const streamTicks = (s: Stream): number[] => Array.from({ length: s.count }, (_, i) => s.first + i * s.every);
