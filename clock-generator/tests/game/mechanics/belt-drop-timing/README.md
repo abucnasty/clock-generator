@@ -93,7 +93,7 @@ far, whichever is furthest back. The hand waits when that is 64 or more behind t
 | an exit from beside or from upstream | `0,1,2,4` | `0,1,3,5` |
 | an exit from downstream that ends the line | `0,1,2`, then full; one stack behind a queue | `0,1`, then no more |
 
-From beside and from upstream the drop spot is where the entrance's own half tile meets the tunnel. It is 1/256 into the exit's half tile from beside and from downstream. The stack runs
+From beside and from upstream the drop spot is where the entrance's own half tile meets the tunnel. At an exit it is 1/256 into its half tile, from beside and from downstream. The stack runs
 fill the chest 40 ticks after the line was built and do not log the lines; the first hands at underground ends show the figures of two lines there, some later hands those of one. In 28 cells an inserter dropped for
 5,000 ticks at a tunnel of two tiles: all 12 entrances from beside or from upstream ended as two lines, all 12 exits as one.
 
