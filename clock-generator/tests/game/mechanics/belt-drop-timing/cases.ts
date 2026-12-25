@@ -744,15 +744,17 @@ function closeCases(): DropCase[] {
         for (let tick = 9; tick < 450; tick += draw(7, 30)) ticks.push(tick);
         cases.push({...lane, name: `front-line-stops-new-${k}`, ticks: 450, puts: drawn(1, 430, gap).map(([tick, ahead]) => [tick, ahead, 2]), drain: {free: 1, ticks}});
     }
-    // a hand and a side belt that runs onto the same lane two tiles before it: the side belt's first stack arrives after the hand's first drop, or long before it
+    // a hand and a side belt two tiles before it: the side belt's first stack arrives after the hand's first drop, or long before it (SIDE_BELTS_UPSTREAM)
     for (const [name, from] of [["later", 100], ["earlier", 1]] as const) cases.push({name: `right-side-belt-upstream-${name}`, approach: "right", direction: "east", ...stack, whole: true, joins: true, lane: 2, go: LATE,
         ticks: 200, items: 3200, side: "right", side_slot: 1, side_traffic: {ticks: Array.from({length: 12}, (_, k) => from + 13 * k), period: 1_000_000, phase: 0, stop: 10_000}});
     return cases;
 }
 /** Scenarios of joins-turbo, built again as controls */
 const CLOSE_CONTROLS = ["front-line-stops-2", "bend-left-facing-onto-against-own-dense", "bend-left-facing-onto-along-own-stops"];
+/** Built and not kept: the side belt feeds the lane nearer to the inserter, and the hand drops on the other one */
+const SIDE_BELTS_UPSTREAM = ["right-side-belt-upstream-later", "right-side-belt-upstream-earlier"];
 /** Named in DROP_TIMING_RUNS alone. Only this run holds stacks closer than a stack's room by design */
-const CLOSE_RUN: DropRun = {name: "close-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 3}, lane: true, left_out: CLOSE_CONTROLS,
+const CLOSE_RUN: DropRun = {name: "close-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 3}, lane: true, left_out: [...CLOSE_CONTROLS, ...SIDE_BELTS_UPSTREAM],
     scenarios: [...JOIN_RUN.scenarios.filter(it => CLOSE_CONTROLS.includes(it.name)), ...closeCases()]};
 /** The scenarios a run builds again from older runs: their hands and lanes are those of the recording named */
 export const CONTROLS_OF: Record<string, [run: DropRun, scenario: string][]> = {[JOIN_RUN.name]: JOIN_CONTROLS, [CLOSE_RUN.name]: CLOSE_CONTROLS.map(name => [JOIN_RUN, name])};
