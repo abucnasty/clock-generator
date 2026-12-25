@@ -78,7 +78,7 @@ state did not change. Landings are from the drop spot in 1/256 tile: plus is dow
 
 ## Where a lane is split
 
-Read from the logged lines of `age-turbo`, `ends-turbo`, `bends-turbo`, `lanes-turbo` and `tunnels-turbo`, turbo belts, and for a side load without a drop from the recordings
+Read from the logged lines of `age-turbo`, `ends-turbo`, `bends-turbo` and `lanes-turbo`, turbo belts, and for a side load without a drop from the recordings
 of the splitter page ([`tests/game/mechanics/splitter/README.md`](../../tests/game/mechanics/splitter/README.md#side-loads-drops-and-an-output-that-still-moves), "The cut"). Some time after a
 hand is first ready to drop, or after the first side load, the game splits the lane. On a joined lane without a side load this came 1 to 595 ticks after the
 hand was first ready. In some cells the hand was still waiting for room then. On the splitter page it came at most 78 ticks after the first side load in one

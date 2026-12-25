@@ -185,7 +185,7 @@ describe("an underground end and its tunnel, held as one line or as two", () => 
 
 describe("where a lane is split at an underground entrance, by the length of the tunnel and with a second inserter upstream", () => {
     // the boundaries of the lane by what lies on either side, counted from the drop line
-    const BOUNDARIES: Record<number, string> = {[-2]: "two belts before the entrance", [0]: "entrance | tunnel", [1]: "tunnel | exit", [2]: "exit | belt", [3]: "behind the first belt after the exit"};
+    const BOUNDARIES: Record<number, string> = {[-2]: "between the second and the first belt before the entrance", [0]: "entrance | tunnel", [1]: "tunnel | exit", [2]: "exit | belt", [3]: "behind the first belt after the exit"};
     /** The boundaries at which the lane is split when the log ends */
     const splits = (it: Cell) => [...it.lane.joins!.at(-1)![1]].flatMap((digit, index) => digit === "0" ? [BOUNDARIES[index - it.lane.before!] ?? `boundary ${index}`] : []);
     /** The hands of four stacks that met no other hand's stack within half a tile of the drop spot, while the lanes kept their last state or, with `before`, the joined one */
@@ -236,8 +236,8 @@ describe("where a lane is split at an underground entrance, by the length of the
         [1, ["tunnel | exit"], "0,1,2,4"],
         [2, ["entrance | tunnel"], "0,1,3,5"],
         [3, ["entrance | tunnel"], "0,1,3,5"],
-        [4, ["two belts before the entrance", "exit | belt"], "0,1,2,4"],
-    ])("a tunnel of 1 and a second inserter %i belts before the entrance: split at %j, hands at the entrance at %s", (before, places, ticks) => {
+        [4, ["between the second and the first belt before the entrance", "exit | belt"], "0,1,2,4"],
+    ])("a tunnel of 1 and a second inserter on belt %i before the entrance: split at %j, hands at the entrance at %s", (before, places, ticks) => {
         const list = named(1, `second${before}`);
         expect(list.map(it => it.approach)).toEqual(["entrance-left", "entrance-right"]);
         for (const it of list) {
