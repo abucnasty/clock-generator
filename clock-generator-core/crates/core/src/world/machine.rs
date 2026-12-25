@@ -79,13 +79,9 @@ pub enum Slot {
     Fuel,
 }
 
-/// Less energy than this, in joules, is a rest from rounding: a machine that holds no more is not fuelled. The status,
-/// the start of a craft and the check of `lean_step` ask with it; what is burned and when the next item is lit is
-/// compared without a tolerance, as in the game
-const ENERGY_EPSILON: f64 = 1e-3;
-
 /// A burner's energy (components/burner-energy.ts) and its fuel slot (the fuel branches of components/ingress.ts). The
-/// energies are in joules, as the game holds them, so that its sums and differences round as the game's do
+/// energies are in joules, as the game holds them, so that its sums and differences round as the game's do, and are
+/// compared without a tolerance: the few 1e-9 J that rounding leaves still finish a craft
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Burner {
@@ -615,20 +611,22 @@ impl Machine {
     fn has_fuel(&self) -> bool {
         match &self.burner {
             None => true,
-            Some(b) => b.energy_buffer_j + self.fuel_energy(b) > ENERGY_EPSILON,
+            Some(b) => b.energy_buffer_j + self.fuel_energy(b) > 0.0,
         }
     }
 
     fn out_of_fuel(&self) -> bool {
         let Some(b) = &self.burner else { return false };
-        if self.fuel_energy(b) > ENERGY_EPSILON {
+        if self.fuel_energy(b) > 0.0 {
             return false;
         }
         let buffer = b.energy_buffer_j;
-        if self.seconds > 0.0 && buffer > ENERGY_EPSILON {
+        if self.seconds > 0.0 && buffer > 0.0 {
             return false;
         }
-        buffer < b.energy_per_tick - ENERGY_EPSILON
+        // between two crafts, a buffer one rounding short of a whole tick is out of fuel: this follows the game, which
+        // compares without a tolerance, but no recording has that case
+        buffer < b.energy_per_tick
     }
 
     /// BurnerEnergy.spend: a tick of work drawn from the buffer, topped up from the fuel while the machine keeps working
@@ -748,7 +746,7 @@ impl Machine {
             return false;
         }
         if let Some(b) = &self.burner {
-            if !(b.energy_remaining_j > ENERGY_EPSILON) || !(b.energy_buffer_j >= 0.0) {
+            if !(b.energy_remaining_j > 0.0) || !(b.energy_buffer_j >= 0.0) {
                 return false;
             }
         }
@@ -1124,12 +1122,28 @@ mod tests {
         assert_eq!(m.total_crafted, 4.0);
     }
 
+    /// A gear machine that burns fuel, with nothing left to burn but the `buffer` it holds, in joules
+    fn gear_machine_on_its_last_energy(speed: f64, buffer: f64) -> Machine {
+        let mut m = gear_machine(speed, 20.0);
+        let fuelled = burner_machine(0.0);
+        (m.burner, m.fuel_inventory) = (fuelled.burner, fuelled.fuel_inventory);
+        m.burner.as_mut().unwrap().energy_buffer_j = buffer;
+        m
+    }
+
+    /// What 240 ticks of a biochamber's work leave of a nutrient by rounding, as recorded, in joules
+    const REST: f64 = 6.692062015645206e-9;
+
     #[test]
     fn a_working_decision_is_good_for_the_first_craft_only() {
-        for speed in [1.0, 30.0, 75.0] {
-            for plates in [0.0, 2.0, 4.0, 10.0] {
-                let mut fast = gear_machine(speed, 20.0);
+        for (speed, energy) in [1.0, 30.0, 75.0].into_iter().flat_map(|speed| {
+            [None, Some(0.0), Some(REST), Some(PER_TICK.next_down()), Some(PER_TICK), Some(PER_TICK + REST)].map(|energy| (speed, energy))
+        }) {
+            // from a craft's start, and from a rounding before its end
+            for (plates, seconds) in [0.0, 2.0, 4.0, 10.0].into_iter().flat_map(|plates| [(plates, 0.0), (plates, 0.5_f64.next_down())]) {
+                let mut fast = energy.map_or_else(|| gear_machine(speed, 20.0), |buffer| gear_machine_on_its_last_energy(speed, buffer));
                 fast.inventory.add(0, plates);
+                fast.seconds = seconds;
                 let mut checked = fast.clone();
                 for _ in 0..65 {
                     fast.work(&mut no_scheduling());
@@ -1138,10 +1152,26 @@ mod tests {
                     let state = |m: &Machine| (
                         m.status, m.crafts_started, m.craft_count, m.products_finished, m.total_crafted.to_bits(),
                         m.inventory.get(0).to_bits(), m.inventory.get(1).to_bits(), m.seconds.to_bits(), m.bonus_progress.to_bits(),
+                        m.burner.as_ref().map(|b| b.energy_buffer_j.to_bits()),
                     );
                     assert_eq!(state(&fast), state(&checked));
                 }
             }
+        }
+    }
+
+    /// The game finishes a craft with the few 1e-9 J that rounding leaves, and starts the next one with the rest of them.
+    /// A machine that holds exactly nothing waits for fuel, as the recorded furnaces do
+    #[test]
+    fn what_rounding_leaves_of_the_fuel_finishes_a_craft_and_nothing_does_not() {
+        for (buffer, status, finished, started) in [(REST, MachineStatus::Working, 1, 1), (0.0, MachineStatus::NoFuel, 0, 0)] {
+            let mut m = gear_machine_on_its_last_energy(30.0, buffer);
+            m.inventory.add(0, 10.0);
+            m.seconds = m.recipe_seconds.next_down();
+            m.run_tick(&mut no_scheduling());
+            assert_eq!((m.status, m.craft_count, m.crafts_started), (status, finished, started), "{buffer} J");
+            m.run_tick(&mut no_scheduling());
+            assert_eq!((m.status, m.craft_count, m.crafts_started), (MachineStatus::NoFuel, finished, started), "{buffer} J");
         }
     }
 

@@ -115,6 +115,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
+- simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
 
 ### Removed
 
