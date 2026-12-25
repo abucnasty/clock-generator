@@ -242,7 +242,8 @@ What is not measured, or not the same as in the game:
   `moving-slow-both-inputs-drawn-2` differs for this reason.
 - At an output that still moves, a front stack of the input without the priority waits also when a stack on the other input is
   near enough to free it. This is not recorded.
-- Stacks before another splitter upstream do not count, and a lane that is cut stays cut. Neither is recorded.
+- Stacks before another splitter upstream do not count. This is not recorded.
+- A lane that is cut stays cut. No recording shows a lane that is joined again, and it is not known whether the game does that.
 
 ## Run it again
 
@@ -254,7 +255,7 @@ again only when the Factorio version changes. They need Factorio and the harness
 ```bash
 # offline: the rule against the recordings
 npm test -- tests/game/mechanics/splitter
-# write the recordings again that the core replays
+# write the file again that gives the core these copies
 SPLITTER_CORE_FIXTURE_WRITE=1 npm test -- tests/game/mechanics/splitter/simulator.test.ts
 # record the first, the second and the third run
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-01 npm run test:game -- tests/game/mechanics/splitter/splitter.game.test.ts
