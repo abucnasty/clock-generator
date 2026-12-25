@@ -90,12 +90,16 @@ copy, and at least 567 in another. The places:
   another turn follows that turn, see [Lines of any pieces](../../tests/game/mechanics/belt-drop-timing/README.md#lines-of-any-pieces-where-the-game-splits-a-lane)).
   When an inserter also drops on that tile, it is behind the first belt (`bends-turbo`);
 - after a side load onto the tile just before the drop tile: right behind the drop tile;
-- after drops onto an entrance with a tunnel of two tiles: between the entrance and its tunnel.
+- after drops onto an entrance with a tunnel of two, three or four tiles: between the entrance and its tunnel. With a tunnel of one tile it is behind the exit, and with
+  none behind the first belt after the exit (`tunnels-turbo`).
 
 With one belt or none after a drop tile, no split was seen. One belt was recorded in 5 lanes (`joins-turbo`, `close-turbo`): 4 were logged for at least 1,190
 ticks after the hand was first ready, one for 545. The split stays while drops go on. After the last drop it stayed at least 3,002 ticks in 33 cells. Two
 inserters that drop onto one lane, and an underground behind a drop or a side load, were not recorded in these runs. `paths-turbo` records them, see
 [Lines of any pieces](../../tests/game/mechanics/belt-drop-timing/README.md#lines-of-any-pieces-where-the-game-splits-a-lane).
+`tunnels-turbo` records a second inserter upstream of an entrance with a tunnel of one tile. When it drops on the second or third belt before the entrance, the lane is
+split between the entrance and its tunnel, and a hand at the entrance drops at `0,1,3,5`. For the third belt this is one tile further than the first point of this list
+says. When it drops on the first or fourth belt before the entrance, the hand keeps `0,1,2,4`.
 
 ## Bends, side-loaded tiles and a standing queue
 
