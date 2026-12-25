@@ -395,14 +395,14 @@ describe("where the stacks before a splitter stop to count", () => {
         expect(cutOf(withSideLoads([5, 2]))).toBe(435);
     });
 
-    test.each([[1, null], [3, 435], [4, 691]])("an inserter's drop with %i belts between: %s", (between, cut) => {
+    test.each([[1, null], [2, 179], [3, 435], [4, 691]])("an inserter's drop with %i belts between: %s", (between, cut) => {
         expect(cutOf(withDrop(between))).toBe(cut);
         expect(goes(withDrop(between), [])).toBe(cut === null);
     });
 
-    test.each([[0, null], [2, 179]])("an inserter's drop with %i belts between: %s (not in the recordings here)", (between, cut) => {
-        expect(cutOf(withDrop(between))).toBe(cut);
-        expect(goes(withDrop(between), [])).toBe(cut === null);
+    test("an inserter's drop with no belt between makes no cut (not recorded)", () => {
+        expect(cutOf(withDrop(0))).toBeNull();
+        expect(goes(withDrop(0), [])).toBe(true);
     });
 
     test("with no stack up to the cut, the front stack waits until the next one is 64 behind it; one up to the cut frees it from 95", () => {

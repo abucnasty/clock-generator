@@ -25,6 +25,8 @@ export interface OutputBeltDropSpot {
     line: string;
     /** In 1/256 tile, from the end of the drop tile: its middle, or on an underground end the spot of `dropSpotOn` */
     spot: number;
+    /** The drop is on an underground entrance, whose whole tile ends the line */
+    entrance?: true;
 }
 
 export interface OutputBeltJoin {
@@ -109,7 +111,8 @@ export function outputBeltJoinOf(geometry: OutputBeltGeometry): OutputBeltJoin {
     }
     // a drop onto a straight belt from beside it lands about the tile's middle; onto an underground end, about its drop spot there
     for (const drop of geometry.drops) {
-        drops.set(drop.copy, { line: line(drop.line).id, spot: drop.drop_tile === undefined ? TILE_MIDDLE : dropSpotOn(drop.drop_tile) });
+        drops.set(drop.copy, { line: line(drop.line).id, spot: drop.drop_tile === undefined ? TILE_MIDDLE : dropSpotOn(drop.drop_tile),
+            ...(drop.drop_tile?.underground === "entrance" && { entrance: true }) });
     }
 
     return {

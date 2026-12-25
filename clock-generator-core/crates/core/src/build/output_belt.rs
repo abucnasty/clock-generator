@@ -566,6 +566,8 @@ struct Join {
     side_loads: Vec<LayoutSideLoad>,
     splitters: Vec<LayoutSplitter>,
     drops: Vec<(i64, String, i64)>,
+    /// The lines that end with the whole tile of an underground entrance that takes a drop
+    drop_entrances: Vec<String>,
     infinite_end_lines: Vec<String>,
 }
 
@@ -665,8 +667,12 @@ fn join_of(g: &Geometry) -> Res<Join> {
         let sender = lines.line(Some(&load.sender_lines[lane]))?;
         set_drop(number, lines.0[sender].id.clone(), lines.0[sender].length - STRAIGHT_TILE + TILE_MIDDLE);
     }
+    let mut drop_entrances = Vec::new();
     for drop in &g.drops {
         let line = lines.line(drop.line.as_deref())?;
+        if drop.drop_tile.as_ref().is_some_and(|tile| tile.underground == "entrance") {
+            drop_entrances.push(lines.0[line].id.clone());
+        }
         let spot = match &drop.drop_tile {
             None => TILE_MIDDLE,
             Some(tile) => drop_spot_on(tile)?,
@@ -684,7 +690,7 @@ fn join_of(g: &Geometry) -> Res<Join> {
             output_priority,
         })
         .collect();
-    Ok(Join { lines: lines.0, side_loads, splitters, drops, infinite_end_lines })
+    Ok(Join { lines: lines.0, side_loads, splitters, drops, drop_entrances, infinite_end_lines })
 }
 
 /// join-rules.ts `SIDE_LOAD_POINT`: the point on the receiving line, or None where the hood shuts the lane
@@ -800,11 +806,12 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         return Err(format!("lines {} are reached from no end", missing.join(", ")));
     }
     let drops = join.drops.iter().map(|(at, line, spot)| Ok((*at, index(line)?, *spot))).collect::<Res<Vec<_>>>()?;
+    let drop_entrances = join.drop_entrances.iter().map(|id| index(id)).collect::<Res<Vec<_>>>()?;
     let loaders = join.infinite_end_lines.iter().map(|id| index(id)).collect::<Res<Vec<_>>>()?;
     let ends = crate::output_belt::Ends { loaders: loaders.clone(), ..Default::default() };
     for l in 0..lines.len() {
         if lines[l].splitter_input.is_some() {
-            lines[l].cut = crate::output_belt::cut_before(&lines, &drops, l);
+            lines[l].cut = crate::output_belt::cut_before(&lines, &drops, &drop_entrances, l);
         }
     }
     let belt = OutputBelt { closing: vec![], done: now, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops, ends, hands: Default::default() };
@@ -1571,7 +1578,7 @@ fn join_of_graph(graph: &OutputLinesGraph, components: &[usize], keep: &[usize],
         .collect::<Res<Vec<_>>>()?;
     let drops = graph.drops.iter().enumerate().filter(|(_, d)| kept(&d.line)).map(|(at, d)| (number_of(d.inserter, d.copy, at), d.line.clone(), d.spot)).collect();
     let infinite_end_lines = lines.iter().filter(|l| l.end == Some(End::Loader)).map(|l| l.id.clone()).collect();
-    Ok(Join { lines, side_loads, splitters, drops, infinite_end_lines })
+    Ok(Join { lines, side_loads, splitters, drops, drop_entrances: vec![], infinite_end_lines })
 }
 
 /// Replay includes every observed line, including components that carry only a scripted stream.

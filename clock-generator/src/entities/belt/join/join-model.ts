@@ -1,6 +1,6 @@
 import {
     CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, GAP, LOADER_TAKE_POSITION, ReceivingEntity, SIDE_LOAD_POINT, SideLoadLane, SPLITTER_LANE_LENGTH, STEP,
-    STRAIGHT_LINE_LENGTH,
+    STRAIGHT_LINE_LENGTH, UNDERGROUND_END_LINE_LENGTH,
 } from "./join-rules";
 
 /**
@@ -51,8 +51,12 @@ export interface JoinLayout {
     lines: JoinLine[];
     side_loads?: SideLoad[];
     splitters?: JoinSplitter[];
-    /** Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutBefore`) */
-    drops?: { line: string; spot: number }[];
+    /**
+     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutBefore`).
+     * `entrance`: the line ends with the whole tile of an underground entrance, and the drop is on it. On an entrance's own line
+     * (half a tile) the spot shows it.
+     */
+    drops?: { line: string; spot: number; entrance?: true }[];
 }
 
 /**
@@ -119,6 +123,28 @@ interface Line {
     senders: Line[];
     /** Front (small position) first */
     stacks: Stack[];
+}
+
+/**
+ * How many tiles nearer to a splitter than the touched one the game cuts a lane, `behind` the lengths of the lines after it: one
+ * after a side load, two after a drop. The other numbers are for the forms in which a recording shows another place
+ * (tests/game/mechanics/splitter/cut-places.test.ts); a form that no recording shows has the one or two tiles.
+ * On an underground entrance: 0, the end of the entrance, before its tunnel.
+ */
+function tilesToCut(by: "side load" | "drop", entrance: boolean, touched: number, behind: readonly number[]): number {
+    const [BELT, INNER, OUTER, END] = [STRAIGHT_LINE_LENGTH, CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, UNDERGROUND_END_LINE_LENGTH];
+    const next = (...lengths: number[]) => lengths.every((length, index) => behind[index] === length);
+    if (entrance) {
+        // where a config states the tunnel's half of the tile by itself, the line after it goes on to the next place it names: the tunnel is known only where that is short
+        const tunnel = behind[0] !== END ? behind[0] : behind[1] <= 2 * BELT ? behind[1] : Infinity, free = tunnel / BELT - 1;
+        if (free === 0 && by === "side load") return 2;
+        if (free <= 1 && by === "drop") return 3;
+        // tunnels of 5 and of 10 free tiles are not recorded
+        if (free !== 5 && free !== 10) return 0;
+    }
+    if (by === "side load") return next(BELT, INNER, BELT) || next(INNER) && !next(INNER, OUTER) ? 2 : 1;
+    if (next(END, 4 * BELT)) return 1;
+    return next(END, 2 * BELT) || next(BELT, INNER, BELT) || next(INNER, OUTER, END) || next(OUTER, INNER, END) || touched === OUTER && next(INNER, BELT, BELT) ? 3 : 2;
 }
 
 const OTHER: Record<SplitterSide, SplitterSide> = { left: "right", right: "left" };
@@ -509,29 +535,48 @@ export class JoinModel {
     }
 
     /**
-     * Where the stacks before a splitter's input line stop to count for its head, in that line's positions: one line nearer
-     * than the tile of a side load (two beside the inner lane of a turn), two lines nearer than the tile of an inserter's
-     * drop. The nearest cut holds; there is none where no line is left between. The game makes a cut some time after the first
-     * stack comes onto that tile (within 948 ticks of the build in the recordings), the model has it from the start.
-     * The game can make a lane whole again long after its last drop, the model keeps the cut.
-     * The recordings here show no drop with 0 or with 2 lines between.
-     * In three forms the game cuts at another line than this: a drop on the outer lane of a turn
-     * right before the inner lane of the next turn, and a drop on the tile of a side load or on the next one
-     * (tests/game/mechanics/splitter/cut-places.test.ts).
-     * A line longer than a tile counts as straight belts.
+     * Where the stacks before a splitter's input line stop to count for its head, in that line's positions. Each side load and
+     * each inserter's drop cuts the lane `tilesToCut` tiles nearer to the splitter; the nearest cut holds, and there is none
+     * where fewer tiles are left. From the lane's start on, a drop that lies before the cut of an earlier touch makes no cut of
+     * its own, nor does a side load that lies before the cut of an earlier drop; on one tile the side load comes first.
+     * The game makes a cut some time after the first stack comes onto the tile (within 948 ticks of the build in the
+     * recordings), the model has it from the start. The game can make a lane whole again long after its last drop, the model
+     * keeps the cut. A line longer than a tile counts as straight belts.
+     * Recorded: tests/game/mechanics/splitter/cut-places.test.ts; what is not: README.md there.
      */
     private cutBefore(input: Line, drops: NonNullable<JoinLayout["drops"]>): number {
         /** The downstream edges of the tiles from the input line back */
         const edges: number[] = [];
-        /** The edge `lines` tiles nearer than the tile that starts at `tile` */
-        const nearer = (tile: number, lines: number) => edges.filter(edge => edge < tile).at(-lines) ?? Infinity;
-        let cut = Infinity, offset = input.length;
-        for (let next = input, line = input.ups[0]; line; next = line, line = line.ups[0]) {
-            const tiles = line.length > CURVE_OUTER_LINE_LENGTH ? Math.ceil(line.length / STRAIGHT_LINE_LENGTH) : 1;
+        /** The lengths of the lines behind the one looked at, the nearest to it first */
+        const behind: number[] = [];
+        const touches: { by: "side load" | "drop"; tile: number; cut: number }[] = [];
+        let offset = input.length;
+        const pass = (length: number) => {
+            const tiles = length > CURVE_OUTER_LINE_LENGTH ? Math.ceil(length / STRAIGHT_LINE_LENGTH) : 1;
             for (let tile = 0; tile < tiles; tile++) edges.push(offset + tile * STRAIGHT_LINE_LENGTH);
-            if (line.senders.length) cut = Math.min(cut, nearer(offset, next.length === CURVE_INNER_LINE_LENGTH ? 2 : 1));
-            for (const drop of drops) if (drop.line === line.id) cut = Math.min(cut, nearer(offset + Math.floor(drop.spot / STRAIGHT_LINE_LENGTH) * STRAIGHT_LINE_LENGTH, 2));
-            offset += line.length;
+            behind.unshift(length);
+            offset += length;
+        };
+        for (let line = input.ups[0]; line; line = line.ups[0]) {
+            const own = drops.filter(drop => drop.line === line.id);
+            // the last half of an entrance's tile is the tunnel's, as `outputBeltJoinOf` has it for a side load
+            const half = own.some(({ entrance }) => entrance) ? UNDERGROUND_END_LINE_LENGTH : 0;
+            if (half) pass(half);
+            const length = line.length - half;
+            const touch = (by: "side load" | "drop", entrance: boolean, tile: number) => {
+                const tiles = tilesToCut(by, entrance, length, behind);
+                touches.push({ by, tile, cut: tiles ? edges.filter(edge => edge < tile).at(-tiles) ?? Infinity : tile });
+            };
+            for (const { spot, entrance } of own) {
+                touch("drop", entrance ?? (length === UNDERGROUND_END_LINE_LENGTH && spot < length / 2), offset + Math.floor((spot - half) / STRAIGHT_LINE_LENGTH) * STRAIGHT_LINE_LENGTH);
+            }
+            if (line.senders.length) touch("side load", line.senders.some(({ side }) => side!.point === SIDE_LOAD_POINT["underground-entrance"].upstream), offset);
+            pass(length);
+        }
+        let cut = Infinity, cut_by: "side load" | "drop" | null = null;
+        for (const touch of touches.reverse()) {
+            if (touch.tile >= cut && (touch.by === "drop" || cut_by === "drop")) continue;
+            if (touch.cut < cut) ({ cut, by: cut_by } = touch);
         }
         return cut;
     }
