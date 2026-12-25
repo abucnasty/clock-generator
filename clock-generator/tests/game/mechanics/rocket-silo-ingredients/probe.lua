@@ -2,7 +2,7 @@
 -- hand, how high the slot rises, and what the hands do when the silo has made both rockets. options.cases lists the silos
 -- (SiloCase in cases.ts). The script builds them beside the build (the idle assembler the recorder needs) and touches a
 -- silo again only where its case says so: `scripted` ingredients, and in tick options.source_on the late sources, the
--- slots and the hands. Every value is read every tick for options.ticks ticks. A log keeps only the ticks in which the
+-- slots, the cargo and the hands. Every value is read every tick for options.ticks ticks. A log keeps only the ticks in which the
 -- value changes, as {tick, value}; a progress bar keeps {tick, value, step} and goes on by the step every tick
 -- (within 1e-7), so every tick can be read back.
 local entities, surface = ...
@@ -11,6 +11,8 @@ for _, entity in pairs(entities) do if entity.valid then base = entity.position 
 
 local INGREDIENTS = {"rocket-fuel", "low-density-structure", "processing-unit"}
 local PITCH, PER_ROW = 20, 7
+--- the tick in which the setup is checked
+local SETUP = 5
 local PLACES = {[1] = {0}, [4] = {-3, -1, 1, 3}, [9] = {-4, -3, -2, -1, 0, 1, 2, 3, 4}}
 local direction, inventory = defines.direction, defines.inventory
 local player = game.forces["player"]
@@ -44,14 +46,29 @@ local function put_modules(entity, modules)
     end
 end
 
---- a loader that has its container on the given side, whichever way that is said
+--- the game says a loader's container only after a tick: a loader that has another one then is built again the other way
+local loaders = {}
 local function loader(create, kind, chest, x, y)
-    for _, way in ipairs({direction.east, direction.west}) do
-        local entity = create("turbo-loader", x, y, {direction = way, type = kind})
-        if entity.loader_container == chest then return entity end
-        entity.destroy()
+    local row = {chest = chest, way = direction.east}
+    function row.build() row.entity = create("turbo-loader", x, y, {direction = row.way, type = kind}) end
+    row.build()
+    table.insert(loaders, row)
+end
+local function turn_loaders()
+    for _, row in ipairs(loaders) do
+        if row.entity.loader_container ~= row.chest then
+            row.entity.destroy()
+            row.way = direction.west
+            row.build()
+        end
     end
-    check(false, "a loader has no container")
+end
+local function check_loaders()
+    for _, row in ipairs(loaders) do
+        local entity, container = row.entity, row.entity.loader_container
+        check(container == row.chest, string.format("loader (%s) at %.1f, %.1f, direction %d: container %s, chest at %.1f, %.1f", entity.loader_type,
+            entity.position.x, entity.position.y, entity.direction, container and container.name or "none", row.chest.position.x, row.chest.position.y))
+    end
 end
 
 local function build(spec, index)
@@ -198,6 +215,10 @@ local function intervene(run)
     elseif spec.slots then
         for name, count in pairs(spec.slots) do check(run.input.insert({name = name, count = count}) == count, spec.name .. ": slots") end
     end
+    if spec.full_cargo then
+        local put = run.silo.get_inventory(inventory.rocket_silo_rocket).insert({name = "iron-plate", count = 2000})
+        check(put == 1000, spec.name .. ": cargo " .. put)
+    end
     for _, row in ipairs(run.inserters) do
         if row.feed.hand then row.entity.held_stack.set_stack({name = row.feed.item, count = row.feed.hand}) end
     end
@@ -241,7 +262,8 @@ end
 local started = game.tick
 script.on_nth_tick(1, function()
     local t = game.tick - started
-    if t == 1 then describe() end
+    if t == 2 then turn_loaders() end
+    if t == SETUP then check_loaders(); describe() end
     if t == options.source_on then for _, run in ipairs(runs) do intervene(run) end end
     for _, run in ipairs(runs) do
         local spec = run.spec
@@ -253,7 +275,7 @@ script.on_nth_tick(1, function()
         sample(run, t)
     end
     -- a wrong setup ends the run at once, with everything that is wrong
-    if (#info.errors > 0 and t >= 1) or t >= options.ticks then
+    if (#info.errors > 0 and t >= SETUP) or t >= options.ticks then
         script.on_nth_tick(1, nil)
         local out = {info = info, ticks = t, finished = #info.errors == 0 and t >= options.ticks, logs = {}}
         for _, run in ipairs(runs) do out.logs[run.spec.name] = run.log end

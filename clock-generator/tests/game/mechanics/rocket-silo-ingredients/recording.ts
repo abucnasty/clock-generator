@@ -1,6 +1,6 @@
 import path from "path";
 import {decompressed} from "../../../committed-data.cjs";
-import type {Feed, Ingredient} from "./cases";
+import type {Feed, Ingredient, RunName} from "./cases";
 
 /** A value's changes, {tick, value}: it holds until the next entry */
 export type Changes = [tick: number, value: number][];
@@ -66,14 +66,12 @@ export interface SiloRecording {
     logs: Record<string, SiloLog>;
 }
 
-export const RECORDING_FILE = path.join(__dirname, "recordings", "ingredients.json.zst");
-
 export function parseRecording(text: string): SiloRecording {
     return JSON.parse(text) as SiloRecording;
 }
 
-export function loadRecording(): SiloRecording {
-    return parseRecording(decompressed(RECORDING_FILE));
+export function loadRecording(run: RunName): SiloRecording {
+    return parseRecording(decompressed(path.join(__dirname, "recordings", `${run}.json.zst`)));
 }
 
 /** The value in a tick */

@@ -37,10 +37,11 @@ export interface SiloCase {
     scripted?: number;
     /** What the script puts in the slots at SOURCE_ON; "full" is as much as goes in */
     slots?: Partial<Record<Ingredient, number>> | "full";
+    /** The script fills the cargo with iron plates up to the weight limit at SOURCE_ON */
+    full_cargo?: boolean;
     feeds: Feed[];
 }
 
-export const TICKS = 7200;
 /** The late sources get their items in this tick, when the fast silos have made both rockets */
 export const SOURCE_ON = 3000;
 /** A legendary stack inserter with the save's research */
@@ -109,3 +110,22 @@ export const CASES: SiloCase[] = [
     done("cargo-standing-belt", [belt("standing-belt", "iron-plate", 4)]),
     {name: "cargo-no-rocket", ...silo("1"), feeds: [belt("moving-belt", "iron-plate", 4)]},
 ];
+
+/** The second run: what the first left open at silos that have made both rockets, or all but one part of them */
+export const DONE_CASES: SiloCase[] = [
+    // the control of the refusal: the same silo and sources with one part missing
+    done("one-part-missing-chest", chests(1, {late: true}), {scripted: 99}),
+    done("one-part-missing-belt", [belt("moving-belt", "rocket-fuel", 9)], {scripted: 99}),
+    // hands that already hold ingredients at empty slots
+    done("done-empty-full-hands", chests(1, {late: true, hand: HAND})),
+    done("full-cargo-moving-belt", [belt("moving-belt", "iron-plate", 4, HAND)], {full_cargo: true}),
+    done("full-cargo-standing-belt", [belt("standing-belt", "iron-plate", 4, HAND)], {full_cargo: true}),
+    {name: "full-cargo-no-rocket", ...silo("1"), full_cargo: true, feeds: [belt("moving-belt", "iron-plate", 4, HAND)]},
+];
+
+/** The game runs, one recording each */
+export const RUNS = [
+    {name: "ingredients", cases: CASES, ticks: 7200},
+    {name: "done-silos", cases: DONE_CASES, ticks: 4400},
+] as const;
+export type RunName = (typeof RUNS)[number]["name"];
