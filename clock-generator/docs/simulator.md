@@ -168,8 +168,8 @@ further ahead.
 | At a bend | On the lane's arc | On the lane's arc, which has a radius of 188 (outer lane) or 68 (inner lane) |
 
 In line with the belt the preferred lane is lane 1, for a mirrored inserter lane 2. At a bend that states its lines it is the
-outer lane for an upstream or open-side pickup and the inner lane where the belt ends. Only the first search of a run starts
-with `near_lane` there.
+outer lane for an upstream or open-side pickup and the inner lane where the belt ends. This order holds from the first
+search of a run on.
 
 One recorded game for each kind of place [is replayed](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md#other-places-to-record).
 The generator admits the places in front of a belt and the bends for the legendary stack inserter only.
