@@ -1,0 +1,191 @@
+{
+  "meaning": "Superseded native recordings of the iron plate 80 car chest clock cases, oldest first for each case. Current recordings are in iron-plate-80-car-chest-clock-controls.json.",
+  "cases": {
+    "car-derived": [
+      {
+        "recorded": {
+          "pr": 803,
+          "commit": "c507b0f1",
+          "frozen_head": "c507b0f1",
+          "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",
+          "clock_sha256": "9291ef4acf257d6632279f66c0b551e363682b8ecbf70df10304357e74c0e0d8",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 288,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 7056,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4834,
+            "expected": 4800,
+            "min": 4832,
+            "max": 4848,
+            "held": true,
+            "meets": true,
+            "measured": {
+              "ticks": 3456,
+              "items": 4642,
+              "expected": 4608,
+              "stock_start": 96,
+              "stock_end": 130,
+              "net": 4608
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "stop drill",
+              "start": 10656,
+              "drop": 10752,
+              "release": 10752,
+              "recovered": 14817
+            },
+            {
+              "kind": "block output",
+              "start": 14817,
+              "drop": 14818,
+              "release": 14818,
+              "recovered": 14819
+            },
+            {
+              "kind": "stop drill",
+              "start": 14819,
+              "drop": 14820,
+              "release": 14820,
+              "recovered": 14821
+            }
+          ],
+          "stock": {
+            "lowest": 88,
+            "end": 128,
+            "holds": true,
+            "after": {
+              "from": 14821,
+              "t": [14832, 15120, 15408, 15696, 15984, 16272, 16560, 16848, 17136, 17424, 17712, 18000, 18288, 18576, 18864, 19152, 19440, 19728, 20016, 20304, 20592, 20880, 21168, 21456, 21744, 22032, 22320, 22608, 22896, 23184, 23472, 23760, 24048, 24336, 24624, 24912, 25200, 25488, 25776, 26064, 26352, 26640, 26928, 27216, 27504, 27792, 28080, 28368, 28656, 28944, 29232],
+              "stock": [60, 16, 24, 26, 30, 32, 38, 42, 44, 48, 54, 56, 60, 62, 68, 72, 74, 78, 84, 86, 90, 92, 98, 102, 104, 108, 114, 116, 120, 122, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128],
+              "low": [50, 0, 8, 16, 22, 24, 28, 30, 36, 40, 42, 46, 52, 54, 58, 60, 66, 70, 72, 76, 82, 84, 88, 90, 96, 100, 102, 106, 112, 114, 118, 120, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122],
+              "settled": {
+                "from": 22032,
+                "lowest": 100,
+                "last": 128,
+                "falling": false,
+                "holds": true
+              }
+            }
+          },
+          "result": "holds",
+          "ended": 29232
+        },
+        "generation": {
+          "period": 288,
+          "expected": 384,
+          "verdict": "stable",
+          "selection": {
+            "id": "time_study_windows",
+            "holds": true,
+            "rate": 80,
+            "supply": null
+          },
+          "clock_sha256": "9291ef4acf257d6632279f66c0b551e363682b8ecbf70df10304357e74c0e0d8"
+        }
+      }
+    ],
+    "car-derived-takers-last": [
+      {
+        "recorded": {
+          "pr": 803,
+          "commit": "c507b0f1",
+          "frozen_head": "c507b0f1",
+          "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",
+          "clock_sha256": "9291ef4acf257d6632279f66c0b551e363682b8ecbf70df10304357e74c0e0d8",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 288,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 7056,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4834,
+            "expected": 4800,
+            "min": 4832,
+            "max": 4848,
+            "held": true,
+            "meets": true,
+            "measured": {
+              "ticks": 3456,
+              "items": 4642,
+              "expected": 4608,
+              "stock_start": 96,
+              "stock_end": 130,
+              "net": 4608
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "stop drill",
+              "start": 10656,
+              "drop": 10752,
+              "release": 10752,
+              "recovered": 14817
+            },
+            {
+              "kind": "block output",
+              "start": 14817,
+              "drop": 14818,
+              "release": 14818,
+              "recovered": 14819
+            },
+            {
+              "kind": "stop drill",
+              "start": 14819,
+              "drop": 14820,
+              "release": 14820,
+              "recovered": 14821
+            }
+          ],
+          "stock": {
+            "lowest": 88,
+            "end": 128,
+            "holds": true,
+            "after": {
+              "from": 14821,
+              "t": [14832, 15120, 15408, 15696, 15984, 16272, 16560, 16848, 17136, 17424, 17712, 18000, 18288, 18576, 18864, 19152, 19440, 19728, 20016, 20304, 20592, 20880, 21168, 21456, 21744, 22032, 22320, 22608, 22896, 23184, 23472, 23760, 24048, 24336, 24624, 24912, 25200, 25488, 25776, 26064, 26352, 26640, 26928, 27216, 27504, 27792, 28080, 28368, 28656, 28944, 29232],
+              "stock": [60, 16, 24, 26, 30, 32, 38, 42, 44, 48, 54, 56, 60, 62, 68, 72, 74, 78, 84, 86, 90, 92, 98, 102, 104, 108, 114, 116, 120, 122, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128],
+              "low": [50, 0, 8, 16, 22, 24, 28, 30, 36, 40, 42, 46, 52, 54, 58, 60, 66, 70, 72, 76, 82, 84, 88, 90, 96, 100, 102, 106, 112, 114, 118, 120, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122, 122],
+              "settled": {
+                "from": 22032,
+                "lowest": 100,
+                "last": 128,
+                "falling": false,
+                "holds": true
+              }
+            }
+          },
+          "result": "holds",
+          "ended": 29232
+        },
+        "generation": {
+          "period": 288,
+          "expected": 384,
+          "verdict": "stable",
+          "selection": {
+            "id": "time_study_windows",
+            "holds": true,
+            "rate": 80,
+            "supply": null
+          },
+          "clock_sha256": "9291ef4acf257d6632279f66c0b551e363682b8ecbf70df10304357e74c0e0d8"
+        }
+      }
+    ]
+  }
+}
