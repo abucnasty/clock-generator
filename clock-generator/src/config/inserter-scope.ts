@@ -83,6 +83,9 @@ function pickupHandOf(hand: number, item: ItemRef): number {
     }
 }
 
+/** A name with its article: "an epic", "a turbo-transport-belt" */
+const withArticle = (name: string): string => `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
+
 const QUALITY_ORDER = ["normal", "uncommon", "rare", "epic", "legendary"];
 
 /**
@@ -168,7 +171,7 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const hands = items.length === 0 ? [facts.hand] : [...new Set(items.map(item => pickupHandOf(facts.hand, item)))];
     const refused = (reason: BeltPickupRefusal, why: string, advice: string = LEGENDARY_STACK_INSERTER_ADVICE, of_hand: number = hands[0]): BeltPickupCell => ({
         outcome: "refused", reason,
-        problem: `picking up from a belt with ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} (hand ${of_hand}, belt stack ${stacks.join(" and ") || "none"}, `
+        problem: `picking up from a belt with ${withArticle(kind)} (hand ${of_hand}, belt stack ${stacks.join(" and ") || "none"}, `
             + `${facts.belt ?? "a belt of no stated prototype"}) is not supported yet: ${why}. ${advice}`,
     });
     const notRecorded = (what: string) => `this combination is not in the game recordings (${what})`;
@@ -190,7 +193,7 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const nearestText = (wanted: readonly BeltPickupKey[]) => {
         const nearest = nearestAdmitted(wanted, not_admitted, places);
         return nearest === null ? LEGENDARY_STACK_INSERTER_ADVICE
-            : `The nearest supported combination: ${/^[aeiou]/.test(nearest.quality) ? "an" : "a"} ${nearest.quality} ${nearest.kind} with hand ${nearest.hand} on belt stack ${nearest.stack} of a ${nearest.belt}`;
+            : `The nearest supported combination: ${withArticle(`${nearest.quality} ${nearest.kind}`)} with hand ${nearest.hand} on belt stack ${nearest.stack} of ${withArticle(nearest.belt)}`;
     };
     if (hands.every(at => recorded_hands.includes(at) && admittedAt(at))) return { outcome: "admitted", keys: hands.flatMap(keysAt) };
     // of two items with a hand each, the first hand that does not run

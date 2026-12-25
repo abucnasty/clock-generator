@@ -216,7 +216,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             { layout: "side-entrance", belt: "transport-belt", quality: "normal", stack: 4, end: "infinite", nearest: "a normal inserter with hand 4 on belt stack 3 of a transport-belt" },
             { layout: "side-exit", belt: "fast-transport-belt", quality: "normal", stack: 1, end: "infinite", nearest: "a normal inserter with hand 4 on belt stack 2 of a fast-transport-belt" },
             { layout: "side-exit", belt: "fast-transport-belt", quality: "epic", stack: 1, end: "dead_end", nearest: "an epic inserter with hand 1 on belt stack 1 of a fast-transport-belt" },
-            { layout: "side-straight", belt: "express-transport-belt", quality: "normal", stack: 1, end: "dead_end", nearest: "a normal inserter with hand 1 on belt stack 1 of a express-transport-belt" },
+            { layout: "side-straight", belt: "express-transport-belt", quality: "normal", stack: 1, end: "dead_end", nearest: "a normal inserter with hand 1 on belt stack 1 of an express-transport-belt" },
             { layout: "side-exit", belt: "transport-belt", quality: "normal", stack: 1, end: "infinite", lanes: "both", nearest: "a normal inserter with hand 1 on belt stack 1 of a transport-belt" },
         ] as { layout: string; belt: string; quality: string; stack: number; end: "infinite" | "dead_end"; lanes?: "both"; nearest: string }[])("names the nearest one that runs where a recording does not match: $quality, $layout, $belt", ({ layout, belt: type, quality, stack, end, lanes, nearest }) => {
             const made = beside(layout, 2, { prototype: "inserter", quality }, [lane("iron-plate", stack, end), lanes === "both" ? lane("iron-plate", stack, end) : lane("", 4, null)]);

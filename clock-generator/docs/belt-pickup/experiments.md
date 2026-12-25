@@ -47,7 +47,7 @@ Normal means the standard transport-belt speed.
 Offline expectations and classifier-only checks do not count as native timing coverage. The speed backfill uses
 16-item hands and four-item belt stacks, and so does every native clock control: belt pickup timing is calibrated
 there only. Historical smaller-hand/interrupted-window/staggered-lane controls are not an exhaustive cross-speed
-matrix. Pickup from one- to three-item belt stacks and with hands other than 16 is **Not tested**
+matrix. Pickup from the front or at a bend, from one- to three-item belt stacks or with hands other than 16, is **Not tested**
 ([below](#belt-stack-sizes-and-hand-sizes)).
 
 ### Side pickups
