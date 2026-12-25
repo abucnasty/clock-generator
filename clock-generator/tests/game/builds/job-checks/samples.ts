@@ -52,15 +52,15 @@ const deciderDescriptions = (alternative: ClockAlternative) => alternative.resul
 const productivity_chain: JobCheck[] = [
     { name: 'runs no search: some are skipped', run: ({ generated }) => { expect(generated.skipped_searches.length).toBeGreaterThan(0); } },
     {
-        // from tighten-verified-clock.generation.test.ts: narrowing one of two inserters that share a decider would split it, one more
-        // decider and more signals
-        name: 'the tightened selected clock keeps its decider grouping: 700 signals a minute',
-        run: ({ generated }) => { expect(selectedOf(generated).assessment.signals_per_minute).toBe(700); },
+        // the check of the selected clock refuses the tightened one (11 deciders, 700 signals, 308.75 wake-ups), which loses a hand every
+        // hundred window cycles
+        name: 'the selected clock is the one from before its windows were tightened: 620 wake-ups and 750 signals a minute',
+        run: ({ generated }) => { expect(selectedOf(generated).assessment).toMatchObject({ wake_ups_per_minute: 620, signals_per_minute: 750 }); },
     },
     {
-        name: 'the selected clock has 11 deciders, and a decider of inserters that carry different items outputs them all',
+        name: 'the selected clock has 12 deciders, and a decider of inserters that carry different items outputs them all',
         run: ({ generated }) => {
-            expect(selectedOf(generated).deciders).toBe(11);
+            expect(selectedOf(generated).deciders).toBe(12);
             const outputs = selectedOf(generated).result.blueprint.entities.flatMap(entity => {
                 const conditions = (entity as { control_behavior?: { decider_conditions?: { outputs?: unknown[] } } }).control_behavior?.decider_conditions;
                 return entity.name === 'decider-combinator' && conditions?.outputs && conditions.outputs.length > 1 ? [conditions.outputs.length] : [];
