@@ -6,6 +6,7 @@
 {"name":"a drop on the outer lane of a turn, right before an inner one","lane":[256,256,256,295,106,256,256,256],"drops":[[3,128]],"side_loads":[],"entrances":[],"cut":256},
 {"name":"a side load on the belt before the drop","lane":[256,256,256,256,256,256,256,256],"drops":[[4,128]],"side_loads":[3],"entrances":[],"cut":768},
 {"name":"a side load on the belt of the drop","lane":[256,256,256,256,256,256,256,256],"drops":[[3,128]],"side_loads":[3],"entrances":[],"cut":768},
+{"name":"a side load and a drop on the lane's first belt, the inserter in line with it","lane":[256,256,256,256,256,256,256,256],"drops":[[0,128]],"side_loads":[0],"entrances":[],"cut":1536},
 {"name":"a drop on an underground entrance, 2 free tiles","lane":[128,768,128,256,256,256,256],"drops":[[0,0]],"side_loads":[],"entrances":[0],"cut":1920},
 {"name":"a drop on an underground entrance, 2 free tiles, three belts before it","lane":[256,256,256,128,768,128,256,256,256,256],"drops":[[3,0]],"side_loads":[],"entrances":[3],"cut":1920},
 {"name":"a drop on an underground entrance, 6 free tiles","lane":[128,1792,128,256,256,256,256],"drops":[[0,0]],"side_loads":[],"entrances":[0],"cut":2944},

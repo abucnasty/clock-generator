@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { outputBeltGeometry, OutputBeltSchema } from "../../../../src/config/output-belt";
-import { JoinModel, type JoinLayout } from "../../../../src/entities/belt/join/join-model";
+import { JoinModel, type JoinLayout, type JoinLine } from "../../../../src/entities/belt/join/join-model";
 import { CURVE_INNER_LINE_LENGTH as INNER, CURVE_OUTER_LINE_LENGTH as OUTER, SPLITTER_INPUT_LINE_LENGTH, STRAIGHT_LINE_LENGTH as BELT, UNDERGROUND_END_LINE_LENGTH as END } from "../../../../src/entities/belt/join/join-rules";
 import { outputBeltJoinOf } from "../../../../src/entities/belt/join/output-belt-join";
 import { loadPaths, pairsAt, type KeptPath } from "../belt-drop-timing/path-splits";
@@ -51,6 +51,7 @@ const SHAPES: Shape[] = [
     { name: "a drop on the outer lane of a turn, right before an inner one", runs: ["lanes-turbo"], cells: /^bend-(left|right)-over-/, lane: [BELT, BELT, BELT, OUTER, INNER, BELT, BELT, BELT], drops: [3], recorded: 256, cut_cells: 16 },
     { name: "a side load on the belt before the drop", runs: ["bends-turbo"], cells: RegExp(`^after-loaded-left-${FED}`), lane: STRAIGHT, drops: [4], side_loads: [3], recorded: 768, cut_cells: 19 },
     { name: "a side load on the belt of the drop", runs: ["bends-turbo"], cells: RegExp(`^at-loaded-(left|right)-${FED}`), lane: STRAIGHT, drops: [3], side_loads: [3], recorded: 768, cut_cells: 69 },
+    { name: "a side load and a drop on the lane's first belt, the inserter in line with it", runs: ["bends-turbo"], cells: RegExp(`^at-loaded-back-${FED}`), lane: STRAIGHT, drops: [0], side_loads: [0], recorded: 1536, cut_cells: 10 },
     { name: "a drop on an underground entrance, 2 free tiles", runs: ["age-turbo", "ends-turbo"], cells: /^entrance-(?!.*-tunnel\d)(?!(left|right|from-downstream)-.*-(lead3-|long[13]$))/, lane: entrance(2), drops: [0], entrances: [0], recorded: 1920, cut_cells: 118 },
     { name: "a drop on an underground entrance, 2 free tiles, three belts before it", runs: ["age-turbo", "ends-turbo"], cells: /^entrance-(left|right|from-downstream)-.*-(lead3-|long[13]$)/, lane: [BELT, BELT, BELT, ...entrance(2)], drops: [3], entrances: [3], recorded: 1920, cut_cells: 7 },
     { name: "a drop on an underground entrance, 6 free tiles", runs: ["age-turbo"], cells: /^entrance-.*-tunnel6-early$/, never_whole: true, lane: entrance(6), drops: [0], entrances: [0], recorded: 2944, cut_cells: 1 },
@@ -167,8 +168,8 @@ function modelCut({ lane, drops, side_loads = [], entrances = [] }: TouchedLane)
 }
 
 /** The same for lines that a layout has, the most upstream one first, with the side loads and the drops of that layout onto them */
-function modelCutOf(lane: { id: string; length: number }[], touches: Pick<JoinLayout, "side_loads" | "drops">): number | null {
-    const way = lane.map(({ id, length }, index) => ({ id, length, feeds: index + 1 < lane.length ? lane[index + 1].id : "in-left1" }));
+function modelCutOf(lane: JoinLine[], touches: Pick<JoinLayout, "side_loads" | "drops">): number | null {
+    const way = lane.map((line, index) => ({ ...line, feeds: index + 1 < lane.length ? lane[index + 1].id : "in-left1" }));
     const side_loads = touches.side_loads!.filter(({ receiver }) => lane.some(({ id }) => id === receiver));
     const ends = ["in-left2", "in-right1", "in-right2"].map(id => ({ id, length: SPLITTER_INPUT_LINE_LENGTH }));
     const layout: JoinLayout = {
@@ -238,11 +239,12 @@ test("a drop on an underground entrance with 1 free tile, and another 3 or 4 bel
     expect(model(3)).toBe(1024);
 });
 
-test("an output belt that a config states in tiles has the cut at its entrance, or behind the exit where the stretch is too short for a longer tunnel", () => {
-    const cut = (first: object, tiles: number) => {
+describe("an output belt that a config states in tiles", () => {
+    /** The cut on the right lane of a stretch with these points and then the splitter, `tiles` further on */
+    const cut = (points: object[], tiles: number) => {
         const onward = (side: string) => ({ points: [{ splitter_output: side }, { tiles: 3, lane_end: { kind: "infinite" } }] });
         const { layout } = outputBeltJoinOf(outputBeltGeometry(OutputBeltSchema.parse({ side_belt: { lane: "left", tiles: 4 }, splitter: { input_priority: "left", output_priority: "right" },
-            stretches: [{ points: [first, { tiles, splitter_input: "left" }] }, onward("left"), onward("right")] }), 0));
+            stretches: [{ points: [...points, { tiles, splitter_input: "left" }] }, onward("left"), onward("right")] }), 0));
         const lane = [];
         for (let to = "the splitter's left input, right lane"; ;) {
             const line = layout.lines.find(({ feeds }) => feeds === to);
@@ -251,16 +253,27 @@ test("an output belt that a config states in tiles has the cut at its entrance, 
             to = line.id;
         }
     };
-    expect([2, 3, 8].map(tiles => cut({ side_load: [1], lane: "right", layout: "side-entrance" }, tiles))).toEqual([0, 512 + 128, 1792 + 128]);
-    for (const inserter of ["beside", "upstream", "downstream"]) {
-        expect([3, 4, 8].map(tiles => cut({ drop: 1, lane: "right", drop_tile: { underground: "entrance", inserter } }, tiles)), inserter).toEqual([0, 768 + 128, 1792 + 128]);
-    }
+    test("has the cut at its entrance, or behind the exit where the stretch is too short for a longer tunnel", () => {
+        expect([2, 3, 8].map(tiles => cut([{ side_load: [1], lane: "right", layout: "side-entrance" }], tiles))).toEqual([0, 512 + 128, 1792 + 128]);
+        for (const inserter of ["beside", "upstream", "downstream"]) {
+            expect([3, 4, 8].map(tiles => cut([{ drop: 1, lane: "right", drop_tile: { underground: "entrance", inserter } }], tiles)), inserter).toEqual([0, 768 + 128, 1792 + 128]);
+        }
+    });
+    // four belts lie between the entrance and the splitter, so the entrance's own half ends at 1024 + 128
+    test.each([
+        ["takes a side load on the other lane", { side_load: [2], lane: "left", layout: "side-entrance" }],
+        ["takes a drop on the other lane", { drop: 2, lane: "left", drop_tile: { underground: "entrance", inserter: "beside" } }],
+    ])("counts the belts before an entrance that %s from the end of the entrance's own half", (_, entrance) => {
+        const before = (first: object, tiles: number) => cut([first, { tiles, ...entrance }], 5);
+        expect([1, 2, 3, 4, 5].map(tiles => before({ drop: 1, lane: "right" }, tiles))).toEqual([1024, 1152, 1280, 1536, 1792]);
+        expect([1, 2, 3, 4].map(tiles => before({ side_load: [1], lane: "right", layout: "side-straight" }, tiles))).toEqual([1152, 1280, 1536, 1792]);
+    });
 });
 
 // no layout has this lane, since a tunnel needs an exit, but the core must give the same place for it (output_belt_splitter.rs)
 test("a drop on an underground entrance right before the splitter cuts the lane at the end of the entrance", () => {
     for (const length of [BELT, 2 * BELT]) {
-        expect(modelCutOf([{ id: "lane", length }], { side_loads: [], drops: [{ line: "lane", spot: BELT / 2, entrance: true }] })).toBe(END);
+        expect(modelCutOf([{ id: "lane", length, entrance: "whole tile" }], { side_loads: [], drops: [{ line: "lane", spot: BELT / 2 }] })).toBe(END);
     }
 });
 

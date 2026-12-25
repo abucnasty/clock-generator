@@ -249,24 +249,31 @@ What is not measured, or not the same as in the game:
   [drop timing recordings](../belt-drop-timing/README.md) 33 lanes whose last drop is in the log were one line again, each
   3,002 ticks or more after that drop. Lanes on which the drops or the side belt's stacks went on stayed cut. What makes the
   game join a lane is not known.
-- A stretch that a config states as one long line counts as straight belts. The config does not say where its turns and
-  undergrounds lie, so the simulator's cut can lie at another place than the game's.
-- The simulator has the game's place of the cut in every form of the drop timing recordings but one: side loads and drops before
-  turns and undergrounds, on an underground entrance, and close together. [cut-places.test.ts](cut-places.test.ts) has the
-  forms and their lanes. Nearly all of those lanes have no splitter, so this takes for granted that a splitter does not move
-  the cut.
+- A stretch that a config states as one long line counts as straight belts, before an underground entrance's own half where the
+  stretch ends at an entrance that takes a side load or a drop. The config does not say where its turns and other undergrounds
+  lie, so the simulator's cut can lie at another place than the game's.
+- The simulator has the game's place of the cut in every form that [cut-places.test.ts](cut-places.test.ts) lists from the drop
+  timing recordings but one: side loads and drops before turns and undergrounds, on an underground entrance, and close
+  together. Nearly all of those lanes have no splitter, so this takes for granted that a splitter does not move the cut.
 - The form that differs: a drop on an underground entrance with 1 free tile, and another drop on the third belt before it. The
   game cuts the lane at the end of the entrance, before its tunnel (2 lanes). The simulator cuts it behind the exit.
-- Other forms are not recorded. There the simulator cuts the lane one belt nearer to the splitter than the tile of a side load,
-  or two beside the inner lane of a turn, and two belts nearer than the tile of a drop. Such forms are:
+- These lengths of the tunnel behind a touched entrance are recorded: for a drop 0, 1, 2, 3, 4, 6, 8 and 9 free tiles, for a
+  side load 0, 1, 2, 3, 4 and 7. The simulator takes a length that is recorded for one of the two as recorded for both. So a
+  drop with 7 free tiles and a side load with 6, 8 or 9 cut the lane at the end of the entrance, before its tunnel. These four
+  are not recorded.
+- A side load and a drop on the same underground entrance are not recorded. The simulator cuts the lane where the side load
+  alone would cut it.
+- In other forms that are not recorded, the simulator cuts the lane one belt nearer to the splitter than the tile of a side load,
+  or two when the inner lane of a turn is right behind that tile, and two belts nearer than the tile of a drop. An underground
+  entrance, an exit and each tile of a tunnel count as one belt. Such forms are:
   - a side load or a drop on an underground entrance with 5 or 10 free tiles, with no other touch near it
-  - a side load and a drop on the same underground entrance
   - a drop right before an underground entrance that has not 1 or 3 free tiles
   - a drop on a straight belt right before the inner lane of a turn, with straight belts behind it
-  - two turns in a row with the lane inside both
-- An `output_belt` section does not say how long the tunnel behind an entrance is. The simulator goes by the next place that
-  the section names: one tile away is no free tile, two tiles away is 1, and further away is a tunnel of 2 or more. A drop on
-  the belt right before an entrance that also takes a side load or a drop makes the cut inside the entrance's tunnel there.
+  - two turns in a row with the lane inside both, behind the tile of a side load or a drop
+- An `output_belt` section does not say how long the tunnel behind an entrance is. The simulator counts the belts behind the
+  entrance up to the next place that the section names, with the tile of that place but without the splitter: 1 belt is a
+  tunnel with no free tile, 2 belts are a tunnel with 1, and more are a longer tunnel, never one of 5 or 10. A drop on the belt
+  right before an entrance that also takes a side load or a drop, on either lane, makes the cut inside the entrance's tunnel.
 
 ## Run it again
 

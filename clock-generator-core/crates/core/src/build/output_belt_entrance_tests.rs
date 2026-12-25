@@ -109,12 +109,13 @@ fn a_side_load_onto_an_entrance_after_a_run_of_belts_lands_where_the_game_has_it
 }
 
 /// The cut on the right lane before a splitter's left input, from the input line's downstream edge: a stretch that begins with
-/// `first`, an underground entrance, and ends in the splitter `tiles` further on
-fn cut_behind_an_entrance(first: serde_json::Value, tiles: i64) -> i64 {
+/// `points` and ends in the splitter `tiles` further on
+fn cut_behind(mut points: Vec<serde_json::Value>, tiles: i64) -> i64 {
+    points.push(serde_json::json!({ "tiles": tiles, "splitter_input": "left" }));
     let onward = |side: &str| serde_json::json!({ "points": [{ "splitter_output": side }, { "tiles": 3, "lane_end": { "kind": "infinite" } }] });
     let section: Section = serde_json::from_value(serde_json::json!({
         "side_belt": { "lane": "left", "tiles": 4 },
-        "stretches": [{ "points": [first, { "tiles": tiles, "splitter_input": "left" }] }, onward("left"), onward("right")],
+        "stretches": [{ "points": points }, onward("left"), onward("right")],
         "splitter": { "input_priority": "left", "output_priority": "right" },
     }))
     .expect("a section");
@@ -127,9 +128,25 @@ fn cut_behind_an_entrance(first: serde_json::Value, tiles: i64) -> i64 {
 #[test]
 fn a_config_that_states_the_belts_behind_an_entrance_has_the_cut_at_the_entrance() {
     let side_load = || serde_json::json!({ "side_load": [1], "lane": "right", "layout": "side-entrance" });
-    assert_eq!([2, 3, 8].map(|tiles| cut_behind_an_entrance(side_load(), tiles)), [179, 179 + 512 + 128, 179 + 1792 + 128]);
+    assert_eq!([2, 3, 8].map(|tiles| cut_behind(vec![side_load()], tiles)), [179, 179 + 512 + 128, 179 + 1792 + 128]);
     for inserter in ["beside", "upstream", "downstream"] {
         let drop = || serde_json::json!({ "drop": 1, "lane": "right", "drop_tile": { "underground": "entrance", "inserter": inserter } });
-        assert_eq!([3, 4, 8].map(|tiles| cut_behind_an_entrance(drop(), tiles)), [179, 179 + 768 + 128, 179 + 1792 + 128], "{inserter}");
+        assert_eq!([3, 4, 8].map(|tiles| cut_behind(vec![drop()], tiles)), [179, 179 + 768 + 128, 179 + 1792 + 128], "{inserter}");
+    }
+}
+
+/// As cut-places.test.ts has them. Four belts lie between the entrance and the splitter, so the entrance's own half ends at 1024 + 128
+#[test]
+fn the_belts_before_an_entrance_that_the_other_lane_touches_count_from_the_end_of_its_own_half() {
+    for mut entrance in [
+        serde_json::json!({ "side_load": [2], "lane": "left", "layout": "side-entrance" }),
+        serde_json::json!({ "drop": 2, "lane": "left", "drop_tile": { "underground": "entrance", "inserter": "beside" } }),
+    ] {
+        let mut before = |first: serde_json::Value, tiles: i64| {
+            entrance["tiles"] = tiles.into();
+            cut_behind(vec![first, entrance.clone()], 5) - 179
+        };
+        assert_eq!([1, 2, 3, 4, 5].map(|tiles| before(serde_json::json!({ "drop": 1, "lane": "right" }), tiles)), [1024, 1152, 1280, 1536, 1792]);
+        assert_eq!([1, 2, 3, 4].map(|tiles| before(serde_json::json!({ "side_load": [1], "lane": "right", "layout": "side-straight" }), tiles)), [1152, 1280, 1536, 1792]);
     }
 }

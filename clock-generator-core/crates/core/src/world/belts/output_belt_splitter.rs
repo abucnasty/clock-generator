@@ -21,10 +21,21 @@ enum Touch {
     Drop,
 }
 
+/// join-model.ts `JoinLine.entrance`: how a line of belts ends at an underground entrance, with its whole tile, or with its own half
+/// alone, the tunnel's half being the next line. An entrance whose own half is the whole line needs no mark
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum EntranceEnd {
+    WholeTile,
+    OwnHalf,
+}
+
 /// join-model.ts `tilesToCut`: how many tiles nearer to a splitter than the touched one the game cuts a lane, `behind` the lengths
-/// of the lines after it, the nearest last: one after a side load, two after a drop. The other numbers are for the forms in which a
-/// recording shows another place (clock-generator/tests/game/mechanics/splitter/cut-places.json); a form that no recording shows
-/// has the one or two tiles. On an underground entrance: 0, the end of the entrance, before its tunnel.
+/// of the lines after it, the nearest last: one after a side load, or two with the inner lane of a turn right behind its tile, and
+/// two after a drop. The other numbers are for the forms in which a recording shows another place
+/// (clock-generator/tests/game/mechanics/splitter/cut-places.json); a form that no recording shows has the one or two tiles.
+/// On an underground entrance: 0, the end of the entrance, before its tunnel. Recorded for a drop with 2, 3, 4, 6, 8 and 9 free tiles
+/// and for a side load with 1, 2, 3, 4 and 7. A length that is recorded for one of the two holds for both: a drop with 7 and a side
+/// load with 6, 8 or 9 are not recorded.
 fn tiles_to_cut(by: Touch, entrance: bool, touched: i64, behind: &[i64]) -> usize {
     if entrance {
         // where a config states the tunnel's half of the tile by itself, the line after it goes on to the next place it names: the
@@ -37,7 +48,7 @@ fn tiles_to_cut(by: Touch, entrance: bool, touched: i64, behind: &[i64]) -> usiz
         match (by, tunnel) {
             (Touch::SideLoad, Some(BELT)) => return 2,
             (Touch::Drop, Some(tunnel)) if tunnel <= 2 * BELT => return 3,
-            // tunnels of 5 and of 10 free tiles are not recorded
+            // 5 and 10 free tiles are recorded for neither, as the only touch
             (_, Some(tunnel)) if tunnel == 6 * BELT || tunnel == 11 * BELT => {}
             _ => return 0,
         }
@@ -58,28 +69,33 @@ fn tiles_to_cut(by: Touch, entrance: bool, touched: i64, behind: &[i64]) -> usiz
 /// positions. Each side load and each inserter's drop cuts the lane `tiles_to_cut` tiles nearer to the splitter; the nearest cut
 /// holds. From the lane's start on, a drop that lies before the cut of an earlier touch makes no cut of its own, nor does a side
 /// load that lies before the cut of an earlier drop; on one tile the side load comes first. The game makes a cut some time after
-/// the first stack comes onto the tile, the model has it from the start. `entrances`: the lines that end with the whole tile of an
-/// underground entrance that takes a drop.
-pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entrances: &[usize], input: usize) -> i64 {
+/// the first stack comes onto the tile, the model has it from the start. A line longer than a tile counts as straight belts,
+/// before an entrance's own half where it ends at one. `entrances`: the lines of belts that end at an underground entrance.
+pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entrances: &[(usize, EntranceEnd)], input: usize) -> i64 {
     // the downstream edges of the tiles from the input line back, and the lengths of the lines
     let (mut edges, mut behind): (Vec<i64>, Vec<i64>) = (vec![], vec![]);
     let mut touches: Vec<(Touch, i64, i64)> = vec![];
     let mut offset = lines[input].length;
-    let pass = |edges: &mut Vec<i64>, behind: &mut Vec<i64>, offset: &mut i64, length: i64| {
-        let tiles = if length > TURN_OUTER { (length + BELT - 1) / BELT } else { 1 };
-        edges.extend((0..tiles).map(|tile| *offset + tile * BELT));
+    let pass = |edges: &mut Vec<i64>, behind: &mut Vec<i64>, offset: &mut i64, length: i64, half: i64| {
+        if half > 0 {
+            edges.push(*offset);
+        }
+        let belts = length - half;
+        let tiles = if belts > TURN_OUTER { (belts + BELT - 1) / BELT } else { i64::from(belts > 0) };
+        edges.extend((0..tiles).map(|tile| *offset + half + tile * BELT));
         behind.push(length);
         *offset += length;
     };
     let mut next = input;
     while let Some(&l) = lines[next].ups.first() {
         let line = &lines[l];
-        // the last half of an entrance's tile is the tunnel's, as the build has it for a side load
-        let half = if entrances.contains(&l) { END } else { 0 };
-        if half > 0 {
-            pass(&mut edges, &mut behind, &mut offset, half);
+        let end = entrances.iter().find(|e| e.0 == l).map(|e| e.1);
+        // of an entrance's tile, the last half is the tunnel's: a piece of its own, as the build has it for a side load
+        let tunnel_half = if end == Some(EntranceEnd::WholeTile) { END } else { 0 };
+        if tunnel_half > 0 {
+            pass(&mut edges, &mut behind, &mut offset, tunnel_half, 0);
         }
-        let length = line.length - half;
+        let (length, half) = (line.length - tunnel_half, if end.is_some() { END } else { 0 });
         let mut touch = |by: Touch, entrance: bool, tile: i64| {
             let cut = match tiles_to_cut(by, entrance, length, &behind) {
                 0 => tile,
@@ -88,14 +104,19 @@ pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entran
             touches.push((by, tile, cut));
         };
         for &(_, _, spot) in drops.iter().filter(|d| d.1 == l) {
-            // a line that ends with an entrance's whole tile has it on its last tile; on an entrance's own line, half a tile, the spot shows it
-            let entrance = if half > 0 { spot < BELT } else { length == END && spot < END / 2 };
-            touch(Touch::Drop, entrance, offset + (spot - half).div_euclid(BELT) * BELT);
+            let from_end = spot - tunnel_half;
+            // with no mark, the spot on a line of half a tile shows whether it is an entrance's or an exit's
+            let on_entrance = if half > 0 { from_end < half } else { length == END && spot < END / 2 };
+            if on_entrance {
+                touch(Touch::Drop, true, offset);
+            } else {
+                touch(Touch::Drop, false, offset + half + (from_end - half).div_euclid(BELT) * BELT);
+            }
         }
         if !line.senders.is_empty() {
             touch(Touch::SideLoad, line.senders.iter().any(|&s| lines[s].side.is_some_and(|(_, point)| point == ENTRANCE_POINT)), offset);
         }
-        pass(&mut edges, &mut behind, &mut offset, length);
+        pass(&mut edges, &mut behind, &mut offset, length, half);
         next = l;
     }
     let (mut cut, mut cut_by) = (NO_CUT, Touch::SideLoad);
@@ -307,7 +328,7 @@ mod tests {
     /// As in clock-generator/tests/game/mechanics/splitter/cut-places.test.ts. No layout has this lane, since a tunnel needs an exit
     #[test]
     fn a_drop_on_an_entrance_right_before_the_splitter_cuts_the_lane_at_the_end_of_the_entrance() {
-        assert_eq!([256, 512].map(|length| cut_before(&lines_of(&[length]), &[(1, 1, 128)], &[1], 0)), [179 + 128; 2]);
+        assert_eq!([256, 512].map(|length| cut_before(&lines_of(&[length]), &[(1, 1, 128)], &[(1, EntranceEnd::WholeTile)], 0)), [179 + 128; 2]);
     }
 
     #[derive(serde::Deserialize)]
