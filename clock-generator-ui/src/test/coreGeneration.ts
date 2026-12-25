@@ -1,8 +1,8 @@
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
-import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf, openOrdinary, ORDINARY_MODEL_VERSION,
-    ordinaryDispatchInput, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf } from 'clock-generator/light';
+import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf, followChange, openOrdinary, ORDINARY_MODEL_VERSION,
+    ordinaryDispatchInput, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf, withLongerRun } from 'clock-generator/light';
 import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
 import { totalTicks, type CoreTaskCounts } from '../worker/coreTally';
 import type { CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -10,7 +10,9 @@ import type { ClockAlternativeRunView } from '../worker/resultTypes';
 
 /** One worker, one pass. The caller observes any witness or tightening ticket separately. */
 export async function runPlannedTasks(config: Config, plan: PlannedResponse, planning: WorkerResponse[],
-    send: (request: Extract<WorkerRequest, { type: 'task' }>) => Promise<WorkerResponse[]>) {
+    send: (request: Extract<WorkerRequest, { type: 'task' }>) => Promise<WorkerResponse[]>,
+    /** Answers the loss trials of the clock about to be selected; the tasks then leave out those of their clocks, as the page's do */
+    tryLosses?: (request: Extract<WorkerRequest, { type: 'try-selected' }>) => Promise<WorkerResponse[]>) {
     // The page runs Improve for a deeper request. That stage deliberately omits tightening.
     const deeper = config.overrides?.search_for_fewer_wake_ups === true;
     const search = openOrdinary({
@@ -33,6 +35,15 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
     const parts: (CheckedGroupedPart[] | undefined)[] = [primary.compositionParts];
     while (search.pending.length) {
         const next = search.pending[0];
+        if (next.untried && tryLosses) {
+            const answer = await tryLosses({ type: 'try-selected', runId: plan.runId, config, streamLogs: false, clock: next.untried });
+            const losses = answer.find(it => it.type === 'task-completed')?.losses;
+            const followed = search.changes.length;
+            if (!settleSlot(search, next.id, null, answer.find(it => it.type === 'core-counts')?.counts, undefined, false, undefined, { losses }))
+                throw new Error('Unexpected loss trials');
+            for (const change of search.changes.slice(followed)) runs.splice(0, runs.length, ...followChange({ runs }, change, withLongerRun).runs);
+            continue;
+        }
         if (next.id === search.request.witness?.id || next.input || next.finished) break;
         if (next.kind === 'region-input') {
             if (!advanceOrdinary(search, { kind: 'region', ticket: next, applicable: plan.context.regions !== undefined && rank().alternatives.length > 0 }))
@@ -46,6 +57,7 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
         const clock = ranked?.alternatives[ranked.selected_index];
         const answer = await send({
             type: 'task', runId: plan.runId, config, streamLogs: false, context: plan.context, taskId: task.id,
+            ...(tryLosses && !next.every_loss && !task.coordinated_sources && !task.region_layer && { leaveLosses: true as const }),
             ...assessment,
             ...(task.coordinated_sources && ranked && { coordinatedSources: coordinatedSourcesInputOf(runs.map(withStrategies),
                 ranked.order.map(at => ranked.alternatives[at].id), parts) }),
@@ -188,7 +200,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             take(answer);
             const reply = answer.find(it => it.type === 'task-completed');
             if (!reply || reply.runId !== run_id || reply.taskId !== ticket.id ||
-                !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts, undefined, false, undefined, reply.check))
+                !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts, undefined, false, undefined, reply))
                 throw new Error(`Unexpected response for ${ticket.id}`);
         }
         if (search.status !== 'complete' || !search.result)

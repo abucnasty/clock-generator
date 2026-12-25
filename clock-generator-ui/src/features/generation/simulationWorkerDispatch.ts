@@ -1,12 +1,12 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, TRY_SELECTED_LABEL, TRY_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
-import { reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import { reuseTask, endCore, followChecks, generationRequest, leavesLosses, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
 import type { DeeperSearchSource, FinishedProof, Generation, ResultsView } from './simulationWorkerState';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
@@ -95,13 +95,14 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         deps.endRunWithError('No simulation worker available');
         return;
     }
-    if (search.output) {
-        if (search.output.report) generation.output_swing_report = search.output.report;
+    if (search.output || search.again) {
+        if (search.output?.report) generation.output_swing_report = search.output.report;
         if (search.status === 'next-pass') {
-            const next = search.output.next;
+            // a pass made again, because a clock that later steps counted on does not recover, keeps its wait
+            const next = search.again ? pass?.wait ?? generation.plan_wait : search.output!.next;
             const worker = generation.idle.pop();
             if (!worker) return;
-            const listing = pass!.listing ?? outputSwingListingOf(generation.context);
+            const listing = pass ? pass.listing ?? outputSwingListingOf(generation.context) : generation.plan_listing;
             generation.primary_pending = true;
             generation.context = null;
             generation.completed = 0;
@@ -118,7 +119,8 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.reused_pass = undefined;
             generation.plan_wait = next;
             generation.plan_listing = listing;
-            if (reusePlan(generation, progress_store)) {
+            // kept clocks may leave out their losses, which such a pass tries
+            if (!search.again && !search.request.every_loss && reusePlan(generation, progress_store)) {
                 continueGeneration(deps, generation, worker);
                 return;
             }
@@ -126,7 +128,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             reportProgress(progress_store, generation);
             // A synchronous progress listener may have cancelled or replaced this run.
             if (!stillCurrent()) return;
-            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true),
+            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), ...leavesLosses(generation),
                 outputSwingWait: next, outputSwingListing: listing,
                 findPreviewPass: generation.find_pass } satisfies WorkerRequest);
             return;
@@ -147,6 +149,13 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
             continue;
         }
+        if (ticket.untried) {
+            const task = { id: TRY_SELECTED_MAKER, label: TRY_SELECTED_LABEL, only_when_needed: false };
+            generation.tasks.push(task);
+            const clock = ticket.untried;
+            dispatchTask(generation, task, base => ({ type: 'try-selected', ...base, clock }));
+            continue;
+        }
         if (ticket.finished) {
             const task = { id: CHECK_SELECTED_MAKER, label: CHECK_SELECTED_LABEL, only_when_needed: false };
             generation.tasks.push(task);
@@ -165,7 +174,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         const assessment = taskAssessmentOf(input);
         const kept = generation.reused_pass?.tasks.get(task.id);
         const can_reuse = canCaptureReplay(task);
-        if (!fillsAreObserved() && can_reuse && kept
+        if (!fillsAreObserved() && can_reuse && kept && !ticket.every_loss
             && reuseTask(generation, task, kept.response, assessment, kept.assessment, kept.find_confirmation)) {
             reportProgress(progress_store, generation, task);
             generation.done.add(task.id);
@@ -175,7 +184,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         }
         if (generation.capture !== undefined) generation.task_assessments.set(task.id, assessment);
         dispatchTask(generation, task, base => ({
-            type: 'task', ...base,
+            type: 'task', ...base, ...(!task.coordinated_sources && !task.region_layer && leavesLosses(generation, ticket)),
             context: generation.context!,
             taskId: task.id,
             ...(generation.finding && { finding: true }),

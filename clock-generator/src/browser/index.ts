@@ -109,8 +109,9 @@ export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafti
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives/alternatives-plan';
 export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
-export { runCheckSelectedTask } from '../crafting/alternatives/selected-check-task';
-export { CHECK_SELECTED_MAKER } from '../crafting/search';
+export { runCheckSelectedTask, runTryLossesTask } from '../crafting/alternatives/selected-check-task';
+export { CHECK_SELECTED_MAKER, TRY_SELECTED_MAKER } from '../crafting/search';
+export { withLossesLeftOut } from '../crafting/trial/losses-of-one-clock';
 export { finishedClockOf } from '../crafting/trial/selected-clock-check';
 export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives/alternatives-types';
 export { TIGHTEN_SELECTED_MAKER } from '../crafting/generate/tighten-selected-task';

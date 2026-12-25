@@ -3,7 +3,7 @@ import { keplerClient } from '@/worker/keplerClient';
 import { useKepler } from '@/hooks/useKepler';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { CHECK_SELECTED_MAKER, fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, TRY_SELECTED_MAKER, fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
@@ -21,7 +21,7 @@ import { afterCancel, keyToShow, ordinaryResults, type ResultsStorage, type Resu
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
 import { withOtherClocksOf } from '@/utils/checkedLanes';
-import { recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import { recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, leavesLosses, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { DeeperSearchSource, FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { continueGeneration } from './simulationWorkerDispatch';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
@@ -193,7 +193,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             alternatives: listed,
             recommendation: combined.recommendation,
             selected_alternative_index: selection.index,
-            pending_alternatives: generation.tasks.filter(task => task.id !== TIGHTEN_SELECTED_MAKER && task.id !== CHECK_SELECTED_MAKER && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
+            pending_alternatives: generation.tasks.filter(task => task.id !== TIGHTEN_SELECTED_MAKER && task.id !== CHECK_SELECTED_MAKER && task.id !== TRY_SELECTED_MAKER && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skipped_searches: skippedSearchesOf(generation),
             not_made: generation.not_made.flat(),
             // a pick lost earlier in the run stays named
@@ -546,7 +546,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             continueGeneration(generation_deps, generation);
         } else {
             generation.planner = worker;
-            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
+            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), ...leavesLosses(generation), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
     }, [complete, enabled, find, replace, invalidateKepler, generation_deps, prepareWorkers, progress_store, updateResults]);
 

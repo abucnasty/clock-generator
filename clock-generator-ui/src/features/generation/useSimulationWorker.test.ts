@@ -1717,6 +1717,95 @@ describe('the check of the selected clock', () => {
     });
 });
 
+describe('the losses of the selected clock', () => {
+    type Losses = NonNullable<TaskCompletedResponse['losses']>;
+    type Untried = NonNullable<ClockAlternativeView['untried_losses']>;
+    const recovers = { proof_rows: [], disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 2, recovered_after_ticks: 120 } } as unknown as Losses;
+    const fails = { proof_rows: [], disturbance_trial: { survives: false, broken_by: ['x'], recovered_after_window_cycles: null } } as unknown as Losses;
+    /** A clock whose run left out its loss trials; only its count of a window cycle tells one from another */
+    const untried = (id: string, wake_ups: number): ClockAlternativeView => {
+        const clock = selectionClock(id, wake_ups);
+        return { ...clock, untried_losses: { expected_output_items: wake_ups } as Untried,
+            qualification: { qualifies: false, failed_clause: 'one_copy_recovery', labels: [], if_it_recovers: { lanes: [] } },
+            assessment: { ...clock.assessment, disturbance_trial: null, recovery_not_checked: true } };
+    };
+    const failed = (id: string, wake_ups: number): ClockAlternativeView => {
+        const clock = selectionClock(id, wake_ups);
+        return { ...clock, verdict: 'no recovery', ranking: { ...clock.ranking, meets_target_rate: false }, qualification: { qualifies: false, labels: [] } };
+    };
+    const trials = () => workers.flatMap(worker => worker.requests('try-selected'));
+    /** Answers the trials that are out, and gives the wake-ups that name their clock */
+    function finishTrials(run_id: number, losses: Losses): number {
+        const clock = trials().at(-1)!.clock.expected_output_items;
+        const owner = workers.find(worker => worker.messages.at(-1)?.type === 'try-selected')!;
+        owner.send({ type: 'task-completed', runId: run_id, taskId: 'try-selected', run: null, losses });
+        return clock;
+    }
+    const listed = () => latest().alternatives.map(clock => [clock.id, clock.untried_losses !== undefined, clock.assessment.recovery_not_checked === true]);
+    const selected = () => latest().alternatives[latest().selected_alternative_index].id;
+
+    it('are tried on that clock alone, and the others stay listed as not tried', async () => {
+        await startGeneration();
+        const run_id = planSelection([untried('slow', 20)], true);
+        finishTask(run_id, remaining.id, { signature: 'fast', alternatives: [untried('fast', 10)] });
+        expect(workers[0].requests('plan').at(-1)!.leaveLosses).toBe(true);
+        expect(taskRequests(run_id).map(it => it.leaveLosses)).toEqual([true]);
+        expect(finishTrials(run_id, recovers)).toBe(10);
+        expect(latest().is_running).toBe(false);
+        expect(trials()).toHaveLength(1);
+        expect(selected()).toBe('fast');
+        expect(listed()).toEqual([['slow', true, true], ['fast', false, false]]);
+        expect(latest().alternatives[1].qualification!.qualifies).toBe(true);
+        expect(latest().alternatives[1].ranking.recovery_ticks).toBe(120);
+        expect(latest().pending_alternatives).toEqual([]);
+    });
+
+    it('make the task of a clock that does not recover again with every loss tried, then try the next clock', async () => {
+        await startGeneration();
+        const run_id = planSelection([untried('slow', 20)], true);
+        finishTask(run_id, remaining.id, { signature: 'fast', alternatives: [untried('fast', 10)] });
+        expect(finishTrials(run_id, fails)).toBe(10);
+        expect(taskRequests(run_id).map(it => [it.taskId, it.leaveLosses])).toEqual([['remaining', true], ['remaining', undefined]]);
+        finishTask(run_id, remaining.id, { signature: 'fast', alternatives: [failed('fast', 10)] });
+        expect(finishTrials(run_id, recovers)).toBe(20);
+        expect(latest().is_running).toBe(false);
+        expect(selected()).toBe('slow');
+        expect(listed()).toEqual([['slow', false, false], ['fast', false, false]]);
+    });
+
+    it.each([['without an output wait', undefined], ['at its output wait', 300]])('plan again %s with every loss tried where the primary clock does not recover', async (_what, wait) => {
+        await startGeneration();
+        const context = wait === undefined ? undefined : regionsAtWait(wait);
+        const judged = wait === undefined ? {} : { insights: [], judged_output_wait: wait };
+        const run_id = answerPlan([], { signature: 'primary', alternatives: [{ ...untried('first', 10), ...judged }] }, { context });
+        finishTrials(run_id, fails);
+        const plans = workers.flatMap(worker => worker.requests('plan'));
+        expect(plans.map(plan => [plan.runId, plan.leaveLosses, plan.outputSwingWait])).toEqual([[run_id, true, undefined], [run_id, undefined, wait]]);
+        const planner = workers.find(worker => worker.messages.at(-1)?.type === 'plan')!;
+        answerPlan([], { signature: 'primary', alternatives: [{ ...selectionClock('second', 12), ...judged }] }, { planner, context });
+        expect(latest().is_running).toBe(false);
+        expect(latest().error).toBeNull();
+        expect(shownIds()).toEqual(['second']);
+        expect(trials()).toHaveLength(1);
+    });
+
+    it('are tried on every clock while finding', async () => {
+        await initialize(true);
+        generate();
+        expect(workers[0].requests('plan').at(-1)!.leaveLosses).toBeUndefined();
+    });
+
+    it('drop an answer that comes after a cancel', async () => {
+        await startGeneration();
+        const run_id = planSelection([untried('first', 10)]);
+        const owner = workers.find(worker => worker.messages.at(-1)?.type === 'try-selected')!;
+        call(hook => hook.cancel());
+        owner.send({ type: 'task-completed', runId: run_id, taskId: 'try-selected', run: null, losses: recovers });
+        expect(latest().is_running).toBe(false);
+        expect(listed()).toEqual([['first', true, true]]);
+    });
+});
+
 describe('the selected clock tightening task', () => {
     const winner = { ...selectionClock('winner', 10), tightenInput: { id: 'winner', period: 72, wake_ups: 10,
         as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']> };

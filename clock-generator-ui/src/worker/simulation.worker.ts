@@ -115,7 +115,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, keep_proof_r
 
 /** Runs one plan or task with streamed logs, core session, optional find observer and validated config; errors are posted instead of thrown */
 async function runStreaming(
-    request: Pick<TaskRequest, 'config' | 'ticket' | 'runId' | 'streamLogs' | 'streamFills' | 'keepProofReplay' | 'findPreviewPass' | 'findConfirmationOnly'>,
+    request: Pick<TaskRequest, 'config' | 'ticket' | 'runId' | 'streamLogs' | 'streamFills' | 'keepProofReplay' | 'leaveLosses' | 'findPreviewPass' | 'findConfirmationOnly'>,
     work: (options: GenerateClockOptions, config: Config) => WorkerResponse,
     find_task?: string,
 ): Promise<void> {
@@ -155,7 +155,7 @@ async function runStreaming(
                     postResponse({ type: 'progress', runId, ...ticket, detail });
                 },
             };
-            const run = () => work(options, requireValidConfig(engineBuildOf(request.config)));
+            const run = () => clock_generator.withLossesLeftOut(request.leaveLosses === true, () => work(options, requireValidConfig(engineBuildOf(request.config))));
             response = withCore(runId, () => find_task === undefined ? run() : clock_generator.withFindPreview(findPreviewPass === undefined ? undefined : {
                 run: String(runId), pass: findPreviewPass, task: find_task,
                 onPreview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, ...ticket, preview }),
@@ -656,6 +656,16 @@ function handleCheckSelected(request: Extract<WorkerRequest, { type: 'check-sele
         run: null, check: clock_generator.runCheckSelectedTask(config, clock, options) }));
 }
 
+function handleTrySelected(request: Extract<WorkerRequest, { type: 'try-selected' }>): Promise<void> {
+    const { runId, clock } = request;
+    return runStreaming(request, (options, config) => {
+        const losses = clock_generator.runTryLossesTask(config, clock, options);
+        // the page's clocks carry no return witnesses
+        delete losses.return_witnesses;
+        return { type: 'task-completed', runId, taskId: clock_generator.TRY_SELECTED_MAKER, run: null, losses };
+    });
+}
+
 function handlePricedProof({ runId, identity, replay }: PricedProofRequest): void {
     if (replay === undefined && proof_run_id !== runId) return;
     const ledger = replay?.ledger ?? proof_ledgers.get(proofIdentityKey(identity));
@@ -685,6 +695,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'task':
         case 'tighten-selected':
         case 'check-selected':
+        case 'try-selected':
         case 'takt-witness':
             return { type: 'error', runId: request.runId, ...ticketOf(request), message };
     }
@@ -764,6 +775,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
             break;
         case 'check-selected':
             await handleCheckSelected(request);
+            break;
+        case 'try-selected':
+            await handleTrySelected(request);
             break;
         case 'takt-witness':
             await handleTaktWitness(request);

@@ -98,6 +98,8 @@ export interface ClockAlternativeView {
     tightenInput?: TightenSelectedInput;
     /** What the check of the selected clock reads of this one */
     finished?: FinishedClock;
+    /** What the loss trials read of a clock whose losses were not tried; absent once they are. Named as the engine names it, which lists the clock again */
+    untried_losses?: import('clock-generator/light').UntriedLosses;
     /** Sent by the worker for verified merges so tightening can compare against the clock that would ship. */
     windowMergeCost?: WindowMergeCost;
     proofIdentity?: ProofIdentity;

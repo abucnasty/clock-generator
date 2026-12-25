@@ -7,7 +7,7 @@ import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
-import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
+import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, TaskRequest } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
 import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
@@ -177,6 +177,14 @@ export function generationRequest(generation: Generation, worker: Worker, can_re
         ...(can_reuse && capture !== undefined && { keepProofReplay: true as const }) };
 }
 
+
+/**
+ * Whether the clocks of a plan or a task leave out their loss trials, as Node's generation leaves them out: not while finding, which
+ * stops at the first clock that recovers, nor in a pass or a slot made again because one of its clocks does not recover
+ */
+export function leavesLosses({ finding, search }: Generation, ticket?: OrdinaryTicket): Pick<TaskRequest, 'leaveLosses'> {
+    return finding || search?.again || search?.request.every_loss || ticket?.every_loss ? {} : { leaveLosses: true };
+}
 
 export type SavedResponse = PrimaryCompletedResponse | TaskCompletedResponse;
 

@@ -1,4 +1,4 @@
-import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
+import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, FinishedClock, LossesTried, UntriedLosses, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
@@ -18,6 +18,7 @@ export type WorkerRequest =
     | TaskRequest
     | TightenSelectedRequest
     | CheckSelectedRequest
+    | TrySelectedRequest
     | TaktWitnessRequest
     | PricedProofRequest
     | QueryRequest
@@ -126,6 +127,8 @@ interface GenerationRequest extends GenerationTicket {
     /** Forward fill observations only while the page has a subscriber. */
     streamFills?: true;
     keepProofReplay?: true;
+    /** The clocks of the request leave out their loss trials: only the clock the page is about to select is tried (`TrySelectedRequest`) */
+    leaveLosses?: true;
 }
 
 
@@ -149,6 +152,13 @@ export interface TightenSelectedRequest extends GenerationRequest {
 export interface CheckSelectedRequest extends GenerationRequest {
     type: 'check-selected';
     clock: FinishedClock;
+}
+
+
+/** The loss trials of the clock the page is about to select, whose run left them out */
+export interface TrySelectedRequest extends GenerationRequest {
+    type: 'try-selected';
+    clock: UntriedLosses;
 }
 
 
@@ -323,6 +333,8 @@ export interface TaskCompletedResponse extends Completion {
     cuts?: ConfirmationCutEvent[];
     /** The answer to a `check-selected` request, which makes no run */
     check?: SelectedClockCheck<RatedClockLoss>;
+    /** The answer to a `try-selected` request, which makes no run */
+    losses?: LossesTried;
 }
 
 

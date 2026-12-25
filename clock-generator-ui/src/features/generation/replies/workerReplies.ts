@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { LogMessage } from 'clock-generator/browser';
-import { advanceOrdinary, CHECK_SELECTED_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { advanceOrdinary, CHECK_SELECTED_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER, TRY_SELECTED_MAKER } from 'clock-generator/light';
 import { proofClocksOf, type DispatchTicket, type RepeatedUnitsRecovery, type WorkerResponse } from '@/worker/types';
 import { addCoreCounts, totalTicks } from '@/worker/coreTally';
 import { settleSlot } from '@/worker/ordinaryTasks';
@@ -78,7 +78,7 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
             return false;
         }
         if (run === undefined || !generation.search || !settleSlot(generation.search, expected.id, run, counts, task?.smallerTimeStudy, false,
-            task?.smallerTimeStudyAllowance, task?.check)) return false;
+            task?.smallerTimeStudyAllowance, task)) return false;
     }
     generation.tickets.delete(worker);
     return true;
@@ -207,6 +207,8 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             const task_runs = [response.run, response.smallerTimeStudy?.run ?? null];
             task_runs.forEach(run => setProofOwners(proof_owners_ref.current, worker, run));
             const counts = takeCounts(generation, worker);
+            // its loss trials or its longer run, which make no clock
+            const of_selected = response.taskId === CHECK_SELECTED_MAKER || response.taskId === TRY_SELECTED_MAKER;
             const find_confirmation = takeFindConfirmation(generation, worker, task_runs);
             if (response.taskId === TIGHTEN_SELECTED_MAKER) {
                 const selected = generation.tightening_target;
@@ -220,7 +222,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                     // a tightening that found no change, or one not taken: its work stays on the clock it was tried on
                     withTriedTightening(selected, counts);
                 }
-            } else if (response.taskId !== CHECK_SELECTED_MAKER) {
+            } else if (!of_selected) {
                 task_runs.forEach(run => withRequestStats(run, counts));
                 const assessment = generation.task_assessments.get(response.taskId);
                 if (assessment !== undefined) generation.capture?.passes.get(generation.plan_wait)?.tasks.set(response.taskId,
@@ -230,7 +232,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 finishFindPreview(generation, worker, task_runs);
             }
             // a clock made again for its full confirmation was counted before
-            if (response.taskId === CHECK_SELECTED_MAKER || !generation.done.has(response.taskId)) generation.completed++;
+            if (of_selected || !generation.done.has(response.taskId)) generation.completed++;
             generation.done.add(response.taskId);
             continueGeneration(deps, generation, worker);
             break;
