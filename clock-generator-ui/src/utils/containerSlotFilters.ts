@@ -44,11 +44,11 @@ export function withoutBlockedPast(filters: SlotFilterFormData[], count: number)
     return filters.filter(filter => !filter.blocked || filter.slot <= count);
 }
 
-/** The filters of an inventory of `count` slots, with the blocked slots past its last one that `before` had */
-export function withBlockedPast(filters: SlotFilterFormData[] | undefined, count: number, before: readonly SlotFilterFormData[]): SlotFilterFormData[] | undefined {
+/** `filters` with those of `added` whose slot has no filter yet */
+export function withSlotFilters(filters: SlotFilterFormData[] | undefined, added: readonly SlotFilterFormData[]): SlotFilterFormData[] | undefined {
     const own = new Set(filters?.map(filter => filter.slot));
-    const past = before.filter(filter => filter.blocked && filter.slot > count && !own.has(filter.slot));
-    return past.length > 0 ? [...filters ?? [], ...past].sort((a, b) => a.slot - b.slot) : filters;
+    const free = added.filter(filter => !own.has(filter.slot));
+    return free.length > 0 ? [...filters ?? [], ...free].sort((a, b) => a.slot - b.slot) : filters;
 }
 
 /**

@@ -536,6 +536,17 @@ describe('a cargo wagon whose last slots are blocked, at another quality', () =>
             expect(filters(switched(lowered, ChestType.CAR))).toEqual(blocked(31, 34));
         });
 
+        it('keeps showing the blocked slots of a car past a wagon that ends in an open slot, and has them at a higher quality', async () => {
+            const wagon = switched(configToFormData(build({ type: ChestType.CAR, slot_filters: blocked(61, 80) })), ChestType.CARGO_WAGON);
+            expect(filters(wagon)).toEqual(blocked(61, 80));
+            const { form: raised } = await choose(wagon, ['legendary']);
+            expect(filters(raised)).toEqual(blocked(61, 80));
+            accepted(raised);
+            expect(filters(switched(wagon, ChestType.CAR))).toEqual(blocked(61, 80));
+            // one that the page shows and the user removes stays removed
+            expect(filters(switched(painted(wagon, [61], null), ChestType.CAR))).toEqual(blocked(62, 80));
+        });
+
         it.each(['list', 'dialog'])('is accepted when it is switched in the %s, and has its slots again', async place => {
             const wagon = formOf('legendary', [iron(1), ...blocked(21, 100)]);
             let current = wagon;
