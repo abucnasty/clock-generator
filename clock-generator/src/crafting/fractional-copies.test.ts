@@ -6,9 +6,9 @@ import { FactorioDataService } from "../data";
 import { fraction } from "../data-types/fraction";
 import { planRepeatedUnitConversion } from "../config/repeated-unit-conversion";
 import { validateCopies } from "../config/copies-validator";
-import { generateClockAlternatives } from "./alternatives";
-import { generateClockForConfig } from "./generate-clock";
-import { TargetProductionRate } from "./target-production-rate";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { generateClockForConfig } from "./generate/generate-clock";
+import { TargetProductionRate } from "./generate/target-production-rate";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 beforeAll(() => {

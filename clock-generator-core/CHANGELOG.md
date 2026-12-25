@@ -92,8 +92,13 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Fixed
 
 - simulation: an inserter that waits at a container is in sleep, and a take or a drop there wakes it for the next tick
+- simulation: an inserter that took a part of a hand from a container for a machine is also woken by that machine
+- simulation: every product of a machine set to its recipe keeps ingredients out at its own output block; before, only the main product
+- simulation: a craft starts whatever the output holds and waits finished, with all its products, until each has room; before, a full by-product kept it from starting
+- planning: a by-product inserter's window repeats before the by-product reaches its output block, where that is less than its stack
 - planning: an inserter that does not wait for a full hand may take several results of a machine out of its result target
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
+- simulation: a front stack waits for a splitter's full priority output by the rule recorded in the game; side loads and drops cut the lane it counts
 - simulation: a drill that still holds a full drop does not mine
 - simulation: an electric drill whose mining bar makes its first item while the belt has no room shows the wait in that tick
 - belts: a drop beside or downstream of an underground exit lands 1/256 tile inside its half

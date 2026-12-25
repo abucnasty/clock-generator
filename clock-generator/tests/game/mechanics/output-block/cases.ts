@@ -25,6 +25,8 @@ export interface CraftCase extends MachineCase {
     /** What the script puts in at the start */
     inputs?: Items;
     output?: Items;
+    /** The productivity bar at the start, 1 a full one */
+    bonus?: number;
     /** An ingredient the script tops up, so that no inserter decides when it comes */
     refill?: {name: string; below: number; to: number};
     feeds?: {item: string; inserter: "inserter" | "stack-inserter"}[];
@@ -108,6 +110,10 @@ export const CRAFTS: CraftCase[] = [
     uranium("uranium-235-at-100", {inputs: {"uranium-ore": 40}, output: {"uranium-235": 100},
         takers: [{item: "uranium-238", inserter: "inserter"}, {item: "uranium-235", inserter: "inserter", from: 3000}]}),
     jellynut("jellynut-seed-at-10", 10), jellynut("jellynut-seed-at-9", 9), jellynut("jellynut-seed-at-9-again", 9),
+    // The productivity bar fills after a quarter of the first craft and the seeds have no room. Predicted before the run: the
+    // bar asks for the room of every product as a craft does, so the machine stops at a quarter of the craft with no jelly out,
+    // and goes on when the seeds are taken. If only the jelly's room counted, jelly would come at a quarter and the craft go on
+    {...jellynut("jellynut-bonus-seed-at-10", 10), modules: {name: "productivity-module-3", quality: "normal", count: 4}, bonus: 0.9},
 ];
 
 export const CRAFT_TICKS = 12_000;

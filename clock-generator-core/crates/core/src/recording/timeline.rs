@@ -1,4 +1,4 @@
-//! The timeline of a run (crafting/timeline-recording.ts `TimelineRecorder`), kept where the run asks for it: the option
+//! The timeline of a run (crafting/run-log/timeline-recording.ts `TimelineRecorder`), kept where the run asks for it: the option
 //! `timeline_recording` and the member `timeline_recording` (`run::Members::timeline_recording`). Each entity's signals
 //! as step changes from tick 0 (the span's start) and the events its counters count after each tick of the span. The
 //! caller names what the engine does not hold (labels, groups, units, limits, notes) from its own entities; the core gives

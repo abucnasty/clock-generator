@@ -4,18 +4,18 @@
 // that is not in the exported clock (deciders, always-on reasons, the fuel view, the losses the simulator tries), or a relation between them.
 import { expect } from 'vitest';
 import type { JobCheck } from '../record-job-checks';
-import { disturbanceTrialOf, simulateClockOnly } from '../../../../src/crafting/trial-long-run';
+import { disturbanceTrialOf, simulateClockOnly } from '../../../../src/crafting/trial/trial-long-run';
 import { clockFromWindows } from '../../../../src/crafting/plan/unclocked-run';
 import { selectableAsStable } from '../../../../src/crafting/search';
 import { validateConfig } from '../../../../src/crafting/plan/validate-config';
-import { windowDeciderCount, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives-types';
-import { REGION_LAYER_LABEL } from '../../../../src/crafting/region-layer-task';
+import { windowDeciderCount, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives/alternatives-types';
+import { REGION_LAYER_LABEL } from '../../../../src/crafting/alternatives/region-layer-task';
 import { itemRef, sameItem } from '../../../../src/data/item-ref';
-import { stockSeriesOf } from '../../../../src/crafting/machine-stock';
-import { lossId } from '../../../../src/crafting/disturbance-trial';
-import { excessLossOf } from '../../../../src/crafting/random-margins';
-import { clockIdentity } from '../../../../src/crafting/clock-identity';
-import { recordSimulationTimeline } from '../../../../src/crafting/record-timeline';
+import { stockSeriesOf } from '../../../../src/crafting/wake-ups/machine-stock';
+import { lossId } from '../../../../src/crafting/trial/disturbance-trial';
+import { excessLossOf } from '../../../../src/crafting/candidates/random-margins';
+import { clockIdentity } from '../../../../src/crafting/clock/clock-identity';
+import { recordSimulationTimeline } from '../../../../src/crafting/run-log/record-timeline';
 import { EntityId } from '../../../../src/entities';
 import { GROUP_GAP_TILES } from '../../../../src/crafting/installation';
 import { reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
@@ -362,6 +362,23 @@ const lithium: JobCheck[] = [
                     'The inserter (inserter 15) that drops lithium plate drops onto a 3 tile belt buffer that side-loads onto another belt. '
                     + 'The inserter (inserter 16) that drops lithium plate drops onto a 3 tile belt buffer that side-loads onto another belt.']);
             }
+        },
+    },
+    // a bound and not a pin: a later clock with fewer wakeups passes
+    {
+        name: 'the selected clock is stable at the target rate with at most 6.67 wakeups a minute',
+        run: ({ generated }) => {
+            const { verdict, ranking } = selectedOf(generated);
+            expect({ verdict, meets_target_rate: ranking.meets_target_rate }).toEqual({ verdict: 'stable', meets_target_rate: true });
+            expect(ranking.wake_ups_per_minute).toBeLessThanOrEqual(6.67);
+        },
+    },
+    // the composition is never on a longer window cycle than the recommended clock's: with that clock on 1,080 ticks none is made on 2,160
+    {
+        name: 'Coordinated Sources is offered, or the result says why it is not',
+        run: ({ generated }) => {
+            if (generated.alternatives.some(alternative => alternative.id === 'coordinated_sources')) return;
+            expect(generated.not_made.find(it => it.label === 'Coordinated Sources')?.reason).toMatch(/./);
         },
     },
 ];

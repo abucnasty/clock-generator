@@ -1,13 +1,13 @@
 import { itemRef } from "../data/item-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 import { clockFromWindows } from "./plan/unclocked-run";
-import { simulateClockOnly } from "./trial-long-run";
+import { simulateClockOnly } from "./trial/trial-long-run";
 import { type MachineStartStock } from "./plan/unclocked-run-types";
-import { type SerializableClockWindows } from "./clock";
+import { type SerializableClockWindows } from "./clock/clock";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import type { StockRecording } from "./machine-stock";
+import type { StockRecording } from "./wake-ups/machine-stock";
 import { SIMULATED_TICK_TO_CLOCK_POSITION } from "../verification/simulated-recording";
 import { quiet } from "./generate-blueprint-test-helpers";
 

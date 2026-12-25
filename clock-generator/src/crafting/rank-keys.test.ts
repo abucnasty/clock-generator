@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ClockAlternative } from "./alternatives-types";
+import type { ClockAlternative } from "./alternatives/alternatives-types";
 import { costKey, distanceFromSetpointKey, isListedOrdinaryClock, legacyRecoveryKey, periodKey, recoveryKey, signalsKey, type ClockRanking } from "./search";
 import { holdsOutputKey, tierKey, windowsKey } from "./search/rank";
 

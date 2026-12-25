@@ -94,7 +94,7 @@ describe('test.yml on master pushes', () => {
             const runs_generation = [push, release, manual, pr, prod_pr].includes(context);
             const runs_record = [pr, prod_pr].includes(context);
             for (const id of Object.keys(workflow.jobs)) {
-                const due = id.startsWith('generation') ? runs_generation : id.startsWith('record') ? runs_record : true;
+                const due = id === 'record-after-merge' ? context === push : id.startsWith('generation') ? runs_generation : id.startsWith('record') ? runs_record : true;
                 expect.soft(jobRuns(id, context), `${id} ${JSON.stringify(context)}`).toBe(due);
             }
         }
@@ -106,7 +106,7 @@ describe('test.yml on master pushes', () => {
         expect(workflow.on).toMatchObject({ pull_request: { types: ['opened', 'synchronize', 'reopened'] } });
 
         for (const id of Object.keys(workflow.jobs)) {
-            expect.soft(jobRuns(id, pr), id).toBe(true);
+            expect.soft(jobRuns(id, pr), id).toBe(id !== 'record-after-merge');
         }
     });
 
@@ -240,23 +240,71 @@ describe('test.yml on master pushes', () => {
     });
 });
 
+describe('the recorded builds in test.yml', () => {
+    const script = '"$GITHUB_WORKSPACE/.github/scripts/record-builds.sh"';
+    const builds = '--builds "${{ steps.builds.outputs.builds }}"';
+
+    it('asks the merge commit which builds a pull request generates, and gives each step of the shards and the summary that answer', () => {
+        for (const id of ['record-shards', 'record']) {
+            const steps = workflow.steps(id);
+            const asked = steps.findIndex(step => step.id === 'builds');
+            expect.soft(steps[asked], id).toMatchObject({ run: script, if: "steps.due.outputs.due != 'false'" });
+            const users = steps.map((step, index) => /blast\.sh (run|record)|shard\.py/.test(step.run ?? '') ? index : -1).filter(index => index >= 0);
+            expect.soft(users, id).toHaveLength(id === 'record' ? 2 : 1);
+            for (const index of users) {
+                expect.soft(index, id).toBeGreaterThan(asked);
+                expect.soft(steps[index].run, id).toContain(builds);
+            }
+        }
+        // the never-worse rule reads two committed records: nothing is left out of it
+        expect(workflow.step('record', 'Never worse').run).toContain('record.py worse --base');
+        expect(workflow.step('record', 'Never worse').run).not.toMatch(/builds|after-merge/);
+    });
+
+    it('generates the builds that were left out on each push to master, compiled the shipping way, and checks them as the summary does', () => {
+        const id = 'record-after-merge';
+        expect(simulatorBuild(push)).toBe('shipping');
+        expect(workflow.jobs[id].env).toEqual(workflow.jobs['record-shards'].env);
+        const names = workflow.steps(id).map(step => step.name);
+        expect(workflow.step(id, 'Generate the builds').run).toContain('blast.sh run .. "$RUNNER_TEMP/blast-jobs" --no-store --no-build --builds after-merge');
+        const check = workflow.step(id, 'Check the record');
+        expect(check.run).toBe(workflow.step('record', 'Check the record').run!.replace(builds, '--builds after-merge'));
+        expect(names.indexOf('Check the record')).toBeGreaterThan(names.indexOf('Generate the builds'));
+        for (const step of workflow.steps(id)) expect.soft(step, step.name).not.toHaveProperty('continue-on-error');
+        for (const name of ['Generate the builds', 'Check the record']) expect.soft(workflow.step(id, name).if, name).toBeUndefined();
+    });
+
+    it('names the job and its files so that no required check and no summary takes them for its own', () => {
+        const name = workflow.jobs['record-after-merge'].name!;
+        expect(name).toMatch(/^Master push \/ [^$]+$/);
+        for (const context of [pr, push]) {
+            const others = Object.keys(workflow.jobs).filter(id => id !== 'record-after-merge').map(id => render(workflow.jobs[id].name!.replace(/\$\{\{ (matrix|strategy)\..*?\}\}/g, 'n'), context));
+            expect(others).not.toContain(name);
+        }
+        const pattern = String(workflow.steps('record').find(step => step.uses?.startsWith('actions/download-artifact'))!.with!.pattern);
+        expect(pattern).toBe('record-jobs-*');
+        expect(workflow.step('record-after-merge', 'Job files').with!.name).toBe('after-merge-jobs');
+        expect(workflow.step('record-shards', 'Job files').with!.name).toBe('record-jobs-${{ matrix.shard }}');
+    });
+});
+
 describe('the compiled Rust core in test.yml', () => {
     const loads: Record<string, string> = {
         'unit-shards': 'addon', core: 'addon', 'generation-shards': 'addon', 'record-shards': 'addon',
-        'ui-shards': 'wasm', 'browser-shards': 'wasm', 'ui-samples-shards': 'addon wasm',
+        'ui-shards': 'wasm', 'browser-shards': 'wasm', 'ui-samples-shards': 'addon wasm', 'record-after-merge': 'addon',
     };
     const wasm_jobs = Object.keys(loads).filter(id => loads[id].includes('wasm'));
     // the first step of each job that uses the core
     const uses_core: Record<string, string> = {
         'unit-shards': 'Unit tests', core: 'Save the Rust core add-on', 'generation-shards': 'Generation tests',
         'record-shards': 'Generate the jobs of the shard', 'ui-shards': 'Unused files, exports and dependencies', 'browser-shards': 'Build the UI',
-        'ui-samples-shards': 'Sample tests',
+        'ui-samples-shards': 'Sample tests', 'record-after-merge': 'Generate the builds',
     };
 
     it('lets no job wait for another, except the summaries, which hold no machine while they wait', () => {
         // jobs that wait while they run could take all machines, and what they wait for would never start
         expect(Object.keys(workflow.jobs).filter(id => needs(id).length)).toEqual(Object.keys(summaries));
-        expect(Object.keys(workflow.jobs).sort()).toEqual([...suites, ...Object.keys(summaries), 'docs'].sort());
+        expect(Object.keys(workflow.jobs).sort()).toEqual([...suites, ...Object.keys(summaries), 'docs', 'record-after-merge'].sort());
         const text = JSON.stringify([workflow.jobs, action]);
         expect(text).not.toMatch(/gh api|gh run|actions\/runs/);
         // only the record summary takes files of other jobs, and it follows them
@@ -271,7 +319,7 @@ describe('the compiled Rust core in test.yml', () => {
             const ready = workflow.step(id, 'Rust core is ready');
             expect.soft(ready.run, id).toMatch(new RegExp(`/rust-core\\.sh"? ready ${load}$`));
             // no other condition: a cached build is checked too, and a failed compile fails the job
-            expect.soft(ready.if, id).toBe("steps.due.outputs.due != 'false'");
+            expect.soft(ready.if, id).toBe(id === 'record-after-merge' ? undefined : "steps.due.outputs.due != 'false'");
             expect.soft(ready, id).not.toHaveProperty('continue-on-error');
             expect.soft(names.indexOf('Rust core'), id).toBeGreaterThan(-1);
             expect.soft(names.indexOf('Rust core is ready'), id).toBeGreaterThan(names.indexOf('Rust core'));
@@ -321,12 +369,12 @@ describe('the compiled Rust core in test.yml', () => {
     });
 
     it('gives the record jobs no variable that the key of a blast refuses', () => {
-        // key.py stops a blast under a CLOCK_* or CORE_* variable it does not know, and only pull requests run these jobs
+        // key.py stops a blast under a CLOCK_* or CORE_* variable it does not know, and no other run would show it before the merge
         const key = (env: Record<string, string>) => spawnSync(python, [path.join(repository, 'clock-generator/scripts/blast/key.py'), '--env'], { encoding: 'utf8', env });
-        for (const context of [pr, prod_pr]) {
+        for (const context of [pr, prod_pr, push]) {
             // the value of a variable does not matter to the refusal, but the real one of the way of compiling is there
             const env = { ...workflow.env, SIMULATOR_BUILD: simulatorBuild(context) };
-            for (const id of ['record-shards', 'record']) {
+            for (const id of context === push ? ['record-after-merge'] : ['record-shards', 'record']) {
                 const job_env = { ...env, ...workflow.jobs[id].env };
                 for (const step of [{ env: {} }, ...workflow.steps(id)]) {
                     const done = key({ ...job_env, ...step.env });
@@ -493,7 +541,7 @@ describe('the compiled Rust core in test.yml', () => {
 
     it('installs packages once in a job, and only when the cache has none for these package files', () => {
         const page = ['unit-checks', 'ui-shards', 'ui-samples-shards', 'browser-shards'];
-        for (const [kind, ids] of Object.entries({ all: page, engine: ['unit-shards', 'docs', 'generation-shards', 'record-shards'] })) {
+        for (const [kind, ids] of Object.entries({ all: page, engine: ['unit-shards', 'docs', 'generation-shards', 'record-shards', 'record-after-merge'] })) {
             for (const id of ids) {
                 const steps = workflow.steps(id);
                 const installs = steps.filter(step => /\bnpm (?:ci|install)\b/.test(step.run ?? ''));

@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as rank from "../rank";
 import type { ClockRanking } from "../verification/eligibility";
-import type { ClockAlternativeRun } from "../../alternatives-types";
-import { qualifiesAtOutputWait } from "../../output-swing-pass";
+import type { ClockAlternativeRun } from "../../alternatives/alternatives-types";
+import { qualifiesAtOutputWait } from "../../generate/output-swing-pass";
 import { currentRunBackend, installRunBackend } from "../../plan/run-backend";
 import type { PreferenceModel } from "./ordinary";
 
 const forbidden = vi.hoisted(() => vi.fn(() => { throw new Error("unexpected execution during ranking"); }));
-vi.mock("../../trial-core", () => ({ runClockOnBuild: forbidden }));
-vi.mock("../../trial-long-run", () => ({
+vi.mock("../../trial/trial-core", () => ({ runClockOnBuild: forbidden }));
+vi.mock("../../trial/trial-long-run", () => ({
     simulateClockOnly: forbidden, clockFromWindows: forbidden, disturbanceTrialOf: forbidden,
 }));
-vi.mock("../../trial", () => ({
+vi.mock("../../trial/trial", () => ({
     simulateClockOnly: forbidden, clockFromWindows: forbidden, disturbanceTrialOf: forbidden,
 }));
 let previous: ReturnType<typeof currentRunBackend>;

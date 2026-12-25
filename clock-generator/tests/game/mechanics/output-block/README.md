@@ -24,10 +24,14 @@ count, and neither does its place in the recipe. A block above the stack is neve
 together once every product has room for its full amount. The game asks for the room of a product that the craft gives only
 by chance, too: with 10 of 10 seeds in the machine the first jellynut craft waited, though 98 of 100 give no seed.
 
-**The simulator differs in both** (`recordings.test.ts`, "the simulator's difference"): only the main product keeps
-ingredients out there, and a craft without room for a by-product does not start. A machine that puts its products down
-itself, such as a recycler, is no part of this: there the simulator blocks at a full stack of any product. So a clock that leaves a by-product in
-the machine for long can be brought ingredients in the simulator that the game refuses.
+**A full productivity bar asks for the same room.** With 10 of 10 seeds in the machine and a bar that filled after a quarter
+of the first jellynut craft, the machine stopped there with no jelly out. When a hand took 4 seeds, the bar's 4 jelly came out
+and the craft went on.
+
+**The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A machine that puts its products
+down itself, such as a recycler, is no part of this: there the simulator blocks at a full stack of any product. What the bar
+gives of a by-product is spread over the crafts in the simulator, so with productivity its single by-products come at other
+crafts than in the game.
 
 ## How it is recorded
 
@@ -37,7 +41,7 @@ the machine for long can be brought ingredients in the simulator that the game r
 - **Trials:** a machine that the script keeps from crafting, a full chest and an inserter. The script puts a number of one
   product in the output and logs whether the inserter picks up within 90 ticks.
 - **Crafts:** machines that craft, with one product left in, or with an output that has no room or just enough for one more
-  craft. In these an inserter for the blocked product is let go at a set tick.
+  craft, one of them with a productivity bar that is almost full. In these an inserter for the blocked product is let go at a set tick.
 
 The predictions in `cases.ts` were written before the first run. The run repeats one committed case of the
 [insertion limit](../insertion-limit/README.md) tests, and its 30 trials came out the same.
@@ -47,5 +51,5 @@ OUTPUT_BLOCK_CAPTURE_DIR=.scratch/output-block \
   npm run test:game -- tests/game/mechanics/output-block/output-block.game.test.ts
 ```
 
-Copy `several-products.json.zst` from the capture into `recordings/` to replace the recording. Not recorded: crafts with
-productivity, furnaces and recyclers (they take ingredients by another rule), fluid products, and a generated clock.
+Copy `several-products.json.zst` from the capture into `recordings/` to replace the recording. Not recorded: furnaces and
+recyclers (they take ingredients by another rule), fluid products, and a generated clock.

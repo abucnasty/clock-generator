@@ -4,16 +4,16 @@ import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { LaneCapacityError, SharedLaneSupplyError } from "../../config/errors";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
-import type { StockRecording } from "../machine-stock";
-import { emitMakerLog, noteTaktStep, reasonOfError, type TaktStepAttempt } from "../maker-log";
+import type { StockRecording } from "../wake-ups/machine-stock";
+import { emitMakerLog, noteTaktStep, reasonOfError, type TaktStepAttempt } from "../run-log/maker-log";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import type { InventoryTransfer } from "../sequence/inventory-transfer";
 import { outputArmsOf } from "../sequence/cycle/target-ends";
 import { plannedWithFractionalSwings, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
-import { withTickPurpose } from "../tick-ledger";
-import { disturbanceTrialVerdictOf } from "../trial";
-import { AS_BUILT_START_PHASES, runClockOnBuild } from "../trial-core";
-import { startShiftsOf } from "../trial-start-phases";
+import { withTickPurpose } from "../run-log/tick-ledger";
+import { disturbanceTrialVerdictOf } from "../trial/trial";
+import { AS_BUILT_START_PHASES, runClockOnBuild } from "../trial/trial-core";
+import { startShiftsOf } from "../trial/trial-start-phases";
 import {
     clockOfWindows,
 } from "./unclocked-run";

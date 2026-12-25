@@ -1,15 +1,15 @@
 import { createRequire } from "module";
 import path from "path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import type { MakerLogEvent } from "./maker-log";
+import type { MakerLogEvent } from "./run-log/maker-log";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the Find gate's observer is watched on the module the engine calls
-const preview = createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", "find-production-preview.js"));
+const preview = createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", "run-log", "find-production-preview.js"));
 
 /** The lines of the Find gate (MAKER-LOG.md): a clock it examined, and the clock that passed */
 interface Examined { event: "find_examined"; id: string; qualifies: boolean; windows: string }

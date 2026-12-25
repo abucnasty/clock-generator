@@ -459,3 +459,86 @@ describe("stacks closer than a stack's room, on the inner lane of a bend that ru
         expect(older.kept.hands).toEqual(later);
     });
 });
+
+describe("where and when the game splits a lane that takes drops or a side load", () => {
+    const LOGGED = [...STATED, "joins-turbo", "close-turbo"];
+    /** Belts after the drop tile's belt at which a state of the lines is split, counted from the drop tile: 0 is right behind it, 2 behind the second belt after it */
+    const splitsAt = ({before}: KeptLane, joins: string) => [...joins].flatMap((joined, at) => joined === "0" ? [at - before!] : []);
+    const beltsAfter = ({before, joins}: KeptLane) => joins![0][1].length - before!;
+    const isLoaded = ({side, side_traffic, lane}: DropCase) => side_traffic !== undefined && (side === "both" || side === (lane === 1 ? "left" : "right"));
+    const slotOf = ({approach, drop_slot}: DropCase) => approach === "back" ? 0 : drop_slot ?? 3;
+    /** The place the timing page names for a scenario, with the words it has for it */
+    function placeOf(scenario: DropCase): [string, number] {
+        if (isLoaded(scenario)) {
+            const tile = (scenario.side_slot ?? 3) - slotOf(scenario);
+            return [tile === 0 ? "side load and drop on one tile" : tile < 0 ? "side load just before the drop tile" : "side load just after the drop tile", tile + 1];
+        }
+        if (scenario.approach.startsWith("entrance")) return ["entrance", 0];
+        return /^bend-.*-over$/.test(scenario.approach) ? ["drop, then a turn's inner lane", 3] : ["drop", 2];
+    }
+    const lanes = LOGGED.flatMap(name => keptScenarios(run(name)).map(scenario => ({name, scenario, kept: recording(name).scenarios[scenario.name]})))
+        // an entrance is measured with a tunnel of two tiles, the default of cases.ts
+        .filter(({scenario}) => !scenario.approach.startsWith("entrance") || (scenario.tunnel ?? 2) === 2);
+
+    test("every split is at the place that the timing page names", () => {
+        const seen: Record<string, number> = {};
+        for (const {name, scenario, kept} of lanes) {
+            const last = kept.lane!.joins!.filter(([, joins]) => joins.includes("0") && joins.includes("1")).at(-1);
+            if (!last) continue;
+            const [words, place] = placeOf(scenario);
+            expect(splitsAt(kept.lane!, last[1]), `${name} ${scenario.name}`).toEqual([place]);
+            seen[words] = (seen[words] ?? 0) + 1;
+        }
+        expect(seen).toEqual({
+            "drop": 681, "drop, then a turn's inner lane": 22, "entrance": 246,
+            "side load and drop on one tile": 114, "side load just before the drop tile": 33, "side load just after the drop tile": 33,
+        });
+    });
+
+    test("with one belt or none after the drop tile no lane was split; one belt was there in 5 lanes", () => {
+        const short = lanes.filter(({kept}) => kept.hands.some(hand => hand.drops.length) && beltsAfter(kept.lane!) < 2);
+        let joined_lanes = 0;
+        for (const {scenario, kept} of short) {
+            const states = kept.lane!.joins!.map(([, joins]) => joins), joined = states.findIndex(joins => !joins.includes("0"));
+            for (const joins of states) expect(new Set(joins).size, scenario.name).toBe(1);
+            // a lane that is one line stays one: with a single joint the check above cannot tell a split from a new belt
+            if (joined < 0) continue;
+            joined_lanes++;
+            expect(states.slice(joined).join(""), scenario.name).not.toContain("0");
+        }
+        expect(joined_lanes).toBe(156);
+        expect(short.filter(({kept}) => beltsAfter(kept.lane!) === 1).map(({name}) => name)).toEqual([...Array<string>(4).fill("joins-turbo"), "close-turbo"]);
+        // the probe logs every lane's lines until the longest scenario of the run ends, the hands only for their own scenario's ticks
+        const watched = lineCells(["joins-turbo", "close-turbo"]).filter(({kept, lane}) => kept.hands.length && beltsAfter(lane) === 1)
+            .map(it => Math.max(...it.run.scenarios.map(({go, ticks}) => (go ?? it.run.go) + (ticks ?? it.run.ticks))) - it.ready[0].tick);
+        expect(watched).toEqual([1_195, 1_195, 1_190, 1_190, 545]);
+    });
+
+    test("a joined lane without a side load was split 1 to 595 ticks after the hand was first ready, in 9 cells before its first drop", () => {
+        const from_ready: number[] = [], from_drop: number[] = [];
+        for (const it of lineCells(LOGGED)) {
+            const joins = it.lane.joins!, split = joins.findIndex(([, now], at) => now.includes("0") && at > 0 && !joins[at - 1][1].includes("0"));
+            if (split < 0 || isLoaded(it.scenario)) continue;
+            from_ready.push(joins[split][0] - it.ready[0].tick);
+            from_drop.push(joins[split][0] - it.ready.find(tick => tick.landed !== null)!.tick);
+        }
+        expect([from_ready.length, Math.min(...from_ready), Math.max(...from_ready)]).toEqual([600, 1, 595]);
+        expect([from_drop.filter(ticks => ticks < 0).length, Math.min(...from_drop), Math.max(...from_drop)]).toEqual([9, -61, 595]);
+    });
+
+    // the 33 cells and the 3,002 ticks after the last drop are held by ../splitter/cut-places.test.ts
+    test("the split stays while drops go on", () => {
+        for (const {scenario, kept} of lanes) {
+            const joins = kept.lane!.joins!, drops = kept.hands.flatMap(hand => hand.drops.map(([tick]) => tick));
+            const end = joins.findIndex(([, now], at) => !now.includes("0") && joins.slice(0, at).some(([, earlier]) => earlier.includes("0") && earlier.includes("1")));
+            if (scenario.brief) {
+                // hands go on for 5,000 ticks and the lines do not change after the split
+                expect(splitsAt(kept.lane!, joins.at(-1)![1]), scenario.name).toEqual([placeOf(scenario)[1]]);
+                expect(joins.at(-1)![0], scenario.name).toBeLessThanOrEqual(602);
+                expect(kept.repeated!.at(-1)!.pickup, scenario.name).toBeGreaterThan(5_000);
+            }
+            if (end >= 0) expect(joins[end][0], scenario.name).toBeGreaterThan(drops.at(-1)!);
+        }
+        expect(lanes.filter(({scenario}) => scenario.brief).length).toBe(46);
+    });
+});

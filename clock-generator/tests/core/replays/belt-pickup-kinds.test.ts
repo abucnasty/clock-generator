@@ -7,7 +7,7 @@ import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 import {
     configOfKey, DEPARTURE_OFFSET, expectedSwings, filesToReplay, KIND_SETS, keyText, kindTraces, RECORDED_SETS, RECORDER_LAYOUTS, REPLAY_ALL, replayKindTrace, type KindKey, type KindTrace,
 } from "./belt-pickup-kinds";
-import { ADMISSION_SETS, all, BELT_TIERS, expectMatches, is, isLegacy, keyAdmitted, knownMismatchOf, REPORT_HEADER, reportRow, testTraces, tracesOnBelt, type KindBelt } from "./belt-pickup-kinds-of-belt";
+import { ADMISSION_SETS, all, BELT_FILES, BELT_TIERS, expectMatches, is, isLegacy, keyAdmitted, knownMismatchOf, REPORT_HEADER, reportRow, testTraces, tracesOfFile, type BeltFile, type KindBelt } from "./belt-pickup-kinds-of-belt";
 import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { beltPickupSinkRefusal, cellOf } from "../../../src/config/inserter-scope";
@@ -263,15 +263,22 @@ describe("the table of the belt pickups that the simulator runs", () => {
     });
 
     test("a key is admitted when, and only when, every recording that decides its admission matches", () => {
-        // each belt's own file holds its recordings against the table: every recording is in one of them, and so is every
+        // the files of the belts hold the recordings against the table: every recording is in one of them, and so is every
         // key and trace that the two lists of what does not match name
-        for (const tier of Object.values(BELT_TIERS)) expect(fs.existsSync(`${__dirname}/belt-pickup-kinds-${tier}.test.ts`), tier).toBe(true);
-        const belts = Object.keys(BELT_TIERS) as KindBelt[];
+        const belt_files = Object.keys(BELT_FILES) as BeltFile[];
+        for (const name of belt_files) expect(fs.readFileSync(`${__dirname}/belt-pickup-kinds-${name}.test.ts`, "utf8"), name).toContain(`testBelt("${name}");`);
         for (const set of ADMISSION_SETS) {
-            const dealt_out = belts.flatMap(belt => tracesOnBelt(set, belt).map(trace => trace.id));
+            const dealt_out = belt_files.flatMap(name => tracesOfFile(set, name).map(trace => trace.id));
             expect(dealt_out.sort(), set).toEqual(kindTraces(set).map(trace => trace.id).sort());
         }
-        for (const belt of belts) expect(tracesOnBelt("matrix", belt).every(is({ belt })), belt).toBe(true);
+        // and every recording of a key is in one file
+        const file_of = new Map<string, BeltFile>();
+        for (const name of belt_files) for (const { key } of ADMISSION_SETS.flatMap(set => tracesOfFile(set, name))) {
+            expect(key.belt, name).toBe(BELT_FILES[name].belt);
+            const text = keyText(key);
+            expect(file_of.get(text) ?? name, text).toBe(name);
+            file_of.set(text, name);
+        }
         const recorded = new Set(beltPickupRecordedKeys().map(beltPickupKeyText));
         expect([...BELT_PICKUP_NOT_ADMITTED, ...BELT_PICKUP_KNOWN_MISMATCHES.map(mismatch => mismatch.key)].filter(text => !recorded.has(text))).toEqual([]);
         // a set that the everyday tests replay in part may leave out the recording of a mismatch

@@ -2,10 +2,10 @@ import { observeVerification, type VerificationEvent } from "./record";
 import { expect, test, vi } from "vitest";
 import { sample } from "../../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../../config/config-browser";
-import { generateClockAlternatives } from "../../alternatives";
+import { generateClockAlternatives } from "../../alternatives/alternatives";
 import { quiet } from "../../generate-blueprint-test-helpers";
-import { generateStaged, resumeStaged } from "../../staged";
-import * as checks from "../../trial-as-built";
+import { generateStaged, resumeStaged } from "../../alternatives/staged";
+import * as checks from "../../trial/trial-as-built";
 
 // These start counts describe the circuit-2 fixture. They do not determine the protocol.
 test.each([

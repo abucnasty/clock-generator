@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
-import type { SerializableClockWindows } from "./clock";
+import type { SerializableClockWindows } from "./clock/clock";
 import { checkedLanesOf } from "./checked-lanes";
 import { rowStatusOf, type CheckedLaneRow, type CheckedLaneRowStatus, type CheckedLanes, type CheckedLaneState } from "./checked-lanes-types";
 import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";

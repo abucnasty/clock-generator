@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Config } from './schema';
 import { planRepeatedUnitConversion } from './repeated-unit-conversion';
-import { planClockAlternatives } from '../crafting/alternatives-plan';
+import { planClockAlternatives } from '../crafting/alternatives/alternatives-plan';
 import { quiet } from '../crafting/generate-blueprint-test-helpers';
 
 /**

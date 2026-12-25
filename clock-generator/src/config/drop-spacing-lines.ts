@@ -5,7 +5,7 @@ import { createEntityRegistryFromConfig } from '../crafting/sequence/config-regi
 import { sharedLaneRunsOf } from '../crafting/shared-lane-verdict';
 import { copySpacingOf, outputBeltGeometry, STRAIGHT_TILE } from './output-belt';
 import type { Config } from './schema';
-import { beltNameInText, inserterNameInText, insertersInSentence, NO_BUILD, theName, type BuildToName } from '../crafting/entity-name';
+import { beltNameInText, inserterNameInText, insertersInSentence, NO_BUILD, theName, type BuildToName } from '../crafting/names/entity-name';
 import { plannedOutputLinesOf } from './output-lines-plan';
 
 // ============================================================================

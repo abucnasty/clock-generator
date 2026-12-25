@@ -39,7 +39,7 @@ light entry, and each sample's facts are kept in `src/crafting/facts/__snapshots
   build on a null.
 - **Export demand is per belt and item.** `export_per_second` is set per lane, but the demand to check is the sum over
   the lanes of one belt that carry the item, filled by every edge onto any of those lanes
-  (`src/crafting/export-delivery.ts`): both lanes of a belt may export an item that every filler drops on one of them.
+  (`src/crafting/trial/export-delivery.ts`): both lanes of a belt may export an item that every filler drops on one of them.
 - **Read-only.** A node's trait fields are the objects of the traits built for that call.
 
 **The planner reads the same traits** where it works a figure out of a build (`traitsOf(config)`,

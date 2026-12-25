@@ -1017,6 +1017,11 @@ pub fn shown_state(ins: &Inserter, machines: &[Machine], containers: &[Container
     if listing == Some(LISTED_UPDATE_LIST) && ins.held.is_some() && (ins.status == InserterPhase::Idle || ins.status == InserterPhase::Disabled) {
         return GAME_WORKING;
     }
+    // over a container it waits asleep: one that a take has woken is at work until its next update
+    let over_container = matches!(ins.drop, Drop::Container { .. }) && (ins.status == InserterPhase::Drop || ins.status == InserterPhase::TargetFull);
+    if listing == Some(LISTED_UPDATE_LIST) && ins.held.is_some() && over_container {
+        return GAME_WORKING;
+    }
     let shown = shown_while_enabled(ins, machines, containers);
     if listing == Some(LISTED_ASLEEP_FOR_ITEMS) && shown == GAME_WORKING {
         return if ins.held.is_none() { GAME_WAITING_FOR_SOURCE_ITEMS } else { GAME_WAITING_FOR_MORE_ITEMS };

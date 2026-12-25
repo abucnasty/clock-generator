@@ -275,7 +275,7 @@ const BACK_END: JoinCopy[] = ([["left", "left"], ["right", "left"], ["left", "ri
 /**
  * A thin belt at a splitter whose output with the priority is shut: a stack every 4 or every 8 ticks on both lanes of one
  * input, the other input empty. The next stack is 128 or 256 behind the head when the head reaches the splitter. Not kept:
- * the game holds the head until the next stack has closed up, the model sends it on at once (README.md, Limits); the rule: ../splitter/README.md.
+ * the splitter family has recordings of the rule by which the head waits until the next stack has closed up (../splitter/README.md).
  */
 const THIN: JoinCopy[] = (["priority", "other"] as const).flatMap(fed => ([[4, 100], [8, 60]] as const).map(([every, count]): JoinCopy => ({
     name: `splitter-thin-left-right-${fed}-input-every-${every}`, shape: "splitter", kept: false, priority: ["left", "right"],
@@ -283,7 +283,38 @@ const THIN: JoinCopy[] = (["priority", "other"] as const).flatMap(fed => ([[4, 1
     streams: lanes(fed === "priority" ? "0,0" : "0,1", 121, every, count), ends: [{ t: 0, action: "block", chests: [[19, 1]] }],
 })));
 
-export const COPIES: JoinCopy[] = [...KEPT, ...SPLITTER, ...BOUNDARY, ...SHUT_OUTPUT, ...PATH, ...BACK_END, ...THIN];
+/**
+ * The contest onto an underground entrance, from its upstream side (side-load point 60), on both rows. The free landings
+ * onto an entrance meet an empty lane, so they do not say who goes first. A line stack exactly at the point, and one just
+ * behind it, at a side head's first chance; and a line with a stack every 80, where most heads land behind a stack ahead
+ * with the next line stack less than 64 behind them.
+ */
+const ENTRANCE_CONTEST: JoinCopy[] = [
+    ...([["entrance-line-at-point", 28, "a line stack at the entrance's side-load point 60"],
+        ["entrance-line-behind-point", 29, "a line stack at 61, just behind the entrance's side-load point 60"]] as const).map(([name, q, about]): JoinCopy => ({
+        name, shape: "entrance", kept: true, about, streams: [...mainLine(120, 4, 41, phase(q, STRAIGHT_LINE_LENGTH)), ...sides(2, 1, 170, 5, 12, 231)],
+    })),
+    { name: "entrance-behind-stack-ahead", shape: "entrance", kept: true,
+        about: "side stacks every 16 ticks onto a line with a stack every 80: landings behind a stack ahead and in front of a near line stack",
+        streams: [...mainLine(123, 5, 60, 236), ...mainLine(125, 5, 60, 252), ...sides(2, 1, 170, 16, 12, 231)] },
+];
+
+/**
+ * The last spot on an underground entrance at which a side head can land (the model: the side-load point 60 + 63 = 123). A
+ * head at its line's end waits while three closed-up line stacks pass, and lands 64 behind the last of them, at 109, 113 or
+ * 118; the next line stack is 64 behind it or far away. In the copy at 123 the next line stack is 1 or 13 behind the spot,
+ * or a line stack stands exactly at the spot and the head waits for it.
+ */
+const ENTRANCE_LAST_SPOT: JoinCopy[] = [
+    ...[109, 113, 118].map((spot): JoinCopy => ({
+        name: `entrance-landing-${spot}`, shape: "entrance", kept: true, about: `side heads that wait for a closed-up train and land at ${spot}, 64 behind its last stack`,
+        streams: [...[127, 129, 131, 135, 137, 139].flatMap(first => mainLine(first, 32, 8, spot + 128)), ...[170, 178].flatMap(first => sides(2, 1, first, 32, 6, 224))],
+    })),
+    { name: "entrance-landing-123", shape: "entrance", kept: true, about: "side heads that land at 123, the last spot, with the next line stack 1, 13 or 128 behind it",
+        streams: [...mainLine(120, 8, 24, 251), ...mainLine(122, 16, 12, 251), ...mainLine(130, 32, 6, 252), ...mainLine(147, 32, 5, 232), ...sides(2, 1, 170, 8, 12, 231)] },
+];
+
+export const COPIES: JoinCopy[] = [...KEPT, ...SPLITTER, ...BOUNDARY, ...SHUT_OUTPUT, ...PATH, ...BACK_END, ...THIN, ...ENTRANCE_CONTEST, ...ENTRANCE_LAST_SPOT];
 
 /** The ticks of a stream's inserts */
 export const streamTicks = (s: Stream): number[] => Array.from({ length: s.count }, (_, i) => s.first + i * s.every);

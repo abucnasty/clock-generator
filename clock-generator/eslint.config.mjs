@@ -184,7 +184,7 @@ export default defineConfig([
   },
   // UI worker view fields read by engine helper
   {
-    files: ['src/crafting/tighten-selected-task.ts'],
+    files: ['src/crafting/generate/tighten-selected-task.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',

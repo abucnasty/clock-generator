@@ -2,8 +2,9 @@ import { createEntityRegistryFromConfig } from "./config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { test_config_paths } from "../../../tests/configs/paths";
-import { loadConfigFromFile } from "../../config/loader";
+import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import { FactorioDataService } from "../../data";
+import { itemRef } from "../../data/item-ref";
 import { byProductClockFor, byProductOnlyInserters, fuelDeliveryTicks, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, largestDivisorAtMost, loopInserters, sharedFuelClockTicks, unplannedInserterClocks } from "./unplanned-inserter-clock";
 import { Entity, Machine } from "../../entities";
 
@@ -133,6 +134,29 @@ describe("by-product clocks", () => {
         expect(118 % clock.modulus).toBe(0);
         expect(clock.modulus).toBeGreaterThan(42);
         expect(clock.modulus).toBeLessThanOrEqual(171);
+    });
+
+    // one machine at speed 1 whose by-product keeps ingredients out from less than a stack, with an inserter for each product
+    const byProductClockOf = async (recipe: string, main: string, by_product: string, hand: number, window_cycle_ticks: number) => {
+        const fromMachine = (id: number, item: string, stack_size: number) =>
+            ({ id, source: { type: "machine", id: 1 }, sink: { type: "belt", id }, filters: [itemRef(item)], stack_size });
+        const registry = createEntityRegistryFromConfig(await parseConfig(JSON.stringify({
+            setpoint: { item: itemRef(main), items_per_second: 0.01, copies: 1 },
+            machines: [{ id: 1, recipe: { name: recipe, quality: "normal" }, crafting_speed: 1, productivity: 0 }],
+            belts: [main, by_product].map((item, k) => ({ id: k + 1, type: "turbo-transport-belt",
+                lanes: [{ ingredient: itemRef(item), stack_size: 4 }, { ingredient: itemRef(item), stack_size: 4 }] })),
+            inserters: [fromMachine(1, main, 16), fromMachine(2, by_product, hand)], chests: [],
+        })));
+        return unplannedInserterClocks(registry, window_cycle_ticks).get("inserter:2")!;
+    };
+
+    it("comes back before the by-product reaches an output block that is less than its stack", async () => {
+        // 0.007 uranium-235 a craft of 720 ticks: one in 102,857 ticks. From 2 the centrifuge takes no ore, so the inserter
+        // looks once for each, where a hand of 16 or the stack of 100 would let it wait the whole window cycle
+        expect((await byProductClockOf("uranium-processing", "uranium-238", "uranium-235", 16, 1_000_000)).modulus).toBe(100_000);
+        // 4 copper ore a craft of 300 ticks, blocked from 8: once a craft, also where a hand of 2 has to look twice
+        expect((await byProductClockOf("advanced-metallic-asteroid-crushing", "iron-ore", "copper-ore", 16, 3_000)).modulus).toBe(300);
+        expect((await byProductClockOf("advanced-metallic-asteroid-crushing", "iron-ore", "copper-ore", 2, 3_000)).modulus).toBe(150);
     });
 
     it("says when one inserter cannot keep up", async () => {

@@ -543,8 +543,8 @@
               "name": "jellynut-seed",
               "quality": "normal"
             },
-            "rule": "stack",
-            "ingredients_blocked_at": 10,
+            "rule": "overload",
+            "ingredients_blocked_at": 67,
             "held_limit": 10,
             "stack": 10
           }

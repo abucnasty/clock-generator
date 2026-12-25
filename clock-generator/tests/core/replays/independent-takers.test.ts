@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { config_paths } from "../../../src/config/config-paths";
-import { DEFAULT_TAKER_ORDER, type TakerOrder } from "../../../src/crafting/taker-order";
+import { DEFAULT_TAKER_ORDER, type TakerOrder } from "../../../src/crafting/trial/taker-order";
 import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";

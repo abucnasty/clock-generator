@@ -1,4 +1,4 @@
-import type { SerializableClockWindows } from '../../src/crafting/clock';
+import type { SerializableClockWindows } from '../../src/crafting/clock/clock';
 import type { Config } from '../../src/config/schema';
 
 /** Where a row of gear assemblers stands and what it makes (`gearRow`) */

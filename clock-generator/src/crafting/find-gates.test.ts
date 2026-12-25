@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { combineClockAlternativeRuns, confirmationIncumbent, findQualification, nothingQualifies, recommendationOf, searchesToRun, stableClockOnOffer } from "./search";
-import type { ClockAlternative } from "./alternatives-types";
+import type { ClockAlternative } from "./alternatives/alternatives-types";
 
 const topology = { modelled: [], shared: [], copies_trials_enabled: true };
 const searches = [{ id: "derived" }, { id: "extra" }];
@@ -59,7 +59,7 @@ describe("live Find gates", () => {
 it("explains deferred searches with the Find verdict", async () => {
     const { loadConfigFromFile } = await import("../config/loader");
     const { config_paths } = await import("../config/config-paths");
-    const { generateClockAlternatives } = await import("./alternatives");
+    const { generateClockAlternatives } = await import("./alternatives/alternatives");
     const { quiet } = await import("./generate-blueprint-test-helpers");
     const messages: string[] = [];
     generateClockAlternatives(await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK),
@@ -69,7 +69,7 @@ it("explains deferred searches with the Find verdict", async () => {
 
 it("hashes compact reasons like the same portable text", async () => {
     const { reasonId } = await import("../state/reason-table");
-    const { valueKeyOf } = await import("./staged");
+    const { valueKeyOf } = await import("./alternatives/staged");
     const { toPortable } = await import("./sequence/compact-history");
     reasonId("earlier job");
     const history = { total_duration_ticks: 1, entities: [{ columns: { reason: Uint32Array.of(reasonId("changed state")) } }] };

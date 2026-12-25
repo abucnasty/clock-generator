@@ -97,6 +97,7 @@ impl Shift {
         Motion::still(high).less_than(spot, span)
     }
 
+    /// Whether a splitter's head at 0 stays there: no output has room, or it waits for the one with the priority
     fn splitter_refuses(&self, belt: &OutputBelt, input: usize, splitter: usize, lane: usize, span: &mut i64) -> bool {
         let splitter = &belt.splitters[splitter];
         let priority = splitter.inputs[splitter.input_priority][lane] == input;
@@ -106,16 +107,42 @@ impl Shift {
             let back = belt.lines[output].length - 1;
             let Some(last) = self.last_on_path(belt, output) else {
                 if natural <= back || (priority && 0 < back) {
-                    return false;
+                    return side != splitter.output_priority && self.splitter_waits(belt, input, splitter, lane, span);
                 }
                 continue;
             };
             // Priority can take the last position even when the ordinary gap will not fit.
             if (priority || natural <= back) && last.less_than(Motion::still(if priority { back } else { back - GAP + 1 }), span) {
-                return false;
+                return side != splitter.output_priority && self.splitter_waits(belt, input, splitter, lane, span);
             }
         }
         true
+    }
+
+    /// Whether a head that the output with the priority has no room for waits (output_belt_splitter.rs)
+    #[inline(never)]
+    fn splitter_waits(&self, belt: &OutputBelt, input: usize, splitter: &JoinSplitter, lane: usize, span: &mut i64) -> bool {
+        let with_priority = splitter.inputs[splitter.input_priority][lane];
+        let full = splitter.outputs[splitter.output_priority][lane];
+        let [last, ahead] = self.last_two(belt, full);
+        let last = last.expect("a full output has a stack");
+        let (open, other) = if with_priority == input {
+            (false, splitter.inputs[1 - splitter.input_priority][lane])
+        } else {
+            (ahead.is_none_or(|ahead| ahead.offset(GAP).less_than(last, span)), with_priority)
+        };
+        belt.waits_through(input, full, other, last.at(1), open, span)
+    }
+
+    /// The last two stacks on an output and the lines after it, the last one first, in the output's positions
+    fn last_two(&self, belt: &OutputBelt, output: usize) -> [Option<Motion>; 2] {
+        let mut offset = 0;
+        let mut on_path = std::iter::successors(Some(output), |&l| belt.lines[l].feeds).flat_map(|l| {
+            offset -= if l == output { 0 } else { belt.lines[l].length };
+            let offset = offset;
+            self.lines[l].iter().rev().map(move |motion| motion.offset(offset))
+        });
+        [on_path.next(), on_path.next()]
     }
 
     fn plan(&mut self, belt: &OutputBelt, mut span: i64) -> i64 {

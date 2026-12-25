@@ -4,11 +4,11 @@ import { expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
-import { clockHash } from "./clock-identity";
+import { clockHash } from "./clock/clock-identity";
 import { judgeCounterSpan } from "./assessment";
 import * as unclockedRun from "./plan/unclocked-run";
-import * as trialStartPhases from "./trial-start-phases";
-import * as trialCore from "./trial-core";
+import * as trialStartPhases from "./trial/trial-start-phases";
+import * as trialCore from "./trial/trial-core";
 
 const logger = { log() {}, warn() {}, error() {}, debug() {} };
 const controls = JSON.parse(readFileSync(path.join(__dirname, "fixtures/metallurgic-subtick-controls.json"), "utf8")) as {

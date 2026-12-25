@@ -23,7 +23,3 @@ export function outputCycleAt(cycles: OutputCycles | null, index: number): Outpu
 export function outputCycleIndex(cycles: OutputCycles | null, tick: number): number {
     return cycles ? Math.max(0, Math.min(cycles.count - 1, Math.floor(tick / cycles.cycle_ticks + 1e-9))) : 0;
 }
-
-export function outputCycleRange(cycle: OutputCycle, end: number): TimelineRange {
-    return { start: cycle.start, end: Math.min(end, cycle.end) };
-}

@@ -4,7 +4,7 @@ import { expect } from "vitest";
 import { digestAlternative } from "../../../../scripts/blast/blast.digest";
 import type { Config } from "../../../../src/config";
 import { withoutOutsideSupply } from "../../../../src/config/outside-supply";
-import type { ClockAlternative } from "../../../../src/crafting/alternatives-types";
+import type { ClockAlternative } from "../../../../src/crafting/alternatives/alternatives-types";
 import type { ReturnWitness } from "../../../../src/crafting/assessment";
 
 /** Every proved row of the clock's proof ledger has one witness with the row's own figures, and no other row has one */

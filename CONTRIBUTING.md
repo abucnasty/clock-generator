@@ -315,15 +315,29 @@ reduction from scheduling changes; do not report a faster test from a less busy 
 
 [`clock-generator/record/`](clock-generator/record/README.md) holds one small JSON file for each blast job: the clock the generator selects for the
 sample or fixture and every clock it weighed (verdict, holds, rate, window cycle time, wakeups, windows, clock hash). The check named "Rec summary" in CI
-generates the jobs in two shards (`Rec 1/2` and `Rec 2/2`, dealt out by the seconds each job took on a runner,
+generates the jobs, all but one on most pull requests into `master` (below), in two shards (`Rec 1/2` and `Rec 2/2`, dealt out by the seconds each job took on a runner,
 `clock-generator/ci/record-durations.json`), joins them and compares them with the committed files field by field; a difference fails with a table of job,
 field, before and after in the job summary. The check runs on every pull request to `master` or `prod` that changes more than documentation, and reports
 success on one that changes documentation only. Its name is stable so that it can be a required check. Its runtime is at least that of the slowest job.
 After a change to the jobs or the engine, refresh the durations with
-`node scripts/ci/update-record-durations.js <dir of the downloaded record-jobs-* artifacts of a run>`. The shard count is the smallest
-whose estimated slowest shard is the slowest job, estimated as `scripts/blast/shard.py plan` deals the jobs (four at a time on a runner), which is 2
-today; set the `shard` list of the `record-shards` job in `.github/workflows/test.yml` to it when it changes. (The count that
-`update-record-durations.js` prints adds a shard's seconds one after another, so it is larger.)
+`node scripts/ci/update-record-durations.js <dir of the downloaded record-jobs-* artifacts of a run>`. The record of a pull request takes two
+runners, the `shard` list of the `record-shards` job in `.github/workflows/test.yml`. `scripts/blast/shard.py plan --builds pull-request` prints the
+estimated seconds of each shard, with four jobs at a time on a runner. (The count that `update-record-durations.js` prints adds a shard's
+seconds one after another, so it is larger.)
+
+**The slowest build is checked after the merge.** A pull request into `master` leaves out the builds of
+[`ci/after-merge-builds.json`](clock-generator/ci/after-merge-builds.json), which is `variants-SUPERCAPACITOR_960_11_WITNESS` alone, because every
+pull request waited for it. The "Rec summary" names it. Each push to `master` generates it in the job `Master push / Rec after merge`, which fails when
+a field differs from its record, or on a property or a per-job check. Two kinds of pull request generate it before the merge, decided by
+[`record-builds.sh`](.github/scripts/record-builds.sh):
+
+- a pull request into `master` that changes the record file of this build, so commit its new record when you expect it to move;
+- every pull request into `prod`, so a release waits for it.
+
+The never-worse rule compares committed records and covers this build on every pull request. Another missing job fails the check. A test
+holds the list, so a second build is a decision that shows in the pull request. To refresh the seconds of this build, download the artifact `after-merge-jobs` of
+a Test run of a push to `master` (`gh run download <run> -n after-merge-jobs -D <dir>`) and give its folder to `update-record-durations.js` too.
+Without it the build keeps its old figure.
 
 **A selected clock never gets worse unless MOVES.md says so.** The same check sets the selected clock of every job against the record of the pull
 request's base (the first parent of the merge commit CI tests) and fails when one got worse and its job key is not in the lines the pull request adds to
@@ -401,7 +415,8 @@ is never loosened because a job fails it.
 | --- | --- | --- |
 | `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint of `clock-generator`, plus typecheck, lint and icons of `clock-generator-ui`, side by side in `Code checks` (`npm run checks`) | every pull request that changes more than documentation |
 | `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `prod` that change more than documentation, and releases |
-| `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `prod` that change more than documentation |
+| `Rec 1/2` and `Rec 2/2`, then `Rec summary` | the blast jobs (into `master` without the build that is checked after the merge), joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `prod` that change more than documentation |
+| `Master push / Rec after merge` | the build that a pull request into `master` leaves out, compared with its record in the same way | each push to `master` |
 | `UI unit 1/2` and `UI unit 2/2`, then `UI build`; `UI samples 1/2` and `UI samples 2/2`, then `UI samples`; `UI browser 1/2` and `UI browser 2/2`, then `UI browser` | knip (in the first shard) and the UI fast tests (`UI build`) and sample tests (`UI samples`), dealt out by `clock-generator-ui/scripts/test-durations.json`; production bundle plus Chromium check (`UI browser`), its steps dealt out by `scripts/browser-steps.ts`. Each with the Rust core's module ([below](#the-compiled-rust-core)) | every pull request that changes more than documentation |
 | `Rust core` | `cargo test` of `clock-generator-core`; also fails when the Node add-on does not compile | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
@@ -412,8 +427,8 @@ pull request to `master` or `prod` changes documentation only, each job finds th
 ([`job-due.sh`](.github/scripts/job-due.sh)) and ends with success after its first steps. `Docs checks` runs in full.
 
 **Master pushes.** Each push to `master` gets its own Test run for the pushed commit. Even a documentation change runs
-the `Unit tests`, Rust core, UI, docs and generation checks. Record checks run only on pull requests, so a change that affects
-only the record can pass this run. The prefix `Master push / ` keeps the names of the nine checks that stop
+the `Unit tests`, Rust core, UI, docs and generation checks. Of the record it checks only the build that pull
+requests leave out, so a change that affects only another record can pass this run. The prefix `Master push / ` keeps the names of the nine checks that stop
 a merge separate from those on pull requests.
 
 After you merge, find the run with `gh run list --workflow test.yml --event push --branch master --commit <sha>`
@@ -520,7 +535,8 @@ A pull request into `master` does not count, because it may have tested a quick 
 
 The two merge commits matter. A release branch contains `prod` when its pull request opens, so the merge has no conflict and
 gives the files that were tested. GitHub does not check this. If `prod` moved after the checks, the files of the merge are new, and Release runs its tests
-before it releases, without the record check. The return puts `prod` into the history of `master`. A squashed return
+before it releases, without the record check. The same holds for a pull request that was opened into `master` and got the base `prod`
+without a new run: push a commit to it, or close and reopen it, so that its checks run for `prod`. The return puts `prod` into the history of `master`. A squashed return
 leaves it out, and the next release then conflicts with the last one.
 
 ### Everyday

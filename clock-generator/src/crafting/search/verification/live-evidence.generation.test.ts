@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 import { config_paths } from "../../../config/config-paths";
 import { loadConfigFromFile } from "../../../config/loader";
 import type { Config } from "../../../config/schema";
-import { generateClockAlternatives } from "../../alternatives";
-import { generateClockWithSwingBackoff } from "../../generate-clock";
+import { generateClockAlternatives } from "../../alternatives/alternatives";
+import { generateClockWithSwingBackoff } from "../../generate/generate-clock";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { pitchPickupsClock } from "../../candidates/pitch-pickups";
 import { phaseShiftedBatchClock } from "../../candidates/phase-shifted-batch";
@@ -40,8 +40,8 @@ test.each(["loop", "skip", "stop", "copy"] as const)("pricing retains the select
     const after = pricing.ledger;
     expect(listing.comparison?.losses).toBe(mode === "skip" ? "copies_skipped" : mode === "stop" ? "early_stop" : "indices_unknown");
     if (mode === "loop") {
-        expect(selected.assessment.wake_ups_from_starts?.mean).toBeCloseTo(25 / 3, 9);
-        expect(listing.facts.events.wake_ups?.value).toBe(0);
+        expect(selected.assessment.wake_ups_from_starts?.mean).toBeCloseTo(100, 9);
+        expect(listing.facts.events.wake_ups?.value).toBe(100);
         expect(listing.facts.rates.from_starts).toBe(selected.assessment.wake_ups_from_starts);
         expect(listing.facts.rates.wake_ups_per_minute).toBe(selected.assessment.wake_ups_per_minute);
         expect(listing.facts.events.wake_ups?.value).toBe(selected.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute);

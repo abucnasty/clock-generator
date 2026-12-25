@@ -41,6 +41,7 @@ impl OutputBelt {
             let line = self.order[k];
             self.oracle_move_line(line);
         }
+        self.closing.clear();
         self.trace_new_holds();
         for l in 0..self.lines.len() {
             if self.lines[l].end == End::Opening {
@@ -61,10 +62,10 @@ impl OutputBelt {
             (line.side, line.splitter_input, line.end, line.feeds)
         };
         let mut keep: Vec<JoinStack> = Vec::with_capacity(stacks.len());
-        for stack in stacks {
+        for (i, &stack) in stacks.iter().enumerate() {
             if keep.is_empty() && stack.position - STEP < 0 && (side.is_some() || splitter_input.is_some()) {
                 // a side head lands or a splitter's head goes onto an output; else it stands at its line's end
-                let gone = if side.is_some() { self.land(l, stack) } else { self.hand_over(l, stack) };
+                let gone = if side.is_some() { self.land(l, stack) } else { self.hand_over(l, stack, &stacks[i + 1..]) };
                 if !gone {
                     self.note_hold(l, stack.id);
                     keep.push(JoinStack { id: stack.id, position: 0 });
@@ -78,6 +79,9 @@ impl OutputBelt {
             let mut position = stack.position - STEP;
             if let Some(ahead) = ahead {
                 position = stack.position.min(position.max(ahead + GAP));
+            }
+            if let Some(way) = self.closing_way(stack.id) {
+                position = stack.position - way;
             }
             if end == End::Loader && position < LOADER_TAKE_POSITION {
                 self.forget(stack.id);
