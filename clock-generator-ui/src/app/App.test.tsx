@@ -20,7 +20,7 @@ import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESS
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
 import type { ResultsStore } from '@/features/results/storage/keptResults';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
-import { encodeShareLink } from '@/utils/shareLink';
+import { encodeShareLink } from '@/test/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';

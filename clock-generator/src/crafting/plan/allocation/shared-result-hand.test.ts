@@ -118,8 +118,6 @@ const accepted: [string, () => Config][] = [
     ["a fast inserter at a car", () => build({ shared: { prototype: "fast-inserter" } })],
     ["a long-handed inserter at a car", () => build({ shared: { prototype: "long-handed-inserter" } })],
     ["a basic inserter at a car", () => build({ shared: { prototype: "inserter" } })],
-    ["a bulk inserter at an infinity chest", () => intoInfinityChest(BULK)],
-    ["a bulk inserter at a buffer chest", () => intoBufferChest(BULK)],
     ["a bulk inserter for uncommon results", () => uncommon(BULK)],
     ["a bulk inserter, with two recyclers of unlike productivity", () => withUnlikeRecyclers(BULK)],
 ];
@@ -135,13 +133,19 @@ describe("a shared result hand of an inserter that does not wait for a full hand
         expect(() => computeMachineTargetRates(config)).not.toThrow();
     });
 
-    it("a bulk inserter for a result that spoils: refused only since the results come too slowly", () => {
-        const config = spoiling(BULK);
+    it.each([
+        ["a bulk inserter for a result that spoils: refused only since the results come too slowly", () => spoiling(BULK),
+            "Machine 1 makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet."],
+        ["a bulk inserter at an infinity chest: refused only for the chest", () => intoInfinityChest(BULK),
+            "Machine 1 places its results into infinity chest 14. The clock generator cannot clock that yet."],
+        ["a bulk inserter at a buffer chest: refused only for the chest", () => intoBufferChest(BULK),
+            "Machine 1 places its results into buffer chest 14. The clock generator cannot clock that yet."],
+    ])("%s", (_, configOf, text) => {
+        const config = configOf();
         expect(() => assertBuildChecks(config)).not.toThrow();
         expect(laneCapacityIssues(config)).toEqual([]);
         for (const enter of [validateConfig, (it: Config) => generateClockForConfig(it, { logger })]) {
-            expectPlainError(refusedBy(() => enter(config)),
-                "Machine 1 makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.");
+            expectPlainError(refusedBy(() => enter(config)), text);
         }
         expect(() => computeMachineTargetRates(config)).not.toThrow();
     });

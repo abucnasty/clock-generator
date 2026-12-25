@@ -379,7 +379,7 @@ The result also lists the spacings of the copies (from the width of a copy for o
 
 A clock is made on one copy of the build. Where the copies take from the same lane (a lane's `sharing`, default
 `shared`), each clock that holds is run once more with every copy built, each with its own machines, chests,
-drills and inserters on the clock of the config's own (`src/crafting/shared-lane-model.ts`). So is a lane that two or
+drills and inserters on the clock of the config's own (`src/crafting/shared-lanes/shared-lane-model.ts`). So is a lane that two or
 more inserters of a build of one copy take from: it runs with all of them on it, each where its position puts it. Where
 one of them has no position, the distance between them is not known: the lane does not run with them together, and its
 row gives the code `taker_spacing_unknown`. The copies stand in a row,
@@ -390,7 +390,7 @@ lane's `supply_rate`, move at the belt's speed and leave at its end (`lane_end`:
 end takes them at the lane's capacity; an unknown end is run both ways). A
 partial copy holds its share of each shared lane's takers, rounded up for each, the ones furthest upstream, with what their
 machines need. The belt of a lane flows in one direction (`flow_direction`). Without it, the check runs
-the items in each direction along the copies. The verdict has two checks (`src/crafting/shared-lane-verdict.ts`). First,
+the items in each direction along the copies. The verdict has two checks (`src/crafting/shared-lanes/shared-lane-verdict.ts`). First,
 a taker that puts down fewer of the lane's items over the whole window cycles of the second half of the run than in a
 run of one copy alone is short. Second, a shortfall makes the clock unstable only where a machine or an output inserter
 of a copy is behind its target over the same window cycles; a machine of a partial copy is held to its share of a full
@@ -440,7 +440,7 @@ machines two copies share in the game are not.
 ### The output belt of the copies
 
 Where a config states its output belt (`output_belt`), the run of the copies moves every stack on it in each tick
-(`src/crafting/output-belt-run.ts`). The stacks go from the output inserters of the copies to the infinite end. The config
+(`src/crafting/shared-lanes/output-belt-run.ts`). The stacks go from the output inserters of the copies to the infinite end. The config
 states tiles. The engine makes the lines of each lane from them (`src/config/output-belt.ts`,
 `src/entities/belt/join/output-belt-join.ts`). The join model moves the stacks on the lines in each tick
 ([belt join](../tests/game/mechanics/belt-join/README.md)). It has each side belt and its join, and the joins of the
@@ -461,7 +461,7 @@ Without the line, the run had no assembler short.
 
 A section can state several lines. Each group of `stretch_groups` ends in an infinite end of its own, with a loader on
 each lane. An output inserter that `side_belts` names drops on its own side belt. The lithium plate sample's scaffold
-shows it (`tests/configs/lithium-rows.ts`, the test in `src/crafting/output-belt-run.test.ts`): two rows of three
+shows it (`tests/configs/lithium-rows.ts`, the test in `src/crafting/shared-lanes/output-belt-run.test.ts`): two rows of three
 furnaces, each row's plates on a line of its own. In the game (Factorio 2.1.24), one clock made 5,120 to 5,680 of its
 5,760 plates a window cycle. With furnaces 7 and 8 off the lines, it made 5,152, then 5,728. With one furnace a row on
 the lines, it made 5,760 in every window cycle. The run gives the same: short, short, full. Another clock made its plates

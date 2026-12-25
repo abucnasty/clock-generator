@@ -1,14 +1,14 @@
 import { type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config";
 import type { ClockAlternative, ClockAlternativesResult } from "../alternatives/alternatives-types";
-import type { SharedLaneLoss } from "../shared-lane-verdict-types";
+import type { SharedLaneLoss } from "../shared-lanes/shared-lane-verdict-types";
 import { isNotChecked } from "../assessment";
-import { modelLanesOf } from "../shared-lane-lanes";
+import { modelLanesOf } from "../shared-lanes/shared-lane-lanes";
 import type { DisturbanceTrialVerdict, TrialCount } from "../trial/disturbance-trial";
 import type { Logger } from "../../common/logger";
 import { clockLanesOf, clockRunOf, MAKER_LOG_FORMAT, reasonOf, reasonOfError, repeatCheckOn, runOfOneCopyOf, taktStepOf, timedCheck, type MakerLogEvent, type MakerReason } from "./maker-log";
 import { repeatCheckOf } from "../trial/repeat-check";
-import { jobLaneLoadsOf } from "../shared-lane-log";
+import { jobLaneLoadsOf } from "../shared-lanes/shared-lane-log";
 import { wakeUpsCountOf } from "../wake-ups/wake-ledger";
 
 /**

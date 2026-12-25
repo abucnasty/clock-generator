@@ -2,14 +2,14 @@ import fs from "fs";
 import path from "path";
 import zlib from "zlib";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { Config } from "../config";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import { simulateClockOnly } from "./trial/trial-long-run";
-import { type SerializableClockWindows } from "./clock/clock";
+import type { Config } from "../../config";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { simulateClockOnly } from "../trial/trial-long-run";
+import { type SerializableClockWindows } from "../clock/clock";
 
 import { freeSpanOf } from "./output-belt-run";
-import { outputBeltOf } from "./plan/core-result";
+import { outputBeltOf } from "../plan/core-result";
 
 it("classifies the four-stack hand by the span of a free drop", () => {
     const belt = outputBeltOf({hands: []});
@@ -39,7 +39,7 @@ interface SeededReplay {
     game: { samples: number; held: Record<string, number[]>; "machine:7 lithium-plate": number[] };
 }
 const REPLAY: SeededReplay = JSON.parse(zlib.zstdDecompressSync(
-    fs.readFileSync(path.join(__dirname, "fixtures", "lithium-plate-80-silo-660fda31-audit.json.zst"))).toString("utf8"));
+    fs.readFileSync(path.join(__dirname, "..", "fixtures", "lithium-plate-80-silo-660fda31-audit.json.zst"))).toString("utf8"));
 
 /** Each hand of an inserter in a series of what it holds: the tick of its first stack, and the ticks its stacks went down in from there */
 function handsOf(held: readonly number[]): { tick: number; offsets: string }[] {

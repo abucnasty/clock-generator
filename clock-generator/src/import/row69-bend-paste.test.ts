@@ -6,7 +6,7 @@ import { coreMissing, openCoreForTests } from "../../tests/core/core-backend";
 import { askCorePart } from "../../tests/core/core-part";
 import { pasteRefusals } from "../config/paste-refusals";
 import { ConfigSchema } from "../config/schema";
-import { sharedLaneLayoutOf } from "../crafting/shared-lane-model";
+import { sharedLaneLayoutOf } from "../crafting/shared-lanes/shared-lane-model";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportInputs } from "./index";
 

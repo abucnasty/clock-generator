@@ -1,28 +1,28 @@
-import type { WindowCycle } from "../common/subtick-window-cycle";
+import type { WindowCycle } from "../../common/subtick-window-cycle";
 /**
  * A clock's verdict with the copies that share a lane (docs/stability.md, "Copies that share a lane"): the check of the lanes
  * the copies share, then the disturbance trials on the copies. One function, so that a maker that judges a clock before it is
  * listed and the listing judge it alike, and a clock is judged once in a generation (the run memo keeps both checks).
  */
-import { Config } from "../config";
-import { Logger } from "../common/logger";
-import type { SerializableClockWindows } from "./clock/clock";
-import { EntityRouteError } from "./clock/enable-control-router";
-import { makerLogOn, timedCheck } from "./run-log/maker-log";
-import { withTickPurpose } from "./run-log/tick-ledger";
-import { currentRunMemo } from "./plan/run-backend";
-import { SecondaryPlanningInvariantError } from "./candidates/round-robin-polling-primitive-policy";
+import { Config } from "../../config";
+import { Logger } from "../../common/logger";
+import type { SerializableClockWindows } from "../clock/clock";
+import { EntityRouteError } from "../clock/enable-control-router";
+import { makerLogOn, timedCheck } from "../run-log/maker-log";
+import { withTickPurpose } from "../run-log/tick-ledger";
+import { currentRunMemo } from "../plan/run-backend";
+import { SecondaryPlanningInvariantError } from "../candidates/round-robin-polling-primitive-policy";
 import { copiesCheckKeys, copiesDisturbanceTrial, CopiesTrialVerdict, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 import { judgedConfigHashOf, judgedConfigHashOfKey, type JudgedConfigHash } from "./judged-config-hash";
 import { emitLaneCheck, laneCheckObserved } from "./lane-check-observer";
 import { checkedLanesOf } from "./checked-lanes";
-import { windowKey } from "./installation";
-import { windowCycleTicks } from "../common/subtick-window-cycle";
+import { windowKey } from "../installation";
+import { windowCycleTicks } from "../../common/subtick-window-cycle";
 import { judgeSharedLanes } from "./shared-lane-verdict";
 import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
-import { copiesFailureCause, holdsWithCopies, sharedLaneCheckRead, sharedLanesNotChecked, type ClockSharedLaneLoss, type SharedLaneCheck } from "./assessment";
+import { copiesFailureCause, holdsWithCopies, sharedLaneCheckRead, sharedLanesNotChecked, type ClockSharedLaneLoss, type SharedLaneCheck } from "../assessment";
 import { LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
-import { isMissingFeature } from "./plan/core-check";
+import { isMissingFeature } from "../plan/core-check";
 
 /**
  * An error of the generator itself, which fails the generation: not a clock that could not be made, so no maker's fallback

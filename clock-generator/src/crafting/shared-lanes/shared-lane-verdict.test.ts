@@ -1,16 +1,16 @@
 import path from "path";
 import fs from "fs";
-import { itemRef, sameItem } from "../data/item-ref";
+import { itemRef, sameItem } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
-import { Config } from "../config/schema";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import { SerializableClockWindows } from "./clock/clock";
+import { Config } from "../../config/schema";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { SerializableClockWindows } from "../clock/clock";
 import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";
 import { behindTargetIn, judgedCopiesMade, RunOfCopies, TargetRates } from "./shared-lane-verdict-runs";
 import { CopyMade, describeSharedLaneLoss, SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";
-import { withoutSharedLaneFacts } from "./generate-blueprint-test-helpers";
-import { lithiumRows } from "../../tests/configs/lithium-rows";
+import { withoutSharedLaneFacts } from "../generate-blueprint-test-helpers";
+import { lithiumRows } from "../../../tests/configs/lithium-rows";
 import { checkedLanesOf } from "./checked-lanes";
 // These tests pin the comparison with a run of one copy alone, which the rate judge (shared-lane-judge-switch.ts) leaves for its open cases.
 const verdict_cache = new Map<string, SharedLaneJudgement>();
@@ -53,9 +53,9 @@ const THIRD_COPY_SPEEDS = { 4: 40.3125, 5: 86.1655 };
 // made 22, 12 and 30 of 32 in turn, 19 of 30 circuit hands; every other machine made 32. Time-Study Windows and Euclidean
 // Swings held 14,080 of 14,080.
 describe("the clocks recorded on the chemical science build whose copies share dead-ended lanes", async () => {
-    const config = await loadConfigFromFile(path.join(__dirname, "fixtures", "chemical-science-120-5.5-copies-one-circuit-lane.json"));
+    const config = await loadConfigFromFile(path.join(__dirname, "..", "fixtures", "chemical-science-120-5.5-copies-one-circuit-lane.json"));
     const clocks: Record<string, { window_cycle_ticks: number; windows: SerializableClockWindows }> =
-        JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "chemical-science-120-recorded-clocks.json"), "utf8"));
+        JSON.parse(fs.readFileSync(path.join(__dirname, "..", "fixtures", "chemical-science-120-recorded-clocks.json"), "utf8"));
     const stated = flowing(withFacts(config, { "1/1": dead_end, "1/2": dead_end, "2/1": dead_end, "2/2": dead_end }), [1, 2], 4);
     const judged = (id: string, on: Config = stated) => judgeSharedLanes(on, clocks[id].windows, clocks[id].window_cycle_ticks, quiet);
 
@@ -110,10 +110,10 @@ describe("the clocks recorded on the chemical science build whose copies share d
 // with these enable windows (read off the recording, a window cycle of 216 ticks): under Takt Batches with 6 swings copy 3
 // made about 4,000 of 4,800 a minute, its two ore inserters 82 swings against 99; under the other four every copy made 4,800.
 describe("the clocks recorded on the inserter build whose copies share flowing ore lanes", async () => {
-    const config = withFacts(await loadConfigFromFile(path.join(__dirname, "fixtures", "inserter-crafting-240-3-copies-ore-lines.json")),
+    const config = withFacts(await loadConfigFromFile(path.join(__dirname, "..", "fixtures", "inserter-crafting-240-3-copies-ore-lines.json")),
         { "2/1": dead_end, "2/2": dead_end });
     const clocks: Record<string, { window_cycle_ticks: number; windows: SerializableClockWindows }> =
-        JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "inserter-crafting-240-recorded-clocks.json"), "utf8"));
+        JSON.parse(fs.readFileSync(path.join(__dirname, "..", "fixtures", "inserter-crafting-240-recorded-clocks.json"), "utf8"));
     const judged = (id: string) => judgeSharedLanes(config, clocks[id].windows, clocks[id].window_cycle_ticks, quiet);
 
     it("fails takt_batches_swings_6 on copy 3 alone, its ore inserters short", () => {
@@ -155,7 +155,7 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
     // one hand on inserter 4 alone. The hand still being filled at the end of the span falls on another inserter: a lag.
     it("holds a clock whose unfinished hand falls on another inserter in the run twice as long", () => {
         const composed: Record<string, { window_cycle_ticks: number; windows: SerializableClockWindows }> = JSON.parse(fs.readFileSync(
-            path.join(__dirname, "fixtures", "inserter-crafting-240-ore-lines-composed-clock-last-hand-on-another-inserter.json"), "utf8"));
+            path.join(__dirname, "..", "fixtures", "inserter-crafting-240-ore-lines-composed-clock-last-hand-on-another-inserter.json"), "utf8"));
         const { windows, window_cycle_ticks } = composed.coordinated_sources;
         expect(judgeSharedLanes(config, windows, window_cycle_ticks, quiet)).toMatchObject({ losses: [], simulated: true, longer_run: true });
     });
@@ -214,7 +214,7 @@ describe("the clocks whose third copy puts its last ore hand down a few ticks af
     const config = withFacts(atSpeeds(await loadConfigFromFile(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), THIRD_COPY_SPEEDS),
         { "1/1": infinite_end, "1/2": infinite_end, "4/1": infinite_end, "4/2": infinite_end });
     const clocks: Record<string, { window_cycle_ticks: number; windows: SerializableClockWindows }> =
-        JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "inserter-crafting-240-generated-clocks-copy-3-one-hand-late.json"), "utf8"));
+        JSON.parse(fs.readFileSync(path.join(__dirname, "..", "fixtures", "inserter-crafting-240-generated-clocks-copy-3-one-hand-late.json"), "utf8"));
 
     it.each(["round_robin_polling_swings_2", "coordinated_sources"])("holds %s on every copy, after a run twice as long", id => {
         expect(judgeSharedLanes(config, clocks[id].windows, clocks[id].window_cycle_ticks, quiet))
@@ -384,7 +384,7 @@ describe("a copy short because its side belt is full at its join onto the output
 describe("the output belt of a build of one copy that shares no lane, on the lithium plate build", async () => {
     const sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST);
     const clocks: Record<"short_in_game" | "holds_in_game", { window_cycle_ticks: number; output_swings?: number; windows: SerializableClockWindows }> =
-        JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "lithium-plate-80-recorded-clocks.json"), "utf8"));
+        JSON.parse(fs.readFileSync(path.join(__dirname, "..", "fixtures", "lithium-plate-80-recorded-clocks.json"), "utf8"));
     const judged = (config: Config, id: keyof typeof clocks) => {
         const clock = clocks[id];
         const under = clock.output_swings === undefined ? config : { ...config, overrides: { ...config.overrides, terminal_swing_count: clock.output_swings } };
@@ -492,13 +492,13 @@ const withoutLog = ({ for_log: _for_log, ...judgement }: SharedLaneJudgement) =>
 // The facts of the lanes for the maker log are read from the runs the check makes. They change nothing it finds, and the
 // fill of each item of each belt is the refill arithmetic of `fast_check_passes`.
 describe("the facts of the lanes the check keeps for the maker log", async () => {
-    const chemical = await loadConfigFromFile(path.join(__dirname, "fixtures", "chemical-science-120-5.5-copies-one-circuit-lane.json"));
+    const chemical = await loadConfigFromFile(path.join(__dirname, "..", "fixtures", "chemical-science-120-5.5-copies-one-circuit-lane.json"));
     const chemical_clocks: Record<string, { window_cycle_ticks: number; windows: SerializableClockWindows }> =
-        JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "chemical-science-120-recorded-clocks.json"), "utf8"));
+        JSON.parse(fs.readFileSync(path.join(__dirname, "..", "fixtures", "chemical-science-120-recorded-clocks.json"), "utf8"));
     const stated = flowing(withFacts(chemical, { "1/1": dead_end, "1/2": dead_end, "2/1": dead_end, "2/2": dead_end }), [1, 2], 4);
-    const inserters = withFacts(await loadConfigFromFile(path.join(__dirname, "fixtures", "inserter-crafting-240-3-copies-ore-lines.json")), { "2/1": dead_end, "2/2": dead_end });
+    const inserters = withFacts(await loadConfigFromFile(path.join(__dirname, "..", "fixtures", "inserter-crafting-240-3-copies-ore-lines.json")), { "2/1": dead_end, "2/2": dead_end });
     const inserter_clocks: Record<string, { window_cycle_ticks: number; windows: SerializableClockWindows }> =
-        JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "inserter-crafting-240-recorded-clocks.json"), "utf8"));
+        JSON.parse(fs.readFileSync(path.join(__dirname, "..", "fixtures", "inserter-crafting-240-recorded-clocks.json"), "utf8"));
     const cases: [string, Config, { window_cycle_ticks: number; windows: SerializableClockWindows }][] = [
         ["chemical science, coordinated_sources (loses)", stated, chemical_clocks.coordinated_sources],
         ["chemical science, time_study_windows (holds)", stated, chemical_clocks.time_study_windows],

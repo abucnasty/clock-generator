@@ -6,10 +6,10 @@
  * built, there is no hash, and the row says why (`judged_config_unavailable`): two different checks never share one. Plain
  * TypeScript with no Node import (common/sha256.ts), so the browser's worker gives the same hash. It runs no simulator: 0 ticks.
  */
-import type { Config } from "../config";
-import { sha256 } from "../common/sha256";
-import type { WindowCycle } from "../common/subtick-window-cycle";
-import type { SerializableClockWindows } from "./clock/clock";
+import type { Config } from "../../config";
+import { sha256 } from "../../common/sha256";
+import type { WindowCycle } from "../../common/subtick-window-cycle";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { LaneFeeders } from "./shared-lane-model";
 import { type JudgedCheckKey, type JudgedKeyUnavailable, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 

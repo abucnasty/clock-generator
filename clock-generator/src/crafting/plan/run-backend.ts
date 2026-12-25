@@ -12,7 +12,7 @@ import { madeAtEndsOf } from "./core-copies-wire";
 import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, outputBeltOf } from "./core-result";
 import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, type BudgetInputs, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../run-log/maker-log";
-import type { OutputBeltRun } from "../output-belt-run";
+import type { OutputBeltRun } from "../shared-lanes/output-belt-run";
 import { rememberProofRequest } from "../assessment";
 import type { RunMemo } from "./run-memo";
 

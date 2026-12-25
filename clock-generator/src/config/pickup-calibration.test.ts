@@ -6,7 +6,7 @@ import { ConfigSchema } from "./schema";
 import { Config } from "./index";
 import { generateClockAlternatives } from "../crafting/alternatives/alternatives";
 import { insertersScopeProblem } from "./inserter-scope";
-import { modelLanesOf } from "../crafting/shared-lane-lanes";
+import { modelLanesOf } from "../crafting/shared-lanes/shared-lane-lanes";
 import { beltPickupNotTestedNote, describeUncalibratedPickup, uncalibratedBeltPickups } from "./pickup-calibration";
 
 /** One item on lane 1 of an input belt: lane 2 is empty, at the same belt stack */

@@ -90,8 +90,6 @@ export interface ConfigImportExportProps {
      * shown its own Paste is the filled one; with a build, Generate or Copy is (one filled next step per state)
      */
     paste_is_next_step: boolean;
-    /** The open build's own name, which a share link carries; null when it is named after its target recipe */
-    build_name: string | null;
     /** The open build's title, which Save build file names the file after */
     build_title: string;
     /**
@@ -110,14 +108,6 @@ export interface ConfigImportExportProps {
     item_names?: string[];
     /** What a drill can mine, for the question of what a pasted drill mines */
     mined_item_names?: readonly string[];
-}
-
-
-/** A share link made when the ⋮ menu opens, so a click can copy it at once; tagged with the build it was made for */
-export interface PreparedLink {
-    tag: string;
-    promise: Promise<string>;
-    link: string | null;
 }
 
 

@@ -4,7 +4,7 @@ import { config_paths } from '../../config/config-paths';
 import { ADDON_FILE, loadCore, openCoreJob } from '../../node';
 import { installRunBackend, SimulatorExecutionError } from './run-backend';
 import { isMissingFeature, prepareOnlyCounts } from './core-check';
-import { ConfigSchema } from '../../config/schema';
+import { ConfigSchema, type Config } from '../../config/schema';
 import { itemRef } from '../../data/item-ref';
 import { validateConfig } from './validate-config';
 import { readFileSync } from 'node:fs';
@@ -86,6 +86,44 @@ describe('Check of a target that counts the items destroyed', () => {
             expect(prepareOnlyCounts()).toMatchObject({ asked: 2, answered: 2 });
         } finally { job.close(); }
         expect(isMissingFeature(too_slow)).toBe(true);
+    });
+
+    describe('of a machine that places its results into a chest', () => {
+        /** A recycler destroys the item, or makes one of its results, and places the results into chest 14 */
+        const placing = (item: string, chest: object, made?: string) => ConfigSchema.parse({
+            setpoint: { item: itemRef(made ?? item), items_per_second: 0.5, copies: 1, counts: made === undefined ? 'destroyed' : 'made' },
+            machines: [{ id: 1, recipe: { name: `${item}-recycling`, quality: 'normal' }, prototype: 'recycler', crafting_speed: 1, productivity: 0,
+                result_target: { type: 'chest', id: 14 } }],
+            belts: [],
+            chests: [{ id: 11, type: 'infinity-chest', item_filter: [{ item_name: itemRef(item), request_count: 100 }] }, { id: 14, ...chest },
+                { id: 15, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+            inserters: [{ id: 2, source: { type: 'chest', id: 11 }, sink: { type: 'machine', id: 1 }, prototype: 'stack-inserter' },
+                ...[{ type: 'chest', id: 14 }, { type: 'machine', id: 1 }].map((source, index) => ({ id: 7 + index, source, sink: { type: 'chest', id: 15 },
+                    prototype: 'bulk-inserter', filters: [itemRef('iron-plate')] }))],
+        });
+        const infinity = { type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true };
+        const buffer = (item: string) => ({ type: 'buffer-chest', storage_size: 10, item_filter: itemRef(item) });
+        const checked = (config: Config) => {
+            const job = openCoreJob(loadCore(ADDON_FILE));
+            installRunBackend({ core: job.call });
+            try { return validateConfig(config); } finally { job.close(); }
+        };
+
+        it.each([
+            ['an infinity chest', 'infinity chest', infinity],
+            ['a buffer chest of another item', 'buffer chest', buffer('copper-plate')],
+        ])('refuses %s in the words of the simulator, whichever way the target counts', (_case, name, chest) => {
+            const says = `Machine 1 places its results into ${name} 14. The clock generator cannot clock that yet.`;
+            for (const made of [undefined, 'iron-plate']) {
+                expect.soft(() => checked(placing('iron-gear-wheel', chest, made))).toThrow(new Error(says));
+            }
+            expect(isMissingFeature(says)).toBe(true);
+        });
+
+        it("accepts a buffer chest of the machine's only result", () => {
+            expect(checked(placing('iron-gear-wheel', buffer('iron-plate')))).toMatchObject({ counts: 'destroyed' });
+            expect(checked(placing('iron-gear-wheel', buffer('iron-plate'), 'iron-plate'))).toMatchObject({ counts: 'made' });
+        });
     });
 
     it.each([

@@ -1,10 +1,10 @@
-import { sameItem } from "../data/item-ref";
-import { type ItemRef } from "../data/item-ref";
-import type { Config } from "../config/schema";
-import { FlowAcrossCopySpacingError, FlowAcrossCopySpacingIssue } from "../config/errors";
-import { withoutOutsideSupply } from "../config/outside-supply";
-import { laneFactsOfConfig } from "../entities/traits/build-traits";
-import { FlowDirection, LaneEnd } from "../entities/traits/lane-facts";
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
+import type { Config } from "../../config/schema";
+import { FlowAcrossCopySpacingError, FlowAcrossCopySpacingIssue } from "../../config/errors";
+import { withoutOutsideSupply } from "../../config/outside-supply";
+import { laneFactsOfConfig } from "../../entities/traits/build-traits";
+import { FlowDirection, LaneEnd } from "../../entities/traits/lane-facts";
 
 /**
  * The lanes the check of the shared lanes runs (shared-lane-verdict.ts), and how far along a lane's flow a place on the

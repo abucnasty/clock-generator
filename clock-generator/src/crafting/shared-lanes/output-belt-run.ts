@@ -1,4 +1,4 @@
-import { freeLaneTicks } from "../config/lane-traffic";
+import { freeLaneTicks } from "../../config/lane-traffic";
 
 /** One hand of a copy's output inserter: the tick of its first try to put a stack down, of its last stack, and its stacks */
 export interface OutputHand {

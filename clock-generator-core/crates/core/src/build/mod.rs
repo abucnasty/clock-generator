@@ -1378,14 +1378,17 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             }
         }
     }
-    for (_, m) in &machines {
+    for (number, m) in &machines {
         if let Some(t) = m.chest_target {
-            let accepts_results = chests.iter().any(|(n, chest)| {
-                *n == t && (chest.slots.is_some() || (m.places_results && chest.buffer.as_ref().is_some_and(|(item, _)|
-                    matches!(m.recipe.outputs.as_slice(), [result] if &result.name == item))))
-            });
-            if !accepts_results {
+            let Some((_, chest)) = chests.iter().find(|(n, _)| *n == t) else {
                 return Err(format!("{}: a result target chest:{t} that is no slot chest of the build", m.id));
+            };
+            let accepts_results = chest.slots.is_some() || (m.places_results && chest.buffer.as_ref().is_some_and(|(item, _)|
+                matches!(m.recipe.outputs.as_slice(), [result] if &result.name == item)));
+            if !accepts_results {
+                // Check recognizes a refusal in words for the user by its last sentence (`saysCannotClockYet`, core-check.ts)
+                let kind = if chest.buffer.is_some() { "buffer" } else { "infinity" };
+                return Err(format!("Machine {number} places its results into {kind} chest {t}. The clock generator cannot clock that yet."));
             }
         }
     }
@@ -2635,6 +2638,35 @@ mod tests {
         match config {
             Err(e) => Some(e),
             Ok(config) => build_of(&config, &game_data()).err(),
+        }
+    }
+
+    /// A recycler places its results into chest 14. A chest that cannot take them is refused in words for the user,
+    /// whichever way the target counts; a buffer chest of its only result is accepted
+    #[test]
+    fn a_chest_that_cannot_take_placed_results_is_refused_in_words_for_the_user() {
+        let normal = |name: &str| json!({"name": name, "quality": "normal"});
+        let infinity = json!({"id": 14, "type": "infinity-chest", "item_filter": []});
+        let buffer = |item: &str| json!({"id": 14, "type": "buffer-chest", "storage_size": 10, "item_filter": normal(item)});
+        for target in [
+            json!({"item": normal("iron-plate"), "items_per_second": 1, "copies": 1}),
+            json!({"item": normal("iron-gear-wheel"), "items_per_second": 1, "copies": 1, "counts": "destroyed"}),
+        ] {
+            let says = |recipe: &str, chest: Value| build_error(json!({
+                "setpoint": target.clone(),
+                "belts": [],
+                "machines": [{"id": 1, "recipe": normal(recipe), "crafting_speed": 1, "productivity": 0, "prototype": "recycler", "result_target": {"type": "chest", "id": 14}}],
+                "chests": [chest],
+                "inserters": [],
+            }));
+            assert_eq!(says("iron-gear-wheel-recycling", infinity.clone()).as_deref(),
+                Some("Machine 1 places its results into infinity chest 14. The clock generator cannot clock that yet."));
+            // a buffer chest of another item, and one of only one of the results
+            for (recipe, item) in [("iron-gear-wheel-recycling", "copper-plate"), ("electronic-circuit-recycling", "iron-plate")] {
+                assert_eq!(says(recipe, buffer(item)).as_deref(),
+                    Some("Machine 1 places its results into buffer chest 14. The clock generator cannot clock that yet."));
+            }
+            assert_eq!(says("iron-gear-wheel-recycling", buffer("iron-plate")), None);
         }
     }
 

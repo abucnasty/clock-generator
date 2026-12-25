@@ -11,7 +11,6 @@ import * as edits from './configForm/edits';
 import type { ConfigFormData } from './configForm/formData';
 import { applyRepeatedUnitConversion } from './configForm/repeatedUnitConversion';
 import { configKeyOf, generatedForOf, isStale } from './resultsStaleness';
-import { encodeShareLink } from './shareLink';
 
 const plain = (config: Config): Config => {
     const build = structuredClone(config);
@@ -48,11 +47,6 @@ describe('editing a build with entity numbers', () => {
 
 describe('the same build with and without its pasted blueprint', () => {
     const pasted = () => formDataToConfig(form());
-
-    it('gives the same share link', async () => {
-        const link = await encodeShareLink({ name: 'Gears', config: pasted() }, 'https://example.org/');
-        expect(link).toBe(await encodeShareLink({ name: 'Gears', config: plain(pasted()) }, 'https://example.org/'));
-    });
 
     it('keeps its clocks up to date, and nothing is listed as changed', () => {
         const changed: Config = { ...pasted(), pasted_build: { blueprint: SAMPLE_BLUEPRINT, changed: true } };

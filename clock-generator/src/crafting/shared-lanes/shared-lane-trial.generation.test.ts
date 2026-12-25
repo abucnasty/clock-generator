@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
-import { Config } from "../config/schema";
-import { generateClockAlternatives } from "./alternatives/alternatives";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { loadConfigFromFile } from "../../config/loader";
+import { config_paths } from "../../config/config-paths";
+import { Config } from "../../config/schema";
+import { generateClockAlternatives } from "../alternatives/alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "../alternatives/alternatives-plan";
+import { quiet } from "../generate-blueprint-test-helpers";
 import { copiesDisturbanceTrial } from "./shared-lane-trial";
 import { judgeSharedLanes, sharedLaneRunsOf } from "./shared-lane-verdict";
-import { disturbanceTrialOf } from "./trial/trial-long-run";
-import { withRunMemo } from "./plan/run-memo";
-import { currentRunMemo } from "./plan/run-backend";
+import { disturbanceTrialOf } from "../trial/trial-long-run";
+import { withRunMemo } from "../plan/run-memo";
+import { currentRunMemo } from "../plan/run-backend";
 import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
-import { OpenRange } from "../data-types";
+import { OpenRange } from "../../data-types";
 
 const dead_end = { kind: "dead_end" } as const;
 

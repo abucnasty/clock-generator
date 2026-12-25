@@ -1,15 +1,15 @@
-import { itemRef as fixtureItem } from '../data/item-ref';
+import { itemRef as fixtureItem } from '../../data/item-ref';
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import { Config, ConfigSchema } from "../config/schema";
-import { laneCapacityIssues, laneLoadsWithSides, lanesSharedByCopies, sidesOverfilledByOneCopy } from "../config/lane-capacity-validator";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { Config, ConfigSchema } from "../../config/schema";
+import { laneCapacityIssues, laneLoadsWithSides, lanesSharedByCopies, sidesOverfilledByOneCopy } from "../../config/lane-capacity-validator";
 import { checkedLanesOf } from "./checked-lanes";
 import { buildLanesOf, CheckedLanes, CheckedLanesInput } from "./checked-lanes-types";
 import { withOtherClocks } from "./other-clocks";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import type { SharedLaneJudgement, SharedLaneLoss, SharedLaneLossFacts } from "./shared-lane-verdict-types";
-import { sharedLanesNotChecked } from "./assessment";
+import { sharedLanesNotChecked } from "../assessment";
 
 type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "overrides">> & { copies?: number };
 

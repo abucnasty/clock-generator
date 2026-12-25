@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CopiesTrialVerdict } from "../shared-lane-trial";
-import type { SharedLaneJudgement, SharedLaneLoss } from "../shared-lane-verdict-types";
+import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
+import type { SharedLaneJudgement, SharedLaneLoss } from "../shared-lanes/shared-lane-verdict-types";
 import { copiesFailureCause, holdsWithCopies, sharedLaneCheckRead, sharedLanesNotChecked, type SharedLaneCheck } from "./shared-lanes";
 
 const judgement: SharedLaneJudgement = { losses: [], fast_check_passes: true, simulated: true, longer_run: false, lanes: ["1/1"] };

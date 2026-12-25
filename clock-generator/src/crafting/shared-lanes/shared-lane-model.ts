@@ -1,26 +1,26 @@
-import { sameItem } from "../data/item-ref";
-import { type ItemRef } from "../data/item-ref";
-import { type WindowCycle } from "../common/subtick-window-cycle";
-import assert from "../common/assert";
-import { configuredPickupLaneLength } from "../common/belt-pickup-layout";
-import { Config } from "../config";
-import { outsideSupplyOf, withoutOutsideSupply } from "../config/outside-supply";
-import { TargetType } from "../common/enable-control-types";
-import { EntityId } from "../entities";
-import { fullResearchHandSize, inserterSpecFor, rotationTicks } from "../entities/inserter/metadata/inserter-spec";
-import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
+import { type WindowCycle } from "../../common/subtick-window-cycle";
+import assert from "../../common/assert";
+import { configuredPickupLaneLength } from "../../common/belt-pickup-layout";
+import { Config } from "../../config";
+import { outsideSupplyOf, withoutOutsideSupply } from "../../config/outside-supply";
+import { TargetType } from "../../common/enable-control-types";
+import { EntityId } from "../../entities";
+import { fullResearchHandSize, inserterSpecFor, rotationTicks } from "../../entities/inserter/metadata/inserter-spec";
+import { DEFAULT_INSERTER_QUALITY, InserterType } from "../../entities/inserter/metadata/inserter-type";
 import { SharedLaneFeeder } from "./lane-feeder";
-import { FactorioDataService, ItemName } from "../data";
-import type { TileSize } from "../data/factorio-data-types";
-import { BuildCopies } from "./sequence/build-copies";
-import { Logger } from "../common/logger";
-import { OpenRange } from "../data-types";
-import { clockSeamInputs, type ClockTrialOptions } from "./trial/trial-core";
-import { copiesLossRun, copiesTakesRun } from "./plan/run-backend";
-import type { RunOptions } from "./plan/unclocked-run-types";
+import { FactorioDataService, ItemName } from "../../data";
+import type { TileSize } from "../../data/factorio-data-types";
+import { BuildCopies } from "../sequence/build-copies";
+import { Logger } from "../../common/logger";
+import { OpenRange } from "../../data-types";
+import { clockSeamInputs, type ClockTrialOptions } from "../trial/trial-core";
+import { copiesLossRun, copiesTakesRun } from "../plan/run-backend";
+import type { RunOptions } from "../plan/unclocked-run-types";
 import { alongFlow, laneHasPathPositions, pathPositionOf } from "./shared-lane-lanes";
-import type { DisturbanceTrialOptions, LossOutcome } from "./trial/disturbance-trial";
-import { dropSpotLaneOf } from "../common/belt-drop-spot";
+import type { DisturbanceTrialOptions, LossOutcome } from "../trial/disturbance-trial";
+import { dropSpotLaneOf } from "../../common/belt-drop-spot";
 
 /** A hand that an inserter put down, at the tick it did */
 export interface HandDropped {

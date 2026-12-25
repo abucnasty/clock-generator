@@ -5,7 +5,7 @@ import { loadConfigFromFile } from '../config/loader';
 import type { Config } from '../config/schema';
 import type { InserterEdge } from '../data-types/planner-facts';
 import { toPlannerFacts } from './facts/to-planner-facts';
-import { laneFeedersOf } from './shared-lane-model';
+import { laneFeedersOf } from './shared-lanes/shared-lane-model';
 
 type Belt = Config['belts'][number];
 

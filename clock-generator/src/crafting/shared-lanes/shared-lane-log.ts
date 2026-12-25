@@ -1,9 +1,9 @@
-import { sameItem } from "../data/item-ref";
-import { type ItemRef } from "../data/item-ref";
-import { Config } from "../config";
-import { laneLoads, sharedLaneSupplyOf } from "../config/lane-capacity-validator";
-import Fraction, { fraction } from "../data-types/fraction";
-import { laneFactsOfConfig } from "../entities/traits/build-traits";
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
+import { Config } from "../../config";
+import { laneLoads, sharedLaneSupplyOf } from "../../config/lane-capacity-validator";
+import Fraction, { fraction } from "../../data-types/fraction";
+import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import type { HandDropped, LaneRow } from "./shared-lane-model";
 
 /**
