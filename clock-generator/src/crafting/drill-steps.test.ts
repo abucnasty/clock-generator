@@ -6,7 +6,7 @@ import { config_paths } from "../config/config-paths";
 import { Config, ConfigSchema } from "../config/schema";
 import { itemRef } from "../data/item-ref";
 import { Chest, MiningDrill } from "../entities";
-import { ChestDrillPrediction, stockForDrill } from "./chest-drill-prediction";
+import { ChestDrillPrediction, stockForDrill } from "./generate/chest-drill-prediction";
 
 /** The mining and the bonus step of each drill of the sample configs, in the order of its config: the game's doubles */
 const SAMPLE_STEPS: [keyof typeof config_paths, [number, number][]][] = [

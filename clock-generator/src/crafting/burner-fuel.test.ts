@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { itemRef } from "../data/item-ref";
 import { ConfigSchema } from "../config";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third; `fuel` its fuel member */

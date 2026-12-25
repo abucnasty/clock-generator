@@ -44,7 +44,7 @@ A drill that reads its resources (Read resources, on by default on a wired drill
 
 ## A drill into a chest on a clock
 
-Since 0.20.0 a drill into a chest is clocked just in time (`src/crafting/chest-drill-windows.ts`), unless its config sets it to ALWAYS or CLOCKED. Its windows are made after the inserters', from the windows of the inserters that take its item out of the chest, and change nothing of theirs:
+Since 0.20.0 a drill into a chest is clocked just in time (`src/crafting/generate/chest-drill-windows.ts`), unless its config sets it to ALWAYS or CLOCKED. Its windows are made after the inserters', from the windows of the inserters that take its item out of the chest, and change nothing of theirs:
 
 - each window ends the tick before a take, and the first ends before the first take after the window cycle's longest stretch without one; where what is taken between two windows would not fit in the chest's room for the item, another window is put in;
 - each window is as long as the ticks the drill needs to mine what is taken until the next window, plus the smallest margin that passes a replay of the engine's drill against the takes (each window's hands taken in its first tick, before the drill, from an empty chest and hold, until the state at a window cycle's start repeats or the chest has filled and the drill has mined a few times at its top);

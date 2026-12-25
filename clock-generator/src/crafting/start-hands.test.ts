@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { simulateClockOnly } from "./trial-long-run";
-import { generateClockForConfig } from "./generate-clock";
+import { simulateClockOnly } from "./trial/trial-long-run";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import type { StockRecording } from "./machine-stock";
+import type { StockRecording } from "./wake-ups/machine-stock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { EntityId } from "../entities";
 

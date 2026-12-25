@@ -2,27 +2,27 @@ import { invokeNode } from "./search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
 import { recordPricing, verificationRequest } from "./search/verification/record";
 import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
-import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from './output-swing-pass';
+import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from './generate/output-swing-pass';
 import { outputSwingLimitOf } from './plan/output-swing-limit';
 import type { Config } from '../config';
 import { isPlainJsonConfiguration } from '../config/json-configuration';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { FactorioDataService } from '../data/factorio-data-service';
 import { Logger, default_logger } from '../common/logger';
-import { generateClockForQuietFractionalAlternative } from './generate-clock';
+import { generateClockForQuietFractionalAlternative } from './generate/generate-clock';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import { coordinatedSourcesInputOfWithModel, type CheckedGroupedPart } from './candidates/coordinated-sources-parts';
 import { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { freshRunBackend, currentRunMemo } from './plan/run-backend';
 import { withQuietSampledStarts, withRunMemo } from './plan/run-memo';
-import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './maker-log';
-import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from './tighten-selected-task';
+import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './run-log/maker-log';
+import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from './generate/tighten-selected-task';
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
-import { resultEvents } from './maker-log-events';
-import { withStartPhaseProof } from './trial-core';
+import { resultEvents } from './run-log/maker-log-events';
+import { withStartPhaseProof } from './trial/trial-core';
 import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from './assessment';
-import { priceClockLedger } from './priced-proof';
-import type { ClockStrategy, DefinitionSettings } from './clock-strategy';
+import { priceClockLedger } from './trial/priced-proof';
+import type { ClockStrategy, DefinitionSettings } from './clock/clock-strategy';
 import { exploredClocksOf, isExplored } from './explore';
 import type { NotMadeClock } from './why-not-stable';
 import { currentLaneFeeders, withBuildFeeders } from './copies-verdict';
@@ -30,14 +30,14 @@ import { withLaneCheckObserver, withLaneCheckScope } from './lane-check-observer
 import { buildRegionsOf, withBuildRegions } from './graph/build-regions';
 import { currentRegionScope, withRegionScope, type RegionScope } from './candidates/region-lift';
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
-import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
+import { confirmationCutApplies, madeUnderConfirmationCut } from './trial/confirmation-cut';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
-import { EntityRouteError } from './enable-control-router';
+import { EntityRouteError } from './clock/enable-control-router';
 import { primaryExportBlueprint } from './installation';
 import { buildLanesOf } from './checked-lanes-types';
 import { withOtherClocks } from './other-clocks';
-import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './find-production-preview';
-import { fillsAreObserved } from './fill-report';
+import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './run-log/find-production-preview';
+import { fillsAreObserved } from './generate/fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativesResult, QuietAlternativeOptions } from './alternatives-types';
@@ -203,7 +203,7 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     return withQuietSampledStarts(generate, proofRequested(configuration, options));
 }
 
-import { ticksSoFar } from "./tick-ledger";
+import { ticksSoFar } from "./run-log/tick-ledger";
 let next_find_log_run = 0;
 
 // Staged callers keep the original build separate from the effective deeper build.

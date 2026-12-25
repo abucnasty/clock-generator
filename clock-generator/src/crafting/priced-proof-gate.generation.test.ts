@@ -3,7 +3,7 @@ import { generateClockAlternatives as generateBrowserAlternatives } from "../bro
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";
 import { generateClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import * as pricing from "./priced-proof";
+import * as pricing from "./trial/priced-proof";
 
 const configOf = () => blockedOutputClockConfig(blockedOutputClockCases().find(job => job.name === "blocked-output-turbo-stack-3")!);
 

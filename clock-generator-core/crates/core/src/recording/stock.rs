@@ -1,4 +1,4 @@
-//! What the machines and inserters held after each tick of the span (crafting/machine-stock.ts `StockRecorder`), kept
+//! What the machines and inserters held after each tick of the span (crafting/wake-ups/machine-stock.ts `StockRecorder`), kept
 //! where the run asks for it (`run::Members::stock`), by the run's `stock_detail`: "full" (the default where the options
 //! leave it out), "loop-windows", "wake-ups" and "hands".
 #![forbid(unsafe_code)]

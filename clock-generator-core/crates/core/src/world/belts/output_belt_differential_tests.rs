@@ -1,7 +1,7 @@
 use super::*;
 
 fn new_line(length: i64) -> JoinLine {
-    JoinLine { length, feeds: None, end: End::None, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap: 8 }
+    JoinLine { length, feeds: None, end: End::None, side: None, splitter_input: None, cut: NO_CUT, ups: vec![], senders: vec![], stacks: Default::default(), cap: 8 }
 }
 
 pub(super) struct Rng(pub(super) u64);
@@ -27,7 +27,7 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
             feeds: None,
             end: End::None,
             side: None,
-            splitter_input: None,
+            splitter_input: None, cut: NO_CUT,
             ups: vec![],
             senders: vec![],
             stacks: Default::default(),
@@ -71,6 +71,9 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
                 for (lane, input) in pair.into_iter().enumerate() {
                     lines[input].length = 192 + rng.below(65);
                     lines[input].splitter_input = Some((0, lane));
+                    if rng.below(2) == 0 {
+                        lines[input].cut = 100 + rng.below(400);
+                    }
                 }
             }
             splitters.push(JoinSplitter { inputs, outputs: [[4, 5], [6, 7]], input_priority, output_priority });
@@ -100,7 +103,7 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
     }
     let drops: Vec<_> = lines.iter().enumerate().map(|(l, line)| (l as i64, l, rng.below(line.length))).collect();
     let mut belt = OutputBelt {
-        done: 0, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops,
+        closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops,
         ends: Ends { loaders, ..Ends::default() }, hands: Default::default(),
     };
     let named: Vec<_> = (0..belt.drops.len()).map(|l| (l, 10 + l as u64, l as i64)).collect();
@@ -195,7 +198,7 @@ fn splitter_gap_boundary_in_a_long_advance() {
         inputs: [[4, 5], [6, 7]], outputs: [[0, 2], [1, 3]], input_priority: 0, output_priority: 0,
     }];
     let mut belt = OutputBelt {
-        done: 0, resting: false, next_id: 1, put: vec![], put_cap: 0, order: vec![0, 1, 2, 3, 4, 5, 6, 7], lines, splitters,
+        closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: 0, order: vec![0, 1, 2, 3, 4, 5, 6, 7], lines, splitters,
         drops: vec![], ends: Ends { loaders: vec![1], ..Ends::default() }, hands: Default::default(),
     };
     let mut oracle = belt.clone();
@@ -222,7 +225,7 @@ fn splitter_gap_boundary_in_a_long_advance() {
     }
     priority_lines[4].stacks.push(JoinStack { id: 401, position: 0 });
     let mut priority_belt = OutputBelt {
-        done: 0, resting: false, next_id: 1, put: vec![], put_cap: 0, order: vec![0, 1, 2, 3, 4, 5, 6, 7],
+        closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: 0, order: vec![0, 1, 2, 3, 4, 5, 6, 7],
         lines: priority_lines,
         splitters: vec![JoinSplitter {
             inputs: [[4, 5], [6, 7]], outputs: [[0, 2], [1, 3]], input_priority: 0, output_priority: 1,
@@ -256,7 +259,7 @@ fn evidence_first_hold_matches_the_tick_model_during_a_long_advance() {
     }
     lines[1].stacks.push(JoinStack { id: 200, position: 0 });
     let mut belt = OutputBelt {
-        done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![0, 1], lines, splitters: vec![],
+        closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![0, 1], lines, splitters: vec![],
         drops: vec![(0, 1, 640)], ends: Ends { loaders: vec![0], ..Ends::default() }, hands: Default::default(),
     };
     belt.hands.add_drop(0, 1);

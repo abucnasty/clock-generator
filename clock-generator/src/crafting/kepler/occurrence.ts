@@ -5,10 +5,10 @@ import { decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { sha256 } from "../../common/sha256";
 import type { Config } from "../../config";
 import type { ClockAlternative } from "../alternatives-types";
-import { clockIdentity } from "../clock-identity";
-import { KEPLER_RULE } from "../clock-strategy";
-import type { EntityRoutes } from "../enable-control-router";
-import { canonicalVerificationJson as canonical } from "../verification-signature";
+import { clockIdentity } from "../clock/clock-identity";
+import { KEPLER_RULE } from "../clock/clock-strategy";
+import type { EntityRoutes } from "../clock/enable-control-router";
+import { canonicalVerificationJson as canonical } from "../search/verification/verification-signature";
 
 /* eslint-disable @typescript-eslint/naming-convention -- Match the worker request and export reference fields. */
 export type Binding = Readonly<{ runId: number; requestId: string; ordinaryRevision: string; inputKey: string }>;

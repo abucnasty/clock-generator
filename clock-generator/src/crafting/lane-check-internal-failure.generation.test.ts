@@ -3,7 +3,7 @@ import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./alternatives";
 import type { Config } from "../config/schema";
-import type { SerializableClockWindows } from "./clock";
+import type { SerializableClockWindows } from "./clock/clock";
 import type { WindowCycle } from "../common/subtick-window-cycle";
 import type { Logger } from "../common/logger";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";

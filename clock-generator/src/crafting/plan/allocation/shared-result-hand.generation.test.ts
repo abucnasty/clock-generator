@@ -4,7 +4,7 @@ import { ConfigSchema, type Config } from "../../../config/schema";
 import { itemRef } from "../../../data/item-ref";
 import { generateQuietClockAlternatives } from "../../alternatives";
 import { planClockAlternatives } from "../../alternatives-plan";
-import { generateClockForConfig } from "../../generate-clock";
+import { generateClockForConfig } from "../../generate/generate-clock";
 
 /**
  * A recycler destroys circuits and places copper cable and iron plate into a car, and one inserter that does not wait

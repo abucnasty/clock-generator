@@ -119,13 +119,6 @@ const FACTORIO_STATE_COLORS: Record<string, string> = {
     no_fuel: COLOR_BLIND_PALETTE.orange,
 };
 
-/** The distinct states, in the legend order of the table above, then any state it does not know, first seen first */
-export function factorioStatesIn(states: Iterable<string>): string[] {
-    const seen = new Set(states);
-    const known = Object.keys(FACTORIO_STATE_COLORS).filter(state => seen.has(state));
-    return [...known, ...[...seen].filter(state => !Object.hasOwn(FACTORIO_STATE_COLORS, state))];
-}
-
 export function getFactorioStateColor(state: string): string {
     return Object.hasOwn(FACTORIO_STATE_COLORS, state) ? FACTORIO_STATE_COLORS[state] : COLOR_BLIND_PALETTE.white;
 }

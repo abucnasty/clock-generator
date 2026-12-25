@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { configOfLanePhaseControl, readControls, type LanePhaseConfig } from "../../tests/game/builds/clock-controls";
-import { runClockOnBuild } from "./trial-core";
-import { observeFills, type FillReport } from "./fill-report";
-import { withTickPurpose } from "./tick-ledger";
+import { runClockOnBuild } from "./trial/trial-core";
+import { observeFills, type FillReport } from "./generate/fill-report";
+import { withTickPurpose } from "./run-log/tick-ledger";
 import { startDependenceSummary } from "./alternatives-tasks";
 
 // docs/stability.md, "How a clock is started": `overrides.judged_start` "backpressure" runs the part of the build that no

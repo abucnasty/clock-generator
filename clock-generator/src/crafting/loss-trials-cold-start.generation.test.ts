@@ -2,10 +2,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { automationRow } from "../test-data/automation-row";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternativesResult } from "./alternatives-types";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { movingPickupPhaseStarts } from "./moving-pickup-phase-starts";
-import { disturbanceTrialVerdictOf } from "./trial";
+import { movingPickupPhaseStarts } from "./trial/moving-pickup-phase-starts";
+import { disturbanceTrialVerdictOf } from "./trial/trial";
 
 // A row of automation science assemblers whose input belt is an express belt that moves on past the row: each input
 // inserter takes from both lanes of a moving belt, so the clock-only check runs 63 more lane phases for each inserter (an

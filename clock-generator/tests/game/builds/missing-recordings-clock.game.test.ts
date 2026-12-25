@@ -11,7 +11,7 @@ import {recipesMaking} from "../../../src/harness/recording-output";
 import {matchCopies} from "../../../src/verification/entity-copies";
 import {composeProbeSource} from "../helpers/probe-source";
 import {judgeAfterLoss} from "../helpers/run-judgement";
-import {clockHash} from "../../../src/crafting/clock-identity";
+import {clockHash} from "../../../src/crafting/clock/clock-identity";
 import {expectedNativeSummary, readRecordJob, type AnyNativeSummary} from "./clock-controls";
 import {CONTROLS_FILE, MISSING_RECORDING_CASES, scaffoldFile, type MissingRecordingCase} from "./missing-recordings-clock-fixtures";
 import {captureRow3, ROW3} from "./missing-recordings-clock-row3";

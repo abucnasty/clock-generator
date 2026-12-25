@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ItemMap, itemRef } from "../../data/item-ref";
-import type { StockRecording } from "../machine-stock";
+import type { StockRecording } from "../wake-ups/machine-stock";
 import { intermediateStarvation } from "./takt-output-witness";
 import {
     coverWitnessMasks, directWitnessMask, encodeWitnessGate, expandWitnessFlags, mixedWitnessMask, mixedWitnessWidth,

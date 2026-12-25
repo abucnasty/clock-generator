@@ -9,9 +9,9 @@
  * The step runs after Coordinated Sources and before the final ranking; the generation of the cut group runs no region step.
  */
 import type { Config } from "../config";
-import type { ClockStrategy } from "./clock-strategy";
-import type { SerializableClockWindows } from "./clock";
-import type { AlwaysOnReason } from "./enable-control-router";
+import type { ClockStrategy } from "./clock/clock-strategy";
+import type { SerializableClockWindows } from "./clock/clock";
+import type { AlwaysOnReason } from "./clock/enable-control-router";
 import { firstOrbitOf, type BuildRegions } from "./graph/build-regions";
 import { cutRegionConfig } from "./graph/region-config";
 import { liftedSources, offsetsOf, regionLiftOf, shiftedLift, wholePlanOn, type RegionLift, type RegionStaggerEntry } from "./candidates/region-lift";

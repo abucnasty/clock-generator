@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, ITEM_COLOR_COUNT, MACHINE_STATUS_COLORS,
-    TIMELINE_TRACK_COLOR, chartColorsFor, factorioStatesIn, getFactorioStateColor, itemColorMap,
+    TIMELINE_TRACK_COLOR, chartColorsFor, getFactorioStateColor, itemColorMap,
 } from './colors';
 import { StatusCategory, InserterStatus, DrillStatus } from 'clock-generator/light';
 
@@ -54,12 +54,6 @@ describe('itemColorMap', () => {
         expect(new Set(colors.slice(0, 6)).size).toBe(6);
         expect(colors[6]).toBe(colors[0]);
         expect(itemColorMap([]).size).toBe(0);
-    });
-});
-
-describe('factorioStatesIn', () => {
-    it('returns legend order, drops duplicates, keeps unknown states last in first-seen order', () => {
-        expect(factorioStatesIn(['no_fuel', 'zzz', 'working', 'no_fuel', 'aaa'])).toEqual(['working', 'no_fuel', 'zzz', 'aaa']);
     });
 });
 

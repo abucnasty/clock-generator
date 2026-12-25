@@ -8,11 +8,11 @@ import { ClockWindowCycleLimitError } from "../../src/crafting/plan/clock-window
 import { currentRunBackend, historiesAskedAtOnce, installRunBackend, replaceOwnedRunBackend, withMembersUnread, type RunBackend, SimulatorExecutionError }
     from "../../src/crafting/plan/run-backend";
 import { withRunMemo } from "../../src/crafting/plan/run-memo";
-import { withMakerLog, type MakerLogEvent } from "../../src/crafting/maker-log";
+import { withMakerLog, type MakerLogEvent } from "../../src/crafting/run-log/maker-log";
 import { runBuild } from "../../src/crafting/plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
 import { alwaysEnabledInserters } from "../../src/crafting/sequence/unplanned-inserter-clock";
-import { clockSeamInputs, firstClockSpan, runClockOnBuild } from "../../src/crafting/trial-core";
+import { clockSeamInputs, firstClockSpan, runClockOnBuild } from "../../src/crafting/trial/trial-core";
 
 /**
  * A run asked with its histories left unread (run-backend.ts `withMembersUnread`) asks the core once. A history is asked only

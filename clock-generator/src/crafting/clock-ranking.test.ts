@@ -10,8 +10,8 @@ import { type Config } from "../config";
 import * as laneCapacity from "../config/lane-capacity-validator";
 import { automationRow } from "../test-data/automation-row";
 import { checkedLanesOf } from "./checked-lanes";
-import type { DisturbanceTrialVerdict } from "./disturbance-trial";
-import { findTopologyOf } from "./find-topology";
+import type { DisturbanceTrialVerdict } from "./trial/disturbance-trial";
+import { findTopologyOf } from "./run-log/find-topology";
 import { productionScienceSharedPickup } from "./generate-blueprint-test-helpers";
 
 type Ranked = ClockRanking & { id: string; qualification?: { qualifies: boolean } };

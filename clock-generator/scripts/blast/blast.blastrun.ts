@@ -44,7 +44,7 @@ import { zstdCompressSync } from 'node:zlib';
 import { test } from 'vitest';
 import { generateClockAlternatives } from '../../../../src/crafting/alternatives';
 import type { GenerateClockOptions } from '../../../../src/crafting/plan/unclocked-run-types';
-import { clockHash } from '../../../../src/crafting/clock-identity';
+import { clockHash } from '../../../../src/crafting/clock/clock-identity';
 import * as playerDescription from '../../../../src/blueprints/components/player-description';
 import { loadConfigFromFile } from '../../../../src/config/loader';
 import * as configPaths from '../../../../src/config/config-paths';
@@ -52,7 +52,7 @@ import { pickupClockConfig, pickupClockSpeedCases } from '../pickup-clock-speed-
 import { overHoodClockCases, overHoodClockConfig } from '../over-hood-clock-fixtures';
 import { digestAlternative, digestJob, type ExpandHistory } from './blast.digest';
 import type { JobLoopLedger } from '../blast-log';
-import type { MakerLogSink } from '../../../../src/crafting/maker-log';
+import type { MakerLogSink } from '../../../../src/crafting/run-log/maker-log';
 
 /** The job file format, which the hash of the job list holds. 2: clock_sha256
  * is the hash of the clock's identity, without its text (1 hashed the text too). 3: results_sha256 and results, the digest
@@ -66,7 +66,7 @@ const MODE = process.env.BLAST_MODE ?? 'generate';
 const ONE = process.env.BLAST_ONE === '1';
 const LEDGER = process.env.BLAST_LEDGER;
 const EXPLORE = process.env.CLOCK_EXPLORE === '1';
-// CLOCK_CONFIRM_CUT (0: generate with the confirmation cut off, `confirmation_cut` false, see src/crafting/confirmation-cut.ts;
+// CLOCK_CONFIRM_CUT (0: generate with the confirmation cut off, `confirmation_cut` false, see src/crafting/trial/confirmation-cut.ts;
 // key.py keys it) and BLAST_CUT_LOG (a folder: with it, one JSON line a cut, with the job's key, written to <folder>/<job>.jsonl;
 // it changes no job file)
 const CONFIRM_CUT_OFF = process.env.CLOCK_CONFIRM_CUT === '0';

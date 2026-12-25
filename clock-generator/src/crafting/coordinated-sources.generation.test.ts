@@ -16,8 +16,8 @@ import { withCopies } from "../../tests/configs/small-builds";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withRunMemo } from "./plan/run-memo";
 import { currentRunMemo } from "./plan/run-backend";
-import { disturbanceTrialKey } from "./trial";
-import type { MakerLogEvent, MakerReason } from "./maker-log";
+import { disturbanceTrialKey } from "./trial/trial";
+import type { MakerLogEvent, MakerReason } from "./run-log/maker-log";
 
 const options = { logger: quiet };
 /** Two copies of a foundry with two assemblers. Its clocks have the same window cycle, and the copies share the lanes of their belts. */

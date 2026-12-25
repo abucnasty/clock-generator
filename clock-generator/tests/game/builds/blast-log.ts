@@ -2,8 +2,8 @@
 // a job, `<out>/maker-log/<job>.jsonl`. Off unless BLAST_LOG=1 (`blast.sh run --log`); its repeat check off unless BLAST_REPEAT_CHECK=1 too. Used by scripts/blast/blast.blastrun.ts, which
 // finds this file beside the builds' tests, and by the tests of the log. The record does not compare the job's loop ledger.
 import fs from 'fs'; import path from 'path';
-import { MAKER_LOG_EVENTS, shadowEventOf, ticksEventOf, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
-import { withTickLedger, withTickPurpose, type CutReasons, type TickLedgerRow } from '../../../src/crafting/tick-ledger';
+import { MAKER_LOG_EVENTS, shadowEventOf, ticksEventOf, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/run-log/maker-log';
+import { withTickLedger, withTickPurpose, type CutReasons, type TickLedgerRow } from '../../../src/crafting/run-log/tick-ledger';
 
 export interface JobLoopLedger {
     stepped: number;

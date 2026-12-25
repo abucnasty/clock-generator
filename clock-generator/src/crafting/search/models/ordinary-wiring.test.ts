@@ -5,11 +5,11 @@ import { currentRunBackend, installRunBackend } from "../../plan/run-backend";
 import { ordinaryModel, type PreferenceModel } from "./ordinary";
 
 const forbidden = vi.hoisted(() => vi.fn(() => { throw new Error("unexpected execution during ranking"); }));
-vi.mock("../../trial-core", () => ({ runClockOnBuild: forbidden }));
-vi.mock("../../trial-long-run", () => ({
+vi.mock("../../trial/trial-core", () => ({ runClockOnBuild: forbidden }));
+vi.mock("../../trial/trial-long-run", () => ({
     simulateClockOnly: forbidden, clockFromWindows: forbidden, disturbanceTrialOf: forbidden,
 }));
-vi.mock("../../trial", () => ({
+vi.mock("../../trial/trial", () => ({
     simulateClockOnly: forbidden, clockFromWindows: forbidden, disturbanceTrialOf: forbidden,
 }));
 let previous: ReturnType<typeof currentRunBackend>;

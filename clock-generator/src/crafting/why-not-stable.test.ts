@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChestType } from "../common/entity-types";
-import type { ExportShortfall } from "./export-delivery";
-import type { FullOutputChest } from "./full-output-chests";
+import type { ExportShortfall } from "./trial/export-delivery";
+import type { FullOutputChest } from "./trial/full-output-chests";
 import type { ClockRanking } from "./search";
 import { NotMadeClock, whyNotStable, WhyNotStableBuild, WhyNotStableClock, whyNotStableClockOf } from "./why-not-stable";
 

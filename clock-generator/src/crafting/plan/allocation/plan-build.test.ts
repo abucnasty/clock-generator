@@ -5,7 +5,7 @@ import { Config } from "../../../config/schema";
 import { fraction } from "../../../data-types/fraction";
 import { OutputCyclePlan } from "../../sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
-import { TargetProductionRate } from "../../target-production-rate";
+import { TargetProductionRate } from "../../generate/target-production-rate";
 import { buildPlanOfConfig } from "./plan-build";
 import { planOfSample } from "../../../../tests/crafting/plan/plan-test-helpers";
 import { exhaustDecisionOf } from "./exhaust";

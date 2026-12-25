@@ -1,5 +1,5 @@
 import { sameItem } from "../../data/item-ref";
-import { stockSeriesOf } from "../machine-stock";
+import { stockSeriesOf } from "../wake-ups/machine-stock";
 import { compareItems } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { Config } from "../../config";
@@ -10,7 +10,7 @@ import { OpenRange } from "../../data-types";
 import { Entity, handSizeFor, Inserter, ReadableEntityRegistry } from "../../entities";
 import { graphOf } from "../plan";
 import { Logger } from "../../common/logger";
-import { StockRecording } from "../machine-stock";
+import { StockRecording } from "../wake-ups/machine-stock";
 import { alwaysEnabledByConfig } from "../plan/unclocked-run-helpers";
 
 /**

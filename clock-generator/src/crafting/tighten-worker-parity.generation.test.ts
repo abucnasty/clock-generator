@@ -13,7 +13,7 @@ import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-t
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The built engine calls this module through the CommonJS exports that Node caches.
-const proposals = createRequire(__filename)("../../dist/crafting/tighten-verified-clock-proposals.js") as typeof import("./tighten-verified-clock-proposals");
+const proposals = createRequire(__filename)("../../dist/crafting/generate/tighten-verified-clock-proposals.js") as typeof import("./generate/tighten-verified-clock-proposals");
 
 // The worker-parity cases of the tightening of the selected clock that tighten-verified-clock.generation.test.ts does not run. The
 // Region Layer case (two groups of a foundry and two assemblers, with searches) shares the generation in region-layer.generation.test.ts rather than generating that config again here.

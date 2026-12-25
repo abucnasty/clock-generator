@@ -7,7 +7,7 @@
 // generation dir is BELT_CLOCK_GENERATION_DIR (<dir>/<case>.json).
 const fs = require("fs"), path = require("path");
 const zlib = require("zlib");
-const { clockHash } = require(path.join(__dirname, "../../dist/crafting/clock-identity.js"));
+const { clockHash } = require(path.join(__dirname, "../../dist/crafting/clock/clock-identity.js"));
 /** The identity of a clock kept as a blueprint string and its schedule (generated-clock.json) */
 const hashOf = clock => clockHash({
     blueprint: JSON.parse(zlib.inflateSync(Buffer.from(clock.blueprint.slice(1), "base64")).toString("utf8")).blueprint,

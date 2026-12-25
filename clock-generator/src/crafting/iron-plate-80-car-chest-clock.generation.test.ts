@@ -2,7 +2,7 @@ import { rateDecimal } from "../config/setpoint-rate";
 import path from "path";
 import {beforeEach, describe, expect, test} from "vitest";
 import { type ClockAlternative, outputCapacityPerSecond } from "./alternatives-types";
-import {disturbanceTrialVerdictOf} from "./trial";
+import {disturbanceTrialVerdictOf} from "./trial/trial";
 import { clocksOfTasks, quiet } from "./generate-blueprint-test-helpers";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { combineClockAlternativeRuns, eachRun } from "./search";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { RegionOrbit } from "../graph/regions";
 import type { InputWindowJudge } from "./metered-input-windows";
 import { chooseRegionCopies, chooseRegionCopy, decidersOf, orbitProposals, shiftOnto, type OrbitProposals, type RegionCopyCandidate } from "./region-copies";

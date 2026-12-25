@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clockBeltLabel } from "./clock";
+import { clockBeltLabel } from "./clock/clock";
 
 // GOALS.md: a clock that only works when its inserters pick up from a backed-up belt, and a clock that also
 // works when the items on the belt are moving

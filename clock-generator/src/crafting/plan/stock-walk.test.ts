@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { itemRef, sameItem } from "../../data/item-ref";
-import { stockSeriesOf } from "../machine-stock";
+import { stockSeriesOf } from "../wake-ups/machine-stock";
 import { OpenRange } from "../../data-types";
 import { StockWalkInput, walkMachineStock, WINDOW_LATENCY_TICKS } from "./stock-walk";
 

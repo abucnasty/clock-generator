@@ -3,9 +3,9 @@ import { automationRow } from "../test-data/automation-row";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { copiesDisturbanceTrial, copiesTrialKey, describeCopiesShort } from "./shared-lane-trial";
 import { canonicalKey } from "./plan/canonical-key";
-import { deciderBuildOrderOf } from "./trial-core";
+import { deciderBuildOrderOf } from "./trial/trial-core";
 import { OpenRange } from "../data-types";
-import type { SkippedTrial } from "./disturbance-trial";
+import type { SkippedTrial } from "./trial/disturbance-trial";
 import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 

@@ -11,13 +11,13 @@ import { TrialRun, unclockedRun } from "../plan/unclocked-run-build";
 import { checkTaktPlanningHands, checkTaktReplayHands, checkedTaktClock, taktOutputHandsApply } from "../plan/takt-output-hands";
 import { cyclicUnion } from "../plan/takt-window-room";
 import type { AsBuiltStabilityCheck } from "../assessment";
-import { AsBuiltRun } from "../trial-as-built";
-import { runClockOnBuild as runClockOnWindows } from "../trial-core";
-import { withTickPurpose } from "../tick-ledger";
+import { AsBuiltRun } from "../trial/trial-as-built";
+import { runClockOnBuild as runClockOnWindows } from "../trial/trial-core";
+import { withTickPurpose } from "../run-log/tick-ledger";
 
 /** A run of the build on windows the full-hand search tries: its ticks are the search's */
 const runClockOnBuild: typeof runClockOnWindows = (...args) => withTickPurpose("pitch_pickups", () => runClockOnWindows(...args), { claim: true });
-import { StockRecording } from "../machine-stock";
+import { StockRecording } from "../wake-ups/machine-stock";
 import { Confirmed, QuickTrial, SearchReport, confirm, quickTrial, search } from "./search";
 import { SpareOutputWindows, withSingleSwingOutput } from "./transforms";
 import { transitionsOf } from "../sequence/compact-history";

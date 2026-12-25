@@ -6,8 +6,8 @@ import type { Config } from "../../../src/config";
 import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { OpenRange } from "../../../src/data-types";
-import type { SerializableClockWindows } from "../../../src/crafting/clock";
-import { clockSeamInputs } from "../../../src/crafting/trial-core";
+import type { SerializableClockWindows } from "../../../src/crafting/clock/clock";
+import { clockSeamInputs } from "../../../src/crafting/trial/trial-core";
 import { requestOf } from "../../../src/crafting/plan/run-backend";
 import { recordedCoreRun } from "../core-backend";
 

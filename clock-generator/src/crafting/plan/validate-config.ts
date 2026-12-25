@@ -7,7 +7,7 @@ import { Logger } from "../../common/logger";
 import type { ReadableEntityRegistry } from "../../entities";
 import { outputSwingsPerCycleOf, skippedOutputShareError } from "./allocation";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "./unclocked-run-helpers";
-import { withTickPurpose } from "../tick-ledger";
+import { withTickPurpose } from "../run-log/tick-ledger";
 import { coreFluidCheck, corePrepare } from "./core-check";
 import { assertBuildChecks } from "./unclocked-run-build";
 import { isFluidSetpoint } from "../../config/setpoint-check";

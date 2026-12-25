@@ -1,13 +1,13 @@
 import { windowCycleTicks, type WindowCycle } from "../../../common/subtick-window-cycle";
 import type { Ratio } from "../../../entities/traits/ratio";
-import { lossId, type DisturbanceTrial } from "../../disturbance-trial";
-import type { MovingPickupPhases } from "../../moving-pickup-phase-starts";
-import { qualifiesAtOutputWait, type JudgedOutputWait } from "../../output-swing-pass";
+import { lossId, type DisturbanceTrial } from "../../trial/disturbance-trial";
+import type { MovingPickupPhases } from "../../trial/moving-pickup-phase-starts";
+import { qualifiesAtOutputWait, type JudgedOutputWait } from "../../generate/output-swing-pass";
 import { wholeCounterOf } from "../../plan/clock-window-cycle-limit";
 import { clockProofOf, recoveryLayoutOf, type AsBuiltStabilityCheck, type ProofLedgerRow, type RecoveryProof } from "../../assessment";
 import { belongsToJudgment } from "./provenance";
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../../trial-core";
-import { FREE_RUNNING_CHECK_TICKS } from "../../trial-long-run";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../../trial/trial-core";
+import { FREE_RUNNING_CHECK_TICKS } from "../../trial/trial-long-run";
 import { sampledOffsetsOf, type StartTrace } from "./coverage";
 
 type Stage = "default" | "find" | "improve" | "full" | "optimize";

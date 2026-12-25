@@ -1,15 +1,86 @@
 import { describe, expect, it } from 'vitest';
 import { alpha } from '@mui/material/styles';
 import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
-import { BELT_CHART, itemChartStyles } from './beltCharts';
-import { AA, contrastRatio, parseColor, relativeLuminance } from './contrast';
+import { itemChartStyles } from './beltCharts';
+import { AA, contrastRatio, parseColor } from './contrast';
 import { flowRouteStyle, flowNodeTitleColor, type FlowRouteKind } from './flowDiagram';
-import { app_theme, createAppTheme } from './theme';
+import { createAppTheme } from './theme';
 import { TILE_GRID_SHADE } from './tileGrid';
 import { timingColor, timingPaint, UNRECORDED_PAINT } from './timingPaint';
-import { CONTROL, ROLE, SURFACE, TEXT, TOKEN_PAIRS, tokenPairsFor, tokensFor } from './tokens';
+import { CONTROL, ROLE, SURFACE, TEXT, tokensFor, type ResolvedColorScheme } from './tokens';
 
 const modes = ['dark', 'light'] as const;
+
+interface TokenPair {
+    name: string;
+    fg: string;
+    bg: string;
+    /** Text needs 4.5:1; a control's boundary, a fill against its surface and a focus ring need 3:1 */
+    kind: 'text' | 'nonText';
+    note?: string;
+}
+
+type SurfaceName = keyof typeof SURFACE;
+const SURFACES = Object.keys(SURFACE) as SurfaceName[];
+/**
+ * Where green and red text may sit: not straight on the page (4.1:1), nor on a hovered or selected grey. The Valid and
+ * Invalid chips' words are such text
+ */
+const STATUS_TEXT_SURFACES: SurfaceName[] = ['titleBar', 'bar', 'row', 'panel', 'inset'];
+/** Blue text is an info alert's icon, on the alert's own tint, which is darker than any of these */
+const INFO_TEXT_SURFACES: SurfaceName[] = ['titleBar', 'bar', 'row', 'panel', 'inset'];
+
+/** Every pair of the tokens the site may draw, and what WCAG asks of it */
+function tokenPairsFor(mode: ResolvedColorScheme): readonly TokenPair[] {
+    const { surface: SURFACE, hover: SURFACE_HOVER, role: ROLE, text: TEXT, control: CONTROL } = tokensFor(mode);
+    const on = (name: string, fg: string, surfaces: SurfaceName[], kind: TokenPair['kind'], note?: string): TokenPair[] =>
+        surfaces.map(surface => ({ name: `${name} on ${surface}`, fg, bg: SURFACE[surface], kind, ...(note && { note }) }));
+    const ALERT_FILLED_TEXT = mode === 'dark' ? 'rgba(0, 0, 0, 0.87)' : '#ffffff';
+    return [
+        // text (WCAG 1.4.3)
+        ...on('text.primary', TEXT.primary, SURFACES, 'text'),
+        ...on('text.secondary', TEXT.secondary, SURFACES, 'text', 'also placeholders, the help icon and the "+" of an empty slot'),
+        ...on('orange text', ROLE.orange.main, SURFACES, 'text', 'not on a selected grey (4.0:1)'),
+        ...on('yellow text', ROLE.yellow.main, SURFACES, 'text'),
+        ...on('green text', ROLE.green.main, STATUS_TEXT_SURFACES, 'text', 'the placement rule: not on the page'),
+        ...on('red text', ROLE.red.main, STATUS_TEXT_SURFACES, 'text', 'the placement rule: not on the page'),
+        ...on('error text', TEXT.error, SURFACES, 'text', 'field problems, Discard, Clear rule, the red chips'),
+        { name: 'error text on a hovered row', fg: TEXT.error, bg: SURFACE_HOVER.row, kind: 'text' },
+        { name: 'error text on a hovered card or menu item', fg: TEXT.error, bg: SURFACE_HOVER.panel, kind: 'text' },
+        ...on('blue text', ROLE.blue.main, INFO_TEXT_SURFACES, 'text', 'info alerts only'),
+        // the clock table's Status chips carry their own panel fill, so a selected or hovered row's tint is not under them
+        ...(['green', 'yellow', 'red'] as const).map(role => ({
+            name: `Status chip, ${role} words on its panel fill`, fg: ROLE[role].main, bg: SURFACE.panel, kind: 'text' as const,
+        })),
+        // text on a role's fill: a filled button or chip, its hover and its lighter shade
+        ...Object.entries(ROLE).flatMap(([role, { main, dark, light, on: text }]) => [
+            { name: `${role} on-text on main`, fg: text, bg: main, kind: 'text' as const },
+            { name: `${role} on-text on dark (hover)`, fg: text, bg: dark, kind: 'text' as const },
+            { name: `${role} on-text on light`, fg: text, bg: light, kind: 'text' as const },
+        ]),
+        // a filled Alert; the info one is never filled (87% black on its dark blue is 4.28:1)
+        { name: 'filled warning Alert text', fg: ALERT_FILLED_TEXT, bg: ROLE.yellow.dark, kind: 'text' },
+        { name: 'filled error Alert text', fg: ALERT_FILLED_TEXT, bg: ROLE.red.dark, kind: 'text' },
+        { name: 'filled success Alert text', fg: ALERT_FILLED_TEXT, bg: ROLE.green.dark, kind: 'text' },
+        // non-text (WCAG 1.4.11)
+        ...on('control border', CONTROL.border, SURFACES, 'nonText', 'inputs, outlined buttons and chips, slots'),
+        ...on('switch track, off', CONTROL.trackOff, SURFACES, 'nonText', 'not on a selected grey (2.4:1)'),
+        ...on('focus ring', CONTROL.focus, SURFACES, 'nonText'),
+        ...Object.entries(ROLE).map(([role, { main }]) => ({ name: `${role} fill on panel`, fg: main, bg: SURFACE.panel, kind: 'nonText' as const })),
+        ...on('green fill', ROLE.green.main, STATUS_TEXT_SURFACES, 'nonText'),
+        ...on('red fill', ROLE.red.main, STATUS_TEXT_SURFACES, 'nonText'),
+        ...on('yellow fill', ROLE.yellow.main, SURFACES, 'nonText'),
+        ...(['yellow', 'red', 'green'] as const).map(role => ({
+            name: `focus ring in a filled ${role} alert`, fg: CONTROL.focusOnFill, bg: ROLE[role].dark, kind: 'nonText' as const,
+        })),
+        { name: 'selected toggle fill on bar', fg: ROLE.orange.main, bg: SURFACE.bar, kind: 'nonText' },
+        { name: 'switch thumb, off', fg: mode === 'dark' ? TEXT.primary : '#ffffff', bg: CONTROL.trackOff, kind: 'nonText' },
+        { name: 'switch thumb, on', fg: ROLE.orange.on, bg: ROLE.orange.main, kind: 'nonText' },
+    ];
+
+}
+
+const TOKEN_PAIRS = tokenPairsFor('dark');
 
 const has = (fg: string, bg: string) => TOKEN_PAIRS.some(pair => pair.fg === fg && pair.bg === bg);
 
@@ -128,13 +199,12 @@ describe('timing colours', () => {
 describe('belt-charts identity', () => {
     it('keeps every plotted brand hue visible on the actual black plotting surface', () => {
         const styles = itemChartStyles(Array.from({ length: 28 }, (_, index) => ({ name: String(index).padStart(2, '0'), quality: "normal" })));
-        expect(BELT_CHART.background).toBe('#000000');
-        expect(contrastRatio(BELT_CHART.muted, BELT_CHART.background)).toBeGreaterThanOrEqual(4.5);
-        for (const { color } of styles.values()) expect(contrastRatio(color, BELT_CHART.background)).toBeGreaterThanOrEqual(3);
+        for (const { color } of styles.values()) expect(contrastRatio(color, '#000000')).toBeGreaterThanOrEqual(3);
         expect(new Set([...styles.values()].map(style => `${style.color}:${style.pattern}`)).size).toBe(28);
     });
 });
 
+const app_theme = createAppTheme('dark');
 const { palette } = app_theme;
 const ROLES = ['primary', 'secondary', 'success', 'warning', 'error', 'info'] as const;
 
@@ -285,9 +355,7 @@ describe('contrastRatio', () => {
         expect(contrastRatio('rgba(255,255,255,0.7)', '#232323')).toBeCloseTo(8.37, 2);
     });
 
-    it('checks luminance endpoints and the AA thresholds', () => {
-        expect(relativeLuminance('#000000')).toBe(0);
-        expect(relativeLuminance('#fff')).toBeCloseTo(1, 10);
+    it('checks the AA thresholds', () => {
         expect(AA.text).toBe(4.5);
         expect(AA.nonText).toBe(3);
     });

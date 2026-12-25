@@ -7,15 +7,15 @@ import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives-types";
-import { publishFindRun } from "./find-production-preview";
-import { qualifiesAtOutputWait, withInternalTerminalSwingCount, withOutputSwingPass, withOutputWaitEvidence, type OutputSwingPass } from "./output-swing-pass";
+import { publishFindRun } from "./run-log/find-production-preview";
+import { qualifiesAtOutputWait, withInternalTerminalSwingCount, withOutputSwingPass, withOutputWaitEvidence, type OutputSwingPass } from "./generate/output-swing-pass";
 import { outputSwingLimitOf } from "./plan/output-swing-limit";
 import { verdictWithCopies } from "./copies-verdict";
 import { currentRunBackend, requestOf } from "./plan/run-backend";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { once } from "../../tests/crafting/once";
-import * as pricing from "./priced-proof";
-import * as swing from "./output-swing-pass";
+import * as pricing from "./trial/priced-proof";
+import * as swing from "./generate/output-swing-pass";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };
 
