@@ -47,5 +47,5 @@ RECYCLER_STOP_CAPTURE_DIR=.scratch/recycler-stop \
   npm run test:game -- tests/game/mechanics/recycler-stop/recycler-stop.game.test.ts
 ```
 
-Copy `recycler-stop.json.zst` from the capture into `recordings/` to replace the recording. Not recorded: belts and machines at
+Copy `recycler-stop.json.zst` from the capture into `recordings/` to replace the recording. Not recorded: a trial of the radar's third result (gear wheels, 1 and 1 more at 25%), belts and machines at
 the result spot, scrap (one roll for all its results) and extra crafts by research.

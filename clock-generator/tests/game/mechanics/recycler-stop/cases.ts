@@ -49,7 +49,7 @@ export const PREDICTIONS: Prediction[] = [
     predicted("iron-ore", "iron-ore", 1, 50),
 ];
 
-/** Trials: a recycler that the script keeps from crafting, an inserter and one product in the output, from 2 below to a full stack */
+/** Trials: a recycler that the script keeps from crafting, an inserter and one product in the output: one below the count that stops it, that count and a full stack */
 export const TRIALS: Cell[] = PREDICTIONS.flatMap(({item, product, stack, stops_from}) =>
     [...new Set([stops_from - 1, stops_from, stack])].map((count): Cell => ({
         name: `trial-${item}-${product}-${count}`, item, output: {[product]: count}, disabled: true,
