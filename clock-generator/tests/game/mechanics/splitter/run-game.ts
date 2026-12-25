@@ -9,6 +9,8 @@ import { composeProbeSource } from "../../helpers/probe-source";
 import { streamTicks } from "../belt-join/cases";
 import { CopyRows, JoinInfo, keptCopy, loadKept, parseInfo, parseLog } from "../belt-join/recording";
 import { CONTROLS, SplitterCopy, TICKS } from "./cases";
+import { strangeMoves } from "./judge";
+import type { SplitterRecording } from "./recording";
 
 /** What the game tests of this family share: one game with some copies beside the controls, recorded by the belt join family's probe */
 
@@ -72,6 +74,14 @@ export async function recordCopies(all: SplitterCopy[], scratch: string): Promis
     }));
     return { info, rowsOf, controls };
 }
+
+/** The setup of a copy as the game reads it back: the priorities, and what differs from the layout */
+export function setupOf(copy: SplitterCopy, recording: SplitterRecording) {
+    const lengths = new Map(recording.lines);
+    return { priority: recording.priority, strange_moves: strangeMoves(copy, recording),
+        other_lengths: copy.layout.lines.filter(line => lengths.get(line.id) !== line.length).map(line => `${line.id}: ${lengths.get(line.id)}, not ${line.length}`) };
+}
+export const SOUND_SETUP = { priority: ["none", "none"], strange_moves: [], other_lengths: [] };
 
 /** A run counts only when the game gives the controls again */
 export function expectSound(info: JoinInfo, controls: Controls): void {

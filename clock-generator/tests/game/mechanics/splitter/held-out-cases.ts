@@ -17,11 +17,11 @@ const OTHER: Record<Side, Side> = { left: "right", right: "left" };
 const BOTH = [1, 2] as const;
 
 /** An input's stream on some lanes: the first tick, every how many ticks, how many stacks, the insert spot */
-interface Feed { side: Side; lanes?: readonly (1 | 2)[]; first?: number; every?: number; count?: number; spot?: number }
+export interface Feed { side: Side; lanes?: readonly (1 | 2)[]; first?: number; every?: number; count?: number; spot?: number }
 /** An end shut at the first tick and opened at the second, if there is one */
-interface Shut { side: Side; from: number; to?: number }
+export interface Shut { side: Side; from: number; to?: number }
 
-function copy(name: string, about: string, shape: Shape, feeds: Feed[], shuts: Shut[] = []): SplitterCopy {
+export function copy(name: string, about: string, shape: Shape, feeds: Feed[], shuts: Shut[] = []): SplitterCopy {
     return {
         name, about, entities: shape.entities, layout: shape.layout, priority: ["none", "none"], ticks: HELD_OUT_TICKS,
         streams: feeds.flatMap(({ side, lanes = BOTH, first = 301, every = 2, count = 300, spot }) =>

@@ -3,9 +3,9 @@ import path from "path";
 import { expect, test } from "vitest";
 import { controlCopy, CONTROLS, TICKS } from "./cases";
 import { CROSSED, HELD_OUT, SECOND_RUN } from "./held-out-cases";
-import { choicesOf, isWrong, landingsOf, strangeMoves, verdictOf } from "./judge";
+import { choicesOf, isWrong, landingsOf, verdictOf } from "./judge";
 import { predict, recordingOf, writeRecording } from "./recording";
-import { expectSound, harness, recordCopies, wantedOf, withScratch } from "./run-game";
+import { expectSound, harness, recordCopies, setupOf, SOUND_SETUP, wantedOf, withScratch } from "./run-game";
 import { NOT_DECIDED, OTHER_CHOICES } from "./second-run";
 
 /**
@@ -21,9 +21,7 @@ test("splitter: the game gives the rule's rows on the held-out copies", async co
         const results = copies.map(copy => {
             const recording = recordingOf(copy, info, rowsOf(copy.name));
             writeRecording(path.join(scratch, "recordings"), recording);
-            const lengths = new Map(recording.lines);
-            const setup = { priority: recording.priority, strange_moves: strangeMoves(copy, recording),
-                other_lengths: copy.layout.lines.filter(line => lengths.get(line.id) !== line.length).map(line => `${line.id}: ${lengths.get(line.id)}, not ${line.length}`) };
+            const setup = setupOf(copy, recording);
             if (CROSSED.includes(copy)) {
                 const choices = choicesOf(copy, recording);
                 return { name: copy.name, setup, crossed: { choices: choices.length, crossed: choices.filter(choice => choice.game).length, wrong: choices.filter(isWrong) },
@@ -34,7 +32,7 @@ test("splitter: the game gives the rule's rows on the held-out copies", async co
         fs.writeFileSync(path.join(scratch, "comparison.json"), JSON.stringify({ factorio: info.factorio, controls, results }, null, 1));
         expectSound(info, controls);
         for (const { name, setup, crossed, judged } of results) {
-            expect.soft(setup, name).toEqual({ priority: ["none", "none"], strange_moves: [], other_lengths: [] });
+            expect.soft(setup, name).toEqual(SOUND_SETUP);
             if (crossed) expect.soft(crossed.wrong, name).toEqual(OTHER_CHOICES[name] ?? []);
             if (HELD_OUT.some(copy => copy.name === name)) expect.soft(judged!.verdict, name).toBe(NOT_DECIDED.includes(name) ? "not decided" : "agrees");
         }
