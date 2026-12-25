@@ -43,11 +43,10 @@ pays first. In a crusher at +50% whose bar fills in the middle of the first craf
 | 43 to 46 | 47 to 50 | waits |
 | 47 | waits | |
 
-**The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A machine that puts its products
-down itself, such as a recycler, is no part of this: there the simulator blocks at a full stack of any product. It
-gives a by-product's bonus with the bar as well (`bonus-recordings.test.ts`), in the ticks of the recording. A by-product that
-comes by chance and takes the bonus, such as the jellynut seed, still has it spread over the crafts there: no recording shows a
-bar that pays one.
+**The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A recycler
+follows a rule of its own ([when a recycler stops](../recycler-stop/README.md)). The simulator gives a by-product's bonus with
+the bar as well (`bonus-recordings.test.ts`), in the ticks of the recording. A by-product that comes by chance and takes the
+bonus, such as the jellynut seed, still has it spread over the crafts there: no recording shows a bar that pays one.
 
 ## How it is recorded
 
@@ -73,5 +72,5 @@ OUTPUT_BLOCK_CAPTURE_DIR=.scratch/output-block \
 ```
 
 The capture has a folder for each run. Copy `several-products.json.zst` or `by-product-bonus.json.zst` from it into
-`recordings/` to replace the recording. Not recorded: furnaces and
-recyclers (they take ingredients by another rule), fluid products, and a generated clock.
+`recordings/` to replace the recording. Not recorded: furnaces
+(they take ingredients by another rule), fluid products, and a generated clock.
