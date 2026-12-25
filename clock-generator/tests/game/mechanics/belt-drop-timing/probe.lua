@@ -365,7 +365,7 @@ local function build(index, spec)
     if spec.side or approach.layout == "bend" or approach.layout == "jog" then
         local entry = info.scenarios[index]
         entry.side, entry.side_slot, entry.side_traffic, entry.ends = spec.side, spec.side and (spec.side_slot or 3), spec.side_traffic, approach.ends
-        entry.shapes = function() local l = {} for k, p in ipairs(run.pieces) do l[k] = p.entity.belt_shape end return l end
+        entry.shapes = function() local l = {} for k, p in ipairs(run.pieces) do l[k] = p.kind == "transport-belt" and p.entity.belt_shape or "none" end return l end
     end
     run.origin = {x = ox, y = oy}
     runs[index] = run
