@@ -7,7 +7,9 @@ type DrillRow = [mining: number, bonus: number, status: number, ore: number];
 /** Both lanes, left and right, each a flat run of [tile, id, 1/256 tiles to the tile's end, count] */
 type Lanes = [number[], number[]];
 /** The state after update t, then what the cell took off the end and put on at the start before the next update */
-export type Row = [t: number, drills: DrillRow[], lanes: Lanes, took: number, put: number, ground?: [u: number, v: number, count: number][]];
+export type Row = [t: number, drills: DrillRow[], lanes: Lanes, took: number, put: number, ground?: [u: number, v: number, count: number][], arm?: ArmRow];
+/** The inserter of a cell with one: items held, status, where the hand is, and the ids of the iron plates on the belt */
+type ArmRow = [held: number, status: number, u: number, v: number, plates: number[]];
 
 export interface CellRecording {
     factorio: string;
@@ -15,6 +17,9 @@ export interface CellRecording {
     cell: BeltCell;
     drills: {type: string; speed_bonus: number; productivity_bonus: number; mining_speed: number; mining_time: number;
         drop: {u: number; v: number}; target_tile?: number}[];
+    arm?: {hand: number; drop: {u: number; v: number}; pickup: {u: number; v: number}; drops_on?: string; takes_from?: string};
+    /** Whether the game took each stack of plates at the end of the belt */
+    plates?: boolean[];
     rows: Row[];
     /** For a cell with `joins`: from that update on, for each lane a digit a pair of neighbouring belts, 1 when the game holds them as one line */
     joins?: [t: number, left: string, right: string][];
@@ -24,6 +29,7 @@ export interface CellRecording {
 export function readGame(directory: string, cells: BeltCell[]): CellRecording[] {
     const info = JSON.parse(fs.readFileSync(path.join(directory, "info.json"), "utf8"));
     return cells.map((cell, index) => ({factorio: info.factorio, status: info.status, cell, drills: info.cells[index].drills, joins: info.cells[index].joins,
+        arm: info.cells[index].arm, plates: info.cells[index].plates,
         rows: fs.readFileSync(path.join(directory, `${cell.name}.rows`), "utf8").trimEnd().split("\n").map(line => JSON.parse(line) as Row)}));
 }
 
@@ -107,5 +113,43 @@ export function strayLandings(recording: CellRecording, drops: Drop[]): string[]
         const others = stacksOf(recording.rows[drop.t][2][drop.lane - 1]).filter(stack => joined || stack.tile <= tile).map(placeOf).filter(at => at !== landed);
         const landing = landingAt(spot, others);
         return landing === landed ? [] : [`${recording.cell.name}: at ${drop.t} on ${landed}, not ${landing}`];
+    });
+}
+
+const idsOf = (row: Row) => new Set(stacksOf(row[2][1]).map(stack => stack.id));
+
+/**
+ * Who puts down the first stack in a place that both the inserter and the drill waited for: both hold a drop in the row before, the hand
+ * stands still over the belt and the drill waits
+ */
+export function firstInPlace({rows, status, cell}: CellRecording): {t: number; by: "inserter" | "drill"}[] {
+    const stack = cell.capacity;
+    return rows.slice(2).flatMap((row, i) => {
+        const before = rows[i + 1], hand = before[6]!, earlier = rows[i][6]!, had = idsOf(before);
+        const ready = hand[0] >= stack && Math.abs(hand[3]) < 0.5 && hand[2] === earlier[2] && hand[3] === earlier[3] && hand[0] === earlier[0]
+            && status[before[1][0][2]] === "waiting_for_space_in_destination";
+        const landed = stacksOf(row[2][1]).filter(other => !had.has(other.id));
+        if (!ready || !landed.length) return [];
+        return [{t: row[0], by: row[6]![4].includes(landed[0].id) ? "inserter" as const : "drill" as const}];
+    });
+}
+
+/** The updates in which the inserter takes the stack in front of a drill that has always more ready, and whether the drill's next one is there after the same update */
+export function takesInFront({rows}: CellRecording): {t: number; refilled: boolean}[] {
+    return rows.slice(1).flatMap((row, i) => {
+        const before = rows[i], plates = before[6]![4], had = idsOf(before), now = idsOf(row);
+        const taken = [...had].filter(id => !now.has(id) && !plates.includes(id));
+        if (!taken.length || row[6]![0] <= before[6]![0]) return [];
+        return [{t: row[0], refilled: [...now].some(id => !had.has(id))}];
+    });
+}
+
+/** Which of two drills at one place dropped, from update `from` on: the one whose bars move again */
+export function turns({rows}: CellRecording, from: number): number[] {
+    return rows.slice(from).flatMap((row, i) => {
+        const before = rows[from + i - 1], had = idsOf(before);
+        const landed = stacksOf(row[2][1]).filter(stack => !had.has(stack.id)).length;
+        const moved = [0, 1].filter(drill => row[1][drill][0] !== before[1][drill][0] && rows[from + i - 2][1][drill][0] === before[1][drill][0]);
+        return landed ? moved : [];
     });
 }
