@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { infinityChest, inserter } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 import { ConfigSchema, type Config } from "../../../config/schema";
 import { itemRef } from "../../../data/item-ref";
-import { generateQuietClockAlternatives } from "../../alternatives";
-import { planClockAlternatives } from "../../alternatives-plan";
+import { generateQuietClockAlternatives } from "../../alternatives/alternatives";
+import { planClockAlternatives } from "../../alternatives/alternatives-plan";
 import { generateClockForConfig } from "../../generate/generate-clock";
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { advance, continuePass, listing, dispatchInput, open, type Request, type State, type Row, type Ticket } from "./planner";
-import type { ClockAlternativeTask } from "../../alternatives-types";
+import type { ClockAlternativeTask } from "../../alternatives/alternatives-types";
 import { openOrdinaryModel } from "../rank";
 import type { PreferenceModel } from "../models/ordinary";
 import { canCaptureReplay, rebind, smallerStudyForReuse, type Binding } from "./resume";

@@ -7,7 +7,7 @@ import { CIRCUIT_LATENCY_TICKS } from '../../../../src/common/rule-constants';
 import { validWitnessWires, witnessCircuitParity } from '../../../../src/crafting/installation';
 import type { JobCheck } from '../record-job-checks';
 import { disturbanceTrialOf } from '../../../../src/crafting/trial/trial-long-run';
-import { COORDINATED_SOURCES_MAKER, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives-types';
+import { COORDINATED_SOURCES_MAKER, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives/alternatives-types';
 import { selectableAsStable } from '../../../../src/crafting/search';
 import { lossId, verdictOf, type DisturbanceTrial, type DisturbanceTrialReport } from '../../../../src/crafting/trial/disturbance-trial';
 import { startDependenceNotChecked } from '../../../../src/crafting/trial/start-dependence';

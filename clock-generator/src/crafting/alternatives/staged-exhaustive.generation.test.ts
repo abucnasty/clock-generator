@@ -1,25 +1,25 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Config } from "../config";
-import { openNativeSession } from "../node";
+import type { Config } from "../../config";
+import { openNativeSession } from "../../node";
 import { generateClockAlternatives } from "./alternatives";
-import { quiet } from "./generate-blueprint-test-helpers";
-import type { MakerLogEvent } from "./run-log/maker-log";
-import { runBackendCounts } from "./plan/run-backend";
+import { quiet } from "../generate-blueprint-test-helpers";
+import type { MakerLogEvent } from "../run-log/maker-log";
+import { runBackendCounts } from "../plan/run-backend";
 import { generateStaged, type StagedResult } from "./staged";
-import { isolatedPair, isolatedTrio } from "../../tests/configs/isolated-output-swing-pair";
-import { withFindEvents } from "../../tests/crafting/find-events";
-import { once } from "../../tests/crafting/once";
-import { tracePlanner } from "../../tests/crafting/planner-trace";
-import { deeperRun, expectStagedParts, layerTicksOf, POLICY, stagedWith } from "../../tests/crafting/staged-runs";
-import { generatedWithMakerLog, type JobLoopLedger } from "../../tests/game/builds/blast-log";
+import { isolatedPair, isolatedTrio } from "../../../tests/configs/isolated-output-swing-pair";
+import { withFindEvents } from "../../../tests/crafting/find-events";
+import { once } from "../../../tests/crafting/once";
+import { tracePlanner } from "../../../tests/crafting/planner-trace";
+import { deeperRun, expectStagedParts, layerTicksOf, POLICY, stagedWith } from "../../../tests/crafting/staged-runs";
+import { generatedWithMakerLog, type JobLoopLedger } from "../../../tests/game/builds/blast-log";
 
 const provenanceText = (it: { kind: string; slot: string; maker: string; layer: number; pass: string }) => `${it.kind}/${it.slot}/${it.maker}/${it.layer}/${it.pass}`;
 
-const compiled = (name: string) => createRequire(__filename)(path.resolve(__dirname, "../../dist/crafting/search", name + ".js"));
-const router: typeof import("./search/routing") = compiled("routing");
-const sessions: typeof import("./search/task-session") = compiled("task-session");
+const compiled = (name: string) => createRequire(__filename)(path.resolve(__dirname, "../../../dist/crafting/search", name + ".js"));
+const router: typeof import("../search/routing") = compiled("routing");
+const sessions: typeof import("../search/task-session") = compiled("task-session");
 
 /**
  * The exhaustive generation in a native session of its own, watched on the way: its maker log, what the planner did, the routes and task

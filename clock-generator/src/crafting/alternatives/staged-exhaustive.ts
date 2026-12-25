@@ -1,4 +1,4 @@
-import { openOrdinaryModel, rankWithModel, listWithModel, type ClockRanking, type PreferenceModel } from "./search";
+import { openOrdinaryModel, rankWithModel, listWithModel, type ClockRanking, type PreferenceModel } from "../search";
 /**
  * Layer 2 of an exhaustive staged generation (staged.ts): a worklist of output waits after layer 1, today's deeper run, and the comparison
  * of the union's pick with layer 1's.
@@ -13,12 +13,12 @@ import { openOrdinaryModel, rankWithModel, listWithModel, type ClockRanking, typ
  */
 import { generateStagedLayerTwoPass } from "./alternatives";
 import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives-types";
-import { qualifiesAtOutputWait, outputSwingRanking, type OutputSwingLimit } from "./generate/output-swing-pass";
-import { freshRunBackend } from "./plan/run-backend";
-import type { GenerateClockOptions } from "./plan/unclocked-run-types";
+import { qualifiesAtOutputWait, outputSwingRanking, type OutputSwingLimit } from "../generate/output-swing-pass";
+import { freshRunBackend } from "../plan/run-backend";
+import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { inStagedLayer, type StagedCapture, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
-import { TIGHTEN_SELECTED_MAKER } from "./generate/tighten-selected-task";
-import type { Config } from "../config/schema";
+import { TIGHTEN_SELECTED_MAKER } from "../generate/tighten-selected-task";
+import type { Config } from "../../config/schema";
 
 /** Why a wait got no pass of its own */
 export type StagedWaitReason = "no_swing_limit" | "fractional_swings";

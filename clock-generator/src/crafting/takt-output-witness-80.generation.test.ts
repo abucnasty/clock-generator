@@ -3,10 +3,10 @@ import { expect, it, vi } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as witness from "./plan/takt-output-witness";
-import { taktWitnessEligible } from "./takt-witness-task";
+import { taktWitnessEligible } from "./alternatives/takt-witness-task";
 
 it("attempts no witness for a build whose ordinary clock holds", async () => {
     const gears = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);

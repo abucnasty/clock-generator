@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as rank from "../rank";
 import type { ClockRanking } from "../verification/eligibility";
-import type { ClockAlternativeRun } from "../../alternatives-types";
+import type { ClockAlternativeRun } from "../../alternatives/alternatives-types";
 import { qualifiesAtOutputWait } from "../../generate/output-swing-pass";
 import { currentRunBackend, installRunBackend } from "../../plan/run-backend";
 import type { PreferenceModel } from "./ordinary";

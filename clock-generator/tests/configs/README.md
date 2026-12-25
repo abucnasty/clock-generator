@@ -64,7 +64,7 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
 - `foundry-takers.ts` (`oneFoundry`, `twoFoundries`): parts of the utility science 320 sample, small enough to generate in seconds. One
   foundry that hands low density structure to three assemblers is the build whose first stable clock is Round-Robin Polling with metered
   takers (`src/crafting/metered-takers.generation.test.ts`); two such groups about one plant are the build whose selected clock is one
-  group's clock on both (`src/crafting/region-layer.generation.test.ts`). At other speeds one foundry with two assemblers is the build of the
+  group's clock on both (`src/crafting/alternatives/region-layer.generation.test.ts`). At other speeds one foundry with two assemblers is the build of the
   Coordinated Sources tests (`src/crafting/coordinated-sources.generation.test.ts`) and of the Takt draft
   (`src/crafting/takt-output-hands.generation.test.ts`), and with three assemblers of the delay of single windows
   (`src/crafting/generate/tighten-verified-clock.generation.test.ts`). The speeds and rates are chosen for that, not taken from a
@@ -83,4 +83,4 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
 - `isolated-output-swing-pair.ts` (`isolatedPair`): two copies of one copper cable assembler, each dropping onto a buffer line
   of its own that side-loads a main line to one loader, so the core reports an output swing limit and the generation runs
   its output wait passes. `src/crafting/output-swing-limit.generation.test.ts` checks the limit and its pruning, and
-  `src/crafting/staged.generation.test.ts` compares the staged generation's output wait reporting with today's.
+  `src/crafting/alternatives/staged.generation.test.ts` compares the staged generation's output wait reporting with today's.

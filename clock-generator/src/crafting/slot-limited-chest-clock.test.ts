@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConfigSchema } from "../config/schema";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { selectedAlternativeOf } from "./generate-blueprint-test-helpers";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { unclockedRun } from "./plan/unclocked-run-build";

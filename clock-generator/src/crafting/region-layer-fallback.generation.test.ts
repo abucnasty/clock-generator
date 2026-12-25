@@ -1,19 +1,19 @@
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./alternatives";
-import { type ClockAlternativesResult } from "./alternatives-types";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { type ClockAlternativesResult } from "./alternatives/alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
-import type { CutClock } from "./region-layer";
+import type { CutClock } from "./alternatives/region-layer";
 import { shiftedWindows } from "./candidates/staggered-input-windows";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { byRank } from "./search";
 import { twoFoundries } from "../../tests/configs/foundry-takers";
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the lift is changed on the module the engine calls
-const layer: typeof import("./region-layer") = createRequire(__filename)("../../dist/crafting/region-layer.js");
+const layer: typeof import("./alternatives/region-layer") = createRequire(__filename)("../../dist/crafting/alternatives/region-layer.js");
 
 const generate = (config: Config) => generateClockAlternatives(config, { logger: quiet });
 const selectedOf = (generated: ClockAlternativesResult) => generated.alternatives[generated.selected_index];

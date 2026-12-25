@@ -1,7 +1,7 @@
 import type { AsBuiltStabilityCheck } from "../assessment";
 import { describe, expect, it, vi } from "vitest";
-import { acceptsTightenedClock, runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-tasks";
-import { type ClockAlternative } from "../alternatives-types";
+import { acceptsTightenedClock, runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
+import { type ClockAlternative } from "../alternatives/alternatives-types";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { ConfigSchema } from "../../config/schema";

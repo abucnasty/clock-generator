@@ -1,7 +1,7 @@
 import { createRequire } from "module";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { quiet } from "./generate-blueprint-test-helpers";
 

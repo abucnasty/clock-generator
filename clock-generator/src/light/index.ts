@@ -66,7 +66,7 @@ export {
     rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding,
 } from "../crafting/search";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
-export { REGION_LAYER_LABEL } from "../crafting/region-layer-task";
+export { REGION_LAYER_LABEL } from "../crafting/alternatives/region-layer-task";
 export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";
 
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";
@@ -155,7 +155,7 @@ export type { SideLoadedDrop } from "../config/side-loaded-drop";
 export { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, unmappedSideLoadCopies, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
 export type { OutputLineAdvisoryGroup, OutputLineFallbackFact } from "../config/output-line-advisories";
 export { outputLinesAtSetpoint, refusedOutputLines } from "../config/output-lines-at-setpoint";
-export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "../crafting/takt-witness-task";
+export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "../crafting/alternatives/takt-witness-task";
 
 export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementOf, replaceAlternativeInRuns,
     type TightenSelectedInput, type WindowMergeCost } from "../crafting/generate/tighten-selected-task";

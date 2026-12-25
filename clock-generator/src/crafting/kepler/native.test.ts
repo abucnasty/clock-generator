@@ -8,7 +8,7 @@ import { CollectingLogger } from "../../common/logger";
 import { sha256 } from "../../common/sha256";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { openNativeSession } from "../../node";
-import { generateClockAlternatives } from "../alternatives";
+import { generateClockAlternatives } from "../alternatives/alternatives";
 import { clockIdentity } from "../clock/clock-identity";
 import { currentRunBackend, freshRunBackend } from "../plan/run-backend";
 import * as backends from "../plan/run-backend";

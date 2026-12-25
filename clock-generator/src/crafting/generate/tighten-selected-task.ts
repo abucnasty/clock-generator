@@ -1,4 +1,4 @@
-import type { ClockAlternative, ClockAlternativeRun } from "../alternatives-types";
+import type { ClockAlternative, ClockAlternativeRun } from "../alternatives/alternatives-types";
 import type { BlueprintGenerationResult, FractionalSwings } from "../plan/unclocked-run-types";
 import type { StrategyRef } from "../clock/clock-strategy";
 

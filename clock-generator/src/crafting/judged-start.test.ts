@@ -5,7 +5,7 @@ import { configOfLanePhaseControl, readControls, type LanePhaseConfig } from "..
 import { runClockOnBuild } from "./trial/trial-core";
 import { observeFills, type FillReport } from "./generate/fill-report";
 import { withTickPurpose } from "./run-log/tick-ledger";
-import { startDependenceSummary } from "./alternatives-tasks";
+import { startDependenceSummary } from "./alternatives/alternatives-tasks";
 
 // docs/stability.md, "How a clock is started": `overrides.judged_start` "backpressure" runs the part of the build that no
 // clock controls until it settles, and the clock starts there (the default); "cold" starts it on an empty build

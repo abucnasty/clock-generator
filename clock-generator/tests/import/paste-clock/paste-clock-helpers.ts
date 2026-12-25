@@ -11,7 +11,7 @@ import type { SetpointRate } from "../../../src/config/setpoint-rate";
 import { withConfigFormat } from "../../../src/config/format";
 import { parseConfig } from "../../../src/config/loader";
 import { clockHash } from "../../../src/crafting/clock/clock-identity";
-import { generateClockAlternatives } from "../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../src/crafting/alternatives/alternatives";
 import { geometryDataOf, worldDataOf } from "../../../src/import/assemble-data";
 import { decodeBlueprint } from "../../../src/import/decode";
 import { geometryOf } from "../../../src/import/geometry";

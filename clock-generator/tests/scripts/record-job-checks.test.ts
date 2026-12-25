@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { fluidClockJobs } from '../game/builds/fluid-clock-fixtures';
 import { JOB_CHECKS, moduleFiles, moduleSha256, runJobChecks, type JobCheck } from '../game/builds/record-job-checks';
 import type { Config } from '../../src/config/schema';
-import type { ClockAlternativesResult } from '../../src/crafting/alternatives-types';
+import type { ClockAlternativesResult } from '../../src/crafting/alternatives/alternatives-types';
 
 const record = path.resolve(__dirname, '../../record');
 const config = {} as Config;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { isNotChecked } from "./assessment";
 
 /** A logger that keeps the warnings that the lanes the copies share could not be checked */

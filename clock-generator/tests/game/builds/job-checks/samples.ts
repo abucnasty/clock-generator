@@ -8,8 +8,8 @@ import { disturbanceTrialOf, simulateClockOnly } from '../../../../src/crafting/
 import { clockFromWindows } from '../../../../src/crafting/plan/unclocked-run';
 import { selectableAsStable } from '../../../../src/crafting/search';
 import { validateConfig } from '../../../../src/crafting/plan/validate-config';
-import { windowDeciderCount, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives-types';
-import { REGION_LAYER_LABEL } from '../../../../src/crafting/region-layer-task';
+import { windowDeciderCount, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives/alternatives-types';
+import { REGION_LAYER_LABEL } from '../../../../src/crafting/alternatives/region-layer-task';
 import { itemRef, sameItem } from '../../../../src/data/item-ref';
 import { stockSeriesOf } from '../../../../src/crafting/wake-ups/machine-stock';
 import { lossId } from '../../../../src/crafting/trial/disturbance-trial';

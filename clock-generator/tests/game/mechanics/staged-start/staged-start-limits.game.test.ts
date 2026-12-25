@@ -7,7 +7,7 @@ import { config_paths } from "../../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { CachedHarnessSession } from "../../../../src/harness/factorio-harness";
 import { scheduledDrillIds } from "../../../../src/harness/factorio-harness-blueprint";
-import { generateClockAlternatives } from "../../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../../src/crafting/alternatives/alternatives";
 
 /** Runs a headless Factorio, so it needs the game and a save to build in; without either it is skipped, not failed */
 const FACTORIO = process.env.FACTORIO_PATH;

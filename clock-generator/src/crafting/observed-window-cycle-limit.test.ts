@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { MakerLogEvent } from "./run-log/maker-log";
 import type { NotMadeClock } from "./why-not-stable";

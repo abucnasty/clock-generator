@@ -8,7 +8,7 @@ import type { Ratio } from '../../entities/traits/ratio';
 import type { BuildCopies } from '../sequence/build-copies';
 import type { SwingWindowCyclePruning } from './clock-window-cycle-limit';
 import type { NotMadeClock } from '../why-not-stable';
-import type { ClockAlternativeRun } from '../alternatives-types';
+import type { ClockAlternativeRun } from '../alternatives/alternatives-types';
 import type { MakerLogSink } from '../run-log/maker-log';
 import type { InserterClock } from '../sequence/unplanned-inserter-clock';
 import type { ConfirmationCutEvent } from '../trial/confirmation-cut';
@@ -344,7 +344,7 @@ export interface BlueprintGenerationResult {
      * step, region-layer.ts): the group solved, the clock of it that was lifted, the arms that took its windows, and each other
      * group's shift where a machine the groups share forced one. Absent on every other clock.
      */
-    region_layer?: import("../region-layer").RegionLayerDecision;
+    region_layer?: import("../alternatives/region-layer").RegionLayerDecision;
     /** The windows are of a planning run that counts every belt pickup from its entry, not from the take that freed it (see clockWithPickupsFromTheirEntry) */
     pickups_from_entry?: true;
     /**

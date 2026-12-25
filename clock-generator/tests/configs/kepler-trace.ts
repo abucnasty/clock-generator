@@ -3,7 +3,7 @@ import { decodeCorpus } from "../../src/crafting/plan/run-corpus";
 import { expect } from "vitest";
 import type { Config } from "../../src/config";
 import { OpenRange } from "../../src/data-types/open-range";
-import type { ClockAlternative } from "../../src/crafting/alternatives-types";
+import type { ClockAlternative } from "../../src/crafting/alternatives/alternatives-types";
 import { currentRunBackend, requestOf } from "../../src/crafting/plan/run-backend";
 import { buildAsBuiltConfig, withExportedWiring } from "../../src/crafting/trial/trial-core";
 import type { Roles } from "../../src/crafting/kepler/resolve";

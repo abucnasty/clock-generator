@@ -4,7 +4,7 @@ import { Config, ConfigSchema } from '../config/schema';
 import { askCorePart, type PartDrill, type PartHand, type PartStep } from '../../tests/core/core-part';
 import { Chest, MiningDrill, RocketSiloChest } from '../entities';
 import { ChestDrillPrediction, stockForDrill } from './generate/chest-drill-prediction';
-import { generateClockAlternatives } from './alternatives';
+import { generateClockAlternatives } from './alternatives/alternatives';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 

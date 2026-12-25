@@ -1,4 +1,4 @@
-import type { Config } from "../config/schema";
+import type { Config } from "../../config/schema";
 
 export const TAKT_WITNESS_MAKER = "takt-witness";
 export const TAKT_WITNESS_LABEL = "Takt Batches with timed outputs";

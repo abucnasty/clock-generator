@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { generateClockAlternatives as generateBrowserAlternatives } from "../browser";
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as pricing from "./trial/priced-proof";
 
