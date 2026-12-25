@@ -756,7 +756,7 @@ function closeCases(): DropCase[] {
 }
 /**
  * Drops onto an underground entrance by the length of its tunnel, made only when DROP_TIMING_RUNS names the run: from which length on does the game end up holding the
- * entrance and its tunnel as two lines? The chest is filled 640 ticks after the line was built, when its pieces are joined, and the hands go on for 1,260 ticks, twice as
+ * entrance and its tunnel as two lines? The chest is filled 640 ticks after the line was built, when its pieces are joined, and the hands go on for 1,258 ticks, twice as
  * long as a split has taken. From beside, one copy stands left of the line and one right of it, all behind the same number of belts. In the `second` cells
  * another inserter drops onto the lane one to four belts before the entrance: a hand every SECOND_EVERY ticks, so that most hands at the entrance still meet an empty lane.
  */
@@ -779,7 +779,7 @@ function tunnelCases(): DropCase[] {
     for (const before of [3, 4]) withSecond(before);
     return cases;
 }
-const TUNNEL_RUN: DropRun = {name: "tunnels-turbo", go: GO, ticks: 1260, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: tunnelCases()};
+const TUNNEL_RUN: DropRun = {name: "tunnels-turbo", go: GO, ticks: 1258, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: tunnelCases()};
 
 /** Scenarios of joins-turbo, built again as controls */
 const CLOSE_CONTROLS = ["front-line-stops-2", "bend-left-facing-onto-against-own-dense", "bend-left-facing-onto-along-own-stops"];
