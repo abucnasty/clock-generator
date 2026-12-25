@@ -30,9 +30,9 @@ fn tiles_to_cut(by: Touch, entrance: bool, touched: i64, behind: &[i64]) -> usiz
         // where a config states the tunnel's half of the tile by itself, the line after it goes on to the next place it names: the
         // tunnel is known only where that is short
         let tunnel = match *behind {
+            [] | [END] => None,
             [.., long, END] if long > 2 * BELT => None,
             [.., tunnel, END] | [.., tunnel] => Some(tunnel),
-            [] => None,
         };
         match (by, tunnel) {
             (Touch::SideLoad, Some(BELT)) => return 2,
@@ -88,8 +88,9 @@ pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entran
             touches.push((by, tile, cut));
         };
         for &(_, _, spot) in drops.iter().filter(|d| d.1 == l) {
-            // on an entrance's own line, half a tile, the spot shows that it is one
-            touch(Touch::Drop, half > 0 || length == END && spot < END / 2, offset + (spot - half).div_euclid(BELT) * BELT);
+            // a line that ends with an entrance's whole tile has it on its last tile; on an entrance's own line, half a tile, the spot shows it
+            let entrance = if half > 0 { spot < BELT } else { length == END && spot < END / 2 };
+            touch(Touch::Drop, entrance, offset + (spot - half).div_euclid(BELT) * BELT);
         }
         if !line.senders.is_empty() {
             touch(Touch::SideLoad, line.senders.iter().any(|&s| lines[s].side.is_some_and(|(_, point)| point == ENTRANCE_POINT)), offset);
@@ -301,6 +302,12 @@ mod tests {
         // beside a turn's inner lane one belt further, beside its outer lane not
         assert_eq!([106, 295].map(|turn| cut(&[256, turn, 256], &[2], &[])), [179, 435]);
         assert_eq!(cut(&BELTS, &[2, 5], &[4]), 435);
+    }
+
+    /// As in clock-generator/tests/game/mechanics/splitter/cut-places.test.ts. No layout has this lane, since a tunnel needs an exit
+    #[test]
+    fn a_drop_on_an_entrance_right_before_the_splitter_cuts_the_lane_at_the_end_of_the_entrance() {
+        assert_eq!([256, 512].map(|length| cut_before(&lines_of(&[length]), &[(1, 1, 128)], &[1], 0)), [179 + 128; 2]);
     }
 
     #[derive(serde::Deserialize)]

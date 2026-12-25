@@ -257,6 +257,13 @@ test("an output belt that a config states in tiles has the cut at its entrance, 
     }
 });
 
+// no layout has this lane, since a tunnel needs an exit, but the core must give the same place for it (output_belt_splitter.rs)
+test("a drop on an underground entrance right before the splitter cuts the lane at the end of the entrance", () => {
+    for (const length of [BELT, 2 * BELT]) {
+        expect(modelCutOf([{ id: "lane", length }], { side_loads: [], drops: [{ line: "lane", spot: BELT / 2, entrance: true }] })).toBe(END);
+    }
+});
+
 /**
  * The lanes that the game does not cut behind their last touch, though the model does before a splitter: right behind it they run onto another belt from the side,
  * into a loader or to a dead end. `short-before-splitter` has the touches of the last four before a splitter, where the game makes that cut.

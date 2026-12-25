@@ -567,8 +567,9 @@ export class JoinModel {
                 const tiles = tilesToCut(by, entrance, length, behind);
                 touches.push({ by, tile, cut: tiles ? edges.filter(edge => edge < tile).at(-tiles) ?? Infinity : tile });
             };
-            for (const { spot, entrance } of own) {
-                touch("drop", entrance ?? (length === UNDERGROUND_END_LINE_LENGTH && spot < length / 2), offset + Math.floor((spot - half) / STRAIGHT_LINE_LENGTH) * STRAIGHT_LINE_LENGTH);
+            for (const { spot } of own) {
+                // with an entrance's whole tile at the line's end, the drops on that tile are on the entrance
+                touch("drop", half ? spot < STRAIGHT_LINE_LENGTH : length === UNDERGROUND_END_LINE_LENGTH && spot < length / 2, offset + Math.floor((spot - half) / STRAIGHT_LINE_LENGTH) * STRAIGHT_LINE_LENGTH);
             }
             if (line.senders.length) touch("side load", line.senders.some(({ side }) => side!.point === SIDE_LOAD_POINT["underground-entrance"].upstream), offset);
             pass(length);
