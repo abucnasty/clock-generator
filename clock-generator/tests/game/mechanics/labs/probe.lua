@@ -18,6 +18,10 @@
 --                   gap: nothing is queued; after so many updates without a research the probe starts it again, or with next = other
 --                   the other one; every: only each so many-th end, from the first on
 -- options.lead: so many ticks before an end the probe sets the progress and the started packs; 10 without it
+-- options.brief: the log leaves out what a long run does not need: the bar of a pack is "-" while the lab holds more packs, `others` is the
+--   lowest count of the kinds that are not under test, and the progress of a force has 3 decimals
+-- options.clocks: {name = {cycle = {p, q}, window}}: a window cycle of p / q ticks, in which an inserter is enabled for so many ticks
+-- options.clock_delay: so many ticks after the position of the clock is in the window, the inserter is enabled
 -- options.technologies: the technologies whose units the log describes
 -- options.cells: {name, force, beacons, modules, hand, source, quality, count, bar, others, mode, trials_from, events}
 --   beacons       16 or 14 legendary beacons with two legendary speed modules 3 each; 0 for none
@@ -31,8 +35,12 @@
 --                   arm: the inserter waits at an empty chest, the count is set and the chest gets one hand
 --                   set: the source is full all the time, the lab holds options.hold packs, then the count is set
 --   tests         {count, fall}, one for each tick of options.ends: the update of tick end + fall takes a pack and leaves count
+--   clock         {name, opens}: the inserter is enabled by that clock, made of combinators. The probe sets its phase once, at tick 10, so that
+--                   the update of tick `opens` (or a whole cycle later) is the first of a window. Not with source moving
+--   second        {name, count}: a second kind of pack, on the right lane of the belt; the tested one is on the left lane
 --   until         the last tick of the log of this cell
 --   events        {t, op = "insert", count, quality} or {t, op = "count", count} or {t, op = "bar", bar}
+--                   or {t, op = "others"}: every kind that is not under test back to the packs at the start
 local entities, surface = ...
 local PACK = options.pack
 local LEGENDARY = "legendary"
@@ -196,6 +204,43 @@ local function wire_circuit(cell, circuit, ox, oy)
     return lab
 end
 
+local function signal(letter) return {type = "virtual", name = "signal-" .. letter} end
+local function constant_of(entity, letter, count)
+    entity.get_or_create_control_behavior().get_section(1).set_slot(1, {value = {type = "virtual", name = "signal-" .. letter, quality = "normal"}, min = count})
+end
+
+-- T counts the ticks, X = T x q plus the phase, P = X % p is the position in the window cycle in parts of a tick, E = 1 while P is in the window
+local function wire_clock(cell, ox, oy)
+    local clock = options.clocks[cell.spec.clock.name]
+    local p, q = clock.cycle[1], clock.cycle[2]
+    local more = {force = cell.force, direction = defines.direction.north}
+    local function arithmetic(dx, first, operation, second, output)
+        local entity = place("arithmetic-combinator", ox + dx, oy + 3.5, more)
+        entity.get_or_create_control_behavior().parameters = {first_signal = signal(first), operation = operation, second_constant = second, output_signal = signal(output)}
+        return entity
+    end
+    local one = place("constant-combinator", ox - 4, oy + 3, {force = cell.force})
+    local phase = place("constant-combinator", ox - 4, oy + 4, {force = cell.force})
+    constant_of(one, "T", 1)
+    constant_of(phase, "X", 0)
+    local counter, times = arithmetic(-3, "T", "+", 0, "T"), arithmetic(-2, "T", "*", q, "X")
+    local modulo = arithmetic(-1, "X", "%", p, "P")
+    local decider = place("decider-combinator", ox, oy + 3.5, more)
+    decider.get_or_create_control_behavior().parameters = {conditions = {{first_signal = signal("P"), comparator = "<", constant = clock.window * q}},
+        outputs = {{signal = signal("E"), copy_count_from_input = false, constant = 1}}, else_outputs = {}}
+    connect(one, WIRE.circuit_green, counter, WIRE.combinator_input_green)
+    connect(counter, WIRE.combinator_output_red, counter, WIRE.combinator_input_red)
+    connect(counter, WIRE.combinator_output_green, times, WIRE.combinator_input_green)
+    connect(times, WIRE.combinator_output_red, modulo, WIRE.combinator_input_red)
+    connect(phase, WIRE.circuit_green, modulo, WIRE.combinator_input_green)
+    connect(modulo, WIRE.combinator_output_red, decider, WIRE.combinator_input_red)
+    connect(decider, WIRE.combinator_output_red, cell.inserter, WIRE.circuit_red)
+    local control = cell.inserter.get_or_create_control_behavior()
+    control.circuit_enable_disable = true
+    control.circuit_condition = {first_signal = signal("E"), comparator = ">", constant = 0}
+    cell.clock = {p = p, q = q, window = clock.window * q, phase = phase, decider = decider, control = control}
+end
+
 local function build(spec, index)
     local ox = base.x + ((index - 1) % COLUMNS) * PITCH_X + 0.5
     local oy = base.y + math.floor((index - 1) / COLUMNS) * PITCH_Y + 0.5
@@ -247,6 +292,8 @@ local function build(spec, index)
         cell.inserter.inserter_stack_size_override = spec.hand
     end
 
+    if spec.clock then wire_clock(cell, ox, oy) end
+
     cell.inventory = cell.lab.get_inventory(defines.inventory.lab_input)
     local circuit = forces[spec.force].spec.circuit
     if circuit and not forces[spec.force].wired then
@@ -254,7 +301,10 @@ local function build(spec, index)
     end
     if spec.others then
         for slot, name in ipairs(info.packs) do
-            if slot ~= TESTED then
+            if spec.second and name == spec.second.name then
+                cell.inventory[slot].set_stack({name = name, count = spec.second.count, quality = cell.quality})
+                cell.second = cell.inventory[slot]
+            elseif slot ~= TESTED then
                 assert(cell.inventory[slot].set_stack({name = name, count = spec.others, quality = LEGENDARY}), "no place for " .. name)
             end
         end
@@ -268,7 +318,10 @@ local function build(spec, index)
     if cell.chest then names[#names + 1] = "source" end
     if cell.belt then names[#names + 1] = "source_left"; names[#names + 1] = "source_right" end
     if spec.mode ~= "run" then names[#names + 1] = "trial" end
-    if spec.others then
+    if spec.clock then for _, name in ipairs({"clock", "signal", "disabled"}) do names[#names + 1] = name end end
+    if cell.second then names[#names + 1] = "second"; names[#names + 1] = "second_bar" end
+    if options.brief then names[#names + 1] = "others"
+    elseif spec.others then
         for slot, name in ipairs(info.packs) do
             if slot ~= TESTED then names[#names + 1] = "count:" .. name; names[#names + 1] = "bar:" .. name end
         end
@@ -303,12 +356,17 @@ local function items_on(line)
     return count
 end
 
+local function position_of(clock) return clock.decider.get_signal(signal("P"), WIRE.combinator_input_red) end
+
+-- once the lab has no whole pack left, the rest of the started one says when it stops
+local function bar_text(count, durability) return options.brief and count > 0 and "-" or number(durability) end
+
 local function read_cell(cell, t)
     local lab, inserter, spec = cell.lab, cell.inserter, cell.spec
     local stored = lab.get_stored_durability(PACK)
     local quality = stored.quality
     if type(quality) == "userdata" then quality = quality.name end
-    local row = {t, lab.status or -1, count_of(cell), number(stored.durability), quality or "none"}
+    local row = {t, lab.status or -1, count_of(cell), bar_text(count_of(cell), stored.durability), quality or "none"}
     if inserter then
         local held, at = inserter.held_stack, inserter.held_stack_position
         row[#row + 1] = inserter.status or -1
@@ -325,7 +383,26 @@ local function read_cell(cell, t)
         row[#row + 1] = items_on(cell.belt.get_transport_line(2))
     end
     if spec.mode ~= "run" then row[#row + 1] = cell.phase == "observe" and cell.trial or 0 end
-    if spec.others then
+    if cell.clock then
+        row[#row + 1] = position_of(cell.clock) < cell.clock.window and 1 or 0
+        row[#row + 1] = inserter.get_signal(signal("E"), WIRE.circuit_red)
+        row[#row + 1] = cell.clock.control.disabled and 1 or 0
+    end
+    if cell.second then
+        local count = cell.second.valid_for_read and cell.second.count or 0
+        row[#row + 1] = count
+        row[#row + 1] = bar_text(count, lab.get_stored_durability(spec.second.name).durability)
+    end
+    if options.brief then
+        local lowest = 1000
+        for slot, name in ipairs(info.packs) do
+            if slot ~= TESTED and not (spec.second and name == spec.second.name) then
+                local stack = cell.inventory[slot]
+                lowest = math.min(lowest, stack.valid_for_read and stack.count or 0)
+            end
+        end
+        row[#row + 1] = lowest
+    elseif spec.others then
         for slot, name in ipairs(info.packs) do
             if slot ~= TESTED then
                 local stack = cell.inventory[slot]
@@ -339,7 +416,7 @@ end
 
 local function feed(cell)
     if cell.feed then
-        for line = 1, 2 do cell.feed.get_transport_line(line).insert_at_back({name = PACK, count = 4, quality = cell.quality}, 4) end
+        for line = 1, 2 do cell.feed.get_transport_line(line).insert_at_back({name = line == 2 and cell.spec.second and cell.spec.second.name or PACK, count = 4, quality = cell.quality}, 4) end
     end
     if cell.drain then for line = 1, 2 do cell.drain.get_transport_line(line).clear() end end
 end
@@ -397,6 +474,12 @@ end
 local function apply_cell(cell, event, t)
     if event.op == "insert" or event.op == "count" then set_count(cell, event.count, event.quality)
     elseif event.op == "bar" then cell.lab.set_stored_durability(PACK, {quality = event.quality or cell.quality, durability = event.bar})
+    elseif event.op == "others" then
+        for slot, name in ipairs(info.packs) do
+            if slot ~= TESTED and not (cell.spec.second and name == cell.spec.second.name) then
+                cell.inventory[slot].set_stack({name = name, count = cell.spec.others, quality = LEGENDARY})
+            end
+        end
     else error("unknown op " .. tostring(event.op)) end
     local applied = info.cells[cell.spec.name].applied
     applied[#applied + 1] = {t = t, op = event.op, count = event.count, bar = event.bar}
@@ -480,12 +563,22 @@ local function run_test(cell, index, at, t)
     end
 end
 
+-- the position the decider reads in the row of tick opens - delay is 0
+local function set_phase(cell, t)
+    local clock, spec = cell.clock, cell.spec.clock
+    local before = position_of(clock)
+    local phase = ((t + options.clock_delay - spec.opens) * clock.q - before) % clock.p
+    constant_of(clock.phase, "X", phase)
+    info.cells[cell.spec.name].clock = {t = t, before = before, phase = phase}
+end
+
 local function run_tick(t)
     -- 1: read everything
     for _, run in pairs(forces) do
         local force = run.force
         local research = force.current_research
-        local row = {t, research and research.name or "none", research and research.level or 0, number(force.research_progress), queue_text(force)}
+        local row = {t, research and research.name or "none", research and research.level or 0,
+            options.brief and string.format("%.3f", force.research_progress) or number(force.research_progress), queue_text(force)}
         if run.spec.circuit and run.spec.circuit.wiring then
             row[6] = run.wired.get_signal(LEVEL, WIRE.circuit_red)
             row[7] = run.wired.get_signal(SIGNAL, WIRE.circuit_green)
@@ -508,6 +601,10 @@ local function run_tick(t)
         end
     end
     -- 2: change what this tick asks for
+    for _, cell in ipairs(cells) do
+        if cell.clock and t == 10 then set_phase(cell, t) end
+        if cell.clock and (t == 20 or t == options.ticks) then info.cells[cell.spec.name].clock["at_" .. t] = position_of(cell.clock) end
+    end
     for _, spec in ipairs(options.forces) do
         for _, event in ipairs(spec.events or {}) do if event.t == t then apply_force(forces[spec.name], event, t) end end
     end
