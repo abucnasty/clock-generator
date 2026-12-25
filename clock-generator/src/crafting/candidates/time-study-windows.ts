@@ -1,4 +1,4 @@
-import { verifiedCheck } from "../trial-as-built";
+import { verifiedCheck } from "../trial/trial-as-built";
 import type { WindowCycle } from "../../common/subtick-window-cycle";
 import { Config } from "../../config";
 import { OpenRange } from "../../data-types";
@@ -9,9 +9,9 @@ import { withFindProductionTrial, withdrawFindCheck } from "../run-log/find-prod
 import { clockOfPlan, clockOnlyRunOf, exportClock } from "../plan/unclocked-run";
 import { BlueprintGenerationResult, GenerateClockOptions } from "../plan/unclocked-run-types";
 import { unclockedRun } from "../plan/unclocked-run-build";
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../trial-core";
-import { FREE_RUNNING_CHECK_TICKS } from "../trial-long-run";
-import { trialWithLoopWindows } from "../trial-windows";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../trial/trial-core";
+import { FREE_RUNNING_CHECK_TICKS } from "../trial/trial-long-run";
+import { trialWithLoopWindows } from "../trial/trial-windows";
 import { pitchPickupsTransferWindows } from "./pitch-pickups";
 import type { SearchReport } from "./search";
 import { machineLoopsOf } from "./loop-windows";

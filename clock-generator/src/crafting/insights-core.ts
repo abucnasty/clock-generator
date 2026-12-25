@@ -3,7 +3,7 @@ import { ItemSet, sameItem } from '../data/item-ref';
 import type { ItemRef } from '../data/item-ref';
 import type { SerializableMachineFacts } from '../data-types/machine-facts';
 import { InserterStatus, MachineStatus } from '../state';
-import { recoveryBinsOf } from './disturbance-trial';
+import { recoveryBinsOf } from './trial/disturbance-trial';
 import { subtickClockForWindowCycle } from '../common/subtick-window-cycle';
 import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { CompactEntityStateTransitions, CompactStateTransitionHistory, transitionsOf } from './sequence/compact-history';

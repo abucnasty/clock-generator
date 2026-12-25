@@ -1,4 +1,4 @@
-import { verifiedCheck, AsBuiltRun } from "../trial-as-built";
+import { verifiedCheck, AsBuiltRun } from "../trial/trial-as-built";
 import { type ItemRef } from "../../data/item-ref";
 import { withFindProductionTrial } from "../run-log/find-production-preview";
 import { type WindowCycle } from "../../common/subtick-window-cycle";
@@ -9,7 +9,7 @@ import { Logger } from "../../common/logger";
 import { StockRecording } from "../wake-ups/machine-stock";
 import { TrialRun } from "../plan/unclocked-run-build";
 import type { AsBuiltStabilityCheck } from "../assessment";
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../trial-core";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../trial/trial-core";
 import { withTickPurpose } from "../run-log/tick-ledger";
 
 /**

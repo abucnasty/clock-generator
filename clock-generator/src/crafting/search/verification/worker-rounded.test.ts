@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Config } from "../../../config";
 import type { ClockAlternative } from "../../alternatives-types";
-import type { AsBuiltRun } from "../../trial-as-built";
+import type { AsBuiltRun } from "../../trial/trial-as-built";
 import type { StartTrace } from "./coverage";
 import { ordinaryPlan } from "./ordinary-plan";
 import { bindJudgment } from "./provenance";

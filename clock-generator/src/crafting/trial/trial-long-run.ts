@@ -1,41 +1,41 @@
-import { itemLabel } from '../data/item-ref';
-import type { InserterTimetableRecord } from './run-log/timetable';
-import type { Ratio } from '../entities/traits/ratio';
-import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cycle/target-ends';
-import type { Config, EnableControlOverrideConfig } from '../config';
-import { createEntityRegistryFromConfig } from './sequence/config-registry';
-import { OpenRange } from '../data-types';
-import { Entity } from '../entities';
-import { Logger, default_logger } from '../common/logger';
-import type { StockDetail, StockRecording } from './wake-ups/machine-stock';
-import { wakeUpsOfCounts, wakeUpsOfStock } from './wake-ups/wake-ups';
-import { countedInserters, inserterEnds, type CountedInserter } from './wake-ups/inserter-counters';
-import { wakeCountOver, wakeCountRequestOf, type WakeCount } from './wake-ups/wake-count';
+import { itemLabel } from '../../data/item-ref';
+import type { InserterTimetableRecord } from '../run-log/timetable';
+import type { Ratio } from '../../entities/traits/ratio';
+import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
+import type { Config, EnableControlOverrideConfig } from '../../config';
+import { createEntityRegistryFromConfig } from '../sequence/config-registry';
+import { OpenRange } from '../../data-types';
+import { Entity } from '../../entities';
+import { Logger, default_logger } from '../../common/logger';
+import type { StockDetail, StockRecording } from '../wake-ups/machine-stock';
+import { wakeUpsOfCounts, wakeUpsOfStock } from '../wake-ups/wake-ups';
+import { countedInserters, inserterEnds, type CountedInserter } from '../wake-ups/inserter-counters';
+import { wakeCountOver, wakeCountRequestOf, type WakeCount } from '../wake-ups/wake-count';
 import {
     LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, SINGLE_COPY_SCOPE, assessTargetProduction,
     attachRowWitness, judgeLongRun, judgeProvenCycle, longRunWindowCycles, outputReasonOf,
     recordSpanProof, wholeOutputRepeats,
     type ClockRunProof, type OutputReason, type StartUpShortfall, type TargetProduction,
-} from './assessment';
+} from '../assessment';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, disturbanceTrialsOf, ExcessLoss, LossOutcome, lossLimitOf, reportOf, type SkippedTrial, withEveryTrialCounted } from './disturbance-trial';
-import { SerializableClockWindows, rotateRanges } from './clock/clock';
-import { subtickClockForWindowCycle, type SubtickWindowCycle } from '../common/subtick-window-cycle';
-import { orbitJudgingOn } from './plan/run-backend';
-import { TARGET_RATE_TOLERANCE } from './search';
-import { SIMULATION_BUDGET_TICKS } from './plan/clock-window-cycle-limit';
-import type { FractionalSwings, RunOptions, SimulationStabilityCheck } from './plan/unclocked-run-types';
-import { provenRepeatBin } from './plan/unclocked-run-helpers';
-import { runBuild, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
+import { SerializableClockWindows, rotateRanges } from '../clock/clock';
+import { subtickClockForWindowCycle, type SubtickWindowCycle } from '../../common/subtick-window-cycle';
+import { orbitJudgingOn } from '../plan/run-backend';
+import { TARGET_RATE_TOLERANCE } from '../search';
+import { SIMULATION_BUDGET_TICKS } from '../plan/clock-window-cycle-limit';
+import type { FractionalSwings, RunOptions, SimulationStabilityCheck } from '../plan/unclocked-run-types';
+import { provenRepeatBin } from '../plan/unclocked-run-helpers';
+import { runBuild, trialRunOf, type TrialRun } from '../plan/unclocked-run-build';
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from './start-dependence';
-import { withChestDrillWindows } from './generate/chest-drill-windows';
+import { withChestDrillWindows } from '../generate/chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
 import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
-import { ResultsTaken, resultTakersOf, resultsTakenOf } from './results-taken';
-import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
-import { withTickPurpose } from './run-log/tick-ledger';
+import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../results-taken';
+import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
+import { withTickPurpose } from '../run-log/tick-ledger';
 import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
-import { windowMap } from './installation';
+import { windowMap } from '../installation';
 
 /** Ticks a clock is run on its own to see that the build keeps up: ten minutes of game time */
 export const FREE_RUNNING_CHECK_TICKS = 36000;

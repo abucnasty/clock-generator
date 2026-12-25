@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import { OpenRange } from "../data-types";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { OpenRange } from "../../data-types";
+import { quiet } from "../generate-blueprint-test-helpers";
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "./trial-core";
 import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
 import { runAsBuiltCheck } from "./trial-as-built";
 import { confirmationCutApplies, confirmationCutOf, madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutContext,
     type ConfirmationCutEvent } from "./confirmation-cut";
-import { outputSwingRanking, type OutputSwingPass } from "./generate/output-swing-pass";
-import { stableClockOnOffer, type ClockRanking } from "./search";
+import { outputSwingRanking, type OutputSwingPass } from "../generate/output-swing-pass";
+import { stableClockOnOffer, type ClockRanking } from "../search";
 
 // Two clocks of the processing unit sample (24 ticks; inserter: windows "start-end"). On 24 ticks the hundred and twelve phases are every tick, the dozen every other one.
 // A clock composed by the per-branch clock (as-built-check-split.test.ts) that holds its long run and fails at a start phase

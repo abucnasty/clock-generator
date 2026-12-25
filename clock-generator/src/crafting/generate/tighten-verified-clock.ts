@@ -1,4 +1,4 @@
-import { verifiedCheck, type AsBuiltRun } from "../trial-as-built";
+import { verifiedCheck, type AsBuiltRun } from "../trial/trial-as-built";
 import { planningPeriodOf, type PlanningConfig } from '../../config/planning-period';
 import type { Config } from '../../config/schema';
 import { isFluidSetpoint } from '../../config/setpoint-check';
@@ -15,8 +15,8 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { clockWindowsOf, type ClockWindow, type WindowRange } from '../run-log/timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from '../trial-core';
-import { FREE_RUNNING_CHECK_TICKS } from '../trial-long-run';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from '../trial/trial-core';
+import { FREE_RUNNING_CHECK_TICKS } from '../trial/trial-long-run';
 import { EntityRouteError } from '../clock/enable-control-router';
 import { deciderGroupsOf, keepsDeciderGroups, windowMap } from '../installation';
 import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';

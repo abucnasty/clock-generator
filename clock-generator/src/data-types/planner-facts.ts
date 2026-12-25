@@ -120,7 +120,7 @@ export interface LaneFacts {
     readonly supply: "moving" | "backed_up";
     /**
      * What consumers outside the config take off this lane a second. The demand to check is per belt and item: the sum
-     * over the belt's lanes that carry the item, filled by every edge onto any of those lanes (crafting/export-delivery.ts)
+     * over the belt's lanes that carry the item, filled by every edge onto any of those lanes (crafting/trial/export-delivery.ts)
      */
     readonly export_per_second: number | null;
 }

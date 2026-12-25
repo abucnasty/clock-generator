@@ -4,7 +4,7 @@ import { withoutOutsideSupply } from "../../config/outside-supply";
 import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run-types";
-import type { LossOutcome } from "../disturbance-trial";
+import type { LossOutcome } from "../trial/disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../generate/output-swing-pass";
 import { withTickPurpose } from "../run-log/tick-ledger";

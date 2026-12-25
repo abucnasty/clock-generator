@@ -1,5 +1,5 @@
-import { laneHandRoomTrial, trialWithLoopWindows } from "../trial-windows";
-import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial-as-built";
+import { laneHandRoomTrial, trialWithLoopWindows } from "../trial/trial-windows";
+import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial/trial-as-built";
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { withOutputLinesFrom } from './core-result';
@@ -36,8 +36,8 @@ import { chestDrillClockLine, chestDrillWindows } from '../generate/chest-drill-
 import { withFindProductionTrial, withdrawFindCheck } from '../run-log/find-production-preview';
 import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../clock/enable-control-router';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { AS_BUILT_START_PHASES, runClockOnBuild } from '../trial-core';
-import { FREE_RUNNING_CHECK_TICKS } from '../trial-long-run';
+import { AS_BUILT_START_PHASES, runClockOnBuild } from '../trial/trial-core';
+import { FREE_RUNNING_CHECK_TICKS } from '../trial/trial-long-run';
 import { fractionalSwingsOf, serializeInserterClocks } from './unclocked-run-types';
 import type { BlueprintGenerationResult, ClockOnlyRun, FractionalSwings, FuelConsumptionView, GenerateClockOptions } from './unclocked-run-types';
 import { cargoWindows, clockedByConfig, maxSwingsPossibleOf, outputsOfBuild, serializeClockWindows, withInserterClocks } from './unclocked-run-helpers';

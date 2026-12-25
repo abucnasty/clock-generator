@@ -14,7 +14,7 @@ import { buildToNameOf } from './names/build-names';
 import { modelLanesOf } from './shared-lane-lanes';
 import { LaneFeeders, LaneRow, type LaneRowLayout, rowMembersOf, SharedLaneLayout, sharedLaneLayoutOf } from './shared-lane-model';
 import type { SharedLanesForLog } from './shared-lane-log';
-import { longRunWindowCyclesOf } from './trial-long-run';
+import { longRunWindowCyclesOf } from './trial/trial-long-run';
 import { statesOutputLines } from './plan/run-backend';
 import { SHARED_LANES_JUDGED_BY_RATE } from './shared-lane-judge-switch';
 import { configUnder, describeSharedLaneLoss, laidOutLanesOf, noteAssumedSteps, refillsInTime } from './shared-lane-verdict-types';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { itemRef } from "../../data/item-ref";
-import { recoveryProofRows, type LossOutcome } from "../disturbance-trial";
+import { recoveryProofRows, type LossOutcome } from "../trial/disturbance-trial";
 import { rememberLossWireWitnesses } from "../plan/core-result-stock";
 import { recoveryFailuresOf } from ".";
 

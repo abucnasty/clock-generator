@@ -15,11 +15,11 @@ import type { TileSize } from "../data/factorio-data-types";
 import { BuildCopies } from "./sequence/build-copies";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
-import { clockSeamInputs, type ClockTrialOptions } from "./trial-core";
+import { clockSeamInputs, type ClockTrialOptions } from "./trial/trial-core";
 import { copiesLossRun, copiesTakesRun } from "./plan/run-backend";
 import type { RunOptions } from "./plan/unclocked-run-types";
 import { alongFlow, laneHasPathPositions, pathPositionOf } from "./shared-lane-lanes";
-import type { DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
+import type { DisturbanceTrialOptions, LossOutcome } from "./trial/disturbance-trial";
 import { dropSpotLaneOf } from "../common/belt-drop-spot";
 
 /** A hand that an inserter put down, at the tick it did */

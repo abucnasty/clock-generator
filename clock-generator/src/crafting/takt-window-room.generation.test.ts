@@ -16,7 +16,7 @@ import type { StockRecording } from "./wake-ups/machine-stock";
 import { withMakerLog, type MakerLogEvent } from "./run-log/maker-log";
 import { resultEvents } from "./run-log/maker-log-events";
 import { copiesDisturbanceTrial } from "./shared-lane-trial";
-import type { ExportedItem } from "./export-delivery";
+import type { ExportedItem } from "./trial/export-delivery";
 import { currentRunBackend } from "./plan/run-backend";
 import { checkedClock, clockOfPlan, clockOfWindows } from "./plan/unclocked-run";
 import { runBuild, unclockedRun, type UnclockedRun } from "./plan/unclocked-run-build";
@@ -24,9 +24,9 @@ import { windowsFromHistory } from "./plan/unclocked-run-helpers";
 import { type BuildRun, type GenerateClockOptions } from "./plan/unclocked-run-types";
 import { outputArmsOf, targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { disturbanceTrialVerdictOf } from "./trial";
-import { AS_BUILT_START_PHASES, runClockOnBuild } from "./trial-core";
-import { startShiftsOf } from "./trial-start-phases";
+import { disturbanceTrialVerdictOf } from "./trial/trial";
+import { AS_BUILT_START_PHASES, runClockOnBuild } from "./trial/trial-core";
+import { startShiftsOf } from "./trial/trial-start-phases";
 import {
     armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, dutyOf, handRestOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, settledTaktClock, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomApplies, taktWindowRoomClock,
     type ArmSets,

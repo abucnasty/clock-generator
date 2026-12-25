@@ -1,4 +1,4 @@
-//! Export belts (crafting/export-delivery.ts): the belt lanes with a consumption rate, which consumers outside the build
+//! Export belts (crafting/trial/export-delivery.ts): the belt lanes with a consumption rate, which consumers outside the build
 //! empty, and whether the inserters that fill them delivered that rate: over a window cycle from the final history
 //! (`checkOutput`), over bins from the fillers' drops (the loss trials).
 #![forbid(unsafe_code)]

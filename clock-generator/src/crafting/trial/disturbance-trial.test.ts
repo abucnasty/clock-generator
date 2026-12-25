@@ -1,16 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { itemRef } from "../data/item-ref";
-import { withoutOutsideSupply } from "../config/outside-supply";
+import { itemRef } from "../../data/item-ref";
+import { withoutOutsideSupply } from "../../config/outside-supply";
 import {
     disturbanceTrialsOf, LATE_AFTER_WINDOW_CYCLES, lossId, lossLabel, lossLimitOf, LossOutcome, LossTrial, MAX_RECOVERY_WINDOW_CYCLES,
     reportOf, recoveryBinsOf, trialCountOf, verdictOf, withEveryTrialCounted,
 } from "./disturbance-trial";
-import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
-import { notTriedSentence } from "./why-not-stable";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
-import type { Config } from "../config/schema";
+import { SPOIL_LIMIT_SHARE } from "../../common/rule-constants";
+import { notTriedSentence } from "../why-not-stable";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { loadConfigFromFile } from "../../config/loader";
+import { config_paths } from "../../config/config-paths";
+import type { Config } from "../../config/schema";
 
 describe("a trial that is short late in its window", () => {
     it("gives a bin of many window cycles three bins and holds it to the last two: the first after the release holds what the loss held back", () => {

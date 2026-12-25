@@ -1,26 +1,26 @@
-import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
-import assert from '../common/assert';
-import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cycle/target-ends';
-import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../config';
-import { InserterClock, unplannedInserterClocks } from './sequence/unplanned-inserter-clock';
-import { createEntityRegistryFromConfig } from './sequence/config-registry';
-import type { OpenRange } from '../data-types';
-import { EntityId } from '../entities';
-import type { Logger } from '../common/logger';
-import type { StockRecording } from './wake-ups/machine-stock';
-import { judgeCounterSpan } from './assessment';
-import { rotateRanges } from './clock/clock';
-import { withoutInternalTerminalSwingCount } from './generate/output-swing-pass';
-import { withOwnStabilityCheck } from './plan/run-memo';
-import { historiesAskedAtOnce } from './plan/run-backend';
-import { wholeCounterOf } from './plan/clock-window-cycle-limit';
-import { LCM_STABILITY_TOLERANCE, trial_wiring, withTrialWiring } from './plan/unclocked-run-types';
-import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } from './plan/unclocked-run-types';
-import { alwaysEnabledByConfig, withInserterClocks } from './plan/unclocked-run-helpers';
-import { runBuild, seamOptionsOf, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
-import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn } from './installation';
+import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
+import assert from '../../common/assert';
+import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
+import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
+import { InserterClock, unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
+import { createEntityRegistryFromConfig } from '../sequence/config-registry';
+import type { OpenRange } from '../../data-types';
+import { EntityId } from '../../entities';
+import type { Logger } from '../../common/logger';
+import type { StockRecording } from '../wake-ups/machine-stock';
+import { judgeCounterSpan } from '../assessment';
+import { rotateRanges } from '../clock/clock';
+import { withoutInternalTerminalSwingCount } from '../generate/output-swing-pass';
+import { withOwnStabilityCheck } from '../plan/run-memo';
+import { historiesAskedAtOnce } from '../plan/run-backend';
+import { wholeCounterOf } from '../plan/clock-window-cycle-limit';
+import { LCM_STABILITY_TOLERANCE, trial_wiring, withTrialWiring } from '../plan/unclocked-run-types';
+import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } from '../plan/unclocked-run-types';
+import { alwaysEnabledByConfig, withInserterClocks } from '../plan/unclocked-run-helpers';
+import { runBuild, seamOptionsOf, trialRunOf, type TrialRun } from '../plan/unclocked-run-build';
+import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn } from '../installation';
 import { ExportedItem, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
-import { CIRCUIT_LATENCY_TICKS } from '../common/rule-constants';
+import { CIRCUIT_LATENCY_TICKS } from '../../common/rule-constants';
 
 /**
  * Number of clock start offsets the as-built check tries. Depending on how the clock lines up with the

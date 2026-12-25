@@ -17,9 +17,9 @@ import { primitive_recovery_rows, type PrimitiveRoundRobinPollingAttemptReport, 
 import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
 import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
-import { CLOCK_STARTS } from "../start-dependence";
+import { CLOCK_STARTS } from "../trial/start-dependence";
 import { TargetProductionRate } from "../generate/target-production-rate";
-import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "../trial";
+import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "../trial/trial";
 import { canonicalVerificationJson } from "../search/verification/verification-signature";
 import { finishedClock, roundRobinPollingClockRank, holdsWithMargin, offerWay } from "./round-robin-polling";
 import { roundRobinPollingPlan, RoundRobinPollingNotApplicable, type RoundRobinPollingHandLimit } from "./round-robin-polling-plan";

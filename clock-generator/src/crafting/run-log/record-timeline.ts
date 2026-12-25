@@ -8,7 +8,7 @@ import { windowMap } from "../installation";
 import { SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { runBuild } from "../plan/unclocked-run-build";
 import { SerializableInserterClock } from "../plan/unclocked-run-types";
-import { runClockOnBuild } from "../trial-core";
+import { runClockOnBuild } from "../trial/trial-core";
 import { TimelineRecording } from "./timeline-recording";
 import { InserterClock } from "../sequence/unplanned-inserter-clock";
 

@@ -13,7 +13,7 @@ import { withListedCounters } from './search/verification/provenance';
 import { withNetwork } from './wake-ups/inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { Logger } from '../common/logger';
-import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery } from './disturbance-trial';
+import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery } from './trial/disturbance-trial';
 import { sharedItemDeadlockRisks } from './deadlock-risk';
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from './insights';
 import type { ChestDrillClock } from './generate/chest-drill-windows';
@@ -21,8 +21,8 @@ import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNot
 import { clockBeltLabel } from './clock/clock';
 import { OpenRange } from '../data-types';
 import { primitive_recovery_rows, verificationPlanningConfigOf } from './candidates/round-robin-polling-primitive-policy';
-import { verifiedCheck } from './trial-as-built';
-import { withConfirmationCut } from './confirmation-cut';
+import { verifiedCheck } from './trial/trial-as-built';
+import { withConfirmationCut } from './trial/confirmation-cut';
 import { clockOnlyRunOf, rebuildWindowBlueprints } from './plan/unclocked-run';
 import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run-types';
 import { clockedByConfig } from './plan/unclocked-run-helpers';
@@ -34,13 +34,13 @@ import {
     recoveredOnSampledCounter, recoveryTrialPasses, sharedLaneCheckRead, withSampledCounterRecovery,
     type ClockAssessment, type ClockSharedLaneLoss, type ProofLedgerRow, type RecoveryProof, type SharedLaneCheck,
 } from './assessment';
-import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from './trial';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from './trial-core';
-import { disturbanceTrialOf, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, wakeUpsFromStartsOf } from './trial-long-run';
+import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from './trial/trial';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from './trial/trial-core';
+import { disturbanceTrialOf, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, wakeUpsFromStartsOf } from './trial/trial-long-run';
 import type { WakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
 import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from './clock/clock-strategy';
 import { signalsPerMinuteOf } from './clock/clock-signals';
-import { StartDependence, startDependenceNote } from './start-dependence';
+import { StartDependence, startDependenceNote } from './trial/start-dependence';
 import type { NotMadeClock } from './why-not-stable';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';
 import { judgeSharedLanes, sharedLaneRunsOf } from './shared-lane-verdict';
@@ -52,7 +52,7 @@ import { withTickPurpose } from './run-log/tick-ledger';
 import { captureStaged, stagedCaptureOn, type StagedCapture } from './staged-capture';
 import { currentBuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
-import { mergedClockCheck } from './confirmation-cut';
+import { mergedClockCheck } from './trial/confirmation-cut';
 import { checkedLanesOf } from './checked-lanes';
 import { CheckedLanes } from './checked-lanes-types';
 import { buildToNameOf } from './names/build-names';

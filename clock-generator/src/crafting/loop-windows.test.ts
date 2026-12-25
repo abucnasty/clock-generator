@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LOOP_WINDOW_CHECK_TICKS } from "./trial-long-run";
+import { LOOP_WINDOW_CHECK_TICKS } from "./trial/trial-long-run";
 import { rankingWindowCount } from "./search";
 import { anyFeederCarriesFuel } from "./candidates/loop-windows";
 import { hasPlannedWindowsNotHands } from "./candidates/pitch-pickups";

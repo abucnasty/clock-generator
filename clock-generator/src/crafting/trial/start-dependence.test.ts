@@ -3,10 +3,10 @@ import {
     CLOCK_STARTS, COLD_START_SHIFTS, cycleOf, startDependenceNote, startsReachingTarget, startVerdictOf,
     type StartDependence, type StartOutcome,
 } from "./start-dependence";
-import { clockVerdictOf, type ClockAssessment } from "./assessment";
-import { startDependenceSummary } from "./alternatives-tasks";
-import { startDependenceInsight } from "./insights";
-import type { Config } from "../config";
+import { clockVerdictOf, type ClockAssessment } from "../assessment";
+import { startDependenceSummary } from "../alternatives-tasks";
+import { startDependenceInsight } from "../insights";
+import type { Config } from "../../config";
 
 const outcome = (id: string, reaches_target: boolean, output_items_per_window_cycle: number | null = null, cycle: number[] | null = null, off_bins: StartOutcome["off_bins"] = null, span_items: number | null = null, long_run_keeps_up: boolean | null = null): StartOutcome =>
     ({ id, label: id, reaches_target, output_items_per_window_cycle, cycle, off_bins, span_items, long_run_keeps_up });

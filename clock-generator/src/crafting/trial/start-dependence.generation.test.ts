@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CLOCK_STARTS, startVerdictOf } from "./start-dependence";
-import { generateClockAlternatives } from "./alternatives";
-import { oneUtilityScienceCopy } from "../../tests/configs/small-builds";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { generateClockAlternatives } from "../alternatives";
+import { oneUtilityScienceCopy } from "../../../tests/configs/small-builds";
+import { quiet } from "../generate-blueprint-test-helpers";
 
 describe("a build generated with and without the check", () => {
     it("tries every clock from every start when the config asks, the cold start deciding its own entry", async () => {

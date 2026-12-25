@@ -39,7 +39,7 @@ pub use recording::drops as drops_record;
 /// Export-belt demand and delivery shortfalls. [`shortfalls_of_window_cycle`](crate::export::shortfalls_of_window_cycle)
 /// judges a recorded window cycle. Loss trials judge the fillers' drops over bins.
 /// See `clock-generator-core/crates/core/src/execution/exports.rs` for both judgments and
-/// `clock-generator/src/crafting/export-delivery.ts` for the TypeScript description of belt demand.
+/// `clock-generator/src/crafting/trial/export-delivery.ts` for the TypeScript description of belt demand.
 pub mod export {
     pub(crate) use crate::execution::exports::{item_label_in_error, recipe_label_in_error};
     pub use crate::execution::exports::{
@@ -65,7 +65,7 @@ pub mod keys {
 }
 /// Loss trials and recovery judgments. [`loss_trials`](crate::loss::loss_trials) applies disturbances and checks
 /// subsequent output in `clock-generator-core/crates/core/src/execution/loss.rs`. The TypeScript trial
-/// descriptions and counting rules are in `clock-generator/src/crafting/disturbance-trial.ts`.
+/// descriptions and counting rules are in `clock-generator/src/crafting/trial/disturbance-trial.ts`.
 pub mod loss {
     pub use crate::execution::loss::continuation;
     pub use crate::execution::loss::{

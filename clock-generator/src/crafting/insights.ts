@@ -1,11 +1,11 @@
 import { sameItem } from '../data/item-ref';
 import { assumedCopySpacings, droppedOntoSharedLanes } from './shared-lane-verdict-types';
 import { buildLanesOf, sharedLanesOf } from './checked-lanes-types';
-import type { DisturbanceTrialVerdict } from './disturbance-trial';
+import type { DisturbanceTrialVerdict } from './trial/disturbance-trial';
 import { describeSharedItem, type SharedItemDeadlockRisk } from './deadlock-risk';
 import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';
-import type { StartDependence } from './start-dependence';
+import type { StartDependence } from './trial/start-dependence';
 import type { WakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
 import { notTriedSentence } from './why-not-stable';
 import { OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBeltPickups } from '../config/pickup-calibration';

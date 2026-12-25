@@ -77,7 +77,7 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   step of the generation shows in seconds. On the first the tightening of the selected clock reaches zero wakeups, on the second late openings
   find the clock with fewer wakeups, and on the third one swing count is start-dependent
   (`src/crafting/generate/tighten-verified-clock.generation.test.ts`, `src/crafting/tighten-worker-parity.generation.test.ts`,
-  `src/crafting/start-dependence.generation.test.ts`). The hands and rates are chosen for that, not taken from a build in the game.
+  `src/crafting/trial/start-dependence.generation.test.ts`). The hands and rates are chosen for that, not taken from a build in the game.
 - `recorded-clock.ts` (`recordedClockOf`): the selected clock of a job of the record, for a test that checks a given clock and
   generates none.
 - `isolated-output-swing-pair.ts` (`isolatedPair`): two copies of one copper cable assembler, each dropping onto a buffer line

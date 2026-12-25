@@ -6,8 +6,8 @@ import { EntityRouteError, type AlwaysOnReason, type AlwaysOnReasons } from '../
 import type { SerializableClockWindows } from '../clock/clock';
 import { BlueprintGenerationResult } from '../plan/unclocked-run-types';
 import { UnclockedRun, unclockedRun } from '../plan/unclocked-run-build';
-import type { AsBuiltRun } from '../trial-as-built';
-import type { DisturbanceTrialVerdict } from '../disturbance-trial';
+import type { AsBuiltRun } from '../trial/trial-as-built';
+import type { DisturbanceTrialVerdict } from '../trial/disturbance-trial';
 import type { MarginFailure } from './round-robin-polling';
 import type { CoordinatedSourcesPart } from './coordinated-sources-parts';
 import type { EnableControl, SourceControl } from '../clock/strategy-catalog';

@@ -123,7 +123,7 @@ export { AlwaysOnReason, AlwaysOnReasons } from '../crafting/clock/enable-contro
 export { generateClockAlternatives, runRegionLayerTask } from '../crafting/alternatives';
 export type { SmallerTimeStudyAllowanceState } from '../crafting/alternatives-types';
 export type { CheckedGroupedPart } from '../crafting/candidates/coordinated-sources-parts';
-export type { ConfirmationCutEvent, TaskConfirmationCut } from '../crafting/confirmation-cut';
+export type { ConfirmationCutEvent, TaskConfirmationCut } from '../crafting/trial/confirmation-cut';
 export { observeFills } from '../crafting/generate/fill-report';
 export { regionCutOf } from '../crafting/region-layer';
 export type { StableClockOnOffer } from '../crafting/search';
@@ -341,7 +341,7 @@ export { computeMachineTargetRates } from '../crafting/generate/machine-target-r
 export type { MachineTargetRate } from '../crafting/generate/machine-target-rates';
 export { targetRateMaxOf, type TargetRateMax } from '../crafting/plan/max-rate';
 export type { ClockInsight, MachineFactsEntry, SwingComparison } from '../crafting/insights-core';
-export type { DisturbanceTrialVerdict, TrialCount } from '../crafting/disturbance-trial';
+export type { DisturbanceTrialVerdict, TrialCount } from '../crafting/trial/disturbance-trial';
 export type { OscillationFacts, OutputReason } from '../crafting/assessment';
 export { whyNotStable, whyNotStableClockOf } from '../crafting/why-not-stable';
 export type { NotMadeClock, SpareTime, WhyNotStable, WhyNotStableBuild, WhyNotStableCause, WhyNotStableClock } from '../crafting/why-not-stable';
@@ -408,7 +408,7 @@ export type {
     ReturnWitnessPartialCopyPart,
     ReturnWitnessScope,
 } from "../crafting/assessment";
-export { hasPricedProof, priceClockLedger } from "../crafting/priced-proof";
+export { hasPricedProof, priceClockLedger } from "../crafting/trial/priced-proof";
 export { clockHash } from "../crafting/clock/clock-identity";
 
 export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "../crafting/kepler/compare";

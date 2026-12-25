@@ -7,7 +7,7 @@ import type { Config } from "../../../src/config";
 import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import type { SerializableClockWindows } from "../../../src/crafting/clock/clock";
-import { runClockOnBuild, type ClockTrialOptions } from "../../../src/crafting/trial-core";
+import { runClockOnBuild, type ClockTrialOptions } from "../../../src/crafting/trial/trial-core";
 import { OpenRange } from "../../../src/data-types";
 
 /**

@@ -21,7 +21,7 @@ import { copiesCheckKeys, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
 import { isNotChecked } from "./assessment";
-import { deciderBuildOrderOf } from "./trial-core";
+import { deciderBuildOrderOf } from "./trial/trial-core";
 import { withTrialWiring } from "./plan/unclocked-run-types";
 
 /**
