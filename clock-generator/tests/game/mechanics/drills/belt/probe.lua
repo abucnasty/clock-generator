@@ -12,12 +12,15 @@
 -- end with the item stacks on the ground: [u, v, count] in tiles.
 -- A cell with joins also logs, in the info, which neighbouring belts the game holds as one transport line: [update, left lane, right lane] at
 -- each change, one digit a pair of belts from the start, 1 for one line.
+-- A cell with an arm has a legendary stack inserter left of tile 1 and a chest behind it, and its rows end with an empty list of ground
+-- stacks and the arm: [items held, status, u and v of the hand, [ids of the iron plates on the belt]].
 local _, _ = ...
 local DIRECTIONS = {north = defines.direction.north, east = defines.direction.east, south = defines.direction.south, west = defines.direction.west}
 local FRAMES = {north = {u = {0, -1}, v = {1, 0}}, east = {u = {1, 0}, v = {0, 1}}, south = {u = {0, 1}, v = {-1, 0}}, west = {u = {-1, 0}, v = {0, -1}}}
 -- where the drill stands, as the step from the belt's tile to the drill
 local SIDES = {left = {0, -1}, right = {0, 1}, behind = {-1, 0}, ahead = {1, 0}}
 local SIZES = {["burner-mining-drill"] = 2, ["electric-mining-drill"] = 3, ["big-mining-drill"] = 5}
+local PLATE = "iron-plate"
 local WIDTH, HEIGHT, COLUMNS = 64, 64, 6
 
 local lab, cells = nil, {}
@@ -76,10 +79,31 @@ local function log_joins(cell, t)
     if not last or last[2] ~= now[1] or last[3] ~= now[2] then table.insert(cell.joins, {t, now[1], now[2]}) end
 end
 
+-- the inserter's direction is the side it picks up from
+local function build_arm(cell, create)
+    local spec, frame = cell.spec, FRAMES[cell.spec.direction]
+    local drops = spec.arm.job == "drops"
+    local facing = drops and -1 or 1
+    local direction
+    for name, vector in pairs(FRAMES) do
+        if vector.u[1] == facing * frame.v[1] and vector.u[2] == facing * frame.v[2] then direction = DIRECTIONS[name] end
+    end
+    local chest = create({name = "steel-chest", position = cell.at(1, -2)})
+    local arm = create({name = "stack-inserter", quality = "legendary", position = cell.at(1, -1), direction = direction})
+    if drops then
+        chest.insert({name = PLATE, count = 4800})
+    else
+        arm.set_filter(1, spec.ore)
+        arm.use_filters = true
+    end
+    cell.arm, cell.chest = arm, chest
+end
+
 local function build(index, spec)
     local force = game.create_force("drill-belt-" .. index)
     force.belt_stack_size_bonus = spec.capacity - 1
     force.mining_drill_productivity_bonus = spec.productivity
+    if spec.arm then force.bulk_inserter_capacity_bonus = 11 end
     local frame = FRAMES[spec.direction]
     local ox, oy = ((index - 1) % COLUMNS) * WIDTH + 0.5, math.floor((index - 1) / COLUMNS) * HEIGHT + 0.5
     local function at(u, v) return {x = ox + u * frame.u[1] + v * frame.v[1], y = oy + u * frame.u[2] + v * frame.v[2]} end
@@ -89,6 +113,7 @@ local function build(index, spec)
     end
     local cell = {spec = spec, belts = {}, drills = {}, ores = {}, lines = {}, at = at, force = force}
     if not spec.belt_after then build_belts(cell) end
+    if spec.arm and spec.arm.built == "first" then build_arm(cell, create) end
     local powered = false
     for i, placed in ipairs(spec.drills) do
         local size, side = SIZES[placed.type], SIDES[placed.side]
@@ -149,17 +174,25 @@ local function build(index, spec)
         end
         cell.drills[i], cell.ores[i] = drill, ores
     end
+    if spec.arm and spec.arm.built == "last" then build_arm(cell, create) end
     if spec.belt_after == 0 then build_belts(cell) end
-    if spec.frozen then cell.gate = gate(create({name = "constant-combinator", position = at(1, -2)}), cell.belts) end
+    if spec.frozen then cell.gate = gate(create({name = "constant-combinator", position = at(1, spec.arm and -4 or -2)}), cell.belts) end
     if spec.off then cell.switch = gate(create({name = "constant-combinator", position = at(4, -4)}), cell.drills) end
     read_lines(cell)
     info.cells[index] = {name = spec.name, capacity = force.belt_stack_size_bonus + 1, productivity = force.mining_drill_productivity_bonus, drills = {}}
+    if spec.arm and spec.arm.plates then
+        -- they stand at 64/256 and 128/256 from the end of the tile and move to the end before the drill's first drop
+        info.cells[index].plates = {}
+        for i, place in ipairs({0.25, 0.5}) do
+            info.cells[index].plates[i] = cell.lines[1][2].insert_at(place, {name = PLATE, count = spec.capacity}, spec.capacity)
+        end
+    end
     if spec.joins then cell.joins = {}; info.cells[index].joins = cell.joins end
     return cell
 end
 
 local function row_of(cell, t)
-    local drills, lanes = {}, {}
+    local drills, lanes, plates = {}, {}, {}
     for i, drill in ipairs(cell.drills) do
         local ore = 0
         for _, resource in ipairs(cell.ores[i]) do if resource.valid then ore = ore + resource.amount end end
@@ -169,7 +202,9 @@ local function row_of(cell, t)
         local stacks = {}
         for u, lines in ipairs(cell.lines) do
             for _, stack in ipairs(lines[lane].get_detailed_contents()) do
-                assert(stack.stack.name == cell.spec.ore, "another item on the belt")
+                local plate = cell.arm and stack.stack.name == PLATE
+                assert(plate or stack.stack.name == cell.spec.ore, "another item on the belt")
+                if plate then plates[#plates + 1] = stack.unique_id end
                 stacks[#stacks + 1] = string.format("%d,%d,%.10g,%d", u, stack.unique_id, stack.position * 256, stack.stack.count)
             end
         end
@@ -184,6 +219,12 @@ local function row_of(cell, t)
         end
         ground = ",[" .. table.concat(stacks, ",") .. "]"
     end
+    if cell.arm then
+        local held, hand, origin, frame = cell.arm.held_stack, cell.arm.held_stack_position, cell.at(0, 0), FRAMES[cell.spec.direction]
+        local x, y = hand.x - origin.x, hand.y - origin.y
+        ground = string.format(",[],[%d,%d,%.10g,%.10g,[%s]]", held.valid_for_read and held.count or 0, cell.arm.status,
+            x * frame.u[1] + y * frame.u[2], x * frame.v[1] + y * frame.v[2], table.concat(plates, ","))
+    end
     return string.format("[%d,[%s],[%s]", t, table.concat(drills, ","), table.concat(lanes, ",")), ground
 end
 
@@ -196,7 +237,7 @@ local function act(cell, t)
                 local line = cell.lines[spec.tiles][lane]
                 for _, stack in ipairs(line.get_detailed_contents()) do
                     if stack.position == 0 then
-                        took = took + line.remove_item({name = spec.ore, count = stack.stack.count})
+                        took = took + line.remove_item({name = stack.stack.name, count = stack.stack.count})
                     end
                 end
             else
@@ -249,8 +290,15 @@ script.on_nth_tick(1, function()
             end
         end
         if t == cell.spec.ticks then
+            local origin, frame = cell.at(0, 0), FRAMES[cell.spec.direction]
+            if cell.arm then
+                local arm, drop, pickup = cell.arm, cell.arm.drop_position, cell.arm.pickup_position
+                info.cells[index].arm = {hand = arm.inserter_target_pickup_count,
+                    drop = {u = (drop.x - origin.x) * frame.u[1] + (drop.y - origin.y) * frame.u[2], v = (drop.x - origin.x) * frame.v[1] + (drop.y - origin.y) * frame.v[2]},
+                    pickup = {u = (pickup.x - origin.x) * frame.u[1] + (pickup.y - origin.y) * frame.u[2], v = (pickup.x - origin.x) * frame.v[1] + (pickup.y - origin.y) * frame.v[2]},
+                    drops_on = arm.drop_target and arm.drop_target.name, takes_from = arm.pickup_target and arm.pickup_target.name}
+            end
             for i, drill in ipairs(cell.drills) do
-                local origin, frame = cell.at(0, 0), FRAMES[cell.spec.direction]
                 local x, y = drill.drop_position.x - origin.x, drill.drop_position.y - origin.y
                 local target
                 for u, belt in ipairs(cell.belts) do if drill.drop_target == belt then target = u end end

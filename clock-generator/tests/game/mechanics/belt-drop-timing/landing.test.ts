@@ -15,7 +15,12 @@ const recording = (name: string): TrimmedRecording => {
     return cache.get(name)!;
 };
 /** Ticks from the pickup to the first try, by kind and quality */
-const waitOf = (scenario: DropCase): number => (FIRST_TRIES as Record<string, Record<string, number>>)[scenario.inserter][scenario.quality!];
+const waitOf = (scenario: DropCase): number => {
+    // the legendary bulk inserter is in no run on ARMS: its first try is that of `kinds-1`, `-3` and `-4`
+    const wait = scenario.inserter === "bulk-inserter" && scenario.quality === "legendary" ? 4 : (FIRST_TRIES as Record<string, Record<string, number>>)[scenario.inserter][scenario.quality!];
+    if (wait === undefined) throw new Error(`${scenario.name}: no first try known`);
+    return wait;
+};
 
 interface Cell {run: DropRun; scenario: DropCase; approach: Approach; spot: number; kept: TrimmedScenario; lane: KeptLane; ready: ReadyTick[]; from: number}
 const read = new Map<string, Cell[]>();
@@ -24,7 +29,7 @@ function cells(run_name: string): Cell[] {
     if (!read.has(run_name)) read.set(run_name, keptScenarios(run(run_name)).filter(it => !it.brief).map((scenario): Cell => {
         const from = scenario.go ?? run(run_name).go, kept = recording(run_name).scenarios[scenario.name];
         return {run: run(run_name), scenario, approach: scenario.approach, spot: spotOf(scenario.approach), kept, lane: kept.lane!, from,
-            ready: readyTicks(recording(run_name), scenario.name, waitOf(scenario), from + run(run_name).ticks)};
+            ready: readyTicks(recording(run_name), scenario.name, waitOf(scenario), from + (scenario.ticks ?? run(run_name).ticks))};
     }));
     return read.get(run_name)!;
 }
@@ -89,7 +94,7 @@ describe("the landing rule on a lane that the game holds as one line", () => {
 
     test("a stack exactly on the drop spot holds the hand up; a hand never dropped while one stood there", () => {
         let ticks = 0;
-        for (const it of lineCells(NAMED_RUNS.map(each => each.name))) for (const tick of it.ready) if (tick.places.includes(it.spot)) {
+        for (const it of lineCells(NAMED_RUNS.map(each => each.name).filter(name => name !== "joins-turbo"))) for (const tick of it.ready) if (tick.places.includes(it.spot)) {
             ticks++;
             expect(tick.landed, `${it.scenario.name} tick ${tick.tick}`).toBeNull();
         }
@@ -284,5 +289,74 @@ describe("a lane that stands full up to the drop spot and moves on only when a s
         expect(result).toMatchObject({early: 0, late: 0, elsewhere: []});
         expect(new Set(standing.map(it => it.scenario.inserter)).size).toBe(5);
         expect(standing.filter(it => it.scenario.consumer)).toHaveLength(12);
+    });
+});
+
+describe("a bend that runs from the side onto another belt right after the drop, or one straight belt later, at belt stack 4 and 1", () => {
+    const joins = cells("joins-turbo"), bends = joins.filter(it => it.scenario.onto);
+    const isOuter = (it: Cell) => /-(over|behind)$/.test(it.approach);
+
+    test.each([["inner", false, 23, 106, 53], ["outer", true, 18, 295, 148]] as const)("the %s lane has the drop spot of any bend: the first stack on an empty lane lands 32 past it", (_, outer, count, length, spot) => {
+        const mine = bends.filter(it => isOuter(it) === outer);
+        expect(mine).toHaveLength(count);
+        for (const it of mine) expect([it.lane.length, it.spot], it.scenario.name).toEqual([length, spot]);
+        const empty = mine.filter(it => it.ready[0].places.length === 0);
+        expect(empty.length).toBeGreaterThanOrEqual(8);
+        for (const it of empty) expect(it.ready[0].landed, it.scenario.name).toBe(spot + STEP);
+    });
+
+    // ticks after the chest is filled: the receiving belt is empty until about 50, and its end shuts at 240
+    test.each([
+        ["inner", "empty", false, 0, 50, {ticks: 472, drops: 380}], ["inner", "moving with gaps", false, 50, 240, {ticks: 2_254, drops: 1_303}], ["inner", "backed up", false, 240, 9_999, {ticks: 6_426, drops: 839}],
+        ["outer", "empty", true, 0, 50, {ticks: 208, drops: 144}], ["outer", "moving with gaps", true, 50, 240, {ticks: 915, drops: 607}], ["outer", "backed up", true, 240, 9_999, {ticks: 3_145, drops: 570}],
+    ] as const)("%s lane, receiving belt %s: the rule for one line gives every drop tick and landing", (_lane, _state, outer, from, to, seen) => {
+        const ticks = bends.filter(it => isOuter(it) === outer).flatMap(it => it.ready.filter(({tick}) => tick - it.from >= from && tick - it.from < to).map(tick => ({it, tick})));
+        const {ticks: all, drops, ...wrong} = compare(ticks);
+        expect(wrong).toEqual({early: 0, late: 0, elsewhere: []});
+        expect({ticks: all, drops}).toEqual(seen);
+    });
+
+    test("the bend was one line with its neighbours in every tick a hand was ready", () => {
+        for (const it of bends) for (const {tick} of it.ready) expect(lineState(it.lane, it.approach, tick), it.scenario.name).toBe("one");
+    });
+
+    test("a stack 1 to 10 behind the inner lane's spot does not hold the hand up, although the new stack then stands 21 from the end of the line", () => {
+        const close = bends.filter(it => !isOuter(it)).flatMap(it => it.ready.filter(({places}) => Math.max(...places.filter(place => place <= it.lane.length)) - it.spot >= -10
+            && places.every(place => place < it.spot)).map(tick => tick.landed! - it.spot));
+        expect(close).toHaveLength(25);
+        expect(new Set(close)).toEqual(new Set([STEP]));
+    });
+
+    // the inner lane alone: the end of the outer lane is not in the part of the lane that is kept
+    test("when the first stack leaves the bend, the next one moves a full step only from a whole stack behind it; from closer it waits until the first stack is at the end", () => {
+        let whole = 0;
+        const closer: [first: number, next: number, moved: number][] = [];
+        for (const it of bends.filter(each => !isOuter(each) && !each.scenario.onto!.gap)) {
+            const paths = it.lane.stacks.map(([, from, start, ...moves]) => {
+                const places = new Map([[from, start]]);
+                let tick = from, place = start;
+                for (let at = 0; at < moves.length; at += 2) for (let n = 0; n < moves[at]; n++) places.set(++tick, place += moves[at + 1]);
+                return {last: tick, places};
+            });
+            const end = it.from + it.scenario.ticks!;
+            for (const {last, places} of paths) {
+                // places from the end of the line, as the first stack left it: it had less than a step to go
+                const first = it.lane.length - places.get(last)!;
+                if (first >= STEP || last >= end) continue;
+                const behind = paths.filter(path => path.places.has(last) && path.places.has(last + 1)).map(path => [it.lane.length - path.places.get(last)!, it.lane.length - path.places.get(last + 1)!]);
+                if (!behind.length) continue;
+                const [next, then] = behind.reduce((a, b) => a[0] < b[0] ? a : b);
+                if (next - first >= 64) { whole++; expect(next - then, `${it.scenario.name} tick ${last}`).toBe(STEP); }
+                else closer.push([first, next, next - then]);
+            }
+        }
+        expect(whole).toBe(1_991);
+        expect(closer).toHaveLength(36);
+        for (const [first, next, moved] of closer) {
+            expect(first).toBe(21);
+            // up to the end of the line the next one only closes up to a whole stack behind the first, then it moves the rest of the step
+            const closed = Math.min(next, Math.max(next - first, 64));
+            expect(moved, `${next} from the end`).toBe(next - closed + STEP - first);
+        }
     });
 });
