@@ -19,8 +19,8 @@ const output_only_run = vi.hoisted(() => ({
     checks: [] as SimulationStabilityCheck[],
 }));
 
-vi.mock("./tick-ledger", async importOriginal => {
-    const actual = await importOriginal<typeof import("./tick-ledger")>();
+vi.mock("./run-log/tick-ledger", async importOriginal => {
+    const actual = await importOriginal<typeof import("./run-log/tick-ledger")>();
     return {
         ...actual,
         withTickPurpose: <T>(...args: Parameters<typeof actual.withTickPurpose<T>>): T => {

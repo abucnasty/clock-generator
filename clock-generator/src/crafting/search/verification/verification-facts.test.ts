@@ -19,7 +19,7 @@ import * as core from "../../plan/core-check";
 import * as graph from "../../facts/to-planner-facts";
 import * as planning from "../../plan/unclocked-run";
 import { OutputShareAllocationError } from "../../sequence/cycle/output-shares";
-import { reasonOf } from "../../maker-log";
+import { reasonOf } from "../../run-log/maker-log";
 import { withRunMemo } from "../../plan/run-memo";
 import * as trials from "../../trial";
 import * as spans from "../../trial-core";

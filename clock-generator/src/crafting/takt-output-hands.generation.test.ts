@@ -11,7 +11,7 @@ import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-p
 import * as exportWindows from "./chest-drill-windows";
 import { generateClockForConfig } from "./generate-clock";
 import type { AsBuiltStabilityCheck } from "./assessment";
-import { withMakerLog, type MakerLogEvent } from "./maker-log";
+import { withMakerLog, type MakerLogEvent } from "./run-log/maker-log";
 import type { NotMadeClock } from "./why-not-stable";
 import { withQuietSampledStarts } from "./plan/run-memo";
 import { currentRunMemo } from "./plan/run-backend";
@@ -20,7 +20,7 @@ import * as taktHands from "./plan/takt-output-hands";
 import { checkedClock, clockOfPlan } from "./plan/unclocked-run";
 import * as unclockedRuns from "./plan/unclocked-run";
 import { unclockedRun } from "./plan/unclocked-run-build";
-import * as tickLedger from "./tick-ledger";
+import * as tickLedger from "./run-log/tick-ledger";
 import * as trialWindows from "./trial-windows";
 import { firstClockSpan } from "./trial-core";
 import * as trialCore from "./trial-core";

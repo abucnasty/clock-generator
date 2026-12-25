@@ -21,13 +21,13 @@ import { createHash } from "crypto";
 import type { Config } from "../config/schema";
 import { generateStageAlternatives } from "./alternatives";
 import { type ClockAlternative, type ClockAlternativesResult } from "./alternatives-types";
-import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
+import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./run-log/maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
 import { clockProofOf, type ClockProof } from "./assessment";
 import type { JudgedOutputWait } from "./output-swing-pass";
 import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedExhaustive } from "./staged-exhaustive";
-import { tickLedgerMark, tickLedgerSince } from "./tick-ledger";
+import { tickLedgerMark, tickLedgerSince } from "./run-log/tick-ledger";
 
 /** How much a staged generation runs: today's fresh deeper run (the default and the comparison anchor), or that run and layer 2 after it */
 export type StagedCoverage = "deeper-as-today" | "exhaustive";

@@ -1,17 +1,17 @@
-import type { WindowCycle } from "../common/subtick-window-cycle";
-import { windowCycleTicks } from "../common/subtick-window-cycle";
-import type { Config } from "../config";
-import { rateDecimal } from "../config/setpoint-rate";
-import type { OpenRange } from "../data-types";
-import { EntityId } from "../entities/entity-id";
-import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
-import type { SerializableClockWindows } from "./clock";
+import type { WindowCycle } from "../../common/subtick-window-cycle";
+import { windowCycleTicks } from "../../common/subtick-window-cycle";
+import type { Config } from "../../config";
+import { rateDecimal } from "../../config/setpoint-rate";
+import type { OpenRange } from "../../data-types";
+import { EntityId } from "../../entities/entity-id";
+import type { ClockAlternative, ClockAlternativeRun } from "../alternatives-types";
+import type { SerializableClockWindows } from "../clock";
 import { findTopologyOf } from "./find-topology";
-import type { OutputSwingPass } from "./output-swing-pass";
-import { findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "./search";
+import type { OutputSwingPass } from "../output-swing-pass";
+import { findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "../search";
 import { ticksSoFar } from "./tick-ledger";
-import { shiftRangesForCircuitLatency, windowKey, windowRecords } from "./installation";
-import type { AsBuiltStabilityCheck } from "./assessment";
+import { shiftRangesForCircuitLatency, windowKey, windowRecords } from "../installation";
+import type { AsBuiltStabilityCheck } from "../assessment";
 
 import { type FindConfirmation, type FindPreviewEvent, type FindPreviewIssued, type FindWithdrawal } from "./find-preview-events";
 

@@ -8,7 +8,7 @@ import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { laneFactsOfConfig } from "../entities/traits/build-traits";
 import { OutputBeltSchema, outputBeltProblems } from "../config/output-belt";
-import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
+import { withTickLedger, type TickLedgerRow } from "./run-log/tick-ledger";
 import { judgeSharedLanes } from "./shared-lane-verdict";
 import { recordedClockOf } from "../../tests/configs/recorded-clock";
 

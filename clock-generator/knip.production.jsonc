@@ -68,7 +68,7 @@
     // observeFills: tests and blast.blastrun.ts, which loads it by path
     "src/crafting/fill-report.ts": ["exports"],
     // MAKER_LOG_EVENTS: only tests read it
-    "src/crafting/maker-log.ts": ["exports"],
+    "src/crafting/run-log/maker-log.ts": ["exports"],
     // game harness: matchBuiltInserters and CachedHarnessSession, only tests read them
     "src/harness/factorio-harness.ts": ["exports"],
     // game harness: builtClockIdentity, only tests read it

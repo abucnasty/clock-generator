@@ -17,7 +17,7 @@ import { currentRegionScope, withRegionScope, type RegionScope } from "./candida
 import * as study from "./candidates/time-study-windows";
 import { EntityRouteError } from "./enable-control-router";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
-import { MAKER_REASON_CODES, type MakerLogEvent } from "./maker-log";
+import { MAKER_REASON_CODES, type MakerLogEvent } from "./run-log/maker-log";
 import * as passes from "./output-swing-pass";
 import * as outputSwingLimit from "./plan/output-swing-limit";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";

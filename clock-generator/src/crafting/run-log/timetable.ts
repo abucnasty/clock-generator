@@ -1,5 +1,5 @@
-import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
-import type { OpenRange } from "../data-types";
+import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
+import type { OpenRange } from "../../data-types";
 
 /**
  * The timetable of a run for the maker log (scripts/blast/MAKER-LOG.md): for each inserter and each of its windows, the

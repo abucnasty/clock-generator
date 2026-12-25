@@ -1,4 +1,4 @@
-import { type ItemRef } from "../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 export type TimelineValue = number | string | ItemRef | null;
 /** Step changes, including the initial value at tick 0. Values hold until the next change. */
 export interface TimelineSeries {

@@ -27,7 +27,7 @@ import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unc
 import { OutputCyclePlan, usesMachineOutputShares } from './sequence/cycle/output-cycle';
 import { ignoredLcmItemsOf } from './plan/allocation';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
-import { CodedError, reasonOf } from './maker-log';
+import { CodedError, reasonOf } from './run-log/maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { TargetProductionRate } from './target-production-rate';
 import { DisturbanceTrialAssessment } from './trial';

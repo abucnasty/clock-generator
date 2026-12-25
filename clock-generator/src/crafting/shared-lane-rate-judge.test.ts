@@ -9,7 +9,7 @@ import { automationRow } from "../test-data/automation-row";
 import { judgeSharedLanes, ladderInputsOf, rateOpenCaseOfBuild, sharedLaneRunsOf } from "./shared-lane-verdict";
 import { BehindTarget, CopyMade } from "./shared-lane-verdict-types";
 import { copiesSpanOf, growing, ladderRunOf, rateBehind, runAlone, RunOfCopies, shortfallsSpanOf, TargetRates } from "./shared-lane-verdict-runs";
-import { withTickLedger } from "./tick-ledger";
+import { withTickLedger } from "./run-log/tick-ledger";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
 const FIXTURES = path.join(__dirname, "fixtures");

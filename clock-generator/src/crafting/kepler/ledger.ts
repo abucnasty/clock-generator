@@ -1,6 +1,6 @@
 import { KEPLER_RULE } from "../clock-strategy";
 import { currentRunBackend, runBackendCounts, type RunBackend, type RunCounts } from "../plan/run-backend";
-import { tickLedgerOn, withTickLedger, type TickLedgerCount } from "../tick-ledger";
+import { tickLedgerOn, withTickLedger, type TickLedgerCount } from "../run-log/tick-ledger";
 import type { Binding } from "./occurrence";
 
 type Outcome = { kind: "verified" | "abstain" | "rejected" | "error"; reason?: string };

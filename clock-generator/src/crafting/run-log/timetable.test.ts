@@ -1,12 +1,12 @@
 import path from "node:path";
-import { readCommittedJson } from "../../tests/committed-data.cjs";
+import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import { describe, expect, it } from "vitest";
-import { Config, ConfigSchema } from "../config/schema";
-import { Logger } from "../common/logger";
-import { OpenRange } from "../data-types";
+import { Config, ConfigSchema } from "../../config/schema";
+import { Logger } from "../../common/logger";
+import { OpenRange } from "../../data-types";
 import { clockWindowsOf, InserterTimetableRecord, rangesOfWindowPart, timetableOf, WindowRange } from "./timetable";
-import { runClockOnBuild } from "./trial-core";
-import { observeFills, type FillReport } from "./fill-report";
+import { runClockOnBuild } from "../trial-core";
+import { observeFills, type FillReport } from "../fill-report";
 
 /**
  * The timetable reads, in each tick after the inserters' update (simulation/tick-phases.ts): whether the inserter's phase
@@ -197,6 +197,6 @@ it("matches every recorded timetable tick and hand of the explicit-supply gear b
         factorio_states: false, machine_stock: true, stock_detail: "hands"}).machine_stock!;
     const captured = {line: lineOf(config, windows, true), records: records.map(r => ({id: r.inserter_id, first: r.first_tick, last:r.last_tick,
         rows:Array.from({length:r.last_tick-r.first_tick+1},(_,n) => {const t=n+r.first_tick;return [r.at(t),r.heldAt(t),r.positionAt(t)];})})), stock};
-    const expected = readCommittedJson(path.join(__dirname, "fixtures/explicit-supply-gear-timetable.json.zst"));
+    const expected = readCommittedJson(path.join(__dirname, "..", "fixtures/explicit-supply-gear-timetable.json.zst"));
     expect(JSON.parse(JSON.stringify(captured))).toEqual(expected);
 });

@@ -10,7 +10,7 @@ import { canonicalKey } from "./canonical-key";
 import { currentRunMemo } from "./run-backend";
 import { sampledStartInputs, type SampledStart } from "./sampled-start-memo";
 import type { RunOptions } from "./unclocked-run-types";
-import { beginTickLoop, withSampledRunWork, withTickLedger, type TickLedgerCount } from "../tick-ledger";
+import { beginTickLoop, withSampledRunWork, withTickLedger, type TickLedgerCount } from "../run-log/tick-ledger";
 
 const measured = { holds: true, actual_output_items: 96, expected_output_items: 96, used_lcm: 2,
     repeat_window_cycles: 2, repeat_output_items: 192 };

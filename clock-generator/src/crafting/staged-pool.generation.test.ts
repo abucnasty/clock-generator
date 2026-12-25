@@ -12,7 +12,7 @@ import * as roundRobinPolling from "./candidates/round-robin-polling";
 import * as phaseShiftedBatch from "./candidates/phase-shifted-batch";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as study from "./candidates/time-study-windows";
-import { CodedError, reasonOf } from "./maker-log";
+import { CodedError, reasonOf } from "./run-log/maker-log";
 import { otherSwingCountsOffered } from "./plan/allocation";
 import { withStagedCapture, type StagedCapture, type StagedSlotRow } from "./staged-capture";
 import { valueKeyOf, type StagedResult } from "./staged";

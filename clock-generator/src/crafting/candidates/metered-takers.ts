@@ -14,7 +14,7 @@ import { marginFailureOf, marginReasonOf, marginText } from "./round-robin-polli
 import { MARGIN_SHIFT_TICKS } from "./round-robin-polling-plan";
 import { withSecondaryPlanningProvenance } from "../round-robin-polling-primitive-policy";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
-import { CodedError, reasonOf } from "../maker-log";
+import { CodedError, reasonOf } from "../run-log/maker-log";
 import { windowRecords } from "../installation";
 import type { Logger } from "../../common/logger";
 

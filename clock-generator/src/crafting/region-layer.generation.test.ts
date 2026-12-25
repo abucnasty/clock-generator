@@ -6,7 +6,7 @@ import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives } from "./alternatives-plan";
 import { type ClockAlternativeContext, type ClockAlternativesResult } from "./alternatives-types";
 import type { Config } from "../config/schema";
-import type { MakerLogEvent } from "./maker-log";
+import type { MakerLogEvent } from "./run-log/maker-log";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { decidersOf } from "./candidates/region-copies";
 import type { BuildRegions } from "./graph/build-regions";

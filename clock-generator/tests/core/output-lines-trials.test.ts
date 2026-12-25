@@ -8,7 +8,7 @@ import { outputLinesOfRun } from "../../src/crafting/plan/core-result";
 import { currentRunBackend, runBackendCounts } from "../../src/crafting/plan/run-backend";
 import { clockOnlyRunOf } from "../../src/crafting/plan/unclocked-run";
 import { runBuild, trialRunOf } from "../../src/crafting/plan/unclocked-run-build";
-import { withTickLedger, type TickLedgerCount } from "../../src/crafting/tick-ledger";
+import { withTickLedger, type TickLedgerCount } from "../../src/crafting/run-log/tick-ledger";
 import { itemRef, recipeRef } from "../../src/data/item-ref";
 import { coreMissing } from "./core-backend";
 

@@ -15,7 +15,7 @@ import { stockSeriesOf } from '../../../../src/crafting/wake-ups/machine-stock';
 import { lossId } from '../../../../src/crafting/disturbance-trial';
 import { excessLossOf } from '../../../../src/crafting/random-margins';
 import { clockIdentity } from '../../../../src/crafting/clock-identity';
-import { recordSimulationTimeline } from '../../../../src/crafting/record-timeline';
+import { recordSimulationTimeline } from '../../../../src/crafting/run-log/record-timeline';
 import { EntityId } from '../../../../src/entities';
 import { GROUP_GAP_TILES } from '../../../../src/crafting/installation';
 import { reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';

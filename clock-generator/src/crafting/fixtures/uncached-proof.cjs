@@ -2,7 +2,7 @@
 
 const { parentPort, workerData } = require("node:worker_threads");
 const { openNativeSession } = require("../../../dist/node");
-const { withMakerLog } = require("../../../dist/crafting/maker-log");
+const { withMakerLog } = require("../../../dist/crafting/run-log/maker-log");
 const { currentRunBackend, runBackendCounts } = require("../../../dist/crafting/plan/run-backend");
 const { withRunMemo } = require("../../../dist/crafting/plan/run-memo");
 const { priceClockLedger } = require("../../../dist/crafting/priced-proof");
