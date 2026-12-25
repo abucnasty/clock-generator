@@ -5,7 +5,7 @@ import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
@@ -273,6 +273,10 @@ export interface Generation {
     primary_pending: boolean;
     planner?: Worker;
     tightening_target?: ClockAlternativeView;
+    /** The runs before the tightening, which come back where its clock is refused */
+    untightened?: (ClockAlternativeRunView | null)[];
+    /** How many of the planner's changes `runs` has (`followChecks`) */
+    followed_changes: number;
     detail?: string;
     /** What was on screen when it started, for a Cancel to bring back */
     previous: ShownResults | null;
@@ -499,10 +503,22 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     generation.tasks = tasks;
     generation.smaller_time_study_slot = generation.search.smaller;
     generation.runs = [null, ...tasks.map(() => null), null];
+    generation.untightened = undefined;
+    generation.followed_changes = 0;
     generation.composition_parts = [];
     generation.not_made = [[], ...tasks.map(() => []), []];
     generation.waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
     generation.primary_pending = true;
+}
+
+/** Takes over what the planner changed in its runs after it checked the selected clock */
+export function followChecks(generation: Generation): void {
+    const changes = generation.search?.changes ?? [];
+    for (; generation.followed_changes < changes.length; generation.followed_changes++) {
+        const { runs, untightened } = followChange(generation, changes[generation.followed_changes], withLongerRun);
+        generation.runs = runs;
+        generation.untightened = untightened;
+    }
 }
 
 export function acceptPrimary(generation: Generation, response: PrimaryCompletedResponse): void {
@@ -518,6 +534,7 @@ export function acceptPrimary(generation: Generation, response: PrimaryCompleted
 export function acceptTask(generation: Generation, response: TaskCompletedResponse): void {
     const index = runSlotOf(generation, response.taskId);
     generation.runs[index] = response.run;
+    if (generation.untightened) generation.untightened[index] = response.run;
     generation.composition_parts[index] = response.compositionParts;
     generation.not_made[index] = response.notMade ?? [];
     const search = generation.search!;

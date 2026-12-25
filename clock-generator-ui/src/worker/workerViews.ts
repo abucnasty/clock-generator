@@ -116,11 +116,13 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
             rounded: clock.rounded?.window_cycle_ticks, fuel_room: result.fuel_hand_room_ticks,
         });
         const tighten_input = clock_generator.tightenSelectedInputOf({ ...alternative, result });
+        const finished = clock_generator.finishedClockOf(clock);
         const view: ClockAlternativeView = {
             output_binding,
             id: alternative.id,
             ...(alternative.judged_output_wait !== undefined && { judged_output_wait: alternative.judged_output_wait }),
             ...(tighten_input !== undefined && { tightenInput: tighten_input }),
+            ...(finished !== undefined && { finished }),
             label: screenText(alternative.label),
             description: screenText(alternative.description),
             inserterWindowCount: alternative.inserter_window_count,

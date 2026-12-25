@@ -1,7 +1,7 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "../search/node-host";
 import { recordPricing, verificationRequest } from "../search/verification/record";
-import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { CHECK_SELECTED_LABEL, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from '../generate/output-swing-pass';
 import { outputSwingLimitOf } from '../plan/output-swing-limit';
 import type { Config } from '../../config';
@@ -46,6 +46,7 @@ import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesOnBuild, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
+import { checkSelectedOnBuild } from './selected-check-task';
 import { runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 
@@ -348,7 +349,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         (context, tasks, signature) => {
             host = nodePass(model, attempt, config, options, context, tasks, signature, nested, open, isFluidSetpoint(config));
         });
-    const { state, pending, dispatch, send, reply } = host;
+    const { state, pending, dispatch, send, reply, settleChecks } = host;
     reply(pending("primary")!, plan.primary);
     freeze?.(plan.context);
     completed++;
@@ -400,6 +401,44 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // The planner attaches an incumbent only to non-nested, non-exhaustive search tasks; this host only checks the build/option guard.
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, nested);
     const skipped_searches: string[] = [];
+    const makeDefinition = (index: number, incumbent?: StableClockOnOffer) => {
+        const definition = definitions[index - 1];
+        current_step = definition.label;
+        report();
+        // a run made again without the cut starts from the verifications made before the first
+        const verified_before = new Map(verification_cache);
+        let made_runs = 0;
+        const cut = incumbent !== undefined && may_cut ? { maker: definition.id, incumbent, onCut: options.onConfirmationCut } : undefined;
+        return madeUnderConfirmationCut(cut, () => {
+            if (made_runs++ > 0) {
+                verification_cache.clear();
+                verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
+            }
+            const held_not_made: NotMadeClock[] = [];
+            const { value, events } = heldMakerLog(() => timedMaker(definition.id, () => runAlternative(definition, config, logger, report, undefined,
+                verification_cache, clock => { held_not_made.push(clock); }, !plan.context.primary_stable, model)));
+            return { run: value.run, keep: () => {
+                refused_parts[index] = value.composition_parts;
+                events.forEach(event => emitMakerLog(() => event));
+                held_not_made.forEach(onNotMade);
+            } };
+        });
+    };
+    let untightened: typeof runs | undefined;
+    const settle = () => {
+        ({ runs, untightened } = settleChecks({ runs, untightened }, position, clock => {
+            current_step = CHECK_SELECTED_LABEL;
+            report();
+            return checkSelectedOnBuild(config, clock, options);
+        }, slot => {
+            // only the definitions' searches are cut, so only their slots are made again
+            if (definitions[slot - 1] === undefined) throw Error(`Slot ${slot} has no search to make again`);
+            const again = definitions[slot - 1].id;
+            not_made.splice(0, not_made.length, ...not_made.filter(clock => clock.id !== again));
+            return makeDefinition(slot);
+        }));
+    };
+    settle();
     total = 1;
     // Replies extend the planner's ordered batches.
     for (const { group, admitted, skipped } of state.batches) {
@@ -420,28 +459,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             }
             const definition = definitions[task.slot - 1];
             const { ticket, input } = dispatch(task.id, task.slot);
-            const incumbent = input.confirmation_cut?.incumbent;
             const index = ticket.slot;
-            current_step = definition.label;
-            report();
-            // a run made again without the cut starts from the verifications made before the first
-            const verified_before = new Map(verification_cache);
-            let made_runs = 0;
-            const cut = incumbent !== undefined && may_cut ? { maker: definition.id, incumbent, onCut: options.onConfirmationCut } : undefined;
-            const run = madeUnderConfirmationCut(cut, () => {
-                if (made_runs++ > 0) {
-                    verification_cache.clear();
-                    verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
-                }
-                const held_not_made: NotMadeClock[] = [];
-                const { value, events } = heldMakerLog(() => timedMaker(definition.id, () => runAlternative(definition, config, logger, report, undefined,
-                    verification_cache, clock => { held_not_made.push(clock); }, !plan.context.primary_stable, model)));
-                return { run: value.run, keep: () => {
-                    refused_parts[index] = value.composition_parts;
-                    events.forEach(event => emitMakerLog(() => event));
-                    held_not_made.forEach(onNotMade);
-                } };
-            });
+            const run = makeDefinition(index, input.confirmation_cut?.incumbent);
             completed++;
             runs[index] = run;
             ran.add(index);
@@ -461,6 +480,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 } else if (smaller !== undefined) noteSlot(SMALLER_TIME_STUDY_MAKER, "attempted", null, false);
             }
             reply(ticket, run, child);
+            settle();
         }
         for (const t of skipped) noteSlot(t.id, t.status, t.reason, t.made);
         if (group === "search" && skipped.length) {
@@ -504,6 +524,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         ran.add(runs.length - 1);
         arrive(runs.length - 1);
         reply(ticket, run);
+        settle();
         completed++;
     }
 
@@ -545,12 +566,17 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             }
             if (tightened !== null) {
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
-                if (replaced !== runs) withoutFindPreview(() => reportClockArrival(tightened, onArrival));
+                if (replaced !== runs) {
+                    withoutFindPreview(() => reportClockArrival(tightened, onArrival));
+                    untightened = runs;
+                }
                 runs = replaced;
             }
             reply(task, tightened);
         } else noteSlot(TIGHTEN_SELECTED_MAKER, "inapplicable", selected === undefined ? "no clock is selected" : "the selected clock gives no tightening task");
     }
+
+    settle();
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
     const explored = options.explore_strategies !== true ? undefined : withoutFindPreview(() => exploredRuns(model, { config, logger, report,

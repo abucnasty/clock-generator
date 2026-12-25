@@ -650,6 +650,12 @@ function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-
     });
 }
 
+function handleCheckSelected(request: Extract<WorkerRequest, { type: 'check-selected' }>): Promise<void> {
+    const { runId, clock } = request;
+    return runStreaming(request, (options, config) => ({ type: 'task-completed', runId, taskId: clock_generator.CHECK_SELECTED_MAKER,
+        run: null, check: clock_generator.runCheckSelectedTask(config, clock, options) }));
+}
+
 function handlePricedProof({ runId, identity, replay }: PricedProofRequest): void {
     if (replay === undefined && proof_run_id !== runId) return;
     const ledger = replay?.ledger ?? proof_ledgers.get(proofIdentityKey(identity));
@@ -678,6 +684,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'plan':
         case 'task':
         case 'tighten-selected':
+        case 'check-selected':
         case 'takt-witness':
             return { type: 'error', runId: request.runId, ...ticketOf(request), message };
     }
@@ -754,6 +761,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
             break;
         case 'tighten-selected':
             await handleTightenSelected(request);
+            break;
+        case 'check-selected':
+            await handleCheckSelected(request);
             break;
         case 'takt-witness':
             await handleTaktWitness(request);
