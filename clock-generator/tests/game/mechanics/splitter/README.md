@@ -151,8 +151,9 @@ splitter stop to count on that lane:
 - With none there, a front stack that has no room waits at 0, however long the belts stay empty. When the next stack is
   past the cut, the rule above applies again. So as the only one there, that stack frees the front stack from a distance of 95.
 - **The place.** After a side load the cut is one belt nearer to the splitter than the tile that takes the side load. When
-  the lane next to that tile is the inner lane of a turn, it is one belt further, before that turn. After an inserter's drop
-  it is two belts nearer than the tile.
+  the lane next to that tile is the inner lane of a turn and a straight belt follows, it is one belt further. After an
+  inserter's drop it is two belts nearer than the tile. Undergrounds, two turns in a row and drops close together can move
+  the cut, see [what the simulator does](#what-the-simulator-does).
 - **No cut** came with a side load onto the last belt before the splitter, nor with a drop one belt before it. All belts
   keep counting there.
 - **The tick** is another one in each copy: at most 78 ticks after the first side load or drop in one, at least 567 in
@@ -236,8 +237,9 @@ What is not measured, or not the same as in the game:
 
 - The simulator has the cut from the start. The game makes it later, within 948 ticks of the build in these copies. Eight copies
   differ before that.
-- A drop with two belts between its tile and the splitter's input line cuts at 179, the upstream edge of that line. A drop with no
-  belt between makes no cut. The recordings here show neither.
+- A drop with two belts between its tile and the splitter's input line cuts at 179, the upstream edge of that line. The run
+  `paths-turbo` of the [drop timing recordings](../belt-drop-timing/README.md) shows this. A drop with no belt between makes
+  no cut. This is not recorded.
 - An output that starts to move again always moves before the splitter chooses. The game also has the other order.
   `moving-slow-both-inputs-drawn-2` differs for this reason.
 - At an output that still moves, a front stack of the input without the priority waits also when a stack on the other input is
@@ -249,18 +251,31 @@ What is not measured, or not the same as in the game:
   game join a lane is not known.
 - A stretch that a config states as one long line counts as straight belts. The config does not say where its turns and
   undergrounds lie, so the simulator's cut can lie at another place than the game's.
-- In three forms the simulator makes the cut at another belt than the game. The game's places are from the drop timing
-  recordings. Those lanes have no splitter, so this takes for granted that a splitter does not move the cut.
-  [cut-places.test.ts](cut-places.test.ts) checks both places.
+- In these forms the simulator makes the cut at another place than the game. The game's places are from the drop timing
+  recordings. Nearly all of those lanes have no splitter, so this takes for granted that a splitter does not move the cut.
+  Only forms in the recordings were compared, so others can differ too. [cut-places.test.ts](cut-places.test.ts) checks both
+  places.
 
   | Form | The game's cut | The simulator's cut |
   | --- | --- | --- |
   | A drop on the outer lane of a turn, and the next belt is a turn with this lane inside | three belts nearer to the splitter than the drop's tile (16 lanes) | two belts nearer |
   | A side load, and a drop on the next belt | one belt nearer than the side load's tile, right behind the drop's tile (19 lanes) | two belts nearer than the drop's tile |
   | A side load and a drop on the same belt | one belt nearer than that tile (69 lanes) | two belts nearer |
+  | A drop on an underground entrance, 2 free tiles | at the end of the entrance, before its tunnel (125 lanes; one lane each with 6, 8 and 9 free tiles is the same) | two tiles nearer, in the tunnel |
+  | A drop on an underground entrance, 1 free tile | behind the exit (1 lane) | before the exit |
+  | A drop on an underground entrance, no free tile | behind the belt after the exit (1 lane) | behind the exit |
+  | A side load onto an underground entrance, 1 to 4 or 7 free tiles | at the end of the entrance, before its tunnel (7 lanes) | one tile nearer, in the tunnel |
+  | A side load onto an underground entrance, no free tile | behind the exit (1 lane) | before the exit |
+  | A side load, then a turn with this lane inside, then a turn with this lane outside | between the two turns (2 lanes) | behind the second turn |
+  | A side load, then a straight belt, then a turn with this lane inside, then a straight belt | behind the turn (1 lane) | before the turn |
+  | A drop, then a straight belt, then a turn with this lane inside, then a straight belt | behind that last belt (1 lane) | behind the turn |
+  | A drop, then a left and a right turn in either order, then an underground entrance | at the end of the entrance, before its tunnel (5 lanes; in two of them a side load also joins at that entrance) | behind the second turn; with that side load, one tile nearer than the entrance, in the tunnel |
+  | Two drops, on neighbouring belts or with one belt between | two belts nearer than the drop further from the splitter (3 lanes and 2 lanes) | two belts nearer than the other drop |
+  | A drop, then an underground entrance with 3 free tiles | at the end of the entrance, before its tunnel (4 lanes) | one tile nearer, in the tunnel |
+  | A drop, then an underground entrance with 1 free tile | at the end of the tunnel, before the exit (1 lane) | in the tunnel |
 
-  A drop on a straight belt right before the inner lane of a turn is not recorded. The simulator makes that cut two belts
-  nearer too.
+  A drop on a straight belt right before the inner lane of a turn is recorded only with the outer lane of a second turn and
+  an underground entrance behind it. With straight belts behind it, it is not recorded.
 
 ## Run it again
 
