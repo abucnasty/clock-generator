@@ -74,10 +74,16 @@ export function flowsOf(
         const key = decodedItemRef(f.item, f.quality);
         return key === undefined ? [] : [key];
     }));
-    /** The slot filters of a chest: a wagon's or a car's `inventory.filters` (no `use_filters`) and an infinity chest's */
+    /**
+     * The slot filters of a chest: a wagon's or a car's `inventory.filters` (no `use_filters`) and an infinity chest's.
+     * One behind a wagon's red bar is none: its slot takes nothing. The `bar` is the number of slots before the red bar
+     */
     const slotFilters = (n: number): ItemSet => {
         const set = infinityFilters(n);
-        for (const f of reads.get(n)?.inventory?.filters ?? []) {
+        const inventory = reads.get(n)?.inventory;
+        const open = protoOf(n) === "cargo-wagon" ? inventory?.bar ?? Infinity : Infinity;
+        for (const f of inventory?.filters ?? []) {
+            if (f.index > open) continue;
             if (f.item === undefined || (f.comparator ?? "=") !== "=") continue;
             const key = decodedItemRef(f.item, f.quality);
             if (key !== undefined) set.add(key);

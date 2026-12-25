@@ -2,11 +2,12 @@ import { entityLabel, isItemRef, itemLabel as defaultItemLabel, type ItemRef } f
 import type { ImportBuild, RepeatedUnitConversionPlan } from 'clock-generator/browser';
 import type { PastedBlueprint } from '../worker/types';
 import type { NamedEntity } from './entityMentions';
+import { chestLabel } from './entityLabel';
 import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS, pasteCauseName } from './blueprintPaste';
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
-    code: 'failed' | 'circuit-recipe' | 'requester' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'lane-rate' | 'product' | 'asking' | 'geometry' | 'crossings' | 'setpoint' | 'nothing';
+    code: 'failed' | 'circuit-recipe' | 'requester' | 'silo' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'lane-rate' | 'product' | 'asking' | 'geometry' | 'crossings' | 'setpoint' | 'nothing';
     text: string;
     progress: boolean;
     /** The entity of the paste that the words name */
@@ -25,6 +26,7 @@ export interface PasteState {
         asking: boolean;
         missing_circuit_recipes?: readonly number[];
         requester_blockers?: ImportBuild['requester_blockers'];
+        silo_blockers?: ImportBuild['silo_blockers'];
         paste_causes?: ImportBuild['paste_causes'];
         choosing_product?: 'section' | 'blueprint';
         /** The number the picture shows for an entity of the paste, which the words call it by (`pictureNumberOf`) */
@@ -57,6 +59,10 @@ export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledge
     }
     for (const blocker of blueprint?.requester_blockers ?? []) {
         causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester({ ...blocker, entity_number: shown(blocker.entity_number) }, itemLabel), progress: false });
+    }
+    for (const { entity_number } of blueprint?.silo_blockers ?? []) {
+        const name = chestLabel({ id: shown(entity_number), type: 'rocket-silo' });
+        causes.push({ code: 'silo', text: IMPORT_CAUSE_WORDS.automaticSilo(name), progress: false, names: [{ name, entity: { entity_number } }] });
     }
     for (const cause of blueprint?.paste_causes ?? []) {
         const said = { ...cause, entity_number: shown(cause.entity_number) };

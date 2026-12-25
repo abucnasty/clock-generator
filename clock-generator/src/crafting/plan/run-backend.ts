@@ -6,13 +6,13 @@ import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run-types";
 import type { LossOutcome } from "../trial/disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
-import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../generate/output-swing-pass";
+import { internalTerminalSwingCount, NoAllowedOutputSwingCount, outputSwingPassOfRun } from "../generate/output-swing-pass";
 import { withTickPurpose } from "../run-log/tick-ledger";
 import { madeAtEndsOf } from "./core-copies-wire";
 import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, outputBeltOf } from "./core-result";
 import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, type BudgetInputs, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../run-log/maker-log";
-import type { OutputBeltRun } from "../output-belt-run";
+import type { OutputBeltRun } from "../shared-lanes/output-belt-run";
 import { rememberProofRequest } from "../assessment";
 import type { RunMemo } from "./run-memo";
 
@@ -376,7 +376,7 @@ export function requestOf(config: Config, options: RunOptions, members?: Record<
     const { logger: _logger, raw_transfers: _raw_transfers, without_transitions: _without_transitions,
         without_output_lines: _without_output_lines, ...entered } = options;
     const config_made = encodeCorpus(configForSimulator(config));
-    const output_swings = options.cold_start || options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
+    const output_swings = outputSwingPassOfRun(config, options);
     const cut_wait_jump_off = entered.disturbance_trial !== undefined && typeof process !== "undefined"
         && process.env?.CLOCK_CUT_WAIT_JUMP === "0";
     const options_made = encodeCorpus({ ...entered, ...(cut_wait_jump_off && { cut_wait_jump: false }),

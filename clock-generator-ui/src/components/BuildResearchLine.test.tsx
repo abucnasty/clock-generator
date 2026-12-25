@@ -11,7 +11,8 @@ import { readSavedConfig, serializeConfig } from '@/features/configuration/build
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { applyPaste } from '../utils/pastePreview';
-import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
+import { encodeShareLink } from '@/test/shareLink';
+import { decodeShareLink, readShareHash } from '../utils/shareLink';
 import type { EngineQuery } from '../worker/types';
 import { RESEARCH_LINE } from '../utils/researchLine';
 import { BuildResearchLine } from './BuildResearchLine';

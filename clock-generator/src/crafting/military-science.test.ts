@@ -9,7 +9,7 @@ import type { Config } from "../config/schema";
 import { laneFactsOfConfig } from "../entities/traits/build-traits";
 import { OutputBeltSchema, outputBeltProblems } from "../config/output-belt";
 import { withTickLedger, type TickLedgerRow } from "./run-log/tick-ledger";
-import { judgeSharedLanes } from "./shared-lane-verdict";
+import { judgeSharedLanes } from "./shared-lanes/shared-lane-verdict";
 import { recordedClockOf } from "../../tests/configs/recorded-clock";
 
 // abucnasty's military science build: five copies 9 tiles apart, each a mirrored pair (a military science assembler and a

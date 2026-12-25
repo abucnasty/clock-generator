@@ -2,7 +2,7 @@ import { rateDecimal } from "../../../config/setpoint-rate";
 import type { Config } from "../../../config";
 import type { ClockAlternative } from "../../alternatives/alternatives-types";
 import type { ClockAssessment } from "../../assessment";
-import type { CheckedLaneRow, CheckedLaneState, LaneNotCheckedReason } from "../../checked-lanes-types";
+import type { CheckedLaneRow, CheckedLaneState, LaneNotCheckedReason } from "../../shared-lanes/checked-lanes-types";
 import { qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 
 /**

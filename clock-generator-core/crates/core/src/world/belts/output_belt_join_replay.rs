@@ -230,7 +230,7 @@ fn graph_difference(f: &Fixture) -> Option<String> {
 fn fixture_paths() -> Vec<std::path::PathBuf> {
     let mut files: Vec<_> = std::fs::read_dir(DIR).expect("the core fixtures").map(|e| e.unwrap().path()).collect();
     files.sort();
-    assert_eq!(files.len(), 56, "all turbo fixtures in {DIR}");
+    assert_eq!(files.len(), 63, "all turbo fixtures in {DIR}");
     files
 }
 
@@ -341,7 +341,7 @@ fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
             }
         }
     }
-    assert_eq!(legacy, 34, "the original kept copies' fixtures in {DIR}");
+    assert_eq!(legacy, 41, "the original kept copies' fixtures in {DIR}");
     assert_eq!(graph_copies, GRAPH_COPIES, "fixtures replayed through output_lines");
     assert!(differences.is_empty(), "{} divergences across {} copies:\n{}", differences.len(), files.len(), differences.join("\n"));
 }

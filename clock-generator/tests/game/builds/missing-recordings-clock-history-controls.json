@@ -3615,6 +3615,86 @@
           "clock_sha256": "6475d7261b4c4acec7f6c281f01373097764cb3b77bddc3907a9665e8d7cf1e5"
         }
       }
+    ],
+    "automation-science-240-one-output-swing": [
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "214bd7ad",
+          "frozen_head": "214bd7ad",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+          "clock_sha256": "e531044d2cb9cf44a79a528eae0701a24c5f8c6caeb4a4fb5e3c762a262669c2",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 240,
+          "period": 72,
+          "window": 3600,
+          "expected": 14400,
+          "steady": 7701,
+          "baseline": {
+            "ticks": 3600,
+            "total": 14366,
+            "expected": 14400,
+            "min": 14336,
+            "max": 14480,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 14366,
+              "expected": 14400,
+              "stock_start": 150,
+              "stock_end": 116,
+              "net": 14400
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut iron-gear-wheel",
+              "start": 11301,
+              "drop": 11356,
+              "release": 11356,
+              "recovered": 18159
+            },
+            {
+              "kind": "block output",
+              "start": 18159,
+              "drop": 18421,
+              "release": 18421,
+              "recovered": 22574
+            },
+            {
+              "kind": "cut copper-plate",
+              "start": 22574,
+              "drop": 22704,
+              "release": 22704,
+              "recovered": 28403
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 202,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 28403
+        },
+        "generation": {
+          "period": 72,
+          "expected": 288,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 240,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "e531044d2cb9cf44a79a528eae0701a24c5f8c6caeb4a4fb5e3c762a262669c2"
+        }
+      }
     ]
   }
 }

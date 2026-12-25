@@ -17,8 +17,8 @@ import { outputLinesOfRun } from '../../src/crafting/plan/core-result';
 import { clockOnlyRunOf } from '../../src/crafting/plan/unclocked-run';
 import { runBuild, trialRunOf } from '../../src/crafting/plan/unclocked-run-build';
 import { copiesRequestOf } from '../../src/crafting/plan/run-backend';
-import { ladderInputsOf } from '../../src/crafting/shared-lane-verdict';
-import { copiesSpanSeamInput } from '../../src/crafting/shared-lane-model';
+import { ladderInputsOf } from '../../src/crafting/shared-lanes/shared-lane-verdict';
+import { copiesSpanSeamInput } from '../../src/crafting/shared-lanes/shared-lane-model';
 import { outputLinesEligibilityOf, plannedOutputLinesOf } from '../../src/config/output-lines-plan';
 import { laneCapacityIssues } from '../../src/config/lane-capacity-validator';
 

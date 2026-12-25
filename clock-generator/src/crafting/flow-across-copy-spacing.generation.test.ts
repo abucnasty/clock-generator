@@ -5,7 +5,7 @@ import { FlowAcrossCopySpacingError } from "../config/errors";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives } from "./alternatives/alternatives";
 import { validateConfig } from "./plan/validate-config";
-import { verdictWithCopies } from "./copies-verdict";
+import { verdictWithCopies } from "./shared-lanes/copies-verdict";
 import { recordedClockOf } from "../../tests/configs/recorded-clock";
 
 /** The config with belt 3 stating the flow direction given, or none */

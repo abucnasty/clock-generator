@@ -7,7 +7,7 @@ import type { Config } from "../../config/schema";
 import type { SerializableClockWindows } from "../../crafting/clock/clock";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { clockFromWindows } from "../../crafting/plan/unclocked-run";
-import { judgeSharedLanes } from "../../crafting/shared-lane-verdict";
+import { judgeSharedLanes } from "../../crafting/shared-lanes/shared-lane-verdict";
 import { importBlueprint, type ImportInputs } from "../index";
 import { recordedClockOf } from "../../../tests/configs/recorded-clock";
 import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
