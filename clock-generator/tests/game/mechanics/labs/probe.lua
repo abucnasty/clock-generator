@@ -52,6 +52,20 @@
 --                   or {t, op = "others"}: every kind that is not under test back to the packs at the start
 --                   insert and count take spoils too; {t, op = "spoil", spoils}: sets when the packs in the lab spoil
 --                   {t, op = "clear-trash"}: takes everything out of the trash of the lab
+-- options.rows: {name, force, lab, quality, modules, beacons, labs, hand, kinds, source, sink, fill, fills, others, until, bars, supplied}
+--   labs in a row from left to right, a tile apart, with a legendary stack inserter between each two that takes from the left one. The log
+--   of a row has for every lab n its status s<n> and its count c<n>:<pack>, for every inserter its status a<n>, its hand h<n> and, with more
+--   than one kind, the slot of the held pack k<n>. Inserter n fills lab n, "out" the chest behind the last lab, "top" lab 1 from above
+--   lab, quality  biolab or lab; modules as above, in every lab
+--   beacons       legendary beacons with two legendary speed modules 3 in a line above and one below the row: 10 reach every biolab, 6
+--                   every lab of three tiles; without it none
+--   kinds         the packs under test. source belt: a standing, full belt left of lab 1 brings the first two, one on each lane (one kind on
+--                   both), a second one above lab 1 the next two; none: no source
+--   sink          an inserter takes from the last lab into a chest
+--   fill          packs of every kind under test in each lab at the start, with a whole started pack; without it the labs start empty
+--   fills         {{pack = count, ...}, ...}: the packs of each lab at the start; bar: what is left of its started packs under test
+--   others        legendary packs of every other kind in each lab, put in once
+--   until         the last tick of the log of this row; bars: the log has the started pack b<n>:<pack> up to this tick
 local entities, surface = ...
 local PACK = options.pack
 local LEGENDARY = "legendary"
@@ -128,8 +142,7 @@ end
 ---------------------------------------------------------------- the cells
 local COLUMNS, ROWS = options.columns, math.ceil(#options.cells / options.columns)
 local PITCH_X, PITCH_Y = 17, 21
-do
-    local area = {{base.x - 12, base.y - 14}, {base.x + COLUMNS * PITCH_X + 4, base.y + ROWS * PITCH_Y + 4}}
+local function clear_area(area)
     local middle = {(area[1][1] + area[2][1]) / 2, (area[1][2] + area[2][2]) / 2}
     surface.request_to_generate_chunks(middle, math.ceil(math.max(area[2][1] - area[1][1], area[2][2] - area[1][2]) / 64) + 2)
     surface.force_generate_chunk_requests()
@@ -143,6 +156,7 @@ do
         if other.valid and other.type ~= "character" then other.destroy() end
     end
 end
+if #options.cells > 0 then clear_area({{base.x - 12, base.y - 14}, {base.x + COLUMNS * PITCH_X + 4, base.y + ROWS * PITCH_Y + 4}}) end
 
 local function place(name, x, y, more)
     local spec = {name = name, position = {x, y}}
@@ -413,6 +427,193 @@ local function contents_of(inventory)
     return #names > 0 and table.concat(names, "+") or "-"
 end
 
+---------------------------------------------------------------- the rows of labs
+local rows = {}
+local ROW_HEIGHT, SHELF = 13, 300
+
+-- how far the first and the last lab stand from the sides of the ground a row takes
+local ROW_SIDE = 9
+local function row_width(spec)
+    local size = spec.lab == "biolab" and 5 or 3
+    return (spec.labs - 1) * (size + 1) + 2 * ROW_SIDE
+end
+
+local function build_arm(row, name, x, y, direction, from)
+    local arm = place("stack-inserter", x, y, {force = row.force, quality = LEGENDARY, direction = direction})
+    arm.inserter_stack_size_override = row.spec.hand
+    row.arms[#row.arms + 1] = {name = name, entity = arm, from = from}
+end
+
+local function build_row(spec, left, oy)
+    local force = forces[spec.force].force
+    local size = spec.lab == "biolab" and 5 or 3
+    local half, pitch, x1 = (size - 1) / 2, size + 1, left + ROW_SIDE
+    local row = {spec = spec, force = force, labs = {}, arms = {}, feeds = {}}
+    local slots = {}
+    for index, name in ipairs(prototypes.entity[spec.lab].lab_inputs) do slots[name] = index end
+    for n = 1, spec.labs do
+        local x = x1 + (n - 1) * pitch
+        local lab = place(spec.lab, x, oy, {force = force, quality = spec.quality or "normal"})
+        if spec.modules then lab.get_module_inventory().insert({name = spec.modules.name, count = spec.modules.count, quality = LEGENDARY}) end
+        local inventory = lab.get_inventory(defines.inventory.lab_input)
+        local tested, others = {}, {}
+        for _, name in ipairs(spec.kinds) do tested[name] = inventory[slots[name]] end
+        for name, slot in pairs(slots) do
+            if not tested[name] and spec.others then
+                assert(inventory[slot].set_stack({name = name, count = spec.others, quality = LEGENDARY}), "no place for " .. name)
+                others[#others + 1] = inventory[slot]
+            end
+        end
+        for _, name in ipairs(spec.kinds) do
+            local count = spec.fills and (spec.fills[n][name] or 0) or spec.fill or 0
+            if count > 0 then
+                assert(tested[name].set_stack({name = name, count = count}), "no place for " .. name)
+                lab.set_stored_durability(name, {quality = "normal", durability = spec.bar or 1})
+            end
+        end
+        row.labs[n] = {entity = lab, tested = tested, others = others}
+    end
+    local last = x1 + (spec.labs - 1) * pitch
+    if spec.beacons then
+        local step, far = spec.lab == "biolab" and 3 or 4, spec.lab == "biolab" and 6 or 4
+        for x = x1 - far, last + far, step do
+            for side = -1, 1, 2 do
+                local beacon = place("beacon", x, oy + side * (half + 2), {force = force, quality = LEGENDARY})
+                beacon.get_module_inventory().insert({name = "speed-module-3", count = 2, quality = LEGENDARY})
+            end
+        end
+    end
+    -- the line of the substations lies below every row, away from the beacons
+    for x = left, left + row_width(spec) - 5, 12 do
+        place("substation", x + 0.5, oy + 6.5, {force = force, quality = LEGENDARY})
+        local power = place("electric-energy-interface", x + 3.5, oy + 6.5, {force = force})
+        power.electric_buffer_size = 1e10
+        power.power_production = 1e8
+        power.energy = 1e10
+    end
+
+    local north, west = defines.direction.north, defines.direction.west
+    if spec.source == "belt" then
+        for y = 1, -1, -1 do
+            local belt = place("turbo-transport-belt", x1 - half - 2, oy + y, {force = force, direction = north})
+            if y == 1 then row.feeds[1] = {belt = belt, spec.kinds[1], spec.kinds[2] or spec.kinds[1]} end
+            if y == 0 then row.belt = belt end
+        end
+        build_arm(row, "1", x1 - half - 1, oy, west, "belt")
+        if spec.kinds[3] then
+            for x = 1, -1, -1 do
+                local belt = place("turbo-transport-belt", x1 + x, oy - half - 2, {force = force, direction = west})
+                if x == 1 then row.feeds[2] = {belt = belt, spec.kinds[3], spec.kinds[4] or spec.kinds[3]} end
+                if x == 0 then row.belt_above = belt end
+            end
+            build_arm(row, "top", x1, oy - half - 1, north, "belt")
+        end
+    end
+    for n = 2, spec.labs do build_arm(row, tostring(n), x1 + (n - 1) * pitch - half - 1, oy, west, n - 1) end
+    if spec.sink then
+        row.sink = place("steel-chest", last + half + 2, oy, {force = force})
+        build_arm(row, "out", last + half + 1, oy, west, spec.labs)
+    end
+
+    local names = {"t"}
+    for n in ipairs(row.labs) do
+        names[#names + 1] = "s" .. n
+        for _, name in ipairs(spec.kinds) do names[#names + 1] = "c" .. n .. ":" .. name end
+        if spec.bars then for _, name in ipairs(spec.kinds) do names[#names + 1] = "b" .. n .. ":" .. name end end
+    end
+    for _, arm in ipairs(row.arms) do
+        names[#names + 1] = "a" .. arm.name
+        names[#names + 1] = "h" .. arm.name
+        if #spec.kinds > 1 then names[#names + 1] = "k" .. arm.name end
+    end
+    if row.belt then names[#names + 1] = "source_left"; names[#names + 1] = "source_right" end
+    if row.belt_above then names[#names + 1] = "above_left"; names[#names + 1] = "above_right" end
+    if spec.others then names[#names + 1] = "others" end
+    row.slots = slots
+    row.log = new_log(names)
+    info.rows[spec.name] = {force = spec.force, x = x1, y = oy, arms = {}, labs = {}}
+    return row
+end
+
+if options.rows then
+    info.rows = {}
+    local top = base.y + ROWS * PITCH_Y
+    local x, y, places, widest = 0, 0, {}, 0
+    for index, spec in ipairs(options.rows) do
+        if x > 0 and x + row_width(spec) > SHELF then x = 0; y = y + ROW_HEIGHT end
+        places[index] = {x, y}
+        x = x + row_width(spec) + 2
+        widest = math.max(widest, x)
+    end
+    clear_area({{base.x - 4, top - 8}, {base.x + widest + 4, top + y + ROW_HEIGHT}})
+    for index, spec in ipairs(options.rows) do rows[index] = build_row(spec, base.x + places[index][1] + 0.5, top + places[index][2] + 0.5) end
+end
+
+local function read_row(row, t)
+    local spec, out = row.spec, {t}
+    for _, lab in ipairs(row.labs) do
+        out[#out + 1] = lab.entity.status or -1
+        for _, name in ipairs(spec.kinds) do
+            local stack = lab.tested[name]
+            out[#out + 1] = stack.valid_for_read and stack.count or 0
+        end
+        if spec.bars then
+            for _, name in ipairs(spec.kinds) do out[#out + 1] = t <= spec.bars and number(lab.entity.get_stored_durability(name).durability) or "-" end
+        end
+    end
+    for _, arm in ipairs(row.arms) do
+        local held = arm.entity.held_stack
+        local holds = held.valid_for_read
+        out[#out + 1] = arm.entity.status or -1
+        out[#out + 1] = holds and held.count or 0
+        if #spec.kinds > 1 then out[#out + 1] = holds and row.slots[held.name] or 0 end
+    end
+    for _, belt in ipairs({row.belt or false, row.belt_above or false}) do
+        if belt then
+            out[#out + 1] = items_on(belt.get_transport_line(1))
+            out[#out + 1] = items_on(belt.get_transport_line(2))
+        end
+    end
+    if spec.others then
+        -- the lowest count of a kind that is not under test, read every 100 ticks
+        if t % 100 == 0 then
+            row.lowest = 1000
+            for _, lab in ipairs(row.labs) do
+                for _, stack in ipairs(lab.others) do row.lowest = math.min(row.lowest, stack.valid_for_read and stack.count or 0) end
+            end
+        end
+        out[#out + 1] = row.lowest
+    end
+    add_row(row.log, out)
+end
+
+-- what each lab and each inserter is and has, and from which lab an inserter takes
+local function describe_row(row, t)
+    local facts = info.rows[row.spec.name]
+    local function name_of(target)
+        if not target then return "none" end
+        for n, lab in ipairs(row.labs) do if lab.entity == target then return "lab " .. n end end
+        return target.name
+    end
+    for n, lab in ipairs(row.labs) do
+        local entity, effects = lab.entity, lab.entity.effects or {}
+        facts.labs[t == 5 and n or n + #row.labs] = {t = t, speed = effects.speed, speed_bonus = entity.speed_bonus, beacons = entity.beacons_count,
+            base_speed = entity.prototype.get_researching_speed(row.spec.quality or "normal"), drain = entity.prototype.science_pack_drain_rate_percent}
+    end
+    for index, arm in ipairs(row.arms) do
+        facts.arms[index] = {name = arm.name, pickup = name_of(arm.entity.pickup_target), drop = name_of(arm.entity.drop_target),
+            hand = arm.entity.inserter_target_pickup_count}
+    end
+    if row.sink then facts.sink = contents_of(row.sink.get_inventory(defines.inventory.chest)) end
+end
+
+local function feed_row(row)
+    for _, feed in ipairs(row.feeds) do
+        for line = 1, 2 do feed.belt.get_transport_line(line).insert_at_back({name = feed[line], count = 4}, 4) end
+    end
+end
+
+---------------------------------------------------------------- reading a cell
 local function read_cell(cell, t)
     local lab, inserter, spec = cell.lab, cell.inserter, cell.spec
     local stored = lab.get_stored_durability(PACK)
@@ -595,6 +796,10 @@ end
 local function write_log(t, problem)
     script.on_nth_tick(1, nil)
     local out = {info = info, happened = happened, forces = {}, cells = {}, trials = {}, ticks = t, problem = problem}
+    if options.rows then
+        out.rows = {}
+        for _, row in ipairs(rows) do out.rows[row.spec.name] = finish_log(row.log) end
+    end
     for name, run in pairs(forces) do out.forces[name] = finish_log(run.log) end
     for _, cell in ipairs(cells) do
         out.cells[cell.spec.name] = finish_log(cell.log)
@@ -705,7 +910,9 @@ local function run_tick(t)
         add_row(run.log, row)
     end
     for _, cell in ipairs(cells) do if not cell.spec["until"] or t <= cell.spec["until"] then read_cell(cell, t) end end
+    for _, row in ipairs(rows) do if not row.spec["until"] or t <= row.spec["until"] then read_row(row, t) end end
     if t == 5 or t == options.ticks then
+        for _, row in ipairs(rows) do describe_row(row, t) end
         for _, cell in ipairs(cells) do
             local lab, facts = cell.lab, info.cells[cell.spec.name]
             local effects = lab.effects or {}
@@ -746,6 +953,7 @@ local function run_tick(t)
         feed(cell, t)
         run_trials(cell, t)
     end
+    for _, row in ipairs(rows) do feed_row(row) end
     if t >= options.ticks then write_log(t) end
 end
 
