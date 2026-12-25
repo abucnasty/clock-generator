@@ -34,6 +34,14 @@ const RECOVERY_HOLD_WINDOW_CYCLES: f64 = 8.0;
 const RUN_ON_EXACT_WINDOW_CYCLES: f64 = 40.0;
 const MAX_RUN_ON_WINDOW_CYCLES: f64 = 200.0;
 const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
+/// A trial whose state does not repeat ends once it has been at its expected output for this long without a break: the
+/// ticks, in no fewer than the first and no more than the second count of window cycles. The second is a whole trial, so
+/// only a window cycle of more than 1200 ticks ends early: a build on a short one can fall short again after 16 of them.
+const SETTLED_TICKS: f64 = 48_000.0;
+const SETTLED_WINDOW_CYCLES: (f64, f64) = (RECOVERY_HOLD_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES);
+/// The same for a build whose items spoil, which has a loss limit: a chain of them can run on for longer than
+/// `SETTLED_TICKS` before it breaks
+const SETTLED_TICKS_WITH_SPOILAGE: f64 = 80_000.0;
 /// `LOSS_PLACES`, `LOSS_SHARES`
 const LOSS_PLACES: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
 const LOSS_SHARES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
@@ -872,6 +880,19 @@ fn recovery_bins_of(window_cycles_per_bin: f64, hold_cycles: f64) -> (usize, usi
     (libm::fmaximum(recovery, hold_bins + 1.0) as usize, hold_bins as usize)
 }
 
+/// The bins at the expected output that end a trial: never fewer than it is judged on, and none for an excess, whose bins
+/// hold the surplus as well
+fn settled_bins_of(opts: &TrialOptions, window_cycles_per_bin: f64, hold_bins: usize) -> usize {
+    match opts.loss {
+        Loss::Supply { .. } | Loss::Output { .. } => {
+            let ticks = if opts.loss_limit_ticks.is_some() { SETTLED_TICKS_WITH_SPOILAGE } else { SETTLED_TICKS };
+            let cycles = (ticks / opts.window_cycle_ticks).ceil().clamp(SETTLED_WINDOW_CYCLES.0, SETTLED_WINDOW_CYCLES.1);
+            hold_bins.max((cycles / window_cycles_per_bin).ceil() as usize)
+        }
+        Loss::None | Loss::Excess { .. } => usize::MAX,
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn orbit_loss_hold_scales_with_proof_stride_and_leaves_eight_cycles() {
@@ -1233,6 +1254,7 @@ pub(super) fn loss_trials_with_jump(
     };
     let (max_recovery_bins, hold_bins) = recovery_bins_of(wc, hold_cycles);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
+    let settled_bins = settled_bins_of(opts, wc, hold_bins);
     let run_on_bins = libm::fmaximum(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
     let late_after_bins = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / wc).floor() as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
@@ -1641,6 +1663,9 @@ pub(super) fn loss_trials_with_jump(
         }
         while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() {
             ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
+            if r.output_per_bin.len() >= settled_bins && bins_at_rate(&r) >= settled_bins {
+                break;
+            }
         }
         let (mut each, mut judged) = judged_run(world, &r, hold_bins, false);
         let window_bins = r.output_per_bin.len();
@@ -2258,6 +2283,93 @@ mod tests {
             window_cycles: trial.output_per_bin.len() as f64 * loss.window_cycles_per_bin,
             reason: None,
         }));
+    }
+
+    fn iron_plates() -> Value {
+        json!({"name": "iron-plate", "quality": "normal"})
+    }
+
+    #[test]
+    fn a_trial_ends_after_its_settled_ticks_between_a_hold_and_a_whole_trial() {
+        let settled = |loss: Value, window_cycle_ticks: f64, spoils: bool, window_cycles_per_bin: f64| {
+            let mut options = json!({"loss": loss, "window_cycle_ticks": window_cycle_ticks, "expected_output_items": 1});
+            if spoils {
+                options["loss_limit_ticks"] = json!(3000);
+            }
+            let options: TrialOptions = serde_json::from_value(options).unwrap();
+            let (_, hold_bins) = recovery_bins_of(window_cycles_per_bin, RECOVERY_HOLD_WINDOW_CYCLES);
+            settled_bins_of(&options, window_cycles_per_bin, hold_bins)
+        };
+        for kind in ["supply", "output"] {
+            let bins = |ticks, spoils, per_bin| settled(json!({"kind": kind, "item": iron_plates()}), ticks, spoils, per_bin);
+            // never more than a whole trial
+            assert_eq!([40.0, 1200.0, 1201.0].map(|ticks| bins(ticks, false, 1.0)), [40, 40, 40]);
+            assert_eq!([1920.0, 2880.0, 4800.0].map(|ticks| bins(ticks, false, 1.0)), [25, 17, 10]);
+            // never fewer than the window cycles a trial is judged on
+            assert_eq!([6000.0, 6001.0, 10_648.0].map(|ticks| bins(ticks, false, 1.0)), [8, 8, 8]);
+            // a build whose items spoil stays at its output for longer
+            assert_eq!([2000.0, 2880.0, 10_000.0, 10_648.0].map(|ticks| bins(ticks, true, 1.0)), [40, 28, 8, 8]);
+            // bins of more than one window cycle
+            assert_eq!([(40.0, 4.0), (2880.0, 4.0), (10_648.0, 4.0)].map(|(ticks, per_bin)| bins(ticks, false, per_bin)), [10, 5, 2]);
+        }
+        let excess = json!({"kind": "excess", "at": [{"machine_id": "machine:1", "item": iron_plates(), "count": 2}]});
+        assert_eq!([json!({"kind": "none"}), excess].map(|loss| settled(loss, 10_648.0, false, 1.0)), [usize::MAX; 2]);
+    }
+
+    /// One trial of gears on a clock of 2400 ticks, a gear every 50 ticks. The clock of the plates is 48 of these window
+    /// cycles long, so no whole trial repeats a state; in the first of every `short_every` window cycles it leaves plates out.
+    fn long_gear_trial(loss: Value, short_every: Option<usize>) -> Outcome {
+        const CYCLE: usize = 2400;
+        const SWING: usize = 50;
+        const PLATE_CYCLES: usize = 48;
+        let result = gear_run(|request| {
+            let left_out = |start: usize| short_every.is_some_and(|every| start / CYCLE % every == 0 && start % CYCLE < CYCLE / 2);
+            let plates: Vec<Value> = (0..PLATE_CYCLES * CYCLE).step_by(SWING).filter(|&start| !left_out(start))
+                .map(|start| json!({"start": start + 14, "end": start + 19})).collect();
+            for (inserter, ranges, ticks) in [(0, json!(plates), PLATE_CYCLES * CYCLE), (1, json!([{"start": 3, "end": 11}]), SWING)] {
+                let clock = &mut request["config"]["inserters"][inserter]["overrides"]["enable_control"];
+                clock["ranges"] = ranges;
+                clock["window_cycle_ticks"] = json!(ticks);
+            }
+            let options = request["options"].as_object_mut().unwrap();
+            options.remove("exact_window_cycle");
+            options["disturbance_trial"] = json!({
+                "loss": loss, "window_cycle_ticks": CYCLE, "expected_output_items": CYCLE / SWING, "places": [0], "shares": [1],
+            });
+        }, &mut |_, _| {}).unwrap();
+        let ClockResult::Run(run) = result else { panic!("expected a clock run") };
+        let outcome = run.fields.disturbance_trial.unwrap();
+        assert_eq!((outcome.window_cycles_per_bin, outcome.trials.len()), (1.0, 1));
+        outcome
+    }
+
+    fn supply_of_plates() -> Value {
+        json!({"kind": "supply", "item": iron_plates()})
+    }
+
+    #[test]
+    fn a_trial_ends_once_the_build_has_settled_at_its_output() {
+        let trial = &long_gear_trial(supply_of_plates(), None).trials[0];
+        assert!(trial.judged.recovers && !trial.judged.proven);
+        assert_eq!(trial.judged.recovered_after_bins, Some(1.0));
+        // the bin it was short in, then 48,000 ticks
+        assert_eq!(trial.output_per_bin.len(), 1 + 20);
+    }
+
+    #[test]
+    fn a_build_that_falls_short_before_it_has_settled_is_tried_to_the_end() {
+        let trial = &long_gear_trial(supply_of_plates(), Some(12)).trials[0];
+        assert_eq!(trial.output_per_bin[1..10], [48.0; 9], "longer at its output than a trial is judged on");
+        assert!(trial.output_per_bin[11] < 48.0);
+        assert!(!trial.judged.recovers);
+        assert_eq!((trial.output_per_bin.len(), trial.ran_on_bins), (200, Some(160.0)));
+    }
+
+    #[test]
+    fn a_trial_of_an_excess_is_not_shortened() {
+        let excess = json!({"kind": "excess", "at": [{"machine_id": "machine:1", "item": iron_plates(), "count": 2}]});
+        let trial = &long_gear_trial(excess, None).trials[0];
+        assert_eq!(trial.output_per_bin[1..], [48.0; 39]);
     }
 
     #[test]
