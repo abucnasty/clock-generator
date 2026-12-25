@@ -49,16 +49,18 @@ The requested override alone is not evidence that a check completed. A null `ass
 
 ### The check of the selected clock
 
-The clock that is about to be selected gets one more check (`src/crafting/trial/selected-clock-check.ts`). Only this clock has it. Every other clock in the list keeps the verdict of the shorter checks above: one that says "Stable" there can still fall short later, or from a full build. If you use a clock that is not the selected one, it was not checked this way.
+The clock that is about to be selected gets one more check (`src/crafting/trial/selected-clock-check.ts`). Only this clock has it. It runs one copy of the build. Every other clock in the list keeps the verdict of the shorter checks above: one that says "Stable" there can still fall short later, or from a full build. If you use a clock that is not the selected one, it was not checked this way.
 
 The check makes these runs of the exported clock, and stops at the first one that falls short:
 
 - one run of 36,001 ticks from the start that every clock is judged from. It has no limit of 120 window cycles, which the usual long run has;
 - 16 runs of 108,000 ticks (30 minutes of game time) from a full build: it ran without its clock until everything in it was full and its output was blocked. The 16 runs start the clock at 16 places, spread evenly over its window cycle.
 
-The check stops a run early where the state of the build repeats. A buffer chest that no inserter takes from has unlimited room in this check: a chest that fills up stops every clock and says nothing about this one.
+The check stops a run early where the state of the build repeats.
 
-The check is of one copy of the build. It runs no other copies, and no inserters that feed the belts from outside the build: a belt counts as supplied, as its lanes state. What the copies take from each other on a shared lane is not in it.
+A chest, a car, a tank, a cargo wagon or a rocket silo that no inserter takes from has unlimited room in this check. This is not what the game does: there it fills up, the output stops, and the build stops with it, whatever the clock. The check leaves this out because you, robots, a train or a launch can empty it, and because a full container would hide a loss of the clock.
+
+The check runs no other copies, and no inserters that feed the belts from outside the build: a belt counts as supplied, as its lanes state. What the copies take from each other on a shared lane is not in it.
 
 A run falls short where more than one hand of items is missing and the loss goes on: over twice as many window cycles, more than one and a half times as many items are missing. A short dip that the build does not repeat is not a loss.
 

@@ -7,6 +7,7 @@ import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import { itemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { longRunOfFreeRunningBuild } from "./trial-long-run";
 import { checkFinishedClock, checkSelectedClock, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock } from "./selected-clock-check";
 
 interface KeptClock { build: keyof typeof config_paths; window_cycle_ticks: number; expected_output_items: number; terminal_swing_count: number; windows: Record<string, string> }
@@ -62,19 +63,24 @@ describe("the check of the selected clock over a longer run", () => {
     });
 });
 
-describe("the check of a clock whose output goes into a chest that nothing empties", () => {
-    // a gear a second into ten slots of a hundred: the chest is full after 1,000 of the 1,800 seconds of the longer run
-    async function gearClock(expected_output_items: number): Promise<CheckedClock> {
-        const gear = itemRef("iron-gear-wheel"), plate = itemRef("iron-plate");
+describe("the check of a clock whose output goes into a container that nothing empties", () => {
+    // a gear a second: the chest is full after 1,000 of the 1,800 seconds of the longer run, the others, with one slot or one rocket, sooner
+    const gear = itemRef("iron-gear-wheel"), plate = itemRef("iron-plate");
+    const blocked = (slots: number) => Array.from({ length: slots }, (_, index) => ({ slot: index + 1, blocked: true }));
+    const containers = {
+        "buffer chest": { type: "buffer-chest", id: 2, storage_size: 10, item_filter: gear },
+        car: { type: "car", id: 2, slot_filters: blocked(79) },
+        tank: { type: "tank", id: 2, slot_filters: blocked(79) },
+        "cargo wagon": { type: "cargo-wagon", id: 2, slot_filters: blocked(39) },
+        "rocket silo": { type: "rocket-silo", id: 2 },
+    };
+    async function gearClock(container: keyof typeof containers, expected_output_items: number): Promise<CheckedClock> {
         const config = await parseConfig(JSON.stringify({
             format: 2,
             setpoint: { item: gear, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 1, productivity: 0 }],
             belts: [],
-            chests: [
-                { type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] },
-                { type: "buffer-chest", id: 2, storage_size: 10, item_filter: gear },
-            ],
+            chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] }, containers[container]],
             inserters: [
                 { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 2, filters: [plate] },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
@@ -86,13 +92,18 @@ describe("the check of a clock whose output goes into a chest that nothing empti
             window_cycle_ticks: 60, expected_output_items, counter: { ticks: 60, scale: 1 }, swings: {},
         };
     }
+    const names = Object.keys(containers) as (keyof typeof containers)[];
 
-    it("keeps a clock that holds, though the chest is full before the run ends", async () => {
-        expect(checkSelectedClock(await gearClock(1), quiet)).toEqual({ answer: "holds" });
+    it.each(names)("keeps a clock that holds, though the %s would be full before the run ends", async container => {
+        const clock = await gearClock(container, 1);
+        const run = longRunOfFreeRunningBuild(clock.config, clock.windows, 60, 1, quiet, 108_000, {}, "hands")!;
+        expect(run.keeps_up).toBe(false);
+        expect(run.full_output_chests).toHaveLength(1);
+        expect(checkSelectedClock(clock, quiet)).toEqual({ answer: "holds" });
     });
 
-    it("refuses a clock that falls short", async () => {
-        expect(checkSelectedClock(await gearClock(2), quiet)).toMatchObject({ answer: "falls_short", loss: { start: "judged", output_items_per_window_cycle: 1 } });
+    it.each(names)("refuses a clock that falls short before the %s is full", async container => {
+        expect(checkSelectedClock(await gearClock(container, 2), quiet)).toMatchObject({ answer: "falls_short", loss: { start: "judged", output_items_per_window_cycle: 1 } });
     });
 });
 

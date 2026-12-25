@@ -138,17 +138,16 @@ export function lossGoesOn(missing: number, missing_in_twice: number, hand: numb
     return missing > hand && missing_in_twice > 1.5 * missing;
 }
 
-/** Slots no run fills */
-const SLOTS_WITHOUT_END = 1_000_000;
-
 /**
- * The build with room without end in the buffer chests that no inserter takes from: robots or a player empty such a chest, and
- * one that filled during the longer run would hide what the clock does.
+ * The build with a chest that takes everything in place of each chest, car, wagon or silo that no inserter takes from. Robots, a
+ * train, a launch or a player empty it. With its own room it fills up in the longer run and stops the build, which would refuse a
+ * clock that holds and hide the loss of one that does not.
  */
 function withRoomForTheOutput(config: Config): Config {
     const emptied = new Set(config.inserters.flatMap(({ source }) => source.type === "chest" ? [source.id] : []));
-    return { ...config, chests: config.chests?.map(chest =>
-        chest.type === ChestType.BUFFER_CHEST && !emptied.has(chest.id) ? { ...chest, storage_size: SLOTS_WITHOUT_END } : chest) };
+    const filled = new Set(config.inserters.flatMap(({ sink }) => sink.type === "chest" ? [sink.id] : []));
+    return { ...config, chests: config.chests?.map(chest => chest.type === ChestType.INFINITY_CHEST || emptied.has(chest.id) || !filled.has(chest.id) ? chest
+        : { type: ChestType.INFINITY_CHEST, id: chest.id, item_filter: [], remove_unfiltered_items: true, position: chest.position }) };
 }
 
 /** What the clock loses from one start; null where it holds, `"none"` where it has no long run */
@@ -172,24 +171,16 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         if (run.keeps_up) return null;
         const clock_tick = start.place / counter.scale;
         const at = `from the ${start.build} start with the clock at tick ${clock_tick}`;
-        // a car, a wagon or a silo has the slots of the game: the clock held until it was full, and then the build stops for good
-        if (run.full_output_chests?.length) return null;
         // a run that repeats does for good what it did
         if (run.proven) return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: run.output_items_per_window_cycle };
         // counted again over whole counters, after as many window cycles as the run had
         const cycles = Math.ceil(check_ticks / window_cycle_ticks / counter.scale) * counter.scale;
-        const countOver = (window_cycles: number) => {
-            const { actual_output_items, full_output_chests } = runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
-                ...options, warmup_window_cycles: cycles, simulate_window_cycles: window_cycles, factorio_states: false, record_histories: false,
-            }).stability_check;
-            return { missing: expected_output_items * window_cycles - actual_output_items, chest_is_full: (full_output_chests?.length ?? 0) > 0 };
-        };
+        const missingIn = (window_cycles: number) => expected_output_items * window_cycles - runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
+            ...options, warmup_window_cycles: cycles, simulate_window_cycles: window_cycles, factorio_states: false, record_histories: false,
+        }).stability_check.actual_output_items;
         const hand = Math.max(1, ...createEntityRegistryFromConfig(config).getAll().filter(Entity.isInserter).map(it => it.metadata.stack_size));
-        const { missing, chest_is_full } = countOver(cycles);
-        const twice = missing > hand && !chest_is_full ? countOver(2 * cycles) : undefined;
-        // a chest that filled in the count takes nothing more, and what is missing says nothing about the clock
-        if (chest_is_full || twice?.chest_is_full) return "none";
-        if (twice === undefined || !lossGoesOn(missing, twice.missing, hand)) {
+        const missing = missingIn(cycles);
+        if (missing <= hand || !lossGoesOn(missing, missingIn(2 * cycles), hand)) {
             logger.log(`Longer run ${at}: it fell short, and the loss does not go on`);
             return null;
         }
