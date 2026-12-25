@@ -1,30 +1,30 @@
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { oneFoundry } from "../../tests/configs/foundry-takers";
-import { circuitWithSmallOutputHand } from "../../tests/configs/small-builds";
-import { expectNarrowed } from "../../tests/crafting/narrowed-clock";
-import { captureTightenSelectedInput, expectWorkerParity, expectWorkerParityOn } from "../../tests/crafting/tighten-worker-parity";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import type { Config } from "../config/schema";
-import { generateClockAlternatives } from "./alternatives";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
-import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
-import type { ClockAlternative, ClockAlternativesResult } from "./alternatives-types";
-import { coordinatedSourcesInputOf } from "./candidates/coordinated-sources-parts";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { oneFoundry } from "../../../tests/configs/foundry-takers";
+import { circuitWithSmallOutputHand } from "../../../tests/configs/small-builds";
+import { expectNarrowed } from "../../../tests/crafting/narrowed-clock";
+import { captureTightenSelectedInput, expectWorkerParity, expectWorkerParityOn } from "../../../tests/crafting/tighten-worker-parity";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import type { Config } from "../../config/schema";
+import { generateClockAlternatives } from "../alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "../alternatives-plan";
+import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-tasks";
+import type { ClockAlternative, ClockAlternativesResult } from "../alternatives-types";
+import { coordinatedSourcesInputOf } from "../candidates/coordinated-sources-parts";
+import { quiet } from "../generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "./tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock-proposals";
-import type { AsBuiltRun } from "./trial-as-built";
+import type { AsBuiltRun } from "../trial-as-built";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
-const pricing = requireBuilt("../../dist/crafting/priced-proof.js") as typeof import("./priced-proof");
-const proposals = requireBuilt("../../dist/crafting/tighten-verified-clock-proposals.js") as typeof import("./tighten-verified-clock-proposals");
-const routing = requireBuilt("../../dist/crafting/clock/enable-control-router.js") as typeof import("./clock/enable-control-router");
-const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("./trial");
-const trial_core = requireBuilt("../../dist/crafting/trial-core.js") as typeof import("./trial-core");
-const verification = requireBuilt("../../dist/crafting/trial-as-built.js") as typeof import("./trial-as-built");
+const pricing = requireBuilt("../../../dist/crafting/priced-proof.js") as typeof import("../priced-proof");
+const proposals = requireBuilt("../../../dist/crafting/generate/tighten-verified-clock-proposals.js") as typeof import("./tighten-verified-clock-proposals");
+const routing = requireBuilt("../../../dist/crafting/clock/enable-control-router.js") as typeof import("../clock/enable-control-router");
+const trials = requireBuilt("../../../dist/crafting/trial.js") as typeof import("../trial");
+const trial_core = requireBuilt("../../../dist/crafting/trial-core.js") as typeof import("../trial-core");
+const verification = requireBuilt("../../../dist/crafting/trial-as-built.js") as typeof import("../trial-as-built");
 
 const options = { logger: quiet };
 // The wake-ups, verdicts and loss trials of the samples as they are, after tightening, are the record's (clock-generator/record/config-*.json),

@@ -1,18 +1,18 @@
-import { sameItem } from "../data/item-ref";
-import { type ItemRef } from "../data/item-ref";
-import { isPositiveRate } from "../config/setpoint-rate";
-import { assertOutputTransferGenerationSupported } from "../config/output-transfer-generation";
-import assert from "../common/assert";
-import { Config } from "../config";
-import { assertInserterCoverage } from "../config/inserter-coverage-validator";
-import { assertRecipesKnown } from "../config/unknown-recipe";
-import { validateCopies } from "../config/copies-validator";
-import { assertFeasible } from "./plan";
-import { Entity } from "../entities";
-import { decimalOf } from "../entities/traits/ratio";
-import { handOfItem, traitsOf, traitsOfMachine } from "../entities/traits/traits-of";
-import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
+import { isPositiveRate } from "../../config/setpoint-rate";
+import { assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
+import assert from "../../common/assert";
+import { Config } from "../../config";
+import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
+import { assertRecipesKnown } from "../../config/unknown-recipe";
+import { validateCopies } from "../../config/copies-validator";
+import { assertFeasible } from "../plan";
+import { Entity } from "../../entities";
+import { decimalOf } from "../../entities/traits/ratio";
+import { handOfItem, traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
+import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
 
 export interface MachineTargetRate {

@@ -6,7 +6,7 @@ import { test_config_paths } from "../../../tests/configs/paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives";
-import { generateClockForConfig } from "../generate-clock";
+import { generateClockForConfig } from "../generate/generate-clock";
 import { disturbanceTrialKey, disturbanceTrialVerdictOf } from "../trial";
 import { BlueprintGenerationResult } from "./unclocked-run-types";
 import { unclockedRun, runBuild, trialRunOf } from "./unclocked-run-build";

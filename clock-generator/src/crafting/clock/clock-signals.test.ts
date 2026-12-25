@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { FactorioBlueprint } from "../../blueprints/blueprint";
-import type { ChestDrillClock } from "../chest-drill-windows";
+import type { ChestDrillClock } from "../generate/chest-drill-windows";
 import { signalsPerMinuteOf } from "./clock-signals";
 import type { InserterCounters } from "../wake-ups/inserter-counters";
 

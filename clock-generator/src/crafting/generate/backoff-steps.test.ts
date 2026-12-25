@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Config } from '../config/schema';
+import type { Config } from '../../config/schema';
 import { BackoffSteps } from './backoff-steps';
 import { generateClockWithSwingBackoff } from './generate-clock';
-import { ClockWindowCycleLimitError } from './plan/clock-window-cycle-limit';
-import { TaktOutputHandsError } from './plan/takt-output-hands';
-import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
+import { ClockWindowCycleLimitError } from '../plan/clock-window-cycle-limit';
+import { TaktOutputHandsError } from '../plan/takt-output-hands';
+import type { BlueprintGenerationResult } from '../plan/unclocked-run-types';
 
 /** The counts tried and the count taken for a build that moves `share(count)` of its output */
 function backoff(first: number, share: (count: number) => number, not_allowed: number[] = []): { tried: number[]; taken: number | null } {

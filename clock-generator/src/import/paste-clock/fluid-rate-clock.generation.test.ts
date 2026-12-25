@@ -7,7 +7,7 @@ import { FluidModelError } from "../../config/fluid-topology";
 import { parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { generateClockAlternatives } from "../../crafting/alternatives";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { validateConfig } from "../../crafting/plan/validate-config";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { coreFluidCheck } from "../../crafting/plan/core-check";

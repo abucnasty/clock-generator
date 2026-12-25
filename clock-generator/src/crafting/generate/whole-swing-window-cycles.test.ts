@@ -1,19 +1,19 @@
-import { type PlanningOverrides } from "../config/planning-period";
+import { type PlanningOverrides } from "../../config/planning-period";
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadConfigFromFile } from '../config/loader';
-import { config_paths } from '../config/config-paths';
-import type { Config } from '../config/schema';
+import { loadConfigFromFile } from '../../config/loader';
+import { config_paths } from '../../config/config-paths';
+import type { Config } from '../../config/schema';
 import { wholeSwingWindowCyclesBelow } from './whole-swing-window-cycles';
-import { ClockWindowCycleLimitError, type WholeSwingArithmeticSnapshot } from './plan/clock-window-cycle-limit';
-import { runBuild } from './plan/unclocked-run-build';
-import { type BlueprintGenerationResult, type GenerateClockOptions, type RunOptions } from './plan/unclocked-run-types';
+import { ClockWindowCycleLimitError, type WholeSwingArithmeticSnapshot } from '../plan/clock-window-cycle-limit';
+import { runBuild } from '../plan/unclocked-run-build';
+import { type BlueprintGenerationResult, type GenerateClockOptions, type RunOptions } from '../plan/unclocked-run-types';
 import { generateClockWithSwingBackoff, terminalCountForAlternativePlanning } from './generate-clock';
-import { createEntityRegistryFromConfig } from './sequence/config-registry';
-import { OutputCyclePlan, plannedTerminalSwingCount } from './sequence/cycle/output-cycle';
-import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
+import { createEntityRegistryFromConfig } from '../sequence/config-registry';
+import { OutputCyclePlan, plannedTerminalSwingCount } from '../sequence/cycle/output-cycle';
+import { EntityTransferCountMap } from '../sequence/cycle/swing-counts';
 import { TargetProductionRate } from './target-production-rate';
-import { itemRef, sameItem } from '../data/item-ref';
-import { fraction } from '../data-types/fraction';
+import { itemRef, sameItem } from '../../data/item-ref';
+import { fraction } from '../../data-types/fraction';
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 // A newly exposed generation duration policy must also update the arithmetic-snapshot eligibility contract.

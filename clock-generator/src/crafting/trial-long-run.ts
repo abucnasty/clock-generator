@@ -27,7 +27,7 @@ import type { FractionalSwings, RunOptions, SimulationStabilityCheck } from './p
 import { provenRepeatBin } from './plan/unclocked-run-helpers';
 import { runBuild, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from './start-dependence';
-import { withChestDrillWindows } from './chest-drill-windows';
+import { withChestDrillWindows } from './generate/chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
 import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from './results-taken';

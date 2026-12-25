@@ -4,7 +4,7 @@ import { test_config_paths } from "../../../../tests/configs/paths";
 import {loadConfigFromFile} from "../../../config/loader";
 import {withEveryLaneEnd} from "../../../entities/traits/lane-ends";
 import type {Config} from "../../../config";
-import {generateClockForConfig} from "../../generate-clock";
+import {generateClockForConfig} from "../../generate/generate-clock";
 import { generateClockAlternatives } from "../../alternatives";
 import type { VerificationAssessment } from "../../alternatives-definitions";
 import { planClockAlternatives, runClockAlternativeTask } from "../../alternatives-plan";

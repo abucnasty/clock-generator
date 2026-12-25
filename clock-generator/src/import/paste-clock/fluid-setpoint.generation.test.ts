@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import type { Config } from "../../config/schema";
 import { ConfigSchema } from "../../config/schema";
 import { parseConfig } from "../../config/loader";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { validateConfig } from "../../crafting/plan/validate-config";
 import { disturbanceTrialOf } from "../../crafting/trial-long-run";
 import { runClockOnBuild } from "../../crafting/trial-core";

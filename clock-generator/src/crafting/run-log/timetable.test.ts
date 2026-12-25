@@ -6,7 +6,7 @@ import { Logger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
 import { clockWindowsOf, InserterTimetableRecord, rangesOfWindowPart, timetableOf, WindowRange } from "./timetable";
 import { runClockOnBuild } from "../trial-core";
-import { observeFills, type FillReport } from "../fill-report";
+import { observeFills, type FillReport } from "../generate/fill-report";
 
 /**
  * The timetable reads, in each tick after the inserters' update (simulation/tick-phases.ts): whether the inserter's phase

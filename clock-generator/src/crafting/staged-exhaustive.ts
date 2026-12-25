@@ -13,11 +13,11 @@ import { openOrdinaryModel, rankWithModel, listWithModel, type ClockRanking, typ
  */
 import { generateStagedLayerTwoPass } from "./alternatives";
 import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives-types";
-import { qualifiesAtOutputWait, outputSwingRanking, type OutputSwingLimit } from "./output-swing-pass";
+import { qualifiesAtOutputWait, outputSwingRanking, type OutputSwingLimit } from "./generate/output-swing-pass";
 import { freshRunBackend } from "./plan/run-backend";
 import type { GenerateClockOptions } from "./plan/unclocked-run-types";
 import { inStagedLayer, type StagedCapture, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
-import { TIGHTEN_SELECTED_MAKER } from "./tighten-selected-task";
+import { TIGHTEN_SELECTED_MAKER } from "./generate/tighten-selected-task";
 import type { Config } from "../config/schema";
 
 /** Why a wait got no pass of its own */

@@ -3,7 +3,7 @@ import * as pako from "pako";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ConfigSchema } from "../../config/schema";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { planClockAlternatives } from "../../crafting/alternatives-plan";
 import { validateConfig } from "../../crafting/plan/validate-config";
 import { type ClockAlternative } from "../../crafting/alternatives-types";

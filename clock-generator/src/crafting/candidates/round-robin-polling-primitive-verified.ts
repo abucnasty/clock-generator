@@ -18,7 +18,7 @@ import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
 import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { CLOCK_STARTS } from "../start-dependence";
-import { TargetProductionRate } from "../target-production-rate";
+import { TargetProductionRate } from "../generate/target-production-rate";
 import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "../trial";
 import { canonicalVerificationJson } from "../search/verification/verification-signature";
 import { finishedClock, roundRobinPollingClockRank, holdsWithMargin, offerWay } from "./round-robin-polling";

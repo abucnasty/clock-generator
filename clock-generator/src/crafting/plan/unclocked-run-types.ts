@@ -38,7 +38,7 @@ import type { CompactStateTransitionHistory, PortableStateTransitionHistory } fr
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
 import type { ClockBelt, SerializableClockWindows } from '../clock/clock';
-import type { ChestDrillClock } from '../chest-drill-windows';
+import type { ChestDrillClock } from '../generate/chest-drill-windows';
 import type { FindPreviewObserver } from '../run-log/find-production-preview';
 import type { SourceControl } from '../clock/strategy-catalog';
 import type { AlwaysOnReasons } from '../clock/enable-control-router';

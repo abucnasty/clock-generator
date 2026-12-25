@@ -32,7 +32,7 @@ import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
 import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, withWindowsAtLeast, withWindowsLengthened } from '../clock/clock';
 import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
-import { chestDrillClockLine, chestDrillWindows } from '../chest-drill-windows';
+import { chestDrillClockLine, chestDrillWindows } from '../generate/chest-drill-windows';
 import { withFindProductionTrial, withdrawFindCheck } from '../run-log/find-production-preview';
 import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../clock/enable-control-router';
 import { withTickPurpose } from '../run-log/tick-ledger';

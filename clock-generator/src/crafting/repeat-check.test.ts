@@ -4,7 +4,7 @@ import { Logger } from "../common/logger";
 import type { SerializableClockWindows } from "./clock/clock";
 import { narrowedWindows, repeatCheckOf, sharedSourcesOf } from "./repeat-check";
 import type { TimetableLine } from "./run-log/timetable";
-import { observeFills, type FillReport } from "./fill-report";
+import { observeFills, type FillReport } from "./generate/fill-report";
 import { openNativeSession } from "../node";
 import { currentRunBackend } from "./plan/run-backend";
 

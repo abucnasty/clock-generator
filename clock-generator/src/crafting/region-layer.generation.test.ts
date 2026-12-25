@@ -14,7 +14,7 @@ import type { RegionOrbit } from "./graph/regions";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { JudgedConfigHash } from "./judged-config-hash";
 import type { ClockOnCopies } from "./copies-verdict";
-import type { TightenSelectedInput } from "./tighten-selected-task";
+import type { TightenSelectedInput } from "./generate/tighten-selected-task";
 import { twoFoundries } from "../../tests/configs/foundry-takers";
 import { once } from "../../tests/crafting/once";
 import { tracePlanner } from "../../tests/crafting/planner-trace";

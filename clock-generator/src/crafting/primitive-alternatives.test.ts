@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config";
 import { planClockAlternatives } from "./alternatives-plan";
-import * as generation from "./generate-clock";
+import * as generation from "./generate/generate-clock";
 import * as trial from "./trial";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 

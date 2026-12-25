@@ -4,7 +4,7 @@ import { OpenRange } from "../../data-types";
 import { fraction } from "../../data-types/fraction";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { TargetProductionRate } from "../target-production-rate";
+import { TargetProductionRate } from "../generate/target-production-rate";
 import { backlogAtLevel, binomialQuantile, excessAtLevel, excessLossOf, randomAmountMargins } from "./random-margins";
 import { config_paths } from "../../config/config-paths";
 import { ConfigSchema } from "../../config/schema";

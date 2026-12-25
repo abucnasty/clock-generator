@@ -3,7 +3,7 @@ import { config_paths } from "../../../config/config-paths";
 import { loadConfigFromFile } from "../../../config/loader";
 import type { Config } from "../../../config/schema";
 import { generateClockAlternatives } from "../../alternatives";
-import { generateClockWithSwingBackoff } from "../../generate-clock";
+import { generateClockWithSwingBackoff } from "../../generate/generate-clock";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { pitchPickupsClock } from "../../candidates/pitch-pickups";
 import { phaseShiftedBatchClock } from "../../candidates/phase-shifted-batch";

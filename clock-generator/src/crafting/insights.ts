@@ -12,7 +12,7 @@ import { OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBel
 import type { Config } from '../config/schema';
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from '../config/side-loaded-drop';
 import { chestName } from '../common/entity-types';
-import { chestDrillBecause } from './chest-drill-windows';
+import { chestDrillBecause } from './generate/chest-drill-windows';
 import { describeDropSpacing, dropSpacing, dropSpacingTable } from '../config/drop-spacing';
 import { partUncheckedText, uncheckedPartDrops } from '../config/drop-spacing-lines';
 import { describeOnePerCopyFeed, lanesExactlyFull, lanesExactlyFullNote, onePerCopyFeeds } from '../config/lane-capacity-validator';

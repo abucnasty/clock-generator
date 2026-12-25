@@ -18,7 +18,7 @@ import { EXHAUST_WINDOW_CYCLE_BUDGET_TICKS, resultsFitContainer, exhaustFeasible
 import { destroyedTargetBalance, transfersOfBalance } from "../../sequence/cycle/cycle-transfers";
 import { destroyedTargetCrafts, EntityTransferCountMap } from "../../sequence/cycle/swing-counts";
 import { targetInsertersOf, targetMachinesOf } from "../../sequence/cycle/target-ends";
-import type { TargetProductionRate } from "../../target-production-rate";
+import type { TargetProductionRate } from "../../generate/target-production-rate";
 
 /** Hands of the target item a target machine is brought in a cycle can be this many at most, for a cycle of whole ticks */
 const MAX_DESTROYED_CYCLE_HANDS = 1000;

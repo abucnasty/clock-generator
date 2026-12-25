@@ -7,7 +7,7 @@ import { OpenRange } from "../data-types";
 import { buildAsBuiltConfig } from "./trial-core";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { runBuild } from "./plan/unclocked-run-build";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { type SerializableClockWindows } from "./clock/clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 

@@ -6,7 +6,7 @@ import { loadConfigFromFile } from '../config/loader';
 import { ClockWindowCycleLimitError } from './plan/clock-window-cycle-limit';
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import type { UnclockedRun } from './plan/unclocked-run-build';
-import { generateClockWithSwingBackoff } from './generate-clock';
+import { generateClockWithSwingBackoff } from './generate/generate-clock';
 import { primitiveRoundRobinPollingOptionsSupported } from './candidates/round-robin-polling-primitive-verified';
 import type { PrimitiveRoundRobinPollingAttemptReport } from './candidates/round-robin-polling-primitive-policy';
 

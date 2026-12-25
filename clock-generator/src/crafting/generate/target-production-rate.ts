@@ -1,10 +1,10 @@
-import {fraction} from "../data-types/fraction";
-import { ProductionRate } from "../entities";
-import { TICKS_PER_SECOND } from "../data-types";
-import { TargetProductionRateConfig, type TargetCounts } from "../config";
+import {fraction} from "../../data-types/fraction";
+import { ProductionRate } from "../../entities";
+import { TICKS_PER_SECOND } from "../../data-types";
+import { TargetProductionRateConfig, type TargetCounts } from "../../config";
 
-import { exactRateUnits } from "../config/setpoint-rate";
-import type { Ratio } from "../entities/traits/ratio";
+import { exactRateUnits } from "../../config/setpoint-rate";
+import type { Ratio } from "../../entities/traits/ratio";
 
 export interface TargetProductionRate {
     readonly exact_setpoint?: Ratio;

@@ -1,5 +1,5 @@
 import type { Config } from "../../config";
-import { userForcedTerminalSwingCount, type OutputSwingLimit } from "../output-swing-pass";
+import { userForcedTerminalSwingCount, type OutputSwingLimit } from "../generate/output-swing-pass";
 import { readReply } from "./dispatch-counts";
 import { currentRunBackend, requestOf } from "./run-backend";
 

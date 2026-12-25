@@ -1,6 +1,6 @@
 import { FactorioBlueprint } from "../../blueprints/blueprint";
 import { EntityId } from "../../entities";
-import type { ChestDrillClock } from "../chest-drill-windows";
+import type { ChestDrillClock } from "../generate/chest-drill-windows";
 import type { InserterCounters } from "../wake-ups/inserter-counters";
 import { windowDecidersOf } from "../installation";
 
