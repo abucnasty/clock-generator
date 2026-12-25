@@ -865,8 +865,8 @@ export const CONTROLS_OF: Record<string, [run: DropRun, scenario: string][]> = {
 export const ALL_RUNS: DropRun[] = [...VALIDATION_RUNS, ...STACK_RUNS, ...KIND_RUNS];
 /** The runs made only when DROP_TIMING_RUNS names them */
 export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN, JOIN_RUN, CLOSE_RUN];
-/** Runs without a recording in recordings/: DROP_TIMING_RUNS has to name them, and only the raw log is written */
-export const UNKEPT_RUNS: DropRun[] = [PATH_RUN];
+/** Runs of lines of any pieces, made only when DROP_TIMING_RUNS names them. recordings/ keeps of them what path-splits.ts says */
+export const PATH_RUNS: DropRun[] = [PATH_RUN];
 /** The scenarios a run's recording keeps */
 export const keptScenarios = (run: DropRun): DropCase[] => run.scenarios.filter(it => !run.left_out?.includes(it.name));
 /** Ticks the probe logs of a scenario: from two before the chest is filled, or from when the line is built */
