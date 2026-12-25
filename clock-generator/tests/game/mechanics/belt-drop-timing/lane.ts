@@ -134,6 +134,30 @@ export function landingOnOneLine(places: number[], spot: number): number | null 
     return landing <= spot - ROOM ? null : landing;
 }
 
+/**
+ * How a lane moves in a tick, measured on lanes that end at a side load or at a shut end. `gaps` are the distances of its stacks from that end, nearest first.
+ * The first stack goes up to the end. A stack at least a stack's room behind the next one closes up to that room. A gap below it widens back to it,
+ * nearest first, by at most `way` for all gaps together, even where a stack has to go back for that.
+ */
+function movedBy(gaps: number[], way: number): number[] {
+    const moved: number[] = [];
+    let widen = way;
+    gaps.forEach((at, index) => {
+        if (index === 0) { moved.push(Math.max(at - way, 0)); return; }
+        const gap = at - gaps[index - 1]!, front = moved[index - 1]!;
+        if (gap >= ROOM) { moved.push(Math.max(at - way, front + ROOM)); return; }
+        const more = Math.min(ROOM - gap, widen);
+        widen -= more;
+        moved.push(front + gap + more);
+    });
+    return moved;
+}
+/** The next tick of a lane whose first stack is less than a step from the end: up to there the lane moves as one, then the rest of the step without the first stack, or behind it when the side load `refused` it */
+export function movedAtEnd(gaps: number[], refused: boolean): number[] {
+    const first = gaps[0]!, there = movedBy(gaps, first);
+    return movedBy(refused ? there : there.slice(1), STEP - first);
+}
+
 /** One tick in which a hand was ready to drop: where its stack landed (null: it waited), and the other stacks of the lane in that tick */
 export interface ReadyTick {tick: number; hand: number; landed: number | null; places: number[]}
 
