@@ -97,6 +97,23 @@ export function callCorePart(request: string): string {
     return text;
 }
 
+/**
+ * What watchNativeTicks reads of an answer. The core writes the loop ledger last, so of an answer that ends with one the ledger alone
+ * is parsed: those of one generation are 280 MB of text. Every other answer is parsed whole.
+ */
+function countedPartOf(text: string): any {
+    const at = text.lastIndexOf(LEDGER_MEMBER);
+    if (at !== -1 && text.startsWith('{"ok":true,') && !text.includes('"phase_crossings":')) {
+        try {
+            return { ok: true, loop_ledger: JSON.parse(text.slice(at + LEDGER_MEMBER.length, -1)) };
+        } catch {
+            // the ledger is not the last member
+        }
+    }
+    return JSON.parse(text);
+}
+const LEDGER_MEMBER = '"loop_ledger":';
+
 /** Counts work from the native answers at the job boundary, independently of the generation ledger. */
 export function watchNativeTicks() {
     const backend = currentRunBackend();
@@ -104,7 +121,7 @@ export function watchNativeTicks() {
     const original = backend.core;
     let total = 0;
     function read(text: string): string {
-        const answer = JSON.parse(text);
+        const answer = countedPartOf(text);
         if (answer.ok && answer.loop_ledger) {
             for (const name of ["prepare", "backpressure_prepare", "fill", "warm_up", "span", "extra_span", "loss"]) {
                 total += answer.loop_ledger[name]?.stepped ?? 0;
