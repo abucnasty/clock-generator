@@ -8,6 +8,15 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: land drops on occupied belts where the game does
+
+A stack lands on an occupied belt by the rule recorded in the game. Only the results hash of one listed clock in each of these four jobs moved.
+No selected clock, verdict, rate, window cycle, wakeup count or window changed.
+
+- config-AUTOMATION_SCIENCE_240, variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: one proof of `euclidean_swings`, not selected, repeats after 864 ticks instead of 1,440.
+- config-GRENADE_240_FILLS_BELT_EXACTLY: the text of the selected `coordinated_sources` on the drops of the copies names 5 pairs of hands and a longest wait of 1 tick instead of 7 pairs and 113 ticks.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: in the clock-only run of `takt_batches_observed_swings_2`, not selected, one hand ends its drop 17 ticks earlier.
+
 ## refactor: hash clocks from uncompressed JSON
 
 The record format is clock-record-4: `clock_sha256` hashes the clock's blueprint and schedule as JSON. Before, it hashed the encoded blueprint

@@ -55,12 +55,13 @@ export const IN_LINE_DROP_OFFSET = 51;
  * end carries stacks on its own half only: an entrance on the upstream half (128 to 256), an exit on the downstream half (0 to
  * 128). A drop spot past that half is held at its edge: an inserter upstream of an entrance puts them down at the middle (the
  * side belt of the lithium plate build's furnaces 7 and 8 lands at 128 - STEP, in the game as in the model's side belt).
- * Not measured: a drop onto an exit from downstream of it or from beside it, and onto an entrance from beside it.
+ * An inserter beside an exit or downstream of it puts them down at 127, one unit inside the exit's half: recorded, the
+ * stacks land at 127 - STEP.
  */
 export function dropSpotOn(tile: DropTile): number {
     const spot = tile.inserter === "beside" ? TILE_MIDDLE
         : tile.inserter === "upstream" ? TILE_MIDDLE - IN_LINE_DROP_OFFSET : TILE_MIDDLE + IN_LINE_DROP_OFFSET;
-    return tile.underground === "entrance" ? Math.max(spot, TILE_MIDDLE) : Math.min(spot, TILE_MIDDLE);
+    return tile.underground === "entrance" ? Math.max(spot, TILE_MIDDLE) : Math.min(spot, TILE_MIDDLE - 1);
 }
 
 /**

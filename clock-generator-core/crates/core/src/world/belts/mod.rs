@@ -10,6 +10,8 @@ pub(crate) mod output_belt_hands;
 pub(crate) mod shared_lane;
 mod pickup_geometry;
 mod turning_arm;
+#[cfg(test)]
+pub(crate) mod recorded_landings;
 pub use pickup_geometry::{PickupRadius, RadiusTable};
 pub use turning_arm::{TurningArm, PART_HAND_WAIT};
 
@@ -19,7 +21,7 @@ use crate::output_belt::OutputBelt;
 use crate::shared_lane::SharedLane;
 use crate::world::{Inventory, Item};
 
-/// The room one stack takes on a lane, and how far behind its spot a stack may land (lane-traffic.ts)
+/// The room one stack takes on a lane, and how far behind its spot a stack lands at most (lane-traffic.ts)
 pub(crate) const STACK_SPACING: f64 = 64.0;
 pub(crate) const DROP_REACH: f64 = 64.0;
 pub(crate) const OPEN_LANE_TAIL: f64 = 128.0;
@@ -56,6 +58,14 @@ pub struct Traffic {
     pub output_drop: Option<i64>,
 }
 
+/// The most stacks that drops can leave on `span` units of a lane, for the raw record's room. A stack can land any distance
+/// ahead of the one behind it, but closer than a step only where it stands a spacing behind the next one, and no stack fits
+/// between those two. Together the two gaps hold more than two steps, so only the front stack can add one to the count of a
+/// stack each step.
+pub(crate) fn most_stacks(span: f64, speed: f64) -> usize {
+    ((span / speed.min(STACK_SPACING)).ceil() as usize).saturating_add(2)
+}
+
 fn sort_descending(values: &mut [f64]) {
     // the TypeScript's (a, b) => b - a, a stable sort as V8's
     values.sort_by(|a, b| b.partial_cmp(a).expect("a lane position is NaN"));
@@ -89,29 +99,23 @@ impl Traffic {
         self.landing_at(tick, spot_ticks).is_some()
     }
 
+    /// The game's rule for one transport line, after the lane moved in this tick: a stack lands a step past the spot, or a
+    /// spacing behind the next stack at or past the spot. It does not land where a stack stands from that place up to the
+    /// spot, both included. How near a stack further behind stands does not count.
     fn landing_at(&mut self, tick: i64, spot_ticks: f64) -> Option<f64> {
         let spot = self.spot_units(spot_ticks);
         self.last_spot_units = libm::fmaximum(self.last_spot_units, spot);
-        let advanced = self.tick < tick && self.speed != 0.0;
         self.advance_to(tick);
-        let mut landing = libm::fminimum(spot + self.speed, self.end_units.unwrap_or(f64::INFINITY));
-        // Movement leaves the stacks in descending order. Only placements
-        // later in the same tick can require sorting a temporary list.
-        let mut sorted;
-        let ahead = if advanced || self.positions.windows(2).all(|pair| pair[0] >= pair[1]) {
-            &self.positions
-        } else {
-            sorted = self.positions.clone();
-            sort_descending(&mut sorted);
-            &sorted
-        };
-        for &a in ahead {
-            if a >= landing - self.speed {
-                landing = libm::fminimum(landing, a - STACK_SPACING);
-            }
+        // the two neighbors of the spot, whatever the order of the stacks put down in this tick
+        let (mut ahead, mut behind) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &p in &self.positions {
+            if p >= spot { ahead = ahead.min(p) } else { behind = behind.max(p) }
         }
+        let end = self.end_units.unwrap_or(f64::INFINITY);
+        let landing = libm::fminimum(libm::fminimum(spot + self.speed, end), ahead - STACK_SPACING);
+        let in_the_way = ahead == spot || behind >= landing;
         let leaves_last_tile = self.end_units.is_some_and(|end| spot >= end - 256.0 && landing < end - 256.0);
-        if landing <= spot - DROP_REACH || leaves_last_tile {
+        if in_the_way || leaves_last_tile {
             None
         } else {
             Some(landing)
@@ -1046,14 +1050,12 @@ mod tests {
         sorted_advance(lane, tick);
         let spot = lane.spot_units(spot_ticks);
         let mut landing = libm::fminimum(spot + lane.speed, lane.end_units.unwrap_or(f64::INFINITY));
-        let mut ahead = lane.positions.clone();
-        sort_descending(&mut ahead);
-        for a in ahead {
-            if a >= landing - lane.speed {
-                landing = libm::fminimum(landing, a - STACK_SPACING);
-            }
+        let mut sorted = lane.positions.clone();
+        sort_descending(&mut sorted);
+        if let Some(&next) = sorted.iter().rfind(|&&p| p >= spot) {
+            landing = libm::fminimum(landing, next - STACK_SPACING);
         }
-        let refused = landing <= spot - DROP_REACH || lane.end_units.is_some_and(|end| spot >= end - 256.0 && landing < end - 256.0);
+        let refused = sorted.iter().any(|&p| p >= landing && p <= spot) || lane.end_units.is_some_and(|end| spot >= end - 256.0 && landing < end - 256.0);
         if !refused {
             lane.positions.push(landing);
         }
@@ -1089,6 +1091,41 @@ mod tests {
             }
         }
         assert!(placed > 1_000 && refused > 1_000 && unordered > 100, "{placed} placed, {refused} refused, {unordered} out of order");
+    }
+
+    /// The raw record of a lane reserves room by this count: gaps of a step, and one more stack at the front
+    #[test]
+    fn a_lane_never_holds_more_stacks_than_its_record_has_room_for() {
+        let mut seed = 0x51f1_5e0d_u64;
+        let mut below = |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let mut closest = f64::INFINITY;
+        for case in 0..4_000 {
+            let speed = [8.0, 16.0, 24.0, 32.0][case % 4];
+            let mut lane = Traffic::new(speed);
+            let spots: Vec<f64> = (0..1 + below(6)).map(|_| below(1024) as f64).collect();
+            spots.iter().for_each(|&spot| lane.register_spot(spot / speed));
+            let (first, last) = (spots.iter().copied().fold(f64::INFINITY, f64::min), lane.last_spot_units);
+            lane.end_units = [None, Some(last + 179.0)][case / 4 % 2];
+            let top = lane.end_units.unwrap_or(last + OPEN_LANE_TAIL);
+            let most = most_stacks(top - (first - DROP_REACH), speed);
+            for tick in 0..300 {
+                for &spot in &spots {
+                    if below(3) > 0 { lane.try_place(tick, spot / speed); }
+                }
+                let mut sorted = lane.positions.clone();
+                sort_descending(&mut sorted);
+                let gaps: Vec<f64> = sorted.windows(2).map(|pair| pair[0] - pair[1]).collect();
+                assert!(gaps.windows(2).all(|pair| pair[1] >= speed || pair[0] >= STACK_SPACING), "case {case}, tick {tick}: {sorted:?}");
+                assert!(sorted.len() <= most, "case {case}, tick {tick}: {} stacks, room for {most}", sorted.len());
+                closest = gaps.into_iter().fold(closest, f64::min);
+            }
+        }
+        assert_eq!(closest, 1.0);
     }
 
     fn backpressure(speed: f64, length_tiles: f64, stack_size: f64) -> Stock {

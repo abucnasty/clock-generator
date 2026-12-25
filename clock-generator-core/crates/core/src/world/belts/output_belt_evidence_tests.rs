@@ -189,16 +189,21 @@ fn a_spot_a_step_from_its_line_start_sees_the_stack_on_the_line_it_feeds() {
 }
 
 /// Finding 3: a spot a gap from the back of its line, a stack of its own line a step before the spot and one at the
-/// front of the line that feeds it in-line (local `length`): the landing would reach that stack, so the put is refused
+/// front of the line that feeds it in-line (local `length`): the landing, a gap behind the stack ahead, stays a step short of
+/// the stack behind, so the put is taken. With the stack behind exactly at the landing it is refused.
 #[test]
 fn a_spot_a_gap_from_its_line_back_sees_the_stack_on_the_line_behind() {
     let mut lines = vec![line(128, None, End::Shut), line(512, Some(0), End::None), line(256, Some(1), End::None)];
     lines[1].end = End::None;
     let spot = 512 - GAP;
     let mut belt = belt_of(lines, &[(1, &[spot - STEP]), (2, &[0])], vec![], vec![0, 1, 2], (1, 1, spot));
-    assert!(!belt.has_room(1, 0));
-    // with the stack behind moved off, the landing is a gap behind the own line's stack
-    belt.lines[2].stacks = Default::default();
+    let mut closer = belt.clone();
+    closer.lines[1].stacks.edit(|stacks| stacks[0].position = spot);
+    assert!(!closer.has_room(1, 0), "a stack at the spot");
+    closer.lines[1].stacks.edit(|stacks| stacks[0].position = spot - 1);
+    assert!(closer.has_room(1, 0), "the landing is a unit short of the stack on the line behind");
+    closer.lines[2].stacks.push(JoinStack { id: 9, position: -1 });
+    assert!(!closer.has_room(1, 0), "a stack at the landing");
     assert!(belt.put_down(1, 0));
     assert_eq!(belt.put, vec![(1, spot - STEP + GAP)]);
 }
@@ -509,4 +514,20 @@ fn a_put_a_step_from_the_start_of_a_loader_line_whose_reopening_is_queued_lands_
     assert_eq!(belt.ends.pending, vec![(0, End::Loader)]);
     assert!(belt.put_down(1, 0), "a put on a loader line whose reopening is queued refused");
     assert_eq!(belt.put, vec![(0, 0)]);
+}
+
+/// The game's own drops on turbo belts: a hand's put onto a line with the recorded stacks on it lands where the game put it
+#[test]
+fn a_put_lands_where_the_game_puts_it() {
+    use crate::world::belts::recorded_landings::{recorded_drops, wrong_drops};
+    let spot = 1024;
+    let drops = recorded_drops();
+    let turbo: Vec<_> = drops.iter().filter(|drop| drop.speed == STEP as f64 && drop.end.is_none()).collect();
+    assert!(turbo.len() > 700, "{}", turbo.len());
+    let wrong = wrong_drops(turbo, |drop| {
+        let stacks: Vec<i64> = drop.stacks.iter().map(|&x| spot - x as i64).collect();
+        let mut belt = belt_of(vec![line(2048, None, End::Shut)], &[(0, &stacks)], vec![], vec![0], (1, 0, spot));
+        belt.put_down(1, 0).then(|| (spot - belt.put[0].1) as f64)
+    });
+    assert_eq!(wrong, (0, vec![]));
 }

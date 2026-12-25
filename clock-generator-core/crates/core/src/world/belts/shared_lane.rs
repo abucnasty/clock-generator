@@ -105,25 +105,15 @@ fn step_to(old: f64, full: f64, limit: f64) -> f64 {
     if x == 0.0 { libm::fmaximum(old, libm::fminimum(full, limit)) } else { x }
 }
 
-/// Where a stack put down at `spot` lands on a lane whose stacks moved this tick (dropLanding); None for no room
+/// Where a stack put down at `spot` lands on a lane whose stacks moved this tick, by the rule of `Traffic::landing_at`: a step
+/// past the spot, or a spacing behind the next stack at or past the spot. None where a stack stands from there up to the
+/// spot, both included.
 pub fn drop_landing(spot: f64, speed: f64, stacks: &[(f64, f64)]) -> Option<f64> {
-    let mut landing = spot + speed;
-    let mut first = stacks.len();
-    while first > 0 && stacks[first - 1].0 < landing + STACK_SPACING {
-        first -= 1;
-    }
-    for stack in &stacks[first..] {
-        let x = stack.0;
-        if x <= landing - speed {
-            break;
-        }
-        landing = libm::fminimum(landing, x - STACK_SPACING);
-    }
-    if landing <= spot - STACK_SPACING {
-        None
-    } else {
-        Some(landing)
-    }
+    let behind = stacks.partition_point(|stack| stack.0 >= spot);
+    let ahead = stacks[..behind].last().map_or(f64::INFINITY, |stack| stack.0);
+    let landing = libm::fminimum(spot + speed, ahead - STACK_SPACING);
+    let in_the_way = ahead == spot || stacks.get(behind).is_some_and(|stack| stack.0 >= landing);
+    (!in_the_way).then_some(landing)
 }
 
 impl SharedLane {
@@ -234,6 +224,11 @@ impl SharedLane {
             lane.settled = SettledHead(0);
         }
         Ok(lane)
+    }
+
+    /// The most stacks the lane can hold, for the raw record's room
+    pub(crate) fn most_stacks(&self) -> usize {
+        super::most_stacks(self.end, self.speed)
     }
 
     fn line_of(&self, x: f64) -> usize {
@@ -557,6 +552,11 @@ impl SharedLane {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn feed_once_for_tests(&mut self) -> bool {
+        self.feed()
+    }
+
     fn feed(&mut self) -> bool {
         let mut fed = false;
         for f in 0..self.feeders.len() {
@@ -875,7 +875,9 @@ mod tests {
         assert_eq!(at(&[spot + 64.0]), Some(spot));
         assert_eq!(at(&[spot + 32.0]), Some(spot - 32.0));
         assert_eq!(at(&[spot + 32.0, spot - 32.0]), None);
-        assert_eq!(at(&[spot + 96.0, spot]), Some(spot + 32.0));
+        assert_eq!(at(&[spot + 32.0, spot - 33.0]), Some(spot - 32.0));
+        assert_eq!(at(&[spot + 96.0, spot]), None);
+        assert_eq!(at(&[spot + 96.0, spot - 1.0]), Some(spot + 32.0));
         assert_eq!(at(&[spot + 96.0, spot + 32.0]), Some(spot - 32.0));
     }
 

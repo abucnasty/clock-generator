@@ -579,7 +579,8 @@ fn drop_spot_on(tile: &DropTile) -> Res<i64> {
     };
     match tile.underground.as_str() {
         "entrance" => Ok(spot.max(TILE_MIDDLE)),
-        "exit" => Ok(spot.min(TILE_MIDDLE)),
+        // recorded: 1/256 into the exit's half, not at its edge
+        "exit" => Ok(spot.min(TILE_MIDDLE - 1)),
         other => Err(format!("output_belt: a drop tile's underground \"{other}\"")),
     }
 }
@@ -707,7 +708,7 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         .lines
         .iter()
         .map(|l| {
-            let cap = ((l.length as f64) / 64.0).ceil() as usize + 2;
+            let cap = crate::world::belts::most_stacks(l.length as f64, crate::output_belt::STEP as f64);
             JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap }
         })
         .collect();

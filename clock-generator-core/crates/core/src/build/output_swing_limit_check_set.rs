@@ -40,14 +40,12 @@ fn side_landing(main: &[i64], frame: i64, step: i64, head: i64) -> Option<i64> {
     (spot < point + GAP).then_some(spot)
 }
 
+/// A step before the spot, or a gap behind the next stack at or before the spot. None where a stack stands from the spot up to
+/// there, both included.
 fn drop_landing(buffer: &[i64], step: i64, spot: i64) -> Option<i64> {
-    let mut position = spot - step;
-    for &p in buffer {
-        if p <= position + step {
-            position = position.max(p + GAP);
-        }
-    }
-    (position < spot + GAP).then_some(position)
+    let ahead = buffer.iter().copied().filter(|&p| p <= spot).max();
+    let position = ahead.map_or(spot - step, |p| (spot - step).max(p + GAP));
+    (!buffer.iter().any(|p| (spot..=position).contains(p)) && ahead != Some(spot)).then_some(position)
 }
 
 fn insert(positions: &mut Vec<i64>, position: i64) {
@@ -296,4 +294,15 @@ pub(in super::super) fn replay_check_set(
         clears_between_bursts,
         ..complete.unwrap()
     }
+}
+
+/// The game's own drops, on this file's axis: larger is further from the front
+#[test]
+fn a_drop_lands_where_the_game_puts_it() {
+    let drops = crate::world::belts::recorded_landings::recorded_drops();
+    let wrong = crate::world::belts::recorded_landings::wrong_drops(drops.iter().filter(|drop| drop.end.is_none()), |drop| {
+        let buffer: Vec<i64> = drop.stacks.iter().map(|&x| 1024 - x as i64).collect();
+        drop_landing(&buffer, drop.speed as i64, 1024).map(|position| (1024 - position) as f64)
+    });
+    assert_eq!(wrong, (0, vec![]));
 }

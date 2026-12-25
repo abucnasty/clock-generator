@@ -135,6 +135,11 @@ impl Drill {
                     }
                     self.held.remove(item, stack);
                     self.results_placed += stack;
+                    // One drop an update: a drill that still holds a full one waits with it and does not mine
+                    if self.held.get(item) >= stack {
+                        self.status = DRILL_WAITING_FOR_SPACE;
+                        return Ok(changed);
+                    }
                 }
             }
             _ if waiting > 0.0 => {
@@ -177,6 +182,10 @@ impl Drill {
         self.bonus = 0.0;
     }
 }
+
+#[cfg(test)]
+#[path = "drill_recordings_tests.rs"]
+mod recordings_tests;
 
 #[cfg(test)]
 mod tests {

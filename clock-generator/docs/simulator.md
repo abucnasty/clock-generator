@@ -233,10 +233,23 @@ The simulator keeps a finite queue at each drop spot, in 1/256-tile units:
 
 - Move packets downstream at belt speed (8/16/24/32 units per tick). Followers stop behind preceding packets at
   quarter-tile spacing (64 units); an already compressed gap reopens without moving a packet backwards.
-- Try to place a new packet one movement step beyond the nominal drop spot, or behind preceding stock when
-  necessary. Its landing position must be strictly less than a quarter tile behind the nominal spot.
+- Try to place a new packet one movement step beyond the nominal drop spot, or a quarter tile behind the next
+  packet at or past the spot when that is further back. The hand waits when a packet stands anywhere from that
+  landing up to the spot, both included. How close a packet further behind stands does not count.
 - An insertion may temporarily compress an upstream follower's gap. Keep that packet and let it wait for space.
 - Retain packets between hands and control replacements. Forget them after they pass every drop spot's reach.
+
+Inserters, mining drills and the feeders of a shared lane all drop by this rule. On the output belt a hand beside an
+underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
+
+#### What stays different in a drop onto a belt
+
+- The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line, and
+  the simulator always uses it. On a new belt the tiles are not joined yet, and some stay apart: a hand that drops
+  onto an underground entrance from beside it or from upstream can then drop at `0,1,3,5` where the simulator's drops
+  at `0,1,2,4`. What makes the game join or split a line is not known.
+- When a belt with stacks closer than a quarter tile backs up, the game moves the rear stack back. The simulator never
+  moves a stack back, so it can fit one stack more on the belt.
 
 To share this queue between output inserters, give every sink on that belt a `drop`, for example
 `{"lane": 1, "position": 12.5}`. Lane numbers follow the belt config's lane order; positions are tiles along the
@@ -282,9 +295,10 @@ the config drops its hand on a tile of its own. The result says what the lane mo
 (`src/config/drop-spacing.ts`). Output inserters that drop straight onto a belt from the same side, in the same row, are one line; copy `k`
 of the unit stands `k` times `setpoint.copy_offset` from it (copies in rows of their own never meet). Seen from the moving belt a hand
 that starts at tick `t` at place `p` lies at `(p - v t) mod L` with `v` the tiles the belt moves in a tick and `L = v P` the tiles it moves in
-a window cycle of `P` ticks, and takes a quarter tile for each stack of the hand: a hand of 16 at stack size 4 takes one tile. Two hands land on each
-other when these stretches overlap. This agrees with replaying `LaneTraffic` on random layouts (`drop-spacing.test.ts`); the replay gives the
-ticks a hand waits. On the grenade build (seven copies 12 tiles apart, a turbo belt that moves 14 tiles in 112 ticks) the 14 hands of a line
+a window cycle of `P` ticks, and takes a quarter tile for each stack of the hand: a hand of 16 at stack size 4 takes one tile. Hands whose
+stretches do not overlap never wait for each other. For hands that overlap, a replay of `LaneTraffic` says whether one of them waits, and for how
+many ticks: with a short overlap both can go down without a wait. Two hands land on each other when they overlap and one of them waits
+(`drop-spacing.test.ts` compares this with the lane model on random layouts). On the grenade build (seven copies 12 tiles apart, a turbo belt that moves 14 tiles in 112 ticks) the 14 hands of a line
 fit when the inserters of a line start together and land on each other when the two inserters of each copy start 56 ticks apart; in the game a
 hand moved one tile off its place waited 6 ticks and the others did not wait. Places come from the exported positions and the side each
 inserter takes from, the way the belt runs from Sidecar 0.14.0 (without it the check is made both ways and told only when they agree), and
@@ -344,8 +358,8 @@ Where the config states a lane's feeders, they are its entry in place of the flo
 supply (an inserter from a chest nothing drops into, onto the belt) with a `drop` spot on the lane. The most upstream
 one stands at the lane's start, the others downstream of it by their drop positions, once for the row. Each feeder puts
 its hand down one stack a tick wherever there is room: a stack lands one belt step past the middle of the feeder's tile,
-or a quarter tile behind the stack ahead, and only less than a quarter tile behind that middle (a stack one belt step
-upstream does not push it back). With an empty hand the arm turns back, picks up and turns out again (its prototype's
+or a quarter tile behind the next stack at or past that middle, and not where a stack stands anywhere from there up to the
+middle (a stack further upstream does not hold it back). With an empty hand the arm turns back, picks up and turns out again (its prototype's
 and quality's turn). A dead-ended lane starts as its feeders fill it from empty, and a supply stop stands them, hand and
 arm. On the nine copies of automation science 240 with the scaffold's four feeders stated, the run equals the game's
 lane, feeders and takers on every tick from the start of the clock to the copper stop (7,473 ticks), and a run from the
