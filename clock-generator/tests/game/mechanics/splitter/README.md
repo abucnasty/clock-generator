@@ -5,11 +5,12 @@ goes to and which input goes first. The [belt join family](../belt-join/README.m
 movement, the positions and the probe; this family uses its probe and helpers unchanged. Recorded in Factorio 2.1.24:
 turbo belts, stacks of 4 ([cases](cases.ts), [rule](reference.ts)).
 
-**State: both runs are done and the rule is unchanged since the first.** The first run (22 copies) could still correct the
+**State: three runs are done and the rule is unchanged since the first.** The first run (22 copies) could still correct the
 rule. The second (28 held-out copies) was made with the rule fixed: 21 copies agree in every tick, none fails, and 7 are not
-decided, because their rows first differ before the splitter. At the splitters all 37,454 choices of the 28 copies are the
-rule's. Two splitters that feed the same belts from the sides have one choice in 6,157 that is not. The simulator does not
-have the rule yet and refuses such a splitter. `reference.ts` is for these tests only.
+decided, because their rows first differ before the splitter. The third (12 held-out copies) has heads in five phases while an
+output is shut: all 12 agree in every tick. At the splitters every choice of the 40 held-out copies is the rule's. Where two
+splitters feed the same belts from the sides, a few choices are not, each in the tick in which an output starts to move again. The
+simulator does not have the rule yet and refuses such a splitter. `reference.ts` is for these tests only.
 
 ## The rule
 
@@ -107,12 +108,61 @@ opened at 650. Only each splitter's choices are judged, 6,157 in the six copies 
   shut belt; 4 are at 187 where the model has 192 (`8,7/2` onto `9,7/1`, ticks 679, 687, 695 and 703, after the belt opened).
   Which stack is a step further on is not always the same when the same copy is recorded in another game.
 
+## The third run, 2026-12-24
+
+12 held-out copies and 4 crossed feeds ([cases](every-phase-cases.ts)) and the 4 controls in one game: 1,400 ticks, the crossed
+feeds 1,000, the controls 720. The rule, the judge, the two orders below and the predicted rows were stored before the game.
+**Controls: 4 of 4** equal their committed recordings.
+
+A head's *phase* is its position on the splitter's input line modulo 32, the length of a step. In the second run nearly every stack
+that found its remembered output shut came in phase 0 or 18. Here the streams are thin: the open output takes everything, no
+stack stands before the splitter and no insert is refused, in the predicted rows and in the game. One output is shut from the build
+and opens at 1000.
+
+| Held-out copies, each with the left and with the right output shut | Phases | Agree |
+| --- | --- | --- |
+| One input half-full, put on at 247, 239 or 231 | 10, 2 or 26 | 6 of 6 |
+| Both inputs a quarter full, put on at 247 and 231 | 10 and 26 | 2 of 2 |
+| Both inputs a quarter full, put on at 239 and 255 | 2 and 18 | 2 of 2 |
+| Both inputs a quarter full, put on at 231 and 243 | 26 and 6 | 2 of 2 |
+
+In each copy the remembered output is refused at least 84 times in each of its phases, and at least four of the other rules in
+`reference.ts` give other rows. How often a stack went to the other output than the remembered one, over all copies of each run:
+
+| Phase | 0 | 2 | 6 | 10 | 18 | 26 |
+| --- | --- | --- | --- | --- | --- | --- |
+| First run | 1,576 | 0 | 0 | 0 | 1,080 | 0 |
+| Second run | 5,499 | 10 | 0 | 10 | 2,093 | 2 |
+| Third run | 0 | 512 | 172 | 514 | 745 | 694 |
+
+### An output that starts to move again
+
+`crossed-half-full-shut-and-opened` again, with the opening at 650, 651, 652 and 653. For a choice at an output whose nearest stack
+stood in the tick before and moves in this one, [order.ts](order.ts) has two orders. *Output-first* is the rule's: the output
+moves, then the input tries it. *Input-first* is the guess from the second run: the output has room only if it had room a tick before.
+
+| Copy | Tick | Head at | Follows |
+| --- | --- | --- | --- |
+| opened at 650 (as in the second run) | 654 | 18 | input-first |
+| opened at 650 (as in the second run) | 677 | 18 | output-first |
+| opened at 651 | 653 | 18 | input-first |
+| opened at 652 | no such choice | | |
+| opened at 653 | 682 | 18 | input-first |
+| second run: `crossed-full-shut`, two choices | 974 | 0 | output-first |
+| second run: `crossed-full-shut-and-opened`, two choices | 652, 654 | 0 | output-first |
+
+- **Neither order gives all of them**, and no choice follows neither. The three choices that are not the rule's in this run, of 2,400,
+  are the three that follow input-first. What decides the order is not known.
+- The four heads that waited at 0 all follow output-first. The moving heads (at 18) follow both orders.
+- This was seen only where the output goes onto another belt from the side. The rule is not changed for it.
+
 ## Limits
 
 - Not recorded: "none" for only one of the priorities, filters, belts slower than turbo, stacks of fewer than 4.
+- Phases other than 0, 2, 6, 10, 18 and 26 were not recorded with an output shut.
 - On a full belt that stands every stack was put on at 255, whatever the spot asked.
 - The order in which the game moves a splitter and an output that starts to move again is not known where that output goes
-  onto another belt from the side (the one choice above).
+  onto another belt from the side.
 - The step before a splitter has no known cause and can come in any recording.
 
 ## Run it again
@@ -124,11 +174,13 @@ npm test -- tests/game/mechanics/splitter
 # the rule and its rows, before a game run
 SPLITTER_PREDICTIONS_DIR=.scratch/splitter/predictions npm test -- tests/game/mechanics/splitter/reference.test.ts
 SPLITTER_HELD_OUT_PREDICTIONS_DIR=.scratch/splitter/held-out npm test -- tests/game/mechanics/splitter/held-out.test.ts
-# a new recording of the first and of the second run (Factorio and the harness save configured, see ../../README.md)
+SPLITTER_EVERY_PHASE_PREDICTIONS_DIR=.scratch/splitter/every-phase npm test -- tests/game/mechanics/splitter/every-phase.test.ts
+# a new recording of the first, the second and the third run (Factorio and the harness save configured, see ../../README.md)
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-01 npm run test:game -- tests/game/mechanics/splitter/splitter.game.test.ts
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-02 npm run test:game -- tests/game/mechanics/splitter/held-out.game.test.ts
+SPLITTER_CAPTURE_DIR=.scratch/splitter/run-03 npm run test:game -- tests/game/mechanics/splitter/every-phase.game.test.ts
 ```
 
 A run writes the recordings and comparison.json, with every difference from the rule. The files of `recordings/` go from there
-into this folder: all of the first run, and 32 of the 38 of the second ([second-run.ts](second-run.ts) names the six left
-out, which show nothing more). A file holds the rows stack by stack; [recording.ts](recording.ts) reads it.
+into this folder: all of the first run, 32 of the 38 of the second and 14 of the 16 of the third
+([second-run.ts](second-run.ts) and [third-run.ts](third-run.ts) name those left out, which show nothing more). A file holds the rows stack by stack; [recording.ts](recording.ts) reads it.

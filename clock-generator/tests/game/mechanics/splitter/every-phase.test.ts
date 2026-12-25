@@ -8,11 +8,14 @@ import { OPENED_AT, phaseOf, THIN, THIRD_RUN } from "./every-phase-cases";
 import { CROSSED, SECOND_RUN } from "./held-out-cases";
 import { choicesOf, isWrong, strangeMoves } from "./judge";
 import { followed, ORDERS, predictCrossed, refusalsByPhase, refusedInserts, restartChoices, standing } from "./order";
-import { differences, loadRecording, predict } from "./recording";
+import { differences, loadRecording, predict, replay } from "./recording";
 import { OTHER_RULES, RULE } from "./reference";
+import { SOUND_SETUP, setupOf } from "./run-game";
+import { FOLLOWED, THIRD_RUN_KEPT } from "./third-run";
 
 /**
- * The third run's copies without Factorio: what their predicted rows must show, so that the copies test what is planned.
+ * The third run's copies without Factorio: what their predicted rows must show, so that the copies test what is planned,
+ * and the recordings of that run.
  * With SPLITTER_EVERY_PHASE_PREDICTIONS_DIR it stores the rule, both orders, the judge and the predicted rows before a game run.
  */
 const thin = THIN.map(copy => ({ name: copy.name, copy, rows: predict(copy) }));
@@ -49,6 +52,25 @@ describe("the two orders at an output that starts again", () => {
     });
     test.each(OPENED_AT.map(copy => [copy.name, copy] as const))("%s: each order's predicted rows follow that order", (_, copy) => {
         for (const order of ORDERS) for (const choice of restartChoices(copy, predictCrossed(copy, order))) expect(["both", order]).toContain(followed(choice));
+    });
+});
+
+describe("the third run", () => {
+    const kept = THIRD_RUN_KEPT.map(copy => ({ name: copy.name, copy, recording: loadRecording(copy.name) }));
+    test.each(kept)("$name: recorded without priority, on the layout's lines", ({ copy, recording }) => {
+        expect(setupOf(copy, recording)).toEqual(SOUND_SETUP);
+    });
+    test.each(kept.filter(({ copy }) => THIN.includes(copy)))("$name: the rule gives every stack's line, position and number in every tick, and the put-ons and refusals are the predicted ones", ({ copy, recording }) => {
+        expect(differences(recording, replay(copy, recording))).toEqual([]);
+        const predicted = predict(copy);
+        expect(recording.put_ons).toEqual(predicted.put_ons);
+        expect(refusalsByPhase(copy, recording)).toEqual(refusalsByPhase(copy, predicted));
+        expect(standing(copy, recording)).toEqual([]);
+    });
+    test.each(kept.filter(({ copy }) => OPENED_AT.includes(copy)))("$name: only choices at an output that starts again are not the rule's, and they follow the other order", ({ name, copy, recording }) => {
+        const restarts = restartChoices(copy, recording);
+        expect(restarts.map(choice => [choice.t, followed(choice)])).toEqual(FOLLOWED[name]);
+        expect(choicesOf(copy, recording).filter(isWrong).map(({ t }) => t)).toEqual(restarts.filter(choice => followed(choice) === "input-first").map(({ t }) => t));
     });
 });
 

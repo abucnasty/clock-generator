@@ -4,12 +4,13 @@ import { EXTRA_STEPS, NO_PRIORITY } from "./cases";
 import { differences, loadRecording, RECORDINGS_DIR, replay } from "./recording";
 import { OTHER_RULES, RULE } from "./reference";
 import { SECOND_RUN_KEPT } from "./second-run";
+import { THIRD_RUN_KEPT } from "./third-run";
 
-/** The first run's recordings without priority (splitter.game.test.ts; the second run's: held-out.test.ts), read without Factorio, against the rule of reference.ts. See README.md. */
+/** The first run's recordings without priority (splitter.game.test.ts; the second run's: held-out.test.ts, the third's: every-phase.test.ts), read without Factorio, against the rule of reference.ts. See README.md. */
 const copies = NO_PRIORITY.map(copy => ({ name: copy.name, copy, recording: loadRecording(copy.name) }));
 
 test("every copy is kept", () => {
-    expect(fs.readdirSync(RECORDINGS_DIR).sort()).toEqual([...NO_PRIORITY, ...SECOND_RUN_KEPT].map(copy => `${copy.name}.json.zst`).sort());
+    expect(fs.readdirSync(RECORDINGS_DIR).sort()).toEqual([...NO_PRIORITY, ...SECOND_RUN_KEPT, ...THIRD_RUN_KEPT].map(copy => `${copy.name}.json.zst`).sort());
 });
 
 test.each(copies)("$name: recorded without priority, its lines as long as the layout's", ({ copy, recording }) => {
