@@ -8,6 +8,7 @@ import { isCondition } from '../components/ruleSetUtils';
 import { windowFieldName } from './a11yLabels';
 import type { RuleSet, ValueReference } from './configForm/formData';
 import { repeatTicksOf, wholeTicksOf, type EnableControlDraft } from './enableControlDraft';
+import { problemCountLabel } from './firstProblem';
 import type { RuleTiming } from './ruleTiming';
 
 export interface RuleProblem {
@@ -51,8 +52,7 @@ export const REPEAT_LABEL = 'Repeat every (ticks)';
 
 /** "Can't save yet: 1 problem. End tick, wake window 1: The end must not be before the start (10)." */
 export function blockedSummaryOf(problems: readonly RuleProblem[]): string {
-    const count = `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}`;
-    return `Can't save yet: ${count}. ${problems[0].field}: ${problems[0].text}`;
+    return `Can't save yet: ${problemCountLabel(problems.length)}. ${problems[0].field}: ${problems[0].text}`;
 }
 
 interface ProblemContext {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { alpha } from '@mui/material/styles';
 import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
-import { BELT_CHART, itemChartStyles } from './beltCharts';
-import { AA, contrastRatio, parseColor, relativeLuminance } from './contrast';
+import { itemChartStyles } from './beltCharts';
+import { AA, contrastRatio, parseColor } from './contrast';
 import { flowRouteStyle, flowNodeTitleColor, type FlowRouteKind } from './flowDiagram';
 import { createAppTheme } from './theme';
 import { TILE_GRID_SHADE } from './tileGrid';
@@ -199,9 +199,7 @@ describe('timing colours', () => {
 describe('belt-charts identity', () => {
     it('keeps every plotted brand hue visible on the actual black plotting surface', () => {
         const styles = itemChartStyles(Array.from({ length: 28 }, (_, index) => ({ name: String(index).padStart(2, '0'), quality: "normal" })));
-        expect(BELT_CHART.background).toBe('#000000');
-        expect(contrastRatio(BELT_CHART.muted, BELT_CHART.background)).toBeGreaterThanOrEqual(4.5);
-        for (const { color } of styles.values()) expect(contrastRatio(color, BELT_CHART.background)).toBeGreaterThanOrEqual(3);
+        for (const { color } of styles.values()) expect(contrastRatio(color, '#000000')).toBeGreaterThanOrEqual(3);
         expect(new Set([...styles.values()].map(style => `${style.color}:${style.pattern}`)).size).toBe(28);
     });
 });
@@ -357,9 +355,7 @@ describe('contrastRatio', () => {
         expect(contrastRatio('rgba(255,255,255,0.7)', '#232323')).toBeCloseTo(8.37, 2);
     });
 
-    it('checks luminance endpoints and the AA thresholds', () => {
-        expect(relativeLuminance('#000000')).toBe(0);
-        expect(relativeLuminance('#fff')).toBeCloseTo(1, 10);
+    it('checks the AA thresholds', () => {
         expect(AA.text).toBe(4.5);
         expect(AA.nonText).toBe(3);
     });

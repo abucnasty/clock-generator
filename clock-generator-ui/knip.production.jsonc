@@ -8,28 +8,12 @@
   "ignoreExportsUsedInFile": true,
   // The files below hold exports that only tests read, each with its reason. A dead export in a file not listed fails the check.
   "ignoreIssues": {
-    // ITEM_COLOR_COUNT: only a test reads it, and it needs the private ITEM_COLORS; factorioStatesIn: only its test reads it
+    // ITEM_COLOR_COUNT: only a test reads it, and it needs the private ITEM_COLORS
     "src/components/colors.ts": ["exports"],
     // GenerationState: only WorkflowBar.test.tsx takes it from here, as lint forbids it the file inside the feature
     "src/features/generation/index.ts": ["types"],
-    // partitionClockRows: only its tests read it, the page groups its rows in clockTableOf
-    "src/features/results/table/clockTable.ts": ["exports"],
-    // BELT_CHART: only a test reads it, the page draws its charts in the --studio-* colours
-    "src/theme/beltCharts.ts": ["exports"],
-    // relativeLuminance: only its test reads it, contrastRatio uses the private luminanceOf
-    "src/theme/contrast.ts": ["exports"],
     // stopAnnouncer: the test setup resets the announcer with it, and it needs the module's private timers and region
     "src/utils/announcer.ts": ["exports"],
-    // givesLanes: only its test reads it
-    "src/utils/checkedLanes.ts": ["exports"],
-    // problemCountLabel: only its test reads it, blockedSummaryOf (ruleProblems.ts) writes the same words itself
-    "src/utils/firstProblem.ts": ["exports"],
-    // suggestionPriority: only a test reads it, the page's fields build their first picker group themselves
-    "src/utils/itemSuggestions.ts": ["exports"],
-    // outputCycleRange: only a test reads it, outputCycleAt already ends a cycle at the recording's end
-    "src/utils/outputCycles.ts": ["exports"],
-    // toCutRow: only its tests read it, the page never goes from a whole row to a cut row
-    "src/utils/selectionIds.ts": ["exports"],
     // clearTimelineRecordingCache: a test empties the cache with it, and it needs the module's private cache
     "src/worker/timelineClient.ts": ["exports"]
   }

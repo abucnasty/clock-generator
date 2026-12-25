@@ -47,11 +47,6 @@ function blend(top: Rgba, bottom: Rgba): Rgba {
 }
 
 /** The relative luminance of a colour, 0 for black to 1 for white; its alpha is ignored */
-export function relativeLuminance(color: string): number {
-    const { r, g, b } = parseColor(color);
-    return luminanceOf({ r, g, b, a: 1 });
-}
-
 function luminanceOf({ r, g, b }: Rgba): number {
     const linear = (channel: number) => {
         const c = channel / 255;

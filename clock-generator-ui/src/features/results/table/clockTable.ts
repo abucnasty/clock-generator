@@ -9,14 +9,14 @@ import { publishedOccurrence, rankOrderOf, type Published } from '../recommended
  */
 
 /** A row of the clock table: the clock, its index in the list, which selecting it goes by, and its rank (1 first) */
-interface ClockRow<T> {
-    alternative: T;
+interface ClockRow {
+    alternative: ClockAlternativeView;
     index: number;
     rank: number;
 }
 
 /** A prepared row of the displayed clock table, with its stable row key, computed status and name in this list */
-export interface ClockTableRow extends ClockRow<ClockAlternativeView> {
+export interface ClockTableRow extends ClockRow {
     key: string;
     status: ClockStatus;
     /** What sets it apart from the other clocks of its name in the list (distinctionsOf); null when nothing has to */
@@ -65,7 +65,7 @@ export function heldOrderOf(held: readonly string[], alternatives: Pick<ClockAlt
     return [...kept, ...ranked.filter(id => !kept_ids.has(id))];
 }
 
-function orderedRowsOf<T extends Pick<ClockAlternativeView, 'id' | 'ranking'>>(alternatives: T[], held?: readonly string[]): ClockRow<T>[] {
+function orderedRowsOf(alternatives: ClockAlternativeView[], held?: readonly string[]): ClockRow[] {
     const rows = rankOrderOf(alternatives).map((index, at) => ({ alternative: alternatives[index], index, rank: at + 1 }));
     if (!held?.length) return rows;
     const keyOf = heldKeyOf(alternatives);
@@ -77,28 +77,10 @@ function orderedRowsOf<T extends Pick<ClockAlternativeView, 'id' | 'ranking'>>(a
 }
 
 /**
- * The rows of the clock table in two groups, the stable clocks (`isStable`), then the others under a divider, each row
- * with its rank in the engine's order and each group sorted by it, so the ranks run straight through both groups. While
- * a run adds clocks, each group is in the `held` order (heldOrderOf) and each row shows its rank so far.
- */
-export function partitionClockRows<T extends Pick<ClockAlternativeView, 'id' | 'ranking'>>(
-    alternatives: T[],
-    options: {
-        /** The Status column says Stable */
-        isStable: (alternative: T) => boolean;
-        /** While a run adds clocks: the order of the rows, by occurrence; a clock it does not name comes after, by rank */
-        held?: readonly string[];
-    },
-): { stable: ClockRow<T>[]; unstable: ClockRow<T>[] } {
-    const stable: ClockRow<T>[] = [];
-    const unstable: ClockRow<T>[] = [];
-    for (const row of orderedRowsOf(alternatives, options.held)) (options.isStable(row.alternative) ? stable : unstable).push(row);
-    return { stable, unstable };
-}
-
-/**
  * The displayed clock table of a listing: Stable clocks, clocks that hold the rate with caveats, and clocks that do not
- * hold the rate, omitting empty groups. Held while a run adds clocks.
+ * hold the rate, omitting empty groups. Each row has its rank in the engine's order, and each group is sorted by it. While a
+ * run adds clocks, each group is in the `held` order instead (heldOrderOf, by occurrence), a clock it does not name comes
+ * after, by rank, and each row shows its rank so far.
  */
 export function clockTableOf(alternatives: ClockAlternativeView[], held?: readonly string[]): ClockTable {
     const stable: ClockTableRow[] = [];
