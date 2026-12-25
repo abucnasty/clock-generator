@@ -1,12 +1,15 @@
 import { expect, it } from "vitest";
-import { pastedUndergroundOneLane, TAKER } from "../../../tests/import/paste-clock/underground-one-lane";
+import { pastedOneItem, TAKER } from "../../../tests/import/paste-clock/one-item";
 import { ConfigSchema } from "../../config/schema";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { generateClockForConfig } from "../../crafting/generate-clock";
 import { itemRef } from "../../data/item-ref";
 
-it.each([["entrance", "near"], ["entrance", "far"], ["exit", "near"], ["exit", "far"]] as const)("clocks a pasted legendary bulk inserter beside an underground %s, its plates on the %s lane", (end, lane) => {
-    const build = pastedUndergroundOneLane({ prototype: "bulk-inserter", quality: "legendary", end, lane });
+it.each([
+    ["legendary", "entrance", "near"], ["legendary", "entrance", "far"], ["legendary", "exit", "near"], ["legendary", "exit", "far"],
+    ["rare", "straight", "near"], ["rare", "straight", "far"], ["rare", "entrance", "both"], ["rare", "exit", "both"],
+] as const)("clocks a pasted %s bulk inserter that takes plates: %s, %s", (quality, place, lanes) => {
+    const build = pastedOneItem({ prototype: "bulk-inserter", quality, place, lanes });
     const id = build.entities.find(entity => entity.entity_number === TAKER)?.row?.id;
     const items_per_second = 2;
     const config = ConfigSchema.parse({

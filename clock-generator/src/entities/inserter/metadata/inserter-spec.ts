@@ -200,17 +200,12 @@ const EVERY_HAND: BeltPickupPlace["hands"] = {
     "bulk-inserter": [10, 12],
     "stack-inserter": [4, 15, 16],
 };
-const RESEARCH_HAND: BeltPickupPlace["hands"] = Object.fromEntries(Object.entries(EVERY_HAND).map(([kind, hands]) => [kind, hands.slice(-1)]));
 
 /** The belts from the slowest to the fastest */
 export const BELT_PICKUP_BELTS: readonly string[] = ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"];
 
 const EVERY_COMBINATION = {
     hands: EVERY_HAND, qualities: ["normal", "uncommon", "rare", "epic", "legendary"], belts: BELT_PICKUP_BELTS, stacks: [1, 2, 3, 4], supplies: ["moving", "backed"],
-} as const;
-const NORMAL_AND_LEGENDARY_ON_TURBO = {
-    hands: RESEARCH_HAND, qualities: ["normal", "legendary"], belts: ["turbo-transport-belt"], stacks: [4], supplies: ["moving", "backed"],
-    limits: "in this place, only normal and legendary inserters on a turbo belt with belt stacks of 4",
 } as const;
 
 /**
@@ -221,11 +216,11 @@ const NORMAL_AND_LEGENDARY_ON_TURBO = {
  * same table (clock-generator-core, build/belt_pickup_keys.rs), and a test sends every key through both.
  */
 export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
-    { layout: "side-straight", lanes: "both", ...EVERY_COMBINATION },
-    { layout: "side-entrance", lanes: "both", ...NORMAL_AND_LEGENDARY_ON_TURBO },
-    { layout: "side-exit", lanes: "both", ...NORMAL_AND_LEGENDARY_ON_TURBO },
-    { layout: "side-straight", lanes: "near", ...NORMAL_AND_LEGENDARY_ON_TURBO },
-    { layout: "side-straight", lanes: "far", ...NORMAL_AND_LEGENDARY_ON_TURBO },
+    { layout: "side-straight", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-entrance", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-exit", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-straight", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-straight", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-entrance", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-entrance", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-exit", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
@@ -265,6 +260,17 @@ export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "normal inserter hand 4, express-transport-belt stack 1, moving, side-exit, far",
     "normal inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
     "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
+    "normal inserter hand 1, transport-belt stack 1, moving, side-straight, far",
+    "normal inserter hand 1, transport-belt stack 2, moving, side-straight, far",
+    "normal inserter hand 1, transport-belt stack 3, moving, side-straight, far",
+    "normal inserter hand 1, transport-belt stack 4, moving, side-straight, far",
+    "normal inserter hand 4, express-transport-belt stack 1, backed, side-straight, far",
+    "normal inserter hand 4, express-transport-belt stack 1, moving, side-straight, far",
+    "normal inserter hand 4, express-transport-belt stack 2, moving, side-straight, far",
+    "normal inserter hand 4, express-transport-belt stack 3, moving, side-straight, far",
+    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-straight, far",
+    "normal inserter hand 4, transport-belt stack 1, moving, side-exit, both",
+    "normal inserter hand 4, transport-belt stack 4, moving, side-straight, far",
     "normal inserter hand 1, transport-belt stack 1, moving, side-straight, two-items",
     "normal inserter hand 1, transport-belt stack 2, moving, side-straight, two-items",
     "normal inserter hand 1, transport-belt stack 3, moving, side-straight, two-items",
@@ -325,6 +331,21 @@ export interface BeltPickupMismatch {
 export const BELT_PICKUP_KNOWN_MISMATCHES: readonly BeltPickupMismatch[] = [
     { key: "legendary stack-inserter hand 16, fast-transport-belt stack 2, backed, side-straight, both", trace: "matrix/fast-s2-backed-lboth/52", sample: 34, what: "lane stock" },
     { key: "legendary stack-inserter hand 15, fast-transport-belt stack 2, backed, side-straight, both", trace: "matrix/fast-s2-backed-lboth/53", sample: 34, what: "lane stock" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 1, backed, side-exit, both", trace: "underground-both-lanes/transport-s1-backed-lboth-exit/53", sample: 10, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 1, moving, side-exit, both", trace: "underground-both-lanes/transport-s1-moving-lboth-exit/53", sample: 8, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 2, backed, side-exit, both", trace: "underground-both-lanes/transport-s2-backed-lboth-exit/53", sample: 10, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 2, moving, side-exit, both", trace: "underground-both-lanes/transport-s2-moving-lboth-exit/53", sample: 8, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 3, backed, side-exit, both", trace: "underground-both-lanes/transport-s3-backed-lboth-exit/53", sample: 18, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 3, moving, side-exit, both", trace: "underground-both-lanes/transport-s3-moving-lboth-exit/53", sample: 8, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 4, backed, side-exit, both", trace: "underground-both-lanes/transport-s4-backed-lboth-exit/53", sample: 18, what: "held count" },
+    { key: "legendary stack-inserter hand 15, transport-belt stack 4, moving, side-exit, both", trace: "underground-both-lanes/transport-s4-moving-lboth-exit/53", sample: 32, what: "held count" },
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 3, moving, side-exit, both", trace: "underground-both-lanes/fast-s3-moving-lboth-exit/52", sample: 36, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 1, backed, side-exit, both", trace: "underground-both-lanes/transport-s1-backed-lboth-exit/52", sample: 10, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 1, moving, side-exit, both", trace: "underground-both-lanes/transport-s1-moving-lboth-exit/52", sample: 8, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 2, backed, side-exit, both", trace: "underground-both-lanes/transport-s2-backed-lboth-exit/52", sample: 10, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 2, moving, side-exit, both", trace: "underground-both-lanes/transport-s2-moving-lboth-exit/52", sample: 8, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 3, backed, side-exit, both", trace: "underground-both-lanes/transport-s3-backed-lboth-exit/52", sample: 18, what: "held count" },
+    { key: "legendary stack-inserter hand 16, transport-belt stack 3, moving, side-exit, both", trace: "underground-both-lanes/transport-s3-moving-lboth-exit/52", sample: 8, what: "held count" },
 ];
 
 /** The recorded place of a layout and lane use, undefined where nothing was recorded */

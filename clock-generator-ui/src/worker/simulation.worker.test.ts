@@ -40,7 +40,7 @@ import { generatedClocks, rebuildSelection, startWorker, withCoreBackend } from 
 import { automationRow, mergeable_automation_period, mergeable_automation_row, mergeableAutomationWindows, separatedAutomationWindows } from 'clock-generator/test-data';
 import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
-import { straightTurboPickup } from '@/test/straightTurboPickup';
+import { farLanePickup, straightTurboPickup } from '@/test/straightTurboPickup';
 import type { LaneRoleOfLane, PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
 import { byProductForm } from '../test/byProductBuild';
 import type { ClockAlternativeView } from './resultTypes';
@@ -1022,10 +1022,8 @@ if (part === 'main') describe('a captured inserter kind, quality and filter mode
                 kept: [{ prototype: 'stack-inserter', quality: 'legendary' }, { prototype: 'fast-inserter', quality: 'normal' }] },
             { name: 'a normal long-handed belt pickup', input: { prototype: 'long-handed-inserter', quality: 'normal', stack_size: 4 },
                 kept: [{ prototype: 'long-handed-inserter', quality: 'normal' }, {}], refusal: null },
-            // an item on one lane was recorded in the game with normal and legendary inserters only
             { name: 'an epic long-handed belt pickup', input: { prototype: 'long-handed-inserter', quality: 'epic', stack_size: 4 },
-                kept: [{ prototype: 'long-handed-inserter', quality: 'epic' }, {}],
-                refusal: 'Inserter 1: picking up from a belt with an epic Long-handed inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet' },
+                kept: [{ prototype: 'long-handed-inserter', quality: 'epic' }, {}], refusal: null },
             { name: 'a blacklist on the output inserter', output: blacklist, kept: [{}, blacklist],
                 refusal: 'Inserter 2: `filter_mode` "blacklist" is refused' },
         ];
@@ -1055,14 +1053,15 @@ if (part === 'main') describe('a captured inserter kind, quality and filter mode
 
 if (part === 'main') describe('engine verdicts for the editor pickup fixtures', () => {
     const lines = async (config: Config) => listed(await coverageOf(config), config.machines).map(({ text, blocks_generation }) => ({ text, blocks_generation: blocks_generation }));
-    const refusal = 'Inserter 1: picking up from a belt with an epic Long-handed inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet';
+    const refusal = 'Inserter 1: picking up from a belt with a normal inserter (hand 4, belt stack 4, transport-belt) is not supported yet';
 
-    it('refuses an Epic long-handed hand of 4 on the near lane of 4-item stacks and allows Automatic', async () => {
-        const automatic = straightTurboPickup(1);
+    it('refuses a Normal inserter with a hand of 4 on the far lane of a transport belt and allows Automatic', async () => {
+        const automatic = farLanePickup();
         expect([automatic.inserters[0].prototype, automatic.inserters[0].quality]).toEqual([undefined, undefined]);
         expect(await lines(automatic)).toEqual([]);
-        const refused = straightTurboPickup(1, { prototype: 'long-handed-inserter', quality: 'epic' });
-        expect(refused.inserters[0]).toMatchObject({ prototype: 'long-handed-inserter', quality: 'epic' });
+        expect(await lines(farLanePickup({ prototype: 'long-handed-inserter', quality: 'epic' }))).toEqual([]);
+        const refused = farLanePickup({ prototype: 'inserter', quality: 'normal' });
+        expect(refused.inserters[0]).toMatchObject({ prototype: 'inserter', quality: 'normal' });
         expect(refused.inserters[0].stack_size).toBeUndefined();
         expect(await lines(refused)).toEqual([{ text: expect.stringContaining(refusal), blocks_generation: true }]);
         expect(await validate(70, refused)).toMatchObject({ type: 'validation-failed', message: expect.stringContaining(refusal) });
@@ -1384,6 +1383,11 @@ const gears = ({ stack_size = 4, ...target }: { stack_size?: number } & Partial<
     belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size }] }],
     chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
 } as Config);
+/** gears() on 2-item belt stacks, its pickup over an underground belt's hood: the game recordings do not hold that place */
+const untestedPickup = (target: Partial<Config['setpoint']> = {}): Config => {
+    const { inserters: [feeder, ...others], ...config } = gears({ stack_size: 2, ...target });
+    return { ...config, inserters: [{ ...feeder, source: { type: 'belt', id: 1, pickup_length: 0.5, pickup_layout: 'over-hood-exit' } }, ...others] };
+};
 
 if (part === 'main') describe('inserters that take from a belt into chests (#650)', () => {
     // the shape of the build in the issue: belts fill two chests by inserter (3 and 5), and a machine takes from one of them
@@ -1558,7 +1562,7 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
 if (part === 'main') describe('live advice on a gear assembler, which does not block', () => {
     it('keeps a qualified pickup in check evidence and names it in the generated clock', async () => {
         const config = ConfigSchema.parse({
-            ...gears({ stack_size: 2, item: fixtureItem("iron-gear-wheel", "uncommon") }),
+            ...untestedPickup({ item: fixtureItem("iron-gear-wheel", "uncommon") }),
             machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'uncommon' },   crafting_speed: 1, productivity: 0 }],
             belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate", "uncommon"), stack_size: 2, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 2 }] }],
         });
@@ -1574,11 +1578,11 @@ if (part === 'main') describe('live advice on a gear assembler, which does not b
         expect(clock).toMatchObject({ verdict: 'stable', assessment: { items_per_second: 1 } });
     });
 
-    /** The engine's warning for gears({ stack_size: 2 }) in the generation log */
+    /** The engine's warning for untestedPickup() in the generation log */
     const pickup_not_tested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks. The clock may not match the game.';
 
     it('warns live of a belt pickup of untested timing with the engine\'s data, which the site words, and Check goes on', async () => {
-        const config = gears({ stack_size: 2 });
+        const config = untestedPickup();
         const live = await coverageOf(config);
         const pickups = [{ inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [2], hand_size: null, item_stack_size: null }];
         expect(live).toEqual({ ...nothing_live, pickupsNotTested: pickups });
@@ -1639,7 +1643,7 @@ if (part === 'main') describe('live advice on a gear assembler, which does not b
     });
 
     it('logs the untested belt pickup in generation, as it warns of it live, and makes the clock with it as an insight', async () => {
-        const { primary } = await primaryOf(gears({ stack_size: 2 }), true);
+        const { primary } = await primaryOf(untestedPickup(), true);
         expect(primary?.alternatives[0].insights.filter(insight => insight.id === 'belt-pickup-not-tested')).toHaveLength(1);
         const warned = posted.flatMap(response => response.type === 'log' ? response.messages : []).filter(message => message.level === 'warn');
         expect(warned.map(message => message.message)).toEqual([pickup_not_tested]);

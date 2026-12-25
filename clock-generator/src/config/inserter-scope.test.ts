@@ -121,12 +121,12 @@ describe("belt pickups with item quality", () => {
     });
 
     it.each([false, true])("retains the legendary stack pickup advisory (qualified: %s)", qualified => {
-        const config = toGears(qualified, { prototype: "stack-inserter", quality: "legendary", stack_size: 16 }, 2);
+        const config = toGears(qualified, { prototype: "stack-inserter", quality: "legendary", stack_size: 12 }, 2);
         expect(cellOf(config, config.inserters[0])).toEqual({ outcome: "legacy" });
         const pickups = uncalibratedBeltPickups(config);
         expect(pickups).toEqual([{ inserter_id: 1, belt_id: 1, item: itemRef("iron-plate", qualified ? "uncommon" : "normal"),
-            lane_stack_sizes: [2], hand_size: null, item_stack_size: null }]);
-        expect(beltPickupNotTestedNote(pickups)).toContain("in 2-item belt stacks");
+            lane_stack_sizes: [2], hand_size: 12, item_stack_size: null }]);
+        expect(beltPickupNotTestedNote(pickups)).toContain("in 2-item belt stacks with a 12-item hand");
     });
 });
 
@@ -185,8 +185,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
 
     it("is refused for what the game recordings do not hold, one reason each", () => {
         const told = (config: Config) => refusedAs(cellOf(config, config.inserters[0]));
-        // quality and belt stack: an item on one lane was recorded with normal and legendary inserters only; no belt stack of 8
-        expect(told(fed({ quality: "epic" }, [lane("iron-plate"), lane("", 4, null)]))).toEqual(["not recorded", expect.stringContaining("an epic stack-inserter (hand 16, belt stack 4, turbo-transport-belt) is not supported yet: this combination is not in the game recordings")]);
+        // belt stack: no belt stack of 8
         expect(told(fed({ prototype: "fast-inserter" }, [lane("iron-plate", 8), lane("iron-plate", 8)]))).toEqual(["not recorded", expect.stringContaining("(no belt stack of 8). The nearest supported combination: a legendary fast-inserter with hand 4 on belt stack 4 of a turbo-transport-belt")]);
         // layout: only a straight belt and the two sides of an underground belt
         expect(told(fed({ prototype: "bulk-inserter", source: { type: "belt", id: 1, pickup_layout: "front-exit", pickup_length: 0.5 } }))).toEqual(
@@ -199,16 +198,17 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(refusedAs(cellOfFacts(facts({ belt: null })))).toEqual(["unknown", expect.stringContaining("the build does not say which belt this is")]);
     });
 
-    describe("beside an underground belt, with its item on one lane only", () => {
-        const beside = (pickup_layout: string, near_lane: number, feeder: object, lanes = [lane("iron-plate"), lane("", 4, null)]) =>
+    describe("with one item, on one lane or on both", () => {
+        const beside = (pickup_layout: string, near_lane: number, feeder: object, lanes: ReturnType<typeof lane>[]) =>
             fed({ quality: "normal", source: { type: "belt", id: 1, pickup_layout, pickup_length: pickup_layout === "side-straight" ? 1 : 0.5, near_lane }, ...feeder }, lanes);
 
-        it.each(["side-entrance", "side-exit"])("runs at the %s for every inserter, hand and belt stack of the recordings, with no text", layout => {
+        it.each(["side-straight", "side-entrance", "side-exit"])("runs for every inserter, hand and belt stack of the recordings, with no text: %s", layout => {
             for (const feeder of [{ prototype: "inserter" }, { prototype: "long-handed-inserter", quality: "epic" }, { prototype: "fast-inserter", stack_size: 1 },
-                { prototype: "bulk-inserter", quality: "legendary" }, { prototype: "stack-inserter", quality: "rare", stack_size: 15 }]) for (const near of [1, 2]) for (const stack of [1, 4]) {
-                const config = beside(layout, near, feeder, [lane("iron-plate", stack), lane("", 4, null)]);
-                expect(insertersScopeProblem(config), `${feeder.prototype}, near lane ${near}, belt stack ${stack}`).toBeNull();
+                { prototype: "bulk-inserter", quality: "legendary" }, { prototype: "stack-inserter", quality: "rare", stack_size: 15 }]) for (const near of [1, 2]) for (const other of ["", "iron-plate"]) for (const stack of [1, 4]) {
+                const config = beside(layout, near, feeder, [lane("iron-plate", stack), lane(other, stack, other === "" ? null : "infinite")]);
+                expect(insertersScopeProblem(config), `${feeder.prototype}, near lane ${near}, lane 2 "${other}", belt stack ${stack}`).toBeNull();
                 expect(() => validateConfig(config)).not.toThrow();
+                expect(uncalibratedBeltPickups(config)).toEqual([]);
             }
         });
 
@@ -216,8 +216,10 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             { layout: "side-entrance", belt: "transport-belt", quality: "normal", stack: 4, end: "infinite", nearest: "a normal inserter with hand 4 on belt stack 3 of a transport-belt" },
             { layout: "side-exit", belt: "fast-transport-belt", quality: "normal", stack: 1, end: "infinite", nearest: "a normal inserter with hand 4 on belt stack 2 of a fast-transport-belt" },
             { layout: "side-exit", belt: "fast-transport-belt", quality: "epic", stack: 1, end: "dead_end", nearest: "an epic inserter with hand 1 on belt stack 1 of a fast-transport-belt" },
-        ] as const)("names the nearest one that runs where a recording does not match: $quality, $layout, $belt", ({ layout, belt: type, quality, stack, end, nearest }) => {
-            const made = beside(layout, 2, { prototype: "inserter", quality }, [lane("iron-plate", stack, end), lane("", 4, null)]);
+            { layout: "side-straight", belt: "express-transport-belt", quality: "normal", stack: 1, end: "dead_end", nearest: "a normal inserter with hand 1 on belt stack 1 of a express-transport-belt" },
+            { layout: "side-exit", belt: "transport-belt", quality: "normal", stack: 1, end: "infinite", lanes: "both", nearest: "a normal inserter with hand 1 on belt stack 1 of a transport-belt" },
+        ] as { layout: string; belt: string; quality: string; stack: number; end: "infinite" | "dead_end"; lanes?: "both"; nearest: string }[])("names the nearest one that runs where a recording does not match: $quality, $layout, $belt", ({ layout, belt: type, quality, stack, end, lanes, nearest }) => {
+            const made = beside(layout, 2, { prototype: "inserter", quality }, [lane("iron-plate", stack, end), lanes === "both" ? lane("iron-plate", stack, end) : lane("", 4, null)]);
             const config = ConfigSchema.parse({ ...made, belts: made.belts.map(belt => ({ ...belt, type })) });
             const text = `Inserter 1: picking up from a belt with ${quality === "epic" ? "an" : "a"} ${quality} inserter (hand 4, belt stack ${stack}, ${type}) is not supported yet: `
                 + `this combination does not match the game recordings. The nearest supported combination: ${nearest}`;
@@ -226,11 +228,13 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             expect(pasteRefusals(config)).toEqual([{ inserter_ids: [1], text, kind: "scope" }]);
         });
 
-        it("keeps the words of its neighbours: both lanes there, and one lane of a straight belt", () => {
-            expect(insertersScopeProblem(beside("side-exit", 1, { prototype: "bulk-inserter", quality: "rare" }, [lane("iron-plate"), lane("iron-plate")])))
-                .toMatch(/^Inserter 1: picking up from a belt with a rare bulk-inserter .*this combination is not in the game recordings \(in this place, only normal and legendary inserters on a turbo belt with belt stacks of 4\)\. The nearest supported combination: /);
-            expect(insertersScopeProblem(beside("side-straight", 1, { prototype: "bulk-inserter", quality: "rare" })))
-                .toMatch(/^Inserter 1: picking up from a belt with a rare bulk-inserter .*The nearest supported combination: /);
+        it("keeps the 'not tested' note of the legendary stack inserter beside an exit for its known mismatches alone", () => {
+            const notes = (stack_size: number, stack: number, type: string) => {
+                const made = beside("side-exit", 1, { prototype: "stack-inserter", quality: "legendary", stack_size }, [lane("iron-plate", stack), lane("iron-plate", stack)]);
+                return uncalibratedBeltPickups(ConfigSchema.parse({ ...made, belts: made.belts.map(belt => ({ ...belt, type })) })).length;
+            };
+            expect([notes(16, 3, "transport-belt"), notes(15, 4, "transport-belt"), notes(16, 3, "fast-transport-belt")], "differ from the game").toEqual([1, 1, 1]);
+            expect([notes(4, 3, "transport-belt"), notes(16, 4, "transport-belt"), notes(15, 3, "fast-transport-belt"), notes(16, 1, "turbo-transport-belt")]).toEqual([0, 0, 0, 0]);
         });
     });
 
@@ -338,11 +342,10 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(cellOf(near, near.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "near" }] });
         const far = fed({ prototype: "long-handed-inserter", source: { type: "belt", id: 1, near_lane: 2 } }, [lane("iron-plate"), lane("copper-plate")]);
         expect(cellOf(far, far.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far" }] });
-        // a both-lanes admission does not stand in for a one-lane key: a rare bulk inserter was recorded on both lanes only
-        const rare = fed({ prototype: "bulk-inserter", quality: "rare" }, [lane("iron-plate"), lane("copper-plate")]);
-        expect(refusedAs(cellOf(rare, rare.inserters[0]))[0]).toBe("not recorded");
-        const rare_hand = fed({ prototype: "bulk-inserter", quality: "rare", stack_size: 11 }, [lane("iron-plate"), lane("copper-plate")]);
-        expect(refusedAs(cellOf(rare_hand, rare_hand.inserters[0]))[0]).toBe("hand");
+        // an admission on both lanes, or on the near one, does not stand in for the far lane
+        const plate = { item: itemRef("iron-plate"), stack: 4, end: "infinite" as const }, none = { item: null, stack: 4, end: null };
+        const basic = (near_lane: number, other = none as BeltPickupFacts["lanes"][number]) => refusedAs(cellOfFacts(facts({ prototype: "inserter", hand: 4, belt: "transport-belt", near_lane, lanes: [plate, other] })))[0];
+        expect([basic(1, plate), basic(1), basic(2)]).toEqual(["admitted", "admitted", "not matched"]);
     });
 
     it("admits a Sidecar capture with a rare long-handed inserter across save and reload", () => {
@@ -452,7 +455,7 @@ describe("the live check of what is out of scope", () => {
     it("names the first inserter that is out of scope, or none", () => {
         expect(insertersScopeProblem(withInserter(2, { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" })))
             .toMatch(/^Inserter 2: `filter_mode` "blacklist" is refused/);
-        expect(insertersScopeProblem(withInserter(1, { prototype: "fast-inserter", quality: "epic", stack_size: 4 })))
+        expect(insertersScopeProblem(withInserter(1, { prototype: "fast-inserter", quality: "epic", stack_size: 4, source: { type: "belt", id: 1, pickup_layout: "front-exit", pickup_length: 0.5 } })))
             .toMatch(/^Inserter 1: picking up from a belt with an epic fast-inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/);
         expect(insertersScopeProblem(withInserter(1, { prototype: "assembling-machine-3" }))).toMatch(/^Inserter 1: .*not an inserter of the game data/);
         expect(insertersScopeProblem(withInserter(2, { prototype: "fast-inserter", filters: [itemRef("iron-gear-wheel")] }))).toBeNull();

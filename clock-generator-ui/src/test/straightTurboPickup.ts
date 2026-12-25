@@ -15,3 +15,13 @@ export function straightTurboPickup(lanes: 1 | 2, feeder: Partial<Config['insert
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     };
 }
+
+/**
+ * The same assembler with its iron plates on the far lane of a transport belt. The game recordings of an Inserter of
+ * normal quality differ there, so that pickup is refused.
+ */
+export function farLanePickup(feeder: Partial<Config['inserters'][number]> = {}): Config {
+    const config = straightTurboPickup(1, feeder);
+    const source = { type: 'belt', id: 1, near_lane: 2, pickup_length: 1, pickup_layout: 'side-straight' } as const;
+    return { ...config, inserters: [{ ...config.inserters[0], source }, config.inserters[1]], belts: [{ ...config.belts[0], type: 'transport-belt' }] };
+}

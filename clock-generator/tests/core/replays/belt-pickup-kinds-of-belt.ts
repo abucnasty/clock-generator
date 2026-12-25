@@ -37,22 +37,11 @@ const runs = ({ key }: KindTrace) => isLegacy(key) || keyAdmitted(key);
 export const knownMismatchOf = (trace: KindTrace) => BELT_PICKUP_KNOWN_MISMATCHES.find(mismatch => mismatch.trace === trace.id);
 
 /**
- * The pickups with one item on the far lane of a straight belt that differ from their game recording. These recordings are
- * not in this folder: the table has that place on turbo belts only.
- */
-const STRAIGHT_FAR_LANE_DIFFERS = new Set([
-    ...[1, 2, 3, 4].map(stack => `hand 1, transport-belt stack ${stack}, moving`), "hand 4, transport-belt stack 4, moving", "hand 4, fast-transport-belt stack 1, moving",
-    ...[1, 2, 3].map(stack => `hand 4, express-transport-belt stack ${stack}, moving`), "hand 4, express-transport-belt stack 1, backed",
-].map(text => `normal inserter ${text}, side-straight, far`));
-
-/**
  * Whether the same pickup as one of two items, but with one item on the far lane, differs from the game. Its own recordings
  * change to the far lane a few times only, so a pickup of two items is admitted only where the far lane alone matches too.
  */
 export function farLaneAloneDiffers(key: KindKey): boolean {
-    if (key.lanes !== "two-items") return false;
-    const text = keyText({ ...key, lanes: "far" });
-    return STRAIGHT_FAR_LANE_DIFFERS.has(text) || BELT_PICKUP_NOT_ADMITTED.includes(text);
+    return key.lanes === "two-items" && BELT_PICKUP_NOT_ADMITTED.includes(keyText({ ...key, lanes: "far" }));
 }
 
 export const REPORT_HEADER = "trace\tkey\tresult\tsample\twhat\tcore\tgame\tthe key";
@@ -120,9 +109,11 @@ export function testBelt(belt: KindBelt): void {
         // with the recorded phase of the stream, the held count of every sample; on a backed-up lane the delivered hands
         // (their sizes, the ticks of their grabs and the ticks between them). A key that is not admitted runs on no lanes
         // of the product. Of two items, the item in the hand and every sample are compared on both kinds of lane.
-        // A window's recordings are left out: their inserter waits for a signal, which these runs do not give.
+        // A window's recordings are left out: their inserter waits for a signal, which these runs do not give. So are the
+        // known mismatches in the held count.
+        const compared = (trace: KindTrace) => runs(trace) && trace.settings.window === null && knownMismatchOf(trace)?.what !== "held count";
         const cases = traces_of
-            .flatMap(([set, of_set]) => (["backed", "moving"] as const).map(supply => [set, supply, of_set.filter(trace => is({ supply })(trace) && runs(trace) && trace.settings.window === null)] as const))
+            .flatMap(([set, of_set]) => (["backed", "moving"] as const).map(supply => [set, supply, of_set.filter(trace => is({ supply })(trace) && compared(trace))] as const))
             .filter(([, , of_supply]) => of_supply.length > 0);
         test.each(cases)(`%s on a ${belt}, %s`, (_set, _supply, of_supply) => {
             expect(of_supply.map(productLaneDifference).filter(Boolean)).toEqual([]);

@@ -21,7 +21,7 @@ import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
- * Belt pickup by every inserter kind, against the game: each trace of the fixture (20,452 recordings of Factorio:
+ * Belt pickup by every inserter kind, against the game: each trace of the fixture (27,812 recordings of Factorio:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
  * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
@@ -69,8 +69,8 @@ describe("the fixture", () => {
 
     test("the keys: 1,760 of the matrix, each once; the other sets add layouts, one-lane use, two items, windows, release phases and sparse feeds", () => {
         expect(new Set(kindTraces("matrix").map(trace => keyText(trace.key))).size).toBe(1760);
-        expect(new Set(kindTraces("underground").map(trace => trace.key.layout))).toEqual(new Set(["side-entrance", "side-exit"]));
-        expect(new Set(kindTraces("one-lane").map(trace => trace.key.lanes))).toEqual(new Set(["near", "far"]));
+        for (const set of ["underground", "underground-both-lanes"]) expect(new Set(kindTraces(set).map(trace => trace.key.layout)), set).toEqual(new Set(["side-entrance", "side-exit"]));
+        for (const set of ["one-lane", "straight-one-lane"]) expect(new Set(kindTraces(set).map(trace => trace.key.lanes)), set).toEqual(new Set(["near", "far"]));
         for (const set of ["two-items", "two-items-keep"]) {
             expect(new Set(kindTraces(set).map(trace => trace.key.layout)), set).toEqual(new Set(["side-straight", "side-entrance", "side-exit"]));
             expect(kindTraces(set).every(trace => trace.key.lanes === "two-items" && (trace.keep !== null) === (set === "two-items-keep")), set).toBe(true);
@@ -258,7 +258,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             return REPLAY_ALL || set.everyday === null || `${BELT_TIERS[key.belt as KindBelt]}-s${key.stack}-`.startsWith(set.everyday.files);
         });
         expect(read.map(beltPickupKeyText).sort()).toEqual([...keysOf(RECORDED_SETS.filter(set => set.places.length > 0)).keys()].sort());
-        // the start-phase, window and sparse recordings add no key of their own
+        // a set without a place of its own records keys of the other sets
         for (const key of keysOf(RECORDED_SETS.filter(set => set.places.length === 0)).keys()) expect(texts).toContain(key);
     });
 
@@ -343,12 +343,14 @@ describe("the table of the belt pickups that the simulator runs", () => {
 
         test("a static blacklist uses the non-legacy belt pickup cell", () => {
             const fast = machineFed("fast-inserter", "normal", undefined, excludes_copper);
-            const long = machineFed("long-handed-inserter", "legendary", ["copper-plate", "iron-plate"], { ...excludes_copper, stack_size: 1 });
+            // the far lane of a transport belt: one of the recordings that differ
+            const basic = machineFed("inserter", "normal", ["copper-plate", "iron-plate"], excludes_copper);
+            basic.belts[0].type = "transport-belt";
             expect(generatorRuns(fast)).toBe(true);
             expect(() => askPartsOfConfig(fast, [])).not.toThrow();
-            expect(cellOf(long, long.inserters[0])).toMatchObject({ outcome: "refused", reason: "hand" });
-            expect(generatorRuns(long)).toBe(false);
-            expect(() => askPartsOfConfig(long, [])).toThrow(/picking up from a belt/);
+            expect(cellOf(basic, basic.inserters[0])).toMatchObject({ outcome: "refused", reason: "not matched" });
+            expect(generatorRuns(basic)).toBe(false);
+            expect(() => askPartsOfConfig(basic, [])).toThrow(/picking up from a belt/);
         });
 
         test("a static blacklist preserves the near-lane order and leaves an all-excluded arm idle", () => {
@@ -488,17 +490,18 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 (made.chests![0] as { item_filter: ItemRef }).item_filter = itemRef("water-barrel");
                 made.setpoint.item = { name: "water-barrel", quality: "normal" };
             }), true, "admitted"],
-            ["a hand not recorded where no recorded hand is admitted", config({ quality: "rare", hand: 11, lanes: "near" }), false, "refused"],
+            ["a hand not recorded where no recorded hand is admitted", config({ kind: "inserter", hand: 2, belt: "transport-belt", lanes: "far" }), false, "refused"],
+            ["the far lane alone, where the recording differs", config({ kind: "inserter", hand: 4, belt: "transport-belt", lanes: "far" }), false, "refused"],
+            ["both lanes at an underground exit, where the recording differs", config({ kind: "inserter", hand: 4, belt: "transport-belt", stack: 1, layout: "side-exit" }), false, "refused"],
             ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1]!.stack_size = 2; }), false, "refused"],
             ["a layout that was not recorded for this inserter", config({}, made => { inserter(made).source.pickup_layout = "front-exit"; inserter(made).source.pickup_length = 0.5; }), false, "refused"],
-            ["an underground side with a quality that was not recorded", config({ quality: "rare", layout: "side-exit" }), false, "refused"],
+            ["an underground side with a rare inserter", config({ quality: "rare", layout: "side-exit" }), true, "admitted"],
             ["rare long-handed with mixed lane ends", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
                 made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
             // no recording has one lane backed up and the other moving: the hand differs from both uniform supplies
             ["two lanes with stated ends that differ, of a pickup that runs with each supply", config({ kind: "fast-inserter", quality: "legendary", hand: 4, belt: "fast-transport-belt", stack: 1, supply: "backed" },
                 made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
-            // hand 1 is one of the recorded hands, and the item on one lane was recorded with the research hand only
-            ["a recorded hand on one lane, where only the research hand was recorded", config({ kind: "inserter", quality: "normal", hand: 1, supply: "backed", lanes: "near" }), false, "refused"],
+            ["a hand of 1 on one lane", config({ kind: "inserter", quality: "normal", hand: 1, supply: "backed", lanes: "near" }), true, "admitted"],
             ["rare long-handed with two unknown lane ends", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
                 made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), true, "admitted"],
             ["an item on one lane with no near lane named: lane 1 is the near one", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "near" },
