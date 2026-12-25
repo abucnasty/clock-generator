@@ -3,7 +3,7 @@ import { keplerClient } from '@/worker/keplerClient';
 import { useKepler } from '@/hooks/useKepler';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
@@ -193,7 +193,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             alternatives: listed,
             recommendation: combined.recommendation,
             selected_alternative_index: selection.index,
-            pending_alternatives: generation.tasks.filter(task => task.id !== TIGHTEN_SELECTED_MAKER && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
+            pending_alternatives: generation.tasks.filter(task => task.id !== TIGHTEN_SELECTED_MAKER && task.id !== CHECK_SELECTED_MAKER && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skipped_searches: skippedSearchesOf(generation),
             not_made: generation.not_made.flat(),
             // a pick lost earlier in the run stays named
@@ -518,7 +518,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         setFindPreviews([]);
         const generation: Generation = {
             original, data_revision: data_ref.current, tickets: new Map(),
-            finding: find && !run.searched_deeper, run_id, find_pass: 0, find_confirmed: new Set(), find_confirmations_by_worker: new Map(), find_confirmed_listed: false,
+            finding: find && !run.searched_deeper, run_id, find_pass: 0, followed_changes: 0, find_confirmed: new Set(), find_confirmations_by_worker: new Map(), find_confirmed_listed: false,
             find_previews: new FindPreviewTracker(), find_promotions: new Map(),
             config: engine_config, stream_logs, context: null, tasks: [], waiting: [], skipped: [], region_deferred: false, runs: [], smaller_time_study_slot: 1, composition_parts: [], not_made: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false,

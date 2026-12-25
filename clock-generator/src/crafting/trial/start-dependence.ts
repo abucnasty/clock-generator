@@ -161,10 +161,11 @@ export function startDependenceNote(dependence: StartDependence, itemsPerSecondO
 
 /** What the generator says of a build whose clocks were tried from the start they are judged from alone (`judged_start`) */
 export function startDependenceNotChecked(start: JudgedStart): string {
-    return start === "cold"
+    return (start === "cold"
         ? "Start dependence was not checked: every clock was judged from the cold start of the scaffold alone. "
             + "Set overrides.check_start_dependence to try each clock from other starts too."
         : "Start dependence was not checked: every clock was judged from the backpressure start alone (the part of the build "
             + "no clock controls filled until it settles, then the clock). Set overrides.check_start_dependence to try each clock "
-            + "from other starts too, or overrides.judged_start to \"cold\" to judge from the cold start.";
+            + "from other starts too, or overrides.judged_start to \"cold\" to judge from the cold start.")
+        + " Only the selected clock is also checked over a longer run and from 16 starts of a full build.";
 }

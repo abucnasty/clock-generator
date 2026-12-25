@@ -30,16 +30,15 @@ function ticksUsed(root: string): number {
 }
 
 const cases = [
-    // one window cycle of the selected clock: power, supply, wiring and the start, before a long run
-    {name: "setup check", ...LONG_RUNS.selected, cycles: 1},
-    {name: "selected clock", ...LONG_RUNS.selected},
+    // one window cycle: power, supply, wiring and the start, before the long run
+    {name: "setup check", ...LONG_RUNS.control, cycles: 1},
     {name: "control clock", ...LONG_RUNS.control},
 ];
 
 /**
- * Two long runs (29,520 and 23,040 ticks) of one clock each, from the staged start: the four foundries that need
- * only fluid are full, all else is empty. They take the game every time (no recording
- * cache), so they run only when CHEST_CHAIN_LONG_RUN_DIR names the folder for them. The test judges the setup and writes what the
+ * A long run (23,040 ticks) of the control clock, from the staged start: the four foundries that need only fluid are full, all else is
+ * empty. The other recorded clock (`LONG_RUNS.selected`) cannot be recorded again: the generator refuses it for the hands it loses there
+ * and does not list it. The runs take the game every time (no recording cache), so they run only when CHEST_CHAIN_LONG_RUN_DIR names the folder for them. The test judges the setup and writes what the
  * clock made; it does not say what the clock should make (productivity-module-80-chest-chain-long-run.test.ts reads the recording).
  */
 test.each(cases)("Productivity module chain long run: $name", async ({name, alternative, clock_sha256, cycles}) => {
@@ -50,7 +49,6 @@ test.each(cases)("Productivity module chain long run: $name", async ({name, alte
     const picked = generated.alternatives.find(it => it.id === alternative)!;
     const exported = picked.result.subtick ?? picked.result;
     expect(clockHash(exported)).toBe(clock_sha256);
-    if (alternative === LONG_RUNS.selected.alternative) expect(generated.alternatives[generated.selected_index].id).toBe(alternative);
     const windows: WindowTicks = new Map(Array.from(windowMap(picked.result.clock_windows), ([id, ranges]) =>
         [Number(id.split(":")[1]), new Set(ranges.flatMap(({start_inclusive, end_inclusive}) =>
             Array.from({length: end_inclusive - start_inclusive + 1}, (_, i) => start_inclusive + i)))]));

@@ -16,6 +16,15 @@ A loss trial whose state has not repeated yet now stops once the build has been 
 - config-ADVANCED_CIRCUIT_230: 16 trials of `pitch_pickups_subtick`, selected, have 46 window cycles instead of 69.
 - config-STONE_BRICK_HALF_DRILL_BELT: 41 trials of `takt_batches_observed_swings_6`, `takt_batches_observed_swings_12` and `takt_batches_observed_swings_16`, not selected, have 17 or 25 window cycles instead of 23 to 40.
 
+## fix: check the selected clock over a longer run and from a full build
+
+The clock about to be selected is also checked over 36,001 ticks from its usual start and over 108,000 ticks from 16 places of its window cycle on a full
+build. One that falls short there is not selected. Only these three jobs moved. The new clocks make the target from every start tick, from an empty and from a full build.
+
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN: worse. `coordinated_sources` stays selected, with its windows from before they were tightened: 308.75 -> 620 wakeups a minute, one decider combinator more. Accepted: the tightened clock loses a hand of 16 modules about every hundred window cycles (1% over 501 window cycles), as recorded in the game.
+- config-AGRICULTURAL_SCIENCE_250: worse. The selection moved from `takt_batches_observed_swings_2` (960 ticks, 1,891.65 wakeups a minute) to `coordinated_sources` (480 ticks, 2,374.05). Accepted: from a full build with the clock at tick 900 the earlier clock makes 230.5 packs a second of 250. It is still listed, as unstable.
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN: worse. `euclidean_swings` stays selected, with its windows from before they were tightened: 2,538.223 -> 4,938.843 wakeups a minute. Accepted: from a full build with the clock at tick 484 the earlier clock makes 232.5 advanced circuits a second of 240.
+
 ## fix: stop a recycler when its next result might not fit
 
 A recycler and its inserters stop from the first count at which a result's next full amount could go over its stack, as recorded in the game, and the

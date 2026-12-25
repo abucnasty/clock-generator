@@ -31,6 +31,9 @@ export const phaseChecksText = (checked: number | undefined): string => checked 
     ? 'How many other places in its window cycle the clock was tried from is unavailable.'
     : `The clock was also tried from ${checked} other places in its window cycle. More starting states can be sampled separately.`;
 
+/** Of a selected clock whose check over a longer run could not be made (the engine's `assessment.longer_run`) */
+export const LONGER_RUN_WITHOUT_ANSWER = 'The longer run gave no answer, so this check says nothing about this clock.';
+
 /** Where the output inserters drop onto a belt was not given: what the simulator does instead */
 export const freeLaneDropText = (belt: string): string =>
     `Where the output inserters drop onto ${belt} was not given, so each is treated as dropping onto its own stretch of empty belt; two that share a belt in the game could get in each other's way.`;
