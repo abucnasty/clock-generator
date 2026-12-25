@@ -1157,26 +1157,33 @@ All hold: every copy of the build makes its share of the target in every whole w
   start now honours, so the recording starts that many ticks after the lock opens, as a staged start's does) and the probe counts from `steady.after_finals`.
   The build makes exactly its target in the baseline (576 of 576 over 3,456 ticks).
 - **Retaken in `scaffold-recordings.game.test.ts`** (agricultural science 250 and iron bacteria 380, on the clocks of #818): every copy of the five-copy build makes 656, 784 and 736 of 800 in its first three window
-  cycles (the start-up) and 800 in each of the 7 after; both agricultural builds are judged by the standing rule (per copy, every window cycle from the first third of the samples on: cycles 5 to 10, all 800), now both from the staged start (the one with belts under backpressure started from a warm-up before, and on this clock left
+  cycles (the start-up) and 800 in each of the 7 after (on the clock before: the clock selected now makes 128, 400, 400, 384 and 336 of 400 and then 400); both agricultural builds are judged by the standing rule (per copy, every window cycle from the first third of the samples on: cycles 5 to 10, all 800), now both from the staged start (the one with belts under backpressure started from a warm-up before, and on this clock left
   copy 2 short in each of the 3 cycles checked and copy 5 in the first); iron bacteria 10,944 in each window cycle checked, 1,043.3 wake-ups a minute in the game against 358.2 in the simulator.
 
 ## Scaffold builds from the backpressure start
 
 Six record jobs of the multi-copy scaffold builds and the two biochamber loop builds, each recorded from the backpressure start (`start: "backpressure"`, 2026-11-19, Factorio 2.1.24) on every copy of its
-scaffold, by the generic test of the missing recordings, and each recorded twice: both runs give the same summary and the same per-copy result, to the tick. Each case judges every copy by itself: its whole window cycles from steady
+scaffold, by the generic test of the missing recordings, and each recorded twice: both runs give the same summary and the same per-copy result, to the tick (agricultural science was recorded again since, once). Each case judges every copy by itself: its whole window cycles from steady
 state to the first loss, and the whole window cycles of the last minute after the last loss. The scaffold pins of `scaffold-recordings.game.test.ts` stay as they are.
 
 | Job (case) | Clock (window cycle) | Copies built | Window cycles per copy before / after the losses | Steady state | Last loss recovered | Result |
 | --- | --- | --- | --- | --- | --- | --- |
 | `AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING` (`automation-science-240-one-output-swing`) | Euclidean Swings (72, `226831de`) | 9 of 9 | 50 / 50 | 7,223 | 30,708 (gear wheel cut 18,972, output block 23,626, copper plate cut 30,708) | holds; the simulator gives it no recovery |
-| `AGRICULTURAL_SCIENCE_250` (`agricultural-science-250`) | Takt Batches Observed, 2 swings (960, `bfc2e963`) | 5 of 5 | 3 / 3 | 6,524 | 24,959 (bioflux cut 15,841, output block 19,572, nutrients cut 24,959) | holds |
-| `AGRICULTURAL_SCIENCE_250` (`agricultural-science-250-backed-up`) | the same clock | 5 of 5 | 3 / 3 | 6,524 | 24,959 | holds |
+| `AGRICULTURAL_SCIENCE_250` (`agricultural-science-250`) | Coordinated Sources (480, `ee529b2a`) | 5 of 5 | 7 / 7 | 6,968 | 29,147 (bioflux cut 18,101, output block 22,609, nutrients cut 29,147) | holds |
+| `AGRICULTURAL_SCIENCE_250` (`agricultural-science-250-backed-up`) | the same clock, the same run | 5 of 5 | 7 / 7 | 6,968 | 29,147 | holds |
 | `IRON_BACTERIA_380_CULTIVATION` | see "Loop builds and the backpressure start" above | 1 of 1 | 2 / 2 each | 7,056 | 14,348 / 14,131 / 14,621 | holds |
 | `AUTOMATION_SCIENCE_240` (`automation-science-240`) | Coordinated Sources (72, `1c9d4d42`) | 9 of 9 | 50 / 50 | 7,200 | 16,823 | holds: every copy, copy 2 over whole repeats; pinned |
 | `ELECTROMAGNETIC_SCIENCE_330` (`electromagnetic-science-330`) | Takt Batches Observed (2,112, `c3b310df`) | 11 of 11 | 1 / 1 | 5,712 | 37,644 | holds: every copy, copies 1 and 3 over whole repeats; pinned |
 
 - **Agricultural science.** The sample states a dead end on each of its lanes, so its build with belts under backpressure is the sample itself, one record job: the same clock, the same result to the tick (as their scaffold pins say). The scaffold's four loaders
-  drain the bioflux and nutrients belts and the packs go into infinity chests, so the case sets `block_sinks` (the output block fills those chests). All five copies make 800 in every window cycle judged.
+  drain the bioflux and nutrients belts and the packs go into infinity chests, so the case sets `block_sinks` (the output block fills those chests). All five copies make 400 in every window cycle judged.
+  Recorded again on 2026-12-25, since the generator now checks the selected clock over a longer run and from a full build. The clock before (Takt Batches Observed, 2 swings, 960 ticks, `bfc2e963`) falls short from a full build and is
+  not selected any more. The history file keeps its run. The new clock was recorded in two runs, this one (a cap of 35,800 ticks) and the one of `scaffold-recordings.game.test.ts`, each once.
+  - **Outside the prediction made before the runs:** steady state at 6,968 here and 6,969 in the scaffold run (predicted 6,990 to 7,060), so the scaffold run has 10,569 samples (predicted 10,590 to 10,660), and a nutrients cut that lasts
+    308 ticks (predicted 360 to 1,300).
+  - The steady state has an explanation, found after the runs: the test cannot pass before tick 6,960, and from there the trailing minute swings around the target of 15,000 (14,860 to 15,140), so a few packs move the crossing by tens of ticks.
+    The short nutrients cut has no confirmed cause.
+  - As predicted: every copy makes its target in every judged window cycle, all three losses recover, and the baseline's lowest and highest minute are 14,860 and 15,140.
 - **Automation science 240 with one output swing.** Recorded again on 2026-12-25: the generator now checks every clock with the inserters that fill the shared belt from chests, and does not offer Coordinated Sources
   (72, `e531044d`) any more. That clock recovered from the three losses above (28,403; the history file keeps the run), and does not recover from every cut: with the two copper plate inserters stopped for 130 ticks and the lane left
   to drain, copy 2 was still short 418 window cycles later in four of five runs (cuts at ticks 21, 22, 24 and 25 of the window cycle: 1,728 to 1,776 of 1,792 packs in the last 56 window cycles; at tick 23 it recovered).

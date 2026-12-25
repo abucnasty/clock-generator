@@ -3837,6 +3837,166 @@
           "clock_sha256": "e531044d2cb9cf44a79a528eae0701a24c5f8c6caeb4a4fb5e3c762a262669c2"
         }
       }
+    ],
+    "agricultural-science-250": [
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "214bd7ad",
+          "frozen_head": "214bd7ad",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+          "clock_sha256": "bfc2e963406e42958b67fa652f31a396bc763a455748d60a30e819a33331f887",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 250,
+          "period": 960,
+          "window": 3600,
+          "expected": 15000,
+          "steady": 6524,
+          "baseline": {
+            "ticks": 3600,
+            "total": 15075,
+            "expected": 15000,
+            "min": 14860,
+            "max": 15140,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 2880,
+              "items": 12000,
+              "expected": 12000,
+              "stock_start": 120,
+              "stock_end": 120,
+              "net": 12000
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut bioflux",
+              "start": 10124,
+              "drop": 10252,
+              "release": 10252,
+              "recovered": 15841
+            },
+            {
+              "kind": "block output",
+              "start": 15841,
+              "drop": 15908,
+              "release": 15908,
+              "recovered": 19572
+            },
+            {
+              "kind": "cut nutrients",
+              "start": 19572,
+              "drop": 19929,
+              "release": 19929,
+              "recovered": 24959
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 130,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 24959
+        },
+        "generation": {
+          "period": 960,
+          "expected": 4000,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed_swings_2",
+            "holds": true,
+            "rate": 250,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "bfc2e963406e42958b67fa652f31a396bc763a455748d60a30e819a33331f887"
+        }
+      }
+    ],
+    "agricultural-science-250-backed-up": [
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "214bd7ad",
+          "frozen_head": "214bd7ad",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+          "clock_sha256": "bfc2e963406e42958b67fa652f31a396bc763a455748d60a30e819a33331f887",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 250,
+          "period": 960,
+          "window": 3600,
+          "expected": 15000,
+          "steady": 6524,
+          "baseline": {
+            "ticks": 3600,
+            "total": 15075,
+            "expected": 15000,
+            "min": 14860,
+            "max": 15140,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 2880,
+              "items": 12000,
+              "expected": 12000,
+              "stock_start": 120,
+              "stock_end": 120,
+              "net": 12000
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut bioflux",
+              "start": 10124,
+              "drop": 10252,
+              "release": 10252,
+              "recovered": 15841
+            },
+            {
+              "kind": "block output",
+              "start": 15841,
+              "drop": 15908,
+              "release": 15908,
+              "recovered": 19572
+            },
+            {
+              "kind": "cut nutrients",
+              "start": 19572,
+              "drop": 19929,
+              "release": 19929,
+              "recovered": 24959
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 130,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 24959
+        },
+        "generation": {
+          "period": 960,
+          "expected": 4000,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed_swings_2",
+            "holds": true,
+            "rate": 250,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "bfc2e963406e42958b67fa652f31a396bc763a455748d60a30e819a33331f887"
+        }
+      }
     ]
   }
 }
