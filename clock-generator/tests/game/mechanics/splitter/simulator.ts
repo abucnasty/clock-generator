@@ -1,5 +1,5 @@
 import path from "path";
-import { type OutputLinesInput, OutputLinesSchema } from "../../../../src/config/output-lines";
+import { type OutputLines, OutputLinesSchema } from "../../../../src/config/output-lines";
 import { JoinModel, type PutOn } from "../../../../src/entities/belt/join/join-model";
 import { TILE_MIDDLE } from "../../../../src/entities/belt/join/join-rules";
 import { outputLineOf } from "../../../../src/entities/belt/join/output-line";
@@ -56,7 +56,7 @@ export const SIMULATED: SimulatedCopy[] = [
 export const recordingOfCopy = ({ copy, dir }: SimulatedCopy): SplitterRecording => loadRecording(copy.name, path.join(__dirname, dir));
 
 /** The copy's layout as a config states it */
-function outputLinesOf({ layout, drops }: SplitterCopy): OutputLinesInput {
+function outputLinesOf({ layout, drops }: SplitterCopy): OutputLines {
     return {
         copies: 1,
         lines: layout.lines,
@@ -70,7 +70,7 @@ function outputLinesOf({ layout, drops }: SplitterCopy): OutputLinesInput {
 
 /** The simulator's rows for a recording's put-ons and end changes; from tick `from` on, started with the game's stacks of that tick */
 export function simulate(copy: SplitterCopy, { lines, put_ons, ends, rows }: SplitterRecording, from = 0): StackRow[][] {
-    const line = outputLineOf({ setpoint: { item: "iron-plate", copies: 1 }, inserters: [], belts: [], output_lines: OutputLinesSchema.parse(outputLinesOf(copy)) })!;
+    const line = outputLineOf({ setpoint: { item: { name: "iron-plate", quality: "normal" }, copies: 1 }, inserters: [], belts: [], output_lines: OutputLinesSchema.parse(outputLinesOf(copy)) })!;
     const model = new JoinModel(line.layout);
     const index = new Map(lines.map(([id], i) => [id, i]));
     /** The recording's number of each stack of the model */

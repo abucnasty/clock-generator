@@ -474,8 +474,8 @@ the runs of this build reach it:
   upstream. So each such stack is an earlier stack of the same lane change, in a lane that is full.
 - The splitter: "none" for a priority is refused. An output looks at the stack ahead on the next line. One held-out copy
   shows this, and no hand-over of this build's runs needs it. The back end takes only the head of the input with the
-  priority (24 of 24 held-out copies). 105,273 hand-overs of the generation go to the back end, counted before the simulator
-  had the rule of the next point.
+  priority (24 of 24 held-out copies). 105,273 hand-overs of the generation go to the back end.
+  That count is from before the simulator had the rule of the next point.
 - The splitter: when the output with the priority has no room, the front stack goes to the other output or waits, by the
   recorded rule ([splitter](../tests/game/mechanics/splitter/README.md#with-priorities-the-output-with-the-priority-is-shut)).
   The stacks behind it count up to a cut, which a side load or an inserter's drop makes. The simulator has the cut from the
