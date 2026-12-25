@@ -86,7 +86,8 @@ copy, and at least 567 in another. The places:
 
 - after drops onto a straight belt, an underground exit or a turn: behind the second belt after that tile, or the third when the inner lane of another turn
   lies in between;
-- after a side load: behind the first belt after the tile (splitter page), also when an inserter drops on that tile (`bends-turbo`);
+- after a side load: behind the first belt after the tile, or the second when the first is a turn and the lane is its inner lane (splitter page). When an
+  inserter also drops on that tile, it is behind the first belt (`bends-turbo`);
 - after a side load onto the tile just before the drop tile: right behind the drop tile;
 - after drops onto an entrance with a tunnel of two tiles: between the entrance and its tunnel.
 

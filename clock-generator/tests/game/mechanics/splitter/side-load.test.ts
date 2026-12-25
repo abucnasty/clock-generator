@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, test } from "vitest";
+import { CURVE_INNER_LINE_LENGTH } from "../../../../src/entities/belt/join/join-rules";
 import { differences, loadRecording, predict, replay } from "./recording";
 import { MeasuredCut, Rule, RULE } from "./reference";
 import { setupOf, SOUND_SETUP } from "./run-game";
@@ -60,4 +61,29 @@ test("the first cut came at most 78 ticks after the first side load in one copy,
     expect(waits.length).toBe(17);
     expect(waits.reduce((a, b) => b.at_most < a.at_most ? b : a)).toEqual({ name: "side-load-drawn-then-nearer", at_least: 0, at_most: 78 });
     expect(waits.reduce((a, b) => b.at_least > a.at_least ? b : a)).toEqual({ name: "side-load-once-3-belts", at_least: 567, at_most: 605 });
+});
+
+test("a side load cuts the lane behind the first belt after its tile, or behind the second when the first is a turn and the lane is its inner lane", () => {
+    const seen: Record<string, string[]> = { first: [], second: [] };
+    for (const copy of SIDE_LOAD_RUN.filter(({ name, drops }) => SIDE_LOAD_CUTS[name] && !drops)) {
+        const { lines, side_loads } = copy.layout;
+        for (const { line: input, at } of SIDE_LOAD_CUTS[copy.name]) {
+            // the lane from the splitter's input line back, each line with the place of its downstream edge in that line's positions
+            const lane: { id: string; length: number; edge: number }[] = [];
+            for (let line = lines.find(({ id }) => id === input), edge = 0; line; line = lines.find(({ feeds }) => feeds === lane.at(-1)!.id)) {
+                lane.push({ id: line.id, length: line.length, edge });
+                edge += line.length;
+            }
+            const cut = lane.findIndex(({ edge }) => edge === at);
+            // the nearest side-loaded tile upstream of the cut
+            const tile = lane.findIndex(({ id }, index) => index >= cut && side_loads!.some(({ receiver }) => receiver === id));
+            expect([cut > 0, tile > cut], copy.name).toEqual([true, true]);
+            const inner_lane = lane[tile - 1].length === CURVE_INNER_LINE_LENGTH;
+            expect(tile - cut, copy.name).toBe(inner_lane ? 2 : 1);
+            seen[inner_lane ? "second" : "first"].push(`${copy.name} ${at}`);
+        }
+    }
+    expect(seen.second.sort()).toEqual(["side-load-drawn-inner-turn 691", "side-load-inner-turn 435"]);
+    expect(seen.first).toHaveLength(17);
+    expect(seen.first).toEqual(expect.arrayContaining(["side-load-outer-turn 691", "side-load-drawn-outer-turn 691"]));
 });
