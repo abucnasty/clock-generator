@@ -541,7 +541,7 @@ Recorded in Factorio 2.1.24 (`tests/game/mechanics/waiting-loaders/`): 25 builds
 
 Limits:
 
-- **The tick of the arrival.** An inserter that arrives in the tick of the take or drop is still awake, and its place in the update list decides. The recordings do not tell "built last" from "set free last" there, so that order is not settled for the game.
+- **The tick of the arrival.** An inserter that arrives in the tick of the take or drop is still on the update list, and its place there decides. The recordings do not tell "built last" from "set free last" there, so that order is not settled for the game.
 - **Not recorded:** a tank with several inserters, several inserters that wait at a full car or an empty wagon, and two items in shared slots.
 - **Drills keep their own rule.** A drill that waits for room has no place in these lists and drops a tick after the take, where the game's drops in the tick of the take. Of two drills at one full container only the first in the config drops (`tests/game/mechanics/rocket-silo-fillers/`).
 
