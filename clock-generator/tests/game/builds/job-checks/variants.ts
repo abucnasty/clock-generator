@@ -118,10 +118,9 @@ const automation: JobCheck[] = [
         },
     },
     {
-        // the trials of disturbanceTrialOf are of one copy; the clock's verdict also has the trials on the copies that share a lane
-        // with the entrance waits on the lanes, Coordinated Sources recovers on the copies too and is the recommended clock;
-        // Euclidean Swings still has no recovery on the copies
-        name: 'a clock that gets the disturbance trials is run once with nothing cut on one copy, where it recovers and makes what the generator\'s own check found; the recommended clock recovers on the copies that share a lane, and Euclidean Swings does not',
+        // the trials of disturbanceTrialOf are of one copy; the clock's verdict also has the trials on the copies that share a lane.
+        // There the build's own feeders bring the items back after a supply loss, and no clock of the build recovers on every copy
+        name: 'a clock that gets the disturbance trials is run once with nothing cut on one copy, where it recovers and makes what the generator\'s own check found; on the copies that share a lane the recommended clock does not recover, and no clock is stable',
         run: ({ config, generated }) => {
             const selected = selectedOf(generated);
             const report = reportOf(config, selected);
@@ -129,12 +128,10 @@ const automation: JobCheck[] = [
             expect(report.undisturbed.recovers).toBe(true);
             expect(report.undisturbed.expected_per_bin).toBe(selected.result.stability_check.expected_output_items);
             expect(report.survives).toBe(true);
-            expect(selected.verdict).toBe('stable');
-            expect(selected.assessment.disturbance_trial?.survives).toBe(true);
-            const euclidean = generated.alternatives.find(it => it.id === 'euclidean_swings')!;
-            expect(euclidean.verdict).toBe('no recovery');
-            expect(euclidean.assessment.disturbance_trial?.on_copies?.survives).toBe(false);
-            expect(euclidean.assessment.disturbance_trial?.broken_by.every(loss => loss.endsWith('on the copies that share a lane'))).toBe(true);
+            expect([selected.id, selected.verdict]).toEqual(['euclidean_swings', 'no recovery']);
+            expect(selected.assessment.disturbance_trial?.on_copies?.survives).toBe(false);
+            expect(selected.assessment.disturbance_trial?.broken_by.every(loss => loss.endsWith('on the copies that share a lane'))).toBe(true);
+            expect(generated.alternatives.filter(it => it.verdict === 'stable')).toEqual([]);
         },
     },
     {
@@ -242,6 +239,14 @@ const forced_swings: JobCheck[] = [{
 // The production science sample with the pickups of its input belt made one inserter with two filters, and the packs put onto that belt, so that
 // the input inserter has 3/2 hands a cycle (PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP): the fractional swings alternative
 const fractional_swings: JobCheck[] = [{
+    name: 'the primary clock has whole swings: no swing distribution and no cycle multiplier',
+    run: ({ generated }) => {
+        const { output_cycle_plan } = byMaker(generated, 'planned-belt-slack').result;
+        expect(output_cycle_plan.fractional_swings_enabled).toBe(false);
+        expect(output_cycle_plan.swing_distribution).toBeUndefined();
+        expect(output_cycle_plan.cycle_multiplier).toBeUndefined();
+    },
+}, {
     name: 'the fractional swings alternative: a cycle multiplier, a swing distribution that sums to the totals and alternates, a duration extended by the multiplier',
     run: ({ generated }) => {
         const result = byMaker(generated, 'fractional').result;

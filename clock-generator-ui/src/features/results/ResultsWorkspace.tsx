@@ -11,6 +11,7 @@ import { StaleResultsBanner } from './StaleResultsBanner';
 import { RunNotes } from './details/RunNotes';
 import { ModelChecks } from './details/ModelChecks';
 import { DetailsPanel } from './details/DetailsPanel';
+import { AdvisoryLine } from '@/components/AdvisoryLine';
 import { InserterAssumptions } from '@/components/InserterAssumptions';
 import { notesOf, DIAGNOSTICS_COPY } from '@/utils/diagnostics';
 import { TimingResults } from './timing/TimingResults';
@@ -61,6 +62,10 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
                     {props.error}
                 </Alert>
             )}
+            {props.error && props.error_advisories?.map((advisory, index) => <Paper key={index} variant="outlined"
+                sx={{ mb: 2, p: 1, borderLeft: 3, borderLeftColor: 'warning.main' }}>
+                <AdvisoryLine advisory={advisory} severity="warning" inserters={[]} machines={[]} />
+            </Paper>)}
 
             {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} clock_selected={selected !== undefined} />}
             {!has_results && props.generation_assumptions && <Typography variant="body2" data-start-assumption>{startCheckSummary([], props.generation_assumptions)}</Typography>}

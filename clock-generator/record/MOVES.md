@@ -18,6 +18,31 @@ No selected clock, verdict, rate, window cycle, wakeup count or window changed.
 - front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items: the listed clock takt_batches_observed; in the mirrored job also takt_batches_observed_swings_1.
 - front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-moving-same-item: the listed clocks takt_batches_observed_swings_1, takt_batches_observed_swings_2 and takt_batches_observed_swings_4.
 
+## fix: land a side load at an underground entrance after a run of belts (#1442)
+
+A side load onto an underground entrance that ends a longer line of the output belt lands at the entrance, as in the game. Before, it landed at
+the start of that line. Only the results hash of nine clocks in these two jobs moved. Their recorded verdict, rate, window cycle, wake-ups and
+windows are the same, and so are the clocks. The lines below say what changed in the trials on copies.
+
+- config-MILITARY_SCIENCE_240: `coordinated_sources`, selected, recovers after 10 window cycles in its slowest loss trial on the copies instead of 9. In the four `round_robin_polling` clocks, not selected, some proofs close after another number of window cycles. `time_study_windows`, not selected and unstable before and after, makes 236.8 packs a second on the copies instead of 230.03, since copy 5 misses 245 of its 3,672 swings instead of 763.
+- config-LOGISTIC_SCIENCE_240: in `takt_batches_observed`, selected, and in `time_study_windows` and `takt_batches_swings_2`, not selected, some proofs close after another number of window cycles.
+
+## fix: judge every clock of a build with its outside supply
+
+A build can state the inserters that fill a shared belt from chests. The first clock of the plan, Coordinated Sources and the clocks of the page were
+checked without them; now every clock is checked with them. Two builds state where those inserters drop.
+
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: worse, selected `coordinated_sources` e531044d (stable, 76.786 wake-ups a minute) -> `euclidean_swings` 226831de (no recovery, 0 wake-ups), windows inserter:1 1-24 -> 1-20; `coordinated_sources` is not offered any more, and the build has no stable clock. Accepted: the lost clock does not recover from every copper plate stop. In the game copy 2 stays short after four of five stops of 130 ticks. The clock selected now holds and gets back from the three recorded losses in the game.
+- config-AUTOMATION_SCIENCE_240: only the results hash of `coordinated_sources`, selected, moved: its trials on the copies run with the supply. Clock, verdict and wake-ups are the same.
+
+## fix: give every product of a machine its own output block
+
+Each product of a machine has its own limit in the output, as in the game. Before, 10 jellynut seeds (one stack) in the output kept jellynuts out
+of the machine; by the rule of the game 67 seeds do. No selected clock, verdict, rate, window cycle or window changed.
+
+- config-ROCKET_FUEL_60: worse, `takt_batches_observed`, selected, counts 530.156 wakeups a minute instead of 507.656. Accepted: the clock is the same, and the higher count comes from the limit the game has. Not selected: `phase_shifted_batch` counts 922.5 instead of 900.352, `euclidean_swings` 1,616.836 instead of 1,622.461, `time_study_windows` 1,442.812 instead of 1,448.438; of `takt_batches_observed_swings_2` only the results hash moved.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP: only the results hash of `euclidean_swings`, selected, and of `time_study_windows`, not selected, moved.
+
 ## fix: let a splitter's stacks wait for its full priority output
 
 A front stack before a splitter with priorities waits by the rule recorded in the game when the output with the priority is full. Before, it went

@@ -32,7 +32,17 @@
 -- exit at the join. Its pieces come after the line's own, in the order of its travel, and the sink is its last one. Its lane next to the bend is the near one.
 -- `puts` = {{tick, ahead, lane, slot?}, ...}: copper stacks put on the start of the line (or of its piece in `slot`), and with `onto.puts` = {{tick, ahead}, ...} on the near lane, at ticks
 -- after `go`. Those that found no room are in `refused`. `drain` = {free, ticks}: the sink is emptied every tick before tick `free` after `go`, then only at `ticks`.
+-- `second` = {slot, items, every}: an inserter like the scenario's own, on the same side, that drops onto the line in slot `slot`. `items` copper plates come into its chest
+-- at `go` and then every `every` ticks.
 -- `belt_stack`: the belt stack size of this scenario alone, whose entities belong to a force of their own with the same bonuses otherwise.
+-- `path` = {pieces, ends, touches} in place of an approach: one line of any pieces, with any number of hands and side belts. `pieces`: words along the travel,
+-- "b" a belt, "L" and "R" a turn to the left and right, "i<n>" an underground entrance with n free tiles behind it, "o" an exit. `ends`: "loader" (into a
+-- chest that voids), "onto" and "onto-entrance" (from the side onto another belt or an underground entrance, whose hood then shuts one lane), "splitter-left" or "splitter-right" (its input on that side) or "sink" (the last belt is
+-- emptied after every sample). A touch = {kind, piece, lane, at, every, inline?}: a `drop` is a hand of its own beside the line, across from the lane it
+-- drops on, or `inline` in the tunnel beside the piece: its chest gets one hand at tick `at` after `go` and again every `every` ticks. A `side` is a side
+-- belt of three pieces onto the lane: a stack is put on its start at `at` and every `every` ticks, on the lane that the hood of an underground end lets
+-- pass, or on both, the second 8 ticks later. A stack is logged only when it is first seen and in each tick it has come onto another line. The log of `joins` then has only the two lanes of the line, with the loader or the splitter's input line last. Every
+-- hand's change is in `held`: {tick, touch, count}. These lines lie in rows of their own below the others.
 -- The chest is filled at tick `go`; the inserter picks up in the tick after. A line that flows ends in a sink: the last
 -- piece's lanes are emptied after every sample.
 local entities, surface = ...
@@ -155,13 +165,23 @@ for key, value in pairs(defines.entity_status) do info.status[tostring(value)] =
 -- the cells: east and west lines in short wide cells, north and south lines in tall narrow ones
 local ZONE = {east = {w = 18, h = 12}, west = {w = 18, h = 12}, north = {w = 12, h = 18}, south = {w = 12, h = 18}}
 local PER_ROW = 14
+-- a line of the kind `path`: its first piece lies this far from the corner of its cell
+local PATHS = {w = 92, h = 26, x = 16, y = 14, per_row = 2, count = 0}
 local cursor = {ew = {x = 0, y = 0, row_h = 0}, ns = {x = 0, y = 0, row_h = 0}}
 local zone_y0 = {ew = 0}
 -- count the rows the east-west zone needs, so the north-south zone starts below it
-local ew_count = 0
-for _, spec in ipairs(options.scenarios) do if spec.direction == "east" or spec.direction == "west" then ew_count = ew_count + 1 end end
+local ew_count, ns_count = 0, 0
+for _, spec in ipairs(options.scenarios) do if not spec.path then
+    if spec.direction == "east" or spec.direction == "west" then ew_count = ew_count + 1 else ns_count = ns_count + 1 end
+end end
 zone_y0.ns = math.ceil(ew_count / PER_ROW) * 12 + 4
+PATHS.y0 = zone_y0.ns + math.ceil(ns_count / math.floor(PER_ROW * 18 / 12)) * 18 + 4
 local function cell_of(spec)
+    if spec.path then
+        local n = PATHS.count
+        PATHS.count = n + 1
+        return base.x + 14 + (n % PATHS.per_row + 0.5) * PATHS.w, base.y + 14 + PATHS.y0 + (math.floor(n / PATHS.per_row) + 0.5) * PATHS.h
+    end
     local ns = spec.direction == "north" or spec.direction == "south"
     local zone = ns and "ns" or "ew"
     local c = cursor[zone]
@@ -179,7 +199,7 @@ local cells = {}
 for index, spec in ipairs(options.scenarios) do
     local cx, cy = cell_of(spec)
     cells[index] = {cx, cy}
-    local size = ZONE[spec.direction]
+    local size = spec.path and PATHS or ZONE[spec.direction]
     min_x, min_y = math.min(min_x, cx - size.w / 2), math.min(min_y, cy - size.h / 2)
     max_x, max_y = math.max(max_x, cx + size.w / 2), math.max(max_y, cy + size.h / 2)
 end
@@ -197,6 +217,167 @@ end
 surface.set_tiles(tiles)
 
 local runs = {}
+local STEPS = {[0] = {0, -1}, [4] = {1, 0}, [8] = {0, 1}, [12] = {-1, 0}}
+local function power_source(params)
+    local source = assert(surface.create_entity(params), "power")
+    source.electric_buffer_size, source.power_production, source.energy = 1e10, 1e7, 1e10
+end
+local function build_path(index, spec)
+    local path, run_force = spec.path, force_of(spec)
+    local size = PATHS
+    local x, y = math.floor(cells[index][1] - size.w / 2 + size.x) + 0.5, math.floor(cells[index][2] - size.h / 2 + size.y) + 0.5
+    local first_y, heading = y, 4
+    local run = {spec = spec, pieces = {}, log = {}, approach = {flows = path.ends == "sink", drop_slot = 0}, seen = {}, next_seq = 0, lanes = {{}, {}}, joins = {}, touches = {}, on_line = {}, held = {}, refused = {}, stack = run_force.belt_stack_size_bonus + 1}
+    local function place(name, px, py, direction, more)
+        local params = {name = name, position = {px, py}, direction = direction, force = run_force}
+        for key, value in pairs(more or {}) do params[key] = value end
+        return assert(surface.create_entity(params), "could not build " .. name .. " at " .. px .. "," .. py .. " in " .. spec.name)
+    end
+    local function piece_of(entity, u, more)
+        local piece = {entity = entity, u = u, kind = string.gsub(entity.name, "^turbo%-", ""), lines = entity.get_max_transport_line_index()}
+        for key, value in pairs(more or {}) do piece[key] = value end
+        run.pieces[#run.pieces + 1] = piece
+        return piece
+    end
+    local function line_up(entity, first)
+        for lane = 1, 2 do table.insert(run.lanes[lane], entity.get_transport_line(first + lane)) end
+    end
+    local at = {}
+    for u, word in ipairs(path.pieces) do
+        local kind, hidden = string.sub(word, 1, 1), tonumber(string.sub(word, 2))
+        if kind == "R" then heading = (heading + 4) % 16 elseif kind == "L" then heading = (heading + 12) % 16 end
+        at[u] = {x = x, y = y, heading = heading}
+        local entity
+        if kind == "i" or kind == "o" then
+            entity = place("turbo-underground-belt", x, y, heading, {type = kind == "i" and "input" or "output"})
+            piece_of(entity, u, {io = kind == "i" and "input" or "output"})
+        else
+            entity = place("turbo-transport-belt", x, y, heading)
+            piece_of(entity, u)
+        end
+        run.last = run.pieces[#run.pieces]
+        line_up(entity, 0)
+        if kind == "i" then line_up(entity, 2) end
+        local way = (hidden or 0) + 1
+        x, y = x + way * STEPS[heading][1], y + way * STEPS[heading][2]
+    end
+    -- x, y is now the tile after the line. A loader that takes what `feeder` brings, into a chest that voids it: one without its chest would jam the line, so
+    -- the run stops while it is built
+    local function loader_at(lx, ly, towards, feeder)
+        local step = STEPS[towards]
+        local chest = place("infinity-chest", lx + 2 * step[1], ly + 2 * step[2])
+        chest.remove_unfiltered_items = true
+        local loader = place("turbo-loader", lx + 0.5 * step[1], ly + 0.5 * step[2], towards, {type = "input"})
+        loader.update_connections()
+        assert(loader.loader_container == chest, "a loader of " .. spec.name .. " does not load into its chest")
+        local fed = false
+        for _, output in pairs(feeder.belt_neighbours.outputs) do if output == loader then fed = true end end
+        assert(fed, "a line of " .. spec.name .. " does not run into its loader")
+        return loader
+    end
+    if path.ends == "loader" then
+        local loader = loader_at(x, y, heading, run.last.entity)
+        piece_of(loader, #path.pieces + 1)
+        line_up(loader, 0)
+    elseif path.ends == "onto" or path.ends == "onto-entrance" then
+        -- east, or south where the line itself runs east or west
+        local across = heading % 8 == 0 and 4 or 8
+        local step = STEPS[across]
+        if path.ends == "onto-entrance" then
+            piece_of(place("turbo-underground-belt", x, y, across, {type = "input"}), 200, {io = "input", onto = true})
+            piece_of(place("turbo-underground-belt", x + 3 * step[1], y + 3 * step[2], across, {type = "output"}), 201, {io = "output", onto = true})
+        else for k = -1, 1 do piece_of(place("turbo-transport-belt", x + k * step[1], y + k * step[2], across), 200 + k, {onto = true}) end end
+        local clear = path.ends == "onto-entrance" and 4 or 2
+        loader_at(x + clear * step[1], y + clear * step[2], across, run.pieces[#run.pieces].entity)
+    elseif path.ends ~= "sink" then
+        local step, right = STEPS[heading], STEPS[(heading + 4) % 16]
+        local other = path.ends == "splitter-left" and 1 or -1
+        local splitter = place("turbo-splitter", x + 0.5 * other * right[1], y + 0.5 * other * right[2], heading)
+        piece_of(splitter, #path.pieces + 1).lines = 4
+        line_up(splitter, other == 1 and 0 or 2)
+        for side = 0, other, other do loader_at(x + step[1] + side * right[1], y + step[2] + side * right[2], heading, splitter) end
+    end
+    local poles = {}
+    for number, touch in ipairs(path.touches) do
+        local spot = at[touch.piece]
+        local step, right = STEPS[spot.heading], STEPS[(spot.heading + 4) % 16]
+        local entry = {spec = touch}
+        if touch.kind == "side" then
+            -- the right lane is loaded from the right
+            local side = touch.lane == 2 and 1 or -1
+            local towards = (spot.heading + (side == 1 and 12 or 4)) % 16
+            for k = 3, 1, -1 do
+                local entity = place("turbo-transport-belt", spot.x + side * k * right[1], spot.y + side * k * right[2], towards)
+                piece_of(entity, 100 + number, {side = side})
+                entry.start = entry.start or entity
+            end
+            -- a side belt from the right has its right lane downstream, one from the left its left lane
+            local downstream, word = touch.lane, string.sub(path.pieces[touch.piece], 1, 1)
+            entry.lanes = word == "o" and {downstream} or word == "i" and {3 - downstream} or {downstream, 3 - downstream}
+        else
+            local out, reach = right, touch.lane == 2 and -1 or 1
+            -- in line: an inserter in the tunnel, after an entrance or before an exit
+            if touch.inline then out, reach = step, string.sub(path.pieces[touch.piece], 1, 1) == "i" and 1 or -1 end
+            local ix, iy = spot.x + reach * out[1], spot.y + reach * out[2]
+            entry.chest = place("steel-chest", ix + reach * out[1], iy + reach * out[2])
+            local pickup
+            for direction, unit in pairs(STEPS) do if unit[1] == reach * out[1] and unit[2] == reach * out[2] then pickup = direction end end
+            entry.inserter = place(spec.inserter, ix, iy, pickup, {quality = spec.quality})
+            entry.inserter.inserter_stack_size_override = spec.hand
+            entry.count = 0
+            local near = false
+            for _, pole in ipairs(poles) do if math.abs(pole - ix) < 8 then near = true end end
+            if not near then
+                poles[#poles + 1] = ix
+                place("substation", ix + 0.5, first_y - 7.5, nil, {quality = "legendary"})
+                power_source({name = "electric-energy-interface", position = {ix + 0.5, first_y - 10.5}, force = run_force})
+            end
+        end
+        run.touches[number] = entry
+    end
+    local pieces = {}
+    for k, p in ipairs(run.pieces) do
+        local lengths = {}
+        for n = 1, p.lines do lengths[n] = p.entity.get_transport_line(n).line_length end
+        pieces[k] = {u = p.u, kind = p.kind, io = p.io, side = p.side, onto = p.onto, lines = p.lines, lengths = lengths}
+    end
+    local info_entry = {name = spec.name, approach = spec.approach, direction = spec.direction, inserter = spec.inserter, quality = spec.quality or "normal",
+        flows = true, pieces = pieces, path = path, go = spec.go or GO, built = 0, belt_stack = run.stack}
+    -- what the game says of the line once it has settled: tunnel lengths, turns, power and what each hand takes from and drops on
+    run.settled = function()
+        local lines, shapes, hands = {}, {}, {}
+        for lane = 1, 2 do lines[lane] = {} for k, line in ipairs(run.lanes[lane]) do lines[lane][k] = math.floor(line.line_length * 256 + 0.5) end end
+        for k, p in ipairs(run.pieces) do shapes[k] = p.kind == "transport-belt" and p.entity.belt_shape or "none" end
+        for number, touch in ipairs(run.touches) do if touch.inserter then
+            local target = touch.inserter.drop_target
+            local spot = at[touch.spec.piece]
+            hands[#hands + 1] = {touch = number, pickup = touch.inserter.pickup_target and touch.inserter.pickup_target.name or "none",
+                on_piece = target ~= nil and target.position.x == spot.x and target.position.y == spot.y, energy = touch.inserter.energy > 0}
+        end end
+        info_entry.lane_lengths, info_entry.shapes, info_entry.hands = lines, shapes, hands
+    end
+    info.scenarios[index], runs[index] = info_entry, run
+end
+-- what the script does for a line of the kind `path` in the tick `since` after its `go`, before the sample
+local function feed(run, since)
+    if since == 1 then run.settled() end
+    for number, touch in ipairs(run.touches) do
+        local spec = touch.spec
+        if touch.chest then
+            if since >= spec.at and (since - spec.at) % spec.every == 0 then
+                if touch.chest.insert({name = "iron-plate", count = run.spec.hand}) ~= run.spec.hand then table.insert(run.refused, {since, number, 0}) end
+            end
+        else
+            for k, lane in ipairs(touch.lanes) do
+                local at = spec.at + 8 * (k - 1)
+                if since >= at and (since - at) % spec.every == 0 then
+                    local line = touch.start.get_transport_line(lane)
+                    if not line.insert_at(line.line_length - 1 / 256, {name = "copper-plate", count = run.stack}, run.stack) then table.insert(run.refused, {since, number, lane}) end
+                end
+            end
+        end
+    end
+end
 local function build(index, spec)
     local approach = {}
     for key, value in pairs(assert(APPROACHES[spec.approach], "unknown approach " .. spec.approach)) do approach[key] = value end
@@ -331,6 +512,19 @@ local function build(index, spec)
         power.power_production = 1e7
         power.energy = 1e10
     end
+    if spec.second then
+        local slot, side = spec.second.slot, approach.iv
+        assert(side ~= 0 and reach == 1, "a second inserter stands beside the line, one slot away")
+        run.second = assert(surface.create_entity({name = spec.inserter, position = at(slot, side), force = owner, direction = DIRECTIONS[pickup_dir], quality = spec.quality}),
+            "could not build the second inserter of " .. spec.name)
+        if spec.hand then run.second.inserter_stack_size_override = spec.hand end
+        run.second_chest = assert(surface.create_entity({name = "steel-chest", position = at(slot, 2 * side), force = owner}), "chest of the second inserter of " .. spec.name)
+        assert(surface.create_entity({name = "small-electric-pole", position = at(slot - 1, side), force = owner}), "pole of the second inserter of " .. spec.name)
+        local power = assert(surface.create_entity({name = "electric-energy-interface", position = at(slot - 1, 4 * side), force = owner}), "power of the second inserter of " .. spec.name)
+        power.electric_buffer_size = 1e10
+        power.power_production = 1e7
+        power.energy = 1e10
+    end
     local queue_placed
     if spec.queue then
         queue_placed = {}
@@ -374,7 +568,7 @@ local last_tick = GO + options.ticks
 for index, spec in ipairs(options.scenarios) do
     runs[index], info.scenarios[index] = false, false
     last_tick = math.max(last_tick, (spec.go or GO) + (spec.ticks or options.ticks))
-    if not spec.build then build(index, spec) end
+    if spec.path then build_path(index, spec) elseif not spec.build then build(index, spec) end
 end
 
 -- Each stack is four whole numbers: piece * 8 + line, a number for its unique id (in order of first sight), its position along
@@ -388,9 +582,12 @@ local function stacks_of(run)
             for _, detailed in pairs(piece.entity.get_transport_line(line_index).get_detailed_contents()) do
                 local seq = run.seen[detailed.unique_id]
                 if not seq then run.next_seq = run.next_seq + 1; seq = run.next_seq; run.seen[detailed.unique_id] = seq end
+                -- of a line of the kind `path` a stack is logged when it is first seen and in each tick it has come onto another line
+                local moved_on = not run.touches or run.on_line[seq] ~= piece_index * 8 + line_index
+                if run.touches then run.on_line[seq] = piece_index * 8 + line_index end
                 local wanted = not run.spec.lane or detailed.stack.name == "iron-plate"
                 if spec_logs_all(run.spec) then wanted = true elseif piece.side then wanted = wanted or piece.u == 9 else wanted = wanted or line_index == run.spec.lane end
-                if wanted then
+                if wanted and moved_on then
                     rows[#rows + 1] = {piece_index * 8 + line_index, seq, math.floor(detailed.position * 256 + 0.5),
                         detailed.stack.count * 2 + (detailed.stack.name == "iron-plate" and 0 or 1)}
                 end
@@ -446,7 +643,8 @@ local started = game.tick
 script.on_nth_tick(1, function()
     local t = game.tick - started
     for index, spec in ipairs(options.scenarios) do if spec.build == t then build(index, spec) end end
-    for index, run in ipairs(runs) do if run then
+    for _, run in ipairs(runs) do if run and run.touches then feed(run, t - (run.spec.go or GO)) end end
+    for index, run in ipairs(runs) do if run and not run.touches then
         local spec, inserter = run.spec, run.inserter
         local go = spec.go or GO
         if t == go + 1 then
@@ -512,6 +710,9 @@ script.on_nth_tick(1, function()
         end
         if spec.take and since == run.take_at and spec.take.counts[run.take_index] then take_stacks(run, t) end
         if spec.consumer and since == spec.consumer.from then run.consumer.disabled_by_script = false end
+        if spec.second and t >= go and (t - go) % spec.second.every == 0 then
+            assert(run.second_chest.insert({name = "copper-plate", count = spec.second.items}) == spec.second.items, "chest of the second inserter of " .. spec.name)
+        end
         if t == go and spec.items ~= 0 then
             local source = spec.source and run.chest.get_output_inventory() or run.chest
             assert(source.insert({name = spec.item or "iron-plate", count = spec.items or 64}) == (spec.items or 64), "chest of " .. spec.name)
@@ -523,7 +724,14 @@ script.on_nth_tick(1, function()
             local joins = joins_of(run)
             if joins ~= run.joined then run.joined = joins; table.insert(run.joins, {t, joins}) end
         end
-        if run and t >= go - 2 and t <= go + (run.spec.ticks or options.ticks) then
+        if run and run.touches then
+            for number, touch in ipairs(run.touches) do if touch.inserter then
+                local held = touch.inserter.held_stack
+                local count = held.valid_for_read and held.count or 0
+                if count ~= touch.count then touch.count = count; table.insert(run.held, {t, number, count}) end
+            end end
+            if t >= go - 2 and t <= go + (run.spec.ticks or options.ticks) then table.insert(run.log, {t, 0, -1, stacks_of(run)}) end
+        elseif run and t >= go - 2 and t <= go + (run.spec.ticks or options.ticks) then
             local held = run.inserter.held_stack
             local count = held.valid_for_read and held.count or 0
             if not run.spec.brief then table.insert(run.log, {t, count, run.inserter.status or -1, stacks_of(run)})
@@ -546,6 +754,7 @@ script.on_nth_tick(1, function()
             if run.spec.traffic then info.scenarios[index].traffic_asked, info.scenarios[index].traffic_placed = run.asked, run.placed end
             if run.spec.side_traffic then info.scenarios[index].side_asked, info.scenarios[index].side_placed = run.side_asked, run.side_placed or 0 end
             if run.joins then info.scenarios[index].joins = run.joins end
+            if run.touches then info.scenarios[index].held, info.scenarios[index].refused = run.held, run.refused end
             if run.taken then info.scenarios[index].taken = run.taken end
             if run.spec.onto or run.spec.puts then info.scenarios[index].refused, info.scenarios[index].belt_stack = run.refused, run.stack end
         end

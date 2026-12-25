@@ -476,6 +476,16 @@ export type RequesterBlocker = { entity_number: number } & (
     | { reason: "circuit" | "inexact" | "incoming" }
 );
 
+/**
+ * A rocket silo set to "Automatic requests from space platforms", by its blueprint number, and the rows of the inserters and
+ * drills that bring it cargo: the game keeps that cargo out. Its rocket part ingredients still go in.
+ */
+export interface SiloBlocker {
+    entity_number: number;
+    inserters: number[];
+    drills: number[];
+}
+
 export interface ImportBuild {
     kind: "build";
     /** Apply causes and their evidence from the whole paste, even in a cut view. */
@@ -486,6 +496,8 @@ export interface ImportBuild {
     circuit_recipe_choices?: { entity_number: number; options: string[] }[];
     /** Requester chests whose affected routes cannot be modelled in this selection. */
     requester_blockers?: RequesterBlocker[];
+    /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */
+    silo_blockers?: SiloBlocker[];
     /** The five lists, in the configuration's own types, each sorted by id */
     machines: MachineConfiguration[];
     drills: MiningDrillConfig[];

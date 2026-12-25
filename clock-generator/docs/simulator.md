@@ -292,9 +292,12 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
 #### What stays different in a drop onto a belt
 
 - The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line, and
-  the simulator always uses it. On a new belt the tiles are not joined yet, and some stay apart: a hand that drops
-  onto an underground entrance from beside it or from upstream can then drop at `0,1,3,5` where the simulator's drops
-  at `0,1,2,4`. What makes the game join or split a line is not known.
+  the simulator always uses it. On a new belt the tiles are not joined yet. Later the game splits a lane again near a
+  tile that takes drops or a side load. An underground entrance with a tunnel of two to four tiles ends up apart
+  from its tunnel when an inserter keeps dropping onto it from beside or from upstream. With a tunnel of one tile this
+  happens when a second inserter drops onto the same lane, on the second or third belt before the entrance (recorded
+  from beside). A hand at the entrance then drops at `0,1,3,5` where the simulator's drops at `0,1,2,4`. The recordings
+  do not show what sets the tick in which the game joins or splits a lane.
 - When a belt with stacks closer than a quarter tile backs up, the game moves the rear stack back. The simulator never
   moves a stack back, so it can fit one stack more on the belt.
 
@@ -411,7 +414,7 @@ and quality's turn). A dead-ended lane starts as its feeders fill it from empty,
 arm. On the nine copies of automation science 240 with the scaffold's four feeders stated, the run equals the game's
 lane, feeders and takers on every tick from the start of the clock to the copper stop (7,473 ticks), and a run from the
 game's state at the stop follows every copy through the stop and the restart for 2,829 ticks (#737). The generation
-does not see the feeders yet: it judges the clock on the config without its outside supply.
+clocks the config without its outside supply. It keeps the feeders for the checks of each clock on the shared lanes.
 
 A shared lane of `lane_end` `dead_end` that states its `underground_entrances` (the middle of each entrance with an exit after
 it, in tiles from the middle of copy 1's pickup tile, upstream negative) runs as the game's lines: the game cuts a lane at
@@ -513,9 +516,11 @@ the runs of this build reach it:
   has that shape.
 - In the ticks after a build, the game can put a stack one step (32) off at a cut between two of its lines. The run of the
   copies starts with no build. So this is a limit of the recordings, not of the run.
-- Not measured: a stack of the receiving lane at 68 to 70 at a join onto an underground exit. Not measured: a contest
-  onto an underground entrance. The generation of this build makes 968,144 landings onto an exit and 230,539 onto the
-  entrance, the trials included. No landing onto an exit has a stack at 68 to 70, in the generation or in the blockage.
+- Not measured: a stack of the receiving lane at 68 to 70 at a join onto an underground exit. A contest onto an
+  underground entrance agrees with the game in every tick of the seven recorded copies. Not measured there: a side head
+  that lands at its first try from position 0 of its line. The generation of this build makes 968,144 landings onto an
+  exit and 230,539 onto the entrance, the trials included. No landing onto an exit has a stack at 68 to 70, in the
+  generation or in the blockage.
 - The runs reach a contest onto the entrance: 6,756 landings in the generation, and 806 in the blockage, have a stack of
   the receiving lane behind the side head's own spot. The layout has no line that feeds the entrance's lane from
   upstream. So each such stack is an earlier stack of the same lane change, in a lane that is full.

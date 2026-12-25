@@ -2,8 +2,9 @@ import type { ItemRef } from "clock-generator/light";
 import type { MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import { OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_TITLE, outputDropName, type OutputLineAdvisoryGroup, type OutputLineFallbackFact, type SideLoadedDrop, entityLabel } from 'clock-generator/light';
 import { groundInsertersHeading } from './blueprintPaste';
-import type { GroundInserterNote } from './configForm/formData';
+import { CHEST_TYPE_LABELS, type GroundInserterNote } from './configForm/formData';
 import { nameInSentence } from './entityLabel';
+import type { SharedDrillSlots } from './sharedDrillSlots';
 
 /**
  * The advisories of the Build check, as the engine gives each kind: its data (the inserters and numbers), or its words with
@@ -16,6 +17,7 @@ export type Advisory =
     | { kind: 'side-loaded-drop'; drops: readonly SideLoadedDrop[] }
     | { kind: 'output-line-fallback' | 'output-line-blocked'; groups: readonly OutputLineAdvisoryGroup[] }
     | { kind: 'splitter-route-unchecked'; text: string }
+    | { kind: 'shared-drill-slots'; shared: SharedDrillSlots }
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
     /** The engine's words, whole: they say what and what to do in one sentence for each lane */
     | { kind: 'lanes-shared-by-copies'; inserters: readonly number[]; text: string }
@@ -35,6 +37,7 @@ export const ADVISORY_COPY = {
         'output-line-fallback': 'Output belts simulated with less detail',
         'output-line-blocked': OUTPUT_LINE_ADVISORY_COPY['shut-lane'].title,
         'splitter-route-unchecked': 'Clock unchecked across the splitter',
+        'shared-drill-slots': 'Two ores share the free slots of one container',
         'pickup-not-tested': 'Belt pickup not tested',
         'lanes-shared-by-copies': 'Copies drop more than a shared lane carries',
         'side-overfilled': 'Inserters drop more than one side of a belt carries',
@@ -44,7 +47,7 @@ export const ADVISORY_COPY = {
         'unknown-prototype': 'Not a crafting machine of the game data',
     },
     chips: { inserters: 'Inserters', machines: 'Machines' },
-    labels: { why: 'Why', cost: 'What it can cost', fix: 'What to do' },
+    labels: { what: 'What', why: 'Why', cost: 'What it can cost', fix: 'What to do' },
     groundInserters: {
         whyChained: 'The clock generator does not model items dropped on the ground between inserters.',
         whyStandalone: 'The clock generator does not model items on the ground.',
@@ -67,6 +70,38 @@ export const ADVISORY_COPY = {
         fix: 'Give each drop a belt of its own, or check the clock in the game.',
     },
     outputLineFallback: OUTPUT_LINE_ADVISORY_COPY,
+    /** Each part is chosen on its own by what is true of the case (`sharedDrillSlotsRows`) */
+    sharedDrillSlots: {
+        title_several: 'Several ores share the free slots of one container',
+        drops: {
+            two: (ores: string[], container: string) => `The mining drill for ${ores[0]} and the mining drill for ${ores[1]} both drop into ${container}.`,
+            two_several_drills: (ores: { name: string; drills: number }[], container: string) =>
+                `The ${ores.map(({ name, drills }) => `mining ${drills === 1 ? 'drill' : 'drills'} for ${name}`).join(' and the ')} all drop into ${container}.`,
+            several: (ores: string[], container: string) => `The mining drills for ${listed(ores)} all drop into ${container}.`,
+        },
+        free: (count: number) => count === 1 ? '1 of its slots has no filter, so it takes the first ore that reaches it.'
+            : `${count} of its slots have no filter, so each slot takes the first ore that reaches it.`,
+        only_filtered: (ores: string[]) => `Only ${listed(ores)} ${ores.length === 1 ? 'has' : 'have'} filtered slots.`,
+        one_kind: 'A slot holds one kind of item.',
+        shut_out: {
+            two: 'When one ore fills all free slots, the other ore has no room, and the machine that needs it stops.',
+            two_one_free: 'When one ore fills the free slot, the other ore has no room, and the machine that needs it stops.',
+            two_one_filtered: (filtered: string, other: string) => `When ${filtered} fills all free slots, ${other} has no room, and the machine that needs it stops.`,
+            two_one_filtered_one_free: (filtered: string, other: string) => `When ${filtered} fills the free slot, ${other} has no room, and the machine that needs it stops.`,
+            several: 'When some of the ores fill all free slots, the rest have no room, and the machines that need them stop.',
+            several_one_free: 'When one ore fills the free slot, the rest have no room, and the machines that need them stop.',
+            several_some_filtered: 'When other ores fill all free slots, an ore without filtered slots has no room, and the machine that needs it stops.',
+            several_some_filtered_one_free: 'When another ore fills the free slot, an ore without filtered slots has no room, and the machine that needs it stops.',
+        },
+        filter: {
+            two: (ores: string[], container: string) => `In the game, filter slots of ${container} for ${ores[0]} and other slots for ${ores[1]}, then import the build again.`,
+            one_free: (container: string) => `In the game, give each ore a filtered slot of its own in ${container}, then import the build again.`,
+            two_one_filtered: (other: string, container: string) => `In the game, filter slots of ${container} for ${other} too, then import the build again.`,
+            two_one_filtered_one_free: (other: string, container: string) => `In the game, filter the free slot of ${container} for ${other}, then import the build again.`,
+            several: (container: string) => `In the game, filter slots of ${container} for each of these ores, then import the build again.`,
+        },
+        other_ways: 'You can also set the filters here, under Filtered slots. Or use one container for each ore.',
+    },
     pickupNotTested: {
         why: 'The timing of this belt pickup is not tested in the game.',
         /** For a pickup by another inserter than the legendary stack inserter (the engine's `recorded_hands` marks it) */
@@ -75,8 +110,42 @@ export const ADVISORY_COPY = {
     },
 };
 
+/** What, why and what to do of an advisory about shared slots, with the ores and the container of the build */
+export function sharedDrillSlotsRows({ chest_id, type, ores, free, one_of_several }: SharedDrillSlots, itemLabel: (item: ItemRef) => string): [string, string][] {
+    const words = ADVISORY_COPY.sharedDrillSlots;
+    const named = ores.map(ore => ({ ...ore, name: nameInSentence(itemLabel(ore.item)) }));
+    const names = named.map(ore => ore.name);
+    const filtered = named.filter(ore => ore.has_filtered_slot).map(ore => ore.name);
+    const unfiltered = named.filter(ore => !ore.has_filtered_slot).map(ore => ore.name);
+    const kind = CHEST_TYPE_LABELS[type].toLowerCase();
+    const container = one_of_several ? `${kind} ${chest_id}` : `the ${kind}`;
+    const what = [words.free(free), ...(filtered.length > 0 ? [words.only_filtered(filtered)] : [])].join(' ');
+    let drops: string, shut_out: string, filter: string;
+    if (ores.length > 2) {
+        drops = words.drops.several(names, container);
+        shut_out = filtered.length > 0
+            ? free === 1 ? words.shut_out.several_some_filtered_one_free : words.shut_out.several_some_filtered
+            : free === 1 ? words.shut_out.several_one_free : words.shut_out.several;
+        filter = free === 1 ? words.filter.one_free(container) : words.filter.several(container);
+    } else {
+        drops = ores.some(ore => ore.drills > 1) ? words.drops.two_several_drills(named, container) : words.drops.two(names, container);
+        if (filtered.length > 0) {
+            shut_out = (free === 1 ? words.shut_out.two_one_filtered_one_free : words.shut_out.two_one_filtered)(filtered[0], unfiltered[0]);
+            filter = (free === 1 ? words.filter.two_one_filtered_one_free : words.filter.two_one_filtered)(unfiltered[0], container);
+        } else {
+            shut_out = free === 1 ? words.shut_out.two_one_free : words.shut_out.two;
+            filter = free === 1 ? words.filter.one_free(container) : words.filter.two(names, container);
+        }
+    }
+    return [
+        [ADVISORY_COPY.labels.what, `${drops} ${what}`],
+        [ADVISORY_COPY.labels.why, `${words.one_kind} ${shut_out}`],
+        [ADVISORY_COPY.labels.fix, `${filter} ${words.other_ways}`],
+    ];
+}
+
 /** "11", "11 and 12", "11, 12 and 13" */
-function listed(ids: readonly number[]): string {
+function listed(ids: readonly (number | string)[]): string {
     return ids.length < 2 ? ids.join('') : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
 }
 
@@ -86,6 +155,7 @@ const inOrder = (ids: readonly number[]) => [...new Set(ids)].sort((a, b) => a -
 export function advisoryLine(advisory: Advisory): string {
     if (advisory.kind === 'ground-inserters') return groundInsertersHeading(advisory.inserters);
     if (advisory.kind === 'side-loaded-drop' && advisory.drops.some(drop => drop.unmapped_copies !== undefined)) return UNMAPPED_SIDE_LOAD_TITLE;
+    if (advisory.kind === 'shared-drill-slots' && advisory.shared.ores.length > 2) return ADVISORY_COPY.sharedDrillSlots.title_several;
     return ADVISORY_COPY.lines[advisory.kind === 'machine-prototype' ? advisory.problem : advisory.kind];
 }
 

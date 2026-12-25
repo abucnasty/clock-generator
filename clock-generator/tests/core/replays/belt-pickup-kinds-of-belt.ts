@@ -1,6 +1,7 @@
 // What the test files of the belt-pickup recordings share. One file replaying every trace would be the longest of the unit
-// tests by far, so the traces that decide a key's admission are dealt out by their belt tier: a key names its belt, so
-// each file holds every recording of its keys. belt-pickup-kinds.test.ts holds the rest and checks that no trace is left out.
+// tests by far, so the traces that decide a key's admission are dealt out by their belt tier, and those of turbo
+// belts, half of all, also by whether both lanes carry an item of their own: a key names both, so each file holds every recording
+// of its keys. belt-pickup-kinds.test.ts holds the rest and checks that no trace is left out.
 import path from "path";
 import { describe, expect, test } from "vitest";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted } from "../../../src/entities/inserter/metadata/inserter-spec";
@@ -52,15 +53,31 @@ export function reportRow(trace: KindTrace): string {
     return [trace.id, keyText(trace.key), first === null ? "match" : "differs", first?.sample ?? "", first?.what ?? "", first?.core ?? "", first?.game ?? "", outcome].join("\t");
 }
 
-/** The belt tiers, each with the name its recordings' files start with; `belt-pickup-kinds-<tier>.test.ts` replays them */
+/** The belt tiers, each with the name its recordings' files start with */
 export const BELT_TIERS = { "transport-belt": "transport", "fast-transport-belt": "fast", "express-transport-belt": "express", "turbo-transport-belt": "turbo" } as const;
 export type KindBelt = keyof typeof BELT_TIERS;
 
+/** The test files of the belts, `belt-pickup-kinds-<name>.test.ts`: the belt each replays, and which keys where it does not replay them all */
+export const BELT_FILES = {
+    transport: { belt: "transport-belt" },
+    fast: { belt: "fast-transport-belt" },
+    express: { belt: "express-transport-belt" },
+    turbo: { belt: "turbo-transport-belt", two_items: false },
+    "turbo-two-items": { belt: "turbo-transport-belt", two_items: true },
+} as const satisfies Record<string, { belt: KindBelt; two_items?: boolean }>;
+export type BeltFile = keyof typeof BELT_FILES;
+
+/** Whether a file of recordings has two items, one on each lane, as its name says */
+const hasTwoItems = (file: string) => /-ltwo[-.]/.test(path.basename(file));
+
 const loaded = new Map<string, KindTrace[]>();
-/** The traces of a set on one belt, read from the files of that belt alone */
-export function tracesOnBelt(set: string, belt: KindBelt): KindTrace[] {
-    const id = `${set}/${BELT_TIERS[belt]}-`;
-    if (!loaded.has(id)) loaded.set(id, kindFiles(set).filter(file => path.basename(file).startsWith(`${BELT_TIERS[belt]}-`)).flatMap(committedTraces));
+/** The traces of a set that a belt's test file replays, read from the recordings of those keys alone */
+export function tracesOfFile(set: string, name: BeltFile): KindTrace[] {
+    const id = `${set}/${name}`;
+    if (!loaded.has(id)) {
+        const { belt, two_items }: { belt: KindBelt; two_items?: boolean } = BELT_FILES[name];
+        loaded.set(id, kindFiles(set).filter(file => path.basename(file).startsWith(`${BELT_TIERS[belt]}-`) && (two_items === undefined || hasTwoItems(file) === two_items)).flatMap(committedTraces));
+    }
     return loaded.get(id)!;
 }
 
@@ -86,9 +103,10 @@ export function testTraces(traces_of: readonly (readonly [string, KindTrace[]])[
     });
 }
 
-/** The tests of one belt: its traces, the admission of its keys, and the product's own lanes */
-export function testBelt(belt: KindBelt): void {
-    const traces_of = ADMISSION_SETS.map(set => [set, tracesOnBelt(set, belt)] as const).filter(([, traces]) => traces.length > 0);
+/** The tests of one file of a belt: its traces, the admission of its keys, and the product's own lanes */
+export function testBelt(name: BeltFile): void {
+    const { belt } = BELT_FILES[name];
+    const traces_of = ADMISSION_SETS.map(set => [set, tracesOfFile(set, name)] as const).filter(([, traces]) => traces.length > 0);
     const traces = traces_of.flatMap(([, of_set]) => of_set);
     testTraces(traces_of);
 

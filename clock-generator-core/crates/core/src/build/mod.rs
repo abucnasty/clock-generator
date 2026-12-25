@@ -30,6 +30,8 @@ struct Machine {
     productivity: f64,
     recipe: Recipe,
     blocked_at: f64,
+    /// Each by-product's output block
+    by_products_blocked_at: Vec<f64>,
     limits: Vec<f64>,
     /// The prototype has `vector_to_place_result` (placesResultsItself)
     places_results: bool,
@@ -160,10 +162,12 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
     // AutomatedInsertionLimit.fromIngredient
     let overload = overload_multiplier(m.crafting_speed, recipe.energy_required);
     let limits = recipe.ingredients.iter().map(|(_, a)| (a * overload).ceil()).collect();
-    // mainOutputBlock: a furnace-class machine and a recipe of no item ingredient block at the stack, any other at the
-    // overload times the main product's amount
+    // machineOutputBlock: a furnace-class machine and a recipe of no item ingredient block at the stack, any other at the
+    // overload times the product's amount, each product for itself (tests/game/mechanics/output-block/)
     let main = recipe.main();
-    let blocked_at = main.stack.map_or(0.0, |stack| if furnace || recipe.ingredients.is_empty() { stack } else { overload * main.amount });
+    let block_of = |o: &crate::game_data::Output| o.stack.map_or(0.0, |stack| if furnace || recipe.ingredients.is_empty() { stack } else { overload * o.amount });
+    let blocked_at = block_of(main);
+    let by_products_blocked_at = recipe.outputs[1..].iter().map(block_of).collect();
     // byProductOf: amountPerCraftOf, the expected amount, which productivity multiplies but for the ignored part (Fraction
     // arithmetic), as the tick reads it (`amount_per_craft.toDecimal()`, yield.ts 191)
     let by_product_amounts = recipe.outputs[1..]
@@ -200,6 +204,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
         productivity: m.productivity,
         recipe,
         blocked_at,
+        by_products_blocked_at,
         limits,
         places_results,
         target,
@@ -1525,8 +1530,9 @@ impl Build {
                         .fluid_byproduct
                         .iter()
                         .filter(|o| self.made_target.as_ref() == Some(&o.name))
-                        .chain(&m.recipe.outputs)
-                        .map(|o| PlanOutput { item: o.name.clone(), amount: o.amount, chance: o.chance, extra: o.extra, expected: o.expected, ignored: o.ignored, stack: o.stack })
+                        .map(|o| (o, 0.0))
+                        .chain(m.recipe.outputs.iter().zip(std::iter::once(m.blocked_at).chain(m.by_products_blocked_at.iter().copied())))
+                        .map(|(o, blocked_at)| PlanOutput { item: o.name.clone(), amount: o.amount, chance: o.chance, extra: o.extra, expected: o.expected, ignored: o.ignored, stack: o.stack, blocked_at })
                         .collect(),
                     places_results: m.places_results,
                     target: m.target.map(|t| format!("machine:{t}")).or(m.chest_target.map(|t| format!("chest:{t}"))),

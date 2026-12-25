@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { withJellyHandsOf15 } from "../../tests/configs/rocket-fuel-hands";
 import { entityRouteProblemsOf, rocketFuelSample, type RocketFuelSample } from "./generate-blueprint-test-helpers";
 
-// The other build of this suite is in rocket-fuel.generation.test.ts.
+// The checks of the other rocket fuel build (ROCKET_FUEL_60) run on its recorded job: tests/game/builds/job-checks/samples.ts.
 describe("generateClockForConfig", () => {
 
     // The builds are generated in beforeAll hooks, not in the describe bodies: those all run when the file is collected,

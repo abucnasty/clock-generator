@@ -1580,16 +1580,18 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
             }]);
         });
 
-        it('accepts a bulk inserter in Check at a rate whose rare results the simulator cannot plan', async () => {
-            const build = destroying('bulk-inserter', 0.1);
-            const not_planned = 'machine:1: windows of results that come too rarely for whole hands (exhaustPlan, not ported)';
+        it.each([
+            ['one bulk inserter for both results', (build: Config) => build],
+            ['one bulk inserter for each result', (build: Config): Config => ({ ...build, inserters: build.inserters.flatMap(inserter =>
+                inserter.id !== 7 ? [inserter] : ["electronic-circuit", "advanced-circuit"].map((name, index) => ({ ...inserter, id: 7 + index, filters: [fixtureItem(name)] }))) })],
+        ] as const)('refuses results that come too slowly for whole hands in Check and in Generate, with %s', async (_name, buildOf) => {
+            const build = buildOf(destroying('bulk-inserter', 0.1));
+            const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.";
             const { checked, preview, plan, stream } = await answersOf(build);
-            await expectAccepted(build, checked, { cycle_ticks: 19200, window_cycle_ticks: 19200 });
+            expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message: too_slow, internal: undefined, diagnostics: undefined });
             expect.soft(preview).toStrictEqual({ type: 'answer', requestId: 69, answer: ratesOf(0.1) });
             expect.soft(stream).toEqual(['core-counts', 'error']);
-            expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: not_planned, stack: expect.any(String) });
-            if (plan.type !== 'error') throw new Error('Expected the refusal of the simulator');
-            expect.soft(plan.stack?.split('\n')[0]).toBe(`Error: ${not_planned}`);
+            expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: too_slow, stack: expect.any(String) });
         });
     });
 });
