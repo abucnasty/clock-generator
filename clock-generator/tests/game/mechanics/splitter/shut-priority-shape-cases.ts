@@ -163,3 +163,24 @@ held_out.push(...[false, true].map(both => fedBoth(`sample-way-${both ? "both-in
 /** The copies that may choose a rule, and the held-out ones: they judge a rule and never help to find one */
 export const SHAPE_COPIES = chosen;
 export const SHAPE_COPIES_HELD_OUT = held_out;
+
+/**
+ * Where the rows of the copies with a side belt first differ from the rule: only on the lane that the side belt goes onto,
+ * and from this tick on. What sets the tick is not known. See README.md.
+ */
+export const SIDE_BELT_FIRST_DIFFERENCE: Record<string, { lane: 1 | 2; t: number }> = {
+    "side-belt-left-input-chosen": { lane: 1, t: 995 },
+    "side-belt-left-input-drawn-1": { lane: 1, t: 549 },
+    "side-belt-left-input-drawn-2": { lane: 1, t: 1035 },
+    "side-belt-right-input-chosen": { lane: 2, t: 764 },
+    "side-belt-right-input-drawn-1": { lane: 2, t: 851 },
+    "side-belt-right-input-drawn-2": { lane: 2, t: 340 },
+};
+
+const KEPT = [
+    "turn-left-input-chosen", "turn-right-input-drawn-2", "underground-left-input-chosen", "underground-right-input-drawn-2",
+    "both-inputs-right-left-chosen", "both-inputs-left-right-drawn-2", "sample-way-alone-drawn", "sample-way-both-inputs-drawn",
+    "side-belt-right-input-chosen", "side-belt-left-input-drawn-1",
+];
+/** Kept in shut-priority-recordings/: together they refute every rule that README.md names, each shape before both inputs */
+export const SHAPE_COPIES_KEPT = [...chosen, ...held_out].filter(copy => KEPT.includes(copy.name));

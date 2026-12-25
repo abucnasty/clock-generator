@@ -6,7 +6,7 @@ import { controlCopy } from "./cases";
 import { differences, predict, recordingOf, replay, writeRecording } from "./recording";
 import { expectSound, harness, recordCopies, setupOf, SOUND_SETUP, wantedOf, withScratch } from "./run-game";
 import { SHUT_PRIORITY, SHUT_PRIORITY_CONTROLS, SHUT_PRIORITY_HELD_OUT } from "./shut-priority-cases";
-import { SHAPE_COPIES, SHAPE_COPIES_HELD_OUT } from "./shut-priority-shape-cases";
+import { SHAPE_COPIES, SHAPE_COPIES_HELD_OUT, SIDE_BELT_FIRST_DIFFERENCE } from "./shut-priority-shape-cases";
 
 /**
  * Records the copies of shut-priority-cases.ts and shut-priority-shape-cases.ts beside their two controls in one game. SPLITTER_CAPTURE_DIR keeps the run;
@@ -31,7 +31,7 @@ test("splitter: the game gives the rule's rows with the output with the priority
             expect.soft(setup.strange_moves, name).toEqual(SOUND_SETUP.strange_moves);
             expect.soft(setup.other_lengths, name).toEqual(SOUND_SETUP.other_lengths);
             expect.soft(put_ons_as_predicted, name).toBe(true);
-            expect.soft(found, name).toEqual([]);
+            expect.soft(found.map(({ lane, t }) => ({ lane, t })), name).toEqual([SIDE_BELT_FIRST_DIFFERENCE[name] ?? []].flat());
         }
     });
 }, 1_000_000);

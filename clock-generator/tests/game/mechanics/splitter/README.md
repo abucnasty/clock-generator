@@ -57,8 +57,9 @@ not changed for them.
 
 ## With priorities: the output with the priority is shut
 
-One input is fed, the other is empty, and the shut output is full. When does the front stack go to the other output? The
-simulator sends it on at once. The game often makes it wait.
+The shut output is full. When does the front stack of an input go to the other output? The simulator sends it on at once. The
+game often makes it wait. The rule here is for an empty other input;
+[what a stack on the other input does](#turns-underground-belts-side-belts-and-the-other-input) comes after it.
 
 **The rule.** The front stack goes when the next stack is 64 behind it, or when no other stack is on the belts before the
 splitter. Until then it runs up to 0 and stands. The stacks behind it close up to 64, the nearest gap first, and all of this
@@ -98,10 +99,55 @@ with the next one 64 behind, 169 with none behind, and 119 because the stacks be
 
 - an output with the priority that is not free and still moves. In these copies no front stack met one, also not in a
   calculation in which the shut loader opens during the run.
-- stacks on the other input at the same time, on such thin belts
-- anything but eight straight turbo belts before the splitter: turns, undergrounds, slower belts, a belt with a circuit
-  connection, a side load or another splitter. Which of them stops the count is not known.
+- slower belts, a belt with a circuit connection or another splitter before the splitter. Whether they stop the count is not known.
+- inserters that take stacks from the belts before the splitter, or put stacks on them
 - filters, and stacks of fewer than 4
+
+### Turns, underground belts, side belts and the other input
+
+A second game of 26 copies of 1,200 ticks (Factorio 2.1.24, 2026-12-24), beside the same two control copies, which are
+equal again. The rule, 26 others and the rows of each were stored before the game, and all of them gave every row of the
+26 recordings of splitters with priorities that existed. The [copies](shut-priority-shape-cases.ts) have one shape each.
+Two more have the belts before the left input of the sample `automation-240`: a left turn, three right turns and an
+underground belt.
+
+| Before the splitter | Does it stop the count? | Held-out copies that agree with the rule | Other copies |
+| --- | --- | --- | --- |
+| A turn, left or right, inner and outer lane | no | 4 of 4 | 2 of 2 |
+| An underground belt with 3 hidden tiles; stacks in the hidden part count | no | 4 of 4 | 2 of 2 |
+| The belts of `automation-240`, with the other input empty or fed | no | 2 of 2 | |
+| Straight belts, both inputs fed | no | 4 of 4 | 2 of 2 |
+| A side belt onto one lane | at first no, later yes | 0 of 4 | 0 of 2 |
+
+**The other input.** Add two distances: from the front stack of the other input to the downstream edge of that input line,
+and from the last stack on the shut output to the output's upstream edge. When the sum is at most 96, the waiting stack
+goes at once. So with the last stack at the far upstream spot (127) a stack on the other input frees it from 95, and with
+the last stack at 64 from 32. Otherwise a stack on the other input changes nothing. In the 7 copies with both inputs fed,
+192 stacks went to the other output while the sum was at most 96.
+
+| Other rule for a stack on the other input | Copies that differ, of 7 |
+| --- | --- |
+| It changes nothing | 7 |
+| It frees the waiting stack wherever it is, or as soon as it is on the splitter's input line | 7 |
+| It frees it only when it stands at 0, or from 32 | 7 |
+| It frees it from 95, whatever the shut output holds | 4 |
+| The sum of 96, but only for the input with the priority, or only for the other one | 6 and 7 |
+
+**A side belt is not solved.** Stacks still on the side belt never count. The lane beside the one with the side load
+follows the rule in every tick of all six copies. So does the lane with the side load at first, also after stacks have
+come onto it from the side. From some tick on (340 to 1035, another one in each copy) it does not:
+
+- A lone front stack stays at 0 with no other stack on the belts. Before that tick it goes.
+- A stack that is far behind no longer counts for the closing up.
+
+This description was made after the game, and no other copy has checked it: from that tick on the lane is as if cut in two
+in front of the side-load tile. Stacks further from the splitter than the cut are not counted, and the front stack goes
+only when the next stack, on whichever side of the cut, is within 64 or the closing up brings it there. With one free
+number for each copy, the tick, this gives every row of the six copies. The cut is between 224 and 896 from the downstream
+edge of the splitter's input line, and the side-load tile begins at 947. What sets the tick is not known: it is neither
+the first side load nor a fixed time after one. The reference keeps the rule without the cut.
+
+Ten of the copies are kept, two of them with a side belt. Their test holds the first tick that differs.
 
 ## Run it again
 
