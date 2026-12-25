@@ -266,3 +266,17 @@ fn the_member_of_two_belts_of_fixture_i_gives_each_hand_the_terminal_lane_of_its
     lanes.dedup();
     assert_eq!(lanes, vec![(1, 1), (1, 2), (2, 1), (2, 2)]);
 }
+
+/// Recorded on turbo belts (Factorio 2.1.24, runs `age-turbo` and `ends-turbo` of the belt drop timing family): beside an exit
+/// and from downstream of it the drop spot is 1/256 inside the exit's half tile, and the first stack on an empty belt lands
+/// 33/256 into it, so 95/256 from the tile's end. A hand on one line with the tunnel then drops at 0, 1, 2 and 4 ticks.
+#[test]
+fn drops_beside_an_exit_and_from_downstream_land_where_the_game_puts_them() {
+    for inserter in ["beside", "downstream"] {
+        let spot = drop_spot_on(&DropTile { underground: "exit".into(), inserter: inserter.into() }).unwrap();
+        assert_eq!(spot - STEP, 95, "{inserter}");
+    }
+    for (underground, inserter, spot) in [("exit", "upstream", 77), ("entrance", "beside", 128), ("entrance", "upstream", 128), ("entrance", "downstream", 179)] {
+        assert_eq!(drop_spot_on(&DropTile { underground: underground.into(), inserter: inserter.into() }), Ok(spot), "{underground} {inserter}");
+    }
+}

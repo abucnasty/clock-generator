@@ -176,7 +176,9 @@ describe("a drop onto an underground end", () => {
         expect(dropSpotOn({ underground: "entrance", inserter: "downstream" })).toBe(179);
         expect(dropSpotOn({ underground: "exit", inserter: "upstream" })).toBe(77);
         expect(dropSpotOn({ underground: "entrance", inserter: "upstream" })).toBe(128);
-        expect(dropSpotOn({ underground: "exit", inserter: "downstream" })).toBe(128);
+        // recorded: stacks land at 95 from an exit's downstream edge, a step of 32 past 127, from beside it and from downstream of it
+        expect(dropSpotOn({ underground: "exit", inserter: "downstream" })).toBe(127);
+        expect(dropSpotOn({ underground: "exit", inserter: "beside" })).toBe(127);
         expect(dropSpotOn({ underground: "entrance", inserter: "beside" })).toBe(128);
     });
 

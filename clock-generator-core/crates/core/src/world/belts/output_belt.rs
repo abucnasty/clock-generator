@@ -459,9 +459,9 @@ impl OutputBelt {
     /// - `landing_among`.
     /// - The start of the way on: a landing within a step of the start of the last line of the way on, where that line can
     ///   hold its stacks (`start_of_way`), stands there after its next step (a landing past it stands there now). Every other stack is then behind
-    ///   the spot (a stack at or before the spot puts the landing a gap behind it), so one within a gap of the start refuses
-    ///   the put: a landing a gap behind it is a gap or more past the spot. The way is walked only for a landing less than a
-    ///   step into its line: the start of the way is never after the line's own.
+    ///   the spot (a stack at or before the spot puts the landing a gap behind it). One within a gap of the start refuses the
+    ///   put, since the two would stand closer than a gap at rest. No recorded drop spot is that near an end. The way is walked
+    ///   only for a landing less than a step into its line: the start of the way is never after the line's own.
     /// - A landing past the line's ends goes onto the line that holds it, so that no put leaves its line; where no line holds
     ///   it, the put is refused.
     fn landing_on(&self, line: usize, spot: i64, positions: &[i64]) -> Option<(usize, i64)> {
@@ -549,16 +549,15 @@ impl OutputBelt {
         self.landing_on(line, spot, &others).is_some()
     }
 
-    /// Where a stack put down at `spot` lands among the stacks at `positions` (ascending): a step before the spot, then a
-    /// gap behind each stack that it would reach; None where that is a gap or more past the spot
+    /// Where a stack put down at `spot` lands among the stacks at `positions` (ascending), by the rule of `Traffic::landing_at`
+    /// on this belt's axis: a step before the spot, or a gap behind the next stack at or before the spot. None where a stack
+    /// stands from the spot up to there, both included.
     fn landing_among(spot: i64, positions: &[i64]) -> Option<i64> {
-        let mut landing = spot - STEP;
-        for &position in positions {
-            if position <= landing + STEP {
-                landing = landing.max(position + GAP);
-            }
-        }
-        (landing < spot + GAP).then_some(landing)
+        let behind = positions.partition_point(|&position| position <= spot);
+        let ahead = positions[..behind].last().copied().unwrap_or(i64::MIN);
+        let landing = (spot - STEP).max(ahead.saturating_add(GAP));
+        let in_the_way = ahead == spot || positions.get(behind).is_some_and(|&position| position <= landing);
+        (!in_the_way).then_some(landing)
     }
 
     /// `OutputBeltRun.key` as words: the run brought up to the tick, then the stacks not yet

@@ -1,13 +1,13 @@
 import { BeltSpeed } from "../entities/belt";
 
 const STACK_SPACING = 64;
-const DROP_REACH = 64;
 
 /**
  * Finite traffic at the drop spots on a freely draining lane. Positions increase downstream in 1/256-tile units.
- * Existing stacks move first. A new stack lands one movement step beyond its nominal spot, or behind preceding
- * stock, strictly within a quarter tile behind that spot. An insertion can compress the gap of an upstream
- * follower; it then waits for spacing to reopen, never moving backwards. Calibrated on legendary stack inserters.
+ * Existing stacks move first. A new stack lands one movement step beyond its nominal spot, or a quarter tile behind
+ * the next stack at or past the spot. A stack anywhere from that landing up to the spot, both included, refuses it. An
+ * insertion can compress the gap of an upstream follower; it then waits for spacing to reopen, never moving backwards.
+ * Recorded for hands and drills on every belt.
  */
 export class LaneTraffic {
     private positions: number[] = [];
@@ -40,11 +40,13 @@ export class LaneTraffic {
         this.registerSpot(spot_ticks);
         this.advanceTo(tick);
         const spot = this.spotUnits(spot_ticks);
-        let landing = spot + this.speed;
-        for (const ahead of [...this.positions].sort((a, b) => b - a)) {
-            if (ahead >= landing - this.speed) landing = Math.min(landing, ahead - STACK_SPACING);
+        let ahead = Number.POSITIVE_INFINITY, behind = Number.NEGATIVE_INFINITY;
+        for (const position of this.positions) {
+            if (position >= spot) ahead = Math.min(ahead, position);
+            else behind = Math.max(behind, position);
         }
-        return landing <= spot - DROP_REACH ? null : landing;
+        const landing = Math.min(spot + this.speed, ahead - STACK_SPACING);
+        return ahead === spot || behind >= landing ? null : landing;
     }
 
     public stateKey(tick: number): string {
@@ -75,4 +77,12 @@ export class LaneTraffic {
         }).filter(position => position <= this.last_spot_units + 128);
         this.tick = tick;
     }
+}
+
+/** The tick, from the first try, at which the last stack of a hand of `stacks` stacks goes down on an empty lane */
+export function freeLaneTicks(stacks: number, belt_speed: BeltSpeed = BeltSpeed.TURBO_TRANSPORT_BELT): number {
+    const lane = new LaneTraffic(belt_speed);
+    let tick = 0;
+    for (let down = 0; down < stacks; tick++) if (lane.tryPlace(tick, 0)) down++;
+    return tick - 1;
 }

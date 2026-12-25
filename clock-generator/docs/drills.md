@@ -97,8 +97,8 @@ The stop into a machine was changed in #310 to the larger of the stack and the i
 - The mining bar is recorded up to 92.5 items a second, on scrap.
 - The simulator accepts one shape of drill onto a belt: a big mining drill on stone without bonuses, beside an eastbound turbo belt with dead ends that nothing else feeds, in stacks of 4 for one inserter. It refuses every other shape.
 - The simulator's rules for a drill onto a belt differ from the recorded ones outside that shape:
-  - Where a stack stands exactly at the drop spot, the game's drill waits and the simulator's can drop. Where a stack ahead moves the drop back behind the spot and another stack stands less than a belt step behind that place, the game's drill drops and the simulator's waits.
-  - A drill that still holds a full drop after dropping one does not mine in that tick in the game. The simulator's does.
+  - When stacks on a belt stand very close together and the belt backs up, the simulator can fit one stack more on it than the game does. Single mining drills may then drop a little earlier or later. We compared this with game recordings of rows of drills that put more on the belt than it can carry: there, the belt delivered the same number of items.
+  - In the game the tiles of a belt that were not joined into one line yet can make a drop wait where the simulator's goes down. See [the state of the lines](simulator.md#what-stays-different-in-a-drop-onto-a-belt).
   - Of two drills that want the same place on a tile, the one built last drops first in the game. The simulator updates drills in the order of the configuration.
   - An electric drill that finds no room between passing items can show `waiting_for_space_in_destination` in the tick it mines the item. The simulator shows it a tick later.
 - Some builds of the drills family are compared through the drill alone: a yellow inserter taking from a car leaves with what is there where the simulator's waits to fill its hand, and an assembler started its next craft a tick later in the simulator than in the game (recorded before the simulator kept a craft's progress as the game does, #760; not compared since).

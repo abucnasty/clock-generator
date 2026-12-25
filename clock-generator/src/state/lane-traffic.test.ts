@@ -1,6 +1,9 @@
+import path from "path";
 import { describe, expect, it } from "vitest";
 import { LaneTraffic } from "../config/lane-traffic";
+import { BeltSpeed } from "../entities/belt";
 import { RECORDED_PACK_HANDS } from "../../tests/state/lane-traffic.fixture";
+import { readCommittedJson } from "../../tests/committed-data.cjs";
 
 /** Ticks of belt travel from the first tile edge to the drop spot: 8 ticks a tile on a turbo belt */
 const SPOT_TICKS: Record<number, number> = { 3: 4, 9: 52, 18: 100, 24: 140 };
@@ -42,7 +45,26 @@ function replay(): Map<string, number[]> {
     return result;
 }
 
+/** A recorded drop: the belt's speed, the stacks after they moved and the landing (null: refused) from the drop spot, downstream more, the line's end, and where it is from */
+type RecordedDrop = [speed: number, stacks: number[], end: number | null, landing: number | null, from: string];
+
 describe("LaneTraffic", () => {
+    // tests/fixtures/recorded-landings.json.zst of the core: hand drops the game made and refused on occupied lanes of every belt
+    it("puts a stack down where the game does, and refuses it where the game does", () => {
+        const drops = readCommittedJson(path.resolve(__dirname, "../../../clock-generator-core/crates/core/tests/fixtures/recorded-landings.json.zst")) as RecordedDrop[];
+        const open = drops.filter(([, , end]) => end === null);
+        expect(open.length).toBeGreaterThan(2000);
+        const wrong = open.flatMap(([speed, stacks, , landing, from]) => {
+            const lane = new LaneTraffic(speed / 8 * BeltSpeed.TRANSPORT_BELT as BeltSpeed, { tick: 0, positions: stacks });
+            const placed = lane.tryPlace(0, 0);
+            const after = [...lane.snapshot(0)];
+            const expected = landing === null ? stacks : [...stacks, landing].sort((a, b) => b - a);
+            return placed === (landing !== null) && after.join() === expected.join() ? [] : [`${from}: ${after.join()} for ${expected.join()}`];
+        });
+        expect(wrong.slice(0, 5)).toEqual([]);
+        expect(wrong).toHaveLength(0);
+    });
+
     it("puts the stacks of a lone hand down at +0, +1, +2 and +4, as a free lane does", () => {
         const lane = new LaneTraffic();
         lane.registerSpot(100);

@@ -90,8 +90,8 @@ controls request positions `128 + 2 × speed`, plus/minus one 1/256-tile unit. E
 All 44 clips match the production inserter on every held quantity, finite source quantity and receiving-tile
 packet position (9,120 ticks). Only the one observed copper seed is supplied; later pickups and deposits are predicted.
 
-A deposit lands at its nominal spot plus one movement step, shifted upstream when preceding stock requires it.
-The landing must stay strictly within a quarter tile behind the nominal spot. An insertion can compress the gap
+A deposit lands at its nominal spot plus one movement step, or a quarter tile behind the next packet at or past the
+spot when that is further back. It waits when a packet stands from that landing up to the spot. An insertion can compress the gap
 of an upstream packet, which then waits while the gap reopens. This explains the observed cutoff without a fixed
 per-hand delay. Runtime keeps this traffic across hands and control replacements. Explicit drop positions share
 traffic; unspecified positions retain independent local output tiles. The downstream outlet must drain freely.

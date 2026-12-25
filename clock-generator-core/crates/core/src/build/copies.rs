@@ -388,11 +388,11 @@ pub fn install_shared_lanes(world: &mut World, labels: &Labels, config: &Config,
                 None => reaches.push((id, vec![(row.lane, index, edge, length)])),
             }
         }
-        // the exporter's slots: a stack every 64 units and two more, one more a feeder; a lane in lines its lists (the
-        // reaches on it are counted below, once every taker's reach is in)
+        // the raw record's slots: the stacks, and for a lane in lines its lists (the reaches on it are counted below, once every
+        // taker's reach is in)
         let lines = lane.cuts.as_ref().map_or(0, |c| c.len() + 1);
         world.belts.shared_caps.push(SharedCaps {
-            stacks: (lane.end / 64.0).ceil() as usize + 2 + feeder_count,
+            stacks: lane.most_stacks(),
             active: lines,
             taken_at: 0,
             put_on_at: if lines > 0 { feeder_count + 1 } else { 0 },

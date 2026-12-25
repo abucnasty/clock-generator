@@ -52,12 +52,12 @@ fn traffic_cap(world: &World) -> Result<usize, String> {
             }
             // Successful drops are strictly above the first spot minus the reach, and at most
             // one travel step beyond their spot. Advance retains through the farthest spot's
-            // tail and preserves the minimum gap between newly dropped stacks.
+            // tail. The count is the one of most_stacks.
             let lower = first as i64 - DROP_REACH as i64;
             let upper = last.max(registered) as i64 + OPEN_LANE_TAIL as i64;
             let span = (upper - lower) as u64;
             let gap = traffic.speed.min(STACK_SPACING) as u64;
-            let placed = usize::try_from(1 + span.div_ceil(gap)).map_err(|_| ROW_TOO_WIDE)?;
+            let placed = usize::try_from(2 + span.div_ceil(gap)).map_err(|_| ROW_TOO_WIDE)?;
             needed = needed.checked_add(placed).ok_or(ROW_TOO_WIDE)?;
         }
         cap = cap.max(needed);
@@ -503,9 +503,9 @@ mod tests {
         assert_eq!(output.len(), (TICKS as usize + 1) * width);
         // Tick, three one-item chests, one one-item belt and its two lanes precede lane 1's traffic.
         let traffic_col = 1 + 3 * 3 + 3 + 2 * 4;
-        // Each traffic has three fields and 303 position slots at this span and speed; lane 2's traffic follows lane 1's.
-        let lane_two_col = traffic_col + 3 + 303;
-        let hand_col = lane_two_col + 3 + 303;
+        // Each traffic has three fields and 304 position slots at this span and speed; lane 2's traffic follows lane 1's.
+        let lane_two_col = traffic_col + 3 + 304;
+        let hand_col = lane_two_col + 3 + 304;
         for (tick, (row, (traffic_tick, last_spot, positions, phase, dropped))) in
             output.chunks_exact(width).zip(&snapshots).enumerate()
         {
@@ -583,10 +583,10 @@ mod tests {
         assert_eq!(u64::from_le_bytes(h[8..16].try_into().unwrap()), width as u64);
         assert_eq!(u64::from_le_bytes(h[16..24].try_into().unwrap()), ticks + 1);
         assert_eq!(&h[24..], &[0; 8]);
-        // The 18-slot prefix, then 3 traffic fields and 47 positions for each lane, one hand and its scheduler.
+        // The 18-slot prefix, then 3 traffic fields and 48 positions for each lane, one hand and its scheduler.
         let traffic_col = 18;
-        let hand_col = 118;
-        assert_eq!(width, 154);
+        let hand_col = 120;
+        assert_eq!(width, 156);
         let first = &output[..width];
         let last = &output[output.len() - width..];
         assert_eq!(first[traffic_col + 2], 40.0);

@@ -89,6 +89,10 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
+- simulation: a drill that still holds a full drop does not mine
+- belts: a drop beside or downstream of an underground exit lands 1/256 tile inside its half
+- recording: a raw record has room for every stack that drops can put on a lane
 - simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
 - simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
 - simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
