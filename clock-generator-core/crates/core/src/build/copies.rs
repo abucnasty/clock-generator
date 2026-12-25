@@ -296,9 +296,10 @@ fn record_config_of(run: &Value, input: &OrderedJsonValue) -> Res<Config> {
     crate::config::config_of_input(&input)
 }
 
-/// `outsideSupplyOf(config).inserters` (config/outside-supply.ts 24-45) on a config value: the places in `inserters` of
+/// `outsideSupplyOf(config).inserters` (config/outside-supply.ts) on a config value: the places in `inserters` of
 /// each inserter from a chest nothing drops into (no inserter, no machine that places its results, no drill) onto a belt;
-/// from a buffer chest only where every inserter that takes from it fills a belt so
+/// from a buffer chest only where every inserter that takes from it fills a belt so. An inserter with enable windows of
+/// its own (CLOCKED) is part of the build
 pub fn outside_supply_of(config: &Value) -> Vec<usize> {
     let list = |v: Option<&Value>| v.and_then(Value::as_array).cloned().unwrap_or_default();
     let inserters = list(config.get("inserters"));
@@ -325,7 +326,8 @@ pub fn outside_supply_of(config: &Value) -> Vec<usize> {
     let fills_belt = |a: &Value| is_chest(&a["source"]) && a["sink"].get("type").and_then(Value::as_str) == Some("belt") && !filled.contains(&id(&a["source"]));
     let apart = |chest: Option<f64>| !filled.contains(&chest) && inserters.iter().all(|a| !is_chest(&a["source"]) || id(&a["source"]) != chest || fills_belt(a));
     let buffer = |chest: Option<f64>| chests.iter().any(|c| id(c) == chest && c.get("type").and_then(Value::as_str) == Some("buffer-chest"));
-    inserters.iter().enumerate().filter(|(_, a)| fills_belt(a) && (!buffer(id(&a["source"])) || apart(id(&a["source"])))).map(|(k, _)| k).collect()
+    let own_windows = |a: &Value| a.pointer("/overrides/enable_control/mode").and_then(Value::as_str) == Some("CLOCKED");
+    inserters.iter().enumerate().filter(|(_, a)| fills_belt(a) && !own_windows(a) && (!buffer(id(&a["source"])) || apart(id(&a["source"])))).map(|(k, _)| k).collect()
 }
 
 pub use crate::execution::loss::trial_lanes;
@@ -599,6 +601,16 @@ mod tests {
         // a machine that places its results into the chest fills it
         let placed = json!({"chests": [infinity(1)], "machines": [{"id": 1, "result_target": {"type": "chest", "id": 1}}], "inserters": [onto_belt(1)]});
         assert!(outside_supply_of(&placed).is_empty());
+        // enable windows of its own make an inserter part of the build; no other control does
+        let controlled = |mode: &str| {
+            let mut inserter = onto_belt(1);
+            inserter["overrides"] = json!({"enable_control": {"mode": mode}});
+            outside_supply_of(&json!({"chests": [infinity(1), infinity(2)], "machines": [{"id": 1}], "inserters": [inserter, onto_belt(2)]}))
+        };
+        assert_eq!(controlled("CLOCKED"), vec![1]);
+        for mode in ["ALWAYS", "AUTO", "CONDITIONAL"] {
+            assert_eq!(controlled(mode), vec![0, 1], "{mode}");
+        }
     }
 
     /// The copies record's config is refused where it parts from the run's on what the run's world holds of it, or

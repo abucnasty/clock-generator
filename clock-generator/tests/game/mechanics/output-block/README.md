@@ -49,9 +49,9 @@ pays first. In a crusher at +50% whose bar fills in the middle of the first craf
 | 47 | waits | |
 
 **The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A recycler
-follows a rule of its own ([when a recycler stops](../recycler-stop/README.md)). What the bar
-gives of a by-product is still spread over the crafts in the simulator, and it asks for the room of that larger amount: there
-it differs from the game.
+follows a rule of its own ([when a recycler stops](../recycler-stop/README.md)). The simulator gives a by-product's bonus with
+the bar as well (`bonus-recordings.test.ts`), in the ticks of the recording. A by-product that comes by chance and takes the
+bonus, such as the jellynut seed, still has it spread over the crafts there: no recording shows a bar that pays one.
 
 ## How it is recorded
 

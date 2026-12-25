@@ -158,6 +158,12 @@ describe("a silo that has made both rockets", () => {
         expect(it.inserters.map(({log}) => valueAt(log.hand, it.end))).toEqual([8, 3, 14, 0]);
         for (const {log} of it.inserters) expect.soft(log.hand.at(-1)![0]).toBeLessThanOrEqual(full);
     });
+
+    test("at the full cargo a part of a hand over its source waits for more items, an empty hand for source items", () => {
+        const it = caseOf(crafting, "cargo-standing-belt");
+        expect(it.inserters.map(({log}) => it.status(log.status, it.end)))
+            .toEqual(["waiting_for_space_in_destination", "waiting_for_more_items", "waiting_for_more_items", "waiting_for_source_items"]);
+    });
 });
 
 describe("the last part closes the ingredient slots", () => {

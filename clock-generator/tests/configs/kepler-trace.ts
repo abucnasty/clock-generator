@@ -84,6 +84,6 @@ export function checkDispatches(clock: ClockAlternative, calls: [string][], answ
         possible.forEach(s => shifts.add(s));
     }
     expect(shifts.size).toBe(12);
-    expect(losses).toBe(49);
+    expect(losses).toBe(56);
     return { stepped, first_empty, empty, shifts: [...shifts] };
 }

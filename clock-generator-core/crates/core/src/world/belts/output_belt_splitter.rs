@@ -7,33 +7,123 @@ use super::*;
 /// `JoinLine::cut` where every stack before the splitter counts
 pub(crate) const NO_CUT: i64 = i64::MAX;
 
+const BELT: i64 = 256;
+const TURN_INNER: i64 = 106;
+const TURN_OUTER: i64 = 295;
+/// An underground end, half a tile
+const END: i64 = 128;
+/// join-rules.ts `SIDE_LOAD_POINT`: only a side load onto an underground entrance has this point
+const ENTRANCE_POINT: i64 = 60;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Touch {
+    SideLoad,
+    Drop,
+}
+
+/// join-model.ts `JoinLine.entrance`: how a line of belts ends at an underground entrance, with its whole tile, or with its own half
+/// alone, the tunnel's half being the next line. An entrance whose own half is the whole line needs no mark
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum EntranceEnd {
+    WholeTile,
+    OwnHalf,
+}
+
+/// join-model.ts `tilesToCut`: how many tiles nearer to a splitter than the touched one the game cuts a lane, `behind` the lengths
+/// of the lines after it, the nearest last: one after a side load, or two with the inner lane of a turn right behind its tile, and
+/// two after a drop. The other numbers are for the forms in which a recording shows another place
+/// (clock-generator/tests/game/mechanics/splitter/cut-places.json); a form that no recording shows has the one or two tiles.
+/// On an underground entrance: 0, the end of the entrance, before its tunnel. Recorded for a drop with 2, 3, 4, 6, 8 and 9 free tiles
+/// and for a side load with 1, 2, 3, 4 and 7. A length that is recorded for one of the two holds for both: a drop with 7 and a side
+/// load with 6, 8 or 9 are not recorded.
+fn tiles_to_cut(by: Touch, entrance: bool, touched: i64, behind: &[i64]) -> usize {
+    if entrance {
+        // where a config states the tunnel's half of the tile by itself, the line after it goes on to the next place it names: the
+        // tunnel is known only where that is short
+        let tunnel = match *behind {
+            [] | [END] => None,
+            [.., long, END] if long > 2 * BELT => None,
+            [.., tunnel, END] | [.., tunnel] => Some(tunnel),
+        };
+        match (by, tunnel) {
+            (Touch::SideLoad, Some(BELT)) => return 2,
+            (Touch::Drop, Some(tunnel)) if tunnel <= 2 * BELT => return 3,
+            // 5 and 10 free tiles are recorded for neither, as the only touch
+            (_, Some(tunnel)) if tunnel == 6 * BELT || tunnel == 11 * BELT => {}
+            _ => return 0,
+        }
+    }
+    match (by, behind) {
+        (Touch::SideLoad, [.., TURN_OUTER, TURN_INNER]) => 1,
+        (Touch::SideLoad, [.., TURN_INNER] | [.., BELT, TURN_INNER, BELT]) => 2,
+        (Touch::SideLoad, _) => 1,
+        (Touch::Drop, [.., tunnel, END]) if *tunnel == 4 * BELT => 1,
+        (Touch::Drop, [.., tunnel, END]) if *tunnel == 2 * BELT => 3,
+        (Touch::Drop, [.., BELT, TURN_INNER, BELT] | [.., END, TURN_OUTER, TURN_INNER] | [.., END, TURN_INNER, TURN_OUTER]) => 3,
+        (Touch::Drop, [.., BELT, BELT, TURN_INNER]) if touched == TURN_OUTER => 3,
+        (Touch::Drop, _) => 2,
+    }
+}
+
 /// join-model.ts `cutBefore`: where the stacks before a splitter's input line stop to count for its head, in that line's
-/// positions. One line nearer than the tile of a side load (two beside the inner lane of a turn), two lines nearer than the
-/// tile of an inserter's drop; the nearest one holds. The game makes a cut some time after the first stack comes onto the
-/// tile, the model has it from the start. The recordings here show no drop with 0 or with 2 lines between.
-/// In three forms the game cuts at another line than this: a drop on the outer lane of a turn right before the inner lane of the
-/// next turn, and a drop on the tile of a side load or on the next one
-/// (clock-generator/tests/game/mechanics/splitter/cut-places.test.ts).
-pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], input: usize) -> i64 {
-    const TILE: i64 = 256;
-    const TURN_INNER: i64 = 106;
-    const TURN_OUTER: i64 = 295;
-    // the downstream edges of the tiles from the input line back
-    let mut edges: Vec<i64> = vec![];
-    let nearer = |edges: &[i64], tile: i64, lines: usize| edges.iter().rev().filter(|&&edge| edge < tile).nth(lines - 1).copied().unwrap_or(NO_CUT);
-    let (mut cut, mut offset, mut next) = (NO_CUT, lines[input].length, input);
+/// positions. Each side load and each inserter's drop cuts the lane `tiles_to_cut` tiles nearer to the splitter; the nearest cut
+/// holds. From the lane's start on, a drop that lies before the cut of an earlier touch makes no cut of its own, nor does a side
+/// load that lies before the cut of an earlier drop; on one tile the side load comes first. The game makes a cut some time after
+/// the first stack comes onto the tile, the model has it from the start. A line longer than a tile counts as straight belts,
+/// before an entrance's own half where it ends at one. `entrances`: the lines of belts that end at an underground entrance.
+pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entrances: &[(usize, EntranceEnd)], input: usize) -> i64 {
+    // the downstream edges of the tiles from the input line back, and the lengths of the lines
+    let (mut edges, mut behind): (Vec<i64>, Vec<i64>) = (vec![], vec![]);
+    let mut touches: Vec<(Touch, i64, i64)> = vec![];
+    let mut offset = lines[input].length;
+    let pass = |edges: &mut Vec<i64>, behind: &mut Vec<i64>, offset: &mut i64, length: i64, half: i64| {
+        if half > 0 {
+            edges.push(*offset);
+        }
+        let belts = length - half;
+        let tiles = if belts > TURN_OUTER { (belts + BELT - 1) / BELT } else { i64::from(belts > 0) };
+        edges.extend((0..tiles).map(|tile| *offset + half + tile * BELT));
+        behind.push(length);
+        *offset += length;
+    };
+    let mut next = input;
     while let Some(&l) = lines[next].ups.first() {
         let line = &lines[l];
-        let tiles = if line.length > TURN_OUTER { (line.length + TILE - 1) / TILE } else { 1 };
-        edges.extend((0..tiles).map(|tile| offset + tile * TILE));
-        if !line.senders.is_empty() {
-            cut = cut.min(nearer(&edges, offset, if lines[next].length == TURN_INNER { 2 } else { 1 }));
+        let end = entrances.iter().find(|e| e.0 == l).map(|e| e.1);
+        // of an entrance's tile, the last half is the tunnel's: a piece of its own, as the build has it for a side load
+        let tunnel_half = if end == Some(EntranceEnd::WholeTile) { END } else { 0 };
+        if tunnel_half > 0 {
+            pass(&mut edges, &mut behind, &mut offset, tunnel_half, 0);
         }
+        let (length, half) = (line.length - tunnel_half, if end.is_some() { END } else { 0 });
+        let mut touch = |by: Touch, entrance: bool, tile: i64| {
+            let cut = match tiles_to_cut(by, entrance, length, &behind) {
+                0 => tile,
+                tiles => edges.iter().rev().filter(|&&edge| edge < tile).nth(tiles - 1).copied().unwrap_or(NO_CUT),
+            };
+            touches.push((by, tile, cut));
+        };
         for &(_, _, spot) in drops.iter().filter(|d| d.1 == l) {
-            cut = cut.min(nearer(&edges, offset + spot.div_euclid(TILE) * TILE, 2));
+            let from_end = spot - tunnel_half;
+            // with no mark, the spot on a line of half a tile shows whether it is an entrance's or an exit's
+            let on_entrance = if half > 0 { from_end < half } else { length == END && spot < END / 2 };
+            if on_entrance {
+                touch(Touch::Drop, true, offset);
+            } else {
+                touch(Touch::Drop, false, offset + half + (from_end - half).div_euclid(BELT) * BELT);
+            }
         }
-        offset += line.length;
+        if !line.senders.is_empty() {
+            touch(Touch::SideLoad, line.senders.iter().any(|&s| lines[s].side.is_some_and(|(_, point)| point == ENTRANCE_POINT)), offset);
+        }
+        pass(&mut edges, &mut behind, &mut offset, length, half);
         next = l;
+    }
+    let (mut cut, mut cut_by) = (NO_CUT, Touch::SideLoad);
+    for (by, tile, at) in touches.into_iter().rev() {
+        if at < cut && !(tile >= cut && (by == Touch::Drop || cut_by == Touch::Drop)) {
+            (cut, cut_by) = (at, by);
+        }
     }
     cut
 }
@@ -203,22 +293,27 @@ fn closed_up(last: [Option<i64>; 2]) -> bool {
 mod tests {
     use super::*;
 
-    /// A splitter input of 179 and the lines before it, the nearest first, with a side load onto each line of `side_loads`
+    /// The cut before a splitter input with these lines before it, the nearest first, a side load onto each line of `side_loads` and a drop onto each of `drops`
     fn cut(lengths: &[i64], side_loads: &[usize], drops: &[usize]) -> i64 {
-        let mut lines: Vec<JoinLine> = std::iter::once(&179).chain(lengths).enumerate()
+        let mut lines = lines_of(lengths);
+        for &l in side_loads {
+            lines[1 + l].senders.push(0);
+        }
+        cut_before(&lines, &drops.iter().map(|&l| (1, 1 + l, 128)).collect::<Vec<_>>(), &[], 0)
+    }
+
+    /// A splitter input of 179 and the lines before it, the nearest first
+    fn lines_of(lengths: &[i64]) -> Vec<JoinLine> {
+        std::iter::once(&179).chain(lengths).enumerate()
             .map(|(l, &length)| JoinLine {
                 length, feeds: l.checked_sub(1), end: End::None, side: None, splitter_input: None, cut: NO_CUT,
                 ups: if l < lengths.len() { vec![l + 1] } else { vec![] }, senders: vec![], stacks: Default::default(), cap: 1,
             })
-            .collect();
-        for &l in side_loads {
-            lines[1 + l].senders.push(0);
-        }
-        cut_before(&lines, &drops.iter().map(|&l| (1, 1 + l, 128)).collect::<Vec<_>>(), 0)
+            .collect()
     }
 
     /// Recorded in clock-generator/tests/game/mechanics/splitter (README.md, "The cut"), by the belts between the tile and the
-    /// splitter's input line; the recordings here show no drop with 0 or with 2 belts between
+    /// splitter's input line; a drop with 0 belts between is not recorded
     #[test]
     fn a_side_load_or_a_drop_cuts_the_lane_before_a_splitter_where_belts_lie_between() {
         const BELTS: [i64; 6] = [256; 6];
@@ -230,12 +325,44 @@ mod tests {
         assert_eq!(cut(&BELTS, &[2, 5], &[4]), 435);
     }
 
-    /// The game cuts these three lanes at another line, 256, 768 and 768 before the input line's start; the model as join-model.ts
-    /// (clock-generator/tests/game/mechanics/splitter/cut-places.test.ts)
+    /// As in clock-generator/tests/game/mechanics/splitter/cut-places.test.ts. No layout has this lane, since a tunnel needs an exit
     #[test]
-    fn three_lanes_are_cut_where_the_join_model_cuts_them_and_not_where_the_game_does() {
-        assert_eq!(cut(&[256, 256, 256, 106, 295, 256, 256, 256], &[], &[4]), 179 + 512);
-        assert_eq!(cut(&[256; 8], &[4], &[3]), 179 + 256);
-        assert_eq!(cut(&[256; 8], &[4], &[4]), 179 + 512);
+    fn a_drop_on_an_entrance_right_before_the_splitter_cuts_the_lane_at_the_end_of_the_entrance() {
+        assert_eq!([256, 512].map(|length| cut_before(&lines_of(&[length]), &[(1, 1, 128)], &[(1, EntranceEnd::WholeTile)], 0)), [179 + 128; 2]);
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct RecordedLane {
+        name: String,
+        /// The lengths, the most upstream one first
+        lane: Vec<i64>,
+        /// The index of the line and the spot on it
+        drops: Vec<(usize, i64)>,
+        side_loads: Vec<usize>,
+        entrances: Vec<usize>,
+        /// From the end of the last line, null without a cut
+        cut: Option<i64>,
+    }
+
+    /// The lanes and the game's places of clock-generator/tests/game/mechanics/splitter/cut-places.test.ts, which writes the file from
+    /// the recordings
+    #[test]
+    fn every_recorded_lane_is_cut_where_the_game_cuts_it() {
+        const FILE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/tests/game/mechanics/splitter/cut-places.json"));
+        let recorded: Vec<RecordedLane> = serde_json::from_str(FILE).expect("the lanes");
+        assert!(recorded.len() > 100, "{} lanes", recorded.len());
+        for RecordedLane { name, lane, drops, side_loads, entrances, cut } in recorded {
+            let line = |index: usize| lane.len() - index;
+            let mut lines = lines_of(&lane.iter().rev().copied().collect::<Vec<_>>());
+            for index in side_loads {
+                let sender = lines.len();
+                let point = if entrances.contains(&index) { ENTRANCE_POINT } else { 67 };
+                lines.push(JoinLine { side: Some((line(index), point)), ups: vec![], ..lines[0].clone() });
+                lines[line(index)].senders.push(sender);
+            }
+            let drops: Vec<_> = drops.iter().map(|&(index, spot)| (1, line(index), spot)).collect();
+            assert_eq!(cut_before(&lines, &drops, &[], 0), cut.map_or(NO_CUT, |cut| 179 + cut), "{name}");
+        }
     }
 }

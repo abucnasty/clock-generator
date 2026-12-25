@@ -616,7 +616,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         let by_products: Vec<ByProduct> = r.outputs[1..]
             .iter()
             .zip(&m.by_product_amounts)
-            .map(|(o, amount)| {
+            .map(|(o, &(amount_per_craft, amount_per_bonus))| {
                 let slot = carry_names.iter().position(|n| *n == &o.name).unwrap_or_else(|| {
                     carry_names.push(&o.name);
                     carry_names.len() - 1
@@ -625,7 +625,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     item: item(&o.name),
                     max_stack_size: o.stack.expect("an item by-product"),
                     full_amount: o.amount + if o.extra > 0.0 { 1.0 } else { 0.0 },
-                    amount_per_craft: *amount,
+                    amount_per_craft,
+                    amount_per_bonus,
                     carry_slot: slot,
                     near: place(&inventory, item(&o.name)),
                 }

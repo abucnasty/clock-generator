@@ -4,6 +4,7 @@ import {EMPTY_CASES, ROOM_CASES, TAKEN_FROM, type Rule} from "./bonus-cases";
 import {payoutsOf, rowsOf} from "./bonus-reading";
 import {CONTROL} from "./cases";
 import {BONUS_RECORDING, loadRecording} from "./recording";
+import {FULL_OUTPUT, machineRows} from "./simulation";
 
 /**
  * The recording of "productivity bonus of a by-product" (output-block.game.test.ts), read offline: when a by-product's share
@@ -60,5 +61,30 @@ describe("the bar and the craft each ask for the room of the recipe's amount", (
         const same = (rule: Rule) => ROOM_CASES.filter(it => JSON.stringify(read(it.name, it.full)) === JSON.stringify(it.predicted[rule])).map(it => it.name);
         expect(same("bar")).toHaveLength(ROOM_CASES.length);
         expect(same("spread")).toEqual(["copper-at-47-bar-half", "copper-at-47-bar-end", "copper-at-47-bar-later"]);
+    });
+});
+
+describe("the simulator gives a by-product's bonus with the bar and asks for the same room", () => {
+    const infoOf = (name: string) => recording.info.crafts.find(it => it.name === name)!;
+    /** The ticks of the payouts from the first on, with what each gave of the products; `finished` counts crafts and bars */
+    const payouts = (rows: {t: number; finished: number; output: Record<string, number>}[], products: string[]) => {
+        const all = rows.filter((row, k) => k > 0 && row.finished > rows[k - 1].finished);
+        return all.map(row => [row.t - all[0].t, ...products.map(name => row.output[name])]);
+    };
+    const recorded = (name: string) => rowsOf(recording, name).map(row => ({t: row.t, finished: row.finished, status: row.status,
+        progress: row.progress, output: Object.fromEntries(infoOf(name).products.map(it => [it.name, row[`out:${it.name}`]]))}));
+
+    test.each(EMPTY_CASES)("$name: the same products in the same ticks", ({name, main, by_product, bonus, ticks, removes}) => {
+        const game = payouts(recorded(name), [main, by_product]);
+        const simulated = payouts(machineRows(infoOf(name), ticks!, {bonus}, removes!), [main, by_product]);
+        expect(simulated).toEqual(game);
+    });
+
+    test.each(ROOM_CASES)("$name: the same copper ore, and the same wait", ({name, output, bonus, removes}) => {
+        const until = TAKEN_FROM - 5, last = <T>(rows: T[]) => rows[until];
+        const simulated = machineRows(infoOf(name), TAKEN_FROM, {output, bonus}, removes!), game = recorded(name);
+        expect(payouts(simulated, ["copper-ore"])).toEqual(payouts(game.slice(0, TAKEN_FROM), ["copper-ore"]));
+        expect(last(simulated).status === FULL_OUTPUT).toBe(recording.info.status[String(last(game).status)] === "full_output");
+        expect(last(simulated).progress).toBeCloseTo(last(game).progress, 3);
     });
 });

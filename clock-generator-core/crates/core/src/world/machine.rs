@@ -52,8 +52,8 @@ pub struct InputView {
     pub near: usize,
 }
 
-/// A by-product (yield.ts ByProduct): its item, stack, the amount a payout asks room for, expected amount a craft and
-/// carry slot
+/// A by-product (yield.ts ByProduct): its item, stack, the amount a payout asks room for, expected amount a craft, amount
+/// a full bonus bar and carry slot
 #[derive(Debug, Clone, Copy)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct ByProduct {
@@ -62,6 +62,8 @@ pub struct ByProduct {
     /// What the recipe gives of it at most, whatever its chance
     pub full_amount: f64,
     pub amount_per_craft: f64,
+    /// What a full bonus bar gives of it; 0 where its bonus is in `amount_per_craft`
+    pub amount_per_bonus: f64,
     pub carry_slot: usize,
     /// Where the inventory keeps the item's record (`Inventory::get_near`)
     pub near: usize,
@@ -407,10 +409,14 @@ impl Machine {
     }
 
     /// Yield.addByProducts: each at its expected amount, the fractions carried until they add up to a whole item
-    fn add_by_products(&mut self, sched: &mut Scheduling) {
+    fn add_by_products(&mut self, amount_of: fn(&ByProduct) -> f64, sched: &mut Scheduling) {
         for k in 0..self.by_products.len() {
-            let ByProduct { item, amount_per_craft, carry_slot, .. } = self.by_products[k];
-            let total = self.carried(carry_slot) + amount_per_craft;
+            let ByProduct { item, carry_slot, .. } = self.by_products[k];
+            let amount = amount_of(&self.by_products[k]);
+            if amount == 0.0 {
+                continue;
+            }
+            let total = self.carried(carry_slot) + amount;
             let whole = (total + CARRY_EPSILON).floor();
             if whole > 0.0 {
                 self.inventory.add(item, whole);
@@ -516,7 +522,7 @@ impl Machine {
             Some(expected) => self.whole_of_main_product(expected),
         };
         self.add_output(amount, sched);
-        self.add_by_products(sched);
+        self.add_by_products(|b| b.amount_per_craft, sched);
     }
 
     #[inline]
@@ -541,7 +547,9 @@ impl Machine {
                 None => self.amount_per_bonus,
                 Some(_) => self.whole_of_main_product(self.amount_per_bonus),
             };
-            self.add_output(bonus, sched); // the bar pays before a held craft; the by-products' share is in the crafts
+            // the bar pays before a held craft
+            self.add_output(bonus, sched);
+            self.add_by_products(|b| b.amount_per_bonus, sched);
             self.products_finished += 1;
             if let Some(timeline) = sched.fluid_timeline.as_mut() {
                 timeline.craft(EventKind::BonusPayout);
@@ -1418,7 +1426,7 @@ mod tests {
         m.inventory = Inventory { records: vec![(0, 0.0), (1, 0.0), (2, 0.0)], constant: false, writes: 0 };
         m.output_by_chance = Some(0.993);
         m.results = vec![(1, 100.0), (2, 100.0)];
-        m.by_products = vec![ByProduct { item: 2, max_stack_size: 100.0, full_amount: 1.0, amount_per_craft: 0.007, carry_slot: 1, near: 2 }];
+        m.by_products = vec![ByProduct { item: 2, max_stack_size: 100.0, full_amount: 1.0, amount_per_craft: 0.007, amount_per_bonus: 0.0, carry_slot: 1, near: 2 }];
         m.output_views = vec![OutputView { item: 1, blocked_at: 2.0, near: 1 }, OutputView { item: 2, blocked_at: 2.0, near: 2 }];
         m.carry = vec![-1.0, -1.0];
         m
@@ -1500,7 +1508,7 @@ mod tests {
         m.inventory = Inventory { records: vec![(0, 0.0), (1, 0.0), (2, 0.0)], constant: false, writes: 0 };
         m.places_results = true;
         m.results = vec![(1, 200.0), (2, 200.0)];
-        m.by_products = vec![ByProduct { item: 2, max_stack_size: 200.0, full_amount: 1.0, amount_per_craft: 0.5, carry_slot: 1, near: 2 }];
+        m.by_products = vec![ByProduct { item: 2, max_stack_size: 200.0, full_amount: 1.0, amount_per_craft: 0.5, amount_per_bonus: 0.0, carry_slot: 1, near: 2 }];
         m.output_views = vec![OutputView { item: 1, blocked_at: 200.0, near: 1 }, OutputView { item: 2, blocked_at: 200.0, near: 2 }];
         m.output_stack_size = 200.0;
         m.carry = vec![-1.0, -1.0];

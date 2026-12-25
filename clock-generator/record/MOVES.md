@@ -8,6 +8,32 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: show an empty hand returning from a full car, wagon or silo
+
+An inserter on its way back from a full car, tank, wagon or rocket silo is shown working and then waiting for source items, as recorded in the game. Before, it was shown waiting for space. Only the results hash of 34 clocks in these nine jobs moved, because it covers the shown states. The selected clock of each job is among them and stays selected. No selection, window, verdict, rate, hold or wakeup count moved.
+
+- config-LITHIUM_PLATE_80_SILO_CHEST: eight clocks, with `euclidean_swings`, selected.
+- config-STEEL_PLATE_26_WAGON_CHEST and variants-STEEL_HUB_26_CONTAINER_OUTPUT: two clocks each, with `takt_batches_observed_swings_1_subtick`, selected.
+- containers-container-car-mixed and containers-container-tank-mixed: four clocks each, with `takt_batches_observed`, selected.
+- containers-container-wagon-legendary-mixed: five clocks, with `takt_batches_observed`, selected.
+- containers-container-wagon-filtered, containers-container-wagon-legendary and containers-container-wagon-normal: three clocks each, with `time_division_windows`, selected.
+
+## fix: stop a supply between hands that belong together
+
+A supply also stops between the hands of an item that a machine needs for one hand of its product, on one copy of the build. The proofs of these
+trials are part of the results hash. The text on a clock that does not go back to its rate names the new stop. No clock, selection, verdict, rate,
+window cycle, wakeup count or window changed.
+
+- 43 jobs, 132 clocks, 39 of them selected: only the results hash. blocked-blocked-output-turbo-stack-1, blocked-blocked-output-turbo-stack-2, blocked-blocked-output-turbo-stack-3, blocked-blocked-output-turbo-stack-4, config-AUTOMATION_SCIENCE_240, config-ELECTRIC_FURNACE_20, config-ELECTROMAGNETIC_SCIENCE_480, config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END, config-ELECTRONIC_CIRCUIT_LONG_HANDED, config-FLYING_ROBOT_FRAME_80, config-IRON_GEAR_WHEEL_BULK, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-METALLURGIC_SCIENCE_45, config-MILITARY_SCIENCE_240, config-PROCESSING_UNIT_15_CHEST_FED, config-UTILITY_SCIENCE_120, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-mirrored-backed-same-item, front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-same-item, front-front-entrance-turbo-unmirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-same-item, overhood-over-hood-turbo-mirrored-backed-different-items, overhood-over-hood-turbo-mirrored-backed-same-item, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-mirrored-moving-same-item, overhood-over-hood-turbo-unmirrored-backed-different-items, overhood-over-hood-turbo-unmirrored-backed-same-item, overhood-over-hood-turbo-unmirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-same-item, pickup-same-item-turbo-straight-belt-backed, pickup-same-item-turbo-straight-belt-moving, pickup-same-item-turbo-underground-entrance-backed, pickup-same-item-turbo-underground-entrance-moving, pickup-same-item-turbo-underground-exit-backed, pickup-same-item-turbo-underground-exit-moving, variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING, variants-IRON_GEAR_WHEEL_BULK_TWO_PLATE_HANDS, variants-SUPERCAPACITOR_960_11_WITNESS
+
+## perf: stop a loss trial once the build has held its output
+
+A loss trial whose state has not repeated yet now stops once the build has been at its expected output for 48,000 ticks, or 80,000 where its items spoil, in 8 to 40 window cycles. Before, it ran until its state repeated, or else for at least 40 window cycles. A build with an export belt keeps the whole trials. Only the results hash of five clocks in these three jobs moved. No selection, window, verdict, rate, hold or wakeup count moved. Each of the 292 shorter trials has the same verdict when it runs to its full length.
+
+- variants-SUPERCAPACITOR_960_11_WITNESS: `takt_batches_observed_witness`, selected, has 235 trials of 8 to 14 window cycles instead of 40 to 56. Later trials start from another state, so its slowest loss trial on the copies recovers after 6 window cycles instead of 4, and 5 of its recoveries are proved to repeat instead of 8.
+- config-ADVANCED_CIRCUIT_230: 16 trials of `pitch_pickups_subtick`, selected, have 46 window cycles instead of 69.
+- config-STONE_BRICK_HALF_DRILL_BELT: 41 trials of `takt_batches_observed_swings_6`, `takt_batches_observed_swings_12` and `takt_batches_observed_swings_16`, not selected, have 17 or 25 window cycles instead of 23 to 40.
+
 ## fix: check the selected clock over a longer run and from a full build
 
 The clock about to be selected is also checked over 36,001 ticks from its usual start and over 108,000 ticks from 16 places of its window cycle on a full

@@ -16,8 +16,8 @@ The status the game shows for an inserter is decided by its sink before the inse
 
 - An inserter that is switched off by its circuit condition shows as disabled from that tick on, even while it finishes the swing and the drop it had already started. A window of 4 ticks shows as 4 ticks that are not disabled.
 - The status is a tick ahead of what the inserter does. It takes nothing in the first tick it shows as enabled, and it can still take in the first tick it shows as disabled, never after that. So an inserter acts in as many ticks as its window has, the first one included, and the simulator enables it for exactly those.
-- With an empty hand, it is waiting for space in the destination whenever the sink takes nothing from anyone: the output of the machine is at its output block, or every ingredient is at its insertion limit, and its fuel is at its limit too. This is shown even while the arm is still swinging back.
-- With an empty hand and a sink that still takes something, it is working while it swings back, and waiting for source items once there is nothing for it to take. This is also what it shows when the sink is full of the one item this inserter brings.
+- With an empty hand, it is waiting for space in the destination whenever the sink takes nothing from anyone: the output of the machine is at its output block, or every ingredient is at its insertion limit, and its fuel is at its limit too. A full steel chest shows the same. This is shown even while the arm is still swinging back.
+- With an empty hand and a sink that still takes something, it is working while it swings back, and waiting for source items once there is nothing for it to take. This is also what it shows when the sink is full of the one item this inserter brings, and at a full car, wagon or rocket silo ([Waiting at a container](#waiting-at-a-container)).
 - With a hand it is still filling, it is waiting for more items between pickups.
 - A full hand is working, until it cannot be dropped in one go. A hand goes onto a belt one stack at a time and shows as waiting for space in the destination in between.
 
@@ -367,7 +367,9 @@ and quality's turn). A dead-ended lane starts as its feeders fill it from empty,
 arm. On the nine copies of automation science 240 with the scaffold's four feeders stated, the run equals the game's
 lane, feeders and takers on every tick from the start of the clock to the copper stop (7,473 ticks), and a run from the
 game's state at the stop follows every copy through the stop and the restart for 2,829 ticks (#737). The generation
-clocks the config without its outside supply. It keeps the feeders for the checks of each clock on the shared lanes.
+clocks the config without its outside supply. It keeps the feeders for the checks of each clock on the shared lanes. An
+inserter with enable windows of its own (`enable_control` `CLOCKED`) is part of the build and no feeder: a lane it drops
+onto takes its items as the flow at `supply_rate`, and what it drops there adds nothing to the lane.
 
 A shared lane of `lane_end` `dead_end` that states its `underground_entrances` (the middle of each entrance with an exit after
 it, in tiles from the middle of copy 1's pickup tile, upstream negative) runs as the game's lines: the game cuts a lane at
@@ -546,16 +548,16 @@ An inserter that finds a chest, a car, a tank, a wagon or a rocket silo full, or
 - **Waking.** A drop wakes every inserter that waits for items, and a take every inserter that waits for room, also those that then find nothing for them. Each acts in the next tick, whichever was built first.
 - **The order.** The inserters woken by one drop or take join the front of the update list. The one longest in sleep acts first, before the inserters that never slept. An inserter that its circuit switches on joins at the front too.
 - **A part of a hand for a machine.** An inserter that took a part of a hand in this update and puts into a machine sleeps on two lists, the container's and the machine's input list, as one that takes from a machine does. So a craft start, a fuel take or an output taken at that machine wakes it too. If it then finds nothing more it goes to sleep on the container's list alone, as the last that went to sleep there. With an empty hand it sleeps on the container's list alone.
-- **What is shown.** While it sleeps, an inserter is shown waiting: for source items with an empty hand, for more items with a part of a hand, for space over a full container. From what wakes it until its next update an inserter with items in its hand is shown working. The wakeups are counted from these states ([wakeups](wake-ups.md)).
+- **What is shown.** While it sleeps, an inserter is shown waiting: for source items with an empty hand, for more items with a part of a hand, for space over a full container. From what wakes it until its next update an inserter with items in its hand is shown working. An inserter whose hand is not over the full container is shown by the kind of that container. At one that the simulator keeps slot by slot (a car, a tank, a wagon, a rocket silo) it is shown working on its way back, then waiting for source items, and waiting for more items with a part of a hand. At one that it keeps as a count of one item (a steel chest) it is shown waiting for space all the way. The wakeups are counted from these states ([wakeups](wake-ups.md)).
 - **By a drill or a machine.** What a drill or a recycler puts into the container wakes those who wait for items in the same way.
 - **An infinity chest** has no lists: it is never full, and what it gives never runs out.
 
-Recorded in Factorio 2.1.24 (`tests/game/mechanics/waiting-loaders/`): 25 builds with one filling and one emptying inserter, and 14 of 16 builds with several inserters, are equal to the simulator in contents, hands and shown states from the first take or drop on, except for the state named below. In the other two a drill brings the first items. The simulator's drill drops a tick before the game's, and the taker acts a tick after the drop in both.
+Recorded in Factorio 2.1.24 (`tests/game/mechanics/waiting-loaders/`): 25 builds with one filling and one emptying inserter, and 14 of 16 builds with several inserters, are equal to the simulator in contents, hands and shown states from the first take or drop on. In the other two a drill brings the first items. The simulator's drill drops a tick before the game's, and the taker acts a tick after the drop in both.
 
 Limits:
 
 - **The tick of the arrival.** An inserter that arrives in the tick of the take or drop is still on the update list, and its place there decides. The recordings do not tell "built last" from "set free last" there, so that order is not settled for the game.
-- **An empty hand at a full car, wagon or silo.** The game shows it working on its way back and then waiting for source items. The simulator shows it waiting for space.
+- **What is shown at a full container** is recorded with an empty hand for a steel chest, a car, a cargo wagon and a rocket silo. With a part of a hand that waits at its source it is recorded for a rocket silo alone (`cargo-standing-belt` in `tests/game/mechanics/rocket-silo-ingredients/`: "waiting for more items" with 3 and with 14 plates of 16). For a car and a wagon with a part of a hand, and for a tank, it is inferred from these. For a steel chest with a part of a hand the simulator shows waiting for space, which is not recorded.
 - **The second list of a part of a hand** is recorded with a car as the source and a recycler as the sink (6 of 6 craft starts in which no ore came to the car, on two clocks of one build), and with machines as source and sink ([wakeups](wake-ups.md)). For other containers and machines, and for a fuel take or an output taken with a container as the source, it is inferred.
 - **Not recorded:** an empty hand that a craft start could wake at a container, a tank with several inserters, several inserters that wait at a full car or an empty wagon, and two items in shared slots.
 - **Drills keep their own rule.** A drill that waits for room has no place in these lists and drops a tick after the take, where the game's drops in the tick of the take. Of two drills at one full container only the first in the config drops (`tests/game/mechanics/rocket-silo-fillers/`).

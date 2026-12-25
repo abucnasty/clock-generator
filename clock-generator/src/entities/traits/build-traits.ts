@@ -1,7 +1,7 @@
 import { ItemSet } from "../../data/item-ref";
 import { ItemMap, itemRef, type ItemRef } from "../../data/item-ref";
 import { machinePlacesResults } from "../../config/machine-prototype";
-import { withoutOutsideSupply } from "../../config/outside-supply";
+import { feedersFromOutside } from "../../config/outside-supply";
 import { withGameSpeeds } from "../../config/game-speeds";
 import { withBurnedFuels } from "../../config/supplied-fuel";
 import { chestAsModelled } from "../../config/modelled-chest";
@@ -267,9 +267,11 @@ function laneRolesOfConfig(config: Config): LaneRolesOfBuild {
     ]);
     const kept = roles_by_fields.get(key);
     if (kept !== undefined) return kept;
-    // the build that is clocked: outside supply puts nothing onto a lane of the build's own (outside-supply.ts)
-    const clocked = withoutOutsideSupply(config);
-    const roles = laneRolesOf(clocked, carriedItemsOf(clocked));
+    // an inserter from a chest nothing fills puts nothing onto a lane of the build's own, whatever its enable control, which
+    // is no part of the key (outside-supply.ts)
+    const from_outside = feedersFromOutside(config).inserters;
+    const own = { ...config, inserters: config.inserters.filter((_, index) => !from_outside.has(index)) };
+    const roles = laneRolesOf(own, carriedItemsOf(own));
     if (roles_by_fields.size >= 256) roles_by_fields.clear();
     roles_by_fields.set(key, roles);
     return roles;

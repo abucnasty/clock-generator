@@ -12,7 +12,7 @@ use crate::config::{Config, Labels};
 use crate::contracts::config::InserterConfig;
 use crate::contracts::output_lines::{FallbackRule, LineEnd, OutputDrop, OutputLinesGraph, OutputSplitter, ReceivingEntity, SideLoadSide, SplitterPriority};
 use crate::input::OrderedJsonValue;
-use crate::output_belt::{End, JoinLine, JoinSplitter, OutputBelt};
+use crate::output_belt::{End, EntranceEnd, JoinLine, JoinSplitter, OutputBelt};
 use crate::world::{Drop, World};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -566,6 +566,8 @@ struct Join {
     side_loads: Vec<LayoutSideLoad>,
     splitters: Vec<LayoutSplitter>,
     drops: Vec<(i64, String, i64)>,
+    /// The lines of belts that end at an underground entrance that takes a side load or a drop, on both lanes
+    entrances: Vec<(String, EntranceEnd)>,
     infinite_end_lines: Vec<String>,
 }
 
@@ -585,6 +587,13 @@ fn drop_spot_on(tile: &DropTile) -> Res<i64> {
     }
 }
 
+/// The line of one lane of a stretch, and the other lane's line on the same belts
+fn both_lanes(lines: &LineMap, id: &str) -> Res<[usize; 2]> {
+    let lane = usize::from(id.contains(&format!("{} lane:", LANES[1])));
+    let other = id.replacen(&format!("{} lane:", LANES[lane]), &format!("{} lane:", LANES[1 - lane]), 1);
+    Ok([lines.line(Some(id))?, lines.line(Some(&other))?])
+}
+
 /// `outputBeltJoinOf` (output-belt-join.ts 43-125)
 fn join_of(g: &Geometry) -> Res<Join> {
     let mut lines = LineMap(Vec::new());
@@ -596,15 +605,13 @@ fn join_of(g: &Geometry) -> Res<Join> {
         lines.set(LayoutLine { id: line.name.clone(), length: line.length, feeds, end: None });
     }
     let mut side_loads = Vec::new();
+    let mut entrances = Vec::new();
     for load in &g.side_loads {
         let receiver = lines.line(load.receiver_line.as_deref())?;
         let receiver_id = lines.0[receiver].id.clone();
         if load.layout == Layout::Entrance {
             // the downstream half of the entrance's tile, the last of its line, is the tunnel's, on each lane
-            let own = format!("{} lane:", LANES[load.lane]);
-            let other = load.receiver_line.as_deref().expect("found").replacen(&own, &format!("{} lane:", LANES[1 - load.lane]), 1);
-            let other = lines.line(Some(&other))?;
-            for tile in [receiver, other] {
+            for tile in both_lanes(&lines, &receiver_id)? {
                 let half = LayoutLine {
                     id: format!("{} (its tunnel half)", lines.0[tile].id),
                     length: UNDERGROUND_END_LINE_LENGTH,
@@ -616,6 +623,7 @@ fn join_of(g: &Geometry) -> Res<Join> {
                 // the Map holds the tile by reference: find it again by its id (a set never moves a line)
                 lines.0[tile].length -= UNDERGROUND_END_LINE_LENGTH;
                 lines.0[tile].feeds = Some(half_id);
+                entrances.push((lines.0[tile].id.clone(), EntranceEnd::OwnHalf));
             }
         }
         for sender_lane in 0..2 {
@@ -667,6 +675,11 @@ fn join_of(g: &Geometry) -> Res<Join> {
     }
     for drop in &g.drops {
         let line = lines.line(drop.line.as_deref())?;
+        if drop.drop_tile.as_ref().is_some_and(|tile| tile.underground == "entrance") {
+            for tile in both_lanes(&lines, &lines.0[line].id)? {
+                entrances.push((lines.0[tile].id.clone(), EntranceEnd::WholeTile));
+            }
+        }
         let spot = match &drop.drop_tile {
             None => TILE_MIDDLE,
             Some(tile) => drop_spot_on(tile)?,
@@ -684,7 +697,7 @@ fn join_of(g: &Geometry) -> Res<Join> {
             output_priority,
         })
         .collect();
-    Ok(Join { lines: lines.0, side_loads, splitters, drops, infinite_end_lines })
+    Ok(Join { lines: lines.0, side_loads, splitters, drops, entrances, infinite_end_lines })
 }
 
 /// join-rules.ts `SIDE_LOAD_POINT`: the point on the receiving line, or None where the hood shuts the lane
@@ -800,11 +813,12 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         return Err(format!("lines {} are reached from no end", missing.join(", ")));
     }
     let drops = join.drops.iter().map(|(at, line, spot)| Ok((*at, index(line)?, *spot))).collect::<Res<Vec<_>>>()?;
+    let entrances = join.entrances.iter().map(|(id, end)| Ok((index(id)?, *end))).collect::<Res<Vec<_>>>()?;
     let loaders = join.infinite_end_lines.iter().map(|id| index(id)).collect::<Res<Vec<_>>>()?;
     let ends = crate::output_belt::Ends { loaders: loaders.clone(), ..Default::default() };
     for l in 0..lines.len() {
         if lines[l].splitter_input.is_some() {
-            lines[l].cut = crate::output_belt::cut_before(&lines, &drops, l);
+            lines[l].cut = crate::output_belt::cut_before(&lines, &drops, &entrances, l);
         }
     }
     let belt = OutputBelt { closing: vec![], done: now, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops, ends, hands: Default::default() };
@@ -1571,7 +1585,7 @@ fn join_of_graph(graph: &OutputLinesGraph, components: &[usize], keep: &[usize],
         .collect::<Res<Vec<_>>>()?;
     let drops = graph.drops.iter().enumerate().filter(|(_, d)| kept(&d.line)).map(|(at, d)| (number_of(d.inserter, d.copy, at), d.line.clone(), d.spot)).collect();
     let infinite_end_lines = lines.iter().filter(|l| l.end == Some(End::Loader)).map(|l| l.id.clone()).collect();
-    Ok(Join { lines, side_loads, splitters, drops, infinite_end_lines })
+    Ok(Join { lines, side_loads, splitters, drops, entrances: vec![], infinite_end_lines })
 }
 
 /// Replay includes every observed line, including components that carry only a scripted stream.

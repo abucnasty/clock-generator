@@ -39,8 +39,8 @@ test("an isolated proposal earns its own proof and plain replay without an ordin
         expect(plan.shifts).toEqual([0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440]);
         const wire = checkDispatches(clock, run.mock.calls, run.mock.results.map(r => r.value));
         expect(wire.shifts.sort((a, b) => a - b)).toEqual(plan.shifts);
-        expect(plan.recovery).toHaveLength(49);
-        expect(clock.return_witnesses).toHaveLength(50);
+        expect(plan.recovery).toHaveLength(56);
+        expect(clock.return_witnesses).toHaveLength(57);
         expect(routes.size).toBe(3);
         expect(bytes.schedule).toBe(JSON.stringify(clock.result.schedule));
         expect(bytes.blueprint.startsWith("0")).toBe(true);
