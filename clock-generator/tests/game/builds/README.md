@@ -880,7 +880,7 @@ BELT_SPEED_CAPTURE_DIR=.scratch/utility-science-480-lds-foundry-chain-new BELT_C
 modules a second over 6 copies; the scaffold is one copy, 13.33 a second, 16 modules in a window cycle of 72 ticks) on the sample's scaffold.
 The clock is the one the generator selected before Coordinated Sources: the windows of `src/crafting/candidates/round-robin-polling.ts` (hands rounded up where they are fractional,
 the order of the chain of machines), made without a search. The record now selects `coordinated_sources` for this build (72
-ticks, 620 wakeups a minute). [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) holds 50 window cycles of that clock before its
+ticks, 308.75 wakeups a minute). [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) holds 50 window cycles of that clock before its
 losses and 50 after, and [the long run](#the-productivity-module-chain-over-400-window-cycles) holds 410. The harness wires it to the 14 inserters of the build. The protocol is the
 family's with the losses the build has, each long enough to be felt, since the build holds stock: 63 whole window cycles, then the coal
 cut for 40 window cycles (the inserter that puts the coal on the belt is switched off and the belt emptied; the output first falls short
