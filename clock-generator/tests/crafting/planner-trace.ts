@@ -19,9 +19,9 @@ const kept = <F extends Spied>({ mock }: MockInstance<F>): Kept<F> =>
 /** Watches the planner while `work` runs, and only then: gives its result and what the planner did */
 export function tracePlanner<T>(work: () => T) {
     const spies = {
-        compose: vi.spyOn(tasks, "runCoordinatedSourcesTaskWithModel"),
+        compose: vi.spyOn(tasks, "runCoordinatedSourcesOnBuild"),
         compared: vi.spyOn(layers, "compareLayers"),
-        prepared: vi.spyOn(plans, "planClockAlternativesWithModel"),
+        prepared: vi.spyOn(plans, "planClockAlternativesOnBuild"),
         opened: vi.spyOn(planner, "open"),
         continued: vi.spyOn(planner, "continuePass"),
         advance: vi.spyOn(planner, "advance"),
@@ -39,9 +39,9 @@ export function tracePlanner<T>(work: () => T) {
 }
 
 function observationsOf({ compose, compared, prepared, opened, continued, advance, dispatch }: {
-    compose: Kept<typeof tasks.runCoordinatedSourcesTaskWithModel>;
+    compose: Kept<typeof tasks.runCoordinatedSourcesOnBuild>;
     compared: Kept<typeof layers.compareLayers>;
-    prepared: Kept<typeof plans.planClockAlternativesWithModel>;
+    prepared: Kept<typeof plans.planClockAlternativesOnBuild>;
     opened: Kept<typeof planner.open>;
     continued: Kept<typeof planner.continuePass>;
     advance: Kept<typeof planner.advance>;
@@ -60,7 +60,7 @@ function observationsOf({ compose, compared, prepared, opened, continued, advanc
         },
         accepted() {
             // Each prepared pass either opens a model-bound search or continues one.
-            const bindings = new Map<State, Parameters<typeof plans.planClockAlternativesWithModel>[0]>();
+            const bindings = new Map<State, Parameters<typeof plans.planClockAlternativesOnBuild>[0]>();
             const calls = [
                 ...opened.mock.invocationCallOrder.map((order, i) => ({ order, index: i, fresh: true })),
                 ...continued.mock.invocationCallOrder.map((order, i) => ({ order, index: i, fresh: false })),

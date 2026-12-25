@@ -33,6 +33,7 @@ export {
 } from '../config/config-browser';
 
 export { withReadablePastedBuild } from '../config/readable-pasted-build';
+export { normalizePickupCaptureConfig } from '../config/pickup-capture';
 export { suggestedTargetOf } from '../config/suggested-target';
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from '../config/format';
 export type { ConfigFormatProblem, RetiredPeriodSetting } from '../config/format';
@@ -85,7 +86,7 @@ export {
     assertInserterCoverage,
 } from '../config/inserter-coverage-validator';
 export { insertersScopeProblem, beltPickupSinkRefusal } from '../config/inserter-scope';
-export { pasteRefusals, type PasteRefusal } from '../config/paste-refusals';
+export { pasteRefusals, type PasteRefusal, type RefusedRows } from '../config/paste-refusals';
 export { uncalibratedBeltPickups, beltPickupNotTestedNote } from '../config/pickup-calibration';
 export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, oneSideOverfilledWarning, sidesOverfilledByOneCopy } from '../config/lane-capacity-validator';
 // the facts of each lane of a config, its end and its role among them, as the engine reads them
@@ -345,16 +346,16 @@ export type { DisturbanceTrialVerdict, TrialCount } from '../crafting/trial/dist
 export type { OscillationFacts, OutputReason } from '../crafting/assessment';
 export { whyNotStable, whyNotStableClockOf } from '../crafting/why-not-stable';
 export type { NotMadeClock, SpareTime, WhyNotStable, WhyNotStableBuild, WhyNotStableCause, WhyNotStableClock } from '../crafting/why-not-stable';
-export { buildLanesOf, localFeedsOf, rowStatusOf } from '../crafting/checked-lanes-types';
-export { withOtherClocks } from '../crafting/other-clocks';
-export type { BuildLane, CausePart, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneRowStatus, CheckedLanes, CheckedLaneState, CheckedLine, CopyMissed, LaneEndGivenBy, LaneNotCheckedReason, LaneRunProvenance, LaneTogether, LocalFeedEntry, MissedSwings, SharedLaneCause, SharedLaneReason, SharedLaneReasonCode } from '../crafting/checked-lanes-types';
-export type { MissedInWindowCycle, MissedSwingCause } from '../crafting/shared-lane-verdict-types';
-export { judgedConfigHashOf } from '../crafting/judged-config-hash';
-export type { JudgedConfigHash, JudgedConfigInput } from '../crafting/judged-config-hash';
-export type { JudgedKeyUnavailable as JudgedConfigUnavailable } from '../crafting/shared-lane-trial';
-export type { LaneCheckEvent, LaneCheckObserver, LaneCheckScope } from '../crafting/lane-check-observer';
-export { rowMembersOf } from '../crafting/shared-lane-model';
-export type { CopyLaneMembers, LaneRowLayout } from '../crafting/shared-lane-model';
+export { buildLanesOf, localFeedsOf, rowStatusOf } from '../crafting/shared-lanes/checked-lanes-types';
+export { withOtherClocks } from '../crafting/shared-lanes/other-clocks';
+export type { BuildLane, CausePart, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneRowStatus, CheckedLanes, CheckedLaneState, CheckedLine, CopyMissed, LaneEndGivenBy, LaneNotCheckedReason, LaneRunProvenance, LaneTogether, LocalFeedEntry, MissedSwings, SharedLaneCause, SharedLaneReason, SharedLaneReasonCode } from '../crafting/shared-lanes/checked-lanes-types';
+export type { MissedInWindowCycle, MissedSwingCause } from '../crafting/shared-lanes/shared-lane-verdict-types';
+export { judgedConfigHashOf } from '../crafting/shared-lanes/judged-config-hash';
+export type { JudgedConfigHash, JudgedConfigInput } from '../crafting/shared-lanes/judged-config-hash';
+export type { JudgedKeyUnavailable as JudgedConfigUnavailable } from '../crafting/shared-lanes/shared-lane-trial';
+export type { LaneCheckEvent, LaneCheckObserver, LaneCheckScope } from '../crafting/shared-lanes/lane-check-observer';
+export { rowMembersOf } from '../crafting/shared-lanes/shared-lane-model';
+export type { CopyLaneMembers, LaneRowLayout } from '../crafting/shared-lanes/shared-lane-model';
 export type { OutputLinesStatus } from '../crafting/plan/core-result';
 export { deadlockRiskNote } from '../crafting/deadlock-risk';
 export { machineNameInText, machineNameOf } from '../crafting/names/machine-name';

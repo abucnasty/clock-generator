@@ -1,6 +1,5 @@
 import { Duration } from "../../../data-types";
 import { FactorioDataService } from "../../../data";
-import { BeltSpeed } from "../../belt/belt-speed";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "./inserter-type";
 
 export interface InserterSpec {
@@ -559,16 +558,16 @@ export function beltPickupRecordedKeys(places: readonly BeltPickupPlace[] = BELT
 }
 
 /**
- * The belt speeds the right-bend upstream pickup (pickup_layout "bend-right-upstream") is calibrated on: one evidence
- * row beside BELT_PICKUP_CALIBRATED, turbo belts, the only belt its curved lane lengths were measured on
- * (docs/belt-pickup/capture.md). A calibration gate, not a branch on the belt's kind: a speed is added here only once the
- * bend is measured on it.
+ * The one bend pickup without the limits of the others: the unmirrored legendary stack inserter opposite the way out of a
+ * right bend. It runs on a turbo belt with any hand, belt stacks, items and lane ends, also where the belt's lanes are not
+ * known, and wherever the belt goes on. The reason: builds have used this pickup since before the other bends were
+ * recorded, and all its recordings match the game, two items included. A pickup here that has no recording runs with the
+ * "not tested" warning that its hand or its belt stacks get beside a straight belt. `mirrored` is what the import
+ * recorded; a pickup that does not say is not mirrored. The import (exits and unknown lanes), the scope check and the
+ * core (`runs_without_bend_limits`) all ask this rule.
  */
-const BEND_RIGHT_UPSTREAM_CALIBRATED_BELT_SPEEDS: readonly number[] = [BeltSpeed.TURBO_TRANSPORT_BELT];
-
-/** Whether the right-bend upstream pickup is calibrated on a belt of this speed (BEND_RIGHT_UPSTREAM_CALIBRATED_BELT_SPEEDS) */
-export function bendRightUpstreamCalibrated(belt_speed: number): boolean {
-    return BEND_RIGHT_UPSTREAM_CALIBRATED_BELT_SPEEDS.some(speed => speed === belt_speed);
+export function runsWithoutBendLimits({ prototype, quality, layout, mirrored }: { prototype: string; quality: string; layout: string; mirrored?: boolean }): boolean {
+    return layout === "bend-right-upstream" && mirrored !== true && beltPickupCalibrated(prototype, quality);
 }
 
 /** The hand a config gives an inserter: its `stack_size` when it sets one, else the full research hand of its prototype */

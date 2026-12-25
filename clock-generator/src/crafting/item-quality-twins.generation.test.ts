@@ -106,6 +106,16 @@ function bacteriaConfig(): Config {
     });
 }
 
+function siloConfig(): Config {
+    return ConfigSchema.parse({
+        setpoint: { item: { name: "lithium-plate", quality: "normal" }, items_per_second: 0.5, copies: 1 },
+        machines: [machine(1, "lithium-plate", 4)],
+        belts: [],
+        chests: [stock(1, "lithium"), disposal(2), { id: 3, type: "rocket-silo", recipe_quality: "normal", crafting_speed: 13.5, productivity: 10 }],
+        inserters: [arm(c(1), c(3)), arm(c(3), m(1)), arm(m(1), c(2))],
+    });
+}
+
 function groupedConfig(): Config {
     return ConfigSchema.parse({
         setpoint: { item: { name: "inserter", quality: "normal" }, items_per_second: 1, copies: 1 },
@@ -125,8 +135,8 @@ function groupedConfig(): Config {
 test.each<[string, () => Config | Promise<Config>, Generate?]>([
     ["foundries that feed an assembler", () => loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER)],
     ["circuits from a chest", () => loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END)],
-    // the build with a rocket silo as a chest, whose recipe quality changes too; the other clocks of the build take ten times as long
-    ["lithium 80, the primary clock", () => loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST), primaryOnly],
+    // the hands through a rocket silo of the lithium plate sample, whose recipe quality changes too, on one furnace
+    ["lithium through a silo, the primary clock", siloConfig, primaryOnly],
     ["iron bacteria", bacteriaConfig],
     ["ore voider", () => loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED)],
     ["groups feeding the target", groupedConfig],

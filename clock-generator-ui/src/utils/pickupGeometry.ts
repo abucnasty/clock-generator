@@ -1,10 +1,9 @@
-import { pickupLengthForLayout, type BeltPickupLayout } from 'clock-generator/light';
+import { isBendPickup, pickupLengthForLayout, type BeltPickupLayout } from 'clock-generator/light';
 import type { InserterFormData } from './configForm/formData';
 
 type PickupType = BeltPickupLayout;
 type Source = InserterFormData['source'];
 type Capture = Source['pickup_capture'];
-type InserterKind = Pick<InserterFormData, 'prototype' | 'quality'>;
 
 /** A capture that cannot drive generation: recorded as unsupported or unclassified, or an old underground declaration */
 const isUnverified = (capture: Capture) => capture !== undefined
@@ -43,10 +42,10 @@ export function unsupportedPickupOf(source: { pickup_capture?: Capture }): OutOf
 export function withPickupType(source: Source, type: PickupType): Source {
     if (source.type !== 'belt' || pickupTypeOf(source) === 'unverified') return source;
     const length = pickupLengthForLayout(type);
-    const mapped = type.startsWith('bend-') && source.pickup_lane_lines !== undefined;
+    const mapped = isBendPickup(type) && source.pickup_lane_lines !== undefined;
     const preferred: 1 | 2 = mapped && source.pickup_lane_lines?.[1] === 1 ? 2 : 1;
     const updated = { ...source, pickup_length: length, pickup_layout: type,
-        ...(type.startsWith('bend-') && { near_lane: preferred }) };
+        ...(isBendPickup(type) && { near_lane: preferred }) };
     if (!mapped) delete updated.pickup_lane_lines;
     // A deliberate geometry edit becomes a manual configuration, not a new physical capture.
     if (pickupTypeOf(source) !== type || updated.near_lane !== source.near_lane) delete updated.pickup_capture;
@@ -54,18 +53,11 @@ export function withPickupType(source: Source, type: PickupType): Source {
     return updated;
 }
 
-/**
- * Whether a bend needs its physical lines. The legendary stack inserter was measured opposite the way out of a right bend
- * before the lines were named, so its pickup there runs without them.
- */
-const bendNeedsLines = (layout: PickupType, { prototype = 'stack-inserter', quality = 'legendary' }: InserterKind): boolean =>
-    layout.startsWith('bend-') && (layout !== 'bend-right-upstream' || prototype !== 'stack-inserter' || quality !== 'legendary');
-
 /** Make the UI's straight-belt default explicit for generation and export, including older saved forms. */
-export function withDefaultPickupType({ source, ...kind }: { source: Source } & InserterKind, belt_listed = false): Source {
+export function withDefaultPickupType(source: Source, belt_listed = false): Source {
     if (source.type !== 'belt') return source;
     const length = source.pickup_length ?? (source.pickup_layout ? pickupLengthForLayout(source.pickup_layout) : 1);
-    const mapped = !source.pickup_capture && source.pickup_layout !== undefined && bendNeedsLines(source.pickup_layout, kind);
+    const mapped = !source.pickup_capture && isBendPickup(source.pickup_layout);
     // a bend maps the belt's two lanes onto its two transport lines, lane 1 on line 1
     if (mapped && source.pickup_lane_lines === undefined && belt_listed) {
         return { ...source, pickup_length: length, near_lane: 1, pickup_lane_lines: [1, 2] };

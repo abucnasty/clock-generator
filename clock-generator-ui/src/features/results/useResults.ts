@@ -5,6 +5,7 @@ import type { useSimulationWorker } from '@/features/generation';
 import type { LayoutLists } from '@/utils/layoutOf';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import type { Problem } from '@/utils/firstProblem';
+import type { Advisory } from '@/utils/advisory';
 
 /** What Results reads of the worker, by the worker's own names */
 type ResultsSimulation = Pick<ReturnType<typeof useSimulationWorker>, 'run_stats' | 'generation_assumptions' | 'generated_for' | 'is_running' | 'error'
@@ -25,10 +26,12 @@ export interface ResultsProviderProps {
     stale: { stale_for: GeneratedFor | null; changes: string[]; can_generate: boolean; onGenerate: () => void };
     /** ⋮ > Developer tools, or `?debug`: logging controls at the end of the page */
     developer: { tools: boolean; stream_logs: boolean; onStreamLogsChange: (stream: boolean) => void };
+    /** The Build check's advisories that can explain the run's error, shown beside it */
+    error_advisories?: readonly Advisory[];
     onReviewInserter?: (id: number) => void;
 }
 
-export function useWorkspaceState({ active, simulation: s, install, copy, search, stale, developer }: ResultsProviderProps) {
+export function useWorkspaceState({ active, simulation: s, install, copy, search, stale, developer, error_advisories }: ResultsProviderProps) {
     return useMemo(() => ({ active, run_stats: s.run_stats, generation_assumptions: s.generation_assumptions, generated_for: s.generated_for, is_running: s.is_running,
         error: s.error, alternatives: s.alternatives, selected_alternative_index: s.selected_alternative_index, recommended_index: s.recommended_index,
         pending_alternatives: s.pending_alternatives, find_previews: s.find_previews, skipped_searches: s.skipped_searches, searched_deeper: s.searched_deeper,
@@ -37,11 +40,12 @@ export function useWorkspaceState({ active, simulation: s, install, copy, search
         install_open: install.open, install_build: install.build, install_orbits: install.orbits, copy_label: copy.label, copied: copy.copied,
         kept_on: search.kept_on, can_search_deeper: search.can_search_deeper, search_deeper_blocked_by: search.blocked_by,
         stale_for: stale.stale_for, changes: stale.changes, can_generate: stale.can_generate,
-        developer_tools: developer.tools }), [
+        developer_tools: developer.tools, error_advisories }), [
         active, s.run_stats, s.generation_assumptions, s.generated_for, s.is_running, s.error, s.alternatives, s.selected_alternative_index,
         s.recommended_index, s.pending_alternatives, s.find_previews, s.skipped_searches, s.searched_deeper, s.blueprint_string, s.fuel_view,
         s.shift_options, s.swing_backoff_report, s.stopped_early, s.pick_gone, install.open, install.build, install.orbits, copy.label, copy.copied,
         search.kept_on, search.can_search_deeper, search.blocked_by, stale.stale_for, stale.changes, stale.can_generate, developer.tools,
+        error_advisories,
     ]);
 }
 

@@ -7,7 +7,7 @@ import { loadConfigFromFile } from "../../../src/config/loader";
 import { outputBeltProblems } from "../../../src/config/output-belt";
 import { OpenRange } from "../../../src/data-types";
 import { EntityId } from "../../../src/entities";
-import { copiesSpanSeamInput, sharedLaneLayoutOf } from "../../../src/crafting/shared-lane-model";
+import { copiesSpanSeamInput, sharedLaneLayoutOf } from "../../../src/crafting/shared-lanes/shared-lane-model";
 import { copiesRequestOf } from "../../../src/crafting/plan/run-backend";
 import { outputBeltOf } from "../../../src/crafting/plan/core-result";
 import { lithiumRows } from "../../configs/lithium-rows";

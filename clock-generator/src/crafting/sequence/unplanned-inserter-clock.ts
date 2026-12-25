@@ -3,6 +3,7 @@ import { ItemSet, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { Belt, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
+import type { MachineOutput } from "../../entities/machine/output";
 
 /** Ticks added to the end of a window, so a late pickup from a busy belt or a machine still fills the hand */
 const WINDOW_SLACK_TICKS = 4;
@@ -290,17 +291,30 @@ export function sharedFuelClockTicks(
 }
 
 /**
+ * How many of a by-product the machine may make between two windows of its inserter and still go on.
+ *
+ * From its output block on the machine takes no ingredients. Where that is less than a stack, the machine may make a hand,
+ * and no more than what stays a craft's amount under the block. Else its stack stops it: the hand takes what is there when
+ * the window opens, but the machine can still hold what it did not take, and a by-product made by chance (a probability per
+ * craft) comes in streaks, so only the room the stack has over a hand is counted on.
+ */
+function roomForByProduct({ output_block, ingredient }: MachineOutput, hand: number): number {
+    const { ingredients_blocked_at, max_stack_size } = output_block;
+    const room = ingredients_blocked_at < max_stack_size
+        ? Math.min(hand, ingredients_blocked_at - ingredient.amount)
+        : max_stack_size - hand;
+    return Math.max(room, 1);
+}
+
+/**
  * The clock of an inserter that takes by-products off a machine. The machine makes `rate` of a by-product a tick, and
  * the window repeats often enough for two things:
  *
  * - a hand of it builds up in `hand / rate` ticks, which the window repeats within, so everything the machine made is taken;
- * - the machine never holds more than the stack size allows, or it is blocked until the next window. The hand takes
- *   what is there when the window opens, but the machine can still hold what it did not take, and a by-product made by
- *   chance (a probability per craft) comes in streaks, so only the room the stack has over a hand is counted on: the
- *   window repeats within `(stack size - hand) / rate` ticks.
+ * - the machine never holds so much of it that it stops until the next window: `room / rate` ticks (`roomForByProduct`).
  *
  * The window is short: the inserter checks the machine's output only there, picks up what is ready, and swings once its
- * hand is full. When no divisor of the window cycle fits the stack's room, the hand's interval is used instead.
+ * hand is full. When no divisor of the window cycle fits the room, the hand's interval is used instead.
  */
 export function byProductClockFor(
     inserter: Inserter,
@@ -318,21 +332,20 @@ export function byProductClockFor(
     const limits = by_products.map(output => {
         const hand = handSizeFor(inserter, output.item_name);
         const rate = output.production_rate.amount_per_tick.toDecimal();
-        const room_over_a_hand = Math.max(output.output_block.max_stack_size - hand, 1);
         return {
             output,
             hand_ticks: Math.floor(hand / rate),
-            stack_ticks: Math.floor(room_over_a_hand / rate),
+            room_ticks: Math.floor(roomForByProduct(output, hand) / rate),
         };
     });
-    const soonest = (key: "hand_ticks" | "stack_ticks") =>
+    const soonest = (key: "hand_ticks" | "room_ticks") =>
         limits.reduce((first, next) => next[key] < first[key] ? next : first);
 
-    // a divisor that keeps the stack clear if there is one, else one that at least takes a hand as it builds up
-    const for_stack = soonest("stack_ticks");
-    const stack_fits = largestDivisorAtMost(window_cycle_ticks, for_stack.stack_ticks, swing_ticks) !== null;
-    const chosen = stack_fits ? for_stack : soonest("hand_ticks");
-    const interval_ticks = stack_fits ? chosen.stack_ticks : chosen.hand_ticks;
+    // a divisor that keeps the machine going if there is one, else one that at least takes a hand as it builds up
+    const for_room = soonest("room_ticks");
+    const room_fits = largestDivisorAtMost(window_cycle_ticks, for_room.room_ticks, swing_ticks) !== null;
+    const chosen = room_fits ? for_room : soonest("hand_ticks");
+    const interval_ticks = room_fits ? chosen.room_ticks : chosen.hand_ticks;
     return clockEvery(
         inserter, "by-product", interval_ticks,
         pickupTicks(inserter, entity_registry, chosen.output.item_name), window_cycle_ticks, index,

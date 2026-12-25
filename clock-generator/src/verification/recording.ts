@@ -1,6 +1,6 @@
 import { ItemRefSchema } from "../config";
 import { BELT_PICKUP_LAYOUTS } from "../common/belt-pickup-layout";
-import { BeltPickupCaptureSchema } from "../config/pickup-capture";
+import { BeltPickupCaptureSchema, currentPickupSource } from "../config/pickup-capture";
 import { z } from "zod";
 import { sideLoadedPickupRefusal } from "../config/errors";
 
@@ -18,18 +18,21 @@ const luaRecord = <T extends z.ZodTypeAny>(value: T) => z.preprocess(
     z.record(z.string(), value)
 );
 
-const TargetRefSchema = z.object({
+/** A recording names a bend pickup as the recorder writes it, which can be the form without physical lines */
+const TargetRefSchema = z.preprocess(value => value !== null && typeof value === "object" && !Array.isArray(value)
+    ? currentPickupSource(value as Record<string, unknown>, undefined) : value, z.object({
     type: z.enum(["machine", "belt", "chest"]),
     id: z.number().int(),
     /** Preferred belt pickup lane, 1 or 2. Absent in older or unclassified recordings. */
     near_lane: z.union([z.literal(1), z.literal(2)]).optional(),
     pickup_length: z.union([z.literal(0.5), z.literal(1)]).optional(),
     pickup_layout: z.enum(BELT_PICKUP_LAYOUTS).optional(),
+    pickup_lane_lines: z.array(z.union([z.literal(1), z.literal(2)])).optional(),
     // a recording of a side-loaded pickup is refused rather than compared as a plain belt
     pickup_supply: z.custom<never>(() => false, { error: sideLoadedPickupRefusal("pickup_supply") }).optional(),
     pickup_merge: z.custom<never>(() => false, { error: sideLoadedPickupRefusal("pickup_merge") }).optional(),
     pickup_capture: BeltPickupCaptureSchema.optional(),
-});
+}));
 
 const RecordedInserterSchema = z.object({
     id: z.number().int(),

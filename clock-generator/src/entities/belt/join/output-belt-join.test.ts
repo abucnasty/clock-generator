@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { copySpacingOf, OutputBelt, outputBeltGeometry } from "../../../config/output-belt";
+import { copySpacingOf, OutputBelt, outputBeltGeometry, outputBeltProblems, OutputBeltSchema } from "../../../config/output-belt";
+import { compareRows, loadKept } from "../../../../tests/game/mechanics/belt-join/recording";
 import { JoinModel } from "./join-model";
 import { dropSpotOn } from "./join-rules";
 import { outputBeltJoinOf } from "./output-belt-join";
@@ -193,5 +194,64 @@ describe("a drop onto an underground end", () => {
         };
         const drops = outputBeltJoinOf(outputBeltGeometry(belt, 0)).drops;
         expect([1, 2, 3].map(copy => drops.get(copy)!.spot)).toEqual([179, 77, 128]);
+    });
+});
+
+// Two copies of the belt join family (tests/game/mechanics/belt-join): five belts, an underground entrance with a side belt of
+// four tiles onto it, and seven tiles more to the loader. The join model's own replay (recordings.test.ts) has its lines written
+// out one by one. Here they come from an output belt as a config states it, where the entrance's tile ends a line of six tiles.
+// The other side belt of each recording stands at an entrance's hood and never lands, so its stacks are left out.
+describe("a side load onto an underground entrance at the end of a run of belts", () => {
+    it.each([
+        { name: "entrance-free-1", from: "left", onto: "right", row: 9, lane: 2, side: ["5,10/1", "5,11/1", "5,12/1", "5,13/1"] },
+        { name: "entrance-free-2", from: "right", onto: "left", row: 4, lane: 1, side: ["5,3/2", "5,2/2", "5,1/2", "5,0/2"] },
+    ] as const)("$name: has every stack where the game has it in every tick", ({ name, from, onto, row, lane, side }) => {
+        const belt = OutputBeltSchema.parse({
+            side_belt: { lane: from, tiles: 4 },
+            stretches: [{ points: [
+                { drop: 1, lane: onto },
+                { tiles: 5, side_load: [2], lane: onto, layout: "side-entrance" },
+                { tiles: 7, lane_end: { kind: "infinite" } },
+            ] }],
+        });
+        expect(outputBeltProblems(belt, undefined, 1)).toEqual([]);
+        const { layout } = outputBeltJoinOf(outputBeltGeometry(belt, 0));
+        const lines = new Map(layout.lines.map(it => [it.id, it]));
+        const sender = `side belt of copy 2 ${from} lane`;
+
+        const kept = loadKept(name);
+        const lengths = new Map(kept.lines);
+        // the game's lines of each way, from its end back: the loader, two belts, the exit, the tunnel, the entrance and five belts
+        const receiving = [...[12, 11, 10, 9].map(x => `${x},${row}/${lane}`), `5,${row}/${lane + 2}`, ...[5, 4, 3, 2, 1, 0].map(x => `${x},${row}/${lane}`)];
+        /** The game's line and position at a distance to the end of a way */
+        const placeAt = (way: readonly string[], distance: number): [string, number] => {
+            for (const id of way) {
+                if (distance < lengths.get(id)!) return [id, distance];
+                distance -= lengths.get(id)!;
+            }
+            throw new Error(`${distance} behind the last line of the way`);
+        };
+        const distanceTo = (way: readonly string[], id: string) => way.slice(0, way.indexOf(id)).reduce((sum, it) => sum + lengths.get(it)!, 0);
+        /** What the model's lines after this one add to a position's distance to the loader's end */
+        const after = (id: string): number => {
+            const next = lines.get(id)!.feeds;
+            return next === undefined ? 0 : lines.get(next)!.length + after(next);
+        };
+
+        const ways = new Set<string>([...receiving, ...side]);
+        const model = new JoinModel(layout);
+        const landed = new Set<number>();
+        const difference = compareRows({ ...kept, put_ons: kept.put_ons.filter(([, id]) => ways.has(id)),
+            rows: kept.rows.map(stacks => stacks.filter(([index]) => ways.has(kept.lines[index][0]))) }, input => {
+            model.tick({ put_ons: (input.put_ons ?? []).map(put => ({ ...put, line: sender, position: distanceTo(side, put.line) + put.position })) });
+            return model.stacks().map(({ id, line: at, position }) => {
+                if (at === sender) return placeAt(side, position);
+                landed.add(id);
+                return placeAt(receiving, after(at) + position);
+            });
+        });
+        expect(difference).toBeNull();
+        expect(kept.rows).toHaveLength(721);
+        expect(landed.size).toBe(8);
     });
 });

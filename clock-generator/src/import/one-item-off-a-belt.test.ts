@@ -40,7 +40,6 @@ const bends = Object.entries(HANDS).flatMap(([prototype, hand]) => ["normal", "r
 
 it.each(bends)("a pasted $quality $prototype takes plates at $place, $lanes, mirrored $mirrored, and runs where its recordings match", ({ hand, ...build }) => {
     const { prototype, quality, place, lanes, mirrored } = build;
-    const legacy = prototype === "stack-inserter" && quality === "legendary" && place === "bend-right-upstream" && !mirrored;
     const made = pastedOneItem(build);
     expect(made.questions).toEqual([]);
     const id = made.entities.find(entity => entity.entity_number === TAKER)?.row?.id;
@@ -49,19 +48,15 @@ it.each(bends)("a pasted $quality $prototype takes plates at $place, $lanes, mir
         machines: made.machines, belts: made.belts, inserters: made.inserters, chests: made.chests,
     });
     const taker = config.inserters.find(inserter => inserter.id === id)!;
-    if (legacy && lanes === "far") {
-        // the legendary stack inserter was not measured with an item on line 2 only in this form
-        expect(taker.source).toMatchObject({ pickup_capture: { status: "unsupported", reason: "bend" } });
-        return;
-    }
-    expect(taker).toMatchObject({ prototype, quality, stack_size: hand, source: { type: "belt", pickup_layout: place, near_lane: 1, ...(!legacy && { pickup_lane_lines: [1, 2] }),
-        pickup_capture: { status: "supported", model_version: legacy ? 3 : 4 } } });
+    expect(taker).toMatchObject({ prototype, quality, stack_size: hand, source: { type: "belt", pickup_layout: place, near_lane: 1, pickup_lane_lines: [1, 2],
+        pickup_capture: { status: "supported", model_version: 4 } } });
+    expect((taker.source as { pickup_capture?: { mirrored?: boolean } }).pickup_capture?.mirrored).toBe(mirrored && place === "bend-right-upstream" ? true : undefined);
     const plates = (lane: "near" | "far") => lanes === "both" || lanes === lane ? { ingredient: { name: "iron-plate" }, stack_size: 4 } : { ingredient: null };
     const belt = config.belts.find(it => it.id === taker.source.id);
     expect(belt?.lanes).toMatchObject([plates("near"), plates("far")]);
     const [, turn, where] = /^bend-(right|left)-(.+)$/.exec(place)!;
     const line = lanes === "both" ? "both" : (lanes === "near") === (turn === "right") ? "outer" : "inner";
     const differs = [lanes, line].some(use => DIFFER_AT_A_BEND.includes(`${quality} ${prototype}, ${where}, ${use}`));
-    expect(cellOf(config, taker)).toMatchObject(differs ? { outcome: "refused", reason: "not matched" } : { outcome: legacy ? "legacy" : "admitted" });
+    expect(cellOf(config, taker)).toMatchObject(differs ? { outcome: "refused", reason: "not matched" } : { outcome: "admitted" });
     if (!differs) expect(uncalibratedBeltPickups(config)).toEqual([]);
 });

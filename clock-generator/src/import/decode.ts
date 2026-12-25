@@ -227,6 +227,7 @@ function readEntity(raw: unknown): BlueprintEntityRead {
     // an inserter's spoil priority is kept only as text: any other value is passed over, and the blueprint is still read
     const spoil = field(entity, "spoil_priority");
     const spoil_priority = typeof spoil === "string" ? spoil : undefined;
+    const automatic_requests = optional(entity, "use_transitional_requests", requireBoolean) ?? false;
 
     return {
         entity_number: entity_number as number,
@@ -257,6 +258,7 @@ function readEntity(raw: unknown): BlueprintEntityRead {
         ...(filter !== undefined ? { filter } : {}),
         ...(control_behavior !== undefined ? { control_behavior } : {}),
         ...(spoil_priority !== undefined ? { spoil_priority } : {}),
+        ...(automatic_requests && { use_transitional_requests: true as const }),
     };
 }
 

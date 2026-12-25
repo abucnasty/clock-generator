@@ -3,7 +3,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { buildTraits } from "../entities/traits/build-traits";
 import { laneKey } from "../entities/traits/lane";
-import { modelLanesOf } from "./shared-lane-lanes";
+import { modelLanesOf } from "./shared-lanes/shared-lane-lanes";
 
 const SAMPLES = Object.entries(config_paths);
 

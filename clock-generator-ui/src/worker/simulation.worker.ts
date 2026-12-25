@@ -336,6 +336,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         notes: outcome.notes,
         paste_causes: outcome.paste_causes,
         ...(outcome.requester_blockers && { requester_blockers: outcome.requester_blockers }),
+        ...(outcome.silo_blockers && { silo_blockers: outcome.silo_blockers }),
         ...(outcome.circuit_recipe_choices && { circuit_recipe_choices: outcome.circuit_recipe_choices }),
         ...(outcome.missing_circuit_recipes && { missing_circuit_recipes: outcome.missing_circuit_recipes }),
         read: outcome.read,
@@ -377,12 +378,12 @@ function storedBlueprint({ text, removed_entities }: Extract<EngineQuery, { kind
     return blueprint;
 }
 
-/** The saved form state, without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
+/** The saved form state, with its belt pickups as this version writes them and without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
 function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) return { problem: refused === 'old' ? 'made before this format' : 'made by a newer version of the site', form: config, refused };
     // the format is of the saved text; the form state loaded has none
-    const { format: _format, ...form } = clock_generator.withReadablePastedBuild(config) as Record<string, unknown>;
+    const { format: _format, ...form } = clock_generator.normalizePickupCaptureConfig(clock_generator.withReadablePastedBuild(config)) as Record<string, unknown>;
     void _format;
     const editable = withoutDestroyedFluidSetpoint(form);
     const result = parseFormConfig(clock_generator.ConfigSchema, editable);
@@ -396,7 +397,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
 function configFile(config: unknown): EngineAnswers['config-file'] {
     const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
-    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(clock_generator.withReadablePastedBuild(config)));
+    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(clock_generator.normalizePickupCaptureConfig(clock_generator.withReadablePastedBuild(config))));
     if (!result.success) {
         throw new clock_generator.ConfigValidationError(result.error);
     }
@@ -488,7 +489,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             };
         }
         case 'paste-refusals':
-            return clock_generator.pasteRefusals(query.config);
+            return clock_generator.pasteRefusals(query.config, query.already_refused);
         case 'machine-target-rates':
             return clock_generator.computeMachineTargetRates(query.config);
         case 'target-rate-max':
@@ -549,6 +550,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
     const { runId, config: asked, outputSwingWait, outputSwingListing } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
+        // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
         const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
             const not_made: NotMadeClock[] = [];
@@ -572,7 +574,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             }
             // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
             // where the build has repeated groups of machines, the region step is the last task
-            const plan = clock_generator.planClockAlternatives(config, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
+            const plan = clock_generator.planClockAlternatives(given, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
                 if (capture) capture.context = structuredClone(context);
                 const region = clock_generator.regionLayerTaskOf(context);
                 const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
@@ -590,6 +592,7 @@ function handleTask(request: TaskRequest): Promise<void> {
     const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
+        // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
         const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
             const not_made: NotMadeClock[] = [];
@@ -602,11 +605,11 @@ function handleTask(request: TaskRequest): Promise<void> {
                 ...(listedIds !== undefined && { listed_ids: listedIds }),
             };
             const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
-                ? { run: clock_generator.runRegionLayerTask(config, regionLayer, { ...options, onNotMade }, assessedSignatures) }
+                ? { run: clock_generator.runRegionLayerTask(given, regionLayer, { ...options, onNotMade }, assessedSignatures) }
                 : coordinatedSources !== undefined
-                    ? { run: clock_generator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
+                    ? { run: clock_generator.runCoordinatedSourcesTask(given, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
                     // a search of the stage of searches is cut against the stable clock on offer when the stage started
-                    : clock_generator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, onNotMade,
+                    : clock_generator.runClockAlternativeTaskWithParts(given, context, taskId, { ...options, onNotMade,
                         ...(request.finding && { search_stage: 'find' as const }),
                         ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                     confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },

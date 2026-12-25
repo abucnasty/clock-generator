@@ -30,6 +30,8 @@ struct Machine {
     productivity: f64,
     recipe: Recipe,
     blocked_at: f64,
+    /// Each by-product's output block
+    by_products_blocked_at: Vec<f64>,
     limits: Vec<f64>,
     /// The prototype has `vector_to_place_result` (placesResultsItself)
     places_results: bool,
@@ -160,10 +162,12 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
     // AutomatedInsertionLimit.fromIngredient
     let overload = overload_multiplier(m.crafting_speed, recipe.energy_required);
     let limits = recipe.ingredients.iter().map(|(_, a)| (a * overload).ceil()).collect();
-    // mainOutputBlock: a furnace-class machine and a recipe of no item ingredient block at the stack, any other at the
-    // overload times the main product's amount
+    // machineOutputBlock: a furnace-class machine and a recipe of no item ingredient block at the stack, any other at the
+    // overload times the product's amount, each product for itself (tests/game/mechanics/output-block/)
     let main = recipe.main();
-    let blocked_at = main.stack.map_or(0.0, |stack| if furnace || recipe.ingredients.is_empty() { stack } else { overload * main.amount });
+    let block_of = |o: &crate::game_data::Output| o.stack.map_or(0.0, |stack| if furnace || recipe.ingredients.is_empty() { stack } else { overload * o.amount });
+    let blocked_at = block_of(main);
+    let by_products_blocked_at = recipe.outputs[1..].iter().map(block_of).collect();
     // byProductOf: amountPerCraftOf, the expected amount, which productivity multiplies but for the ignored part (Fraction
     // arithmetic), as the tick reads it (`amount_per_craft.toDecimal()`, yield.ts 191)
     let by_product_amounts = recipe.outputs[1..]
@@ -200,6 +204,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
         productivity: m.productivity,
         recipe,
         blocked_at,
+        by_products_blocked_at,
         limits,
         places_results,
         target,
@@ -543,23 +548,25 @@ const LAYOUTS: [&str; 13] = ["side-straight", "side-entrance", "side-exit", "fro
 
 /// pickupLengthForLayout
 fn length_for_layout(layout: &str) -> f64 {
-    if layout.starts_with("bend-") || matches!(layout, "side-straight" | "front-straight-end") { 1.0 } else { 0.5 }
+    if is_bend(layout) || matches!(layout, "side-straight" | "front-straight-end") { 1.0 } else { 0.5 }
+}
+
+/// Whether a pickup layout is at a bend, where every lane names its physical line
+fn is_bend(layout: &str) -> bool {
+    layout.starts_with("bend-")
 }
 
 impl BeltSource {
     /// Whether the legendary stack inserter keeps its calibrated arm here. Beside an underground exit, in front of an
-    /// entrance, at the end of a straight belt and at a bend that names its physical lines, it has the arm of every other
-    /// inserter: only with that one all its recordings there match the game.
+    /// entrance, at the end of a straight belt and at a bend, it has the arm of every other inserter: only with that one
+    /// all its recordings there match the game.
     fn keeps_calibrated_arm(&self) -> bool {
-        self.physical_lines.is_none() && !matches!(self.layout.as_str(), "side-exit" | "front-entrance" | "front-straight-end")
+        !is_bend(&self.layout) && !matches!(self.layout.as_str(), "side-exit" | "front-entrance" | "front-straight-end")
     }
 
     /// Whether a lane runs on the outer line of the bend; None at a place that is no bend
     fn on_outer_line(&self, lane: usize) -> Option<bool> {
-        self.layout.starts_with("bend-").then(|| {
-            let line = self.physical_lines.as_ref().map_or(lane + 1, |lines| usize::from(lines[lane]));
-            self.layout.starts_with("bend-right-") == (line == 1)
-        })
+        self.physical_lines.as_ref().map(|lines| self.layout.starts_with("bend-right-") == (lines[lane] == 1))
     }
 
     fn lane_length(&self, lane: usize) -> f64 {
@@ -578,25 +585,19 @@ impl BeltSource {
 }
 
 fn physical_pickup_lines(source: &End, layout: &str, lane_count: usize) -> Res<Option<Vec<u8>>> {
-    let mapped = layout.starts_with("bend-") && (layout != "bend-right-upstream" || source.pickup_lane_lines.is_some());
+    let at_bend = is_bend(layout);
     if let Some(capture) = &source.pickup_capture {
         if capture["status"] == "supported" {
             let version = capture["model_version"].as_u64();
-            if (version == Some(4)) != mapped || (mapped && (capture["model"] != "belt" || capture["entity_type"] != "transport-belt")) {
+            if (version == Some(4)) != at_bend || (at_bend && (capture["model"] != "belt" || capture["entity_type"] != "transport-belt")) {
                 return Err("Bend pickup capture needs matching physical lines and a bend layout.".into());
             }
-            if version == Some(3) && (layout != "bend-right-upstream" || capture["entity_type"] != "transport-belt") {
-                return Err("Bend pickup capture needs a right bend with an upstream pickup.".into());
-            }
-            if !mapped && layout == "bend-right-upstream" && version != Some(3) {
-                return Err("Bend pickup geometry needs a new capture: paste the blueprint of the build again.".into());
-            }
-        } else if mapped || capture["reason"] == "bend" {
+        } else if at_bend || capture["reason"] == "bend" {
             let reason = capture["reason"].as_str().unwrap_or("bend");
             return Err(format!("Pickup captured as unsupported (transport-belt: {reason})."));
         }
     }
-    if !mapped {
+    if !at_bend {
         if source.pickup_lane_lines.is_some() {
             return Err("Physical lines can only be set for a bend pickup.".into());
         }
@@ -610,6 +611,11 @@ fn physical_pickup_lines(source: &End, layout: &str, lane_count: usize) -> Res<O
         return Err("The bend pickup's preferred lane must match its physical line.".into());
     }
     Ok(Some(lines.clone()))
+}
+
+/// Whether the import recorded the inserter of this pickup as mirrored
+fn is_mirrored(source: &End) -> bool {
+    source.pickup_capture.as_ref().is_some_and(|capture| capture["mirrored"] == true)
 }
 
 struct Inserter {
@@ -794,23 +800,17 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
                 return Err(format!("{id}: Unknown pickup layout."));
             }
         }
-        if layout.as_deref() == Some("bend-right-upstream") && c.source.pickup_lane_lines.is_none() && c.source.near_lane != Some(1) {
-            return Err(format!("{id}: Right-bend upstream pickups use lane 1 first."));
-        }
         let layout = layout.unwrap_or_else(|| "side-straight".into());
         let length = c.source.pickup_length.unwrap_or(length_for_layout(&layout));
         if length != length_for_layout(&layout) {
             return Err(format!("{id}: pickup layout and exposed length disagree (or an underground pickup without its layout)"));
-        }
-        if admit_belt_pickups && layout == "bend-right-upstream" && b.speed != 60.0 {
-            return Err(format!("{id}: Right-bend upstream pickup timing is calibrated for turbo belts only."));
         }
         let physical_lines = physical_pickup_lines(&c.source, &layout, b.lanes.len()).map_err(|problem| format!("{id}: {problem}"))?;
         if admit_belt_pickups && physical_lines.is_some() {
             // the hand for each item that the belt carries, cut to what the item stacks to
             let hands: Vec<f64> = b.lanes.iter().filter_map(|lane| lane.item.as_ref()).filter(|item| items.contains(item))
                 .map(|item| libm::fminimum(stack_size, data.stack_size(item).unwrap_or(f64::INFINITY))).collect();
-            belt_pickup_keys::mapped_bend_refusal(prototype, quality, stack_size, &hands, b, &items, layout.ends_with("-terminal"))
+            belt_pickup_keys::bend_refusal(prototype, quality, stack_size, &hands, b, &items, &layout, is_mirrored(&c.source))
                 .map_err(|problem| format!("{id}: {problem}"))?;
         }
         belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length, physical_lines });
@@ -1386,14 +1386,17 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             }
         }
     }
-    for (_, m) in &machines {
+    for (number, m) in &machines {
         if let Some(t) = m.chest_target {
-            let accepts_results = chests.iter().any(|(n, chest)| {
-                *n == t && (chest.slots.is_some() || (m.places_results && chest.buffer.as_ref().is_some_and(|(item, _)|
-                    matches!(m.recipe.outputs.as_slice(), [result] if &result.name == item))))
-            });
-            if !accepts_results {
+            let Some((_, chest)) = chests.iter().find(|(n, _)| *n == t) else {
                 return Err(format!("{}: a result target chest:{t} that is no slot chest of the build", m.id));
+            };
+            let accepts_results = chest.slots.is_some() || (m.places_results && chest.buffer.as_ref().is_some_and(|(item, _)|
+                matches!(m.recipe.outputs.as_slice(), [result] if &result.name == item)));
+            if !accepts_results {
+                // Check recognizes a refusal in words for the user by its last sentence (`saysCannotClockYet`, core-check.ts)
+                let kind = if chest.buffer.is_some() { "buffer" } else { "infinity" };
+                return Err(format!("Machine {number} places its results into {kind} chest {t}. The clock generator cannot clock that yet."));
             }
         }
     }
@@ -1538,8 +1541,9 @@ impl Build {
                         .fluid_byproduct
                         .iter()
                         .filter(|o| self.made_target.as_ref() == Some(&o.name))
-                        .chain(&m.recipe.outputs)
-                        .map(|o| PlanOutput { item: o.name.clone(), amount: o.amount, chance: o.chance, extra: o.extra, expected: o.expected, ignored: o.ignored, stack: o.stack })
+                        .map(|o| (o, 0.0))
+                        .chain(m.recipe.outputs.iter().zip(std::iter::once(m.blocked_at).chain(m.by_products_blocked_at.iter().copied())))
+                        .map(|(o, blocked_at)| PlanOutput { item: o.name.clone(), amount: o.amount, chance: o.chance, extra: o.extra, expected: o.expected, ignored: o.ignored, stack: o.stack, blocked_at })
                         .collect(),
                     places_results: m.places_results,
                     target: m.target.map(|t| format!("machine:{t}")).or(m.chest_target.map(|t| format!("chest:{t}"))),
@@ -1683,15 +1687,68 @@ mod tests {
         let normal = ("inserter", "normal", 4);
         assert!(built(normal, "bend-left-open-side", Some(vec![1, 2]), "iron-plate", "infinite", &as_is).expect("it differs from the game").contains("is not supported yet"));
         assert_eq!(built(normal, "bend-left-open-side", Some(vec![1, 2]), "iron-plate", "dead_end", &as_is), None);
-        assert!(built(("fast-inserter", "legendary", 4), "bend-right-upstream", None, "iron-plate", "dead_end", &as_is).expect("no physical lines").contains("is not supported yet"));
-        assert_eq!(built(("stack-inserter", "legendary", 16), "bend-right-upstream", None, "iron-plate", "dead_end", &as_is), None);
+        for kind in [("fast-inserter", "legendary", 4), ("stack-inserter", "legendary", 16)] {
+            assert_eq!(built(kind, "bend-right-upstream", None, "iron-plate", "dead_end", &as_is).as_deref(),
+                Some("inserter:7: Choose a distinct physical line for each configured bend lane."));
+        }
+    }
+
+    /// The unmirrored legendary stack inserter opposite the way out of a right bend runs with any hand, belt stacks, items
+    /// and lane ends on a turbo belt. Mirrored, at another bend, or of another quality it keeps the limits of a bend.
+    #[test]
+    fn one_bend_pickup_runs_without_the_limits_of_a_bend() {
+        let data = game_data();
+        let (iron, cable) = (ItemRef::normal("iron-plate"), ItemRef::normal("copper-cable"));
+        let steel = json!({"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "storage_size": 48, "item_filter": iron});
+        let circuit_maker = config_of_value(json!({
+            "setpoint": {"item": {"name": "electronic-circuit", "quality": "normal"}, "items_per_second": 1, "copies": 1},
+            "machines": [{"id": 1, "recipe": {"name": "electronic-circuit", "quality": "normal"}, "crafting_speed": 10, "productivity": 0}],
+            "belts": [], "inserters": [],
+        })).expect("the machine parses").machines;
+        type Case<'a> = (&'a str, bool, u32, &'a dyn Fn(&mut Config));
+        let cases: [Case; 8] = [
+            ("two items", true, 16, &|_| {}),
+            ("a hand of 12", false, 12, &|_| {}),
+            ("a hand of 1", false, 1, &|_| {}),
+            ("belt stacks of 1", false, 16, &|config| config.belts[0].lanes.iter_mut().for_each(|lane| lane.stack_size = 1.0)),
+            ("belt stacks of 2 and 3", false, 16, &|config| (config.belts[0].lanes[0].stack_size, config.belts[0].lanes[1].stack_size) = (2.0, 3.0)),
+            ("one item with different lane ends", false, 16, &|config| config.belts[0].lanes[1].lane_end.as_mut().expect("an end").kind = "infinite".into()),
+            ("an item on line 2 only", false, 16, &|config| config.belts[0].lanes[0].ingredient = None),
+            ("two items with different lane ends", true, 16, &|config| config.belts[0].lanes[0].lane_end.as_mut().expect("an end").kind = "infinite".into()),
+        ];
+        for (name, two_items, hand, change) in cases {
+            let built = |layout: &str, quality: &str, mirrored: bool, belt: &str| {
+                let second = if two_items { &cable } else { &iron };
+                let mut config = quality_pickup_config(&[iron.clone(), second.clone()], &[], steel.clone(), ("stack-inserter", quality, hand), layout, "dead_end");
+                if two_items {
+                    config.machines = circuit_maker.clone();
+                    (config.inserters[0].sink.kind, config.inserters[0].sink.id) = ("machine".into(), 1);
+                }
+                let source = &mut config.inserters[0].source;
+                source.pickup_lane_lines = Some(vec![1, 2]);
+                let mut capture = json!({"status": "supported", "model": "belt", "model_version": 4, "entity_type": "transport-belt"});
+                if mirrored { capture["mirrored"] = json!(true) }
+                source.pickup_capture = Some(capture);
+                config.belts[0].kind = belt.into();
+                change(&mut config);
+                build_of(&config, &data).and_then(|build| world_of(&build, &data, &RadiusTable::builtin(), false).map(|_| ())).err()
+            };
+            let turbo = "turbo-transport-belt";
+            assert_eq!(built("bend-right-upstream", "legendary", false, turbo), None, "{name}");
+            assert_eq!(built("bend-right-upstream", "legendary", false, "express-transport-belt").as_deref(), Some("inserter:7: This bend pickup requires a turbo belt."), "{name}");
+            // a bend takes one item off line 2 from every inserter that was recorded there
+            if name == "an item on line 2 only" { continue }
+            for (layout, quality, mirrored) in [("bend-right-upstream", "legendary", true), ("bend-right-upstream", "epic", false), ("bend-left-upstream", "legendary", false), ("bend-right-open-side", "legendary", false)] {
+                assert!(built(layout, quality, mirrored, turbo).is_some(), "{name} {layout} {quality} {mirrored}");
+            }
+        }
     }
 
     /// The build for the replay of a recording runs a bend and the end of a straight belt with every inserter, belt and stack
     #[test]
     fn the_replays_build_refuses_no_bend_and_no_straight_belt_end() {
         let data = game_data();
-        for (layout, near, refused) in [("bend-left-open-side", 1, "This bend pickup requires"), ("bend-right-upstream", 1, "bend"), ("front-straight-end", 2, "This front pickup requires")] {
+        for (layout, near, refused) in [("bend-left-open-side", 1, "This bend pickup requires"), ("bend-right-open-side", 1, "This bend pickup requires"), ("front-straight-end", 2, "This front pickup requires")] {
             for (kind, quality, hand, belt, stack) in [
                 ("long-handed-inserter", "normal", 1, "turbo-transport-belt", 4.0), ("stack-inserter", "legendary", 15, "turbo-transport-belt", 4.0),
                 ("stack-inserter", "legendary", 16, "fast-transport-belt", 4.0), ("stack-inserter", "legendary", 16, "turbo-transport-belt", 2.0),
@@ -2644,6 +2701,35 @@ mod tests {
         match config {
             Err(e) => Some(e),
             Ok(config) => build_of(&config, &game_data()).err(),
+        }
+    }
+
+    /// A recycler places its results into chest 14. A chest that cannot take them is refused in words for the user,
+    /// whichever way the target counts; a buffer chest of its only result is accepted
+    #[test]
+    fn a_chest_that_cannot_take_placed_results_is_refused_in_words_for_the_user() {
+        let normal = |name: &str| json!({"name": name, "quality": "normal"});
+        let infinity = json!({"id": 14, "type": "infinity-chest", "item_filter": []});
+        let buffer = |item: &str| json!({"id": 14, "type": "buffer-chest", "storage_size": 10, "item_filter": normal(item)});
+        for target in [
+            json!({"item": normal("iron-plate"), "items_per_second": 1, "copies": 1}),
+            json!({"item": normal("iron-gear-wheel"), "items_per_second": 1, "copies": 1, "counts": "destroyed"}),
+        ] {
+            let says = |recipe: &str, chest: Value| build_error(json!({
+                "setpoint": target.clone(),
+                "belts": [],
+                "machines": [{"id": 1, "recipe": normal(recipe), "crafting_speed": 1, "productivity": 0, "prototype": "recycler", "result_target": {"type": "chest", "id": 14}}],
+                "chests": [chest],
+                "inserters": [],
+            }));
+            assert_eq!(says("iron-gear-wheel-recycling", infinity.clone()).as_deref(),
+                Some("Machine 1 places its results into infinity chest 14. The clock generator cannot clock that yet."));
+            // a buffer chest of another item, and one of only one of the results
+            for (recipe, item) in [("iron-gear-wheel-recycling", "copper-plate"), ("electronic-circuit-recycling", "iron-plate")] {
+                assert_eq!(says(recipe, buffer(item)).as_deref(),
+                    Some("Machine 1 places its results into buffer chest 14. The clock generator cannot clock that yet."));
+            }
+            assert_eq!(says("iron-gear-wheel-recycling", buffer("iron-plate")), None);
         }
     }
 

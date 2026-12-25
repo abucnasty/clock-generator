@@ -28,6 +28,8 @@ pub struct PlanOutput {
     /// `amountIgnoredByProductivity`
     pub ignored: f64,
     pub stack: Option<f64>,
+    /// `OutputBlock.ingredients_blocked_at`: from this much of it in the output the machine takes no ingredients
+    pub blocked_at: f64,
 }
 
 pub struct PlanMachine {
@@ -1587,6 +1589,13 @@ fn results_fit_container(b: &PlanBuild, m: &PlanMachine, cycle_ticks: f64, craft
     }
 }
 
+/// The refusal of results that need enable windows of their own (exhaustPlan, not ported), in words for the user. Check
+/// recognizes it by its last sentence (`saysCannotClockYet`, core-check.ts).
+fn results_too_slow(m: &PlanMachine) -> String {
+    let number = m.key.trim_start_matches("machine:");
+    format!("Machine {number} makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.")
+}
+
 /// The plan of a target that counts an item destroyed (`createDestroyedPlan`, `exhaustDecisionOf`): by arithmetic, no
 /// prepare; the hands a cycle are whole hands, the windows of results are refused by name
 pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<Plan> {
@@ -1636,8 +1645,8 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     let cycle_ticks = ticks_per_hand.mul(&parse(base_hands)?)?.to_decimal();
     let whole_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?.to_decimal();
     let crafts_of = |m: &PlanMachine, hands: f64| -> Res<f64> { Ok(b.destroyed_crafts(m, item, &parse(hands * hand)?)?.to_decimal()) };
-    // wholeHandsFit
-    let mut whole_fits = true;
+    // wholeHandsFit: the first machine whose results do not come out in whole hands
+    let mut too_slow: Option<&PlanMachine> = None;
     for m in &machines {
         let results: Vec<&ItemRef> = m.outputs.iter().map(|r| &r.item).collect();
         let mut cycles = 1.0;
@@ -1649,16 +1658,16 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
             }
         }
         if !(cycles * whole_ticks <= EXHAUST_WINDOW_CYCLE_BUDGET_TICKS && results_fit_container(b, m, whole_ticks, crafts_of(m, whole_hands)?, cycles)?) {
-            whole_fits = false;
+            too_slow = Some(m);
             break;
         }
     }
-    if !whole_fits {
+    if let Some(slow) = too_slow {
         // exhaustFeasible: false where the feed cycle is not whole ticks or the room is not known (whole hands then)
         if let Some(m) = machines.first() {
             let known = m.target.as_ref().is_some_and(|t| b.slot_chests.iter().any(|c| &c.key == t));
             if cycle_ticks.fract() == 0.0 && known {
-                return Err(format!("{}: windows of results that come too rarely for whole hands (exhaustPlan, not ported)", m.key));
+                return Err(results_too_slow(slow));
             }
         }
     }
@@ -1897,7 +1906,7 @@ mod tests {
     /// at min(640, ceil(160 + 12 sqrt(120)) + 1) = 293; a chance of 1 adds the amount every roll; a chance of 0 gives 0
     #[test]
     fn the_top_of_a_results_support() {
-        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: ItemRef::normal("iron-ore"), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: Some(50.0) };
+        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: ItemRef::normal("iron-ore"), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: Some(50.0), blocked_at: 50.0 };
         assert_eq!(top_count(&ore(1.0, 0.25, 0.0), 640.0).unwrap(), 293.0);
         assert_eq!(top_count(&ore(2.0, 0.25, 0.0), 640.0).unwrap(), 586.0);
         assert_eq!(top_count(&ore(0.0, 1.0, 0.5), 10.0).unwrap(), 10.0);
@@ -2156,20 +2165,21 @@ fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, 
     // CraftingRate.fromCraftingSpeed: crafts a tick as a decimal
     let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?;
     let crafts_per_tick = parse(1.0)?.div(&ticks_per_craft)?.to_decimal();
-    // per by-product (ticks to make a hand, ticks to fill its stack less a hand)
+    // per by-product (ticks to make a hand, ticks to fill the room it has)
     let mut limits = Vec::new();
     for o in by_products {
         let hand = a.hand_for(&o.item);
         let rate = per_craft(o, m.productivity)?.mul(&parse(crafts_per_tick)?)?.to_decimal();
-        // OutputBlock.forByProduct: its stack
-        let room = (o.stack.expect("a by-product has an item stack") - hand).max(1.0);
+        // roomForByProduct: under its output block where that is less than its stack, else over a hand in the stack
+        let stack = o.stack.expect("a by-product has an item stack");
+        let room = if o.blocked_at < stack { hand.min(o.blocked_at - o.amount) } else { stack - hand }.max(1.0);
         limits.push(((hand / rate).floor(), (room / rate).floor()));
     }
     // the first of the soonest, as a strict `<` scan keeps it
     let soonest = |key: fn(&(f64, f64)) -> f64| limits[1..].iter().fold(key(&limits[0]), |m, l| if key(l) < m { key(l) } else { m });
-    let stack_ticks = soonest(|l| l.1);
-    let stack_fits = largest_divisor_at_most(window_cycle_ticks, stack_ticks, swing_ticks).is_some();
-    let interval = if stack_fits { stack_ticks } else { soonest(|l| l.0) };
+    let room_ticks = soonest(|l| l.1);
+    let room_fits = largest_divisor_at_most(window_cycle_ticks, room_ticks, swing_ticks).is_some();
+    let interval = if room_fits { room_ticks } else { soonest(|l| l.0) };
     // pickupTicks: from a machine, the pickup of the animation
     let pickup = a.pickup_ticks;
     let modulus = largest_divisor_at_most(window_cycle_ticks, interval, swing_ticks).ok_or(format!(
@@ -2256,3 +2266,6 @@ pub fn belt_drop_ticks(speed: f64, belt_stack: f64, amount: f64) -> Res<f64> {
 #[cfg(test)]
 #[path = "shared_result_hand_tests.rs"]
 mod shared_result_hand_tests;
+#[cfg(test)]
+#[path = "slow_results_tests.rs"]
+mod slow_results_tests;

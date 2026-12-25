@@ -9,7 +9,6 @@ enum PickupLayout {
     FrontEntrance,
     FrontExit,
     OverHoodExit,
-    BendRightUpstream,
     FrontStraightEnd,
 }
 
@@ -22,7 +21,6 @@ impl PickupLayout {
             "front-entrance" => Self::FrontEntrance,
             "front-exit" => Self::FrontExit,
             "over-hood-exit" => Self::OverHoodExit,
-            "bend-right-upstream" => Self::BendRightUpstream,
             "front-straight-end" => Self::FrontStraightEnd,
             _ => return None,
         })
@@ -36,12 +34,6 @@ fn displacement(layout: PickupLayout, preferred: u8, lane: usize, position: f64)
     let on_preferred = lane + 1 == usize::from(preferred);
     let in_line = |ahead: f64| (if on_preferred { 60.0 } else { -60.0 }, ahead);
     match layout {
-        PickupLayout::BendRightUpstream => {
-            let radius = if lane == 0 { 188.0 } else { 68.0 };
-            let angle = position / radius;
-            let (sin, cos) = bend_sin_cos(angle);
-            (-128.0 + radius * cos, 384.0 - radius * sin)
-        }
         PickupLayout::SideStraight | PickupLayout::SideEntrance | PickupLayout::SideExit => {
             let end = if layout == PickupLayout::SideEntrance {
                 0.0
@@ -219,13 +211,6 @@ impl PickupLayout {
         assert!(lane < 2, "pickup lane {lane} outside the belt");
         match self {
             Self::SideStraight | Self::FrontStraightEnd => 256,
-            Self::BendRightUpstream => {
-                if lane == 0 {
-                    295
-                } else {
-                    106
-                }
-            }
             _ => 128,
         }
     }
@@ -404,17 +389,17 @@ mod tests {
                 }
             }
         }
-        assert_eq!(count, 4386);
+        assert_eq!(count, 3584);
     }
 
     #[test]
     fn positions_are_whole_and_inside_the_chosen_lane() {
         let radius = RadiusTable::builtin()
-            .pickup("bend-right-upstream", 1, [295.0, 106.0].into_iter())
+            .pickup("side-entrance", 1, [128.0, 128.0].into_iter())
             .unwrap();
         assert_eq!(radius.target(1, -0.0).to_bits(), radius.target(1, 0.0).to_bits());
-        assert!(radius.target(0, 294.0).is_finite() && radius.target(1, 105.0).is_finite());
-        for invalid in [-1.0, 0.5, 106.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        assert!(radius.target(0, 127.0).is_finite() && radius.target(1, 127.0).is_finite());
+        for invalid in [-1.0, 0.5, 128.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             assert!(std::panic::catch_unwind(|| radius.target(1, invalid)).is_err());
         }
         let builtin = RadiusTable::builtin();

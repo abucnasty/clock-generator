@@ -7,7 +7,7 @@ import { OpenRange } from "../../data-types";
 import { Entity } from "../../entities";
 import { clockBeltOf } from "../../crafting/plan/unclocked-run";
 import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
-import { takenLanesOf } from "../../crafting/shared-lane-lanes";
+import { takenLanesOf } from "../../crafting/shared-lanes/shared-lane-lanes";
 import { laneFactsOfConfig } from "./build-traits";
 import { everyInputLaneIsDeadEnd, withUnstatedLaneEnds } from "./lane-ends";
 import { LaneRole } from "./lane-role";

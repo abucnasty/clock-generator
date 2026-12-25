@@ -1,4 +1,4 @@
-//! The output belt of a build's run (crafting/output-belt-run.ts `OutputBeltRun`) and the join model that moves it
+//! The output belt of a build's run (crafting/shared-lanes/output-belt-run.ts `OutputBeltRun`) and the join model that moves it
 //! (entities/belt/join/join-model.ts, the numbers of join-rules.ts). Positions and lengths are whole 1/256 tiles, held as
 //! integers here and as doubles in the TypeScript; every value stays a whole number far below 2^53, so both agree.
 //! The run is lazy as the TypeScript's: it moves only when a drop asks it (`has_room`, `put_down`), up to that tick.

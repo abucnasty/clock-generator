@@ -4,7 +4,7 @@ use super::{Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
 use crate::config::{FactorioGameData, RadiusTable};
 use crate::scheduling::{Member, Scheduling};
-use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, Pickup, Slot, SlotCell, SlotFilter, Target, World};
+use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, OutputView, Pickup, Slot, SlotCell, SlotFilter, Target, World};
 use crate::serialization::OrderedJsonValue;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -601,6 +601,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 inventory.push((item(&o.name), 0.0));
             }
         }
+        let place = |records: &[(usize, f64)], it: usize| records.iter().position(|&(i, _)| i == it).unwrap_or(0);
         // Yield: the carry slots, the main product's then each new by-product name's
         let mut carry_names: Vec<&crate::ItemRef> = vec![&main.name];
         let by_products: Vec<ByProduct> = r.outputs[1..]
@@ -611,7 +612,14 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     carry_names.push(&o.name);
                     carry_names.len() - 1
                 });
-                ByProduct { item: item(&o.name), max_stack_size: o.stack.expect("an item by-product"), amount_per_craft: *amount, carry_slot: slot }
+                ByProduct {
+                    item: item(&o.name),
+                    max_stack_size: o.stack.expect("an item by-product"),
+                    full_amount: o.amount + if o.extra > 0.0 { 1.0 } else { 0.0 },
+                    amount_per_craft: *amount,
+                    carry_slot: slot,
+                    near: place(&inventory, item(&o.name)),
+                }
             })
             .collect();
         // CraftingMachineArchetype.create: into a machine through its placement port, each result up to the target
@@ -669,9 +677,18 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     slots.push(Slot::Fuel);
                 }
             }
-            let place = |records: &[(usize, f64)], it: usize| records.iter().position(|&(i, _)| i == it).unwrap_or(0);
             let near: Vec<usize> = r.ingredients.iter().map(|(i, _)| place(if is_self(i) { &self_records } else { &inventory }, item(i))).collect();
             let output_near = out.map_or(0, |out| place(&inventory, out));
+            // Ingress: a machine that places its results views every output at its stack, any other each at its own block
+            let output_views = r
+                .outputs
+                .iter()
+                .zip(std::iter::once(&m.blocked_at).chain(&m.by_products_blocked_at))
+                .filter_map(|(o, &blocked_at)| {
+                    let (stack, item) = (o.stack?, item(&o.name));
+                    Some(OutputView { item, blocked_at: if m.places_results { stack } else { blocked_at }, near: place(&inventory, item) })
+                })
+                .collect();
             machine_states.push(MachineState {
                 bonus_margin: None,
                 inventory: Inventory { records: inventory, constant: false, writes: 0 },
@@ -709,13 +726,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     normal: o.amount, bonus: o.amount - o.ignored, produced: 0.0,
                 }),
                 inputs: r.ingredients.iter().zip(&m.limits).zip(near).map(|(((i, _), l), near)| InputView { item: item(i), limit: *l, self_kept: is_self(i), near }).collect(),
-                // Ingress (ingress.ts 137): a machine that places its results views every output at its stack, any other
-                // only its main product, which blocks by its rule
-                output_views: if m.places_results {
-                    r.item_outputs().map(|o| (item(&o.name), o.stack.unwrap())).collect()
-                } else {
-                    out.map(|out| (out, m.blocked_at)).into_iter().collect()
-                },
+                output_views,
                 slots,
                 slot_of,
                 self_ingredients: m.self_ingredients.iter().map(|n| item(n)).collect(),

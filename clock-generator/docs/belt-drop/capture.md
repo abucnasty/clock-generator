@@ -53,7 +53,7 @@ npm test -- tests/game/mechanics/belt-drop-timing/recordings.test.ts tests/game/
 ```
 
 A run of 160 to 240 scenarios takes under half a minute, and one of the five later runs 15 to 75 seconds. The game test compares the fresh figures of every scenario with the kept
-recording, so a change in the game, or in the probe, fails there. The kept recordings hold only what the checks read: 17 files, 258 KB in all, with the side-drop cells. The full logs are kept outside the repository.
+recording, so a change in the game, or in the probe, fails there. The kept recordings hold only what the checks read: 21 files, 327 KB in all, with the side-drop cells. The full logs are kept outside the repository.
 
 ## What is out of scope
 

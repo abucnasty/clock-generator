@@ -50,7 +50,8 @@
 //!   fuel slot for a fuel it does not craft with); null. `energy {machine, remaining}`: the burning item's energy (MJ); null.
 //!   `progress {machine, progress, bonus}`: the craft bar (a share of the recipe's time) and the bonus bar written; null.
 //!   `output_insert {machine, item, quantity}`: MachineOutputPort.insert, into what the machine holds, a live insert
-//!   telling the subscribers of its output (`Machine::notify_outputs`); null
+//!   telling the subscribers of its output (`Machine::notify_outputs`); null. `output_take {machine, item, quantity}`: a
+//!   hand's take out of the output (`Machine::take_output`); null
 //! - `drill_tick {drill, tick, enabled}`: the drill's control set to always or never, then `World::run_drill` at the
 //!   tick; `{progress, held, status, buffer}` (DrillStatusCode; a burner drill's buffer in MJ, null for an electric one).
 //!   `drill {drill}`: the same of the drill as it stands. `drill_states {drill}`: the game states its tracker recorded,
@@ -368,7 +369,7 @@ impl Parts {
                 Ok(hand)
             }
             "pickup" | "pickup_stock" | "take_moving_stock" | "seed_stock" | "seed_phase" | "seed_moving" | "seed_fed" | "feed" | "line" => self.pickup_step(kind, args),
-            "machine_tick" | "machine" | "set" | "add" | "remove" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
+            "machine_tick" | "machine" | "set" | "add" | "remove" | "energy" | "progress" | "output_insert" | "output_take" => self.machine_step(kind, args),
             "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_total" | "container_capacity" | "container_room" | "refuse_container" | "slots" => self.drill_step(kind, args),
             "timeline_start" | "timeline_read" | "swap_to_always" | "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_room" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
             "watch_arm" | "arm_waits" | "watch_drops" | "drops" | "observe" | "events" => self.watch_step(kind, args),
@@ -666,6 +667,17 @@ impl Parts {
                 if quantity > 0.0 {
                     a.notify_outputs(&mut world.sched);
                 }
+                world.machines_changed();
+                Ok(Value::Null)
+            }
+            "output_take" => {
+                let item = Self::item(world, arg(args, "item")?)?;
+                let quantity = number(args, "quantity")?;
+                let a = &mut world.machines[m];
+                if quantity < 0.0 || a.inventory.get(item) < quantity {
+                    return Err(format!("part: an output take of {quantity}"));
+                }
+                a.take_output(item, quantity, &mut world.sched);
                 world.machines_changed();
                 Ok(Value::Null)
             }

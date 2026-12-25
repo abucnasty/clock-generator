@@ -7,7 +7,7 @@
 
 const path = require('node:path');
 
-/** Test files a CI shard runs at once: its runner has 4 vCPUs and vitest.config.ts runs one fewer files at once */
+/** Test files a CI shard is taken to run at once when the files are dealt out: the estimate below was fitted to 3. Only the generation tests run 4 (test.yml) */
 const WORKERS = 3;
 
 /**

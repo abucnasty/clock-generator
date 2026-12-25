@@ -17,7 +17,7 @@ import { parseConfig } from "../config/loader";
 import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal } from "../config/inserter-scope";
 import { createInserterCoverageValidator, validateInserterCoverage } from "../config/inserter-coverage-validator";
-import { pickupCaptureProblem } from "../config/pickup-capture";
+import { currentPickupSource, pickupCaptureProblem } from "../config/pickup-capture";
 import { compareItems, itemLabel, itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";
 import { applyResearch } from "./apply-research";
@@ -264,7 +264,8 @@ function compare(run: Run): Compared {
         const what = `inserter ${index + 1} (entity ${entity_number})`;
         fields(what, where, r, mine);
         for (const side of ["source", "sink"] as const) {
-            const read_end = r[side];
+            // the Sidecar wrote a right bend's upstream pickup without its physical lines
+            const read_end = currentPickupSource(r[side] as Raw, file.belts) as typeof r[typeof side];
             const import_end = mine[side] as Raw;
             endOf(what, where, side, read_end, import_end);
             const { type: _type, id: _id, pickup_capture: read_capture, drop_capture: _drop, belt_direction: _direction, ...rest } = read_end as Raw;

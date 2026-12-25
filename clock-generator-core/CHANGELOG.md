@@ -68,6 +68,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a line of a shared lane moves only its own stacks, and a lane that stands still is passed over
 - simulation: every inserter without the calibrated arm turns and extends its arm at every belt pickup, also in front of a belt and at a bend; one description of each place gives the distances, for a reach of one or two tiles
 - simulation: the legendary stack inserter also turns and extends its arm in front of an underground entrance, at the dead end of a straight belt and beside an underground exit, as its recordings do
+- contracts: a pickup at the upstream side of a right bend names its physical lines like every other bend; the form without lines and its capture version 3 are refused
+- simulation: the unmirrored legendary stack inserter there takes two items, any hand, any belt stacks and any lane ends with the arm that turns and extends
 - contracts: a session keeps its 64 most recently used parsed configs; `jobSizes` counts a dropped config that is parsed again
 
 - contracts: store machine recipes as a name and quality and qualify their item ingredients and products
@@ -93,9 +95,15 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: every product of a machine set to its recipe keeps ingredients out at its own output block; before, only the main product
+- simulation: a craft starts whatever the output holds and waits finished, with all its products, until each has room; before, a full by-product kept it from starting
+- planning: a by-product inserter's window repeats before the by-product reaches its output block, where that is less than its stack
+- planning: results of a destroyed target that come too slowly for whole hands are refused in words for the user, naming the machine
+- build: results placed into an infinity chest, or a buffer chest that cannot take them, are refused in words for the user
 - planning: an inserter that does not wait for a full hand may take several results of a machine out of its result target
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
 - simulation: a front stack waits for a splitter's full priority output by the rule recorded in the game; side loads and drops cut the lane it counts
+- simulation: a side load onto an underground entrance that ends a longer line of `output_belt` lands at the entrance; before, at the start of that line
 - simulation: a drill that still holds a full drop does not mine
 - simulation: an electric drill whose mining bar makes its first item while the belt has no room shows the wait in that tick
 - belts: a drop beside or downstream of an underground exit lands 1/256 tile inside its half

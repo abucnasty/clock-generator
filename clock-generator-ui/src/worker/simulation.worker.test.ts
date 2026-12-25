@@ -29,7 +29,8 @@ import { applyPaste } from '@/utils/pastePreview';
 import { targetToFill } from '@/utils/pasteTarget';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
-import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import { encodeShareLink } from '@/test/shareLink';
+import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import { problemsOf } from '@/utils/firstProblem';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '@/utils/buildValidation';
 import { timelineRequestFor } from '@/utils/timelineRequest';
@@ -1051,6 +1052,54 @@ if (part === 'main') describe('a captured inserter kind, quality and filter mode
     });
 });
 
+if (part === 'main') describe('a build from before a right bend named its physical lines', () => {
+    const capture = { status: 'supported', model: 'belt', model_version: 3, entity_type: 'transport-belt', entity_name: 'turbo-transport-belt' };
+    const plates = { ingredient: fixtureItem('iron-plate'), lane_end: { kind: 'infinite' } };
+    /** Lanes of 2 and 3 plates a stack and a hand of 12: other bend pickups run neither */
+    const older = (extra: object = {}) => ({
+        format: 2, ...gearAssembler(),
+        inserters: [
+            { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'bend-right-upstream', pickup_capture: capture }, sink: { type: 'machine', id: 1 },
+                prototype: 'stack-inserter', quality: 'legendary', stack_size: 12 },
+            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 },
+        ],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ...plates, stack_size: 2 }, { ...plates, stack_size: 3 }] }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+        ...extra,
+    });
+    const named = { pickup_layout: 'bend-right-upstream', near_lane: 1, pickup_lane_lines: [1, 2], pickup_capture: { ...capture, model_version: 4 } };
+
+    it('opens saved, as a file and from a share link with the lines, and passes Check', async () => {
+        const saved = await openSaved(readSavedBuild(JSON.stringify(older())));
+        expect(saved.problem).toBeNull();
+        const link = await encodeShareLink({ name: 'Bend', config: older() as unknown as Config }, 'https://example.test/');
+        const shared = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
+        if (!('config' in shared)) throw new Error('Expected the shared build');
+        const forms = { saved: saved.form as ConfigFormData, file: configToFormData(await openFile(older())), link: configToFormData(await openFile(shared.config)) };
+        for (const [way, form] of Object.entries(forms)) {
+            expect(form.inserters[0].source, way).toMatchObject(named);
+            const config = formDataToConfig(form);
+            expect(listed(await coverageOf(config), config.machines).filter(issue => issue.blocks_generation), way).toEqual([]);
+            expect(await validate(56, config), way).toMatchObject({ type: 'validated' });
+        }
+    });
+
+    it('names the lines in a draft that is not ready for Check', async () => {
+        const draft = older({ belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ...plates, stack_size: 0 }, { ...plates, stack_size: 3 }] }] });
+        const saved = await openSaved(readSavedBuild(JSON.stringify(draft)));
+        expect(saved.problem).toBeNull();
+        expect((saved.form as ConfigFormData).inserters[0].source).toMatchObject(named);
+        expect((await openFile(draft)).inserters[0].source).toMatchObject(named);
+    });
+
+    it('records the timing of a saved result', async () => {
+        const { format: _format, ...config } = older();
+        void _format;
+        expect(await queryWorker(57, { kind: 'timeline-recording', request: { config: config as unknown as Config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {} } }))
+            .toMatchObject({ type: 'answer', answer: { mode: 'plan', end_tick: 240 } });
+    });
+});
+
 if (part === 'main') describe('engine verdicts for the editor pickup fixtures', () => {
     const lines = async (config: Config) => listed(await coverageOf(config), config.machines).map(({ text, blocks_generation }) => ({ text, blocks_generation: blocks_generation }));
     const refusal = 'Inserter 1: picking up from a belt with a normal inserter (hand 4, belt stack 4, transport-belt) is not supported yet';
@@ -1580,16 +1629,35 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
             }]);
         });
 
-        it('accepts a bulk inserter in Check at a rate whose rare results the simulator cannot plan', async () => {
-            const build = destroying('bulk-inserter', 0.1);
-            const not_planned = 'machine:1: windows of results that come too rarely for whole hands (exhaustPlan, not ported)';
+        it.each([
+            ['one bulk inserter for both results', (build: Config) => build],
+            ['one bulk inserter for each result', (build: Config): Config => ({ ...build, inserters: build.inserters.flatMap(inserter =>
+                inserter.id !== 7 ? [inserter] : ["electronic-circuit", "advanced-circuit"].map((name, index) => ({ ...inserter, id: 7 + index, filters: [fixtureItem(name)] }))) })],
+        ] as const)('refuses results that come too slowly for whole hands in Check and in Generate, with %s', async (_name, buildOf) => {
+            const build = buildOf(destroying('bulk-inserter', 0.1));
+            const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.";
             const { checked, preview, plan, stream } = await answersOf(build);
-            await expectAccepted(build, checked, { cycle_ticks: 19200, window_cycle_ticks: 19200 });
+            expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message: too_slow, internal: undefined, diagnostics: undefined });
             expect.soft(preview).toStrictEqual({ type: 'answer', requestId: 69, answer: ratesOf(0.1) });
             expect.soft(stream).toEqual(['core-counts', 'error']);
-            expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: not_planned, stack: expect.any(String) });
-            if (plan.type !== 'error') throw new Error('Expected the refusal of the simulator');
-            expect.soft(plan.stack?.split('\n')[0]).toBe(`Error: ${not_planned}`);
+            expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: too_slow, stack: expect.any(String) });
+        });
+
+        it.each([
+            ['infinity chest', { type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+            ['buffer chest', { type: 'buffer-chest', storage_size: 10, item_filter: fixtureItem("electronic-circuit") }],
+        ])('refuses results placed into chest 14 of the kind %s in Check and in Generate, whichever way the target counts', async (name, chest) => {
+            const says = `Machine 1 places its results into ${name} 14. The clock generator cannot clock that yet.`;
+            for (const setpoint of [destroying('bulk-inserter', 0.5).setpoint, config.setpoint]) {
+                const { inserters, ...rest } = destroying('bulk-inserter', 0.5);
+                const build = ConfigSchema.parse({ ...rest, setpoint, chests: config.chests!.map(it => it.id === 14 ? { id: 14, ...chest } : it),
+                    inserters: [...inserters, ...["electronic-circuit", "advanced-circuit"].map((result, index) => ({ id: 8 + index, prototype: 'bulk-inserter',
+                        source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 15 }, filters: [fixtureItem(result)] }))] });
+                const { checked, plan, stream } = await answersOf(build);
+                expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message: says, internal: undefined, diagnostics: undefined });
+                expect.soft(stream).toEqual(['core-counts', 'error']);
+                expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: says, stack: expect.any(String) });
+            }
         });
     });
 });

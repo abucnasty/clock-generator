@@ -73,7 +73,7 @@ export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-so
 
 export { whyNotStable, whyNotStableClockOf } from "../crafting/why-not-stable";
 
-export { withOtherClocks } from "../crafting/other-clocks";
+export { withOtherClocks } from "../crafting/shared-lanes/other-clocks";
 
 export { everyInputLaneIsDeadEnd, withEveryLaneEnd, withUnstatedLaneEnds } from "../entities/traits/lane-ends";
 export { beltLaneFactsOf } from "../entities/traits/lane-facts";
@@ -97,7 +97,7 @@ export type { SetpointReason } from "../config/setpoint-refusal";
 export type { SetpointOutput } from "../data/setpoint-output";
 export { BLOCKED_SLOT_MARKERS } from "../config/slot-markers";
 
-export { BELT_PICKUP_LAYOUTS, BELT_PICKUP_LAYOUT_LABELS, pickupLengthForLayout } from "../common/belt-pickup-layout";
+export { BELT_PICKUP_LAYOUTS, BELT_PICKUP_LAYOUT_LABELS, isBendPickup, pickupLengthForLayout } from "../common/belt-pickup-layout";
 export type { BeltPickupLayout } from "../common/belt-pickup-layout";
 
 export type {
