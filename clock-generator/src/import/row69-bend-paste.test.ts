@@ -14,8 +14,8 @@ const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/da
 const research = JSON.parse(readFileSync(path.join(__dirname, "fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
 
 function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transport-belt",
-    { turn = "left", side = "open", mirror = false, second_feed = false, quality = "legendary" }:
-        { turn?: "left" | "right"; side?: "open" | "north" | "terminal"; mirror?: boolean; second_feed?: boolean; quality?: string } = {}) {
+    { turn = "left", side = "open", mirror = false, second_feed = false, quality = "legendary", prototype = "stack-inserter" }:
+        { turn?: "left" | "right"; side?: "open" | "north" | "terminal"; mirror?: boolean; second_feed?: boolean; quality?: string; prototype?: string } = {}) {
     const at = (entity_number: number, name: string, x: number, y: number, direction = 0, fields = {}) => {
         if (turn === "right") {
             x = -x;
@@ -38,14 +38,16 @@ function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transp
     const pickup = side === "open" ? { x: -1, y: 0, dx: -1, dy: 0, direction: 4 }
         : side === "north" ? { x: 0, y: -1, dx: 0, dy: -1, direction: 8 }
         : { x: 0, y: 1, dx: 0, dy: 1, direction: 0 };
+    // the long-handed inserter takes and drops two tiles away
+    const reach = prototype === "long-handed-inserter" ? 2 : 1;
     const entities = [
         at(1, belt, 0, 0, 8),
         at(2, belt, 1, 0, 12),
         at(3, belt, 2, 0, 12),
         ...(side !== "terminal" ? [at(4, belt, 0, 1, 8), at(5, belt, 0, 2, 8)] : []),
         ...(second_feed ? [at(30, belt, 0, -1, 8)] : []),
-        at(6, "stack-inserter", pickup.x, pickup.y, pickup.direction, { quality, mirror }),
-        at(7, "steel-chest", pickup.x + pickup.dx, pickup.y + pickup.dy),
+        at(6, prototype, reach * pickup.x, reach * pickup.y, pickup.direction, { quality, mirror }),
+        at(7, "steel-chest", reach * (pickup.x + pickup.dx), reach * (pickup.y + pickup.dy)),
         at(8, "steel-chest", 3, 0),
         ...lanes.flatMap(supply),
     ];
@@ -146,10 +148,30 @@ it("captures the mirrored right upstream bend with only physical line 2", () => 
     expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
 });
 
-it("names the bend capture refusal for another inserter quality", () => {
-    const { build, arm } = paste(0, [1, 2], undefined, { quality: "normal" });
-    expect(arm?.source).toMatchObject({ pickup_capture: { status: "unsupported", reason: "bend" } });
-    expect(build.notes).toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+const OTHERS = [["inserter", "legendary"], ["long-handed-inserter", "rare"], ["fast-inserter", "normal"], ["bulk-inserter", "epic"], ["stack-inserter", "normal"]] as const;
+const BENDS = (["right", "left"] as const).flatMap(turn => ([["north", "upstream"], ["open", "open-side"], ["terminal", "terminal"]] as const)
+    .flatMap(([side, name]) => [false, true].map(mirror => ({ turn, side, mirror, layout: `bend-${turn}-${name}` }))));
+
+it.each(OTHERS.flatMap(([prototype, quality]) => BENDS.map(bend => ({ prototype, quality, ...bend }))))(
+    "captures the $quality $prototype at $layout with its physical lines, mirrored $mirror", ({ layout, ...options }) => {
+        for (const [quarters, lanes] of [[0, [1, 2]], [1, [1]], [2, [2]], [3, [1, 2]]] as const) {
+            const { build, arm } = paste(quarters, lanes, undefined, options);
+            expect(arm).toMatchObject({ prototype: options.prototype, quality: options.quality, source: {
+                pickup_layout: layout, pickup_length: 1, pickup_lane_lines: [1, 2], near_lane: 1,
+                pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt" },
+            } });
+            const plates = (line: 1 | 2) => (lanes as readonly number[]).includes(line) ? { name: "iron-plate", quality: "normal" } : null;
+            expect(build.belts.find(belt => belt.id === arm?.source.id)?.lanes.map(lane => lane.ingredient)).toEqual([plates(1), plates(2)]);
+            expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+        }
+    });
+
+it("keeps the refusal of the bend capture for another inserter on a slower belt", () => {
+    for (const [prototype, quality] of OTHERS) {
+        const { build, arm } = paste(0, [1, 2], "express-transport-belt", { prototype, quality });
+        expect(arm?.source).toMatchObject({ pickup_capture: { status: "unsupported", reason: "bend" } });
+        expect(build.notes).toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+    }
 });
 
 it("refuses the pickup as side-loaded after a second feed straightens the bend", () => {

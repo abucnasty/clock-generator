@@ -7,8 +7,8 @@ import { keyText, readKindTraces, replayKindTrace } from "./belt-pickup-kinds";
 /**
  * The arm of every electric inserter in front of a belt and at a bend, against the game: one recorded game for each kind
  * of place (kinds/new/), each with every kind, quality and hand of the matrix. They belong to no set of recorded-sets.json
- * and decide no key's admission: the generator admits a bend and the end of a straight belt for the legendary stack
- * inserter alone. Of the games in line with an underground belt two are mirrored, and the set in-line-one-item holds the third.
+ * and decide no key's admission: at a bend the set bends does, and the generator admits the end of a straight belt for the
+ * legendary stack inserter alone. Of the games in line with an underground belt two are mirrored, and the set in-line-one-item holds the third.
  */
 
 /** The traces that differ from the game, by game: the inserter's number in it, and the first sample that differs */

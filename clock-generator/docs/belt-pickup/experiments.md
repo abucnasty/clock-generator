@@ -47,7 +47,7 @@ Normal means the standard transport-belt speed.
 Offline expectations and classifier-only checks do not count as native timing coverage. The speed backfill uses
 16-item hands and four-item belt stacks, and so does every native clock control: belt pickup timing is calibrated
 there only. Historical smaller-hand/interrupted-window/staggered-lane controls are not an exhaustive cross-speed
-matrix. Pickup at a bend or in front of a straight belt's last tile, from one- to three-item belt stacks or with hands other than 16, is **Not tested**
+matrix. The legendary stack inserter's pickup at a bend or in front of a straight belt's last tile, from one- to three-item belt stacks or with hands other than 16, is **Not tested**
 ([below](#belt-stack-sizes-and-hand-sizes)).
 
 ### Side pickups
@@ -102,7 +102,8 @@ These are 258 first-hand controls; independent lane alignment and repeated throu
 
 Every pickup row above is a legendary stack inserter with a 16-item hand on four-item belt stacks. Drops onto a belt
 ([below](#generated-clocks-and-drops)) were measured at stack sizes 1–4. So were the pickups of every electric inserter
-beside a belt, in front of an underground belt and over the hood of an exit
+beside a belt, in front of an underground belt and over the hood of an exit. At a bend every electric inserter was
+measured with the hand of all the research on turbo belts with four-item stacks
 ([recordings](../../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md)).
 
 | Scenario | Turbo | Express | Fast | Normal (transport) |
@@ -468,7 +469,7 @@ Picking up from a belt tile that another belt side-loads onto is **out of scope*
 one side stream onto the pickup tile (formerly the per-lane `source.pickup_supply` profiles `side-inner` and
 `side-outer`) and two side streams merging onto one receiving lane (formerly `source.pickup_merge`). The generator
 models a belt that runs straight onto the pickup tile (through supply), an underground endpoint, an
-over-the-hood pickup and the upstream side of a right bend (`bend-right-upstream`, measured on turbo belts only). A config that names `pickup_supply` or `pickup_merge` is refused. Sidecar 0.11.0 marks a
+over-the-hood pickup and the pickups at a bend (measured on turbo belts only). A config that names `pickup_supply` or `pickup_merge` is refused. Sidecar 0.11.0 marks a
 pickup from a side-loaded tile unsupported with the reason `side-loaded`, and the generator refuses that capture
 instead of timing it as an ordinary belt. A manual config or a capture from an older Sidecar does not record
 side-loading. Neither model was released.

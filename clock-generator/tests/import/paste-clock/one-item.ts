@@ -5,6 +5,7 @@ import * as pako from "pako";
 import type { FactorioData } from "../../../src/data/factorio-data-types";
 import { itemRef } from "../../../src/data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "../../../src/import";
+import { bendBelt, isBend, type BendPlace } from "./at-bend";
 import { inLineBelt, isInLine, type InLinePlace } from "./in-line";
 
 const ENGINE = path.resolve(__dirname, "../../..");
@@ -13,15 +14,17 @@ const json = <T>(file: string) => JSON.parse(fs.readFileSync(path.join(ENGINE, f
 export interface OneItemOffABelt {
     prototype: string;
     quality: string;
-    /** What the inserter stands beside: a straight belt, or an end of an underground belt. Or its place in line with an underground belt */
-    place: "straight" | "entrance" | "exit" | InLinePlace;
+    /** What the inserter stands beside: a straight belt, or an end of an underground belt. Or its place in line with an underground belt, or at a bend */
+    place: "straight" | "entrance" | "exit" | InLinePlace | BendPlace;
     /** Whether the inserter is mirrored */
     mirrored?: boolean;
-    /** The lanes of the plates, as seen from the inserter */
+    /** The lanes of the plates, as seen from the inserter. At a bend near is line 1 of the belt */
     lanes: "near" | "far" | "both";
     belt?: "" | "fast-" | "express-" | "turbo-";
     /** The belt stack: 4 from stack inserters, 1 from fast inserters, which lay single items */
     stack?: 1 | 4;
+    /** The hand of the inserter that takes the gears out, if the blueprint sets one: 12 gears need more plates than some hands bring */
+    output_hand?: number;
 }
 
 /** The inserter's entity number in the blueprint */
@@ -33,7 +36,7 @@ export const TAKER = 2;
  * the near lane come from the north and those of the far lane from the south. The chest in the east keeps the start of the
  * belt off the blueprint's edge: a belt that starts there may come from elsewhere, with stacks on it.
  */
-export function oneItemBlueprint({ prototype, quality, place, lanes, belt = "turbo-", stack = 4, mirrored = false }: OneItemOffABelt): string {
+export function oneItemBlueprint({ prototype, quality, place, lanes, belt = "turbo-", stack = 4, mirrored = false, output_hand }: OneItemOffABelt): string {
     const belt_y = prototype === "long-handed-inserter" ? -2.5 : -1.5;
     const feed_x = place === "exit" ? 7.5 : 3.5;
     const at = (name: string, x: number, y: number, fields: object = {}) => ({ name, position: { x, y }, ...fields });
@@ -46,9 +49,9 @@ export function oneItemBlueprint({ prototype, quality, place, lanes, belt = "tur
     const entities = [
         at("assembling-machine-3", 1.5, 1.5, { recipe: "iron-gear-wheel" }),
         at(prototype, 1.5, -0.5, { quality, ...(mirrored && { mirror: true }) }),
-        at("bulk-inserter", 1.5, 3.5, { quality: "legendary" }),
+        at("bulk-inserter", 1.5, 3.5, { quality: "legendary", ...(output_hand !== undefined && { override_stack_size: output_hand }) }),
         at("steel-chest", 1.5, 4.5),
-        ...isInLine(place) ? inLineBelt({ place, belt, belt_y, mirrored, feeds: { near: fed("near"), far: fed("far") } }) : [
+        ...isBend(place) ? bendBelt({ place, belt, belt_y, feeds: { 1: fed("near"), 2: fed("far") } }) : isInLine(place) ? inLineBelt({ place, belt, belt_y, mirrored, feeds: { near: fed("near"), far: fed("far") } }) : [
         at("steel-chest", feed_x + 3, belt_y),
         tile(feed_x), tile(feed_x - 1),
         ...place === "straight" ? [tile(1.5), tile(0.5)]

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Config } from 'clock-generator/browser';
-import { build, inserter } from '../test/fixtures';
+import { belt, build, inserter } from '../test/fixtures';
 import type { InserterFormData } from './configForm/formData';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { endpointUpdate } from './inserterMetadata';
@@ -69,6 +69,23 @@ describe('pickup type edits and saved assumptions', () => {
         expect(withPickupType(captured, 'side-straight').pickup_capture).toEqual(captured.pickup_capture);
         expect(withPickupType(captured, 'side-exit')).not.toHaveProperty('pickup_capture');
         expect(captured.pickup_capture?.status).toBe('supported');
+    });
+    it('gives a bend its physical lines for the inserter that needs them', () => {
+        const linesOf = (layout: 'bend-right-upstream' | 'bend-left-terminal', fields: Partial<InserterFormData>) => {
+            const form = { ...buildFrom(withPickupType(source, layout)), belts: [belt(1)] };
+            const [chosen] = formDataToConfig({ ...form, inserters: [{ ...form.inserters[0], ...fields }] }).inserters;
+            expect(chosen.source).toMatchObject({ pickup_layout: layout, pickup_length: 1, near_lane: 1 });
+            return chosen.source.type === 'belt' ? chosen.source.pickup_lane_lines : null;
+        };
+        // the unmirrored legendary stack inserter opposite the way out of a right bend has a form without the lines
+        for (const legendary of [{}, { prototype: 'stack-inserter', quality: 'legendary' }, { prototype: 'stack-inserter' }] as const) {
+            expect(linesOf('bend-right-upstream', legendary)).toBeUndefined();
+            expect(linesOf('bend-left-terminal', legendary)).toEqual([1, 2]);
+        }
+        for (const [prototype, quality] of [['fast-inserter', 'legendary'], ['long-handed-inserter', 'normal'], ['stack-inserter', 'rare']] as const) {
+            expect(linesOf('bend-right-upstream', { prototype, quality })).toEqual([1, 2]);
+            expect(linesOf('bend-left-terminal', { prototype, quality })).toEqual([1, 2]);
+        }
     });
     it('does not attach geometry to a machine or chest source', () => {
         for (const type of ['machine', 'chest'] as const) {

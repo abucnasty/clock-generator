@@ -1,5 +1,6 @@
 import type { BlueprintEntityRead } from './blueprint-entities';
 import type { BeltPickupLayout } from '../common/belt-pickup-layout';
+import { beltPickupCalibrated } from '../entities/inserter/metadata/inserter-spec';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, kindOfType, prototypeVectorOf, tileOf } from './world';
 
 export type Basis = "game" | "blueprint" | "unread" | "default";
@@ -199,10 +200,17 @@ export function lineLengthOf(world: BuildWorld, entity_number: number, line: 1 |
 
 // ---------------------------------------------------------------- the pickup rules
 
-export type Arm = { position: Point; direction: number; mirror: boolean };
+export type Arm = { name: string; quality: string; position: Point; direction: number; mirror: boolean };
 
 
 const offsetOf = (arm: Arm, piece: PlacedEntity) => ({ dx: arm.position.x - piece.position.x, dy: arm.position.y - piece.position.y });
+
+
+/**
+ * Whether an inserter's pickup opposite the way out of a right bend has the form without physical lines: the unmirrored
+ * legendary stack inserter was measured there before every other pickup at a bend.
+ */
+export const readsBendWithoutLines = ({ name, quality, mirror }: Pick<Arm, "name" | "quality" | "mirror">): boolean => !mirror && beltPickupCalibrated(name, quality);
 
 
 export function bendLayout(world: BuildWorld, arm: Arm, piece: BeltPiece): BeltPickupLayout | null {
@@ -212,9 +220,10 @@ export function bendLayout(world: BuildWorld, arm: Arm, piece: BeltPiece): BeltP
     const placed = world.entity(piece.entity_number);
     if (!run || !facing || !placed) return null;
     const { dx, dy } = offsetOf(arm, placed);
-    if (Math.abs(dx + facing.x) > 0.01 || Math.abs(dy + facing.y) > 0.01) return null;
+    // it faces the bend from the tile beside it, or from the next one for the long-handed inserter
+    if (![1, 2].some(tiles => Math.abs(dx + tiles * facing.x) <= 0.01 && Math.abs(dy + tiles * facing.y) <= 0.01)) return null;
     const along = facing.x * run.x + facing.y * run.y;
-    if (along === 1 && piece.shape === "right" && !arm.mirror) return "bend-right-upstream";
+    if (along === 1 && piece.shape === "right" && readsBendWithoutLines(arm)) return "bend-right-upstream";
     if (world.inputsOf(piece).length !== 1 || arm.direction === incomingOf(piece)) return null;
     const exits = world.lineAfter(piece);
     if (along === -1) return exits.length === 0 ? `bend-${piece.shape}-terminal` : null;

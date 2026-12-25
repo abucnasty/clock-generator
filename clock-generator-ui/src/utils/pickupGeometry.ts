@@ -4,6 +4,7 @@ import type { InserterFormData } from './configForm/formData';
 type PickupType = BeltPickupLayout;
 type Source = InserterFormData['source'];
 type Capture = Source['pickup_capture'];
+type InserterKind = Pick<InserterFormData, 'prototype' | 'quality'>;
 
 /** A capture that cannot drive generation: recorded as unsupported or unclassified, or an old underground declaration */
 const isUnverified = (capture: Capture) => capture !== undefined
@@ -53,11 +54,18 @@ export function withPickupType(source: Source, type: PickupType): Source {
     return updated;
 }
 
+/**
+ * Whether a bend needs its physical lines. The legendary stack inserter was measured opposite the way out of a right bend
+ * before the lines were named, so its pickup there runs without them.
+ */
+const bendNeedsLines = (layout: PickupType, { prototype = 'stack-inserter', quality = 'legendary' }: InserterKind): boolean =>
+    layout.startsWith('bend-') && (layout !== 'bend-right-upstream' || prototype !== 'stack-inserter' || quality !== 'legendary');
+
 /** Make the UI's straight-belt default explicit for generation and export, including older saved forms. */
-export function withDefaultPickupType(source: Source, belt_listed = false): Source {
+export function withDefaultPickupType({ source, ...kind }: { source: Source } & InserterKind, belt_listed = false): Source {
     if (source.type !== 'belt') return source;
     const length = source.pickup_length ?? (source.pickup_layout ? pickupLengthForLayout(source.pickup_layout) : 1);
-    const mapped = !source.pickup_capture && source.pickup_layout?.startsWith('bend-') && source.pickup_layout !== 'bend-right-upstream';
+    const mapped = !source.pickup_capture && source.pickup_layout !== undefined && bendNeedsLines(source.pickup_layout, kind);
     // a bend maps the belt's two lanes onto its two transport lines, lane 1 on line 1
     if (mapped && source.pickup_lane_lines === undefined && belt_listed) {
         return { ...source, pickup_length: length, near_lane: 1, pickup_lane_lines: [1, 2] };

@@ -18,7 +18,7 @@ import { modeledFluidProducts } from '../config/setpoint-refusal';
 import { flowsOf } from './flows';
 import { decodedItemRef, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
-import { foldedLaneTiesOf, pickupPathOf, type Based, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
+import { foldedLaneTiesOf, pickupPathOf, readsBendWithoutLines, type Based, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
@@ -314,13 +314,12 @@ export function assemble(
             const source_belt = ids.belts.find(belt => belt.id === i.source.id);
             const physical_lines = source_belt?.lane_lines ?? null;
             const lines = layout?.startsWith("bend-") ? physical_lines : null;
-            const legacy_bend = layout === "bend-right-upstream" && !e.mirror;
+            const legacy_bend = layout === "bend-right-upstream" && readsBendWithoutLines(e);
             const mapped_bend = layout?.startsWith("bend-") && !legacy_bend;
             // The unmirrored right upstream control has no record for a belt with an item on physical line 2 only.
             const line2_only = lines !== null && source_belt !== undefined && source_belt.lanes[lines.indexOf(1)]?.ingredient === null
                 && source_belt.lanes[lines.indexOf(2)]?.ingredient != null;
-            if ((legacy_bend && line2_only)
-                || (mapped_bend && (lines === null || e.name !== "stack-inserter" || e.quality !== "legendary"))) {
+            if ((legacy_bend && line2_only) || (mapped_bend && lines === null)) {
                 refusal ??= "bend";
                 layout = null;
             }

@@ -67,9 +67,20 @@
       "name": "in-line-two-items-keep", "recordings": "in-line-two-items-keep", "traces": 4565, "last": 600, "decides_admission": true,
       "everyday": { "files": "turbo-s4-", "traces": 440 }, "places": []
     },
+    {
+      "name": "bends", "recordings": "bends", "traces": 900, "last": 600, "decides_admission": true, "everyday": null,
+      "places": [
+        { "layout": "bend-right-upstream", "lanes": "both" }, { "layout": "bend-right-open-side", "lanes": "both" }, { "layout": "bend-right-terminal", "lanes": "both" },
+        { "layout": "bend-left-upstream", "lanes": "both" }, { "layout": "bend-left-open-side", "lanes": "both" }, { "layout": "bend-left-terminal", "lanes": "both" },
+        { "layout": "bend-right-upstream", "lanes": "near" }, { "layout": "bend-right-open-side", "lanes": "near" }, { "layout": "bend-right-terminal", "lanes": "near" },
+        { "layout": "bend-left-upstream", "lanes": "near" }, { "layout": "bend-left-open-side", "lanes": "near" }, { "layout": "bend-left-terminal", "lanes": "near" },
+        { "layout": "bend-right-upstream", "lanes": "far" }, { "layout": "bend-right-open-side", "lanes": "far" }, { "layout": "bend-right-terminal", "lanes": "far" },
+        { "layout": "bend-left-upstream", "lanes": "far" }, { "layout": "bend-left-open-side", "lanes": "far" }, { "layout": "bend-left-terminal", "lanes": "far" }
+      ]
+    },
     { "name": "window", "recordings": "window", "traces": 12, "last": 600, "decides_admission": true, "everyday": null, "places": [] },
     {
-      "name": "start-phase", "recordings": "phases", "traces": 1840, "last": { "after_first_delivery": 10, "at_most": 400 },
+      "name": "start-phase", "recordings": "phases", "traces": 4240, "last": { "after_first_delivery": 10, "at_most": 400 },
       "decides_admission": true, "everyday": null, "places": []
     },
     { "name": "sparse", "recordings": "sparse", "traces": 120, "last": 3000, "decides_admission": false, "everyday": null, "places": [] }

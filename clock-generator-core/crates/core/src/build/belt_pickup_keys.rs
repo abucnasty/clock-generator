@@ -44,6 +44,17 @@ const EVERY_COMBINATION: Place = Place {
 /// In front of an underground belt's exit the belt ends, so its lanes are backed up
 const FRONT_EXIT: Place = Place { layout: "front-exit", backed: &[true], ..EVERY_COMBINATION };
 
+/// At a bend each kind was recorded with the hand of all the research only, on a turbo belt with belt stacks of 4
+const BEND: Place = Place {
+    layout: "bend-right-upstream",
+    hands: &[("inserter", &[4.0]), ("long-handed-inserter", &[4.0]), ("fast-inserter", &[4.0]), ("bulk-inserter", &[12.0]), ("stack-inserter", &[16.0])],
+    belts: &["turbo-transport-belt"],
+    stacks: &[4.0],
+    ..EVERY_COMBINATION
+};
+/// A bend where the belt ends
+const BEND_END: Place = Place { backed: &[true], ..BEND };
+
 /// The recorded places, one entry for each layout and lane use
 const PLACES: &[Place] = &[
     Place { layout: "side-straight", lanes: "both", ..EVERY_COMBINATION },
@@ -70,6 +81,25 @@ const PLACES: &[Place] = &[
     Place { layout: "over-hood-exit", lanes: "near", ..EVERY_COMBINATION },
     Place { layout: "over-hood-exit", lanes: "far", ..EVERY_COMBINATION },
     Place { layout: "over-hood-exit", lanes: "two-items", ..EVERY_COMBINATION },
+    // near is line 1 of the bend, and far line 2
+    Place { layout: "bend-right-upstream", lanes: "both", ..BEND },
+    Place { layout: "bend-right-open-side", lanes: "both", ..BEND },
+    Place { layout: "bend-right-terminal", lanes: "both", ..BEND_END },
+    Place { layout: "bend-left-upstream", lanes: "both", ..BEND },
+    Place { layout: "bend-left-open-side", lanes: "both", ..BEND },
+    Place { layout: "bend-left-terminal", lanes: "both", ..BEND_END },
+    Place { layout: "bend-right-upstream", lanes: "near", ..BEND },
+    Place { layout: "bend-right-open-side", lanes: "near", ..BEND },
+    Place { layout: "bend-right-terminal", lanes: "near", ..BEND_END },
+    Place { layout: "bend-left-upstream", lanes: "near", ..BEND },
+    Place { layout: "bend-left-open-side", lanes: "near", ..BEND },
+    Place { layout: "bend-left-terminal", lanes: "near", ..BEND_END },
+    Place { layout: "bend-right-upstream", lanes: "far", ..BEND },
+    Place { layout: "bend-right-open-side", lanes: "far", ..BEND },
+    Place { layout: "bend-right-terminal", lanes: "far", ..BEND_END },
+    Place { layout: "bend-left-upstream", lanes: "far", ..BEND },
+    Place { layout: "bend-left-open-side", lanes: "far", ..BEND },
+    Place { layout: "bend-left-terminal", lanes: "far", ..BEND_END },
 ];
 
 /// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted. One of two
@@ -250,6 +280,48 @@ const NOT_ADMITTED: &[&str] = &[
     "epic inserter hand 4, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
     "normal long-handed-inserter hand 1, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
     "normal long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
+    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
+    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, both",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
+    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
+    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, near",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
+    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
+    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "epic long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "rare bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
+    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
+    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, both",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
+    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
+    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, far",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
+    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "epic long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "rare bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
+    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
 ];
 
 /// A belt pickup as the lookup judges it
@@ -263,6 +335,8 @@ pub(super) struct BeltPickup<'a> {
     pub lanes: Vec<(Option<&'a ItemRef>, f64, Option<bool>)>,
     /// For each lane, whether the config states its end as unknown
     pub unknown: Vec<bool>,
+    /// At a bend, the physical line of each lane; None for a pickup elsewhere, or a bend that does not name them
+    pub physical_lines: Option<&'a [u8]>,
     /// The items the inserter carries, each with the hand it takes it with
     pub items: Vec<(&'a ItemRef, f64)>,
 }
@@ -271,6 +345,11 @@ impl Place {
     fn hands_of(&self, kind: &str) -> Option<&'static [f64]> {
         self.hands.iter().find(|(k, _)| *k == kind).map(|(_, hands)| *hands)
     }
+}
+
+/// The inserter whose arm was measured before the others
+fn is_legendary_stack_inserter(kind: &str, quality: &str) -> bool {
+    kind == "stack-inserter" && quality == "legendary"
 }
 
 /// The hands recorded for a kind in any place, empty for a kind that was not recorded
@@ -295,24 +374,35 @@ fn admitted(kind: &str, quality: &str, hand: f64, belt: &str, stack: f64, backed
     recorded && !NOT_ADMITTED.contains(&text.as_str())
 }
 
-/// The recorded arm and stock for bends with explicit physical lines.
-pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, belt: &Belt, items: &[ItemRef], terminal: bool) -> Result<(), &'static str> {
+/// The refusal of a bend for a hand that was not recorded there
+fn bend_hand_refusal(hand: f64) -> String {
+    format!("This bend pickup requires a hand of {hand}.")
+}
+
+/// What a bend with explicit physical lines needs of every inserter: a turbo belt with stacks of 4, the hand of all the
+/// research, and lanes that are alike. `hands` holds the hand for each item, which the item's stack size cuts. The
+/// legendary stack inserter is judged by its own hand, as before the others were recorded. Which of the pickups within
+/// these limits run is `refusal`'s to say.
+pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, hands: &[f64], belt: &Belt, items: &[ItemRef], terminal: bool) -> Result<(), String> {
     if belt.speed != 60.0 {
-        return Err("This bend pickup requires a turbo belt.");
+        return Err("This bend pickup requires a turbo belt.".into());
     }
-    if kind != "stack-inserter" || quality != "legendary" || hand != 16.0 {
-        return Err("This bend pickup requires a legendary stack inserter with a hand of 16.");
+    let hands = if is_legendary_stack_inserter(kind, quality) { &[] } else { hands };
+    if let Some(full) = hands_of_kind(kind).into_iter().max_by(f64::total_cmp) {
+        if std::iter::once(&hand).chain(hands).any(|&at| at != full) {
+            return Err(bend_hand_refusal(full));
+        }
     }
     let carried: Vec<_> = belt.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| items.contains(item))).collect();
     if carried.iter().any(|lane| lane.stack != 4.0) {
-        return Err("This bend pickup requires belt stacks of four.");
+        return Err("This bend pickup requires belt stacks of four.".into());
     }
     if terminal && carried.iter().any(|lane| lane.stated_end != Some(true)) {
-        return Err("A terminal bend needs a dead end on each pickup lane.");
+        return Err("A terminal bend needs a dead end on each pickup lane.".into());
     }
     if let [first, second] = carried.as_slice() {
         if first.item != second.item || first.stated_end != second.stated_end || first.stated_unknown != second.stated_unknown {
-            return Err("Both bend lanes must carry the same item with matching lane ends.");
+            return Err("Both bend lanes must carry the same item with matching lane ends.".into());
         }
     }
     Ok(())
@@ -326,9 +416,10 @@ pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, belt: &B
 /// differ were not recorded: the end is the one the lane states, an infinite end for a lane with a consumption that
 /// states none, and a dead end beside an infinite end for a lane that gives neither. An end stated as unknown runs only
 /// beside another unknown end. Of two items, one on each lane, each must be admitted with its own hand, and both hands
-/// must be recorded ones.
+/// must be recorded ones. At a bend the lane use is read from the physical lines; a bend that does not name them was
+/// recorded for the legendary stack inserter only.
 pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
-    if p.kind == "stack-inserter" && p.quality == "legendary" {
+    if is_legendary_stack_inserter(p.kind, p.quality) {
         return None;
     }
     let carried: Vec<_> = p.lanes.iter().filter(|lane| p.items.iter().any(|(item, _)| Some(*item) == lane.0)).collect();
@@ -353,7 +444,8 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
         ))
     };
     let of_the_kind = hands_of_kind(p.kind);
-    if of_the_kind.is_empty() || !PLACES.iter().any(|place| place.layout == p.layout) {
+    let unnamed_lines = p.layout.starts_with("bend-") && p.physical_lines.is_none();
+    if of_the_kind.is_empty() || unnamed_lines || !PLACES.iter().any(|place| place.layout == p.layout) {
         return refused();
     }
     let Some(belt) = belt else { return refused() };
@@ -368,10 +460,13 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
         "two-items"
     } else if carried.len() == 2 {
         "both"
-    } else if p.lanes.iter().position(|l| std::ptr::eq(l, carried[0])) == Some(usize::from(p.near_lane.unwrap_or(1)) - 1) {
-        "near"
     } else {
-        "far"
+        let lane = p.lanes.iter().position(|l| std::ptr::eq(l, carried[0]));
+        let near = match p.physical_lines {
+            Some(lines) => lane.and_then(|lane| lines.get(lane)) == Some(&1),
+            None => lane == Some(usize::from(p.near_lane.unwrap_or(1)) - 1),
+        };
+        if near { "near" } else { "far" }
     };
     let unknown = |l: &&(Option<&ItemRef>, f64, Option<bool>)| p.lanes.iter().position(|o| std::ptr::eq(o, *l)).is_some_and(|k| p.unknown.get(k) == Some(&true));
     let mut supplies: Vec<bool> = Vec::new();
@@ -416,7 +511,7 @@ mod tests {
     static COPPER_PLATE: LazyLock<ItemRef> = LazyLock::new(|| ItemRef::normal("copper-plate"));
 
     fn pickup<'a>(kind: &'a str, quality: &'a str, hand: f64, end: Option<bool>) -> BeltPickup<'a> {
-        BeltPickup { kind, quality, belt_speed: 60.0, layout: "side-straight", near_lane: Some(1), lanes: vec![(Some(&IRON_PLATE), 4.0, end), (Some(&IRON_PLATE), 4.0, end)], unknown: vec![false, false], items: vec![(&IRON_PLATE, hand)] }
+        BeltPickup { kind, quality, belt_speed: 60.0, layout: "side-straight", near_lane: Some(1), lanes: vec![(Some(&IRON_PLATE), 4.0, end), (Some(&IRON_PLATE), 4.0, end)], unknown: vec![false, false], physical_lines: None, items: vec![(&IRON_PLATE, hand)] }
     }
 
     #[test]
@@ -576,6 +671,56 @@ mod tests {
         assert_eq!([rare(false), rare(true), single(false), single(true)], [true, true, false, true]);
     }
 
+    /// The refusal of a pickup at a bend with physical line 1 on lane 1 and line 2 on lane 2, as the build asks for it
+    fn at_bend(kind: &str, quality: &str, hand: f64, layout: &str, lanes: [bool; 2], end: Option<bool>) -> Option<String> {
+        let mut p = pickup(kind, quality, hand, end);
+        (p.layout, p.physical_lines) = (layout, Some([1, 2].as_slice()));
+        for (lane, filled) in p.lanes.iter_mut().zip(lanes) {
+            if !filled { lane.0 = None }
+        }
+        refusal(&p)
+    }
+
+    /// At a bend every inserter as recorded, with the hand of all the research; the lane use is read from the physical lines
+    #[test]
+    fn pickups_at_a_bend_run_as_recorded() {
+        for layout in ["bend-right-upstream", "bend-right-open-side", "bend-right-terminal", "bend-left-upstream", "bend-left-open-side", "bend-left-terminal"] {
+            for (kind, hand) in [("inserter", 4.0), ("long-handed-inserter", 4.0), ("fast-inserter", 4.0), ("bulk-inserter", 12.0), ("stack-inserter", 16.0)] {
+                for lanes in [[true, true], [true, false], [false, true]] {
+                    assert_eq!(at_bend(kind, "epic", hand, layout, lanes, Some(true)), None, "{kind} {layout} {lanes:?}");
+                }
+            }
+        }
+        // an uncommon stack inserter differs on the longer line alone: line 1 of a right bend, line 2 of a left one
+        let uncommon = |layout, lanes| at_bend("stack-inserter", "uncommon", 16.0, layout, lanes, Some(false)).is_none();
+        assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-right-upstream", lanes)), [false, true, false]);
+        assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-left-upstream", lanes)), [true, false, false]);
+        // a lane that states no end is judged with both supplies
+        let normal = |end| at_bend("inserter", "normal", 4.0, "bend-left-open-side", [true, true], end).is_none();
+        assert_eq!([Some(true), Some(false), None].map(normal), [true, false, false]);
+        // one lane on physical line 2: it is the preferred lane of the configuration, and the far one of the recordings
+        let mut one_lane = pickup("stack-inserter", "uncommon", 16.0, Some(false));
+        (one_lane.layout, one_lane.physical_lines) = ("bend-right-upstream", Some([2].as_slice()));
+        one_lane.lanes.truncate(1);
+        one_lane.unknown.truncate(1);
+        assert_eq!(refusal(&one_lane), None);
+        one_lane.physical_lines = Some(&[1]);
+        assert!(refusal(&one_lane).is_some());
+    }
+
+    /// The right bend's upstream pickup without its physical lines was measured with the legendary stack inserter only
+    #[test]
+    fn a_bend_without_its_physical_lines_is_refused_for_the_other_inserters() {
+        for (kind, quality, hand) in [("inserter", "legendary", 4.0), ("long-handed-inserter", "epic", 4.0), ("fast-inserter", "normal", 4.0), ("bulk-inserter", "epic", 12.0), ("stack-inserter", "epic", 16.0)] {
+            let mut p = pickup(kind, quality, hand, Some(true));
+            p.layout = "bend-right-upstream";
+            assert!(refusal(&p).is_some(), "{quality} {kind}");
+        }
+        let mut legacy = pickup("stack-inserter", "legendary", 16.0, Some(true));
+        legacy.layout = "bend-right-upstream";
+        assert_eq!(refusal(&legacy), None);
+    }
+
     #[test]
     fn a_layout_and_lane_use_has_one_place() {
         for (at, place) in PLACES.iter().enumerate() {
@@ -597,6 +742,10 @@ mod tests {
             &"uncommon bulk-inserter hand 12, transport-belt stack 1, backed, front-entrance, both",
             &"uncommon stack-inserter hand 15, transport-belt stack 1, backed, front-entrance, both",
             &"uncommon stack-inserter hand 16, transport-belt stack 1, backed, front-entrance, both",
+            &"rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, both",
+            &"rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, near",
+            &"rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, both",
+            &"rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, far",
         ]);
     }
 

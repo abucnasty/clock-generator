@@ -211,6 +211,14 @@ const EVERY_COMBINATION = {
 /** In front of an underground belt's exit the belt ends, so its lanes are backed up */
 const FRONT_EXIT = { ...EVERY_COMBINATION, supplies: ["backed"] } as const;
 
+/** At a bend each kind was recorded with the hand of all the research only, on a turbo belt with belt stacks of 4 */
+const BEND = {
+    ...EVERY_COMBINATION, belts: ["turbo-transport-belt"], stacks: [4], limits: "at a bend only a turbo belt with belt stacks of 4",
+    hands: Object.fromEntries(Object.entries(EVERY_HAND).map(([kind, hands]) => [kind, hands.slice(-1)])),
+} as const;
+/** A bend where the belt ends */
+const BEND_END = { ...BEND, supplies: ["backed"] } as const;
+
 /**
  * The belt pickups recorded in the game for every inserter, one entry for each layout and lane use. The recordings and
  * their replay: tests/core/replays/belt-pickup-kinds.test.ts.
@@ -243,6 +251,25 @@ export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
     { layout: "over-hood-exit", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "over-hood-exit", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "over-hood-exit", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    // near is line 1 of the bend, and far line 2
+    { layout: "bend-right-upstream", lanes: "both", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-open-side", lanes: "both", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-terminal", lanes: "both", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-left-upstream", lanes: "both", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-open-side", lanes: "both", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-terminal", lanes: "both", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-right-upstream", lanes: "near", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-open-side", lanes: "near", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-terminal", lanes: "near", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-left-upstream", lanes: "near", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-open-side", lanes: "near", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-terminal", lanes: "near", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-right-upstream", lanes: "far", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-open-side", lanes: "far", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-terminal", lanes: "far", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-left-upstream", lanes: "far", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-open-side", lanes: "far", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-terminal", lanes: "far", ...BEND_END, clears_not_tested_warning: true },
 ];
 
 export function beltPickupKeyText(key: BeltPickupKey): string {
@@ -430,6 +457,48 @@ export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "epic inserter hand 4, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
     "normal long-handed-inserter hand 1, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
     "normal long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
+    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
+    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, both",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
+    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
+    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, near",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
+    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
+    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "epic long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "rare bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
+    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
+    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, both",
+    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
+    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
+    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, far",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
+    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "epic long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "rare bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
+    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
+    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
+    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
+    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
 ];
 
 /** A recording of the legendary stack inserter in which the simulator differs from the game */

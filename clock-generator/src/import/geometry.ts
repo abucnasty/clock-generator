@@ -430,7 +430,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
             problem("bad-direction", e);
             continue;
         }
-        const arm: Arm = { position: e.position, direction: e.direction, mirror: e.mirror };
+        const arm: Arm = { name: e.name, quality: read.get(e.entity_number)?.quality ?? "normal", position: e.position, direction: e.direction, mirror: e.mirror };
         arm_of.set(e.entity_number, arm);
         const at = (v: Point): Point => {
             const t = turnedVector(v, e.direction);

@@ -32,10 +32,11 @@ The [glossary](glossary.md) illustrates each approach. This field records geomet
 each stack relative to the inserter.
 
 For bends, `pickup_length: 1` marks the pickup tile. The model uses the curved line lengths above.
-Bend pickups require a turbo belt and a legendary stack inserter. Version 4 uses a hand of 16 and stacks of four.
+Bend pickups require a turbo belt with stacks of four. Every electric inserter can take from a bend, with the hand that all
+the research gives it. The long-handed inserter stands two tiles from the bend.
 The recorded facings cover upstream, open-side and terminal pickups on both turns.
 Both mirror settings are supported for those facings.
-For an upstream pickup on a right bend with only physical line 2, the inserter must be mirrored.
+For an upstream pickup on a right bend with only physical line 2, a legendary stack inserter must be mirrored.
 The generator refuses other bend pickups. One belt feeding the bend is through supply.
 An additional input from another direction can side-load the pickup.
 
@@ -58,7 +59,8 @@ result: the drop stays a drop onto that belt.
 
 - `supported`: a positive model declaration, `model: "belt"`, native `entity_type`, and the matching layout,
   reach and preferred lane. Version 2 identifies the ordinary straight and underground layouts.
-  Version 3 identifies the original unmirrored `bend-right-upstream` layout with preferred lane 1.
+  Version 3 identifies the original `bend-right-upstream` layout with preferred lane 1. Only the unmirrored legendary
+  stack inserter has it.
   Version 4 identifies the recorded bends with explicit line mapping.
   The `pickup_lane_lines` field lists the physical lines in configured lane order.
   Version 1 straight-belt captures remain valid. Version 1 underground captures require recapture.

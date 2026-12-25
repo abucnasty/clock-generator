@@ -12,7 +12,7 @@ import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 import { Entity } from "../entities/entity";
 import { EntityId } from "../entities/entity-id";
 import { itemsPutInto } from "../entities/chest/items-put-into";
-import { assertInsertersInScope, beltPickupSinkRefusal, cellOf, cellOfFacts, insertersScopeProblem, type BeltPickupCell, type BeltPickupFacts } from "./inserter-scope";
+import { assertInsertersInScope, beltPickupKeysOf, beltPickupSinkRefusal, cellOf, cellOfFacts, insertersScopeProblem, type BeltPickupCell, type BeltPickupFacts } from "./inserter-scope";
 import { BELT_PICKUP_PLACES, beltPickupKeyText, beltPickupRecordedKeys, type BeltPickupKey, type BeltPickupPlace } from "../entities/inserter/metadata/inserter-spec";
 import { BeltPickupSinkError } from "./errors";
 import { createInserterCoverageValidator, validateInserterCoverage } from "./inserter-coverage-validator";
@@ -375,6 +375,94 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         }
         expect(cellOfFacts(facts({ prototype: "stack-inserter", quality: "legendary", hand: 20, layout: "bend-right-upstream", belt: null,
             lanes: [{ item: { name: "iron-plate", quality: "normal" }, stack: 2, end: null }, { item: { name: "copper-plate", quality: "normal" }, stack: 4, end: null }], items: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }))).toEqual({ outcome: "legacy" });
+    });
+});
+
+describe("another inserter than the legendary stack inserter at a bend", () => {
+    const BENDS = ["bend-right-upstream", "bend-right-open-side", "bend-right-terminal", "bend-left-upstream", "bend-left-open-side", "bend-left-terminal"];
+    const HANDS = { "inserter": 4, "long-handed-inserter": 4, "fast-inserter": 4, "bulk-inserter": 12, "stack-inserter": 16 };
+    type Lane = BeltPickupFacts["lanes"][number];
+    const plate = (fields: Partial<Lane> = {}): Lane => ({ item: itemRef("iron-plate"), stack: 4, end: "dead_end", ...fields });
+    const empty: Lane = { item: null, stack: 4, end: null };
+    /** A legendary bulk inserter at the open side of a right bend, on backed-up lanes with the plates on both */
+    const at = (fields: Partial<BeltPickupFacts> = {}) => facts({ quality: "legendary", layout: "bend-right-open-side", pickup_lane_lines: [1, 2], lanes: [plate(), plate()], ...fields });
+    const cell = (fields: Partial<BeltPickupFacts> = {}) => refusedAs(cellOfFacts(at(fields)));
+
+    it.each(BENDS)("runs with each kind and its hand of all the research at %s, backed up", layout => {
+        for (const [prototype, hand] of Object.entries(HANDS)) {
+            const quality = prototype === "stack-inserter" ? "epic" : "legendary";
+            for (const [lanes, use] of [[[plate(), plate()], "both"], [[plate(), empty], "near"], [[empty, plate()], "far"]] as const) {
+                expect(cellOfFacts(at({ prototype, quality, hand, layout, lanes })), `${prototype}, ${use}`)
+                    .toEqual({ outcome: "admitted", keys: [{ kind: prototype, quality, hand, belt: "turbo-transport-belt", stack: 4, supply: "backed", layout, lanes: use }] });
+            }
+        }
+    });
+
+    it("is read by the physical line of each lane, whichever lane of the configuration it is", () => {
+        const keyOf = (fields: Partial<BeltPickupFacts>) => { const made = cellOfFacts(at(fields)); return made.outcome === "admitted" ? made.keys.map(key => key.lanes) : made.outcome; };
+        // lane 1 of the configuration is physical line 2
+        expect(keyOf({ pickup_lane_lines: [2, 1], near_lane: 2, lanes: [plate(), empty] })).toEqual(["far"]);
+        expect(keyOf({ pickup_lane_lines: [2, 1], near_lane: 2, lanes: [empty, plate()] })).toEqual(["near"]);
+        // a belt with one lane: the lane that is taken from first is lane 1 on either line
+        expect(keyOf({ pickup_lane_lines: [1], near_lane: 1, lanes: [plate()] })).toEqual(["near"]);
+        expect(keyOf({ pickup_lane_lines: [2], near_lane: 1, lanes: [plate()] })).toEqual(["far"]);
+        // an uncommon stack inserter differs from the game on the longer line alone
+        const moving = plate({ end: "infinite" });
+        const uncommon = (line: 1 | 2) => cell({ prototype: "stack-inserter", quality: "uncommon", hand: 16, layout: "bend-right-upstream", pickup_lane_lines: [line], near_lane: 1, lanes: [moving] })[0];
+        expect([uncommon(1), uncommon(2)]).toEqual(["not matched", "admitted"]);
+    });
+
+    it("is refused outside a turbo belt, belt stacks of 4 and the hand of all the research", () => {
+        for (const belt of ["transport-belt", "fast-transport-belt", "express-transport-belt"]) expect(cell({ belt })).toEqual(["not recorded", "This bend pickup requires a turbo belt."]);
+        for (const stack of [1, 2, 3]) expect(cell({ lanes: [plate({ stack }), plate({ stack })] })).toEqual(["not recorded", "This bend pickup requires belt stacks of four."]);
+        for (const [prototype, full] of Object.entries(HANDS)) for (const hand of [1, full - 1, full + 1]) {
+            expect(cell({ prototype, hand }), `${prototype}, hand ${hand}`).toEqual(["not recorded", `This bend pickup requires a hand of ${full}.`]);
+        }
+    });
+
+    it("is refused for an item that stacks to less than its hand, which the legendary stack inserter still takes", () => {
+        const taking = (name: string) => ({ lanes: [plate({ item: itemRef(name) }), plate({ item: itemRef(name) })], items: [itemRef(name)] });
+        // barrels stack to 10, nuclear fuel to 1
+        expect(cell(taking("water-barrel"))).toEqual(["not recorded", "This bend pickup requires a hand of 12."]);
+        expect(cell({ prototype: "stack-inserter", quality: "rare", hand: 16, ...taking("water-barrel") })).toEqual(["not recorded", "This bend pickup requires a hand of 16."]);
+        expect(cell({ prototype: "fast-inserter", hand: 4, ...taking("nuclear-fuel") })).toEqual(["not recorded", "This bend pickup requires a hand of 4."]);
+        expect(cell({ prototype: "fast-inserter", hand: 4, ...taking("water-barrel") })).toEqual(["admitted"]);
+        expect(cell({ prototype: "stack-inserter", hand: 16, ...taking("water-barrel") })).toEqual(["admitted"]);
+    });
+
+    it("needs dead ends where the belt ends, and the same item with the same end on both lanes", () => {
+        for (const end of ["infinite", null, "unknown"] as const) {
+            expect(cell({ layout: "bend-left-terminal", lanes: [plate({ end }), plate({ end })] })).toEqual(["not recorded", "A terminal bend needs a dead end on each pickup lane."]);
+        }
+        const alike = ["not recorded", "Both bend lanes must carry the same item with matching lane ends."];
+        expect(cell({ lanes: [plate(), plate({ item: itemRef("copper-plate") })], items: [itemRef("iron-plate"), itemRef("copper-plate")] })).toEqual(alike);
+        expect(cell({ lanes: [plate(), plate({ end: "infinite" })] })).toEqual(alike);
+    });
+
+    it("is refused where its recordings do not match, with both supplies judged for a lane that states no end", () => {
+        const normal = (end: Lane["end"]) => cell({ prototype: "inserter", quality: "normal", hand: 4, lanes: [plate({ end }), plate({ end })] });
+        expect(normal("dead_end")).toEqual(["admitted"]);
+        for (const end of ["infinite", null, "unknown"] as const) {
+            expect(normal(end)).toEqual(["not matched", "picking up from a belt with a normal inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet: this combination does not match the game recordings. "
+                + "The nearest supported combination: an uncommon inserter with hand 4 on belt stack 4 of a turbo-transport-belt"]);
+        }
+    });
+
+    it("is refused without its physical lines, the form of the right bend's upstream pickup that only the legendary stack inserter was measured with", () => {
+        const older = { layout: "bend-right-upstream", pickup_lane_lines: undefined };
+        for (const [prototype, hand] of Object.entries(HANDS)) {
+            expect(cell({ prototype, quality: "epic", hand, ...older }), prototype).toEqual(["layout", expect.stringMatching(/ is not supported yet: this combination is not in the game recordings \(a bend pickup without its physical lines\)\. Paste the blueprint of the build again$/)]);
+        }
+        expect(cell({ prototype: "stack-inserter", hand: 16, ...older })).toEqual(["legacy"]);
+    });
+
+    it("gives no recorded key to the older form of the legendary stack inserter, so its recordings clear no warning there", () => {
+        const bend = (source: object) => {
+            const config = fed({ source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "bend-right-upstream", ...source } });
+            return beltPickupKeysOf(config, config.inserters[0]);
+        };
+        expect(bend({})).toBeNull();
+        expect(bend({ pickup_lane_lines: [1, 2] })).toEqual([expect.objectContaining({ kind: "stack-inserter", quality: "legendary", hand: 16, layout: "bend-right-upstream", lanes: "both" })]);
     });
 });
 

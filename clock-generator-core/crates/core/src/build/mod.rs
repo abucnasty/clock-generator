@@ -787,7 +787,10 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         }
         let physical_lines = physical_pickup_lines(&c.source, &layout, b.lanes.len()).map_err(|problem| format!("{id}: {problem}"))?;
         if admit_belt_pickups && physical_lines.is_some() {
-            belt_pickup_keys::mapped_bend_refusal(prototype, quality, stack_size, b, &items, layout.ends_with("-terminal"))
+            // the hand for each item that the belt carries, cut to what the item stacks to
+            let hands: Vec<f64> = b.lanes.iter().filter_map(|lane| lane.item.as_ref()).filter(|item| items.contains(item))
+                .map(|item| libm::fminimum(stack_size, data.stack_size(item).unwrap_or(f64::INFINITY))).collect();
+            belt_pickup_keys::mapped_bend_refusal(prototype, quality, stack_size, &hands, b, &items, layout.ends_with("-terminal"))
                 .map_err(|problem| format!("{id}: {problem}"))?;
         }
         belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length, physical_lines });
@@ -1395,9 +1398,6 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
     // the belt pickup lookup (belt_pickup_keys.rs), on the lane ends the config states
     for a in listed.iter().filter(|a| admit_belt_pickups && a.belt_source.is_some()) {
         let (src, b) = (a.belt_source.as_ref().expect("a belt pickup"), &belts.iter().find(|(k, _)| *k == a.source.1).ok_or(format!("{}: no belt {}", a.id, a.source.1))?.1);
-        if src.physical_lines.is_some() {
-            continue;
-        }
         let pickup = belt_pickup_keys::BeltPickup {
             kind: &a.kind.0,
             quality: &a.kind.1,
@@ -1406,6 +1406,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             near_lane: src.near_lane,
             lanes: b.lanes.iter().map(|l| (l.item.as_ref(), l.stack, l.stated_end)).collect(),
             unknown: b.lanes.iter().map(|l| l.stated_unknown).collect(),
+            physical_lines: src.physical_lines.as_deref(),
             items: a.items.iter().zip(a.hands.iter().copied()).collect(),
         };
         if let Some(why) = belt_pickup_keys::refusal(&pickup) {
@@ -1627,13 +1628,50 @@ mod tests {
         }
     }
 
+    /// The ordinary build runs a bend for every inserter with the hand of all the research, on a turbo belt with stacks of 4
+    #[test]
+    fn a_bend_runs_with_every_inserter_within_its_limits() {
+        let data = game_data();
+        let built = |(kind, quality, hand): (&str, &str, u32), layout: &str, lines: Option<Vec<u8>>, item: &str, end: &str, change: &dyn Fn(&mut Config)| {
+            let item = ItemRef::normal(item);
+            let mut config = quality_pickup_config(&[item.clone(), item.clone()], std::slice::from_ref(&item),
+                json!({"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "storage_size": 48, "item_filter": item}), (kind, quality, hand), layout, end);
+            config.inserters[0].source.pickup_lane_lines = lines;
+            change(&mut config);
+            build_of(&config, &data).err()
+        };
+        let as_is = |_: &mut Config| {};
+        let bends = ["bend-right-upstream", "bend-right-open-side", "bend-right-terminal", "bend-left-upstream", "bend-left-open-side", "bend-left-terminal"];
+        for layout in bends {
+            for (kind, hand) in [("inserter", 4), ("long-handed-inserter", 4), ("fast-inserter", 4), ("bulk-inserter", 12), ("stack-inserter", 16)] {
+                let at = |arm, item, change: &dyn Fn(&mut Config)| built(arm, layout, Some(vec![1, 2]), item, "dead_end", change);
+                assert_eq!(at((kind, "epic", hand), "iron-plate", &as_is), None, "{kind} {layout}");
+                for (why, refused) in [
+                    (at((kind, "epic", hand - 1), "iron-plate", &as_is), format!("inserter:7: This bend pickup requires a hand of {hand}.")),
+                    // an item that stacks to less than the hand cuts it
+                    (at((kind, "epic", hand), "nuclear-fuel", &as_is), format!("inserter:7: This bend pickup requires a hand of {hand}.")),
+                    (at((kind, "epic", hand), "iron-plate", &|config| config.belts[0].lanes[1].stack_size = 3.0), "inserter:7: This bend pickup requires belt stacks of four.".into()),
+                ] {
+                    assert_eq!(why.as_deref(), Some(refused.as_str()), "{kind} {layout}");
+                }
+                assert!(at((kind, "epic", hand), "iron-plate", &|config| config.belts[0].kind = "express-transport-belt".into()).is_some(), "{kind} {layout} on an express belt");
+            }
+            assert_eq!(built(("stack-inserter", "legendary", 16), layout, Some(vec![1, 2]), "nuclear-fuel", "dead_end", &as_is), None, "the legendary stack inserter takes it as before, {layout}");
+        }
+        let normal = ("inserter", "normal", 4);
+        assert!(built(normal, "bend-left-open-side", Some(vec![1, 2]), "iron-plate", "infinite", &as_is).expect("it differs from the game").contains("is not supported yet"));
+        assert_eq!(built(normal, "bend-left-open-side", Some(vec![1, 2]), "iron-plate", "dead_end", &as_is), None);
+        assert!(built(("fast-inserter", "legendary", 4), "bend-right-upstream", None, "iron-plate", "dead_end", &as_is).expect("no physical lines").contains("is not supported yet"));
+        assert_eq!(built(("stack-inserter", "legendary", 16), "bend-right-upstream", None, "iron-plate", "dead_end", &as_is), None);
+    }
+
     /// The build for the replay of a recording runs a bend and the end of a straight belt with every inserter, belt and stack
     #[test]
     fn the_replays_build_refuses_no_bend_and_no_straight_belt_end() {
         let data = game_data();
         for (layout, near, refused) in [("bend-left-open-side", 1, "This bend pickup requires"), ("bend-right-upstream", 1, "bend"), ("front-straight-end", 2, "This front pickup requires")] {
             for (kind, quality, hand, belt, stack) in [
-                ("long-handed-inserter", "normal", 4, "turbo-transport-belt", 4.0), ("stack-inserter", "legendary", 15, "turbo-transport-belt", 4.0),
+                ("long-handed-inserter", "normal", 1, "turbo-transport-belt", 4.0), ("stack-inserter", "legendary", 15, "turbo-transport-belt", 4.0),
                 ("stack-inserter", "legendary", 16, "fast-transport-belt", 4.0), ("stack-inserter", "legendary", 16, "turbo-transport-belt", 2.0),
             ] {
                 let iron = ItemRef::normal("iron-plate");

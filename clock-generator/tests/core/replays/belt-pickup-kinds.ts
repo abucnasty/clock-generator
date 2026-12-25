@@ -9,7 +9,7 @@
 import fs from "fs";
 import path from "path";
 import { itemRef } from "../../../src/data/item-ref";
-import { pickupLengthForLayout, type BeltPickupLayout } from "../../../src/common/belt-pickup-layout";
+import { pickupLaneLength, pickupLengthForLayout, type BeltPickupLayout } from "../../../src/common/belt-pickup-layout";
 import { ConfigSchema } from "../../../src/config/schema";
 import type { Config } from "../../../src/config";
 import { game_fixture_paths } from "../../game/helpers/fixture-paths";
@@ -398,12 +398,16 @@ function handsOnProductLanes(trace: KindTrace, two: TwoItems, phases: [number, n
     return { held: [0, ...hands.map(hand => hand.quantity)], in_hand: [null, ...hands.map(({ item }) => item === null ? null : two.items.indexOf(item.name))] };
 }
 
-/** The stream phase of each lane at a moving trace's first sample: where its first stack stands in its 64/256 tile of spacing, in steps of 8; an empty lane has the other's */
+/**
+ * The stream phase of each lane at a moving trace's first sample: where its first stack stands in its 64/256 tile of spacing, in steps of 8; an empty lane has the other's.
+ * The stacks stand on whole steps upstream of a bend. Its arcs are 295 and 106 long, so on them each stack stands 7 or 2 past a step.
+ */
 function recordedPhases(trace: KindTrace): [number, number] {
+    const pastAStep = (lane: number) => trace.key.layout.startsWith("bend-") ? pickupLaneLength(trace.key.layout, lane + 1) * 256 % 8 : 0;
     const of = (line: number[]) => (line[0]! % 64) / 8;
     const nominal = of(trace.lines[0]!.find(line => line.length > 0)!);
     const phases = trace.lines[0]!.map(line => line.length === 0 ? nominal : of(line)) as [number, number];
-    if (!phases.every(Number.isInteger)) throw new Error(`${trace.id}: a first stack that is not on a step of the stream`);
+    if (!trace.lines[0]!.every((line, lane) => line.length === 0 || (line[0]! - pastAStep(lane)) % 8 === 0)) throw new Error(`${trace.id}: a first stack that is not on a step of the stream`);
     return phases;
 }
 

@@ -2,9 +2,9 @@
 
 Factorio 2.1.24 (Space Age), recorder mod `clock-generator-recorder` 0.12.0, recorded headless on the harness save on
 2026-12-09 and 2026-12-10; the sets straight one lane, underground both lanes and underground one lane, the start phases
-beside an underground belt and with the item on one lane, and the recordings of two items with recorder 0.12.3 on 2026-12-24; the sets in line and their start phases with
-recorder 0.12.3 on 2026-12-25. 50,617 traces of one inserter that takes from a belt beside
-it or in line with it: iron plates into a chest, or [two items](#two-items-on-the-two-lanes) into a machine, emptied every tick. The replay (`tests/core/replays/belt-pickup-kinds*.test.ts`) runs each one on the core's tick. It builds
+beside an underground belt and with the item on one lane, and the recordings of two items with recorder 0.12.3 on 2026-12-24; the sets in line, the set bends and their start phases with
+recorder 0.12.3 on 2026-12-25. 53,917 traces of one inserter that takes from a belt beside
+it, in line with it or at a bend: iron plates into a chest, or [two items](#two-items-on-the-two-lanes) into a machine, emptied every tick. The replay (`tests/core/replays/belt-pickup-kinds*.test.ts`) runs each one on the core's tick. It builds
 every key with no belt pickup refused (the part option `any_belt_pickup`), so a key that the simulator does not run yet
 is still held against its recording; the table of the keys that run is `inserter-spec.ts` (`BELT_PICKUP_PLACES` and
 `BELT_PICKUP_NOT_ADMITTED`). [recorded-sets.json](recorded-sets.json) describes the sets to the replay and to the cutter.
@@ -22,8 +22,9 @@ is still held against its recording; the table of the keys that run is `inserter
 | in line, one item | `in-line-one-item/` | 13,200 | 0 to 600 | the inserter stands in front of an underground belt's entrance or exit, or behind an exit and reaches over its hood; the item is on both lanes, on the near lane only, or on the far lane only; the kinds, qualities, hands, belt tiers and belt stacks of the matrix; moving and under backpressure, in front of an exit under backpressure only |
 | in line, two items | `in-line-two-items/` | 4,400 | 0 to 600 | the same places, with an item of its own on each lane and a machine that always takes both |
 | in line, two items, one kept | `in-line-two-items-keep/` | 4,565 | 0 to 600 | the same, with a machine that takes no more of the near lane's item for 240 of every 480 ticks; with a mirrored game of each place |
+| bends | `bends/` | 900 | 0 to 600 | the pickup tile is a right or a left bend, and the inserter stands opposite the way out (upstream), opposite the way in (open side) or in front of the last tile (terminal); the item is on both lanes, on line 1 only (near) or on line 2 only (far); the kinds and qualities with the hand of all the research; turbo, belt stack 4, moving and under backpressure, at a terminal bend under backpressure only; with a mirrored game of each bend |
 | window | `window/` | 12 | 0 to 600 | a circuit condition open 2 or 3 ticks in every 6; turbo under backpressure, belt stacks 1 and 4; legendary and normal bulk inserter, legendary stack inserter |
-| start phase | `start-phase/` | 1,840 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts, belt stack 4: a straight belt of each of the four tiers with the item on both lanes, and a turbo belt with the item on one lane and with two items, straight, entrance and exit, and with the item on both lanes, entrance and exit; and in front of an entrance and over the hood of an exit, each with the item on both lanes, on one lane and with two items |
+| start phase | `start-phase/` | 4,240 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts, belt stack 4: a straight belt of each of the four tiers with the item on both lanes, and a turbo belt with the item on one lane and with two items, straight, entrance and exit, and with the item on both lanes, entrance and exit; and in front of an entrance and over the hood of an exit, each with the item on both lanes, on one lane and with two items; and at an upstream and an open-side bend, with the item on both lanes and on one lane |
 | sparse | `sparse/` | 120 | 0 to 3,000 | one stack on each lane every 20 to 60 ticks (a lane that is not saturated); moving turbo belt, belt stacks 1 and 4 |
 
 20 keys of `BELT_PICKUP_NOT_ADMITTED` are of the set underground one lane: the basic inserter that takes from the
@@ -53,6 +54,20 @@ The keys of two items that differ only in their recording with one item kept dif
 no longer kept. The mirrored games differ in the same samples as the others. The everyday tests replay 825, 275 and 440 traces of
 the three sets, turbo belts with stacks of 4.
 
+42 keys are of the set bends. The outer lane is the longer one: line 1 of a right bend, line 2 of a left one. In each of these keys the held
+count is the first that differs.
+
+| Pickup | Lanes | Inserters |
+|---|---|---|
+| upstream, moving | outer, both | the uncommon basic, bulk and stack inserter |
+| upstream, backpressure | outer, both | the rare basic inserter |
+| open side, moving | outer, both | the normal basic, epic fast, and uncommon and rare stack inserter |
+| open side, moving | inner | the normal basic, uncommon and epic long-handed, rare bulk and rare stack inserter |
+
+10 of them differ only at some of the shifted starts. At a terminal bend every recording matches, and so does every one of the legendary stack
+inserter. A left bend gives the same traces as a right one with the lanes swapped, and a mirrored inserter the same as one that is not
+mirrored. The everyday tests replay the whole set.
+
 The legendary stack inserter in front of an entrance has a mismatch in 136 traces, all on a moving belt: on transport and fast belts
 with every belt stack and hand, and on a turbo belt with stacks of 4 at every second start phase. It takes the first stack in reach at once
 (sample 1), and the game's hand takes it later. In these recordings it takes as many items as in the game, up to two ticks earlier.
@@ -75,7 +90,8 @@ five hands: one lane of single items on a transport belt brings 75 items, so a s
 needs four. 224 traces have four. 108 are of the sets in line. Beside the belt with one item, on a straight belt they are 20: hand 16 in every quality on either lane, moving
 and under backpressure. At the entrance they are 22: hand 16 in every quality on either lane, and the normal quality with hand 15 on the far
 lane, each moving and under backpressure. At the exit they are 23: the same, and the normal quality with hand 15 on the near lane, moving. With
-two items they are 51: a hand takes one lane's.
+two items they are 51: a hand takes one lane's. Six traces of the set bends have one delivery: the normal basic inserter that takes
+from the outer lane of a moving bend at its open side catches one stack and no more.
 
 Each file is one game: `{game, recorder, traces}`. The fields of a trace are listed at the top of
 [cut-fixture.py](cut-fixture.py).
@@ -132,8 +148,8 @@ Every run sends each key of the table through the generator and the core.
 4. `clears_not_tested_warning` on the place ends the "not tested" warning of the legendary stack inserter there, except
    for a hand that was not recorded and for a known mismatch.
 
-A mapped bend and a pickup in front of a straight belt's last tile need code of their own before the generator admits them for
-another inserter. The replay already builds them (see [the other places](#other-places-to-record)). For a place with the lane use `two-items` the
+A pickup in front of a straight belt's last tile needs code of its own before the generator admits it for
+another inserter. The replay already builds it (see [the other places](#other-places-to-record)). For a place with the lane use `two-items` the
 recordings of the same place with one item on the far lane decide too (`farLaneAloneDiffers`).
 
 ## Two items on the two lanes
@@ -164,7 +180,7 @@ A game with one item gets the same script as before, byte for byte.
 
 ## Other places to record
 
-No set is of bends and of a straight belt's last tile yet, because the generator admits them for the legendary stack inserter only. The folder `new/`
+No set is of a straight belt's last tile yet, because the generator admits it for the legendary stack inserter only. The folder `new/`
 holds one game for each kind of place, 7 games with 385 traces in 86,005 bytes: in front of an entrance (mirrored), in front of
 an exit, over the hood (mirrored), in front of a straight belt's last tile (mirrored), and a bend with an upstream, an open-side
 and a terminal pickup. The everyday tests replay them (`belt-pickup-kinds-new.test.ts`). 372 traces match. The test names the
@@ -211,12 +227,13 @@ One game for each kind of place:
 <moving|backed>` with, per set: `--cells full --ticks 3000` (matrix); `--at entrance|exit` (underground);
 `--cells full --at entrance|exit --lanes 1|2 --ticks 620` (underground one lane);
 `--cells full --at front-entrance|front-exit|over-hood-exit --lanes both|1|2|two-items --ticks 620`, and with `--keep 1,240,480` or, mirrored, `--mirror yes --keep 2,240,480` (in line);
-`--lanes 1|2` (one lane); `--cells full --lanes 1|2 --ticks 620` (straight one lane); `--cells full --at entrance|exit --ticks 620` (underground both lanes); `--window 2,6` or `--window 3,6` (window); `--warmup 400` to `407 --ticks 400` (start phase; with the item on one lane also `--lanes 1|2`, with two items `--lanes two-items`, beside an underground belt `--at entrance|exit`, in line with one `--at front-entrance|over-hood-exit`);
+`--at bend-right-upstream`, and the other bends, `--lanes both|1|2 --ticks 620`, and with `--mirror yes` (bends);
+`--lanes 1|2` (one lane); `--cells full --lanes 1|2 --ticks 620` (straight one lane); `--cells full --at entrance|exit --ticks 620` (underground both lanes); `--window 2,6` or `--window 3,6` (window); `--warmup 400` to `407 --ticks 400` (start phase; with the item on one lane also `--lanes 1|2`, with two items `--lanes two-items`, beside an underground belt `--at entrance|exit`, in line with one `--at front-entrance|over-hood-exit`, at a bend `--at` with the bend);
 `--cells full --lanes two-items --ticks 620`, beside an underground belt with `--at entrance|exit` (two items), and with
 `--keep 2,240,480` (two items, one kept); `--feed-every <N>` (sparse). The smaller sets take a cells file: the normal and the legendary inserter of each kind
-at the hand that all the research gives. The recorder has got more options since it made the recordings. Run again for
+at the hand that all the research gives. The set bends and its start phases take one with every quality of each kind at that hand. The recorder has got more options since it made the recordings. Run again for
 the matrix's `turbo-s4-moving-lboth`, it gave the same 55 traces. Then `python3 -I cut-fixture.py <recordings> .`
 (`--check` counts only; `--set <name>` cuts one set and needs only its recordings; `--games` cuts the games of a folder
 that belong to no set yet, for the replay of a folder; `--self-test` runs the hand-made checks of the departure marker).
 The cutter stops before it writes anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to
-13,755,706.
+14,156,237.

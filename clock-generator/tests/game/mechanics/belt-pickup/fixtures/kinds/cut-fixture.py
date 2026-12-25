@@ -208,6 +208,13 @@ def deliveries_needed(trace):
     return min(5, (brought - 1) // key["hand"])
 
 
+def gets_one_hand(key):
+    """The normal basic inserter that takes from the longer lane of a moving bend at its open side: it brings one hand and
+    then catches no stack again. The longer lane is lane 1 (near) of a right bend and lane 2 (far) of a left one."""
+    longer = {"bend-right-open-side": "near", "bend-left-open-side": "far"}.get(key["layout"])
+    return key["kind"] == "inserter" and key["quality"] == "normal" and key["supply"] == "moving" and longer is not None and key["lanes"] in ("both", longer)
+
+
 def complete(name, trace):
     """The completion rule of the trace's set"""
     deliveries = len(trace["hands"])
@@ -216,6 +223,8 @@ def complete(name, trace):
         ok = deliveries >= 1 and trace["hands"][0][4] == key["hand"]
     elif feed_every > 1 and key["kind"] == "inserter" and key["quality"] == "normal" and key["hand"] > 1:
         ok = deliveries == (1 if key["stack"] == 4 and feed_every in (21, 22, 25) else 0)
+    elif gets_one_hand(key):
+        ok = deliveries == 1
     else:
         ok = deliveries >= deliveries_needed(trace)
     if not ok: raise CutError(f"{trace['id']}: {deliveries} deliveries, not complete for {name}")
