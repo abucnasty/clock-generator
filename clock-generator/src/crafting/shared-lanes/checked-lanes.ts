@@ -54,8 +54,9 @@ function wordsOf(state: CheckedLaneState, copies: number): { label: string; sent
                 sentence: `${one ? "It waits" : "They wait"} for the output belt.${still}` };
         }
         case "rate_fits":
-            return { label: "Rate fits", sentence: `The ${figure(copies)} copies together drop no more than this lane carries. `
-                + "Not simulated: a copy that drops onto a belt that already carries the other copies' items." };
+            return { label: "Rate fits", sentence: copies > 1
+                ? `The ${figure(copies)} copies together drop no more than this lane carries. Not simulated: a copy that drops onto a belt that already carries the other copies' items.`
+                : "This build drops no more than this lane carries. Not simulated: items that already lie on the belt where it drops." };
         case "not_checked":
             return { label: "Not checked", sentence: laneNotCheckedText(state.reason) };
         case "not_run":
@@ -69,7 +70,8 @@ function laneNotCheckedText(reason: LaneNotCheckedReason): string {
     switch (reason.code) {
         case "one_copy_does_not_hold": return NOT_RUN;
         case "drop_rate_unknown": return NO_DROP_RATE;
-        case "drops_more_than_lane_carries": return `The ${figure(reason.data.copies)} copies together drop more than this lane carries.`;
+        case "drops_more_than_lane_carries": return reason.data.copies > 1
+            ? `The ${figure(reason.data.copies)} copies together drop more than this lane carries.` : "This build drops more than this lane carries.";
         case "build_drops_onto_belt": return DROPPED_ONTO;
         case "check_stopped": return sharedLanesNotChecked(reason.data.message).text;
         case "missing_feature": return sharedLanesNotChecked(reason.data.message, "missing_feature").text;
@@ -182,15 +184,15 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
             // a fact of the build, whatever the clock
             if (lane.role !== "output" && takerSpacingUnknown(config, lane.belt_id, lane.lane)) return { kind: "not_checked", reason: { code: "taker_spacing_unknown" } };
             if (!holds) return { kind: "not_run", reason: { code: "one_copy_does_not_hold" } };
+            if (!plain_output && dropped.has(key) && !modelled.has(key)) return { kind: "not_checked", reason: { code: "build_drops_onto_belt" } };
+            if (stopped !== null) {
+                return { kind: "not_checked", reason: { code: stopped.code === "missing_feature" ? "missing_feature" : "check_stopped", data: { message: stopped.reason } } };
+            }
             if (plain_output) {
                 if (together === null || together.carries_per_second === undefined) return { kind: "not_checked", reason: { code: "drop_rate_unknown" } };
                 return together.items_per_second <= together.carries_per_second + 1e-9
                     ? { kind: "rate_fits", drop_per_second: together.items_per_second, carries_per_second: together.carries_per_second }
                     : { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies } } };
-            }
-            if (dropped.has(key) && !modelled.has(key)) return { kind: "not_checked", reason: { code: "build_drops_onto_belt" } };
-            if (stopped !== null) {
-                return { kind: "not_checked", reason: { code: stopped.code === "missing_feature" ? "missing_feature" : "check_stopped", data: { message: stopped.reason } } };
             }
             if (!run) return { kind: "not_checked", reason: { code: lane.role === "output" ? "output_belt_not_run" : "lane_not_in_model" } };
             if (lane.role === "output") {

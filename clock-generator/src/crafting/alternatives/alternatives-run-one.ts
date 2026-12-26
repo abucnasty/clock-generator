@@ -496,8 +496,9 @@ export function runAlternativeOfWithModel(
         const disturbance_trial = withCopiesTrial(trial.loss.disturbance_trial, copies_trial);
         const start_dependence_note = trial.start_dependence === null ? null
             : startDependenceNote(trial.start_dependence, items => itemsPerSecondOverCopies(items, trial.clock_window_cycle, copies));
+        const product_kind = row.result.output_cycle_plan.fluid_per_cycle === undefined ? undefined : "fluid" as const;
         const loss_note = sharedLaneLossNote(shared_lane_losses);
-        const description = definition.tightened_listing?.description ?? (withResolvedName(definition, definition.description, strategy) + moved_note + shifted_note + belt_note + planning_note + asBuiltNotes(as_built, expected_output_items)
+        const description = definition.tightened_listing?.description ?? (withResolvedName(definition, definition.description, strategy) + moved_note + shifted_note + belt_note + planning_note + asBuiltNotes(as_built, expected_output_items, product_kind)
             + disturbanceTrialNote(disturbance_trial, disturbance_trial_not_tried) + loss_note
             + (start_dependence_note === null ? "" : ` ${start_dependence_note[0].toUpperCase()}${start_dependence_note.slice(1)}`) + row.description_suffix);
         // whether the run of the copies was made for this clock, and ran its output belt: what the drop note says the simulator counts
@@ -505,7 +506,7 @@ export function runAlternativeOfWithModel(
         // what a clock that holds says about the build is read from it, whether it gets back from a loss or not
         const insights = [
             ...clockInsights(trial.result, trial.held, config.machines, config.overrides?.kick_start_items ?? DEFAULT_KICK_START_ITEMS, build_names),
-            ...(disturbance_trial !== null && !disturbance_trial.survives ? [disturbanceTrialInsight(disturbance_trial, expected_output_items)] : []),
+            ...(disturbance_trial !== null && !disturbance_trial.survives ? [disturbanceTrialInsight(disturbance_trial, expected_output_items, product_kind)] : []),
             ...(deadlock_risks.length > 0 ? [deadlockRiskInsight(deadlock_risks, build_names)] : []),
             ...beltPickupNotTestedInsights(config),
             ...sideLoadedDropInsights(config),
@@ -530,7 +531,7 @@ export function runAlternativeOfWithModel(
             proof_ledger.push({ part: "recovery", status: "not_tried" });
         }
         const assessment: ClockAssessment = { holds: trial.held, disturbance_trial, proof_ledger, ...(disturbance_trial_not_tried !== undefined && { disturbance_trial_not_tried }),
-            ...(row.result.output_cycle_plan.fluid_per_cycle !== undefined && { product_kind: "fluid" }),
+            ...(product_kind !== undefined && { product_kind }),
             items_per_second: itemsPerSecondOverCopies(achieved_output_items, trial.clock_window_cycle, copies),
             wake_ups_per_minute: row.result.output_witness?.feed_gates?.wake_ups_per_minute
                 ?? as_built?.wake_ups?.wake_ups_per_minute ?? null,

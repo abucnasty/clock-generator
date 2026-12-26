@@ -64,6 +64,12 @@ describe("why the selected clock does not meet goal 1", () => {
             .toContain("reach inserters 2 and 4 in another phase: from such a start it moves 160 of 176 items a window cycle.");
     });
 
+    it("counts the shortfall of a fluid setpoint in fluid", () => {
+        const fluid = clock({ verdict: "unstable", meets_target_rate: false, moving_belt: true, expected_output_items: 150, failed_pickup_phases: { "inserter:2": [3, 0] },
+            assessment: { holds: false, items_per_second: 7.5, disturbance_trial: null, product_kind: "fluid" }, as_built_output: { items: 120 } });
+        expect(whyNotStable([fluid], 0, moving)?.message).toContain("it moves 120 of 150 fluid a window cycle.");
+    });
+
     it("is no recovery for a clock that holds the target and does not get back after the losses it names", () => {
         expect(whyNotStable([noRecovery(["coal stops arriving"])], 0, moving)).toEqual({
             cause: "no recovery",
@@ -399,6 +405,11 @@ describe("results that are not all taken out of the container a machine places t
                 + "they come: The recycler that makes scrap recycling waited 240 ticks with a result its container had no room for. Inserter 10 took 52 of the 108 processing unit "
                 + "and holmium ore the crafts gave.",
         });
+    });
+
+    it("says that the clock makes its rate where the build counts what it makes, and brings it in where it counts what it destroys", () => {
+        expect(whyNotStable([taken()], 0, { ...build, counts: "made" })?.message).toContain("output cycle) makes 2 a second, but its results are not all taken out");
+        expect(whyNotStable([taken()], 0, { ...build, counts: "destroyed" })?.message).toContain("output cycle) brings in 2 a second, but its results are not all taken out");
     });
 
     it("names the machine by its number in a result made before its name was kept", () => {

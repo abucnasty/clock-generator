@@ -158,6 +158,12 @@ describe("the rows of a clock", () => {
         expect(row.sentence).toMatch(/^The generator cannot do a check of the lanes its copies share at this time: /);
     });
 
+    it("say of the output lanes what the input lanes say where the check stopped, and that the rate fits where it ran", () => {
+        const stopped = sharedLanesNotChecked("Lane 1 of belt 9 is not in the config");
+        expect(rows(checked({ config: gears(), judged: { stopped } })).map(row => row.slice(1))).toEqual(Array(3).fill(["not_checked", "Not checked", stopped.text]));
+        expect(rows(checked({ config: gears() })).slice(1).map(row => row[2])).toEqual(["Rate fits", "Rate fits"]);
+    });
+
     it("have no row for a lane that is one per copy", () => {
         const per_copy = gears({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-plate", { sharing: "per_copy" }), lane("")] },
             { id: 2, type: "turbo-transport-belt", lanes: [lane("iron-gear-wheel"), lane("iron-gear-wheel")] }] as Config["belts"] });
@@ -262,7 +268,10 @@ describe("the rows and the warnings of a belt with its item on both lanes, by th
         const one = sided([1, 1], 130, 1);
         expect(overfilledRows(one)).toEqual(["2/1"]);
         expect(warnedLanes(one)).toEqual(["2/1"]);
-        expect(checked({ config: one }).rows.find(row => row.belt_id === 2 && row.lane === 2)!.state).toEqual({ kind: "rate_fits", drop_per_second: 0, carries_per_second: 120 });
+        const [over, fits] = checked({ config: one }).rows.filter(row => row.belt_id === 2);
+        expect(fits.state).toEqual({ kind: "rate_fits", drop_per_second: 0, carries_per_second: 120 });
+        expect(fits.sentence).toBe("This build drops no more than this lane carries. Not simulated: items that already lie on the belt where it drops.");
+        expect(over.sentence).toBe("This build drops more than this lane carries.");
     });
 
     it("put a drop of unknown side on the lane with room where the other is over by itself", () => {
@@ -320,6 +329,28 @@ describe("the line of a build that drops into a chest of each copy", () => {
     });
 });
 
+describe("where the product goes", () => {
+    it("is where the inserters that carry it put it: a by-product in a chest is not the output", () => {
+        const lineFor = (item: string) => {
+            const config = configOf({ machines: [{ id: 1, recipe: fixtureItem("uranium-processing"), crafting_speed: 1, productivity: 0 }] as Config["machines"],
+                belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("uranium-ore"), lane("")] }, { id: 2, type: "turbo-transport-belt", lanes: [lane("uranium-238"), lane("")] }] as Config["belts"],
+                inserters: [take(1, 1), { ...put(2, 2), filters: [fixtureItem("uranium-238")] }, { ...put(3, 1), sink: { type: "chest", id: 1 }, filters: [fixtureItem("uranium-235")] }] as Config["inserters"] });
+            return checked({ config: { ...config, setpoint: { ...config.setpoint, item: fixtureItem(item) }, chests: [{ id: 1, type: "infinity-chest", item_filter: [] }] } as unknown as Config }).line;
+        };
+        expect(lineFor("uranium-238")).not.toHaveProperty("output_chests_text");
+        expect(lineFor("uranium-235").output_chests_text).toBe("The output goes into a chest of each copy: the infinity chest.");
+    });
+
+    it("is the belt behind a buffer chest too, which a stated output belt runs with the copies", async () => {
+        const config = structuredClone(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240)) as Config;
+        const buffered = { ...config, chests: [{ id: 9, type: "buffer-chest", storage_size: 48, item_filter: config.setpoint.item }], inserters: config.inserters.flatMap(inserter => inserter.sink.type !== "belt" ? [inserter]
+            : [{ ...inserter, sink: { type: "chest", id: 9 } }, { ...inserter, id: 90, source: { type: "chest", id: 9 } }]) } as unknown as Config;
+        const output = (of: Config) => rows(checked({ config: of, judged: judged([], { lanes: ["1/1", "1/2"], join_waits: [{ copy: 1, held_hands: 0, hands: 390 }] }) })).filter(row => row[0].startsWith("2/"));
+        expect(output(buffered)[0]).toEqual(["2/1", "holds", "Holds", "No copy waits at its join."]);
+        expect(output(buffered)).toEqual(output(config));
+    });
+});
+
 describe("the parts of the cause", () => {
     it("say that the same inserter makes every swing for one copy, and say no change before the other clocks are known", () => {
         const short = checked({ config: gears(), judged: judged([lossOf(2, 3, 65)]) });
@@ -366,6 +397,10 @@ describe("the parts of the cause", () => {
             { id: "a", label: "Euclidean Swings: 1 output swing each output cycle", verdict: "unstable", checked_lanes: short, result: { simulation_duration: { ticks: 72 } } },
             { id: "b", label: "Time-Study Windows: 3 output swings each output cycle", verdict: "stable", checked_lanes: holding, result: { simulation_duration: { ticks: 216 } } },
         ];
+        // a clock rounded down runs the whole ticks its combinator counts
+        const rounded = [clocks[0], { ...clocks[1], result: { simulation_duration: { ticks: 356.524 } }, rounded: { window_cycle_ticks: 356 } }];
+        expect(withOtherClocks(rounded, 1, 3)[0].checked_lanes!.cause!.changes).toMatchObject({ text: "Another clock of this build holds with all 3: Time-Study Windows, window cycle 356 ticks.",
+            data: { other_clock: { window_cycle_ticks: 356 } } });
         const [first] = withOtherClocks(clocks, 1, 3);
         expect(first.checked_lanes!.cause!.changes).toEqual({ text: "Another clock of this build holds with all 3: Time-Study Windows, window cycle 216 ticks.",
             data: { fewer_copies: null, other_clock: { id: "b", label: "Time-Study Windows: 3 output swings each output cycle", window_cycle_ticks: 216 } } });

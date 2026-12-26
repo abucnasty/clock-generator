@@ -8,7 +8,7 @@ import type { ClockStrategy, ListedStrategyId, StrategyId } from "./clock-strate
  * A strategy is identified by its id and its tuning method (the two Takt Batches); a row is found by both.
  */
 
-/** How a strategy's enable windows are found: calculated from the build's numbers, or drawn around an unclocked run of the build */
+/** How a strategy's enable windows are found: calculated from the build's numbers, or drawn around a planning run of the build */
 export type TuningMethod = "calculated" | "observed";
 
 /** How the generator settles on a clock: it makes one version, the best of several versions by simulation, or searches placements */
@@ -280,7 +280,8 @@ const COORDINATED_SOURCES_ROW: StrategyCatalogRow = {
     selection: "best_of_versions",
     line: "The inserters of each source get their own enable windows, on one shared window cycle.",
     definition: "A source is a machine, belt or chest that inserters take from. The inserters of one source use the enable windows of one other clock made for the build. "
-        + "All sources use the window cycle of the recommended clock. The generator sets the sources one at a time, from the output upstream. "
+        + "All sources use one window cycle: that of the recommended clock, or a shorter one of another stable clock. "
+        + "The generator sets the sources one at a time, from the output upstream. "
         + "It keeps the setting with the smallest number of wakeups for the full clock.",
     practice: "Traffic signals along a road work together in a coordination plan. All signals of the plan use the same cycle length. "
         + "The split and the offset are set for each intersection. "

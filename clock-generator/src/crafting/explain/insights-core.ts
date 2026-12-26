@@ -1,6 +1,5 @@
-import { recipeRef } from '../../data/item-ref';
-import { ItemSet, sameItem } from '../../data/item-ref';
-import type { ItemRef } from '../../data/item-ref';
+import { recipeRef, sameItem } from '../../data/item-ref';
+import type { ItemRef, RecipeRef } from '../../data/item-ref';
 import type { SerializableMachineFacts } from '../../data-types/machine-facts';
 import { InserterStatus, MachineStatus } from '../../state';
 import { recoveryBinsOf } from '../trial/disturbance-trial';
@@ -9,8 +8,9 @@ import type { BlueprintGenerationResult } from '../plan/unclocked-run-types';
 import { CompactEntityStateTransitions, CompactStateTransitionHistory, transitionsOf } from '../sequence/compact-history';
 import { kickStartTaken } from './kick-start';
 import type { SpareTime } from './why-not-stable';
-import { recipeForItemTransfers } from '../../config/output-transfer';
-import { machineNameOf, type MachineToName } from '../names/machine-name';
+import { Entity, handSizeFor, recipeLoopOf, type Inserter } from '../../entities';
+import { fullHandOf } from '../../entities/traits/hand';
+import { machineNameOf, theMachine, type MachineToName } from '../names/machine-name';
 import { capitalized, entityNameOf, textWords, type BuildToName } from '../names/entity-name';
 
 
@@ -72,7 +72,7 @@ export const round = (value: number, digits = 1) => Number(value.toFixed(digits)
 interface EntityName {
     /** In a table cell: "foundry that makes casting iron", "accumulator belt (belt 1)" */
     cell: string;
-    /** In a sentence: "the foundry that makes casting iron", "the inserter that moves battery" */
+    /** In a sentence that goes on after it: "the foundry that makes casting iron", "the inserter that moves battery" */
     in_sentence: string;
 }
 
@@ -80,7 +80,9 @@ interface EntityName {
 /** Names an entity of the history by its id among the config's machines and the build's other entities, or by its label where it is none of them */
 export function entityNamer(machines: readonly MachineToName[], build: BuildToName): (entity: { entity_id: string; label: string }) => EntityName {
     return entity => {
-        const name = machineNameOf(entity.entity_id, machines) ?? entityNameOf(entity.entity_id, build);
+        const machine = machineNameOf(entity.entity_id, machines);
+        if (machine !== undefined) return { cell: machine, in_sentence: theMachine(machine) };
+        const name = entityNameOf(entity.entity_id, build);
         return name === undefined || /^(belt|inserter|chest|drill) \d/.test(name) ? { cell: entity.label, in_sentence: entity.label } : { cell: name, in_sentence: `the ${name}` };
     };
 }
@@ -88,12 +90,22 @@ export function entityNamer(machines: readonly MachineToName[], build: BuildToNa
 
 /** A sentence's first letter upper case */
 
-/** An item or a recipe as a sentence writes it (entity-name.ts, textWords); a table cell keeps the id */
+/** An item or a recipe as a sentence and a table cell write it (entity-name.ts, textWords) */
 export const itemInText = (id: ItemRef) => textWords().item(id);
 
-const recipeInText = (id: string) => textWords().recipe(id);
+const recipeInText = (id: RecipeRef) => textWords().recipe(id);
 
 const ticksList = (ticks: number[]) => ticks.length === 0 ? "never" : ticks.join(", ");
+
+/** The inserters of the plan as the simulator has them: the prototype of each, what it carries and its hand of each item */
+function plannedInserters(result: BlueprintGenerationResult): Map<string, Inserter> {
+    const entities = [...result.output_cycle_plan.entity_transfer_map.values()].map(it => it.entity);
+    return new Map(entities.filter(Entity.isInserter).map(it => [it.entity_id.id, it]));
+}
+
+
+/** What a craft gives of each product; facts without the list have the main product alone */
+const outputsOf = (facts: SerializableMachineFacts) => facts.outputs ?? [{ item_name: facts.output_item, amount_per_craft: facts.output_per_craft }];
 
 
 function workingTicks(run: CompactStateTransitionHistory, entity: CompactEntityStateTransitions, window_cycle_ticks: number): number {
@@ -166,10 +178,12 @@ export function spareTimeInsight(result: BlueprintGenerationResult, run: Compact
 export function insertionLimitsInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[],
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
     const rows: { machine: EntityName; item: ItemRef; per_craft: number; limit: number; inserter: EntityName; hand: number; hands: number }[] = [];
+    const arms = plannedInserters(result);
     for (const planned of result.serializable_transfer_plan.entities) {
+        const arm = arms.get(planned.entity_id);
         const inserter = entities.find(it => it.entity_id === planned.entity_id);
         const machine = result.machine_facts.find(it => it.entity_id === inserter?.sink?.entity_id);
-        if (planned.entity_type !== "inserter" || inserter === undefined || machine === undefined) {
+        if (arm === undefined || inserter === undefined || machine === undefined) {
             continue;
         }
         for (const transfer of planned.item_transfers) {
@@ -183,7 +197,7 @@ export function insertionLimitsInsight(result: BlueprintGenerationResult, entiti
                 per_craft: input.amount_per_craft,
                 limit: input.automated_insertion_limit,
                 inserter: nameOf(inserter),
-                hand: planned.stack_size,
+                hand: handSizeFor(arm, transfer.item_name),
                 hands: transfer.numerator / transfer.denominator * result.used_lcm,
             });
         }
@@ -199,7 +213,7 @@ export function insertionLimitsInsight(result: BlueprintGenerationResult, entiti
         title: "Each machine only takes an ingredient while it is below its insertion limit",
         what: `${capitalized(example.machine.in_sentence)} takes ${itemInText(example.item)} only while it holds fewer than ${example.limit}. `
             + `${capitalized(example.inserter.in_sentence)} brings ${example.hand} at a time and the window cycle needs ${round(example.hands, 2)} `
-            + `hand${example.hands === 1 ? "" : "s"} of it.`,
+            + `hand${round(example.hands, 2) === 1 ? "" : "s"} of it.`,
         why: "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount "
             + "for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes "
             + "in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
@@ -214,16 +228,15 @@ export function insertionLimitsInsight(result: BlueprintGenerationResult, entiti
 }
 
 
-/** Machines whose recipe makes one of its own ingredients, which the simulation starts already holding that ingredient */
+/** Machines whose recipe makes at least as much of an ingredient as it uses, which the simulation starts already holding that ingredient */
 export function loopingRecipeInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[], kick_start_items: number,
-    nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
+    machines: readonly MachineToName[], nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
     const rows = result.machine_facts.flatMap(({ entity_id, facts }) => {
-        // Older facts without an outputs vector came from normal item recipes.
-        const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
-            ?? recipeForItemTransfers(recipeRef(facts.recipe)).results.map(output => output.name));
-        return facts.inputs.filter(input => outputs.has(input.item_name)).map(input => ({
+        const { looping_ingredients } = recipeLoopOf(outputsOf(facts), item => facts.inputs.find(input => sameItem(input.item_name, item))?.amount_per_craft);
+        return facts.inputs.filter(input => looping_ingredients.has(input.item_name)).map(input => ({
             machine: nameOf({ entity_id, label: entities.find(it => it.entity_id === entity_id)?.label ?? entity_id }),
-            recipe: facts.recipe,
+            // the facts carry the recipe without its quality
+            recipe: machines.find(it => `machine:${it.id}` === entity_id)?.recipe ?? recipeRef(facts.recipe),
             item: input.item_name,
             per_craft: input.amount_per_craft,
             started_with: kickStartTaken(input.item_name, input.automated_insertion_limit, kick_start_items),
@@ -245,7 +258,7 @@ export function loopingRecipeInsight(result: BlueprintGenerationResult, entities
             + `prepared state. A real build needs its own initial ${itemInText(example.item)}; this seed assumption does not establish recovery after it is lost.`,
         table: {
             columns: ["Machine", "Recipe", "Item", "In per craft", "Cold trial seed"],
-            rows: rows.map(it => [it.machine.cell, it.recipe, itemInText(it.item), `${round(it.per_craft, 2)}`, `${it.started_with}`]),
+            rows: rows.map(it => [it.machine.cell, recipeInText(it.recipe), itemInText(it.item), `${round(it.per_craft, 2)}`, `${it.started_with}`]),
         },
     };
 }
@@ -254,23 +267,20 @@ export function loopingRecipeInsight(result: BlueprintGenerationResult, entities
 /** How long a machine takes to make a full hand for the inserter that empties it */
 export function outputHandInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[],
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
-    const rows: { machine: EntityName; item: ItemRef; inserter: EntityName; hand: number; per_craft: number; crafts: number; ticks: number }[] = [];
-    for (const planned of result.serializable_transfer_plan.entities) {
-        const inserter = entities.find(it => it.entity_id === planned.entity_id);
+    const rows: { machine: EntityName; item: ItemRef; inserter: EntityName; hand: number; per_craft: number; crafts: number; ticks: number; waits: boolean }[] = [];
+    for (const [entity_id, arm] of plannedInserters(result)) {
+        const inserter = entities.find(it => it.entity_id === entity_id);
         const machine = result.machine_facts.find(it => it.entity_id === inserter?.source?.entity_id);
-        if (planned.entity_type !== "inserter" || inserter === undefined || machine === undefined || machine.facts.output_per_craft <= 0) {
+        if (inserter === undefined || machine === undefined) {
             continue;
         }
-        const crafts = planned.stack_size / machine.facts.output_per_craft;
-        rows.push({
-            machine: nameOf(inserter.source!),
-            item: machine.facts.output_item,
-            inserter: nameOf(inserter),
-            hand: planned.stack_size,
-            per_craft: machine.facts.output_per_craft,
-            crafts,
-            ticks: crafts * machine.facts.ticks_per_craft,
-        });
+        for (const { item_name: item, amount_per_craft: per_craft } of outputsOf(machine.facts)) {
+            if (per_craft <= 0 || !arm.filtered_items.has(item)) continue;
+            const hand = handSizeFor(arm, item);
+            const crafts = hand / per_craft;
+            rows.push({ machine: nameOf(inserter.source!), item, inserter: nameOf(inserter), hand, per_craft, crafts,
+                ticks: crafts * machine.facts.ticks_per_craft, waits: fullHandOf(arm.metadata.type).elsewhere });
+        }
     }
     if (rows.length === 0) {
         return null;
@@ -281,12 +291,14 @@ export function outputHandInsight(result: BlueprintGenerationResult, entities: C
         scope: "build",
         title: `A full hand of ${itemInText(example.item)} takes ${round(example.ticks)} ticks to make`,
         what: `${capitalized(example.machine.in_sentence)} makes ${round(example.per_craft, 2)} ${itemInText(example.item)} per craft (productivity included), so the `
-            + `${example.hand} that ${example.inserter.in_sentence} carries take ${round(example.crafts)} crafts, about ${round(example.ticks)} ticks.`,
-        why: "A stack inserter leaves with a full hand. If it finds less, it picks up what is there and waits, and when its enable "
-            + "window closes it keeps holding those items until the next enable window.",
+            + `${example.hand} that ${example.inserter.in_sentence} carries take ${round(example.crafts)} craft${round(example.crafts) === 1 ? "" : "s"}, about ${round(example.ticks)} ticks.`,
+        why: example.waits ? "A stack inserter leaves with a full hand. If it finds less, it picks up what is there and waits, and when its enable "
+            + "window closes it keeps holding those items until the next enable window."
+            : "This inserter takes what is there and leaves, also with a partial hand. The clock is planned so that a full hand is ready when its "
+            + "enable window opens.",
         explanation: `A swing that comes sooner than ${round(example.ticks)} ticks after the last one finds a partial hand unless the machine `
-            + "had items left over. That is not a problem by itself: the held items leave the machine's output free so it keeps "
-            + "crafting, and the swing completes in a later enable window. It does mean drops need not line up one to one with enable windows.",
+            + "had items left over." + (example.waits ? " That is not a problem by itself: the held items leave the machine's output free so it keeps "
+            + "crafting, and the swing completes in a later enable window. It does mean drops need not line up one to one with enable windows." : ""),
         table: {
             columns: ["Machine", "Item", "Taken by", "Hand", "Per craft", "Crafts per hand", "Ticks per hand"],
             rows: rows.map(it => [it.machine.cell, itemInText(it.item), it.inserter.cell, `${it.hand}`, `${round(it.per_craft, 2)}`, `${round(it.crafts)}`, `${round(it.ticks)}`]),
@@ -318,8 +330,8 @@ export function planVersusClockInsight(result: BlueprintGenerationResult, nameOf
         id: "plan-versus-clock",
         scope: "clock",
         title: "Swings land a few ticks off the plan, as the blueprint runs them",
-        what: `The plan has ${example.name} drop at ticks ${ticksList(example.planned)}. Run by the clock alone, as in the game, `
-            + `it drops at ticks ${ticksList(example.clocked)}.`
+        what: (example.planned.length === 0 ? `In the plan, ${example.name} does not drop.` : `The plan has ${example.name} drop at ticks ${ticksList(example.planned)}.`)
+            + " Run by the clock alone, as in the game, it " + (example.clocked.length === 0 ? "does not drop." : `drops at ticks ${ticksList(example.clocked)}.`)
             + (differing.length > 1 ? ` ${capitalized(differing.slice(1).map(it => it.name).join(" and "))} differ${differing.length === 2 ? "s" : ""} too.` : "")
             + " The clock still holds its rate.",
         why: "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and "

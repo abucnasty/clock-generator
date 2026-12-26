@@ -44,6 +44,12 @@ describe("the deadlock risk of two inserters that bring the same item", () => {
         expect(deadlockRiskNote([])).toBeNull();
     });
 
+    it("names a machine without a kind by its number in the sentence", () => {
+        const [risk] = risksOf(utility_science);
+        expect(describeSharedItem({ ...risk, machine: "machine 2 that makes utility science pack" }))
+            .toMatch(/ both bring low density structure to machine 2, which makes utility science pack; inserter 1 also brings/);
+    });
+
     it("is not there when the item is brought by one inserter only", () => {
         // the low density structures of inserter 2 taken out of its filters: only inserter 1 brings them
         const one_bringer: Config = { ...utility_science, inserters: utility_science.inserters.map(inserter =>

@@ -39,7 +39,7 @@ describe("the note under the gap between copies", () => {
 
     it("says the hands land on each other with the copies 13 tiles apart, and what would fit", async () => {
         expect(dropRoomNote(await grenade(at(13)))).toBe(`${LEAD} land on each other on the grenade belt (belt 1), if the inserters of a copy start together, and some of them wait for room. `
-            + "They would fit with the copies 12, 16, 18, 20, 22 or 24 tiles apart, or 13 tiles apart with the inserters of a copy 7 tiles apart, and at any of these plus 14."
+            + "They would fit with the copies 12, 16, 18, 20, 22 or 24 tiles apart, and at any of these plus 14, or 13 tiles apart with the inserters of a copy 7 tiles apart."
             + " This assumes every copy drops onto the belt the way this one does.");
     });
 
@@ -104,6 +104,13 @@ describe("the note under the gap between copies", () => {
         expect(left).toMatch(/^At about 56 ticks a window cycle \(estimated from the setpoint/);
         expect(left).not.toContain("always wait");
         expect(left.endsWith(" This assumes every copy drops onto the belt the way this one does. Drops that are side-loaded or go through a splitter are not checked here.")).toBe(true);
+    });
+
+    it("says how many output hands the estimate is of, by the planning period and not by the forced output swings", async () => {
+        const period = (lcm: number) => grenade(it => { it.overrides = { ...it.overrides, lcm } as PlanningOverrides; });
+        expect(dropRoomNote(await period(3))).toContain("At about 336 ticks a window cycle (estimated from the setpoint: 3 output hands at the machine's rate), the hands");
+        expect(dropRoomNote(await period(1))).toContain(LEAD);
+        expect(dropRoomNote(await grenade(it => { it.overrides = { ...it.overrides, terminal_swing_count: 3 }; }))).toContain(LEAD);
     });
 
     it("says the period cannot be estimated, and nothing where the copies' gap is not given or the copies share no belt", async () => {

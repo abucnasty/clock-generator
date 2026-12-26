@@ -298,6 +298,30 @@ describe("the clock of a blueprint with fuel inserters", () => {
     });
 });
 
+describe("the combinator that fuel inserters share", () => {
+    const furnaces = (...fuels: string[]) => ConfigSchema.parse({
+        setpoint: { item: itemRef("iron-plate"), items_per_second: 20, copies: 1 },
+        machines: [1, 2].map(id => ({ id, prototype: "steel-furnace", recipe: itemRef("iron-plate"), crafting_speed: 40, productivity: 0 })),
+        belts: [["iron-ore", "iron-ore"], ["iron-plate", "iron-plate"], fuels].map((items, index) => ({ id: index + 1, type: "turbo-transport-belt", lanes: items.map(item => ({ ingredient: itemRef(item), stack_size: 4 })) })),
+        inserters: [1, 2].flatMap(id => [{ id, source: { type: "belt", id: 1 }, sink: { type: "machine", id } }, { id: id + 2, source: { type: "machine", id }, sink: { type: "belt", id: 2 } },
+            { id: id + 4, source: { type: "belt", id: 3 }, sink: { type: "machine", id }, filters: [itemRef(fuels[id - 1])], stack_size: 4 }]),
+    }) as Parameters<typeof generateClockForConfig>[0];
+    const fuelCombinators = (...fuels: string[]) => deciders(generateClockForConfig(furnaces(...fuels), { logger: quiet, verify_as_built: false, fuel_consumption_view: false }).blueprint)
+        .filter(entity => entity.player_description?.startsWith("Fuel:"));
+    const iconsOf = (entity: BlueprintEntity) => deciderOf(entity).outputs.map(output => output.signal.name);
+
+    it("names every fuel of the group, and one fuel once", () => {
+        const [both, ...others] = fuelCombinators("rocket-fuel", "nuclear-fuel");
+        expect(others).toEqual([]);
+        expect(both.player_description).toMatch(/^Fuel: 2 inserters \[item=rocket-fuel\] \[item=nuclear-fuel\] \(5, 6\)/);
+        expect(iconsOf(both)).toEqual(["rocket-fuel", "nuclear-fuel"]);
+        const [one] = fuelCombinators("rocket-fuel", "rocket-fuel");
+        expect(one.player_description).toMatch(/^Fuel: 2 inserters \[item=rocket-fuel\] \(5, 6\)/);
+        expect(iconsOf(one)).toEqual(["rocket-fuel"]);
+        expect(deciderOf(both).conditions).toEqual(deciderOf(one).conditions);
+    });
+});
+
 describe("the target rate in a blueprint", () => {
     it("is in the description of the blueprint, with the clock period", async () => {
         const rocket_fuel = await rocketFuel();
@@ -307,6 +331,14 @@ describe("the target rate in a blueprint", () => {
             `Made by Clock Generator ${GENERATOR.version}: https://clock.abucnasty.dev`,
             "Source: https://github.com/abucnasty/clock-generator",
         ].join("\n"));
+    });
+
+    it("has the whole ticks of a rounded clock, as its combinator counts them, and the exact ones of a subtick clock", async () => {
+        const result = await separateFuel();
+        const cycle = (blueprint: Blueprint) => blueprint.description!.split("\n").find(line => line.startsWith("Window cycle time"));
+        expect(cycle(result.blueprint)).toBe("Window cycle time: 142 ticks (142.222 rounded down)");
+        expect(clockOf(result.blueprint).player_description).toContain("142");
+        expect(cycle(result.subtick!.blueprint)).toBe("Window cycle time: 142.222 ticks");
     });
 
     it("says on the clock decider which generator made it, in its last line and in its tags", async () => {

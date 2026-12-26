@@ -542,7 +542,8 @@ export function createSignalPerInserterBlueprint(
                 ? `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${merged_clock_ticks} on ${SignalId.toDescriptionString(counted_signal)} (${merged_clock_ticks! / total_duration.ticks} window cycles${has_fuel_clock ? ", for the fuel clocks" : ""}); ${SignalId.toDescriptionString(SignalId.clock)} = that mod ${total_duration.ticks}`
                 : `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${counted_ticks}`;
     const modulo = split_moduli.length > 0;
-    const metadata = blueprintMetadata(final_output_item_name, cycle, entity_registry, total_duration.ticks, [
+    const window_cycle_line = `Window cycle time: ${window_cycle.ticks} ticks${subtick_clock || Number.isInteger(total_duration.ticks) ? "" : ` (${formatRate(total_duration.ticks)} rounded down)`}`;
+    const metadata = blueprintMetadata(final_output_item_name, cycle, entity_registry, window_cycle_line, [
         ...sorted_entity_ids.flatMap(entity_id => [entity_id, ...(history.merged_entities.get(entity_id.id) ?? [])]),
         ...fuel_inserter_clocks.map(inserter_clock => inserter_clock.inserter_id),
     ], window_cycle_desc, { fluid, drills: sorted_entity_ids.some(entity_id => EntityId.isDrill(entity_id)), modulo });
@@ -625,9 +626,8 @@ export function createSignalPerInserterBlueprint(
         const fuel_clock_signal = merged_clock_ticks === null ? undefined : modulo_signals.get(modulus)!;
         const window_deciders: DeciderCombinatorEntity[] = [];
         for (const { inserter_clock, inserters } of fuelWindowGroups(groups, entity_registry)) {
-            const inserter = inserters[0];
             const own_windows = inserter_clock.kind === "own-windows";
-            const items = own_windows ? new ItemSet(inserters.flatMap(it => [...it.filtered_items])) : new ItemSet(inserter.filtered_items);
+            const items = new ItemSet(inserters.flatMap(it => [...it.filtered_items]));
             const window = wholeRanges([...windowsOfClock(inserter_clock)]);
             const ids = inserters.map(it => it.entity_id), letter = letters.get(combinatorKey("inserter", ids.map(it => it.number)))?.letter;
             const window_decider = DeciderCombinatorEntity
@@ -731,13 +731,13 @@ export function createSignalPerInserterBlueprint(
 }
 
 function blueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: ReadableEntityRegistry,
-    period_ticks: number, clocked: EntityId[], window_cycle_text: string,
+    window_cycle_line: string, clocked: EntityId[], window_cycle_text: string,
     { fluid = false, drills = false, modulo = false }: { fluid?: boolean; drills?: boolean; modulo?: boolean } = {}) {
     const icon = fluid ? `[fluid=${item.name}]` : itemIcons([item]);
     const title = FactorioDataService.itemDisplayName(item);
     return {
         label: `${icon} ${title} clock${modulo ? " (modulo clock)" : ""}`,
-        description: fitPlayerDescription([targetRateDescription(cycle), `Window cycle time: ${formatRate(period_ticks)} ticks`, ...generatorDescriptionLines()]),
+        description: fitPlayerDescription([targetRateDescription(cycle), window_cycle_line, ...generatorDescriptionLines()]),
         counter: clockDescriptionLines({
             item_name: item,
             fluid,
@@ -753,5 +753,5 @@ function blueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: Read
 /** The display and installation metadata shared by a clock and its stand-alone residue circuit. */
 export function witnessBlueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: ReadableEntityRegistry,
     period: number, arm_ids: readonly EntityId[]) {
-    return blueprintMetadata(item, cycle, registry, period, [...arm_ids], `Window cycle time ${period} ticks; counts 1–${period}`);
+    return blueprintMetadata(item, cycle, registry, `Window cycle time: ${formatRate(period)} ticks`, [...arm_ids], `Window cycle time ${period} ticks; counts 1–${period}`);
 }

@@ -462,6 +462,7 @@ export function whyNotStableOf(
     return whyNotStable(clocks, selected_index, {
         target_items_per_second: rateDecimal(config.setpoint.items_per_second),
         ...(typeof config.setpoint.items_per_second !== "number" && { target_rate_text: rateText(config.setpoint.items_per_second) }),
+        counts: config.setpoint.counts ?? "made",
         not_made,
         entity_names: entityNamesInSentence(config),
         belt_buffer_chests: beltBufferChestIdsOf(config),

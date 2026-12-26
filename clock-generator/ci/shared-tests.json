@@ -92,6 +92,7 @@
  "src/crafting/explain/chest-drill-insights.test.ts",
  "src/crafting/explain/deadlock-risk.test.ts",
  "src/crafting/explain/drop-room-note.test.ts",
+ "src/crafting/explain/insights-core.test.ts",
  "src/crafting/explain/insights.test.ts",
  "src/crafting/explain/output-line-not-judged.test.ts",
  "src/crafting/explain/why-not-stable.test.ts",

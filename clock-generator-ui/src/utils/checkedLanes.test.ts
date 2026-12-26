@@ -69,6 +69,15 @@ describe('the other clock a cause names', () => {
         expect(named[stable]).toBe(views[stable]);
     });
 
+    it('has the whole window cycle of a rounded clock', () => {
+        const named = (rounded: boolean) => {
+            const views = asWorkerGives().map(view => rounded ? { ...view, simulationDurationTicks: 356.524, roundedWindowCycleTicks: 356 } : view);
+            return withOtherClocksOf(views, AUTOMATION_240.selected_index).find(view => view.id === 'euclidean_swings')!.checkedLanes!.cause!.changes!.text;
+        };
+        expect(named(true)).toMatch(/, window cycle 356 ticks\.$/);
+        expect(named(false)).not.toContain('356');
+    });
+
     it('leaves the clocks as they are where none has a cause', () => {
         const views = viewsOf(MILITARY_240);
         expect(withOtherClocksOf(views, MILITARY_240.selected_index)).toBe(views);
@@ -130,6 +139,17 @@ describe('the sentence under a row\'s state, by the state\'s kind', () => {
             const { row } = STATES[key];
             expect(rowSentenceShown(row)).toBe(shown ? stateSentence(row) : null);
         }
+    });
+
+    it('shows the hands that wait on an output line, for one copy too, and nothing where none waits', () => {
+        const waiting = (output_line_waits: number, sentence: string) => ({ ...STATES.holds.row, state: { kind: 'holds', not_the_cause: false, steady_run_only: false, output_line_waits }, sentence }) as CheckedLaneRow;
+        const one_copy = { named: String, takers: [], item: undefined };
+        for (const [count, sentence] of [[3, '3 held hands on this lane. No swing is missed.'], [1, '1 held hand on this lane. No swing is missed.']] as const) {
+            expect(rowSentenceShown(waiting(count, sentence))).toBe(sentence);
+            expect(rowSentenceShown(waiting(count, sentence), one_copy)).toBe(sentence);
+        }
+        expect(rowSentenceShown(waiting(0, 'No held hands on this lane.'))).toBeNull();
+        expect(rowSentenceShown(waiting(0, 'No held hands on this lane.'), one_copy)).toBeNull();
     });
 
     it('keeps a full join\'s sentence where its copies miss different counts, as the tab\'s headline does not say one count', () => {

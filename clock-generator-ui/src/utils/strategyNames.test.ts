@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { settingChipsOf } from 'clock-generator/light';
+import { routerRowOf, settingChipsOf } from 'clock-generator/light';
 import type { ClockRouting, ClockSettings, ClockStrategy, StrategyId, TuningMethod } from 'clock-generator/browser';
+import { glossaryWithFocus } from './glossary';
 import { CHIP_SEPARATOR, clockChipsOf, distinctionsOf, familyCopyOf, fullClockName, pendingClockName, strategyNameOf, type NamedClock } from './strategyNames';
 
 const STRATEGIES: StrategyId[] = ['takt_batches', 'round_robin_polling', 'euclidean_swings', 'time_division_windows', 'time_study_windows', 'moved_output_swing',
@@ -15,6 +16,23 @@ const coordinatedSources = (sources: ClockRouting['sources'] = []): ClockStrateg
 const swingsChip = (count = 2, kind: 'output_swings' | 'hands_brought_in' = 'output_swings') => settingChipsOf({ ...plain(), output_count: { kind, count } })[0].label;
 const labels = (value: NamedClock) => clockChipsOf(value).map(chip => chip.label);
 const clock = (extra: Partial<NamedClock> = {}): NamedClock => ({ label: 'Engine label', strategy: strategy('takt_batches'), ...extra });
+
+describe('the definitions on the page', () => {
+    const { rest } = glossaryWithFocus([]);
+    const definitionOf = (id: string) => rest.find(entry => entry.id === id)!.definition;
+
+    it('say that observed windows come from a planning run, as the glossary defines it', () => {
+        expect(clockChipsOf(clock({ strategy: strategy('takt_batches', 'observed') })).find(chip => chip.id === 'tuning_method')!.line).toBe('Windows drawn around a planning run of the build.');
+        expect(definitionOf('tuning_method')).toContain('Observed: around what a planning run of your build moves.');
+        expect(definitionOf('planning_run')).toBeTruthy();
+    });
+
+    it('say that Coordinated Sources can use a shorter window cycle than the recommended clock\'s', () => {
+        const sentence = 'All sources use one window cycle: that of the recommended clock, or a shorter one of another stable clock.';
+        expect(definitionOf('coordinated_sources')).toContain(sentence);
+        expect(routerRowOf('coordinated_sources').definition).toContain(sentence);
+    });
+});
 
 describe('strategyNameOf and familyCopyOf', () => {
     it('names a clock by the catalog row of its strategy', () => {

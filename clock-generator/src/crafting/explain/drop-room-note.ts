@@ -59,9 +59,10 @@ const listedSpacings = (values: readonly number[]): string => values.length > MA
 
 /** What else fits, as the end of the note: the other spacings, and the spacing the config has with another distance between a copy's inserters */
 function alsoFits(room: DropRoom): string[] {
+    const plus = room.loop !== null ? `, and at any of these plus ${room.loop}` : "";
     const pieces: string[] = [];
     const others = room.fits.filter(spacing => spacing !== room.gap_in_scan);
-    if (others.length > 0) pieces.push(`the copies ${listedSpacings(others)} tiles apart`);
+    if (others.length > 0) pieces.push(`the copies ${listedSpacings(others)} tiles apart${plus}`);
     const here = room.only_with.find(group => group.spacings.includes(room.gap_in_scan));
     if (here !== undefined) pieces.push(`${room.gap} tiles apart with the inserters of a copy ${listedSpacings(here.apart)} tiles apart`);
     return pieces;
@@ -100,13 +101,13 @@ export function dropRoomNote(config: Config): string | null {
     // a note of the form: the belts by their items, with their numbers to find the rows by
     const build = buildToNameOf(config);
     const belt = belts.map(id => theName(beltNameInText(id, build, { numbered: true }))).join(", ");
-    const lead = `At about ${window_cycle_ticks} ticks a window cycle (estimated from the setpoint: one output hand at the machine's rate), the hands of the ${copies} copies`;
+    const hands = planningPeriodOf(config) ?? 1;
+    const lead = `At about ${window_cycle_ticks} ticks a window cycle (estimated from the setpoint: ${hands === 1 ? "one output hand" : `${hands} output hands`} at the machine's rate), the hands of the ${copies} copies`;
     const more = alsoFits(room);
-    const plus = room.loop !== null ? `, and at any of these plus ${room.loop}` : "";
     if (spacing.lines.every(line => line.fits)) {
-        return `${lead} fit between each other on ${belt}, if the inserters of a copy start together.${more.length > 0 ? ` They would also fit with ${more.join(", or ")}${plus}.` : ""}${unchecked}`;
+        return `${lead} fit between each other on ${belt}, if the inserters of a copy start together.${more.length > 0 ? ` They would also fit with ${more.join(", or ")}.` : ""}${unchecked}`;
     }
     return `${lead} land on each other on ${belt}, if the inserters of a copy start together, and some of them wait for room. `
-        + (more.length > 0 ? `They would fit with ${more.join(", or ")}${plus}.`
+        + (more.length > 0 ? `They would fit with ${more.join(", or ")}.`
             : `No spacing of the copies from ${room.low} to ${room.high} tiles fits${room.loop !== null ? `, nor any of these plus ${room.loop}` : ""}.`) + unchecked;
 }
