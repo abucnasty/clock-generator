@@ -4,7 +4,7 @@ import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type It
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { windowCycleTicksOf } from '@/utils/swingCounts';
-import { normalizeWindows } from '@/utils/wakeWindows';
+import { normalizeWindows, opensOncePerCycle, untilOf } from '@/utils/wakeWindows';
 import { sentenceStart } from '@/utils/entityLabel';
 import { chestConfigItems } from '@/utils/configForm/formData';
 import { itemChartStyles, type ItemChartStyle } from '@/theme/beltCharts';
@@ -75,6 +75,8 @@ export interface TimingRow {
     /** The row's programmed enable windows, for grouping and the compare notes */
     windows_key: string;
     window_count: number;
+    /** Some window does not open once in every window cycle, so the count is not one of openings */
+    uncounted?: boolean;
     /** Recorded swings (hand loads delivered) in the recorded window cycle */
     swing_count: number;
 }
@@ -206,7 +208,7 @@ function swingBars(loads: Load[], styles: ItemMap<ItemChartStyle>, itemLabel: (i
  */
 export function rowsOf(view: TimingView, config: Config | null | undefined, clock: ClockAlternativeView, styles: ItemMap<ItemChartStyle>,
     recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>, not_recorded = false): TimingRow[] {
-    const W = Math.ceil(windowCycleTicksOf(clock));
+    const W = windowCycleTicksOf(clock);
     const no_recording = not_recorded ? 'Not recorded' : 'Recording…';
     const by_entity = loadsByEntity(recording);
     const rows = baseRows(config, clock, recording, known).map((route): TimingRow => {
@@ -217,7 +219,7 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         const row: TimingRow = {
             ...route, bars: [], repeats: true, ...(own_clock && { own_cycle: own_clock.modulus }),
             windows_key: windows === null ? 'always' : (own_clock ? `${own_clock.modulus}:` : '') + JSON.stringify(windows.map(window => window.segments.map(segment => [segment.start, segment.end]))),
-            window_count: windows?.length ?? 0, swing_count: loads.filter(load => load.dropped > 0).length,
+            window_count: windows?.length ?? 0, uncounted: windows !== null && !opensOncePerCycle(windows, own_clock?.modulus ?? W), swing_count: loads.filter(load => load.dropped > 0).length,
         };
         if (view === 'transfers') {
             if (!recording) return { ...row, repeats: false, note: no_recording };
@@ -230,7 +232,7 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         if (windows.length === 0) return { ...row, note: 'Never on' };
         const swings = swingBars(loads, styles, itemLabel);
         const bars = windows.flatMap((window, index) => window.segments.flatMap(segment => {
-            const start = segment.start, end = segment.end + 1, text = `On (window ${window.start}–${window.end})`;
+            const start = segment.start, end = untilOf(segment), text = `On (window ${window.start}–${window.end})`;
             // a clock of its own repeats apart from the window cycle, so no window of it stands for the swings of one recording
             if (!recording || own_clock) return [{ start, end, styles: [own], text, window: index }];
             // the swings inside this segment (a swing past the end of the cycle comes round to its start)

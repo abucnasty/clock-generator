@@ -23,13 +23,13 @@ describe('enabled inserter overview', () => {
         expect(adjacentChange(changes, 8, 1)).toBeUndefined();
     });
 
-    it('repeats a subtick cycle after its last whole tick without a fractional off edge', () => {
+    it('repeats a subtick cycle from its exact end, at whole ticks', () => {
         expect(enableChanges(['inserter:1'], { 'inserter:1': [{ start: 548, end: 550 }, { start: 0, end: 1 }] },
             550.957, { start: 0, end: 554 })).toEqual([
             { tick: 0, on: ['inserter:1'], changed: false },
             { tick: 2, on: [], changed: true },
             { tick: 548, on: ['inserter:1'], changed: true },
-            { tick: 553, on: [], changed: true },
+            { tick: 552, on: [], changed: true },
         ]);
     });
 

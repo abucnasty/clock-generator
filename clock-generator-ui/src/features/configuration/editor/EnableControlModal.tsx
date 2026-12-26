@@ -7,7 +7,6 @@ import ContentCopy from '@mui/icons-material/ContentCopy';
 import Delete from '@mui/icons-material/Delete';
 import Fullscreen from '@mui/icons-material/Fullscreen';
 import FullscreenExit from '@mui/icons-material/FullscreenExit';
-import WarningAmber from '@mui/icons-material/WarningAmber';
 import {
     Box,
     Button,
@@ -48,11 +47,10 @@ import {
     ruleFieldId,
     ruleWindowCycleOf,
     ruleProblemsOf,
-    ruleWarningsOf,
     type RuleProblem,
 } from '@/utils/ruleProblems';
 import { blueprintNoteOf, windowCycleLineOf, RULE_COPY, ruleSentenceOf } from '@/utils/ruleSentence';
-import { entityKey, plannedWindowsOf, ticksText } from '@/utils/ruleTiming';
+import { entityKey, plannedWindowsOf } from '@/utils/ruleTiming';
 import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { RuleSetEditor } from '@/components/RuleSetEditor';
 import { FullscreenProvider } from '@/components/FullscreenContext';
@@ -104,12 +102,10 @@ const OFFERED_MODES: EnableControlMode[] = [
     EnableControlMode.CLOCKED,
 ];
 
-const repeatHelper = (cycle_ticks: number | null) =>
-    cycle_ticks === null
-        ? 'Leave empty to repeat every output cycle.'
-        : `Leave empty to repeat every output cycle (${ticksText(cycle_ticks)} ticks).`;
-const plannedCaption = (label: string, ranges: { start: number; end: number }[]) =>
-    `In the clock on Results, ${label} is on at ${ranges.length === 1 && ranges[0].start === ranges[0].end ? 'tick' : 'ticks'} ${joinRanges(ranges)}.`;
+const REPEAT_HELPER = 'Leave empty to repeat every window cycle of the clock.';
+/** `every`: the repeat of an entity on a counter of its own; none where it is the window cycle of the clock */
+const plannedCaption = (label: string, ranges: { start: number; end: number }[], every: number | null) =>
+    `In the clock on Results, ${label} is on at ${ranges.length === 1 && ranges[0].start === ranges[0].end ? 'tick' : 'ticks'} ${joinRanges(ranges)}${every === null ? '' : ` of every ${every} ticks`}.`;
 const noPlannedCaption = (label: string) => `The clock on Results has no enable windows for ${label}.`;
 const copyFromQuestion = (label: string, summary: string) => `Replace this rule with ${label}'s (${summary})?`;
 const COPIED = (label: string) => `Rule copied from ${label}.`;
@@ -185,7 +181,7 @@ export function EnableControlFormContent({
     // Initialize state from currentOverride, once: what the form was opened with. A rule that is not Clocked starts its
     // Clocked fields from the clock's wake windows for this entity, when Results are for this build
     const [initial] = useState(() =>
-        enableControlDraftOf(current_override, planned && timing.window_cycle_ticks !== null ? { ranges: planned, window_cycle_ticks: timing.window_cycle_ticks } : null),
+        enableControlDraftOf(current_override, planned),
     );
 
     const [mode, setMode] = useState<EnableControlMode>(initial.mode);
@@ -209,9 +205,8 @@ export function EnableControlFormContent({
     );
     const override = useMemo(() => buildEnableControlOverride(draft), [draft]);
     const changed = useMemo(() => enableControlDraftChanged(draft, initial), [draft, initial]);
-    const problems = useMemo(() => ruleProblemsOf(draft, { entity_type, timing, id_prefix }), [draft, entity_type, timing, id_prefix]);
+    const problems = useMemo(() => ruleProblemsOf(draft, { entity_type, id_prefix }), [draft, entity_type, id_prefix]);
     const problem_map = useMemo(() => new Map(problems.map((p) => [p.field_id, p])), [problems]);
-    const warnings = useMemo(() => ruleWarningsOf(draft, timing), [draft, timing]);
 
     // A field's problem shows once the field has lost focus, or after a refused Save, not while it is still untouched
     // (a new empty window, a new condition). Save refuses and focuses the first problem whether it shows or not.
@@ -236,7 +231,7 @@ export function EnableControlFormContent({
     // is just not there yet
     const sentence = useMemo(() => {
         if (mode !== EnableControlMode.CLOCKED || override?.mode !== EnableControlMode.CLOCKED) {
-            return ruleSentenceOf(override, { itemLabel, cycle_ticks: timing.cycle_ticks });
+            return ruleSentenceOf(override, { itemLabel });
         }
         const withProblem = (i: number) => problem_map.has(ruleFieldId(id_prefix, 'start', i)) || problem_map.has(ruleFieldId(id_prefix, 'end', i));
         const blank = (window: DraftWindow) => window.start.trim() === '' && window.end.trim() === '';
@@ -245,10 +240,9 @@ export function EnableControlFormContent({
             .map((window) => ({ start: wholeTicksOf(window.start)!, end: wholeTicksOf(window.end)! }));
         return ruleSentenceOf({ ...override, ranges: valid }, {
             itemLabel,
-            cycle_ticks: timing.cycle_ticks,
             invalid_windows: ranges.flatMap((window, i) => (withProblem(i) && !blank(window) ? [i + 1] : [])),
         });
-    }, [mode, override, ranges, problem_map, id_prefix, itemLabel, timing.cycle_ticks]);
+    }, [mode, override, ranges, problem_map, id_prefix, itemLabel]);
 
     // a layout effect, so that the host knows of a change before it handles the next key (an Esc right after a click)
     useLayoutEffect(() => {
@@ -287,9 +281,9 @@ export function EnableControlFormContent({
     };
 
     const handleUseClockWindows = () => {
-        if (!planned || timing.window_cycle_ticks === null) return;
-        setRanges(draftWindowsOf(planned));
-        setWindowCycleDuration(`${timing.window_cycle_ticks}`);
+        if (!planned) return;
+        setRanges(draftWindowsOf(planned.ranges));
+        setWindowCycleDuration(`${planned.window_cycle_ticks}`);
     };
 
     const handleSave = () => {
@@ -349,7 +343,7 @@ export function EnableControlFormContent({
     const mode_problems: Partial<Record<EnableControlMode, RuleProblem>> = { [EnableControlMode.CONDITIONAL]: shown_problems.get(mode_id) };
 
     const rule_window_cycle = mode === EnableControlMode.CLOCKED ? ruleWindowCycleOf(draft, timing) : null;
-    const reference = planned && rule_window_cycle === timing.window_cycle_ticks ? planned : null;
+    const reference = planned && rule_window_cycle === planned.window_cycle_ticks ? planned.ranges : null;
     const strip_windows = override?.mode === EnableControlMode.CLOCKED
         ? ranges
             .map((window, i) => ({ window, i }))
@@ -529,7 +523,7 @@ export function EnableControlFormContent({
                                     {BUTTON_NAMES.useClockWindows}
                                 </Button>
                                 <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }} data-rule-planned="">
-                                    {plannedCaption(entity_name, planned)}
+                                    {plannedCaption(entity_name, planned.ranges, planned.window_cycle_ticks === timing.window_cycle_ticks ? null : planned.window_cycle_ticks)}
                                 </Typography>
                             </Box>
                         ) : timing.from === 'results' && timing.window_cycle_ticks !== null && Number.isInteger(timing.window_cycle_ticks) ? (
@@ -550,15 +544,9 @@ export function EnableControlFormContent({
                                 size="small"
                                 sx={{ width: 240, maxWidth: '100%' }}
                                 error={repeat_problem !== undefined}
-                                helper_text={repeat_problem?.text ?? repeatHelper(timing.cycle_ticks)}
+                                helper_text={repeat_problem?.text ?? REPEAT_HELPER}
                                 min={1} inputMode="numeric"
                             />
-                            {warnings.map((warning) => (
-                                <Box key={warning} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 1 }} data-rule-warning="">
-                                    <WarningAmber fontSize="small" sx={{ color: 'warning.main' }} aria-hidden />
-                                    <Typography variant="body2" color="warning">{warning}</Typography>
-                                </Box>
-                            ))}
                         </Box>
                     </Box>
                 )}
