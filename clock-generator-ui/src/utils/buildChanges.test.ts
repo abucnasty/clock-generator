@@ -6,6 +6,7 @@ import * as edits from './configForm/edits';
 import { updateBelt, updateInserter, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import { buildChangesOf, buildChangesText } from './buildChanges';
+import { itemName, type GameNames } from './gameNames';
 
 /** A build as the page holds it: a target, a machine, three inserters and a belt */
 function form(): ConfigFormData {
@@ -52,6 +53,15 @@ describe('buildChangesOf', () => {
 
     const toAutomation: Edit = (config) => updateSetpoint(config, 'item', fixtureItem('automation-science-pack'));
 
+    const nextCopyAt = (copy_offset: { x: number; y: number }): Edit => (config) => updateSetpoint(config, 'copy_offset', copy_offset);
+
+    it('calls a part of the setpoint with no words of its own "other settings", once', () => {
+        const generated = formDataToConfig(form());
+        const current = { ...generated, setpoint: { ...generated.setpoint, later_part: 1 } } as Config;
+        expect(buildChangesOf(generated, current)).toEqual(['other settings']);
+        expect(buildChangesOf(generated, { ...current, research: { profile: 'other' } } as unknown as Config)).toEqual(['other settings']);
+    });
+
     // what it lists, the edit made to the build (`form()`, or the build given last), and the changes listed
     it('reports changes to settings that affect the clock', () => {
         const cases: [string, Edit, string[], ConfigFormData?][] = [
@@ -59,6 +69,8 @@ describe('buildChangesOf', () => {
             ['names the rate with its values', (config) => updateSetpoint(config, 'items_per_second', 200), ['Items per second (240 → 200)']],
             ['names the item', toAutomation, ['Item (logistic-science-pack → automation-science-pack)']],
             ['names the copies', (config) => updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
+            ['names the distance of the next copy', nextCopyAt({ x: 0, y: 4 }), ['Next copy stands (3 tiles south → 4 tiles south)'], nextCopyAt({ x: 0, y: 3 })(form())],
+            ['says that no distance was stated', nextCopyAt({ x: -3, y: 4 }), ['Next copy stands (not stated → 3 tiles west and 4 tiles south)']],
             ['counts the inserters when one was added', (config) => edits.addInserter(config), ['Inserters (3 → 4)']],
             ['names one edited inserter by its label', (config) => updateInserter(config, 2, { stack_size: 12 }), ['Inserter 3']],
             ['names two edited inserters together',
@@ -94,6 +106,22 @@ describe('buildChangesOf', () => {
     it('names the item by its game name when given one', () => {
         const gameName = (item: ItemRef) => (item.name === 'automation-science-pack' ? 'Automation science pack' : 'Logistic science pack');
         expect(changes(toAutomation, form(), gameName)).toEqual(['Item (logistic science pack → automation science pack)']);
+    });
+
+    const names: GameNames = { item: { 'logistic-science-pack': 'Logistic science pack' }, recipe: {} };
+    const cleared: Edit = (config) => updateSetpoint(config, 'item', null);
+    describe.each([
+        { by: 'the default names', itemLabel: undefined, name: 'logistic-science-pack' },
+        { by: 'the names as App.tsx passes them', itemLabel: (item: ItemRef) => itemName(names, item), name: 'logistic science pack' },
+    ])('with $by', ({ itemLabel, name }) => {
+        it('names the item cleared', () => {
+            expect(changes(cleared, form(), itemLabel)).toEqual([`Item (${name} → none)`]);
+        });
+
+        it('names the item set again', () => {
+            const set: Edit = (config) => updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
+            expect(changes(set, cleared(form()), itemLabel)).toEqual([`Item (none → ${name})`]);
+        });
     });
 
     it('lists the changes in the form\'s order, the same each time', () => {

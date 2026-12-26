@@ -1,13 +1,20 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from 'clock-generator/light';
-import { screen, within, render } from '@testing-library/react';
+import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import { BELT_PICKUP_LAYOUT_LABELS, itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
+import { cleanup, screen, within, render } from '@testing-library/react';
+import { useEffect, useState } from 'react';
 import { expect, it, vi, describe } from 'vitest';
 import { belt, bufferChest, build, infinityChest, inserter, machine, show, names } from '@/test/fixtures';
 import { configurationActions, configured } from '@/test/configured';
 import type { InserterFormData } from '@/utils/configForm/formData';
+import { formDataToConfig } from '@/utils/configForm/configMapping';
+import { duplicateEntity } from '@/utils/configForm/edits';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { DROP_ROUTE_READ_ONLY, INSERTER_TIMING_ASSUMPTION } from '@/utils/inserterMetadata';
 import { InserterEditor } from './InserterEditor';
+import { updateInserter } from './inserterEdits';
 import { InsertersForm } from './InsertersForm';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { EntityEditDialog } from '../EntityEditDialog';
@@ -22,6 +29,15 @@ const route = (side: 'Source' | 'Destination') => screen.getByRole<HTMLInputElem
 const slots = () => within(screen.getByRole('group', { name: 'Inserter filter slots' }));
 const slotNames = () => slots().getAllByRole('button').map(slot => slot.getAttribute('aria-label'));
 const slotPictures = () => slots().queryAllByRole('presentation').map(picture => picture.getAttribute('src'));
+const optionsOf = async (user: UserEvent, field: HTMLElement) => {
+    await user.click(field);
+    return within(screen.getByRole('listbox')).getAllByRole('option');
+};
+const pick = async (user: UserEvent, field: HTMLElement, name: string) => {
+    const option = (await optionsOf(user, field)).find(it => it.textContent === name);
+    expect(option, name).toBeDefined();
+    await user.click(option!);
+};
 const useAutomatic = () => screen.queryByRole('button', { name: 'Use automatic filters' });
 
 it.each(['List', 'dialog'])('%s offers only another inserter’s non-Auto rule to copy', async view => {
@@ -74,6 +90,107 @@ it('labels a blacklist once in the compact inserter row', () => {
         inserters={[value]} belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate', 'copper-plate']}
         getRecipeInfo={() => null} onChange={vi.fn()} />);
     expect(screen.getAllByText(/\bBlacklist\b/)).toHaveLength(1);
+});
+
+describe.each(['List', 'dialog'])('filter edits in the %s', view => {
+    const iron = fixtureItem('iron-plate'), copper = fixtureItem('copper-plate'), gear = fixtureItem('iron-gear-wheel');
+    /** Edits a real build: `done` saves the dialog's draft, and gives the inserter the build then has */
+    function edit(fields: Partial<InserterFormData>, chest = infinityChest()) {
+        const row = inserter(2, { source: { type: 'belt', id: 1 }, ...fields });
+        const updated = vi.fn();
+        const kept = vi.fn<(row: InserterFormData) => void>();
+        const saved = () => kept.mock.lastCall![0];
+        function Page() {
+            const [config, setConfig] = useState(() => build({ inserters: [row], belts: [mixed_belt], chests: [chest] }));
+            const [open, setOpen] = useState(true);
+            useEffect(() => kept(config.inserters[0]), [config]);
+            const actions = { ...configurationActions(), updateInserter: (index: number, updates: Partial<InserterFormData>) => {
+                updated();
+                setConfig(prev => updateInserter(prev, index, updates));
+            } };
+            const item_names = ['iron-plate', 'copper-plate', 'iron-gear-wheel'];
+            return configured(view === 'List' ? <InsertersForm {...config} drills={[]} item_names={item_names} getRecipeInfo={() => null} />
+                : <EntityEditDialog open={open} entity_type="inserter" entity_id={2} onClose={() => setOpen(false)} />,
+            { config, actions, state: { item_names_composite: item_names } });
+        }
+        const { user } = show(<Page />);
+        const slot = (name: RegExp) => slots().getByRole('button', { name });
+        const press = (name: string) => user.click(screen.getByRole('button', { name }));
+        return {
+            press, updated, saved,
+            remove: (name: RegExp) => user.pointer({ keys: '[MouseRight]', target: slot(name) }),
+            pick: async (name: RegExp, item: string) => {
+                await user.click(slot(name));
+                const picker = within(screen.getByRole('dialog', { name: 'Choose an inserter filter' }));
+                await user.type(picker.getByRole('textbox', { name: 'Search items' }), item);
+                await user.click(picker.getByRole('button', { name: item }));
+                await user.click(picker.getByRole('button', { name: 'Apply' }));
+            },
+            done: async () => {
+                if (view === 'dialog') await press('Save');
+                return saved();
+            },
+        };
+    }
+    type Editing = ReturnType<typeof edit>;
+    const emptied = [
+        ['Use automatic filters', ({ press }: Editing) => press('Use automatic filters')],
+        ['removing the last filter', ({ remove }: Editing) => remove(/^Filter 1/)],
+    ] as const;
+
+    it.each(emptied)('drops the blacklist after %s, and shows so before Save', async (_how, empty) => {
+        for (const [picked, item] of [['iron-plate', iron], ['copper-plate', copper]] as const) {
+            const editing = edit({ filters: [copper], filter_mode: 'blacklist' });
+            await empty(editing);
+            await editing.pick(/^(Filter|Add filter) 1/, picked);
+            // the belt's other item is inferred beside the first
+            await editing.remove(/^Filter 2/);
+            expect.soft(screen.queryByText('Blacklist')).toBeNull();
+            const saved = await editing.done();
+            expect(saved.filters).toEqual([item]);
+            expect(saved).not.toHaveProperty('filter_mode');
+            cleanup();
+        }
+    });
+
+    it('infers from the edited filters what a chest filled from a belt takes', async () => {
+        const editing = edit({ filters: [copper], filter_mode: 'blacklist' }, infinityChest(1, { remove_unfiltered_items: false }));
+        await editing.press('Use automatic filters');
+        await editing.pick(/filter 2/i, 'iron-gear-wheel');
+        expect((await editing.done()).filters).toEqual([gear]);
+    });
+
+    it('keeps a blacklist while a filter remains', async () => {
+        const editing = edit({ filters: [iron, copper], filter_mode: 'blacklist' });
+        await editing.pick(/^Filter 1/, 'iron-gear-wheel');
+        await editing.remove(/^Filter 2/);
+        await editing.pick(/^Add filter 2/, 'iron-plate');
+        expect(screen.getByText('Blacklist')).toBeDefined();
+        expect(await editing.done()).toMatchObject({ filters: [gear, iron], filter_mode: 'blacklist' });
+    });
+
+    it('edits filters without a blacklist', async () => {
+        const editing = edit({ filters: [copper] });
+        await editing.press('Use automatic filters');
+        await editing.pick(/^Filter 1/, 'iron-gear-wheel');
+        const saved = await editing.done();
+        expect(saved.filters).toEqual([gear, copper]);
+        expect(saved).not.toHaveProperty('filter_mode');
+    });
+
+    it.runIf(view === 'dialog')('changes nothing on Cancel, or without a change to save', async () => {
+        const editing = edit({ filters: [copper], filter_mode: 'blacklist' });
+        const before = editing.saved();
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+        await editing.pick(/^Add filter 2/, 'iron-plate');
+        await editing.remove(/^Filter 2/);
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+        await editing.press('Use automatic filters');
+        await editing.press('Cancel');
+        await editing.press('Discard');
+        expect(editing.updated).not.toHaveBeenCalled();
+        expect(editing.saved()).toBe(before);
+    });
 });
 
 it('keeps an imported drop destination read-only', () => {
@@ -170,15 +287,6 @@ describe("Inserter type and quality", () => {
     const QUALITIES = ['Automatic', 'Normal', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
     const type = () => screen.getByRole('combobox', { name: 'Type, Inserter 2' });
     const quality = () => screen.getByRole('combobox', { name: 'Quality, Inserter 2' });
-    const optionsOf = async (user: UserEvent, field: HTMLElement) => {
-        await user.click(field);
-        return within(screen.getByRole('listbox')).getAllByRole('option');
-    };
-    const pick = async (user: UserEvent, field: HTMLElement, name: string) => {
-        const option = (await optionsOf(user, field)).find(it => it.textContent === name);
-        expect(option, name).toBeDefined();
-        await user.click(option!);
-    };
     /** The asset and quality pip an inserter icon draws */
     const pictures = (icon: Element) => [...icon.querySelectorAll('img')].map(img => img.getAttribute('src'));
     const assetOf = (kind: string, grade: string) => [`/icons/${kind}.png`, `/images/inserter-preview/badge-${grade}.png`];
@@ -417,4 +525,122 @@ it('shows qualified belt and chest contents in the Source picker', async () => {
     }
     await user.type(source, 'uncommon');
     expect(list.getAllByRole('option')).toHaveLength(2);
+});
+
+describe.each(['List', 'dialog'])('the lane of a front pickup, in the %s', view => {
+    const FRONT = 'Straight belt end — front pickup', SIDE = 'Straight belt — side pickup', BEND = BELT_PICKUP_LAYOUT_LABELS['bend-right-upstream'];
+    const [iron, copper] = [fixtureItem('iron-plate'), fixtureItem('copper-plate')];
+    const lanesOf = (...items: (ItemRef | null)[]) => items.map(ingredient => ({ ingredient, stack_size: 4 })) as [never, never];
+
+    /** Inserter 2, which takes from belt 1, in an editor that keeps what is edited */
+    async function openEditor(items: (ItemRef | null)[], fields: Partial<InserterFormData['source']> = {}) {
+        let form = build({ machines: [machine()], belts: [belt(1, { lanes: lanesOf(...items) })],
+            inserters: [inserter(1), inserter(2, { source: { type: 'belt', id: 1, ...fields }, sink: { type: 'machine', id: 1 } })], chests: [infinityChest()] });
+        const page = () => configured(view === 'List'
+            ? <InsertersForm {...form} drills={[]} item_names={[]} getRecipeInfo={() => null} />
+            : <EntityEditDialog open entity_type="inserter" entity_id={2} onClose={vi.fn()} />, { config: form, actions: { ...configurationActions(),
+            updateInserter: (index: number, updates: Partial<InserterFormData>) => { form = updateInserter(form, index, updates); rerender(page()); } } });
+        const { user, rerender } = show(page(), { names: names({ 'iron-plate': 'Iron plate', 'copper-plate': 'Copper plate' }) });
+        if (view === 'List') await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
+        const pickup = () => screen.getByRole('combobox', { name: 'Picks up from, Inserter 2' });
+        const lane = () => screen.queryByRole('combobox', { name: 'Nearest lane of the belt, Inserter 2' });
+        /** The inserter's source and the build that Check gets */
+        const saved = async () => {
+            const save = screen.queryByRole<HTMLButtonElement>('button', { name: 'Save' });
+            if (save && !save.disabled) await user.click(save);
+            const config = formDataToConfig(form);
+            return { config, source: config.inserters[1].source };
+        };
+        /** In the list, opens the details of an inserter, which a new render leaves shut */
+        const expand = async (id: number) => {
+            const details = screen.queryByRole('button', { name: `Entity details for Inserter ${id}` });
+            if (details) await user.click(details);
+        };
+        /** Saves the build as the page does, and opens the saved text again */
+        const reopen = async () => {
+            const save = screen.queryByRole<HTMLButtonElement>('button', { name: 'Save' });
+            if (save && !save.disabled) await user.click(save);
+            form = readSavedConfig(serializeConfig(form))!;
+            rerender(page());
+            if (view === 'List') await expand(2);
+        };
+        /** Duplicates an inserter as its row's Duplicate does */
+        const duplicate = async (index: number) => {
+            form = duplicateEntity(form, 'inserters', index);
+            rerender(page());
+            await expand(index + 2);
+        };
+        return { user, pickup, lane, saved, reopen, duplicate };
+    }
+
+    it.each([
+        { lanes: 'the same item on both lanes', items: [iron, iron], options: ['Lane 1: Iron plate', 'Lane 2: Iron plate'] },
+        { lanes: 'an empty lane 2', items: [iron, null], options: ['Lane 1: Iron plate', 'Lane 2: empty'] },
+        { lanes: 'two items', items: [iron, copper], options: ['Lane 1: Iron plate', 'Lane 2: Copper plate'] },
+    ])('is offered with $lanes, starts on lane 1, and Check takes lane 2', async ({ items, options }) => {
+        FactorioDataService.initialize(JSON.parse(factorioData));
+        const { user, pickup, lane, saved } = await openEditor(items);
+        await pick(user, pickup(), FRONT);
+        expect(lane()?.textContent).toBe(options[0]);
+        expect(lane()!.getAttribute('aria-describedby')).toBeNull();
+        await user.click(lane()!);
+        expect(screen.getAllByRole('option').map(option => [option.textContent, option.getAttribute('aria-disabled')]))
+            .toEqual([['Not set', 'true'], [options[0], null], [options[1], null]]);
+        await user.click(screen.getByRole('option', { name: options[1] }));
+        const { config, source } = await saved();
+        expect(source).toEqual({ type: 'belt', id: 1, near_lane: 2, pickup_length: 1, pickup_layout: 'front-straight-end' });
+        expect(ConfigSchema.safeParse(config).error?.issues ?? []).toEqual([]);
+    });
+
+    it('keeps a lane that is already set', async () => {
+        const { user, pickup, lane } = await openEditor([iron, iron], { near_lane: 2 });
+        await pick(user, pickup(), FRONT);
+        expect(lane()?.textContent).toBe('Lane 2: Iron plate');
+    });
+
+    const side = { pickup_layout: 'side-straight', pickup_length: 1 } as const;
+    const captured = { ...side, near_lane: 1, pickup_capture: { status: 'supported', model: 'belt', model_version: 2, entity_type: 'transport-belt' } } as const;
+    const mapped = { pickup_length: 1, near_lane: 2, pickup_lane_lines: [2, 1] as (1 | 2)[] } as const;
+    const followers = [
+        { from: 'no lane', fields: {}, to: SIDE, after: side },
+        { from: 'lane 2', fields: { near_lane: 2 }, to: SIDE, after: { ...side, near_lane: 2 } },
+        { from: 'a captured side pickup', fields: captured, to: SIDE, after: captured },
+        { from: 'a mapped bend', fields: { ...mapped, pickup_layout: 'bend-left-open-side' }, to: BEND, after: { ...mapped, pickup_layout: 'bend-right-upstream' } },
+    ] as const;
+    it.each(followers.flatMap(follower => [false, true].map(reopened => ({ ...follower, reopened }))))(
+        'leaves nothing behind when another pickup follows, from $from, reopened $reopened', async ({ fields, to, after, reopened }) => {
+        const { user, pickup, lane, saved, reopen } = await openEditor([iron, copper], fields);
+        await pick(user, pickup(), FRONT);
+        await pick(user, lane()!, lane()!.textContent === 'Lane 1: Iron plate' ? 'Lane 2: Copper plate' : 'Lane 1: Iron plate');
+        if (reopened) await reopen();
+        await pick(user, pickup(), to);
+        // as the pickup chosen directly gives
+        expect((await saved()).source).toEqual({ type: 'belt', id: 1, ...after });
+    });
+
+    it.skipIf(view !== 'List')('leaves no lane on a copy made after the build was opened again', async () => {
+        const { user, pickup, lane, saved, reopen, duplicate } = await openEditor([iron, copper]);
+        await pick(user, pickup(), FRONT);
+        await pick(user, lane()!, 'Lane 2: Copper plate');
+        await reopen();
+        await duplicate(1);
+        await pick(user, screen.getByRole('combobox', { name: 'Picks up from, Inserter 3' }), SIDE);
+        expect((await saved()).config.inserters[2].source).toEqual({ type: 'belt', id: 1, ...side });
+    });
+
+    it('shows no field for another pickup of a belt with one item', async () => {
+        const { user, pickup, lane } = await openEditor([iron, iron]);
+        expect(lane()).toBeNull();
+        await pick(user, pickup(), FRONT);
+        await pick(user, pickup(), SIDE);
+        expect(lane()).toBeNull();
+    });
+
+    it('offers Not set and its help for another pickup of a belt with two items', async () => {
+        const { user, lane } = await openEditor([iron, copper]);
+        const field = screen.getByRole('combobox', { name: 'Nearest lane of the belt, Inserter 2', description: /^An inserter takes from the lane nearest/ });
+        expect(field.textContent).toBe('Not set');
+        await user.click(lane()!);
+        expect(screen.getAllByRole('option').map(option => option.getAttribute('aria-disabled'))).toEqual([null, null, null]);
+    });
 });

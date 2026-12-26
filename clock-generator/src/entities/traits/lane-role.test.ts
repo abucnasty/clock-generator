@@ -79,8 +79,8 @@ describe("the role of a lane", () => {
         const facts = laneFactsOfConfig(config);
         expect(config.belts.find(it => it.id === 3)?.lanes.map(it => it.ingredient)).toEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut-seed", quality: "normal" }]);
         expect(facts.lanesOf(3).map(it => it.role)).toEqual(["input", "output"]);
-        // the lanes a belt pickup takes from are still read at the belt: an inserter without filters takes from both
-        expect(takenLanesOf(config).filter(it => it.belt_id === 3).map(it => it.lane)).toEqual([1, 2]);
+        // an inserter without filters takes from the lane whose item its machine needs, and not from the seeds beside it
+        expect(takenLanesOf(config).filter(it => it.belt_id === 3).map(it => it.lane)).toEqual([1]);
     });
 });
 

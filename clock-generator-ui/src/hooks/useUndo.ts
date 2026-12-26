@@ -142,6 +142,8 @@ export function useUndo(
                 defer_announcement?: boolean;
                 /** An already guarded whole-build snapshot supplied by its authoritative owner. */
                 snapshot?: ConfigFormData;
+                /** Say what was done and offer no Undo of it, by the button or the key */
+                without_undo?: boolean;
             },
         ) => {
             const form = options?.snapshot ?? config_ref.current;
@@ -155,7 +157,7 @@ export function useUndo(
             };
             return_ref.current = record;
             // before the saved build is loaded, the form is the default one, which is not the player's to go back to
-            const entry = createUndoEntry(++counter_ref.current, text, form, is_loaded_ref.current);
+            const entry = createUndoEntry(++counter_ref.current, text, form, is_loaded_ref.current && options?.without_undo !== true);
             return show({ ...entry, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
         };
 

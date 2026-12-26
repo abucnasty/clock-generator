@@ -173,8 +173,8 @@ pub struct InserterClock {
     pub kind: &'static str,
     pub modulus: f64,
     pub own_clock: bool,
-    pub start: f64,
-    pub end: f64,
+    /// Every window (start, end) within the first `modulus` ticks: several only for a by-product no divisor fits
+    pub windows: Vec<(f64, f64)>,
 }
 
 pub struct Plan {
@@ -717,9 +717,7 @@ impl View<'_> {
                 if !self.carries(&filler, item) {
                     continue;
                 }
-                // the ratio of the hands as a number, as the plan has always counted it
-                let ratio = self.hand_of(downstream, item)? / self.hand_of(&filler, item)?;
-                let hands = hands.div(&parse(sharing)?)?.mul(&parse(ratio)?)?;
+                let hands = hands.div(&parse(sharing)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(&filler, item)?)?)?;
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;
             }
@@ -993,8 +991,8 @@ struct MadeBalance {
     made: Asked,
 }
 
-/// balanceMade; `cycle_ticks` the seed's (`Duration.ofTicks` of the window cycle's decimal), for the export belts
-fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: f64,
+/// balanceMade; `cycle_ticks` the seed's, exact, for the export belts
+fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: &Fraction,
     shares: &std::collections::HashMap<&str, Fraction>) -> Res<MadeBalance> {
     let mut listing = Listing::default();
     let mut direct = Asked::new();
@@ -1016,7 +1014,7 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
     finish_made_balance(view, listing, direct, cycle_ticks)
 }
 
-fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: f64) -> Res<MadeBalance> {
+fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: &Fraction) -> Res<MadeBalance> {
     // export belts (balance.ts 601-614): what consumers outside the build take off them, one entry a listed lane with a
     // consumption, from the fillers other than the target's own, in hands of 1 downstream
     let output_machines: Vec<String> = direct.iter().map(|(machine, _)| machine.clone()).collect();
@@ -1025,7 +1023,7 @@ fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cyc
         let mut consumed: Vec<(ItemRef, Fraction)> = Vec::new();
         for (lane_item, consumption) in lanes {
             if let (Some(lane_item), Some(c)) = (lane_item, consumption.filter(|&c| c > 0.0)) {
-                consumed.push((lane_item.clone(), parse(c)?.mul(&parse(cycle_ticks)?)?.div(&parse(60.0)?)?));
+                consumed.push((lane_item.clone(), parse(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?));
             }
         }
         if !consumed.is_empty() {
@@ -1156,8 +1154,8 @@ pub fn plan_of(
         let mut fewest: Option<Fraction> = None;
         for (m, a) in targets.iter().zip(&output_inserters) {
             let index = b.machines.iter().position(|x| x.key == m.key).expect("a machine");
-            let crafted = crafts[index] as f64 * main_per_craft(m)?.to_decimal();
-            let swings = parse(crafted)?.div(&parse(a.hand_for(item))?)?;
+            let crafted = main_per_craft(m)?.mul(&parse(crafts[index] as f64)?)?;
+            let swings = crafted.div(&parse(a.hand_for(item))?)?;
             if fewest.is_none_or(|f| swings.to_decimal() < f.to_decimal()) {
                 fewest = Some(swings);
             }
@@ -1248,7 +1246,7 @@ pub fn plan_of(
     }
     let groups = output_shares::recipe_shares_of(b, &targets, stack)?;
     let balance = |shares: &std::collections::HashMap<&str, Fraction>| {
-        balance_made(&view, item, &seeds, &swings, stack, total_duration_ticks.to_decimal(), shares)
+        balance_made(&view, item, &seeds, &swings, stack, &total_duration_ticks, shares)
     };
     let all_output_inserters = all.iter().map(|a| a.key.clone()).collect::<Vec<_>>();
     let transfers = if o.equal_output_shares && !groups.is_empty() {
@@ -1347,7 +1345,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         }
         payout_cycles = exact_cycle_lcm(payout_cycles, total_duration_ticks.denominator(), s.exact.unwrap_or((s.items_per_second, 1.0)))?;
     }
-    let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, total_duration_ticks.to_decimal())?.transfers);
+    let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, &total_duration_ticks)?.transfers);
     for machine in targets {
         for item in &machine.outputs[1..] {
             let mut remaining = per_craft(item, machine.productivity)?;
@@ -1623,9 +1621,11 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     if s.exact.is_some() {
         return Err("a target that counts an item destroyed at a rate pair (destroyedTargetBasisOf's exact periods)".into());
     }
-    let hand = b.bringing_in(machines[0], item)[0].hand_for(item);
+    let hand_of = |m: &PlanMachine| b.bringing_in(m, item)[0].hand_for(item);
+    // one hand into each machine, each of its own size
+    let items_per_hand: f64 = machines.iter().map(|m| hand_of(m)).sum();
     let rate = parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?;
-    let ticks_per_hand = parse(hand)?.div(&rate.div(&parse(machines.len() as f64)?)?)?;
+    let ticks_per_hand = parse(items_per_hand)?.div(&rate)?;
     let mut base_hands = 1.0;
     while base_hands < MAX_DESTROYED_CYCLE_HANDS && ticks_per_hand.mul(&parse(base_hands)?)?.denominator() != 1.0 {
         base_hands += 1.0;
@@ -1644,7 +1644,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     let transfers = balance_destroyed(&view, &machines, item, &parse(whole_hands)?)?;
     let cycle_ticks = ticks_per_hand.mul(&parse(base_hands)?)?.to_decimal();
     let whole_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?.to_decimal();
-    let crafts_of = |m: &PlanMachine, hands: f64| -> Res<f64> { Ok(b.destroyed_crafts(m, item, &parse(hands * hand)?)?.to_decimal()) };
+    let crafts_of = |m: &PlanMachine, hands: f64| -> Res<f64> { Ok(b.destroyed_crafts(m, item, &parse(hands * hand_of(m))?)?.to_decimal()) };
     // wholeHandsFit: the first machine whose results do not come out in whole hands
     let mut too_slow: Option<&PlanMachine> = None;
     for m in &machines {
@@ -1850,7 +1850,7 @@ mod tests {
     fn a_by_product_clock_comes_back_within_a_hand() {
         let item = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
-        for (hand, modulus) in [(1, 21.0), (4, 84.0), (8, 42.0)] {
+        let clocks_of = |hand: i32, window_cycle_ticks: f64| {
             let config = crate::config::config_of_value(serde_json::json!({
                 "setpoint": {"item": item("jelly"), "items_per_second": 1, "copies": 1}, "belts": [],
                 "machines": [{"id": 1, "recipe": item("jellynut-processing"), "crafting_speed": 56.122, "productivity": 150}],
@@ -1860,8 +1860,37 @@ mod tests {
             }))
             .unwrap();
             let b = crate::config::build_for_run(&config, &data).unwrap().plan_build();
-            let clocks = unplanned_inserter_clocks(&b, 2688.0, None).unwrap();
+            unplanned_inserter_clocks(&b, window_cycle_ticks, None)
+        };
+        for (hand, modulus) in [(1, 21.0), (4, 84.0), (8, 42.0)] {
+            let clocks = clocks_of(hand, 2688.0).unwrap();
             assert_eq!(clocks.iter().map(|c| (c.kind, c.modulus)).collect::<Vec<_>>(), [("by-product", modulus)], "a hand of {hand}");
+        }
+        // no divisor: several windows within the room's 42 ticks, and within a hand's 21 also over the end of a cycle of 42 or 43
+        for (hand, cycle, starts) in [(8, 211.0, vec![0.0, 36.0, 71.0, 106.0, 141.0, 176.0]), (1, 42.5, vec![0.0, 14.0, 28.0])] {
+            let clocks = clocks_of(hand, cycle).unwrap();
+            assert_eq!((clocks[0].modulus, clocks[0].own_clock), (cycle, false));
+            assert_eq!(clocks[0].windows, starts.iter().map(|s| (*s, s + 4.0)).collect::<Vec<_>>(), "a cycle of {cycle}");
+        }
+        assert_eq!(clocks_of(8, 7.5).unwrap_err(), "Inserter inserter:1 cannot keep up: a hand the machine makes lasts 171 ticks and a swing takes 9");
+    }
+
+    #[test]
+    fn a_by_product_clock_keeps_a_whole_tick_where_the_speed_is_a_decimal() {
+        let item = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        for (speed, modulus) in [(64.51612903225806, 93.0), (61.855670103092784, 97.0), (89.55223880597015, 67.0)] {
+            let config = crate::config::config_of_value(serde_json::json!({
+                "setpoint": {"item": item("yumako-mash"), "items_per_second": 1, "copies": 1}, "belts": [],
+                "machines": [{"id": 1, "recipe": item("yumako-processing"), "crafting_speed": speed, "productivity": 0}],
+                "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}],
+                "inserters": [{"id": 1, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 2,
+                    "filters": [item("yumako-seed")], "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}}],
+            }))
+            .unwrap();
+            let b = crate::config::build_for_run(&config, &data).unwrap().plan_build();
+            let clocks = unplanned_inserter_clocks(&b, modulus, None).unwrap();
+            assert_eq!(clocks.iter().map(|c| (c.kind, c.modulus)).collect::<Vec<_>>(), [("by-product", modulus)], "a speed of {speed}");
         }
     }
 
@@ -2105,7 +2134,7 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
         let window_ticks = libm::fminimum(pickup_ticks_of(b, a, &fuel.item) + 4.0, modulus);
         let stagger = next_index(&m.key) as f64 * (window_ticks + 1.0);
         let start = if stagger + window_ticks <= modulus { stagger } else { 0.0 };
-        clocks.push(InserterClock { inserter: a.key.clone(), kind: "fuel", modulus, own_clock: true, start, end: start + window_ticks - 1.0 });
+        clocks.push(InserterClock { inserter: a.key.clone(), kind: "fuel", modulus, own_clock: true, windows: vec![(start, start + window_ticks - 1.0)] });
     }
     for a in b.inserters.iter().filter(|a| by_product_only(b, a)) {
         let Some(m) = b.machine(&a.source) else { continue };
@@ -2190,6 +2219,14 @@ fn largest_divisor_at_most(window_cycle_ticks: f64, limit: f64, minimum: f64) ->
     None
 }
 
+/// severalWindowStarts: the first ticks of the fewest windows in one window cycle at most `interval` apart, also over its
+/// end, where they are at least a swing apart. A cycle that is not whole lasts its whole ticks or one more.
+fn several_window_starts(window_cycle_ticks: f64, interval: f64, swing_ticks: f64) -> Option<Vec<f64>> {
+    let whole = window_cycle_ticks.floor();
+    let count = (window_cycle_ticks / interval).ceil();
+    (count * swing_ticks <= whole).then(|| (0..count as usize).map(|k| (k as f64 * whole / count).ceil()).collect())
+}
+
 /// byProductClockFor with clockEvery on the window cycle's clock
 fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, index: usize) -> Res<InserterClock> {
     let by_products: Vec<&PlanOutput> = m.outputs[1..].iter().filter(|o| a.carries(&o.item)).collect();
@@ -2209,23 +2246,35 @@ fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, 
         // roomForByProduct: at most a hand; under its output block where that is less than its stack, else over a hand in the stack
         let stack = o.stack.expect("a by-product has an item stack");
         let room = hand.min(if o.blocked_at < stack { o.blocked_at - o.amount } else { stack - hand }).max(1.0);
-        limits.push(((hand / rate).floor(), (room / rate).floor()));
+        // ticksToMake: a speed is a decimal, so a time a hair under a whole tick is that tick
+        let ticks_to_make = |items: f64| (items / rate * (1.0 + 1e-12)).floor();
+        limits.push((ticks_to_make(hand), ticks_to_make(room)));
     }
     // the first of the soonest, as a strict `<` scan keeps it
     let soonest = |key: fn(&(f64, f64)) -> f64| limits[1..].iter().fold(key(&limits[0]), |m, l| if key(l) < m { key(l) } else { m });
     let room_ticks = soonest(|l| l.1);
-    let room_fits = largest_divisor_at_most(window_cycle_ticks, room_ticks, swing_ticks).is_some();
-    let interval = if room_fits { room_ticks } else { soonest(|l| l.0) };
+    let hand_ticks = soonest(|l| l.0);
+    let divisor_fits = |ticks: f64| largest_divisor_at_most(window_cycle_ticks, ticks, swing_ticks).is_some();
+    let room_fits = divisor_fits(room_ticks)
+        || !divisor_fits(hand_ticks) && several_window_starts(window_cycle_ticks, room_ticks, swing_ticks).is_some();
+    let interval = if room_fits { room_ticks } else { hand_ticks };
     // pickupTicks: from a machine, the pickup of the animation
     let pickup = a.pickup_ticks;
-    let modulus = largest_divisor_at_most(window_cycle_ticks, interval, swing_ticks).ok_or(format!(
-        "Inserter {} cannot keep up: a hand the machine makes lasts {interval} ticks and a swing takes {swing_ticks}",
-        a.key
-    ))?;
-    let window_ticks = (pickup + 4.0).min(modulus);
+    let refusal = || format!("Inserter {} cannot keep up: a hand the machine makes lasts {interval} ticks and a swing takes {swing_ticks}", a.key);
+    // the ticks the windows repeat in, their starts, and the fewest ticks from one start to the next
+    let (modulus, starts, gap) = match largest_divisor_at_most(window_cycle_ticks, interval, swing_ticks) {
+        Some(divisor) => (divisor, vec![0.0], divisor),
+        None => {
+            let starts = several_window_starts(window_cycle_ticks, interval, swing_ticks).ok_or_else(refusal)?;
+            let gap = (window_cycle_ticks.floor() / starts.len() as f64).floor();
+            (window_cycle_ticks, starts, gap)
+        }
+    };
+    let window_ticks = (pickup + 4.0).min(gap);
     let stagger = index as f64 * (window_ticks + 1.0);
-    let start = if stagger + window_ticks <= modulus { stagger } else { 0.0 };
-    Ok(InserterClock { inserter: a.key.clone(), kind: "by-product", modulus, own_clock: false, start, end: start + window_ticks - 1.0 })
+    let first = if stagger + window_ticks <= gap { stagger } else { 0.0 };
+    let windows = starts.iter().map(|start| (first + start, first + start + window_ticks - 1.0)).collect();
+    Ok(InserterClock { inserter: a.key.clone(), kind: "by-product", modulus, own_clock: false, windows })
 }
 
 /// `plannedCraftingShares` (plan/unclocked-run.ts 2882-2907): by machine, in the registry's order, what the planned
@@ -2264,7 +2313,7 @@ pub fn crafting_shares(b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, f64)>> {
 /// `machine.output.production_rate.amount_per_tick.toDecimal()` (machine.ts `mainProductOf` on `machineCraftingRate`,
 /// crafting-rate.ts, production-rate.ts): with no amount ignored by productivity, the crafting rate's items a second as a
 /// double, made a Fraction again, times the productivity, over 60; else the amount a craft times the crafts a tick (a double)
-fn main_amount_per_tick(m: &PlanMachine) -> Res<f64> {
+pub(crate) fn main_amount_per_tick(m: &PlanMachine) -> Res<f64> {
     let o = &m.outputs[0];
     let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?;
     let crafts_per_tick = parse(1.0)?.div(&ticks_per_craft)?;
@@ -2305,3 +2354,6 @@ mod shared_result_hand_tests;
 #[cfg(test)]
 #[path = "slow_results_tests.rs"]
 mod slow_results_tests;
+#[cfg(test)]
+#[path = "recycler_hands_tests.rs"]
+mod recycler_hands_tests;

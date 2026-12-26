@@ -160,6 +160,11 @@ describe('the chart of a clock whose status is Oscillates, after the tests', () 
         expect(rows[18].textContent).toBe('18144−144');
     });
 
+    it.each([[0.5, true], [1, false]])('says that the output is of one copy on a build of %s copies: %s', (copies, said) => {
+        const { container } = show(<ClockDiagnostics clock={{ ...oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows')), copies }} />, { names: game_names });
+        expect(container.querySelector('[data-oscillation]')!.textContent.includes('The output is of one copy.')).toBe(said);
+    });
+
     it('the first box says the status', () => {
         const { container } = show(<ClockDiagnostics clock={oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'))} />, { names: game_names });
         expect(container.querySelector('[data-test="one-copy"] [data-test-result]')!.textContent).toBe('Oscillates');

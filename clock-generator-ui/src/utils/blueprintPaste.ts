@@ -232,12 +232,12 @@ export function numbersUsedText(bonuses: ResearchBonuses): string {
 
 const LIST_KINDS = { machines: 'machine', drills: 'drill', inserters: 'inserter', belts: 'belt', chests: 'chest' } as const;
 
-/** What the dialog names an entity by: its row in the build ("Inserter 7", "Rocket silo 1"), else its game name; "The build" for none */
+/** What the dialog names an entity by: its row in the build ("Inserter 7", "Rocket silo 1", "Car 1"), else its game name; "The build" for none */
 export function entityName(entity: ImportEntity | undefined, nameOf: (id: string) => string): string {
     if (entity === undefined) return 'The build';
     if (entity.row === undefined) return nameOf(entity.name);
     const { list, id } = entity.row;
-    return entity.name === 'rocket-silo' ? chestLabel({ id, type: entity.name }) : entityLabel(LIST_KINDS[list], id);
+    return list === 'chests' ? chestLabel({ id, type: entity.name }) : entityLabel(LIST_KINDS[list], id);
 }
 
 /** "speed 199.75 (8 beacons, 4 modules)" */
@@ -372,6 +372,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'pickup:side-loaded': 'another belt side-loads onto its pickup tile, which the clock generator does not take.',
     'filter-no-item:filters': 'a filter with no item is left out.',
     'filter-no-item:inventory': 'a slot filter with no item is left out.',
+    'filter-inexact-quality:inventory': 'a slot filter without an exact quality is left out.',
     'filter-no-item:splitter': 'a filter with no item is left out.',
     'chest:no-slots': 'left out, with the inserters at it: its limit leaves it no slot.',
     'chest:throttle': 'left out: it removes every item, and only inserters the site leaves out drop into it.',

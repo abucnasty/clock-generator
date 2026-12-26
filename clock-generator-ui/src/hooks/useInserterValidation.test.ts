@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import type { LiveCoverage } from '../worker/types';
+import { suppliedBeltConfig } from '../test/suppliedBelt';
 import { useInserterValidation } from './useInserterValidation';
 
 const askEngine = vi.hoisted(() => vi.fn());
@@ -78,6 +79,7 @@ describe('the live connection check', () => {
         for (const { change, from, edit } of [
             { change: 'a lane stack size', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }, { ingredient: null, stack_size: 2 }] }] }) },
             { change: 'the belt type', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ ...config.belts[0], type: 'transport-belt' }] }) },
+            { change: 'the sharing of an empty lane', from: suppliedBeltConfig(), edit: () => suppliedBeltConfig({ empty_sharing: 'per_copy' }) },
         ]) {
             await expectFreshCoverage(change, from, edit);
         }

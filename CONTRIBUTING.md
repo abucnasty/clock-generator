@@ -350,7 +350,7 @@ field, before and after in the job summary. The check runs on every pull request
 success on one that changes documentation only. Its name is stable so that it can be a required check. Its runtime is at least that of the slowest job.
 After a change to the jobs or the engine, refresh the durations with
 `node scripts/ci/update-record-durations.js <dir of the downloaded record-jobs-* artifacts of a run>`. The record of a pull request takes two
-runners, the `shard` list of the `record-shards` job in `.github/workflows/test.yml`. `scripts/blast/shard.py plan --builds pull-request` prints the
+runners, the `shard` list of the `record-shards` job in `.github/workflows/test.yml`. `scripts/blast/shard.py plan <_jobs.json> ci/record-durations.json <count> --builds pull-request` prints the
 estimated seconds of each shard, with four jobs at a time on a runner. (The count that `update-record-durations.js` prints adds a shard's
 seconds one after another, so it is larger.)
 
@@ -448,7 +448,7 @@ is never loosened because a job fails it.
 | `Master push / Rec after merge` | the build that a pull request into `master` leaves out, compared with its record in the same way | each push to `master` |
 | `UI unit 1/2` and `UI unit 2/2`, then `UI build`; `UI samples 1/2` and `UI samples 2/2`, then `UI samples`; `UI browser 1/2` and `UI browser 2/2`, then `UI browser` | knip (in the first shard) and the UI fast tests (`UI build`) and sample tests (`UI samples`), dealt out by `clock-generator-ui/scripts/test-durations.json`; production bundle plus Chromium check (`UI browser`), its steps dealt out by `scripts/browser-steps.ts`. Each with the Rust core's module ([below](#the-compiled-rust-core)) | every pull request that changes more than documentation |
 | `Rust core` | `cargo test` of `clock-generator-core`; also fails when the Node add-on does not compile | every pull request that changes more than documentation |
-| `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
+| `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists. On a pull request, also no added Markdown line has an "Avoid" word of the glossary ([docs/README.md](docs/README.md#checks)) | every pull request |
 | `Changelog entry` | the Changelog slot of the description, and that only a release or its return changes `CHANGELOG.md` (its own workflow, `changelog.yml`) | every pull request, and each time its description is edited |
 
 All jobs start at once. Only `Unit tests`, `Gen summary`, `Rec summary`, `UI build`, `UI samples` and `UI browser` follow others: the jobs whose results they report. When a

@@ -23,7 +23,7 @@ import { readSavedConfig, serializeConfig } from '@/features/configuration/build
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
-import { removeInserter } from '@/utils/configForm/edits';
+import { addBelt, duplicateEntity, removeInserter } from '@/utils/configForm/edits';
 import { updateInserter, updateSetpoint } from '@/features/configuration/editor';
 import { applyPaste } from '@/utils/pastePreview';
 import { targetToFill } from '@/utils/pasteTarget';
@@ -43,6 +43,7 @@ import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import type { LaneRoleOfLane, PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
+import { suppliedBeltConfig } from '../test/suppliedBelt';
 import { byProductForm } from '../test/byProductBuild';
 import type { ClockAlternativeView } from './resultTypes';
 import { partOf } from '@/test/testPart';
@@ -1856,7 +1857,7 @@ if (part === 'main') describe('fluid refusal wording', () => {
             ['UnsupportedPath', 'This fluid path is unsupported.'],
             ['UnsupportedRecipe', 'This fluid path uses an unsupported recipe.'],
             ['InfeasibleQuota', 'The foundries and inserters cannot sustain this fluid rate.'],
-            ['SharedLanes', 'Give each copy its own belt lanes for this fluid setpoint.'],
+            ['SharedLanes', 'Give each copy its own belt lanes and set Sharing to Per copy on them: a fluid setpoint cannot use lanes that copies share.'],
             ['Precision', 'Use a fluid rate with fewer decimal places.'],
             ['Unsolved', 'Check could not balance fluid stock over the window cycle.'],
         ] as const;
@@ -2480,6 +2481,25 @@ if (part === 'main') describe('the lane roles query', () => {
         expect(await byProductsOf('jellynut-seed')).toEqual([]);
     });
 
+    it('tells the lanes of a belt whose drop spacing reads their sharing, as the note on it changes with them', async () => {
+        const answersOf = async (config: Config) => {
+            const roles = await queryWorker(7, { kind: 'lane-roles', config });
+            const coverage = await queryWorker(8, { kind: 'inserter-coverage', config });
+            if (roles.type !== 'answer' || coverage.type !== 'answer') throw new Error(JSON.stringify([roles, coverage]));
+            return { read: (roles.answer as LaneRoleOfLane[]).map(lane => lane.drop_spacing), note: (coverage.answer as LiveCoverage).dropRoom };
+        };
+        const unstated = await answersOf(suppliedBeltConfig());
+        expect(unstated.note).toContain('the hands of the 2 copies fit between each other on the iron plate belt (belt 1)');
+        expect(unstated.read).toEqual([true, true]);
+        expect(await answersOf(suppliedBeltConfig({ empty_sharing: 'per_copy' }))).toEqual({ read: [true, true], note: null });
+        // no straight drop, and copies that stand across the belt: the sharing of the empty lane changes nothing
+        for (const fields of [{ supplied: false }, { copy_offset: { x: 0, y: 9 } }]) {
+            const answers = await answersOf(suppliedBeltConfig(fields));
+            expect(answers).toEqual({ read: [undefined, undefined], note: null });
+            expect(await answersOf(suppliedBeltConfig({ ...fields, empty_sharing: 'per_copy' }))).toEqual(answers);
+        }
+    });
+
     it('fails, so that the page shows no role, where a machine has no recipe yet', async () => {
         const form = automationForm();
         form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: null });
@@ -2499,5 +2519,48 @@ if (part === 'main') describe('the engine\'s refusals reach the user at Check', 
         const form = automationForm();
         const config = formDataToConfig({ ...form, belts: [{ ...form.belts[0], flow_direction: 0 }, ...form.belts.slice(1)] });
         expect((await refusalOf(8, config)).message).toMatch(/^Belt 1 states flow_direction 0 \(north\), and the copies share both lanes of belt 1\. That is across the copy spacing/);
+    });
+});
+
+if (part === 'main') describe('the supply length of a lane, which has no field on the page', () => {
+    const start = () => configToFormData(sampleConfig(automationSample));
+    const supplies = (config: Pick<Config, 'belts'>) => config.belts.map(belt => belt.lanes.map(lane => lane.supply_tiles));
+    /** All that Check answers to a form, as text */
+    const checked = async (form: ConfigFormData) => JSON.stringify(await validate(94, formDataToConfig(form)));
+
+    it('is not copied with a belt, nor are the underground entrances, so Check asks nothing about them', async () => {
+        const before = start();
+        const after = duplicateEntity(before, 'belts', 0);
+        expect(await checked(after)).not.toContain('supply_tiles');
+        const { belts } = formDataToConfig(after);
+        expect(belts[0]).toEqual(sampleConfig(automationSample).belts[0]);
+        for (const lane of belts[2].lanes) {
+            expect(lane).not.toHaveProperty('supply_tiles');
+            expect(lane).not.toHaveProperty('underground_entrances');
+        }
+        expect(belts[2].lanes.map(lane => lane.ingredient)).toEqual(belts[0].lanes.map(lane => lane.ingredient));
+    });
+
+    it('is left out for Check while no inserter takes from the lane, and counts again when one does', async () => {
+        const before = addBelt(start());
+        const to = (form: ConfigFormData, id: number) => updateInserter(form, 0, { source: { type: 'belt', id } });
+        const moved = to(before, 3);
+        const copper_only = updateInserter(before, 0, { filters: [fixtureItem('copper-plate')] });
+        for (const [form, left] of [[removeInserter(before, 0), [undefined, undefined]], [moved, [undefined, undefined]], [copper_only, [undefined, 11]]] as const) {
+            expect(await checked(form)).not.toContain('supply_tiles');
+            expect(supplies(formDataToConfig(form))[0]).toEqual(left);
+            expect(await openFile({ format: 2, ...formDataToConfig(form) })).toBeDefined();
+        }
+        expect(supplies(formDataToConfig(to(moved, 1)))[0]).toEqual([11, 11]);
+        // the build saved in the meantime opens again with the value
+        const reopened = await openSaved(readSavedBuild(serializeConfig(moved)));
+        expect(reopened.problem).toBeNull();
+        expect(supplies(formDataToConfig(to(reopened.form as ConfigFormData, 1)))[0]).toEqual([11, 11]);
+    });
+
+    it('is refused in an imported file with no inserter that takes from the lane', async () => {
+        const file = JSON.parse(automationSample);
+        file.inserters.shift();
+        expect(await queryWorker(95, { kind: 'config-file', config: file })).toMatchObject({ type: 'query-failed', message: expect.stringContaining('Remove supply_tiles.') });
     });
 });

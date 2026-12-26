@@ -1,7 +1,7 @@
 /** The lanes that a build imports with one item while the whole blueprint drops others onto them too */
 import { ItemSet, sameItem, type ItemRef } from '../data/item-ref';
 import { CARDINAL, PHYSICAL_LANES, decodedItemRef, laneKey, loaderDropLanes, loaderEndsOf, sortedOf, stepFrom, walkBeltLane } from './flows-helpers';
-import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
+import { laneReadPieces, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 import type { ImportBuild, SharedLane } from './outcome';
 
 /** By `line:lane`, the items that the blueprint's own inserters and loaders drop there. An item only the user names is not one. */
@@ -11,7 +11,7 @@ export type LaneDrops = ReadonlyMap<string, ItemRef[]>;
 export function laneDropsOf(
     ctx: FlowsSolveContext, handItems: (ins: FlowInserter) => ItemSet | null, products: (machine: number) => ItemSet | null,
 ): LaneDrops {
-    const { world, reads, filters, protoOf, lets, infinityFilters, inserters, read_lines, laneReadPieces } = ctx;
+    const { world, reads, filters, protoOf, lets, infinityFilters, inserters, read_lines, outlet_of } = ctx;
     const dropped = new Map<string, ItemSet>();
     let grew: boolean;
     const drop = (start: number, lane: number, items: ItemSet) => {
@@ -73,7 +73,7 @@ export function laneDropsOf(
     for (const line of read_lines) {
         const pieces = new Set(line.pieces);
         // a lane is numbered as at the pickups, and what is dropped after the last pickup is on it too
-        const starts = line.pickups.length > 0 ? line.pickups.map(pickup => pickup.piece) : laneReadPieces(line);
+        const starts = line.pickups.length > 0 ? line.pickups.map(pickup => pickup.piece) : laneReadPieces(line, outlet_of);
         for (const lane of PHYSICAL_LANES) {
             const items = new ItemSet();
             const seen = new Set<string>();

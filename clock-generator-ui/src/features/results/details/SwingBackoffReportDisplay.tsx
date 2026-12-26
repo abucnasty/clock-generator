@@ -3,6 +3,7 @@ import { Alert, AlertTitle, Box, Button, Chip, Typography } from '@mui/material'
 import type { SwingAttemptResult, SwingBackoffReport } from 'clock-generator/browser';
 import { attemptResultOf } from '@/utils/clockSummary';
 import { swingCountText } from '@/utils/swingCounts';
+import { FORCE_TEXT, type TargetCounts } from '@/utils/targetCounts';
 import { AppDialog } from '@/controls/AppDialog';
 import { DataTable } from '@/components/DataTable';
 
@@ -13,9 +14,11 @@ interface SwingBackoffReportDisplayProps {
      * "failed", none found, as the alert on Overview
      */
     shows: 'succeeded' | 'failed';
+    /** What the rate of the build counts, which names the forced count in Advanced */
+    counts?: TargetCounts;
 }
 
-export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportDisplayProps) {
+export function SwingBackoffReportDisplay({ report, shows, counts = 'made' }: SwingBackoffReportDisplayProps) {
     const [open, setOpen] = useState(false);
 
     if (!report || !report.triggered) {
@@ -71,8 +74,7 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
                         <>
                             The clock still uses the initial <strong>{initial}</strong>.
                             {' '}None of the counts tried held the rate.
-                            Consider adjusting your build or disabling swing backoff in
-                            Advanced.
+                            Lower the setpoint, adjust your build, or set {FORCE_TEXT[counts].label} in Advanced.
                         </>
                     )}
                 </Typography>

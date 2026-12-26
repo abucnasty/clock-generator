@@ -10,8 +10,11 @@ import { itemLabel } from "../../data/item-ref";
  *   clock ended the chest had no room left for it: the same chest the web form warns can fill up.
  * - **Export belt short:** the clock moves the target, and a belt with a consumption rate gets less than its consumers
  *   take; the same words name the belt, the item and both rates.
+ * - **Results not taken out:** the clock moves the target, and the results a machine places into a container are not all
+ *   taken out as they come (`results_taken`), so the container fills up.
  * - **Shared lane short:** it holds the rate on one copy, and a copy loses swings on a lane the copies share
  *   (`assessment.shared_lane_losses`), or those lanes could not be checked: the message then says so, and why.
+ * - **Join full:** it holds the rate on one copy, and the side belt of the outputs has no room for them at its join.
  * - **No recovery:** it holds the rate, and does not get back to it after the losses it names.
  * - **Nothing holds:** it does not hold the rate; the nearest clock is selected, and the clocks that could not be made
  *   are listed with their reasons.
@@ -47,6 +50,14 @@ export interface NotMadeClock {
     reason: string;
     /** The entry is shown in "nothing holds" only: a clock left out because its planning run moved nothing */
     only_where_nothing_holds?: true;
+    /** Set where an inserter's own enable windows never open in the clock's window cycle: that cycle */
+    closed_window_cycle_ticks?: number;
+}
+
+/** Why a build with no clock is refused: its own enable windows open in none, said for the longest window cycle; else undefined */
+export function closedWindowsRefusal(not_made: readonly NotMadeClock[]): string | undefined {
+    return not_made.reduce<NotMadeClock | undefined>((longest, clock) =>
+        (clock.closed_window_cycle_ticks ?? 0) > (longest?.closed_window_cycle_ticks ?? 0) ? clock : longest, undefined)?.reason;
 }
 
 /** What the build's tightest machine has to spare a window cycle (the spare-time insight) */

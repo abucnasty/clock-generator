@@ -13,7 +13,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
  */
 
 import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, GenerateClockOptions, LogMessage, Logger, NotMadeClock } from 'clock-generator/browser';
-import { parseFormConfig, withFormItemQualities } from '@/utils/configForm/formConfig';
+import { parseFormConfig, parseSavedForm, withFormItemQualities } from '@/utils/configForm/formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
@@ -298,7 +298,7 @@ function repeatedUnitsRecoveryOf(units: readonly { machine_ids: readonly number[
 /** The message of a failed Check or run, with its stack */
 function failureOf(error: unknown, fallback: string): { message: string; stack?: string } {
     if (error instanceof clock_generator.FluidModelError) {
-        return { message: FLUID_MODEL_MESSAGE[error.code] };
+        return { message: error.code === 'SharedLanes' ? error.message : FLUID_MODEL_MESSAGE[error.code] };
     }
     // a recipe is named as the build names it, also where an item of that id has a game name
     if (error instanceof clock_generator.UnknownRecipeError) return { message: error.message, stack: error.stack };
@@ -386,7 +386,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const { format: _format, ...form } = clock_generator.withReadablePastedBuild(config) as Record<string, unknown>;
     void _format;
     const editable = withoutDestroyedFluidSetpoint(form);
-    const result = parseFormConfig(clock_generator.ConfigSchema, editable);
+    const result = parseSavedForm(clock_generator.ConfigSchema, editable);
     return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(editable)) } : { problem: result.error.message, form };
 }
 
@@ -507,7 +507,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return clock_generator.repeatedUnitStructure(query.source);
         case 'lane-roles':
             return laneRolesAnswer(query.config, clock_generator.laneFactsOfConfig(query.config),
-                query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined);
+                query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined,
+                clock_generator.beltsReadForSharing(query.config));
         case 'saved-config':
             return savedConfig(query.config);
         case 'config-file':

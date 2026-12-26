@@ -63,7 +63,11 @@ function BeltsFormComponent({
     const context = useContext(ConfigurationFocusContext);
     const focus = context?.target;
     const input_ends = inputLaneEnds(lane_facts);
-    const roleLine = (belt: BeltFormData) => beltRoleLine(belt.lanes.map((_, index) => lane_facts?.of(belt.id, index + 1 as 1 | 2)), copies);
+    // an empty lane has the role of the other lane and is nobody's, so it says who shares the belt only where the drop spacing reads it
+    const roleLine = (belt: BeltFormData) => beltRoleLine(belt.lanes.flatMap((lane, index) => {
+        const fact = lane_facts?.of(belt.id, index + 1 as 1 | 2);
+        return lane.ingredient === null && !fact?.drop_spacing ? [] : [fact];
+    }), copies);
     const { itemLabel } = useGameNames();
     const lanes = belts.flatMap(belt => belt.lanes);
     const common = belts.length === 0 ? [] : [
@@ -149,7 +153,7 @@ function BeltsFormComponent({
                                 {roleLine(belt) !== null && <span data-belt-role="">{roleLine(belt)}</span>}
                                 {(belt.strategy ?? 'normal') !== 'normal' && <span>{BELT_STRATEGIES.find(strategy => strategy.value === belt.strategy)?.label}</span>}
                                 {belt.lanes.map((lane, lane_index) => <span key={lane_index}>L{lane_index + 1} stack {lane.stack_size}
-                                    {belt.strategy === 'export' && ` · Consumed ${lane.consumption_per_second ?? 'Automatic'}/s`}</span>)}
+                                    {belt.strategy === 'export' && (lane.consumption_per_second === undefined ? ' · Consumption automatic' : ` · Consumed ${lane.consumption_per_second}/s`)}</span>)}
                             </Box>}>
                             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 1, mb: 1.5 }}>
                                 <BeltStrategyField belt={belt} onChange={updates => onUpdate(belt_index, updates)} />
@@ -225,8 +229,10 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
             // an inserter takes from it, or it states an end; never beside a consumption rate, which makes the end infinite
             const end_shown = lane.consumption_per_second === undefined && (isTakenLane(fact) || lane.lane_end !== undefined);
             const supply_shown = isTakenLane(fact) || lane.supply_rate !== undefined;
+            // an empty lane is nobody's, except where the build drops onto its belt or the drop spacing reads the sharing of both lanes
+            const sharing_asked = lane.ingredient !== null || engine?.role === 'output' || engine?.role === 'buffer' || engine?.drop_spacing === true;
             // never an empty field: where the engine cannot give the lane's facts, only a stated sharing shows
-            const sharing_shown = (copies > 1 && engine !== undefined) || lane.sharing !== undefined;
+            const sharing_shown = (copies > 1 && engine !== undefined && sharing_asked) || lane.sharing !== undefined;
             const by_product = belt.strategy === 'export' && fact?.by_product ? lane.ingredient : null;
             const rate = belt.strategy === 'export' && <Box sx={{ flexShrink: 0 }}>
                 <LaneRateField label="Consumed /s" value={lane.consumption_per_second} described_by={by_product === null ? undefined : `${note_id}-${index}`}

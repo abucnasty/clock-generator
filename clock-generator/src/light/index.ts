@@ -74,7 +74,7 @@ export { canonicalVerificationJson, deeperVerificationSignature } from "../craft
 
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";
 
-export { whyNotStable, whyNotStableClockOf } from "../crafting/explain/why-not-stable";
+export { closedWindowsRefusal, whyNotStable, whyNotStableClockOf } from "../crafting/explain/why-not-stable";
 
 export { withOtherClocks } from "../crafting/shared-lanes/other-clocks";
 
@@ -94,6 +94,7 @@ export { COPIES_DECIMAL_ERROR, copiesValueIssue, isShortDecimalCopies, multiplie
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from "../config/format";
 export type { ConfigFormatProblem, RetiredPeriodSetting } from "../config/format";
 export { fraction } from "../data-types/fraction";
+export { followResearch, followRowNumbers } from "../config/row-numbers";
 export { remapSplitterFeeds } from "../config/splitter-feeds";
 export { fluidSetpointProductOf, modeledFluidProducts, reasonString, refusalOfPickIn } from "../config/setpoint-refusal";
 export type { SetpointReason } from "../config/setpoint-refusal";

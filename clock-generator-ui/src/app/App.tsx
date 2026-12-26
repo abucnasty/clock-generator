@@ -279,9 +279,11 @@ function App() {
         else requestFocus(next.inserters.at(-1)?._uuid, 'source');
     }, [fixUnavailable, closeDiagramFullscreen, chooseSection, captureBuildMutation, offerUndo, applyInserterFix, requestFocus, focusInserter]);
 
-    // another research profile on the build, as one step that Undo takes back
-    const applyResearchProfile = useCallback((next: ConfigFormData, message: string) => {
-        offerUndo(message, { snapshot: captureBuildMutation().form });
+    // another research profile on the build, as one step that Undo takes back; not on a form other than the one it was asked
+    // for, also when the page does not show the newer one yet
+    const applyResearchProfile = useCallback((next: ConfigFormData, message: string, asked: ConfigFormData) => {
+        if (captureBuildMutation().form !== asked) return;
+        offerUndo(message, { snapshot: asked });
         applyResearch(next);
     }, [captureBuildMutation, offerUndo, applyResearch]);
     const changelog = useState(false);
@@ -455,7 +457,7 @@ function App() {
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
-        offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
+        offerUndo, offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
     });
     useLayoutEffect(() => { retire_conversion_ref.current = retireConversion; }, [retireConversion]);
     const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {

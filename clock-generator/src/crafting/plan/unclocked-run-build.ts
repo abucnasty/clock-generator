@@ -10,7 +10,7 @@ import { judgedStartOf } from '../../config/schema';
 import { assertInserterCoverage } from '../../config/inserter-coverage-validator';
 import { assertRecipesKnown } from '../../config/unknown-recipe';
 import { validateCopies } from '../../config/copies-validator';
-import { assertOwnWindowsSupplied } from '../../config/outside-supply';
+import { assertOwnWindowsOpen, assertOwnWindowsSupplied, ownWindowFeeders } from '../../config/outside-supply';
 import { assertFlowAlongCopySpacing } from '../shared-lanes/shared-lane-lanes';
 import { assertFeasible } from './feasibility/assert-feasible';
 import { assertLaneCapacity } from '../../config/lane-capacity-validator';
@@ -92,6 +92,7 @@ export function assertBuildChecks(config: Config): void {
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     assertOwnWindowsSupplied(config);
+    assertOwnWindowsOpen(config);
     validateCopies(config);
     assertFlowAlongCopySpacing(config);
     assertFeasible(config);
@@ -103,7 +104,8 @@ const refused_configs = new WeakSet<Config>();
 
 /**
  * Preserve the generator's validation order and user-facing diagnostics before native simulation.
- * The clocks tried on a build differ in their ticks alone, which no check reads, so a build is checked once for all of them.
+ * The clocks tried on a build differ in their ticks alone, of which a check reads only whether a window can open, so a build is
+ * checked once for all of them (`checkedBuildKey`).
  * Callers can change a config in place, so what the checks read is compared each time.
  */
 function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
@@ -484,6 +486,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     for (const inserter of [
         ...fuelOnlyInserters(entity_registry),
         ...byProductOnlyInserters(entity_registry),
+        ...ownWindowFeeders(config).map(index => entity_registry.getEntityByIdOrThrow(EntityId.forInserter(config.inserters[index].id ?? index + 1))).filter(Entity.isInserter),
     ]) {
         item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems));
     }
