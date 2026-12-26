@@ -82,3 +82,21 @@ describe('timing rows for a saved build', () => {
             new ItemMap(), null, itemLabel)[0].items).toEqual([]);
     });
 });
+
+describe('timing rows without a recorded history', () => {
+    it('lists only the items that an infinity chest supplies, not the item it removes', () => {
+        const build: Config = {
+            ...config,
+            inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 } }] as Config['inserters'],
+            chests: [
+                { type: 'infinity-chest', id: 1, item_filter: [
+                    { item_name: { name: 'iron-gear-wheel', quality: 'normal' }, request_count: 0 },
+                    { item_name: { name: 'iron-plate', quality: 'normal' }, request_count: 100 },
+                ], remove_unfiltered_items: false },
+                { type: 'infinity-chest', id: 2, item_filter: [], remove_unfiltered_items: true },
+            ] as Config['chests'],
+        };
+        const rows = rowsOf('activity', build, clock, new ItemMap(), null, itemLabel);
+        expect(rows.find(row => row.id === 'inserter:1')?.items.map(item => item.name)).toEqual(['iron-plate']);
+    });
+});
