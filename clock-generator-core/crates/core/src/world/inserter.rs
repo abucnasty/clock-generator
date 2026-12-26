@@ -154,7 +154,10 @@ fn take_into_hand(ins: &mut Inserter, env: &mut Env, item: Item, quantity: f64) 
         }
     }
     match &mut ins.held {
-        Some((_, held)) => *held += quantity,
+        Some((in_hand, held)) => {
+            assert!(*in_hand == item, "A hand that holds item {in_hand} cannot take item {item}");
+            *held += quantity;
+        }
         None => ins.held = Some((item, quantity)),
     }
     ins.items_picked_up += quantity;
@@ -630,29 +633,20 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), Str
                 ins.status = InserterPhase::Idle;
                 return Ok(());
             }
-            // take: the item of the last slot the sink takes now
-            let mut next = None;
-            if mixed {
-                // MixedContainerHandPickup.takesFromSlot: an item the hand carries, the container has and the sink
-                // takes now, of the item a partly filled hand holds
-                for item in env.containers[container].slot_items_last_first() {
-                    let index = ins.index_of(item);
-                    if index < 0 || !(env.containers[container].current_quantity(item) > 0.0) || !drop_takes_at(ins, env, index as usize) {
-                        continue;
-                    }
-                    if ins.held.is_none() || ins.held.unwrap().0 == item {
-                        next = Some(item);
-                        break;
-                    }
-                }
+            // take: the item of the last slot the sink takes now; a partly filled hand takes only more of its own item
+            let takes = |index: usize| {
+                let item = ins.items[index];
+                ins.held.is_none_or(|(held, _)| held == item)
+                    && env.containers[container].current_quantity(item) > 0.0
+                    && drop_takes_at(ins, env, index)
+            };
+            let next = if mixed {
+                // MixedContainerHandPickup.takesFromSlot: of the items the hand carries
+                env.containers[container].slot_items_last_first().into_iter()
+                    .find(|&item| usize::try_from(ins.index_of(item)).is_ok_and(takes))
             } else {
-                for &index in pick_order {
-                    if env.containers[container].current_quantity(ins.items[index]) > 0.0 && drop_takes_at(ins, env, index) {
-                        next = Some(ins.items[index]);
-                        break;
-                    }
-                }
-            }
+                pick_order.iter().find(|&&index| takes(index)).map(|&index| ins.items[index])
+            };
             let Some(item) = next else { ins.pickup_ticks += 1; return Ok(()) };
             let held = ins.held;
             let size = ins.hand_size_of[held.map(|h| h.0).unwrap_or(item)];
@@ -1230,6 +1224,16 @@ mod tests {
         let (mut w, k) = part_hand_on_a_dry_lane("stack-inserter", "normal", 4.0);
         assert_eq!(ticks_over_the_belt(&mut w, k, 200), None);
         assert_eq!(w.inserters[k].held.map(|held| held.1), Some(4.0));
+    }
+
+    #[test]
+    #[should_panic(expected = "A hand that holds item 0 cannot take item 1")]
+    fn a_hand_that_holds_one_item_refuses_another() {
+        let mut w = clearing_a_machine(false);
+        w.inserters[0].held = Some((0, 4.0));
+        let mut env = Env { casting: None, machines: &mut w.machines, containers: &mut w.containers, belts: &mut w.belts,
+            sched: &mut w.sched, rule_read: None, tick: w.tick };
+        take_into_hand(&mut w.inserters[0], &mut env, 1, 4.0);
     }
 
     #[test]
