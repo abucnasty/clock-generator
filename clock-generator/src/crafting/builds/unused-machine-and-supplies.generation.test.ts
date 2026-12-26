@@ -313,11 +313,12 @@ describe("a drill that fills only what serves a machine that is not needed", () 
         expect(Object.keys(clocks).filter(id => clocks[id].kind === "off")).toEqual(["inserter:4"]);
     });
 
-    it("keeps today's refusal when the car also feeds a machine in use, and the drill's item has no other taker", async () => {
-        // the car also feeds machine 3, which makes gears and is in use, from which it takes the iron plate
-        const build = furnaces({}, { chests: [stock(4, "iron-plate")], machines: [maker(3, "iron-gear-wheel", "assembling-machine-3", 2)],
-            inserters: [arm(5, "chest 4", "chest 3"), arm(6, "chest 3", "machine 3", { filters: [itemRef("iron-plate")] }), arm(7, "machine 3", "chest 2")] });
-        await expect(generated(build)).rejects.toThrow("is missing from the transfer plan");
+    it("does not refuse the car that also feeds the machine the setpoint needs: the plan runs machine 2 as well, so no note is due", async () => {
+        // the car also feeds machine 1, the furnace that the setpoint needs, so the drill's ore reaches a machine in use
+        const build = furnaces({}, { inserters: [arm(8, "chest 3", "machine 1", { filters: [itemRef("copper-ore")] })] });
+        const { selected } = await generated(build);
+        expect(unusedNotes(selected)).toEqual([]);
+        expect(selected.result.serializable_transfer_plan.entities.map(entity => entity.entity_id)).toContain("inserter:2");
     });
 });
 
@@ -336,7 +337,7 @@ describe("a splitter feed to a lane that carries no item", () => {
         ],
     });
 
-    /** The reviewer's build of 2b95ad7e: the feed names the empty lane 2 of belt 2, and belt 1 is an export belt */
+    /** The feed names the empty lane 2 of belt 2, and belt 1 is an export belt */
     const reviewed = (lane: 1 | 2) => ({
         format: 2,
         setpoint: { item: itemRef("uranium-235"), items_per_second: 0.3, copies: 1 },
@@ -368,7 +369,7 @@ describe("a splitter feed to a lane that carries no item", () => {
     });
 
     it("keeps a feed to a lane that carries the item as a supply", async () => {
-        const { selected } = await generated(kovarex(1));
+        const { selected } = await generated(reviewed(1));
         expect(selected.result.unplanned_inserter_clocks?.["inserter:3"]).toBeUndefined();
     });
 });
