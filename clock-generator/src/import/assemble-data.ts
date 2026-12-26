@@ -504,6 +504,8 @@ export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
     supply_items: ReadonlyMap<string, ItemRef>;
     requester_blockers: ReadonlyMap<number, RequesterBlocker>;
     outside_feed_keys: ReadonlySet<string>;
+    /** The lanes that the whole paste settles without their question, and the outlets where it reads them */
+    settled: { lanes: ReadonlySet<string>; outlets: ReadonlyMap<number, number> };
     feed_conflicts: NonNullable<FlowsInputs["feed_conflicts"]>;
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     whole_edges: ReadonlySet<string>;

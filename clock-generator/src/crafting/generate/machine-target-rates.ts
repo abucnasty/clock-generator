@@ -11,7 +11,8 @@ import { assertFeasible } from "../plan";
 import { Entity } from "../../entities";
 import { decimalOf } from "../../entities/traits/ratio";
 import { handOfItem, traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
-import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { pushTo } from "../plan/feasibility/demand";
+import { OutputCyclePlan, plannedMadeOf } from "../sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
 
@@ -28,7 +29,8 @@ export interface MachineTargetRate {
 /**
  * Steady-state demand at the requested target, using the clock planner's routing, productivity,
  * fuel and recipe-loop accounting. A machine that places its results itself into a container (a recycler with a
- * result target) makes what its plan takes out of that container. A single output swing fixes the units; its size cancels when
+ * result target) makes what its plan takes out of that container, or, beside others that place into it, what the plan has
+ * it make. A single output swing fixes the units; its size cancels when
  * converted to items/second. No prepare simulation or clock search is needed for this preview.
  *
  * The plan is the entity registry's; what each machine makes, uses and places, and each inserter's hand, are read from
@@ -60,15 +62,26 @@ export function computeMachineTargetRates(config: Config): MachineTargetRate[] {
         }
     }
     // a machine that places its results itself into a container: what is taken out of the container is what it made
-    const placing = new Map(machines.flatMap(machine => {
+    const placing = new Map<string, PlannedMachine[]>();
+    for (const machine of machines) {
         const placed_into = machine.traits.placement?.target ?? null;
-        return placed_into === null ? [] : [[placed_into, machine] as const];
-    }));
+        if (placed_into !== null) pushTo(placing, placed_into, machine);
+    }
+    // several that place into one container: what is taken out does not tell them apart, so each makes its part of the plan.
+    // Only the plan of a destroyed target has these parts. For an item made it asks nothing of such machines, and the last one
+    // is given all that is taken
+    const planned_made = plannedMadeOf(cycle);
+    const shared = new Set<string>();
+    for (const [container, placers] of placing) {
+        if (planned_made === undefined || placers.length < 2 || machine_by_id.has(container)) continue;
+        shared.add(container);
+        for (const { id } of placers) taken.set(id.id, planned_made.get(id.id)?.divide(seconds).toDecimal() ?? 0);
+    }
     for (const transfer of cycle.entity_transfer_map.values()) {
         if (!Entity.isInserter(transfer.entity)) continue;
         const from = registry.getEntityByIdOrThrow(transfer.entity.source.entity_id);
-        const source = Entity.isMachine(from) ? machine_by_id.get(from.entity_id.id) : placing.get(from.entity_id.id);
-        if (source === undefined) continue;
+        const source = Entity.isMachine(from) ? machine_by_id.get(from.entity_id.id) : placing.get(from.entity_id.id)?.at(-1);
+        if (source === undefined || shared.has(from.entity_id.id)) continue;
         const main = source.traits.yield.results[0];
         const product = transfer.item_transfers.find(item => sameItem(item.item_name, main.item));
         if (!product) continue;

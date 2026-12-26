@@ -6,6 +6,7 @@ import * as edits from './configForm/edits';
 import { updateBelt, updateInserter, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import { buildChangesOf, buildChangesText } from './buildChanges';
+import { itemName, type GameNames } from './gameNames';
 
 /** A build as the page holds it: a target, a machine, three inserters and a belt */
 function form(): ConfigFormData {
@@ -94,6 +95,22 @@ describe('buildChangesOf', () => {
     it('names the item by its game name when given one', () => {
         const gameName = (item: ItemRef) => (item.name === 'automation-science-pack' ? 'Automation science pack' : 'Logistic science pack');
         expect(changes(toAutomation, form(), gameName)).toEqual(['Item (logistic science pack → automation science pack)']);
+    });
+
+    const names: GameNames = { item: { 'logistic-science-pack': 'Logistic science pack' }, recipe: {} };
+    const cleared: Edit = (config) => updateSetpoint(config, 'item', null);
+    describe.each([
+        { by: 'the default names', itemLabel: undefined, name: 'logistic-science-pack' },
+        { by: 'the names as App.tsx passes them', itemLabel: (item: ItemRef) => itemName(names, item), name: 'logistic science pack' },
+    ])('with $by', ({ itemLabel, name }) => {
+        it('names the item cleared', () => {
+            expect(changes(cleared, form(), itemLabel)).toEqual([`Item (${name} → none)`]);
+        });
+
+        it('names the item set again', () => {
+            const set: Edit = (config) => updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
+            expect(changes(set, cleared(form()), itemLabel)).toEqual([`Item (none → ${name})`]);
+        });
     });
 
     it('lists the changes in the form\'s order, the same each time', () => {

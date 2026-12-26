@@ -48,12 +48,12 @@ export interface WatchingInserter {
     /** The machine it puts into; null when it puts onto a belt or into a chest */
     sink_machine_id: string | null;
     /**
-     * The machine that places its results itself into the chest it takes from (that chest is the machine's result
-     * target): its placings wake it while it waits there for items. Null or absent for any other source.
+     * The machines that place their results themselves into the chest it takes from (that chest is their result
+     * target): the placings of each wake it while it waits there for items. Absent for any other source.
      */
-    source_placer_id?: string | null;
-    /** The machine that places its results itself into the container it puts into: read where each drop there wakes all */
-    sink_placer_id?: string | null;
+    source_placer_ids?: readonly string[];
+    /** The machines that place their results themselves into the container it puts into: read where each drop there wakes all */
+    sink_placer_ids?: readonly string[];
     /**
      * The container it takes from and the one it puts into, where that can run empty or full (a chest, a vehicle, a wagon
      * or a silo, no infinity chest): the other inserters at a container wake it by their takes and drops there. Null or

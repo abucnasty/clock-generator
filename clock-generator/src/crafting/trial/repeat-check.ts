@@ -13,7 +13,7 @@ import { withTickPurpose } from "../run-log/tick-ledger";
 
 /**
  * The repeat check of the maker log (scripts/blast/MAKER-LOG.md, event `repeat_check`): a clock that holds on one copy is run
- * from the cold start as its long run is made, for all the window cycles of the long run (the long run itself stops where its
+ * from the judged start as its long run is made, for all the window cycles of the long run (the long run itself stops where its
  * state repeats), and the ticks the run needed of each window are read from its first tick on
  * (timetable.ts). Each window is narrowed to the span of those ticks, with no margin; a window with no needed tick stays as
  * it is. The narrowed clock is run again from the same start, and every hand of every inserter is compared tick for tick

@@ -12,7 +12,7 @@ mod machine;
 
 pub use container::{Container, ContainerKind, SlotCell, SlotFilter};
 pub use control::{
-    clock_ask, next_change_after, next_due, Base, ChestInput, ClockMemo, Control, ControlKind, FloatClock,
+    clock_ask, next_change_after, next_due, Base, ClockMemo, Control, ControlKind, FloatClock, MachineInput,
     Node, NodeMemo,
 };
 pub(crate) use drill::advance_bar;
@@ -97,6 +97,7 @@ mod machine_visit_tests;
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    mod part_hand;
     mod physical_slots;
 
     pub(super) fn game_clock(window_cycle_ticks: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64) -> Control {

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChestType } from 'clock-generator/light';
+import { ChestType, itemRef } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import * as edits from '@/utils/configForm/edits';
-import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
+import { bufferChest, build, containerChest, infinityChest } from '@/test/fixtures';
+import { createDefaultConfig, type ChestFormData, type ConfigFormData } from '@/utils/configForm/formData';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { readSavedConfig, savedFormatProblem, serializeConfig } from './savedBuild';
 import { outputChestIssues } from '@/utils/outputChestIssues';
@@ -244,5 +245,31 @@ describe('saved buffer chest metadata', () => {
     it('from an imported config file', () => {
         const imported = readConfigFile(serializedConfig(typed_chest)) as { chests: unknown[] };
         expect(BufferChestConfigSchema.parse(imported.chests[0])).toEqual(typed_chest);
+    });
+});
+
+describe('what a chest remembers while it has another type', () => {
+    const plate = itemRef('iron-plate');
+    const remembered: ChestFormData[] = [
+        bufferChest(1, { item_filter: plate, prototype: 'steel-chest', position: { x: 1.5, y: 2.5 }, entity_number: 7 }),
+        infinityChest(1, { item_filter: [{ item_name: plate, request_count: 5 }, { item_name: itemRef('coal'), request_count: 2 }] }),
+        ...[ChestType.CAR, ChestType.TANK, ChestType.CARGO_WAGON].map(type => containerChest(1, type as 'car', {
+            slot_filters: [{ slot: 2, item: plate }], contents: [{ slot: 1, item: plate, count: 5 }], position: { x: 3, y: 4 } })),
+        containerChest(1, ChestType.ROCKET_SILO, { crafting_speed: 2, contents: [{ item: plate, count: 100 }] }),
+    ];
+    const switches = remembered.flatMap(chest => Object.values(ChestType).filter(type => type !== chest.type).map(type => [chest.type, type, chest] as const));
+
+    it.each(switches)('gives a %s back from a %s after a reload', (type, other, chest) => {
+        const away = edits.switchChestType(build({ chests: [chest] }), 0, other);
+        const reopened = readSavedConfig(serializeConfig(away))!;
+        expect(formDataToConfig(reopened).chests![0]).not.toHaveProperty('_chest_settings');
+        const back = edits.switchChestType(reopened, 0, type);
+        expect(formDataToConfig(back).chests).toEqual(formDataToConfig(build({ chests: [chest] })).chests);
+    });
+
+    it('opens a build whose buffer chest remembers an item that cannot be read, without the memory', () => {
+        const chest = { ...bufferChest(1, { item_filter: plate }), _chest_settings: { infinity_filters: [{ item_name: 'iron-plate', request_count: 1 }] } };
+        const opened = readSavedConfig(JSON.stringify({ ...build(), format: 2, chests: [chest] }));
+        expect(opened?.chests).toEqual([bufferChest(1, { item_filter: plate })]);
     });
 });

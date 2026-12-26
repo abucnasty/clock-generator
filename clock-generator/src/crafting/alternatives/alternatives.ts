@@ -8,12 +8,13 @@ import type { Config } from '../../config';
 import { isPlainJsonConfiguration } from '../../config/json-configuration';
 import { withoutOutsideSupply } from '../../config/outside-supply';
 import { FactorioDataService } from '../../data/factorio-data-service';
+import { AssertionError } from '../../common/assert';
 import { Logger, default_logger } from '../../common/logger';
 import { generateClockForQuietFractionalAlternative } from '../generate/generate-clock';
 import { isFluidSetpoint } from '../../config/setpoint-check';
 import { coordinatedSourcesInputOfWithModel, type CheckedGroupedPart } from '../candidates/coordinated-sources-parts';
 import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
-import { freshRunBackend, currentRunMemo } from '../plan/run-backend';
+import { freshRunBackend, currentRunMemo, SimulatorExecutionError } from '../plan/run-backend';
 import { withQuietSampledStarts, withRunMemo } from '../plan/run-memo';
 import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from '../run-log/maker-log';
 import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from '../generate/tighten-selected-task';
@@ -25,7 +26,7 @@ import { priceClockLedger } from '../trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from '../clock/clock-strategy';
 import { exploredClocksOf, isExplored } from './explore';
 import type { NotMadeClock } from '../explain/why-not-stable';
-import { currentLaneFeeders, withBuildFeeders } from '../shared-lanes/copies-verdict';
+import { currentLaneFeeders, isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, withBuildRegions } from '../graph/build-regions';
 import { currentRegionScope, withRegionScope, type RegionScope } from '../candidates/region-lift';
@@ -73,7 +74,8 @@ export function recommendedForRegions(clock: ClockAlternative) {
  * the whole build; its recommended clock and each stable clock of it with fewer wakeups than the clock recommended before, on every
  * group, checked as every alternative is. The clocks that are stable are listed, each under its own id (the group's clock's, with
  * `_region`) and the maker `region-layer`; one that is a clock listed before (`assessed_signatures`) is left out. Null where nothing
- * is listed. Its events are held: only those of the group's stagger step reach the log (`region_stagger`).
+ * is listed, as where the cut group is refused before it has a plan. Its events are held: only those of the group's stagger step
+ * reach the log (`region_stagger`).
  */
 export function runRegionLayerTask(
     given: Config,
@@ -85,6 +87,13 @@ export function runRegionLayerTask(
         runRegionLayerOnBuild(openOrdinaryModel(), withoutOutsideSupply(given), input, options, assessed_signatures))),
         undefined, undefined, shouldRecordProof(given, options)));
 }
+
+/**
+ * Whether an error of a build's first planning refuses the build: every one that is no fault of the generator. An internal error, a
+ * simulator that failed, a broken assertion and an error of JavaScript itself are faults.
+ */
+const refusesThePlan = (error: unknown): boolean => error instanceof Error && !isInternalError(error)
+    && ![SimulatorExecutionError, AssertionError, TypeError, RangeError, ReferenceError].some(fault => error instanceof fault);
 
 /** `runRegionLayerTask` inside a generation of the build that is running, which has set the run memo, the feeders and the regions (see `runCoordinatedSourcesOnBuild`) */
 function runRegionLayerOnBuild(model: PreferenceModel, config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
@@ -98,10 +107,18 @@ function runRegionLayerOnBuild(model: PreferenceModel, config: Config, input: Re
         const cut_options: GenerateClockOptions = { ...options, logger: silent, onProgress: undefined, onClockArrival: undefined, onProgressDetail: undefined, onNotMade: undefined,
             makerLog: undefined };
         // the cut group's generation, with the cut config's own detection, never the whole build's
-        const cut = withLaneCheckScope("region_cut", () => withoutFindPreview(() => withRegionScope(region, () => withBuildFeeders(made.cut, () => {
-            const build = withoutOutsideSupply(made.cut);
-            return withBuildRegions(buildRegionsOf(build), () => generateAllAlternatives(model, build, cut_options, false, nodeAttempt(made.cut)));
-        }))));
+        let planned = false;
+        let cut: ClockAlternativesResult;
+        try {
+            cut = withLaneCheckScope("region_cut", () => withoutFindPreview(() => withRegionScope(region, () => withBuildFeeders(made.cut, () => {
+                const build = withoutOutsideSupply(made.cut);
+                return withBuildRegions(buildRegionsOf(build), () => generateAllAlternatives(model, build, cut_options, false, nodeAttempt(made.cut), undefined, () => { planned = true; }));
+            }))));
+        } catch (error) {
+            // the cut is optional: where it is refused before it has a plan, the whole build's clocks stand
+            if (!planned && refusesThePlan(error)) return [];
+            throw error;
+        }
         const besides = cut.order.map(index => cut.alternatives[index].strategy).find(it => it.id !== null && it.tuning_method !== null);
         const clocks: CutClock[] = cut.alternatives.map(it => ({ id: it.id, label: it.label, verdict: it.verdict, wake_ups: it.assessment.wake_ups_per_minute,
             strategy: it.strategy, result: it.result }));
@@ -350,8 +367,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             host = nodePass(model, attempt, config, options, context, tasks, signature, nested, open, isFluidSetpoint(config));
         });
     const { state, pending, dispatch, send, reply, settleChecks } = host;
-    reply(pending("primary")!, plan.primary);
     freeze?.(plan.context);
+    reply(pending("primary")!, plan.primary);
     completed++;
 
     // Request-local: a new generation (or changed config/data) never inherits another run's verdict.

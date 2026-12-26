@@ -172,11 +172,11 @@ function createMachine(
         : { ...output_rate, ingredient: recipe.output, output_block: productOutputBlock(recipe_selection, recipe, overload_multiplier) };
 
     const item_outputs = recipe.outputs.map((result, index): MachineOutput => {
-        if (index > 0) return createByProductOutput(result, crafting_rate.crafts_per_tick, metadata.productivity, productOutputBlock(recipe_selection, recipe, overload_multiplier, result));
+        if (index > 0) return createByProductOutput(result, crafting_rate, metadata.productivity, productOutputBlock(recipe_selection, recipe, overload_multiplier, result));
         if (machine_output.output_block !== null) return machine_output;
         return {
             item_name: result.name,
-            ...byProductOf(result, crafting_rate.crafts_per_tick, metadata.productivity),
+            ...byProductOf(result, crafting_rate, metadata.productivity),
             ingredient: result,
             output_block: productOutputBlock(recipe_selection, recipe, overload_multiplier),
         };
@@ -275,9 +275,7 @@ export function mainProductOf(recipe: RecipeMetadata, crafting_rate: CraftingRat
     const amount_per_craft = amountPerCraftOf(recipe.output, productivity);
     return {
         amount_per_craft,
-        production_rate: amountIgnoredByProductivity(recipe.output) === 0
-            ? ProductionRate.fromCraftingRate(recipe.output.name, crafting_rate, new Percentage(productivity))
-            : ProductionRate.perTick(recipe.output.name, amount_per_craft.multiply(fraction(crafting_rate.crafts_per_tick))),
+        production_rate: ProductionRate.fromCraftingRate(recipe.output.name, crafting_rate, amount_per_craft),
     };
 }
 
@@ -285,11 +283,11 @@ export function mainProductOf(recipe: RecipeMetadata, crafting_rate: CraftingRat
  * A by-product's amount per craft and rate: its expected amount per craft, a probable result counted by its
  * probability, which productivity multiplies except for the part of the amount the recipe ignores for productivity
  */
-export function byProductOf(result: Ingredient<ItemRef>, crafts_per_tick: number, productivity: number): { amount_per_craft: Fraction; production_rate: ProductionRate } {
+export function byProductOf(result: Ingredient<ItemRef>, crafting_rate: CraftingRate, productivity: number): { amount_per_craft: Fraction; production_rate: ProductionRate } {
     const amount_per_craft = amountPerCraftOf(result, productivity);
     return {
         amount_per_craft,
-        production_rate: ProductionRate.perTick(result.name, amount_per_craft.multiply(fraction(crafts_per_tick))),
+        production_rate: ProductionRate.fromCraftingRate(result.name, crafting_rate, amount_per_craft),
     };
 }
 
@@ -310,8 +308,8 @@ function fuelOf(energy: EnergyTrait): [FuelConsumption | undefined, FuelSlot | u
 }
 
 /** A by-product's output: its amount and rate as byProductOf gives them, and its own output block */
-function createByProductOutput(result: EnrichedIngredient, crafts_per_tick: number, productivity: number, output_block: OutputBlock): MachineOutput {
-    const { amount_per_craft, production_rate } = byProductOf(result, crafts_per_tick, productivity);
+function createByProductOutput(result: EnrichedIngredient, crafting_rate: CraftingRate, productivity: number, output_block: OutputBlock): MachineOutput {
+    const { amount_per_craft, production_rate } = byProductOf(result, crafting_rate, productivity);
     return {
         item_name: result.name,
         amount_per_craft,

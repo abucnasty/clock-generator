@@ -29,11 +29,12 @@ pub struct Counted {
     pub inserter_id: String,
     pub source_machine_id: Option<String>,
     pub sink_machine_id: Option<String>,
-    /// The machine that places its results into the chest it takes from
-    pub source_placer_id: Option<String>,
-    /// The machine that places its results into the container it puts into: read where each drop there wakes all
+    /// The machines that place their results into the chest it takes from
     #[serde(default)]
-    pub sink_placer_id: Option<String>,
+    pub source_placer_ids: Vec<String>,
+    /// The machines that place their results into the container it puts into: read where each drop there wakes all
+    #[serde(default)]
+    pub sink_placer_ids: Vec<String>,
     /// The containers it takes from and puts into, where they can run empty or full
     #[serde(default)]
     pub source_container_id: Option<String>,
@@ -315,7 +316,6 @@ struct Hand<'a> {
     /// The machines at its ends, and the others that take from or put into them: places in the lists of the count
     source: Option<usize>,
     sink: Option<usize>,
-    placer: Option<usize>,
     sink_takers: Vec<usize>,
     source_takers: Vec<usize>,
     source_feeders: Vec<usize>,
@@ -332,13 +332,20 @@ struct Hand<'a> {
     sink_changed: Option<Bits>,
     source_changed: Option<Bits>,
     drill_dropped: Option<Bits>,
-    /// Where each drop at the container it puts into wakes all: the drops of a drill there, and the machine that places its results there
+    /// The ticks in which a machine placed a result into the container it takes from
+    placed_at_source: Option<Bits>,
+    /// Where each drop at the container it puts into wakes all: the drops of a drill there, and the results machines place there
     sink_drill_dropped: Option<Bits>,
-    sink_placer: Option<usize>,
+    placed_at_sink: Option<Bits>,
     events: Bits,
 }
 
 impl Hand<'_> {
+    /// The ticks with a result that alarms the list it waits on for items: of its machine, or of the machines that place into its container
+    fn results<'h>(&'h self, alarms: &'h [Alarms]) -> Option<&'h Bits> {
+        self.source.map(|machine| &alarms[machine].output).or(self.placed_at_source.as_ref())
+    }
+
     /// What its hand grew by in a tick it grew in
     fn taken(&self, tick: usize) -> f64 {
         self.held.at(tick) - self.held.at(tick - 1)
@@ -461,6 +468,7 @@ impl<'a> Recorded<'a> {
                 }
             }
             let machine = |id: &Option<String>| id.as_deref().and_then(|id| machine_index.get(id).copied());
+            let placed_by = |ids: &[String]| any_of(ids.iter().filter_map(|id| machine_index.get(id.as_str())).map(|&machine| &alarms[machine].output), ticks);
             let wakes_all_at_sink = counted.sink_container_wakes_all && counted.sink_container_id.is_some();
             Some(Hand {
                 counted, held, grew, fell, emptied, full_at,
@@ -473,14 +481,14 @@ impl<'a> Recorded<'a> {
                 at_pickup: Steps::of(&series.at_pickup, |at| at),
                 source: machine(&counted.source_machine_id),
                 sink: machine(&counted.sink_machine_id),
-                placer: machine(&counted.source_placer_id),
                 sink_takers: Vec::new(), source_takers: Vec::new(), source_feeders: Vec::new(), lines: Vec::new(),
                 taken_by: Bits::new(ticks),
                 room_makers: Vec::new(), item_bringers: Vec::new(), fellow_feeders: Vec::new(), fellow_takers: Vec::new(),
                 sink_changed: None, source_changed: None,
                 drill_dropped: series.drill_drops.as_ref().filter(|_| counted.source_container_id.is_some()).map(|(_, totals)| rises(totals, ticks)),
+                placed_at_source: if counted.source_machine_id.is_none() { placed_by(&counted.source_placer_ids) } else { None },
                 sink_drill_dropped: series.sink_drill_drops.as_ref().filter(|_| wakes_all_at_sink).map(|(_, totals)| rises(totals, ticks)),
-                sink_placer: if wakes_all_at_sink { machine(&counted.sink_placer_id) } else { None },
+                placed_at_sink: if wakes_all_at_sink { placed_by(&counted.sink_placer_ids) } else { None },
                 events: Bits::new(ticks + 1),
             })
         }).collect();
@@ -555,13 +563,13 @@ impl<'a> Recorded<'a> {
         let hand = &self.hands[index];
         let to = self.to_tick;
         let mut tally = Tally { inserter_id: hand.counted.inserter_id.clone(), ..Tally::default() };
-        let source_alarms = hand.source.or(if hand.counted.source_machine_id.is_none() { hand.placer } else { None }).map(|machine| &self.alarms[machine]);
+        let results = hand.results(&self.alarms);
         let fuel_put_in = hand.source.and_then(|machine| self.alarms[machine].fuel_put_in.as_ref());
         let sink_alarms = hand.sink.map(|machine| &self.alarms[machine].input);
-        let at_source = |tick: usize| source_alarms.is_some_and(|alarms| alarms.output.get(tick) || fuel_put_in.is_some_and(|put| put.get(tick)))
+        let at_source = |tick: usize| results.is_some_and(|results| results.get(tick)) || fuel_put_in.is_some_and(|put| put.get(tick))
             || within(&hand.source_changed, tick) || within(&hand.drill_dropped, tick);
         let at_sink = |tick: usize| sink_alarms.is_some_and(|input| input.get(tick) || hand.taken_by.get(tick)) || within(&hand.sink_changed, tick)
-            || within(&hand.sink_drill_dropped, tick) || hand.sink_placer.is_some_and(|machine| self.alarms[machine].output.get(tick));
+            || within(&hand.sink_drill_dropped, tick) || within(&hand.placed_at_sink, tick);
         let mut pass = Pass::new(self, index, true);
         let mut tick = 1;
         while tick < to {
@@ -679,17 +687,14 @@ impl Hand<'_> {
         events.or(&self.fell);
         events.or_next_tick();
         events.or(&self.taken_by);
-        for changed in [&self.sink_changed, &self.source_changed, &self.drill_dropped, &self.sink_drill_dropped].into_iter().flatten() {
+        for changed in [&self.sink_changed, &self.source_changed, &self.drill_dropped, &self.sink_drill_dropped, &self.placed_at_source, &self.placed_at_sink].into_iter().flatten() {
             events.or(changed);
         }
         if let Some(sink) = self.sink {
             events.or(&alarms[sink].input);
         }
-        if let Some(placer) = if self.counted.source_machine_id.is_some() { self.source } else { self.placer } {
-            events.or(&alarms[placer].output);
-        }
-        if let Some(placer) = self.sink_placer {
-            events.or(&alarms[placer].output);
+        if let Some(source) = self.source {
+            events.or(&alarms[source].output);
         }
         if let Some(put_in) = self.source.and_then(|source| alarms[source].fuel_put_in.as_ref()) {
             events.or(put_in);
@@ -759,9 +764,8 @@ impl<'r, 'a> Pass<'r, 'a> {
         machine.map(|machine| &self.recorded.alarms[machine])
     }
 
-    /// The machine whose results alarm the list it waits on for items
-    fn giver(&self) -> Option<&'r Alarms> {
-        self.alarms(if self.from_machine() { self.hand.source } else { self.hand.placer })
+    fn results(&self) -> Option<&'r Bits> {
+        self.hand.results(&self.recorded.alarms)
     }
 
     fn from_machine(&self) -> bool {
@@ -836,11 +840,6 @@ impl<'r, 'a> Pass<'r, 'a> {
             || self.hand.fellow_takers.iter().any(|&other| self.took_after(&[other], tick) && self.another_item(other, tick, tick)))
     }
 
-    /// What a machine places into the container it puts into, where that wakes all
-    fn placed_at_sink(&self, tick: usize) -> bool {
-        self.alarms(self.hand.sink_placer).is_some_and(|alarms| alarms.output.get(tick))
-    }
-
     /// A take of the tick, from the machine or the container it puts into, by an inserter updated before it: its own update finds room
     fn room_came_before(&self, tick: usize) -> bool {
         self.in_order && self.hand.sink_takers.iter().chain(&self.hand.room_makers)
@@ -885,7 +884,7 @@ impl<'r, 'a> Pass<'r, 'a> {
         if !self.hand.lines.is_empty() && !from_machine && into_machine && now.held == 0.0 {
             return if self.line_moving(now.tick) { 0 } else { ON_SINK | ON_OTHER };
         }
-        let mut lists = if from_machine || self.hand.counted.source_placer_id.as_deref().is_some_and(|id| !id.is_empty()) { ON_SOURCE } else { 0 };
+        let mut lists = if from_machine || !self.hand.counted.source_placer_ids.is_empty() { ON_SOURCE } else { 0 };
         if self.from_container() {
             lists |= ON_SOURCE_CONTAINER;
         }
@@ -921,7 +920,7 @@ impl<'r, 'a> Pass<'r, 'a> {
 
     /// The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or a container
     fn taker_sleep(&mut self, now: Now) -> u8 {
-        if self.giver().is_none() && !self.from_container() || now.held < now.held_before || now.full
+        if self.results().is_none() && !self.from_container() || now.held < now.held_before || now.full
             || self.hand.drop_room.as_ref().is_some_and(|room| !room.at(now.tick)) || self.arm_away(now.tick) {
             return 0;
         }
@@ -936,11 +935,11 @@ impl<'r, 'a> Pass<'r, 'a> {
         if slept & ON_SOURCE != 0 && self.fuel_put_in_after(tick) || slept & ON_SOURCE_CONTAINER != 0 && self.source_changed_after(tick) {
             return Some((End::Source, JOIN_INSERTERS));
         }
-        if slept & ON_SOURCE != 0 && self.giver().is_some_and(|alarms| alarms.output.get(tick)) && self.placed_after(tick) {
+        if slept & ON_SOURCE != 0 && self.results().is_some_and(|results| results.get(tick)) && self.placed_after(tick) {
             return Some((End::Source, JOIN_MACHINES));
         }
         if slept & ON_SINK != 0 && self.alarms(self.hand.sink).is_some_and(|alarms| alarms.input.get(tick))
-            || slept & ON_SINK_CONTAINER != 0 && self.placed_at_sink(tick) {
+            || slept & ON_SINK_CONTAINER != 0 && within(&self.hand.placed_at_sink, tick) {
             return Some((End::Sink, JOIN_MACHINES));
         }
         self.dropped_by_drill(slept, tick)
@@ -986,9 +985,9 @@ impl<'r, 'a> Pass<'r, 'a> {
                 Some((End::Sink, JOIN_INSERTERS))
             } else if at_source && self.fuel_put_in(tick) || items && within(&self.hand.source_changed, tick) {
                 Some((End::Source, JOIN_INSERTERS))
-            } else if at_sink && self.alarms(self.hand.sink).is_some_and(|alarms| alarms.input.get(tick)) || room && self.placed_at_sink(tick) {
+            } else if at_sink && self.alarms(self.hand.sink).is_some_and(|alarms| alarms.input.get(tick)) || room && within(&self.hand.placed_at_sink, tick) {
                 Some((End::Sink, JOIN_MACHINES))
-            } else if at_source && self.giver().is_some_and(|alarms| alarms.output.get(tick)) {
+            } else if at_source && self.results().is_some_and(|results| results.get(tick)) {
                 Some((End::Source, JOIN_MACHINES))
             } else {
                 self.dropped_by_drill(self.lists, tick)
@@ -1086,7 +1085,7 @@ mod tests {
 
     fn at(inserter_id: &str, source: Option<&str>, sink: Option<&str>) -> Counted {
         Counted {
-            inserter_id: inserter_id.into(), source_machine_id: None, sink_machine_id: None, source_placer_id: None, sink_placer_id: None,
+            inserter_id: inserter_id.into(), source_machine_id: None, sink_machine_id: None, source_placer_ids: Vec::new(), sink_placer_ids: Vec::new(),
             source_container_id: source.map(Into::into), sink_container_id: sink.map(Into::into),
             source_container_wakes_all: source.is_some_and(|id| id.starts_with("car")), sink_container_wakes_all: sink.is_some_and(|id| id.starts_with("car")),
             return_ticks: 0.0, hand_size: 16.0, stack_size: 16.0, hand_sizes: Vec::new(), belt_lines: Vec::new(),
@@ -1271,11 +1270,32 @@ mod tests {
             let mut stock = stock_of(vec![("1", series(FOR_ROOM, [16.0; TICKS]))]);
             stock.machine_names = vec![("machine:3".into(), "gear".into())];
             stock.machines = vec![MachineSeries { results_placed: Some(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0].into()), products_finished: vec![0.0; TICKS].into(), crafts_started: vec![0.0; TICKS].into(), ..crafting(&[], &[]) }];
-            let request = Request { inserters: vec![Counted { sink_placer_id: Some("machine:3".into()), ..at("1", None, Some(container)) }] };
+            let request = Request { inserters: vec![Counted { sink_placer_ids: vec!["machine:3".into()], ..at("1", None, Some(container)) }] };
             let tally = Recorded::of(&request, &stock, TICKS).tally(0, 1);
             (tally.woken_at_sink, tally.alarms)
         };
         assert_eq!((waits_for_room("car:1"), waits_for_room("chest:1")), ((1, 1), (0, 0)));
+    }
+
+    #[test]
+    fn each_of_two_machines_that_place_into_a_container_wakes_the_hands_that_wait_there() {
+        let placing = |tick: usize| MachineSeries {
+            results_placed: Some((0..TICKS).map(|at| f64::from(u8::from(at >= tick))).collect::<Vec<_>>().into()), products_finished: vec![0.0; TICKS].into(),
+            crafts_started: vec![0.0; TICKS].into(), ..crafting(&[], &[])
+        };
+        let woken_by = |placers: [&str; 2]| {
+            let ids: Vec<String> = placers.map(Into::into).into();
+            let mut stock = stock_of(vec![("1", series(FOR_ITEMS, [0.0; TICKS])), ("2", series(FOR_ROOM, [16.0; TICKS]))]);
+            stock.machine_names = vec![("machine:3".into(), "gear".into()), ("machine:4".into(), "gear".into())];
+            stock.machines = vec![placing(3), placing(5)];
+            let request = Request { inserters: vec![
+                Counted { source_placer_ids: ids.clone(), ..at("1", Some("car:1"), None) }, Counted { sink_placer_ids: ids, ..at("2", None, Some("car:1")) },
+            ] };
+            let recorded = Recorded::of(&request, &stock, TICKS);
+            [0, 1].map(|index| recorded.tally(index, 1)).map(|it| (it.woken_at_sink, it.woken_at_source, it.alarms))
+        };
+        assert_eq!(woken_by(["machine:3", "machine:4"]), [(0, 2, 2), (2, 0, 2)]);
+        assert_eq!(woken_by(["machine:4", "machine:3"]), [(0, 2, 2), (2, 0, 2)]);
     }
 
     #[test]
@@ -1323,7 +1343,7 @@ mod tests {
         // both are switched on in tick 1, where the machine is full; the other takes from it in tick 2 and is updated first
         let on = |first: u8, then: u8| (0..6).map(|tick| match tick { 0 => GAME_DISABLED, 1 => first, _ => then }).collect::<Vec<_>>();
         let named = |id: &str| Counted {
-            inserter_id: id.into(), source_machine_id: None, sink_machine_id: None, source_placer_id: None, sink_placer_id: None, source_container_id: None, sink_container_id: None,
+            inserter_id: id.into(), source_machine_id: None, sink_machine_id: None, source_placer_ids: Vec::new(), sink_placer_ids: Vec::new(), source_container_id: None, sink_container_id: None,
             source_container_wakes_all: false, sink_container_wakes_all: false,
             return_ticks: 0.0, hand_size: 16.0, stack_size: 16.0, hand_sizes: Vec::new(), belt_lines: Vec::new(),
         };
@@ -1332,7 +1352,7 @@ mod tests {
             status: Runs::default(), factorio_state: states.into(), at_pickup: vec![false; 6].into(), drop_room: None, drill_drops: None, sink_drill_drops: None, waits_for_room: None,
         };
         let woken_by = |starts: &[usize], takes: bool, placer: Option<&str>| {
-            let mut inserters = vec![Counted { sink_machine_id: Some("machine:1".into()), source_placer_id: placer.map(Into::into), source_container_id: Some("chest:1".into()), ..named("1") }];
+            let mut inserters = vec![Counted { sink_machine_id: Some("machine:1".into()), source_placer_ids: placer.map(Into::into).into_iter().collect(), source_container_id: Some("chest:1".into()), ..named("1") }];
             if takes {
                 inserters.push(Counted { source_machine_id: Some("machine:1".into()), ..named("2") });
             }

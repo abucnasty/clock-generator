@@ -1,4 +1,4 @@
-import { ChestType, drillStopMarginForResearch, remapSplitterFeeds, sameItem } from 'clock-generator/light';
+import { ChestType, drillStopMarginForResearch, followRowNumbers, sameItem } from 'clock-generator/light';
 import { containerSlotCount, resizedSlotFilters, withSlotFilters, withoutBlockedPast } from '../containerSlotFilters';
 import { INSERTER_HANDS } from '../researchProfiles';
 import {
@@ -29,20 +29,17 @@ function editRows(
     kind: EntityKind,
     edit: <T extends EntityRow>(items: T[]) => { items: T[]; id_map?: Map<number, number> } | undefined,
 ): ConfigFormData {
-    if (kind === 'drills') {
-        if (!prev.drills) return prev;
-        const next = edit(prev.drills.configs);
-        // nothing refers to a drill
-        return next ? { ...prev, drills: { ...prev.drills, configs: next.items } } : prev;
-    }
-    const target_kind = kind;
     const finish = (next: ConfigFormData, id_map?: Map<number, number>): ConfigFormData =>
-        id_map ? followRenumber(next, target_kind, id_map) : next;
-    switch (target_kind) {
+        id_map ? followRenumber(next, kind, id_map) : next;
+    switch (kind) {
         case 'machines': { const next = edit(prev.machines); return next ? finish({ ...prev, machines: next.items }, next.id_map) : prev; }
         case 'inserters': { const next = edit(prev.inserters); return next ? finish({ ...prev, inserters: next.items }, next.id_map) : prev; }
         case 'belts': { const next = edit(prev.belts); return next ? finish({ ...prev, belts: next.items }, next.id_map) : prev; }
         case 'chests': { const next = edit(prev.chests); return next ? finish({ ...prev, chests: next.items }, next.id_map) : prev; }
+        case 'drills': {
+            const next = prev.drills && edit(prev.drills.configs);
+            return next ? finish({ ...prev, drills: { ...prev.drills, configs: next.items } }, next.id_map) : prev;
+        }
     }
 }
 
@@ -88,52 +85,19 @@ function reorderWithIdReassignment<T extends { id: number }>(
     return renumberKind(reordered);
 }
 
-/** No entity has id 0: a reference to it is one not chosen, which the form shows empty and the generator rejects */
-const UNSET_ID = 0;
-
-const TARGET_TYPE = { machines: 'machine', belts: 'belt', chests: 'chest' } as const;
-
 /**
- * Moves the references to the entities of a kind along with their renumbering. A reference to an id that is not in
- * the map (the removed entity's, or one no entity had) is unset.
+ * Moves the references to the entities of a kind along with their renumbering. What named an id that is not in the map (the
+ * removed entity's, or one no entity had) goes or is unset.
  */
-function followRenumber(prev: ConfigFormData, kind: Exclude<EntityKind, 'drills'>, id_map: Map<number, number>): ConfigFormData {
-    if (kind === 'inserters') {
-        return { ...prev, inserters: prev.inserters.map(arm => ({
-            ...arm, source: remapSplitterFeeds(arm.source, (list, id) => list === 'inserters' ? id_map.get(id) : id),
-        })) };
-    }
-    const type = TARGET_TYPE[kind];
-    const followedId = (end: { type: string; id: number }): number =>
-        end.type !== type || end.id === UNSET_ID ? end.id : id_map.get(end.id) ?? UNSET_ID;
-    const follow = <E extends { type: string; id: number }>(end: E): E => {
-        const id = followedId(end);
-        if (id === end.id) return end;
-        // an unset end has no lane
-        return id === UNSET_ID ? { type: end.type, id } as E : { ...end, id };
-    };
+function followRenumber(prev: ConfigFormData, kind: EntityKind, id_map: Map<number, number>): ConfigFormData {
     return {
-        ...prev,
+        ...followRowNumbers(prev, (list, id) => list === kind ? id_map.get(id) : id),
         ...(prev._ground_inserters && { _ground_inserters: prev._ground_inserters.map(row => {
             const { connected, ...ground } = row;
             if (connected?.list !== kind) return row;
             const id = id_map.get(connected.id);
             return id === undefined ? ground : { ...ground, connected: { list: kind, id } };
         }) }),
-        inserters: prev.inserters.map(ins => ({
-            ...ins, source: remapSplitterFeeds(follow(ins.source), (list, id) => list === kind ? id_map.get(id) : id), sink: follow(ins.sink),
-        })),
-        ...(prev.drills && {
-            drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({
-                ...d,
-                // Keep the drill's margin or drop position while its target is unset.
-                target: { ...d.target, id: followedId(d.target) },
-            })) },
-        }),
-        // a machine that places its results itself names the container they go into
-        ...((type === 'chest' || type === 'machine') && {
-            machines: prev.machines.map((m) => m.result_target === undefined ? m : { ...m, result_target: follow(m.result_target) }),
-        }),
     };
 }
 
@@ -282,11 +246,20 @@ function containerFromMemory(type: ContainerChestFormData['type'], id: number, u
     return { type, id, _uuid: uuid, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) };
 }
 
-/** The same chest conversion for a dialog draft and the committed form. The row still stands for the same entity. */
+/**
+ * The same chest conversion for a dialog draft and the committed form. The row still stands for the same entity at the
+ * same place. Only a buffer chest has a prototype: another type remembers it for the switch back.
+ */
 export function switchedChest(chest: ChestFormData, new_type: ChestType, disposal = false): ChestFormData {
     if (chest.type === new_type) return chest;
     const switched = chestOfType(chest, new_type, disposal);
-    return chest.entity_number === undefined ? switched : { ...switched, entity_number: chest.entity_number };
+    const prototype = new_type === ChestType.BUFFER_CHEST ? switched._chest_settings?.prototype : undefined;
+    return {
+        ...switched,
+        ...(prototype !== undefined && { prototype }),
+        ...(chest.position !== undefined && { position: chest.position }),
+        ...(chest.entity_number !== undefined && { entity_number: chest.entity_number }),
+    };
 }
 
 function chestOfType(chest: ChestFormData, new_type: ChestType, disposal: boolean): ChestFormData {
@@ -308,7 +281,7 @@ function chestOfType(chest: ChestFormData, new_type: ChestType, disposal: boolea
         // a buffer or an infinity chest becomes a container: its own settings are kept for a switch back
         const settings = chest.type === ChestType.INFINITY_CHEST
             ? { ...chest._chest_settings, infinity_filters: chest.item_filter.map(filter => ({ ...filter })), remove_unfiltered_items: chest.remove_unfiltered_items }
-            : { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size };
+            : { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size, prototype: chest.prototype };
         return { ...containerFromMemory(new_type, chest.id, chest._uuid, settings.container ?? {}), _chest_settings: settings } as ContainerChestFormData;
     }
     if (chest.type === ChestType.INFINITY_CHEST) {
@@ -327,7 +300,7 @@ function chestOfType(chest: ChestFormData, new_type: ChestType, disposal: boolea
         type: ChestType.INFINITY_CHEST, id: chest.id, _uuid: chest._uuid,
         item_filter: disposal || restore_empty ? [] : [first, ...previous.slice(1).map(filter => ({ ...filter }))],
         ...(disposal ? { remove_unfiltered_items: true } : chest._chest_settings?.remove_unfiltered_items !== undefined ? { remove_unfiltered_items: chest._chest_settings.remove_unfiltered_items } : {}),
-        _chest_settings: { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size },
+        _chest_settings: { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size, prototype: chest.prototype },
     };
 }
 

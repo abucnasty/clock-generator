@@ -2,6 +2,7 @@ import { sameItem } from "../../data/item-ref";
 import { type ItemMap, type ItemRef } from "../../data/item-ref";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { InserterAnimationOverrideConfig } from "../../config";
+import { beltDropSize } from "../inserter/inserter";
 import { InserterAnimation } from "../inserter/inserter-animation";
 import { BeltDropMetadata } from "../inserter/metadata/animation";
 import { InserterMetadata } from "../inserter/metadata/inserter-metadata";
@@ -25,7 +26,7 @@ export interface TimingItem {
     readonly item: ItemRef;
     /** The lanes of its source belt that carry the item; none for a machine or chest source */
     readonly source_lanes: readonly string[];
-    /** The lane of its sink belt its hand of the item is rounded to; null for a machine or chest sink */
+    /** The lane of its sink belt it drops the item on, which its hand is rounded to (inserterHands); null for a machine or chest sink */
     readonly sink_lane: string | null;
     readonly floor: TimingFloor;
 }
@@ -86,7 +87,7 @@ export function inserterTiming(
             const pickup = ends.source !== EntityType.BELT ? spec.machine.pickup.ticks
                 : calibrated && source_lanes.length > 0 ? Math.min(...source_lanes.map(lane => stacksOf(items, lane.stack))) : null;
             const drop = ends.sink !== EntityType.BELT ? spec.machine.drop.ticks
-                : sink_lane !== null ? stacksOf(items, sink_lane.stack) : null;
+                : sink_lane !== null ? stacksOf(items, beltDropSize(hand.prototype, sink_lane.stack)) : null;
             return {
                 item,
                 source_lanes: source_lanes.map(lane => lane.key),

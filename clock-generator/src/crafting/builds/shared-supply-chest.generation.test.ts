@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigSchema } from '../../config/schema';
+import { quiet } from '../generate-blueprint-test-helpers';
+import { generateClockAlternatives } from '../alternatives/alternatives';
+
+type End = { type: 'chest' | 'machine'; id: number };
+const chest = (id: number): End => ({ type: 'chest', id });
+const machine: End = { type: 'machine', id: 1 };
+const supply = (id: number) => ({ id, type: 'infinity-chest', item_filter: [{ item_name: { name: 'iron-plate', quality: 'normal' }, request_count: 100 }] });
+const products = { id: 4, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true };
+const car = { id: 2, type: 'car' };
+const silo = { id: 3, type: 'rocket-silo', recipe_quality: 'normal' };
+
+/** A gear machine whose gears go into chest 4, with the chests and the other inserters given */
+function gears(chests: object[], ends: [End, End][]) {
+    return ConfigSchema.parse({
+        format: 2,
+        setpoint: { item: { name: 'iron-gear-wheel', quality: 'normal' }, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+        belts: [], chests: [...chests, products],
+        inserters: [...ends, [machine, chest(4)]].map(([source, sink], i) => ({ id: i + 1, source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 })),
+    });
+}
+
+const clocksOf = (config: ReturnType<typeof gears>) => generateClockAlternatives(config, { logger: quiet }).alternatives
+    .map(({ id, verdict, result }) => ({ id, verdict, windows: result.clock_windows }));
+
+describe('two inserters that take from one supply chest, one of them into a chest or a car', () => {
+    it('gets the clocks of the build with a supply chest for each, where the car goes on into a rocket silo', () => {
+        const from = (second: number) => clocksOf(gears(second === 1 ? [supply(1), car, silo] : [supply(1), supply(second), car, silo],
+            [[chest(1), chest(2)], [chest(2), chest(3)], [chest(second), machine]]));
+        const separate = from(5);
+        expect(separate.some(clock => clock.verdict === 'stable')).toBe(true);
+        expect(from(1)).toEqual(separate);
+    });
+
+    it('gets a stable clock where both fill the car that feeds the machine', () => {
+        const clocks = clocksOf(gears([supply(1), car], [[chest(1), chest(2)], [chest(1), chest(2)], [chest(2), machine]]));
+        expect(clocks).toEqual(clocksOf(gears([supply(1), supply(5), car], [[chest(1), chest(2)], [chest(5), chest(2)], [chest(2), machine]])));
+        expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
+    });
+
+    it.each([
+        ['a car', car],
+        ['an infinity chest', { ...products, id: 2 }],
+        ['a buffer chest', { id: 2, type: 'buffer-chest', storage_size: 1, item_filter: { name: 'iron-plate', quality: 'normal' } }],
+    ])('gets a stable clock where one only fills %s that nothing takes from', (_, sink) => {
+        const clocks = clocksOf(gears([supply(1), sink], [[chest(1), chest(2)], [chest(1), machine]]));
+        expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
+    });
+
+    it.each([['the machine', machine], ['a chest', chest(5)]])('is still refused where a car, which can run out, supplies a chest and %s', (_, sink) => {
+        const others: [End, End][] = sink === machine ? [] : [[chest(1), machine]];
+        const config = gears([supply(1), car, { ...products, id: 5 }, { ...products, id: 6 }],
+            [[chest(1), chest(2)], [chest(2), chest(6)], [chest(2), sink], ...others]);
+        expect(() => clocksOf(config)).toThrow('a planner control from a chest to a chest that 2 inserters take from (the hands of the others, not ported)');
+    });
+});

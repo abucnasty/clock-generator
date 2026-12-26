@@ -167,6 +167,8 @@ export function beltStrategyUpdate(belt: BeltFormData, strategy: BeltStrategyFor
 
 export interface DrillOverrides {
     enable_control?: EnableControlOverride;
+    /** Extra ticks of the windows made for a drill into a chest: the page keeps them and has no field for them */
+    extra_window_ticks?: number;
 }
 
 export interface DrillFormData {
@@ -207,7 +209,7 @@ export interface ContainerSettingsMemory {
 
 /** Form-only settings retained while switching chest types; never sent to the backend. */
 interface ChestSettingsMemory {
-    _chest_settings?: { infinity_filters?: InfinityFilterFormData[]; remove_unfiltered_items?: boolean; buffer_filter?: ItemRef | null; storage_size?: number;
+    _chest_settings?: { infinity_filters?: InfinityFilterFormData[]; remove_unfiltered_items?: boolean; buffer_filter?: ItemRef | null; storage_size?: number; prototype?: string;
         container?: ContainerSettingsMemory };
 }
 

@@ -191,6 +191,7 @@ export const wire_run_fields = z.object({
     inserter_clocks: z.record(z.string(), z.object({
         kind: z.enum(["fuel", "by-product"]), modulus: wire_number, own_clock: z.boolean(),
         window: z.object({ start: wire_number, end: wire_number }),
+        windows: z.array(z.object({ start: wire_number, end: wire_number })).optional(),
     })).optional(),
     output_dropped_at_first_tick: count,
 });

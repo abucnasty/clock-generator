@@ -70,7 +70,7 @@ fn a_later_copys_fuel_inserter_runs_its_twins_clock() {
         // would run another modulus
         let by_own_id = clock_of(&later);
         eprintln!("{twin}: modulus {} window {}..={}; {later} by its own id: modulus {} window {}..={}",
-            own.modulus, own.start, own.end, by_own_id.modulus, by_own_id.start, by_own_id.end);
+            own.modulus, own.windows[0].0, own.windows[0].1, by_own_id.modulus, by_own_id.windows[0].0, by_own_id.windows[0].1);
         differs.push(by_own_id.modulus != own.modulus);
     }
     assert!(differs.iter().all(|d| *d), "{differs:?}");
