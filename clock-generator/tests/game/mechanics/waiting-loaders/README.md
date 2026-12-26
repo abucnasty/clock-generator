@@ -121,8 +121,8 @@ offline.
   are never switched off are "working" there.
 - The first take was planned for tick 60. The plain inserter was set free then, and its hand needed 7 more ticks to reach the
   container.
-- Not recorded: a loader with an empty hand that is switched off, a car, a tank or a rocket silo, and a take whose room another
-  inserter fills first.
+- A loader with an empty hand that is switched off is recorded in [another game](../waiting-hands/README.md#at-a-steel-chest-and-a-cargo-wagon).
+- Not recorded: a car, a tank or a rocket silo, and a take whose room another inserter fills first.
 
 ## Against the simulator
 
