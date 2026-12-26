@@ -12,15 +12,15 @@ import { armAwayOf } from "./wake-ups-types";
 
 const TICKS_PER_MINUTE = 3600;
 
-/** Wakeups by what alarmed the list: the machine, or another inserter (`WakeCause`) */
+/** Wakeups by what alarmed the list: the machine or a drill at the container, or another inserter (`WakeCause`) */
 export type WakeupsByCause = Record<WakeCause, number>;
 
 /** One inserter of the ledger */
 export interface LedgerRow {
     inserter_id: string;
-    /** Wakeups from the list of the machine it puts into */
+    /** Wakeups from the list of the machine or the container it puts into */
     input: WakeupsByCause;
-    /** Wakeups from the list of the machine it takes from, or of the machine that places into the chest it takes from */
+    /** Wakeups from the list of the machine or the container it takes from */
     output: WakeupsByCause;
     /** Of those, the ghost wakeups: the clock had switched it off while it was asleep on the list, by list */
     ghost: { input: number; output: number };

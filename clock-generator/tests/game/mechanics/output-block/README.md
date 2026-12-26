@@ -28,6 +28,11 @@ by chance, too: with 10 of 10 seeds in the machine the first jellynut craft wait
 of the first jellynut craft, the machine stopped there with no jelly out. When a hand took 4 seeds, the bar's 4 jelly came out
 and the craft went on.
 
+**A craft that waits is not counted, and its bar stays full** until its products come out. A machine with one product
+does the same: `recordings.test.ts` reads it from two electric furnaces in a recorded build. In one of them a full
+productivity bar came out in the same tick as the craft. A recycler does it too
+([when a recycler stops](../recycler-stop/README.md)).
+
 **A full productivity bar gives the by-products too**, each at its amount in the recipe, and a craft gives no more than that
 amount. Nothing of the bonus is spread over the crafts. Advanced metallic asteroid crushing gave 10 iron ore and 4 copper ore
 with every craft and the same once more with every full bar, at +50% and at +20%; the advanced carbonic and oxide recipes gave

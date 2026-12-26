@@ -2,6 +2,7 @@
 // frozen one by value (the run codec's values: run-corpus.ts `decodeCorpus`, `sameCodecValue`). It says whether a change moved an
 // answer; it does not say whether an answer is right (the replays of the game recordings do).
 // Crafting before the drill refills adds a prepare tick to the electric-furnace and stone-brick answers that prepare stock.
+// Drills into a chest that act after the inserters add a prepare tick to 28 answers of the iron plate car and steel plate wagon builds.
 // Single-swing machine-to-machine input windows on subtick clocks open for two ticks instead of one, moving seven answers.
 // Delivering machine-pass input notices last-visited first and output notices first-visited first moves seven answers.
 // Counting output transfers on non-orbit repeats when record_histories is false moves 24 repeat_output_items from 0 to their true count.
@@ -12,6 +13,7 @@
 // The splitter__ jobs run all copies of a build with a splitter (`copies`: the copies record). They were frozen after the core got the
 // recorded rule for a front stack that waits for its full priority output, and a core without that rule gives other answers.
 // Landing a side load at an underground entrance after a run of belts moves three answers of splitter__config-LOGISTIC_SCIENCE_240.
+// Taking a by-product before more than one hand of it builds up moves eleven answers of config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED.
 // The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for

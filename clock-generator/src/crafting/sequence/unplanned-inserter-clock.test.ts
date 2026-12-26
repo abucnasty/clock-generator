@@ -124,6 +124,16 @@ describe("by-product clocks", () => {
         expect(clock.window.end_inclusive - clock.window.start_inclusive + 1).toBeLessThan(clock.modulus);
     });
 
+    it("comes back before more than one hand builds up, also where the stack has room for more", async () => {
+        // about 0.047 seeds a tick: with a hand of 4 the stack has room for 6, but the inserter takes only 4 a window, so the
+        // window repeats within 4 / 0.047 = 85 ticks, not 128. A hand of 1 waits 21 ticks, not 192
+        for (const [hand, modulus] of [[4, 84], [1, 21]]) {
+            const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
+            config.inserters.find(it => it.id === 11)!.stack_size = hand;
+            expect(unplannedInserterClocks(createEntityRegistryFromConfig(config), 2688).get("inserter:11")!.modulus).toBe(modulus);
+        }
+    });
+
     it("uses the time a hand takes to build up when no divisor of the period fits the stack's room", async () => {
         const registry = await registryOf();
         const inserter = byProductOnlyInserters(registry)[0];

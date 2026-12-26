@@ -5,10 +5,11 @@ import { loadConfigFromFile } from "../../config/loader";
 import { automationRow } from "../../test-data/automation-row";
 import type { Config } from "../../config";
 import { generateClockAlternatives } from "../alternatives/alternatives";
+import { materializeReturnWitnesses } from "../assessment";
 import { quiet } from "../generate-blueprint-test-helpers";
 
-// The witnesses of whole samples with several copies, and of clocks that share a cached recovery, are checked on the jobs of the record
-// (AUTOMATION_SCIENCE_240 and LDS_240 in tests/game/builds/job-checks/samples.ts), and those of a priced proof in proof-recording.generation.test.ts.
+// The witnesses of whole samples with several copies are checked on the jobs of the record
+// (AUTOMATION_SCIENCE_240 in tests/game/builds/job-checks/samples.ts), and those of a priced proof in proof-recording.generation.test.ts.
 describe("return witnesses on proven repeats", () => {
     it("single-copy witnesses match proved rows, entity ids, exact flag and neutral digest", async () => {
         const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
@@ -38,6 +39,20 @@ describe("return witnesses on proven repeats", () => {
                 expect(objects.has(o)).toBe(false);
             }
         }
+    });
+
+    it("two clocks with one cached recovery each get its witness in a list of their own, under their own id", async () => {
+        const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+        const generated = generateClockAlternatives(config, { logger: quiet });
+        const clock = generated.alternatives[generated.selected_index];
+        // the rows themselves: a second clock with the same windows is given the proof the first one made
+        const ledger = clock.assessment.proof_ledger!;
+        expect(ledger.some(row => row.status === "proved" && row.part === "recovery")).toBe(true);
+        const other = materializeReturnWitnesses("another clock", ledger);
+        expect(other).not.toBe(clock.return_witnesses);
+        expect(other!.map(witness => witness.clock)).toEqual(clock.return_witnesses!.map(() => "another clock"));
+        expect(clock.return_witnesses!.every(witness => witness.clock === clock.id)).toBe(true);
+        expect(other!.map(witness => ({ ...witness, clock: clock.id }))).toEqual(clock.return_witnesses);
     });
 
     it("a part copy's witness has the shares its recovery was judged at", () => {

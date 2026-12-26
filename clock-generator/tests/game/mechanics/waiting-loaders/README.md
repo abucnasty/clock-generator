@@ -133,8 +133,8 @@ The first two games only.
 - **The 25 builds of the first game are equal** in contents and hands from row 61 to row 160, the last one.
 - **14 of the 16 builds with several inserters are equal** from the row before the first take or drop on: who wakes, who acts
   first and who keeps that place.
-- **`drill-first` and `drill-last` differ in rows 72, 73, 76 and 77.** The simulator's drill drops its ore a tick before the
-  game's. The taker acts a tick after the drop in both.
+- **`drill-first` and `drill-last` differ in rows 72, 73, 76 and 77.** The simulator's drill starts to mine a tick before
+  the game's, so it drops its ore a tick earlier. The taker acts a tick after the drop in both.
 
 ## Not recorded
 

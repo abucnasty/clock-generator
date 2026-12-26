@@ -39,10 +39,10 @@ export function withWakeUpsFromStarts(insights: readonly ClockInsight[], from_st
     const figures = from_starts.wake_ups_per_minute;
     return insights.map(insight => insight.id !== "wake-ups" ? insight : {
         ...insight,
-        title: `Machines wake the inserters ${round(from_starts.mean)} times a minute on average`,
+        title: `The inserters are woken ${round(from_starts.mean)} times a minute on average`,
         what: `With a loop in the build, how often depends on where the clock is when the build starts: ${round(Math.min(...figures))} to `
             + `${round(Math.max(...figures))} times a minute from ${figures.length} start points, ${round(from_starts.mean)} on average. `
-            + insight.what.replace("In a long run of this clock the machines", "In a long run of this clock from the cold start the machines"),
+            + insight.what.replace("In a long run of this clock the inserters", "In a long run of this clock from the cold start the inserters"),
         explanation: `${insight.explanation} A build with a loop can settle into more than one steady state, and which one depends `
             + "on how it starts; each wakes the inserters a different number of times, so a clock is compared by their average.",
     });

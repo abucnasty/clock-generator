@@ -194,7 +194,11 @@ and drops onto a belt, in no copy, is supply from outside the copies: the one co
 belt counts as supplied, as its lanes state. A chest that nothing refers to is left out too. When something drops into
 the chest, the chest is part of the build and the site does not make the copy. A clock of a build clocks none of that
 supply either (`src/config/outside-supply.ts`): such an inserter gets no enable window and no combinator, so in the game
-it stays as built, always enabled, and the belt it drops onto is an input belt, supplied as its lanes state. Where the next copy stands
+it stays as built, always enabled, and the belt it drops onto is an input belt, supplied as its lanes state. An inserter
+to which the user gives enable windows of its own (`enable_control` `CLOCKED`) is no such supply: it is part of the build,
+keeps its windows and gets a combinator, and the site does not make the one copy. It must take from an infinity chest that
+supplies its items: from any other chest that nothing fills, the build is refused. Its belt still counts as supplied, as
+its lanes state, whatever its windows bring. Where the next copy stands
 (`setpoint.copy_offset`) is read from the positions of the copies: each entity is paired with the entity of its kind at
 the same place in the next copy, whatever order they are listed in. Copies that are not moved copies of each other
 (one mirrored) get no gap, and a gap the configuration states is kept only where the copies agree with it.

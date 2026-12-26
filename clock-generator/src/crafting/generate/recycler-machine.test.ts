@@ -127,8 +127,10 @@ describe('a recycler placing results into a machine', () => {
         expect(source().status).toBe(CraftingStatus.FULL_OUTPUT);
         expect(target().inventory.get(itemRef('electronic-circuit'))).toBe(0);
         expect(target().inventory.get(itemRef('advanced-circuit'))).toBe(0);
-        // the last craft waits finished: its results have no room
-        expect(source().finished).toBe(source().crafts - 1);
+        // the last craft waits finished, with its bar full, and counts when its results have room
+        expect(source().progress).toBe(1);
+        expect(source().finished).toBe(source().crafts);
+        expect(source().started).toBe(source().finished + 1);
         outputs.forEach((output, i) => {
             const held = hands.reduce((sum, read) => sum + (sameItem(read().item, output.item_name) ? read().quantity : 0), 0);
             expect(source().inventory.get(output.item_name)! + chest[i]() + held).toBe(Math.floor(source().finished * output.amount_per_craft.toDecimal()));
@@ -153,7 +155,10 @@ describe('a recycler placing results into a machine', () => {
         probe.run();
         expect(target().crafts).toBeGreaterThan(0);
         expect(source().status).toBe(CraftingStatus.FULL_OUTPUT);
-        expect(source().finished).toBe(source().crafts - 1);
+        // the last craft waits finished, with its bar full, and counts when its results have room
+        expect(source().progress).toBe(1);
+        expect(source().finished).toBe(source().crafts);
+        expect(source().started).toBe(source().finished + 1);
         for (const output of placer.outputs) {
             const item = output.item_name;
             const consumed = target().started * sink.inputs.getOrThrow(item).ingredient.amount;

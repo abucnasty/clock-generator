@@ -143,11 +143,14 @@ A burner drill mines with the part of a tick's work its buffer pays for. Its fir
 
 Nothing in a build feeds a drill, so its fuel is assumed supplied without limit (`SuppliedBurnerEnergy`): it holds the buffer and burns no item, never runs out of fuel and keeps no fuel slot. The recorded run-out of a drill is not simulated.
 
+### A finished craft that a full output holds back
+
+The bar stays at 1 and the craft counts when there is room, in the game and in the simulator ([simulator](simulator.md), "Products a machine cannot put out"). The machine burns nothing while it waits. One case is not recorded: a machine that waits like this and has no fuel left but less than one tick of energy in its buffer. The simulator shows `no_fuel` there.
+
 ### Where the simulator differs from the game
 
 `detail-simulation.test.ts` names each of these with its case and its ticks, so a change on either side fails it.
 
-- **A finished craft that a full output holds back.** The game keeps the bar at 1 and counts the craft when there is room. The simulator counts it at once and sets the bar to 0. The fuel burned and the restart are the same.
 - **The status.** `no_fuel`, `full_output` and a shortage of ingredients start and stop a tick apart from the game's, and a machine's status before its first tick differs.
 - **A drill without fuel.** The game's drill stops and the simulator's mines on.
 

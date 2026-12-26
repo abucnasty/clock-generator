@@ -5,6 +5,7 @@ import { config_paths } from '../../config/config-paths';
 import { test_config_paths } from '../../../tests/configs/paths';
 import type { Config } from '../../config';
 import { SIMULATION_BUDGET_TICKS } from '../plan/clock-window-cycle-limit';
+import { serializeInserterClocks } from '../plan/unclocked-run-types';
 import { runBuild, trialRunOf } from '../plan/unclocked-run-build';
 import { recordSimulationTimeline } from './record-timeline';
 import { runClockOnBuild } from '../trial/trial-core';
@@ -86,9 +87,7 @@ describe('optional timeline observer', () => {
 it('records real burner inventory and energy while replaying the saved independent fuel clock', async () => {
     const fuel_config = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
     const planned = runBuild(fuel_config, { logger: quiet });
-    const clocks = Object.fromEntries([...planned.inserter_clocks].map(([id, clock]) => [id, {
-        ...clock, window: { start: clock.window.start_inclusive, end: clock.window.end_inclusive },
-    }]));
+    const clocks = serializeInserterClocks(planned.inserter_clocks);
     const recording = recordSimulationTimeline({ config: fuel_config, mode: 'clock', window_cycle_ticks: planned.duration.ticks,
         terminal_swing_count: planned.used_terminal_swing_count, windows: {}, inserter_clocks: clocks });
     const machine = recording.entities.find(entity => entity.type === 'machine' && entity.signals.some(signal => signal.id === 'fuel'))!;

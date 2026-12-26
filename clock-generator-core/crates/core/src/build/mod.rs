@@ -231,6 +231,21 @@ struct Chest {
     buffer: Option<(ItemRef, f64)>,
     /// A car, tank or cargo wagon (SlotContainer)
     slots: Option<SlotChest>,
+    /// A car or a tank: each take and each drop wakes every inserter that waits there, for items or for room
+    /// (clock-generator/tests/game/mechanics/waiting-inserters/README.md)
+    one_wake_list: bool,
+}
+
+impl Chest {
+    /// The channel of the inserters that wait for items here
+    fn items_channel(&self) -> String {
+        format!("{}:output", self.id)
+    }
+
+    /// The channel of the inserters that wait for room here
+    fn room_channel(&self) -> String {
+        if self.one_wake_list { self.items_channel() } else { format!("{}:input", self.id) }
+    }
 }
 
 /// A slot's filter by item name, as the config gives it (SlotFilter of common/slot-filter.ts)
@@ -404,11 +419,11 @@ fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
     let id = format!("chest:{}", c.id);
     if ["car", "tank", "cargo-wagon"].contains(&c.kind.as_str()) {
         let slots = slot_chest_of(data, &id, c)?;
-        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: None, slots: Some(slots) });
+        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: None, slots: Some(slots), one_wake_list: c.kind != "cargo-wagon" });
     }
     if c.kind == "rocket-silo" {
         let slots = silo_chest_of(data, &id, c)?;
-        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: None, slots: Some(slots) });
+        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: None, slots: Some(slots), one_wake_list: false });
     }
     if c.recipe_quality.is_some() || c.crafting_speed.is_some() || c.productivity.is_some() {
         return Err(format!("{id}: rocket silo members on a {}", c.kind));
@@ -427,7 +442,7 @@ fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
             return Err(format!("{id}: remove_unfiltered_items on a buffer chest"));
         }
         let capacity = slots * data.stack_size(item)?;
-        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: Some((item.clone(), capacity)), slots: None });
+        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: Some((item.clone(), capacity)), slots: None, one_wake_list: false });
     }
     if c.kind != "infinity-chest" {
         return Err(format!("{id}: a chest of type {}", c.kind));
@@ -442,7 +457,7 @@ fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
         }
         filters.push((row.item_name.clone(), row.request_count));
     }
-    Ok(Chest { id, filters, remove_unfiltered: c.remove_unfiltered_items.unwrap_or(false), buffer: None, slots: None })
+    Ok(Chest { id, filters, remove_unfiltered: c.remove_unfiltered_items.unwrap_or(false), buffer: None, slots: None, one_wake_list: false })
 }
 
 /// A lane of a belt: its item, belt stack and whether a pickup on it meets a dead end (None: the config does not state

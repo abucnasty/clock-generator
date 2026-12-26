@@ -5,7 +5,7 @@ import { returnTicksOf, WakeUps, WatchedMachine, WatchingInserter } from "../cra
 import { TrueStartStanding, trueStartStandingOf } from "../crafting/rule-calls/true-start-standing";
 import { Entity, EntityId, handSizeFor } from "../entities";
 import { beltLinesOf } from "../crafting/wake-ups/belt-lines";
-import { takesFromContainer } from "../crafting/wake-ups/inserter-counters";
+import { containersAtEnds } from "../crafting/wake-ups/inserter-counters";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { EntityMatch, recordedMachineId } from "./entity-matching";
 import { expandChangeList, Recording } from "./recording";
@@ -45,7 +45,7 @@ export function wakeUpsOfRecording(
     const configured = registry === null ? [] : registry.getAll().filter(Entity.isInserter);
     // the belt lines each inserter at the side of a straight belt takes from, whose takes are read off the recorded hands
     const belt_lines = registry === null ? new Map() : beltLinesOf(registry);
-    const from_container = new Set(configured.filter(inserter => takesFromContainer(registry!, inserter)).map(inserter => inserter.entity_id.id));
+    const containers = new Map(configured.map(inserter => [inserter.entity_id.id, containersAtEnds(registry!, inserter)] as const));
     const return_ticks = new Map(configured.map(inserter => [inserter.entity_id.id, returnTicksOf(inserter.animation.rotation.ticks)] as const));
     // the rule "kept-lists" reads the hands and the outputs: a hand holds what the config gives it, else what the game recorded
     const hand_sizes = new Map(configured.map(inserter => [inserter.entity_id.id, (item: ItemRef) => handSizeFor(inserter, item)] as const));
@@ -79,7 +79,7 @@ export function wakeUpsOfRecording(
             inserter_id,
             source_machine_id: inserter.source.type === "machine" ? recordedMachineId(inserter.source.id, match) : null,
             sink_machine_id: inserter.sink.type === "machine" ? recordedMachineId(inserter.sink.id, match) : null,
-            takes_from_container: from_container.has(inserter_id),
+            ...containers.get(inserter_id),
             states: expandChangeList(inserter.samples.status, recording.sample_count, ""),
             ...(return_ticks.has(inserter_id) && { held: inserter.samples.held_count, return_ticks: return_ticks.get(inserter_id) }),
             held: inserter.samples.held_count,

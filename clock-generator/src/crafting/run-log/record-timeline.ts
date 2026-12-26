@@ -55,6 +55,7 @@ export function recordSimulationTimeline(request: RecordTimelineRequest): Timeli
     const windows = windowMap(request.windows);
     const fuel_clocks = new Map<string, InserterClock>(Object.entries(request.inserter_clocks ?? {}).map(([id, clock]) => [id, {
         ...clock, inserter_id: EntityId.forInserter(Number(id.split(":")[1])), window: OpenRange.from(clock.window.start, clock.window.end),
+        windows: clock.windows?.map(window => OpenRange.from(window.start, window.end)),
     }]));
     // The exported run includes circuit latency, explicit controls and the actual independent fuel clocks.
     const recording = request.mode === "clock"

@@ -36,6 +36,15 @@ describe('timing rows for a saved build', () => {
         expect(groupRows(rows, 'route', itemLabel)[0].title).toMatch(/Drill 1.*Chest 2/);
     });
 
+    it('draws the enable windows of an inserter on a clock of its own, which repeat apart from the window cycle', () => {
+        const build: Config = { ...config, inserters: [{ source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 } }] };
+        const own_clocks = { 'inserter:1': { kind: 'own-windows' as const, modulus: 200, own_clock: true,
+            window: { start: 0, end: 9 }, windows: [{ start: 0, end: 9 }, { start: 150, end: 159 }] } };
+        const [row] = rowsOf('windows', build, { ...clock, inserterClocks: own_clocks, simulationDurationTicks: 120 }, new ItemMap(), null, itemLabel);
+        expect(row).toMatchObject({ own_cycle: 200, window_count: 2, bars: [{ start: 0, end: 10 }, { start: 150, end: 160 }] });
+        expect(row.note).toBeUndefined();
+    });
+
     it('counts delivered loads and draws partial loads separately for interleaved routes', () => {
         const recording: TimelineRecording = {
             version: 1, mode: 'clock', start_tick: 0, end_tick: 120, window_cycle_ticks: 120, requested_ticks: 120,

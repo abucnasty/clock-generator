@@ -1,6 +1,6 @@
 import { Config } from "../config";
 import { withBurnedFuels } from "../config/supplied-fuel";
-import { BlueprintGenerationResult } from "../crafting/plan/unclocked-run-types";
+import { BlueprintGenerationResult, SerializableInserterClock } from "../crafting/plan/unclocked-run-types";
 import { EntityId, Machine } from "../entities";
 import { EntityMatch } from "./entity-matching";
 import { expandChangeList, RecordedMachine, Recording } from "./recording";
@@ -25,7 +25,7 @@ const DEFAULT_COMPARE_OPTIONS: CompareOptions = {
 interface ClockedInserterComparison {
     config_id: number;
     recorded_id: number;
-    kind: "fuel" | "by-product";
+    kind: SerializableInserterClock["kind"];
     /** The window repeats every `modulus` ticks of the clock, and is enabled for ticks `window` of each */
     modulus: number;
     window: { start: number; end: number };
@@ -87,7 +87,8 @@ function compareClocked(
     options: CompareOptions,
 ): ClockedInserterComparison {
     const { modulus, window } = clock_of_inserter;
-    const length = window.end - window.start;
+    // from the first window to the end of the last, where there are several
+    const length = (clock_of_inserter.windows?.at(-1) ?? window).end - window.start;
     const outside: ClockedInserterComparison["outside"] = [];
     if (clock_of_inserter.own_clock) {
         // The clock of a fuel inserter is not recorded and runs free of the clock of the window cycle, so only how the

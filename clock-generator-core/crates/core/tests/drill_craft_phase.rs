@@ -1,4 +1,5 @@
 use engine::config::{FactorioGameData, RadiusTable, build_of, parse_config, world_of};
+use engine::scheduling::Sleeper;
 use engine::world::{Control, Target, World};
 use serde_json::{Value, json};
 
@@ -134,6 +135,55 @@ fn inserter_delivery_starts_craft_and_drill_refills_on_that_tick() {
         }
     }
     panic!("inserter did not deliver the iron plates");
+}
+
+/// A full chest with a drill that holds plenty and an inserter that takes from it: the drill waits in the chest's list for
+/// room, and after the update of a take the chest is full again.
+#[test]
+fn a_drill_fills_a_full_chest_in_the_update_of_the_take() {
+    fills_in_the_update_of_the_take(false);
+}
+
+/// The same with an inserter that waits to fill the chest: the drill waits beside it in the one list.
+#[test]
+fn a_drill_fills_a_full_chest_before_an_inserter_that_waits_to_fill_it() {
+    fills_in_the_update_of_the_take(true);
+}
+
+fn fills_in_the_update_of_the_take(filling_inserter: bool) {
+    let ore = json!({"name": "iron-ore", "quality": "normal"});
+    let mut config = grenade_config();
+    config["chests"] = json!([
+        {"id": 1, "type": "buffer-chest", "storage_size": 48, "item_filter": ore},
+        {"id": 2, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
+        {"id": 3, "type": "infinity-chest", "item_filter": [{"item_name": ore, "request_count": 100}]}]);
+    config["inserters"] = json!([{"id": 1, "source": {"type": "chest", "id": 1}, "sink": {"type": "chest", "id": 2}, "stack_size": 16},
+        {"id": 2, "source": {"type": "chest", "id": 3}, "sink": {"type": "chest", "id": 1}, "stack_size": 16}]);
+    if !filling_inserter {
+        config["inserters"].as_array_mut().unwrap().pop();
+    }
+    config["drills"] = json!({"configs": [{"id": 1, "type": "big-mining-drill", "mined_item_name": ore,
+        "speed_bonus": 5, "productivity": 0, "target": {"type": "chest", "id": 1}}]});
+    let mut world = world_from(config);
+    let ore = item(&world, "iron-ore");
+    world.containers[0].insert(ore, 2400.0).unwrap();
+    world.drills[0].held.add(ore, 1000.0);
+    world.drills[0].control = Control::always();
+    let room = world.sched.sleepers[0].for_room.expect("a list for room where a drill fills");
+    let mut takes = 0;
+    for _ in 0..400 {
+        let taken = world.inserters[0].items_picked_up;
+        let placed = world.drills[0].results_placed;
+        world.run_tick().unwrap();
+        let taken = world.inserters[0].items_picked_up - taken;
+        takes += i32::from(taken > 0.0);
+        assert_eq!(world.drills[0].results_placed - placed, taken, "tick {}", world.tick);
+        assert_eq!(world.containers[0].current_total(), 2400.0, "tick {}", world.tick);
+        assert!(world.sched.sleepers_on(room).contains(&Sleeper::Drill(0)), "tick {}", world.tick);
+        assert!(world.sched.woken_drills.is_empty());
+    }
+    assert!(takes > 2);
+    assert!(world.inserters[1..].iter().all(|filling| filling.items_dropped == 0.0));
 }
 
 fn item(world: &World, name: &str) -> usize {

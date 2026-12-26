@@ -139,10 +139,19 @@ pub(crate) mod tests {
             let control = if takes_seeds { game_clock(20_000, vec![15_000], vec![15_050], 0) } else { Control::always() };
             crate::run::use_control(arm, control, false);
         }
-        let (mut held_ticks, mut held_before) = (0, false);
+        let jelly = world.items.iter().position(|i| i.name == "jelly").unwrap();
+        let jelly_arm = world.inserters.iter().position(|a| matches!(&a.pickup, Pickup::Machine { offered, .. } if offered.contains(&jelly))).unwrap();
+        let (mut held_ticks, mut held_before, mut let_out) = (0, false, 0);
         for tick in 1..=20_000 {
+            let (seeds, jelly_arm_slept) = (world.machines[0].inventory.get(seed), !world.sched.nodes[world.sched.member_of[jelly_arm]].active);
             world.run_tick().unwrap();
             let m = &world.machines[0];
+            if held_before && !m.holds_products() {
+                // the craft comes out in the tick of the seed take and wakes the arm that waits for its jelly
+                assert!(m.inventory.get(seed) < seeds && jelly_arm_slept, "tick {tick}");
+                assert!(world.sched.nodes[world.sched.member_of[jelly_arm]].active, "tick {tick}: the jelly wakes its arm");
+                let_out += 1;
+            }
             assert!(m.inventory.get(seed) <= 10.0);
             if m.holds_products() {
                 assert_eq!(m.pending_output, 4.0, "tick {tick}");
@@ -158,7 +167,7 @@ pub(crate) mod tests {
                 assert!(!m.holds_products() && m.inventory.get(seed) < 10.0, "the hand let the craft out");
             }
         }
-        assert!(held_ticks > 3000, "{held_ticks}");
+        assert!(held_ticks > 3000 && let_out > 0, "{held_ticks}, let out {let_out}");
     }
 
     #[test]
@@ -395,7 +404,7 @@ pub(crate) mod tests {
             recipe_seconds: 10.0, crafting_speed: 90.372, powered_share: 1.0, burner: None,
             craft_needs: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
             craft_takes: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
-            pending_output: 0.0, products_finished: 0, bonus_progress: 0.0, carry: vec![-1.0], output_item: Some(2), output_near: 2, output_amount: 1.0,
+            craft_held: false, pending_output: 0.0, products_finished: 0, bonus_progress: 0.0, carry: vec![-1.0], output_item: Some(2), output_near: 2, output_amount: 1.0,
             output_stack_size: 100.0, amount_per_bonus: 1.0, bonus_per_craft: 3.0, ingredients_blocked_at: 12.0,
             output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![], fluid_byproduct: None, casting_input: None,
             target: None, counts_own_output: false,

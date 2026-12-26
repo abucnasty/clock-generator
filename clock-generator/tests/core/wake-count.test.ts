@@ -4,7 +4,8 @@
 import { expect, test } from 'vitest';
 import { config_paths } from '../../src/config/config-paths';
 import { loadConfigFromFile } from '../../src/config/loader';
-import type { Config } from '../../src/config/schema';
+import { ConfigSchema, type Config } from '../../src/config/schema';
+import { itemRef } from '../../src/data/item-ref';
 import { windowMap } from '../../src/crafting/installation';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { countedInserters, countersOfStock } from '../../src/crafting/wake-ups/inserter-counters';
@@ -64,17 +65,30 @@ function expectSameCount(config: Config, answer: any) {
     return span;
 }
 
+/** Whether an inserter was woken by the hands and drills at a container alone, where no machine stands at that end */
+function wokenAtContainer(config: Config, counts: ReturnType<typeof longRunCounts>): boolean {
+    const ends_of = new Map(countedInserters(config).map(it => [it.inserter_id, it]));
+    return counts.wake_ups.inserters.some(it => {
+        const ends = ends_of.get(it.inserter_id)!;
+        return it.output_wake_ups_per_minute > 0 && ends.source_container_id != null && ends.source_placer_id == null
+            || it.input_wake_ups_per_minute > 0 && ends.sink_container_id != null;
+    });
+}
+
 const HELD_THROUGH = 'held, held', HELD_AT_START = 'held, empty', HELD_AT_END = 'empty, held';
 
-test.each<[keyof typeof config_paths, string, StockDetail, { proven: boolean; hands: string[]; shared_line: boolean }]>([
+test.each<[keyof typeof config_paths, string, StockDetail, { proven: boolean; hands: string[]; shared_line: boolean; at_containers?: boolean }]>([
     ['AUTOMATION_SCIENCE_240', 'a repeat that starts and ends with a held hand', 'full', { proven: true, hands: [HELD_THROUGH], shared_line: false }],
     ['INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK', 'pickups from a line with several takers', 'loop-windows', { proven: true, hands: [HELD_THROUGH], shared_line: true }],
     ['IRON_ORE_VOIDER_400_EXACT_SPEED', 'machines that place their results themselves', 'wake-ups', { proven: true, hands: [], shared_line: false }],
     ['IRON_ORE_VOIDER_400_OVERBEACONED', 'inserters asleep at the container a machine places into', 'wake-ups', { proven: true, hands: [], shared_line: false }],
     ['LDS_240', 'part hands from chests that only inserters fill, into machines', 'wake-ups', { proven: true, hands: [HELD_THROUGH], shared_line: false }],
+    ['LITHIUM_PLATE_80_SILO_CHEST', 'inserters that take from a silo others fill', 'wake-ups', { proven: true, hands: [], shared_line: false }],
+    ['PRODUCTIVITY_MODULE_80_CHEST_CHAIN', 'inserters that wait for room and for items at chests', 'wake-ups', { proven: false, hands: [HELD_THROUGH], shared_line: false, at_containers: true }],
+    ['STEEL_PLATE_26_WAGON_CHEST', 'an inserter that takes from a wagon a drill fills', 'wake-ups', { proven: false, hands: [HELD_THROUGH], shared_line: false, at_containers: true }],
     ['STONE_BRICK_HALF_DRILL_BELT', 'no repeat, and a held hand that ends empty', 'wake-ups', { proven: false, hands: [HELD_AT_START], shared_line: false }],
     ['AGRICULTURAL_SCIENCE_250', 'no repeat, machines that feed each other and burn fuel', 'wake-ups', { proven: false, hands: [HELD_THROUGH], shared_line: true }],
-])('the core counts a long run as it is counted here: %s, %s', async (name, _what, detail, { proven, hands, shared_line }) => {
+])('the core counts a long run as it is counted here: %s, %s', async (name, _what, detail, { proven, hands, shared_line, at_containers }) => {
     const clock = await clockOf(name);
     const long_run = longRunOf(clock, detail);
     expect(long_run.proven).toBe(proven);
@@ -84,11 +98,29 @@ test.each<[keyof typeof config_paths, string, StockDetail, { proven: boolean; ha
     expect(made).toStrictEqual(longRunCounts(span, clock.config, undefined));
     // some of these clocks wake no hand at all; every one of them works
     expect(made.wake_ups.inserters.some(it => it.enabled_share > 0)).toBe(true);
+    if (at_containers) expect(wokenAtContainer(clock.config, made)).toBe(true);
     // the recording holds what the case is named for
     const at = (held: number) => held > 0 ? 'held' : 'empty';
     const ends = span.stock.inserters.map(({ held }) => `${at(held[Math.max(1, span.from_tick) - 1])}, ${at(held[span.to_tick - 1])}`);
     expect([HELD_THROUGH, HELD_AT_START, HELD_AT_END].filter(it => ends.includes(it))).toEqual(hands);
+    expect(span.stock.inserters.some(it => it.drill_drops !== undefined)).toBe(name === 'STEEL_PLATE_26_WAGON_CHEST');
     expect(long_run.wake_count!.counted.some(it => it.belt_lines?.some(line => line.takers.length > 1))).toBe(shared_line);
+});
+
+test('an inserter that waits for items at a rocket silo is woken by the drops there, and is counted alike', async () => {
+    // a clock given by hand: the one the record selects has no wakeup at the silo
+    const windows = windowMap(Object.fromEntries([
+        { ids: [3, 6, 11, 12, 15, 16], ranges: [[1, 36], [218, 253], [433, 468], [650, 685], [865, 900], [1081, 1081]] },
+        { ids: [14, 13, 10, 9, 8, 7], ranges: [[60, 65], [153, 158], [246, 251], [340, 345], [433, 438], [526, 531], [619, 624], [712, 717], [805, 810], [898, 903], [991, 996]] },
+        { ids: [5, 4], ranges: [[62, 86], [155, 179], [248, 272], [342, 366], [435, 459], [621, 645], [714, 737], [807, 831], [900, 924]] },
+        { ids: [2, 1], ranges: [[537, 542], [1002, 1007]] },
+    ].flatMap(({ ids, ranges }) => ids.map(id => [`inserter:${id}`, ranges.map(([start, end]) => ({ start, end }))]))));
+    const config = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST);
+    const long_run = longRunOf({ config, windows, period: 1080 }, 'wake-ups');
+    const span = long_run.rateObservation(), counts = longRunCounts(span, config, long_run.wake_count);
+    expect(wakeCountOver(long_run.wake_count?.count, span)).toBeDefined();
+    expect(counts).toStrictEqual(longRunCounts(span, config, undefined));
+    expect(wokenAtContainer(config, counts)).toBe(true);
 });
 
 test('a held hand is counted by where the counted ticks end, tick by tick over the end of its swing', async () => {
@@ -123,6 +155,71 @@ test('a run of copies is counted alike, among the recorded inserters of the othe
     expect(stock.inserters.map(it => it.inserter_id)).toEqual(expect.arrayContaining([...counted, 'inserter:100001']));
     // the run is the one asked for without the count
     expect(answer.copies).toEqual(plain.copies);
+});
+
+test('an inserter that takes from a machine and comes back from a full wagon waits on the list of its machine, and is counted alike', () => {
+    const gear = itemRef('iron-gear-wheel'), plate = itemRef('iron-plate'), ALWAYS = { enable_control: { mode: 'ALWAYS' } };
+    const config = ConfigSchema.parse({
+        setpoint: { item: gear, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: gear, crafting_speed: 2, productivity: 0 }],
+        chests: [
+            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: plate, request_count: 200 }] },
+            // one slot is open: the machine has filled it again long before the taker's next window
+            { id: 2, type: 'cargo-wagon', slot_filters: Array.from({ length: 39 }, (_, slot) => ({ slot: slot + 2, blocked: true })) },
+            { id: 3, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+        ],
+        inserters: [
+            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 12, overrides: ALWAYS },
+            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 4, overrides: ALWAYS },
+            { id: 3, source: { type: 'chest', id: 2 }, sink: { type: 'chest', id: 3 }, stack_size: 16, filters: [gear] },
+        ],
+        belts: [],
+    });
+    const long_run = longRunOf({ config, windows: windowMap({ 'inserter:3': [{ start: 0, end: 3 }] }), period: 600 }, 'full');
+    const span = long_run.rateObservation(), counts = longRunCounts(span, config, long_run.wake_count);
+    expect(wakeCountOver(long_run.wake_count?.count, span)).toBeDefined();
+    expect(counts).toStrictEqual(longRunCounts(span, config, undefined));
+    // it takes from the machine and waits for its output between the takes: no tick of it is a wait for the wagon
+    const inserter = counts.counters.inserters.find(it => it.inserter_id === 'inserter:2')!;
+    expect(inserter.waiting_for_space.ticks_per_minute).toBe(0);
+    expect(inserter.output_wake_ups_per_minute).toBe(96);
+});
+
+const blockedAfterFirst = (slots: number) => ({ slot_filters: Array.from({ length: slots - 1 }, (_, slot) => ({ slot: slot + 2, blocked: true })) });
+
+test.each([
+    ['steel chest', { type: 'buffer-chest', storage_size: 1, item_filter: itemRef('iron-plate') }],
+    ['cargo wagon', { type: 'cargo-wagon', ...blockedAfterFirst(40) }],
+    ['car', { type: 'car', ...blockedAfterFirst(80) }],
+    ['tank', { type: 'tank', ...blockedAfterFirst(80) }],
+    ['rocket silo', { type: 'rocket-silo' }],
+])('an empty hand from a chest that comes back from a full one is woken by the take there, and is counted alike: %s', (_name, container) => {
+    const gear = itemRef('iron-gear-wheel'), plate = itemRef('iron-plate'), ALWAYS = { enable_control: { mode: 'ALWAYS' } };
+    const chest = (id: number) => ({ type: 'chest', id });
+    const config = ConfigSchema.parse({
+        setpoint: { item: gear, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: gear, crafting_speed: 2, productivity: 0 }],
+        chests: [
+            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: plate, request_count: 200 }] },
+            { id: 2, ...container },
+            { id: 3, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+        ],
+        inserters: [
+            { id: 1, source: chest(1), sink: chest(2), stack_size: 4, filters: [plate], overrides: ALWAYS },
+            { id: 2, source: chest(2), sink: chest(3), stack_size: 16, filters: [plate] },
+            { id: 3, source: chest(1), sink: { type: 'machine', id: 1 }, stack_size: 12, filters: [plate], overrides: ALWAYS },
+            { id: 4, source: { type: 'machine', id: 1 }, sink: chest(3), stack_size: 4, overrides: ALWAYS },
+        ],
+        belts: [],
+    });
+    // one take of 16 in 600 ticks, which four hands of 4 fill up again long before the next
+    const long_run = longRunOf({ config, windows: windowMap({ 'inserter:2': [{ start: 0, end: 3 }] }), period: 600 }, 'wake-ups');
+    const span = long_run.rateObservation(), counts = longRunCounts(span, config, long_run.wake_count);
+    expect(wakeCountOver(long_run.wake_count?.count, span)).toBeDefined();
+    expect(counts).toStrictEqual(longRunCounts(span, config, undefined));
+    const inserter = counts.counters.inserters.find(it => it.inserter_id === 'inserter:1')!;
+    expect(inserter.swings_per_minute).toBe(24);
+    expect([inserter.input_wake_ups_per_minute, inserter.output_wake_ups_per_minute]).toEqual([6, 0]);
 });
 
 test('a run from a kept warm-up is counted alike, whichever of the two asked for the count', async () => {

@@ -11,10 +11,10 @@ import { ReadableEntityRegistry, Inserter, EntityId, Entity } from "../../entiti
 import { InventoryTransfer } from "../sequence/inventory-transfer";
 import type { WindowTransferHistory } from "../sequence/inventory-transfer-history";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
-import { InserterClock } from "../sequence/unplanned-inserter-clock";
+import { InserterClock, windowsOfClock } from "../sequence/unplanned-inserter-clock";
 import {
     chestDrillDescriptionLines, clockDescriptionLines, deciderWindows, formatRate, generatorDescriptionLines, itemIcons, lockFilterDescription, PART_OF_THE_CLOCK,
-    plannedDescriptionLines, shownWindowCycleTicks, turnLine, unplannedDescriptionLines,
+    ownWindowsDescriptionLines, plannedDescriptionLines, shownWindowCycleTicks, turnLine, unplannedDescriptionLines,
 } from "./descriptions";
 import { GENERATOR } from "../../generator";
 import { wholeBounds } from "../../common/subtick-window-cycle";
@@ -38,7 +38,7 @@ export function ownClockGroups(inserter_clocks: ReadonlyMap<string, InserterCloc
     return Array.from(new Set(own_clocks.map(clock => clock.modulus))).sort((a, b) => a - b).map(modulus => {
         const by_window = new Map<string, { inserter_clock: InserterClock; clocks: InserterClock[] }>();
         for (const clock of own_clocks.filter(it => it.modulus === modulus)) {
-            const key = `${clock.window.start_inclusive}-${clock.window.end_inclusive}`;
+            const key = [clock.kind, ...windowsOfClock(clock).map(window => `${window.start_inclusive}-${window.end_inclusive}`)].join();
             const shared = by_window.get(key) ?? { inserter_clock: clock, clocks: [] };
             shared.clocks.push(clock);
             by_window.set(key, shared);
@@ -107,7 +107,9 @@ function createDeciderCombinatorForTransfers(
 
     const repeat = modulo ? { modulus: modulo.split.modulus, signal: modulo.signal } : undefined;
     const windows = deciderWindows(ranges, clockValueRanges, repeat, window_cycle.subtick_scale);
-    if (swing_counts) {
+    if (inserter_clock?.kind === "own-windows") {
+        description_lines = ownWindowsDescriptionLines(entity_ids, entity_registry, items, windows, window_cycle.ticks, turn_line, letter);
+    } else if (swing_counts) {
         description_lines = plannedDescriptionLines(
             entity_ids,
             entity_registry,
@@ -123,7 +125,7 @@ function createDeciderCombinatorForTransfers(
         );
     }
 
-    if (!swing_counts && inserter_clock && Entity.isInserter(entity)) {
+    if (!swing_counts && inserter_clock && inserter_clock.kind !== "own-windows" && Entity.isInserter(entity)) {
         // the window repeats every modulus ticks on the clock, or on the modulo the decider reads when that is its length
         const signal = modulo && modulo.split.modulus === inserter_clock.modulus ? modulo.signal : SignalId.clock;
         const [window] = clockValueRanges(wholeRanges([inserter_clock.window]));
@@ -440,12 +442,13 @@ export function createSignalPerInserterBlueprint(
     let x = 0.5;
 
 
-    // Fuel inserters are on clocks of their own, one per interval. One clock counts as many window cycles as it takes for
-    // every fuel clock to fit a whole number of times, on a signal of its own, and a modulo of it gives the clock of
+    // Fuel inserters are on clocks of their own, one per interval, as is one in windows of the user's that the window cycle
+    // holds no whole number of. One clock counts as many window cycles as it takes for every fuel clock to fit a whole number of times, on a signal of its own, and a modulo of it gives the clock of
     // the window cycle (on the clock signal, so everything that reads the clock is as without fuel) and each fuel clock.
     // A subtick clock, or a count too long for a signal, keeps separate fuel clocks instead.
     const own_groups = ownClockGroups(inserter_clocks);
     const fuel_inserter_clocks = own_groups.flatMap(group => group.groups.flatMap(it => it.clocks));
+    const has_fuel_clock = fuel_inserter_clocks.some(clock => clock.kind === "fuel");
     const fuel_moduli = own_groups.map(group => group.modulus);
     const merged_clock_ticks = subtick_clock || (total_duration.exact_ticks && total_duration.exact_ticks.denominator !== 1) || fuel_moduli.length === 0 ? null : mergedClockTicks(total_duration.ticks, fuel_moduli);
     // the clock of the window cycle is a modulo of the one clock, unless every fuel clock already fits the window cycle
@@ -536,7 +539,7 @@ export function createSignalPerInserterBlueprint(
         : !Number.isInteger(total_duration.ticks)
             ? `Window cycle time ${window_cycle.ticks} ticks (${formatRate(total_duration.ticks)} rounded down: runs a little fast); counts ${CLOCK_FIRST_VALUE}–${window_cycle.ticks}`
             : window_cycle_modulus !== null
-                ? `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${merged_clock_ticks} on ${SignalId.toDescriptionString(counted_signal)} (${merged_clock_ticks! / total_duration.ticks} window cycles, for the fuel clocks); ${SignalId.toDescriptionString(SignalId.clock)} = that mod ${total_duration.ticks}`
+                ? `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${merged_clock_ticks} on ${SignalId.toDescriptionString(counted_signal)} (${merged_clock_ticks! / total_duration.ticks} window cycles${has_fuel_clock ? ", for the fuel clocks" : ""}); ${SignalId.toDescriptionString(SignalId.clock)} = that mod ${total_duration.ticks}`
                 : `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${counted_ticks}`;
     const modulo = split_moduli.length > 0;
     const metadata = blueprintMetadata(final_output_item_name, cycle, entity_registry, total_duration.ticks, [
@@ -623,8 +626,10 @@ export function createSignalPerInserterBlueprint(
         const window_deciders: DeciderCombinatorEntity[] = [];
         for (const { inserter_clock, inserters } of fuelWindowGroups(groups, entity_registry)) {
             const inserter = inserters[0];
-            const items = new ItemSet(inserter.filtered_items);
-            const window = wholeRanges([inserter_clock.window]);
+            const own_windows = inserter_clock.kind === "own-windows";
+            const items = own_windows ? new ItemSet(inserters.flatMap(it => [...it.filtered_items])) : new ItemSet(inserter.filtered_items);
+            const window = wholeRanges([...windowsOfClock(inserter_clock)]);
+            const ids = inserters.map(it => it.entity_id), letter = letters.get(combinatorKey("inserter", ids.map(it => it.number)))?.letter;
             const window_decider = DeciderCombinatorEntity
                 .fromRanges(
                     fuel_clock_signal ?? SignalId.clock,
@@ -632,9 +637,10 @@ export function createSignalPerInserterBlueprint(
                     Array.from(items).map(item_name => SignalId.item(item_name)),
                 )
                 .setPosition(Position.fromXY(x += 1, 0))
-                .setMultiLinePlayerDescription(unplannedDescriptionLines(inserters.map(it => it.entity_id), entity_registry, items, inserter_clock,
-                    clockValueRanges(window)[0], fuel_clock_signal ?? null, undefined,
-                    letters.get(combinatorKey("inserter", inserters.map(it => it.entity_id.number)))?.letter))
+                .setMultiLinePlayerDescription(own_windows
+                    ? ownWindowsDescriptionLines(ids, entity_registry, items, { ...deciderWindows(window, clockValueRanges),
+                        ...(fuel_clock_signal && { repeat: { modulus, signal: fuel_clock_signal } }) }, String(modulus), undefined, letter)
+                    : unplannedDescriptionLines(ids, entity_registry, items, inserter_clock, clockValueRanges(window)[0], fuel_clock_signal ?? null, undefined, letter))
                 .setTags({ inserters: inserters.map(it => it.entity_id.number).sort((a, b) => a - b) })
                 .build();
             window_deciders.push(window_decider);
@@ -648,16 +654,17 @@ export function createSignalPerInserterBlueprint(
             }
             return;
         }
+        const fuel = groups.some(group => group.inserter_clock.kind === "fuel");
         const fuel_clock = DeciderCombinatorEntity
             .clock(modulus)
             .setPosition(Position.fromXY(x += 1, 0))
             .setDirection(Direction.SOUTH)
-            .setMultiLinePlayerDescription([`${PART_OF_THE_CLOCK} Fuel clock: counts ${CLOCK_FIRST_VALUE}–${modulus}`])
+            .setMultiLinePlayerDescription([`${PART_OF_THE_CLOCK} ${fuel ? "Fuel clock" : "Clock"}: counts ${CLOCK_FIRST_VALUE}–${modulus}`])
             .build();
         const fuel_filter = DeciderCombinatorEntity
             .lockFilter()
             .setPosition(Position.fromXY(x += 1, 0))
-            .setMultiLinePlayerDescription(lockFilterDescription("fuel clock"))
+            .setMultiLinePlayerDescription(lockFilterDescription(fuel ? "fuel clock" : "clock"))
             .build();
         fuel_combinators.push(fuel_clock, fuel_filter, ...window_deciders);
         fuel_wires.push(

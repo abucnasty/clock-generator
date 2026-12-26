@@ -49,7 +49,7 @@ pub struct Node {
 pub enum Sleeper {
     /// A member of the update list, by its index
     Member(usize),
-    /// A drill, by its index. No drill goes to sleep today: each is ticked in every tick
+    /// A drill, by its index. It is ticked in every tick, also while it is on a list
     Drill(usize),
 }
 
@@ -71,7 +71,8 @@ pub struct Channel {
 }
 
 /// The two wake lists of a target that others fill and empty: who sleeps until items come, and who sleeps until there is
-/// room. A take or a drop wakes the whole list, and the one longest in sleep acts first.
+/// room. A take or a drop wakes the whole list, and the one longest in sleep acts first. At a car or a tank both are one
+/// list, so each take and each drop wakes all.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Sleepers {
     pub for_items: Option<usize>,
@@ -435,10 +436,17 @@ impl Scheduling {
         let link = named.unwrap_or(self.links.len());
         if named.is_none() {
             self.links.push(Link { sleeper: Sleeper::Drill(drill), channel, previous: None, next: None });
-        } else if self.sleepers_on(channel).contains(&Sleeper::Drill(drill)) {
+        } else if self.links[link].previous.is_some() || self.channels[channel].first == Some(link) {
             return;
         }
         self.put_first(link);
+    }
+
+    /// A drill that its container leaves with items in its hold waits with the inserters for the next take there
+    pub fn drill_waits_for_room(&mut self, drill: usize, container: usize) {
+        if let Some(channel) = self.sleepers.get(container).and_then(|s| s.for_room) {
+            self.drill_sleeps(drill, channel);
+        }
     }
 
     fn put_first(&mut self, link: usize) {
@@ -488,7 +496,7 @@ impl Scheduling {
     }
 
     /// The members of the update list that wait on a channel, the first to be told first. The repeat key and the records
-    /// read these: a drill that goes to sleep needs its own name there
+    /// read these. A drill's place in the list changes nothing, as the drills act in the order of the configuration
     pub fn waiters(&self, channel: usize) -> Vec<usize> {
         self.sleepers_on(channel).into_iter().filter_map(|s| if let Sleeper::Member(member) = s { Some(member) } else { None }).collect()
     }

@@ -413,6 +413,21 @@ export function plannedDescriptionLines(
     });
 }
 
+/** The description of an inserter in windows of the user's: "1 enable window per 120-tick window cycle: open 1–10", without the plan's swing counts */
+export function ownWindowsDescriptionLines(
+    inserter_ids: EntityId[],
+    registry: ReadableEntityRegistry,
+    item_names: Iterable<ItemRef>,
+    windows: DeciderWindows,
+    window_cycle_text: string,
+    turn_line?: string,
+    letter?: string,
+): string[] {
+    return enablingDescription(inserter_ids, registry, itemIcons(item_names), {
+        timing: windowsText(windows, window_cycle_text), repeat: windows.repeat, turn: turn_line, letter,
+    });
+}
+
 /**
  * The windows' line: "1 window per 72-tick window cycle: open 28". On a subtick clock the unit of the windows is on the same
  * line, so the numbers are not read as ticks: "1 window per 886.154-tick window cycle: open 4486–4499 (in 1/13 ticks)", or

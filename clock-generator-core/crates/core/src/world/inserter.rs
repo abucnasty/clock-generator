@@ -1053,10 +1053,11 @@ pub fn shown_state(ins: &Inserter, machines: &[Machine], containers: &[Container
 
 fn shown_while_enabled(ins: &Inserter, machines: &[Machine], containers: &[Container]) -> u8 {
     use crate::states::{GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WAITING_FOR_SPACE, GAME_WORKING};
-    // sinkTakesNothing: a machine that takes no item, a full chest
+    // sinkTakesNothing: a machine that takes no item, or a full chest that counts one item. A full container that keeps its
+    // slots (a vehicle, a wagon, a silo) is not asked: a hand that is not over it shows its own work
     let sink_takes_nothing = || match &ins.drop {
         Drop::Machine { machine, .. } => machines[*machine].takes_nothing(),
-        Drop::Container { container } => containers[*container].is_full(),
+        Drop::Container { container } => containers[*container].slots().is_none() && containers[*container].is_full(),
         Drop::Belt { .. } => false,
     };
     let waits = ins.status == InserterPhase::Idle || ins.status == InserterPhase::WaitingForSink || ins.status == InserterPhase::Disabled;

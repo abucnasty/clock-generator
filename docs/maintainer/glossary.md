@@ -578,14 +578,18 @@ programmable speaker's **Alarms** or the virtual signal **Alarm**.
 
 **Wakeup**:
 One time an alarm reaches an inserter in sleep. The game then checks whether the inserter can do something. This is
-also true when the clock has switched the inserter off. The clock switching an inserter on is not a wakeup.
-_Provisional_ (the switched-off case): observed on three builds in Factorio 2.1.24; cost not measured.
+also true when the clock has switched the inserter off. The clock switching an inserter on is not a wakeup: it is counted
+apart, as a signal. The generator does not yet count what wakes an inserter that waits at a belt, nor the crafts and
+launches of a rocket silo.
+_Provisional_ (the switched-off case): observed at machines on three builds in Factorio 2.1.24, at a container only in
+part; cost not measured. The cost of a wakeup at a container is not measured either.
 _Avoid_: wake-up, wake up (as a noun)
 
 **Ghost wakeup**:
-A wakeup that does nothing. The clock switched the inserter off while it was in sleep on a machine's wakeup list. The
-machine's next alarm reaches it, the inserter finds that it is disabled, and it goes to sleep again.
-_Provisional_: observed on three builds in Factorio 2.1.24; cost not measured. Name kept until that is measured.
+A wakeup that does nothing. The clock switched the inserter off while it was in sleep on a wakeup list of a machine or a
+container. The next alarm there reaches it, the inserter finds that it is disabled, and it goes to sleep again.
+Over a container, an inserter that holds the part its drop left does drop again, also switched off.
+_Provisional_: observed at machines on three builds in Factorio 2.1.24, at containers not checked; cost not measured. Name kept until that is measured.
 _Avoid_: ghost wake-up
 
 ## Recovery

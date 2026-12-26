@@ -24,12 +24,9 @@ const firstDifference = (game: SimulatedRow[], rows: SimulatedRow[]) => game.fin
 const moves = (values: number[]) => values.flatMap((value, t) => t > FROM && value !== values[t - 1] ? [t] : []);
 
 describe("two drills at one container", () => {
-    test.each(["chest-east-last", "chest-west-last", "car-south-last", "car-west-last"])("%s: the game fills in the tick of the take, the simulator a tick later", name => {
-        const cell = cellOf(name), game = gameRows(cell), rows = simulated(cell), full = cell.contents![0][1];
-        expect(firstDifference(game, rows)).toBe(61);
-        expect([game[61].ore, rows[61].ore, rows[62].ore]).toEqual([full, full - 16, full]);
-        // the takes themselves come at the same ticks
-        expect(rows.map(row => row.hands.taker)).toEqual(game.map(row => row.hands.taker));
+    test.each(["chest-east-last", "chest-west-last", "car-south-last", "car-west-last"])("%s: the ore and the hands are the game's in every row, so the drills fill in the tick of the take", name => {
+        const cell = cellOf(name), withoutBars = (rows: SimulatedRow[]) => rows.map(row => ({...row, bars: {}}));
+        expect(firstDifference(withoutBars(gameRows(cell)), withoutBars(simulated(cell)))).toBe(-1);
     });
 
     test.each(["chest-east-last", "chest-west-last", "car-south-last", "car-west-last"])("%s: in the game both drills run empty by turns, in the simulator only the first in its config", name => {
@@ -37,34 +34,19 @@ describe("two drills at one container", () => {
         const [first, last] = cell.parts.filter(part => part.kind === "drill").map(part => part.id);
         const emptied = (from: SimulatedRow[], id: string) => moves(from.map(row => row.bars[id]));
         expect([emptied(game, first), emptied(game, last)]).toEqual([[253, 453], [157, 357]]);
-        expect([emptied(rows, first), emptied(rows, last)]).toEqual([[158, 262, 366], []]);
+        expect([emptied(rows, first), emptied(rows, last)]).toEqual([[157, 261, 365], []]);
     });
 });
 
 describe("a drill and an inserter at one steel chest: the build order changes nothing, in the game and in the simulator", () => {
     /** The items the filling inserter drops from the taker's start on */
     const dropped = (rows: SimulatedRow[]) => rows.reduce((sum, row, t) => t > FROM ? sum + Math.max(0, rows[t - 1].hands.ore - row.hands.ore) : sum, 0);
-    const drillEmptied = (rows: SimulatedRow[]) => moves(rows.map(row => row.bars.west));
 
-    test.each(["chest-drill-first", "chest-drill-last", "chest-filler-last"])("%s: at the first take the drill fills in both, in the simulator a tick later", name => {
+    test.each(["chest-drill-first", "chest-drill-last", "chest-filler-last"])("%s: every row is the game's: the drill fills in the tick of the take, the inserter once the drill is empty", name => {
         const cell = cellOf(name), game = gameRows(cell), rows = simulated(cell);
-        expect(firstDifference(game, rows)).toBe(61);
-        expect([game[61], rows[61], game[62], rows[62]].map(row => [row.ore, row.hands.ore])).toEqual([[2400, 16], [2384, 16], [2400, 16], [2400, 16]]);
-        expect([dropped(game), drillEmptied(game)]).toEqual([9, [349]]);
-    });
-
-    test.each(["chest-drill-first", "chest-drill-last", "chest-filler-last"])("%s: the drill's late fill is all that differs, and the inserter drops when the game's does", name => {
-        const cell = cellOf(name), game = gameRows(cell), rows = simulated(cell), takes = takesOf(of(name), name, ["iron-ore"]).map(take => take.row);
-        const different = rows.flatMap((row, t) => t >= FROM && JSON.stringify(row) !== JSON.stringify(game[t]) ? [t] : []);
-        expect(takes).toHaveLength(17);
-        expect(different).toEqual(takes);
-        for (const t of takes) {
-            // a full chest less the hand just taken: the game's drill has filled that already
-            expect(rows[t].ore, `row ${t}`).toBe(2384);
-            expect(rows[t].hands, `row ${t}`).toEqual(game[t].hands);
-        }
-        // the drill runs empty at take 13, and the inserter fills the rest a tick later
-        expect([dropped(rows), drillEmptied(rows)]).toEqual([9, [350]]);
+        expect(takesOf(of(name), name, ["iron-ore"])).toHaveLength(17);
+        expect(firstDifference(game, rows)).toBe(-1);
+        expect([dropped(rows), moves(rows.map(row => row.bars.west))]).toEqual([9, [349]]);
     });
 });
 
