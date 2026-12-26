@@ -272,6 +272,7 @@
  "src/import/question-layout.test.ts",
  "src/import/row61-silo-cargo.test.ts",
  "src/import/settled-feeds.test.ts",
+ "src/import/side-load-lanes.test.ts",
  "src/import/silo-automatic-requests.test.ts",
  "src/import/single-item-lanes.test.ts",
  "src/import/speeds-paste.test.ts",

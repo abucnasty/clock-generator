@@ -43,6 +43,10 @@ export type FlowsInputs = {
     requester_blockers?: ReadonlyMap<number, RequesterBlocker>;
     /** Outside-fed lane choices carried into a section from its whole paste. */
     outside_feed_keys?: ReadonlySet<string>;
+    /** The whole paste's `settled_lanes`: a section settles no other lane, since it no longer shows every feed. */
+    settled_lanes?: ReadonlySet<string>;
+    /** The whole paste's `settled_outlets`: a section reads these lines there too, so that a lane keeps its number. */
+    settled_outlets?: ReadonlyMap<number, number>;
     /** Known conflicts on lanes retained in a section. */
     feed_conflicts?: ReadonlyMap<string, LaneFeedConflict>;
     /** Find external supply inserters the section cannot use. */
@@ -305,6 +309,10 @@ export type Solved = {
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
     laneDrops: () => LaneDrops;
+    /** The question keys of the lanes that are not asked, as belts that load the line from its side bring them nothing or one item */
+    settled_lanes: ReadonlySet<string>;
+    /** By line, the outlet at which such lanes were read, where neither lane of the line is asked, answered or unsettled */
+    settled_outlets: ReadonlyMap<number, number>;
     mixed_lanes: MixedLaneCause[];
     silo_filter_mismatch?: number;
 };
@@ -435,6 +443,34 @@ export function mergedOutlet(world: BuildWorld, line: BuildGeometry["lines"][num
 }
 
 
+/** The one piece through which a line with no pickup leaves, where it has one. */
+export function soleOutlet(world: BuildWorld, line: BuildGeometry["lines"][number]): number | undefined {
+    if (line.pickups.length > 0) return undefined;
+    const members = new Set(line.pieces);
+    const ends = line.pieces.filter(n => !world.lineAfter(world.piece(n)!).some(next => members.has(next.entity_number)));
+    return ends.length === 1 ? ends[0] : undefined;
+}
+
+
+/** By inserter, the lane its drop has at its line's outlet, where that is another one than it lands on. */
+export function dropLanesAtOutlets(world: BuildWorld, geometry: BuildGeometry, line_of_piece: ReadonlyMap<number, number>,
+    outlet_of: ReadonlyMap<number, number | undefined>): Map<number, 1 | 2> {
+    const lanes = new Map<number, 1 | 2>();
+    for (const drop of geometry.drops) {
+        const line = line_of_piece.get(drop.piece);
+        const outlet = outlet_of.get(line ?? -1);
+        if (outlet === undefined || drop.line.value === null) continue;
+        walkBeltLane(world, world.piece(drop.piece)!, drop.line.value, new Set(), (_, piece, lane) => {
+            if (line_of_piece.get(piece.entity_number) !== line) return false;
+            if (piece.entity_number !== outlet) return;
+            if ((lane === 1 || lane === 2) && lane !== drop.line.value) lanes.set(drop.inserter, lane);
+            return false;
+        });
+    }
+    return lanes;
+}
+
+
 /** Visits each downstream lane once, in the order of the belt graph. */
 export function walkBeltLane(
     world: BuildWorld, start: BeltPiece, lane: number, seen: Set<string>,
@@ -489,6 +525,79 @@ export function loaderEndsOf(world: BuildWorld, entity: PlacedEntity): { front: 
 }
 
 
+/** Whether a belt goes on upstream past the area that the blueprint's entities stand in. Inside it, a belt with nothing behind it starts there. */
+export function comesFromOutsideOf(world: BuildWorld): (piece: BeltPiece) => boolean {
+    const tiles = world.entities.flatMap(entity => entity.placed ? entity.tiles : [tileOf(entity.position)]);
+    const [left, right, top, bottom] = tiles.reduce(([x0, x1, y0, y1], { x, y }) => [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)],
+        [Infinity, -Infinity, Infinity, -Infinity]);
+    return piece => {
+        if (piece.kind === 'underground' && piece.end === 'output') return piece.partner === null;
+        if (piece.kind === 'loader' || (piece.kind === 'belt' && piece.shape !== 'straight')) return false;
+        return world.entity(piece.entity_number)!.tiles.some(tile => {
+            const { x, y } = stepFrom(tile, piece.direction, -1);
+            return x < left || x > right || y < top || y > bottom;
+        });
+    };
+}
+
+
+/** An entity without game data may put items onto a belt this near: from the centre of a five-tile drill to the tile it drops on */
+const UNKNOWN_FEEDER_REACH = 3;
+
+/** Whether one of the entities at these tiles, for which there is no game data, may put items onto a piece */
+export const nearUnknownFeeder = (world: BuildWorld, piece: BeltPiece, unknown: readonly Tile[]): boolean => {
+    const { x, y } = world.entity(piece.entity_number)!.tiles[0];
+    return unknown.some(at => Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) <= UNKNOWN_FEEDER_REACH);
+};
+
+
+type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[] };
+
+/** The belt lane onto which a drill or a recycler puts what it makes: both where the lane is not known */
+function resultFeed(world: BuildWorld, drop: Point | null): DirectFeed | null {
+    const piece = drop && world.piece(world.entityAt(tileOf(drop))?.entity_number ?? 0);
+    if (!drop || !piece) return null;
+    // A direct result has no inserter whose mirroring can resolve a drop on the centre line.
+    const lane = world.laneOfDrop(drop, piece, false)?.line;
+    return { piece, lanes: lane !== undefined && lane === world.laneOfDrop(drop, piece, true)?.line ? [lane] : PHYSICAL_LANES };
+}
+
+/** The belt lanes onto which an output loader puts items */
+function loaderFeed(world: BuildWorld, loader: PlacedEntity, type: string | undefined): DirectFeed | null {
+    const ends = loader.placed && CARDINAL.includes(loader.direction) ? loaderEndsOf(world, loader) : null;
+    if (ends === null || (world.piece(loader.entity_number)?.end ?? type) !== "output") return null;
+    const piece = world.piece(world.entityAt(stepFrom(ends.front, loader.direction))?.entity_number ?? 0);
+    return piece ? { piece, lanes: loaderDropLanes(piece, loader.direction) } : null;
+}
+
+
+/**
+ * The lanes that something reaches which the flows give no item for: a belt from outside the blueprint, a drill, a
+ * recycler or a loader beside the belt, an entity with no game data, an inserter whose place or lane of drop is not known
+ */
+export function unprovenLanes(
+    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>,
+    resultDrop: (entity: PlacedEntity) => Point | null,
+): ReadonlySet<string> {
+    const unproven = new Set<string>();
+    const seed = (piece: BeltPiece | undefined, lanes: readonly PhysicalLane[] = PHYSICAL_LANES) => {
+        if (piece !== undefined) for (const lane of lanes) walkBeltLane(world, piece, lane, unproven, () => {});
+    };
+    const without_data = new Set(geometry.problems.map(problem => problem.entity_number));
+    const unknown = world.entities.filter(e => e.prototype === null || without_data.has(e.entity_number)).map(e => tileOf(e.position));
+    const comesFromOutside = comesFromOutsideOf(world);
+    for (const piece of world.pieces) if (comesFromOutside(piece) || nearUnknownFeeder(world, piece, unknown)) seed(piece);
+    for (const end of geometry.ends) if (end.sink === null) for (const n of end.sink_candidates) seed(world.piece(n));
+    for (const drop of geometry.drops) if (drop.line.value === null) seed(world.piece(drop.piece));
+    for (const entity of world.entities) {
+        for (const feed of [resultFeed(world, resultDrop(entity)), loaderFeed(world, entity, reads.get(entity.entity_number)?.type)]) {
+            if (feed !== null) seed(feed.piece, feed.lanes);
+        }
+    }
+    return unproven;
+}
+
+
 /** Finds open upstream paths without treating any possible in-paste feed as a source of a known item. */
 export function outsideFeedPaths(
     world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>,
@@ -526,16 +635,8 @@ export function outsideFeedPaths(
     }
 
     for (const entity of world.entities) {
-        const drop = resultDrop(entity);
-        if (drop !== null) {
-            const holder = world.entityAt(tileOf(drop));
-            const piece = holder && world.piece(holder.entity_number);
-            if (piece) {
-                // A direct result has no inserter whose mirroring can resolve a drop on the centre line.
-                const lane = world.laneOfDrop(drop, piece, false)?.line;
-                seed(piece, lane !== undefined && lane === world.laneOfDrop(drop, piece, true)?.line ? lane : null);
-            }
-        }
+        const result = resultFeed(world, resultDrop(entity));
+        for (const l of result?.lanes ?? []) seed(result!.piece, l);
         if (!entity.placed || !CARDINAL.includes(entity.direction)) continue;
         const loader = world.piece(entity.entity_number);
         const ends = loaderEndsOf(world, entity);
@@ -543,13 +644,10 @@ export function outsideFeedPaths(
         const direction = entity.direction;
         const output = (loader?.end ?? reads.get(entity.entity_number)?.type) === "output";
         if (output) {
-            const holder = world.entityAt(stepFrom(ends.front, direction));
-            const receiver = holder && world.piece(holder.entity_number);
-            if (!receiver) continue;
-            const incoming = loaderDropLanes(receiver, direction);
-            if (incoming.length === 0) continue;
-            for (const l of incoming) seed(receiver, l);
-            if (protectedTile(stepFrom(ends.back, direction, -1))) protected_pieces.add(receiver.entity_number);
+            const feed = loaderFeed(world, entity, "output");
+            if (feed === null || feed.lanes.length === 0) continue;
+            for (const l of feed.lanes) seed(feed.piece, l);
+            if (protectedTile(stepFrom(ends.back, direction, -1))) protected_pieces.add(feed.piece.entity_number);
         } else if (protectedTile(stepFrom(ends.front, direction))) {
             const holder = world.entityAt(stepFrom(ends.back, direction, -1));
             const sender = holder && world.piece(holder.entity_number);

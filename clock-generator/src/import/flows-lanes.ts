@@ -4,7 +4,7 @@ import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause } from './outcome';
 import type { BeltPiece, BuildWorld, PlacedEntity, Point } from './world';
-import { PHYSICAL_LANES, allowsSplitterFeed, compareText, filterLetsThrough, intersect, laneKey, listOf, own, sortedOf, walkBeltLane } from './flows-helpers';
+import { PHYSICAL_LANES, allowsSplitterFeed, compareText, filterLetsThrough, intersect, laneKey, listOf, own, soleOutlet, sortedOf, walkBeltLane } from './flows-helpers';
 import type { CircuitSet, DrillRule, DropHand, FlowQuestion, FlowsData, FlowsEntry, Found, InserterFilter, LaneFlow, LaneSource, RecyclerFlow, SectionSupplies, Tag, UnreadFlow } from './flows-helpers';
 
 export type FlowInserter = { n: number; pickup: Point; drop: Point; source: InserterEnds["source"]; sink: InserterEnds["sink"]; mirror: boolean };
@@ -38,19 +38,28 @@ export interface FlowsSolveContext {
     requesterPickup: (ins: FlowInserter) => boolean;
     line_of_piece: ReadonlyMap<number, number>;
     read_lines: BuildGeometry["lines"];
-    laneReadPieces: (line: BuildGeometry["lines"][number]) => readonly number[];
+    /** By line, the piece where both sides of a merge are read */
+    outlet_of: ReadonlyMap<number, number | undefined>;
     drop_basis: ReadonlyMap<number, BuildGeometry["drops"][number]["line"]["basis"]>;
-    drop_lane_at_outlet: ReadonlyMap<number, 1 | 2>;
     line_takers: ReadonlyMap<number, FlowInserter[]>;
     fuel_takers: ReadonlyMap<number, { piece: number; fuels: ItemRef[] }[]>;
     walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) => void;
     outside_paths: ReadonlySet<string>;
+    unproven_lanes: ReadonlySet<string>;
+    /** In a section, the only lanes that may be settled without their question */
+    may_settle: ReadonlySet<string> | undefined;
     silo_takers: FlowInserter[];
     wired_reach: ReadonlySet<string>;
     wired_reach_other: ReadonlySet<string>;
     belt_chests: number[];
     belt_chest_set: ReadonlySet<number>;
 }
+
+/** The pieces at which a line's lanes are read where no pickup says it */
+export const laneReadPieces = (line: BuildGeometry["lines"][number], outlet_of: FlowsSolveContext["outlet_of"]): readonly number[] => {
+    const outlet = outlet_of.get(line.first);
+    return outlet === undefined ? line.pieces : [outlet];
+};
 
 export interface ClassifyReadLinesState {
     applied: ReadonlyMap<string, ItemRef | null>;
@@ -77,10 +86,12 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
     unread: UnreadFlow[];
     questions: FlowQuestion[];
     mixed_lanes: MixedLaneCause[];
+    settled_lanes: ReadonlySet<string>;
+    settled_outlets: ReadonlyMap<number, number>;
 } {
     const {
-        world, data, reads, whitelist, lets, inserters, read_lines, laneReadPieces,
-        line_takers, fuel_takers, outside_paths, silo_takers, wired_reach, wired_reach_other,
+        world, data, reads, whitelist, lets, inserters, read_lines, outlet_of,
+        line_takers, fuel_takers, outside_paths, unproven_lanes, may_settle, silo_takers, wired_reach, wired_reach_other,
     } = ctx;
     const {
         applied, rejected, lane, dropped, possible_drops, proven_feeds, known_feeds, tags,
@@ -139,10 +150,53 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
     const unread: UnreadFlow[] = [];
     const questions: FlowQuestion[] = [];
     const mixed_lanes: MixedLaneCause[] = [];
+    const settled_lanes = new Set<string>();
+    const settled_outlets = new Map<number, number>();
+    const droppedAt = (pieces: readonly number[], l: 1 | 2): ItemSet =>
+        new ItemSet(pieces.flatMap(p => [...(dropped.get(laneKey(p, l)) ?? [])]));
+    /**
+     * The lanes that read clearly once what lies only on belts that load the line from its side is left out, and the
+     * pieces that show it: the outlet of a line with no pickup, else every piece from a pickup onward. Such a lane is
+     * not asked although several items lie on its number over the whole line.
+     */
+    const settledLanes = (line: BuildGeometry["lines"][number], outlet: number | undefined): { lanes: (1 | 2)[]; pieces: number[] } => {
+        const starts = outlet === undefined ? line.pickups.map(pickup => pickup.piece) : [outlet];
+        const members = new Set(line.pieces);
+        const onward = new Set<number>();
+        // A side load changes the lane's number, so follow both lanes and read each number on every piece they come to.
+        for (const l of PHYSICAL_LANES) {
+            const seen = new Set<string>();
+            for (const start of starts) walkBeltLane(world, world.piece(start)!, l, seen, (_, piece) => {
+                if (!members.has(piece.entity_number)) return false;
+                onward.add(piece.entity_number);
+            });
+        }
+        const pieces = [...onward];
+        const isProven = (l: 1 | 2) => pieces.every(p => {
+            const key = laneKey(p, l);
+            return !unproven_lanes.has(key) && !unread_fed.has(key) && !wired_reach.has(key) && !drill_reach.has(key);
+        });
+        const isClear = (l: 1 | 2) => {
+            const other = l === 1 ? 2 : 1;
+            const items = droppedAt(pieces, l).size;
+            // An empty lane needs a readable one beside it: where both stay blank, the belt would take the line's items without their lanes.
+            return isProven(l) && (items === 1 || (items === 0 && droppedAt(pieces, other).size > 0 && isProven(other)));
+        };
+        const lanes = PHYSICAL_LANES.filter(l => {
+            const key = `lane-item:${line.first}:${l}`;
+            return (may_settle?.has(key) ?? true) && !applied.has(key) && !rejected.has(key)
+                && droppedAt(line.pickups.map(pickup => pickup.piece), l).size === 0 && droppedAt(line.pieces, l).size > 1
+                && !line.pieces.some(p => wired_reach.has(laneKey(p, l))) && isClear(l);
+        });
+        return { lanes, pieces };
+    };
     for (const line of read_lines) {
         const pickup_pieces = line.pickups.map((p) => p.piece);
-        const drop_pieces = laneReadPieces(line);
-        const drop_read_at = drop_pieces === line.pieces ? "whole-line" : "outlet";
+        const line_pieces = laneReadPieces(line, outlet_of);
+        const outlet = soleOutlet(world, line);
+        const settled = line_pieces === line.pieces && !fuel_takers.has(line.first) ? settledLanes(line, outlet) : { lanes: [], pieces: [] };
+        const settled_outlet = settled.lanes.length > 0 ? outlet : undefined;
+        if (settled_outlet !== undefined) settled_outlets.set(line.first, settled_outlet);
         const waiting = waitsForDrill(line);
         const pickup_arms = line_takers.get(line.first) ?? [];
         const takers = new ItemSet();
@@ -164,7 +218,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
         for (const l of [1, 2] as const) {
             const key = `lane-item:${line.first}:${l}`;
             const mixed = new Map<string, { items: ItemSet; pieces: number[] }>();
-            for (const piece of drop_pieces) {
+            for (const piece of line_pieces) {
                 const known = proven_feeds.get(laneKey(piece, l));
                 if (known === undefined || known.size < 2) continue;
                 const by_item = new Map<string, ItemRef[]>();
@@ -191,12 +245,13 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                 return set;
             };
             const at_pick = union(pickup_pieces);
-            const read_at: LaneFlow["read_at"] = at_pick.size > 0 ? "pickup-pieces" : drop_read_at;
-            const droppedAt = (pieces: readonly number[]) => {
-                const set = new ItemSet();
-                for (const p of pieces) for (const x of dropped.get(laneKey(p, l)) ?? []) set.add(x);
-                return set;
-            };
+            // Where one lane is settled at the outlet, the other is read there too, unless it is asked as before.
+            const at_outlet = settled_outlet !== undefined && droppedAt(line_pieces, l).size <= 1 && !line_pieces.some(p => wired_reach.has(laneKey(p, l)));
+            const is_settled = settled.lanes.includes(l);
+            if (is_settled) settled_lanes.add(key);
+            const drop_pieces = is_settled || at_outlet ? settled.pieces : line_pieces;
+            const read_at: LaneFlow["read_at"] = at_pick.size > 0 ? "pickup-pieces"
+                : line_pieces !== line.pieces || at_outlet || (is_settled && outlet !== undefined) ? "outlet" : "whole-line";
             const read_pieces = at_pick.size > 0 ? pickup_pieces : drop_pieces;
             const unread_drop = drop_pieces.some((p) => wired_reach.has(laneKey(p, l)));
             let items: ItemSet;
@@ -207,10 +262,10 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             let suggestion: ItemRef | null = null;
             let filled_lane = false;
             const conflict = rejected.get(key);
-            const at_pick_dropped = droppedAt(pickup_pieces);
+            const at_pick_dropped = droppedAt(pickup_pieces, l);
             const has_pickup_drop = at_pick_dropped.size > 0;
             const read_drop_at = has_pickup_drop ? pickup_pieces : drop_pieces;
-            const found = has_pickup_drop ? at_pick_dropped : droppedAt(read_drop_at);
+            const found = has_pickup_drop ? at_pick_dropped : droppedAt(read_drop_at, l);
             const possible = new ItemSet((pickup_pieces.length > 0 ? pickup_pieces : read_drop_at)
                 .flatMap(piece => [...(possible_drops.get(laneKey(piece, l)) ?? [])]));
             const unresolved_feed = read_drop_at.some((p) => {
@@ -262,7 +317,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                 } else if (found.size > 0) {
                     items = found;
                     source = "drops";
-                } else if (takers.size === 0 && outside_paths.has(key)) {
+                } else if (!is_settled && takers.size === 0 && outside_paths.has(key)) {
                     items = takers;
                     source = "takers";
                     outside_feed = true;
@@ -293,7 +348,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                     wait = waiting;
                 }
             }
-            const unsettled = source === "other-lane" && (waiting || drop_pieces.some((p) => unread_fed.has(laneKey(p, l))));
+            const unsettled = source === "other-lane" && (waiting || drop_pieces.some((p) => unread_fed.has(laneKey(p, l)) || (at_outlet && unproven_lanes.has(laneKey(p, l)))));
             const awaits_drill_ore = drop_pieces.some((p) => drill_reach.has(laneKey(p, l)));
             const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at, ...(unread_drop && { unread_drop: true as const }),
                 ...(unsettled && { unsettled: true as const }), ...(awaits_drill_ore && { awaits_drill_ore: true as const }),
@@ -309,7 +364,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             }
         }
     }
-    return { fills, conflicts, lanes, unread, questions, mixed_lanes };
+    return { fills, conflicts, lanes, unread, questions, mixed_lanes, settled_lanes, settled_outlets };
 }
 
 export function findSectionSupplies(
