@@ -2,13 +2,13 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { itemRef, sameRecipe, type ItemRef, type RecipeRef } from 'clock-generator/light';
+import { ChestType, itemRef, sameRecipe, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { withBurnerFuels } from '@/worker/burnerFuels';
 import { type Config, ConfigSchema, importBlueprint, type FactorioData, type ImportBuild, type ImportInputs } from 'clock-generator/browser';
 import type { RecipeInfo } from '@/worker/types';
 import { FilterSlotSelector } from '@/components/FilterSlotSelector';
-import { containerChest, show } from '@/test/fixtures';
+import { build as formOf, containerChest, infinityChest, show } from '@/test/fixtures';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import type { ContainerChestFormData, InserterFormData } from '@/utils/configForm/formData';
 import { drillItemsInto, inferInserterItems, itemsAround, sourceItemsOf } from '@/utils/inferInserterItems';
@@ -320,5 +320,37 @@ describe('the inserter that feeds a furnace', () => {
         expect(moved(['iron-ore', 'coal'])).toEqual(['iron-ore', 'coal']);
         expect(moved(['iron-ore', 'coal', 'wood'])).toEqual(['iron-ore', 'wood']);
         expect(moved(['iron-ore', 'coal', 'wood'], undefined, [itemRef('iron-ore'), itemRef('coal')])).toEqual(['iron-ore', 'coal']);
+    });
+});
+
+describe('a car that a filtered inserter from an infinity chest fills', () => {
+    const gears = { name: 'iron-gear-wheel', quality: 'normal' } as const;
+    const plates = { name: 'iron-plate', quality: 'normal' } as const;
+    const chain = (first: Partial<InserterFormData>) => formOf({
+        chests: [
+            infinityChest(1, { remove_unfiltered_items: false, item_filter: [{ item_name: fixtureItem('iron-gear-wheel'), request_count: 0 }, { item_name: fixtureItem('iron-plate'), request_count: 100 }] }),
+            containerChest(2, ChestType.CAR),
+            containerChest(3, ChestType.CAR),
+        ],
+        inserters: [
+            { id: 1, _uuid: 'inserter-1', source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16, ...first },
+            { id: 2, _uuid: 'inserter-2', source: { type: 'chest', id: 2 }, sink: { type: 'chest', id: 3 }, stack_size: 16 },
+        ] as InserterFormData[],
+    });
+
+    it('passes on only the plates of a whitelist that names the gears at 0', () => {
+        const form = chain({ filters: [gears, plates] } as Partial<InserterFormData>);
+        expect(sourceItemsOf({ type: 'chest', id: 2 }, form.machines, form.belts, form.chests, undefined, form.inserters)).toEqual([fixtureItem('iron-plate')]);
+        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, undefined, form.inserters)).toEqual([fixtureItem('iron-plate')]);
+    });
+
+    it('passes on only the plates of an unfiltered inserter from the chest', () => {
+        const form = chain({});
+        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, undefined, form.inserters)).toEqual([fixtureItem('iron-plate')]);
+    });
+
+    it('passes on only the plates of an empty blacklist, which skips none', () => {
+        const form = chain({ filter_mode: 'blacklist', filters: [] } as Partial<InserterFormData>);
+        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, undefined, form.inserters)).toEqual([fixtureItem('iron-plate')]);
     });
 });

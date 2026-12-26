@@ -452,8 +452,11 @@ fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
         return Err(format!("{id}: an item_filter that is no list"));
     };
     for row in rows {
-        if row.request_count <= 0.0 || filters.iter().any(|(item, _)| item == &row.item_name) {
-            return Err(format!("{id}: an infinity filter of {} with no stock or listed twice", item_label_in_error(data, &row.item_name)));
+        if row.request_count < 0.0 {
+            return Err(format!("{id}: the count of {} in the infinity chest's filters is below 0", item_label_in_error(data, &row.item_name)));
+        }
+        if filters.iter().any(|(item, _)| item == &row.item_name) {
+            return Err(format!("{id}: {} is listed twice in the infinity chest's filters", item_label_in_error(data, &row.item_name)));
         }
         filters.push((row.item_name.clone(), row.request_count));
     }
@@ -461,18 +464,32 @@ fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
 }
 
 /// A lane of a belt: its item, belt stack and whether a pickup on it meets a dead end (None: the config does not state
-/// its end, which the lane roles would give: not ported)
+/// its end, which `ends_of_roles` sets)
 struct BeltLaneOf {
     item: Option<ItemRef>,
     stack: f64,
     dead_end: Option<bool>,
-    /// The end the config states on the lane itself (true a dead end), which no rebuild with other lane ends changes;
-    /// the infinite end of a lane with a consumption that states none
-    stated_end: Option<bool>,
+    /// The end a pickup is judged by (`judged_lane_ends`), which no rebuild with other lane ends changes
+    judged_end: Option<bool>,
     /// Whether the config states the lane's end as unknown (built as an infinite end)
     stated_unknown: bool,
     /// `consumption_per_second` of an export lane (items a second taken off it outside the build)
     consumption: Option<f64>,
+}
+
+/// The end of each lane of a belt as a pickup is judged (true a dead end, None an unknown end; `pickupLaneEnds` of
+/// pickup-capture.ts): the stated one; without one an infinite end for a lane with a consumption, the end of the other
+/// lane for an empty lane beside a lane with an item, else a dead end
+pub(crate) fn judged_lane_ends(lanes: &[LaneConfig]) -> Vec<Option<bool>> {
+    let own = |l: &LaneConfig| match &l.lane_end {
+        Some(end) if end.kind == "unknown" => None,
+        Some(end) => Some(end.kind == "dead_end"),
+        None => Some(l.consumption_per_second.is_none()),
+    };
+    lanes.iter().enumerate().map(|(k, l)| {
+        let inherits = l.ingredient.is_none() && l.lane_end.is_none() && l.consumption_per_second.is_none();
+        own(lanes.get(k ^ 1).filter(|other| inherits && other.ingredient.is_some()).unwrap_or(l))
+    }).collect()
 }
 
 struct Belt {
@@ -521,13 +538,14 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
     // consumes (lane-facts.ts): an export lane that states no end has an infinite end, whatever its role or the switch
     let consumes = |l: &LaneConfig| l.consumption_per_second.is_some();
     // laneFactsOf: a stated end as it is; a lane with no item and no end has the other lane's end where the config does
-    // not state the switch; any other lane without an end has the end its role gives (not ported: None)
+    // not state the switch; any other lane without an end has the end its role gives (None until `ends_of_roles`)
     let stated: Vec<Option<bool>> = b.lanes.iter().map(|l| l.lane_end.as_ref().map(|e| e.kind == "dead_end").or(consumes(l).then_some(false))).collect();
     for l in b.lanes.iter().filter_map(|l| l.lane_end.as_ref()) {
         if !["dead_end", "infinite", "unknown"].contains(&l.kind.as_str()) {
             return Err(format!("{id}: a lane end {}", l.kind));
         }
     }
+    let judged = judged_lane_ends(&b.lanes);
     let lanes = b
         .lanes
         .iter()
@@ -539,7 +557,7 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
             } else {
                 stated[k]
             };
-            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, stated_end: match l.lane_end.as_ref() { Some(e) => match e.kind.as_str() { "dead_end" => Some(true), "infinite" => Some(false), _ => None }, None => consumes(l).then_some(false) }, stated_unknown: l.lane_end.as_ref().is_some_and(|e| e.kind == "unknown"), consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
+            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, judged_end: judged[k], stated_unknown: l.lane_end.as_ref().is_some_and(|e| e.kind == "unknown"), consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
         })
         .collect();
     Ok(Belt { id, speed, lanes })
@@ -1040,8 +1058,8 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
 
 /// itemsPutInto a slot chest (items-put-into.ts 16-49), each item once in this order: per inserter whose sink it is, its
 /// filters, else what its source gives (a machine's outputs, `outputs_of`, a belt's lanes' items, a buffer chest's item,
-/// an infinity chest's filter items, a slot chest's contents' items); then each machine whose result
-/// target it is, its outputs; then each drill into it, what it mines (`mined_of`)
+/// an infinity chest's stocked items, a slot chest's contents' items), without an item that an infinity chest removes;
+/// then each machine whose result target it is, its outputs; then each drill into it, what it mines (`mined_of`)
 fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<ItemRef>, mined_of: &dyn Fn(&DrillConfig) -> Option<ItemRef>) -> Vec<ItemRef> {
     let mut items: Vec<ItemRef> = Vec::new();
     let silo = config.chests.iter().flatten().any(|c| c.id == chest && c.kind == "rocket-silo");
@@ -1056,8 +1074,11 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<I
             filtered_belt_items(lanes, a).for_each(&mut add);
             continue;
         }
+        let source = config.chests.iter().flatten().find(|s| a.source.kind == "chest" && s.id == a.source.id);
+        // the rows of an infinity chest; a row of count 0 removes its item
+        let rows = match source.map(|s| &s.item_filter) { Some(Some(ChestFilters::Infinity(rows))) => rows.as_slice(), _ => &[] };
         if let Some(filters) = a.filters.as_ref().filter(|f| !f.is_empty()) {
-            filters.iter().for_each(|i| add(i));
+            filters.iter().filter(|i| !rows.iter().any(|row| row.item_name == **i && row.request_count <= 0.0)).for_each(&mut add);
             continue;
         }
         match a.source.kind.as_str() {
@@ -1066,18 +1087,14 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<I
             "belt" => config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes)
                 .filter_map(|l| l.ingredient.as_ref()).for_each(&mut add),
             "chest" => {
-                let Some(source) = config.chests.iter().flatten().find(|s| s.id == a.source.id) else { continue };
+                let Some(source) = source else { continue };
                 match source.kind.as_str() {
                     "buffer-chest" => {
                         if let Some(ChestFilters::Buffer(item)) = &source.item_filter {
                             add(item);
                         }
                     }
-                    "infinity-chest" => {
-                        if let Some(ChestFilters::Infinity(filters)) = &source.item_filter {
-                            filters.iter().for_each(|filter| add(&filter.item_name));
-                        }
-                    }
+                    "infinity-chest" => rows.iter().filter(|row| row.request_count > 0.0).for_each(|row| add(&row.item_name)),
                     // a slot chest's contents (a rocket silo's are refused by name: `silo_chest_of`)
                     _ => {
                         source.contents.iter().flatten().for_each(|content| add(&content.item));
@@ -1303,8 +1320,8 @@ fn assert_front_end_pickups(config: &Config, admit_belt_pickups: bool) -> Res<()
         }
         let belt = config.belts.iter().find(|belt| belt.id == source.id && (!admit_belt_pickups || belt.kind == "turbo-transport-belt"))
             .ok_or_else(|| refusal("This front pickup requires a turbo belt."))?;
-        if belt.lanes.len() != 2 || belt.lanes.iter().any(|lane| lane.lane_end.as_ref().is_none_or(|end| end.kind != "dead_end")) {
-            return Err(refusal("Both lanes must declare a dead end."));
+        if belt.lanes.len() != 2 || judged_lane_ends(&belt.lanes).iter().any(|end| *end != Some(true)) {
+            return Err(refusal("Both lanes must have a dead end."));
         }
         if !admit_belt_pickups {
             continue;
@@ -1334,6 +1351,19 @@ fn either_lane_rules(config: &Config) -> Res<()> {
         }
     }
     Ok(())
+}
+
+/// The end that its role gives a lane whose end is still open (defaultEndOf, lane-facts.ts): a dead end where an inserter
+/// takes its item, an empty lane by the other lane's item, and on a belt with a front pickup; else an infinite end
+fn ends_of_roles(config: &Config, inserters: &[Inserter], belts: &mut [(u64, Belt)]) {
+    for (id, belt) in belts {
+        let at_front = config.inserters.iter().any(|a| a.source.kind == "belt" && a.source.id == *id && a.source.pickup_layout.as_deref() == Some("front-straight-end"));
+        let taken: Vec<bool> = belt.lanes.iter().map(|l| l.item.as_ref().is_some_and(|item|
+            inserters.iter().any(|a| a.source.0 == "belt" && a.source.1 == *id && a.items.contains(item)))).collect();
+        for (k, lane) in belt.lanes.iter_mut().enumerate().filter(|(_, lane)| lane.dead_end.is_none()) {
+            lane.dead_end = Some(at_front || taken[if lane.item.is_none() { 1 - k } else { k }]);
+        }
+    }
 }
 
 fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>, admit_belt_pickups: bool) -> Res<Build> {
@@ -1447,7 +1477,10 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
     if admit_belt_pickups {
         assert_steel_chest_blacklists(config, &listed, &belts, &chests, &machines, &drills)?;
     }
-    // the belt pickup lookup (belt_pickup_keys.rs), on the lane ends the config states
+    if !switch_stated {
+        ends_of_roles(config, &listed, &mut belts);
+    }
+    // the belt pickup lookup (belt_pickup_keys.rs), on the lane ends a pickup is judged by
     for a in listed.iter().filter(|a| admit_belt_pickups && a.belt_source.is_some()) {
         let (src, b) = (a.belt_source.as_ref().expect("a belt pickup"), &belts.iter().find(|(k, _)| *k == a.source.1).ok_or(format!("{}: no belt {}", a.id, a.source.1))?.1);
         let pickup = belt_pickup_keys::BeltPickup {
@@ -1456,7 +1489,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             belt_speed: b.speed,
             layout: &src.layout,
             near_lane: src.near_lane,
-            lanes: b.lanes.iter().map(|l| (l.item.as_ref(), l.stack, l.stated_end)).collect(),
+            lanes: b.lanes.iter().map(|l| (l.item.as_ref(), l.stack, l.judged_end)).collect(),
             unknown: b.lanes.iter().map(|l| l.stated_unknown).collect(),
             physical_lines: src.physical_lines.as_deref(),
             items: a.items.iter().zip(a.hands.iter().copied()).collect(),
@@ -1816,7 +1849,7 @@ mod tests {
         let bulk = |change: &dyn Fn(&mut Config)| refused("bulk-inserter", "legendary", 12, "iron-plate", change);
         assert_eq!(bulk(&|config| config.belts[0].kind = "express-transport-belt".into()), at("This front pickup requires a turbo belt."));
         assert_eq!(bulk(&|config| config.belts[0].lanes[1].stack_size = 3.0), at("This front pickup requires stacks of four on both belt lanes."));
-        assert_eq!(bulk(&|config| config.belts[0].lanes[1].lane_end.as_mut().expect("an end").kind = "infinite".into()), at("Both lanes must declare a dead end."));
+        assert_eq!(bulk(&|config| config.belts[0].lanes[1].lane_end.as_mut().expect("an end").kind = "infinite".into()), at("Both lanes must have a dead end."));
         assert_eq!(bulk(&|config| config.inserters[0].source.front_end_supply = Some("moving".into())), at("A front pickup from an under-fed belt lane is unsupported."));
         assert_eq!(refused("bulk-inserter", "legendary", 12, "water-barrel", &|_| {}), at("This front pickup requires a hand of 12."));
         assert_eq!(refused("stack-inserter", "legendary", 16, "water-barrel", &|_| {}), None, "judged by its own hand");
@@ -2632,6 +2665,26 @@ mod tests {
         sample["drills"] = json!({"configs": [{"id": 1, "type": "electric-mining-drill", "mined_item_name": {"name": "iron-ore", "quality": "normal"},
             "speed_bonus": 0, "productivity": 0, "target": {"type": "chest", "id": 1}}]});
         assert_eq!(build_of(&config_of_value(sample).unwrap(), &game_data()).err(), None);
+    }
+
+    #[test]
+    fn a_chest_filter_of_zero_passes_nothing_on_and_a_double_or_negative_one_is_refused() {
+        let gear = || ItemRef::normal("iron-gear-wheel");
+        let config = |rows: &[(ItemRef, i64)], filters: &[ItemRef]| config_of_value(json!({
+            "setpoint": {"item": gear(), "items_per_second": 1, "copies": 1}, "machines": [], "belts": [],
+            "chests": [{"id": 2, "type": "infinity-chest", "item_filter": rows.iter().map(|(item, count)| json!({"item_name": item, "request_count": count})).collect::<Vec<_>>()},
+                {"id": 3, "type": "car"}],
+            "inserters": [{"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "chest", "id": 3}, "filters": filters}],
+        })).expect("the config parses");
+        let plate = ItemRef::normal("iron-plate");
+        for filters in [vec![], vec![gear(), plate.clone()]] {
+            let made = config(&[(gear(), 0), (plate.clone(), 100)], &filters);
+            assert_eq!(items_put_into(&made, 3, &|_| vec![], &|_| None), [plate.clone()]);
+            assert_eq!(build_of(&made, &game_data()).err(), None);
+        }
+        let refusal = |rows: &[(ItemRef, i64)]| build_of(&config(rows, &[]), &game_data()).err().expect("a refusal");
+        assert_eq!(refusal(&[(gear(), 0), (gear(), 5)]), "chest:2: Item \"Iron gear wheel\" (normal quality) is listed twice in the infinity chest's filters");
+        assert_eq!(refusal(&[(gear(), -1)]), "chest:2: the count of Item \"Iron gear wheel\" (normal quality) in the infinity chest's filters is below 0");
     }
 
     #[test]
