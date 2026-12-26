@@ -129,6 +129,23 @@ describe('enable window compare notes', () => {
         expect(note(side(120, every(40, 3)), side(240, every(60, 4)))).toBe('#2 opens 4 windows per 240 ticks; #1 opens 6 in the same span');
     });
 
+    it('calls windows the same that repeat alike at different window cycles', () => {
+        const repeated = (ticks: number, count: number, start: number, end: number): Windows => Array.from({ length: count }, (_, i) => [i * ticks + start, i * ticks + end]);
+        const at = (cycle: number, start = 0, end = 9) => side(cycle, repeated(36, cycle / 36, start, end));
+        expect(note(at(72), at(144))).toBe('Same windows');
+        expect(note(at(144), at(72))).toBe('Same windows');
+        expect(note(at(72), at(108))).toBe('Same windows');
+        expect(note(side(128, [[0, 9]], 36), at(72))).toBe('Same windows');
+        // over the end of the cycle, and on all the time
+        expect(note(side(72, [[0, 3], [30, 39], [66, 71]]), side(144, [[0, 3], [30, 39], [66, 75], [102, 111], [138, 143]]))).toBe('Same windows');
+        expect(note(at(72, 0, 35), at(144, 0, 35))).toBe('Same windows');
+        // not alike: shifted, longer, spaced differently
+        expect(note(at(72), at(144, 5, 14))).toBe('#2 opens 5 ticks later');
+        expect(note(at(72), at(144, 0, 11))).toBe('#2 stays on 2 ticks longer per window');
+        expect(note(at(72), side(144, [[0, 9], [36, 45], [72, 81], [110, 119]]))).toBe('#2 spaces its windows differently');
+        expect(note(at(72), side(144, [[0, 9], [40, 49], [72, 81], [112, 121]]))).toBe('#2 spaces its windows differently');
+    });
+
     it('compares an own clock with the main clock by period and windows', () => {
         expect(note(side(192, [[0, 7]]), side(128, [[0, 7]], 192))).toBe('Same windows');
         expect(note(side(128, [[0, 7]], 192), side(192, [[5, 12]]))).toBe('#2 opens 5 ticks later');

@@ -40,6 +40,24 @@ export interface CompareTags { a: string; b: string; period_a: number; period_b:
 /** A row's windows as text, without the period that `windows_key` has in front for a clock of its own */
 const windowsText = (row: TimingRow) => row.windows_key.replace(/^[\d.]+:/, '');
 
+/** The windows of one period: [window][segment] = [first tick, last tick] */
+const windowsOf = (row: TimingRow) => JSON.parse(windowsText(row)) as [number, number][][];
+const ticksOn = (window: [number, number][]) => window.reduce((sum, [start, end]) => sum + end - start + 1, 0);
+
+/** Whether two rows are on at the same ticks for good: then their windows also repeat every common divisor of the two whole periods */
+function sameForGood(a: TimingRow, period_a: number, b: TimingRow, period_b: number): boolean {
+    if (!Number.isInteger(period_a) || !Number.isInteger(period_b)) return false;
+    let repeat = period_a;
+    for (let rest = period_b; rest > 0;) [repeat, rest] = [rest, repeat % rest];
+    const [in_a, in_b] = [[a, period_a] as const, [b, period_b] as const].map(([row, period]) => {
+        const windows = windowsOf(row);
+        if (windows.some(window => ticksOn(window) === period)) return 'on';
+        const places = new Set(windows.map(window => `${window[0][0] % repeat}+${ticksOn(window)}`));
+        return places.size * period === windows.length * repeat ? [...places].sort().join() : null;
+    });
+    return in_a !== null && in_a === in_b;
+}
+
 export function recordedSwingText(row: TimingRow, compact = false): string {
     if (row.recorded_end === undefined) return '';
     const span = { kind: 'recording', ticks: row.recorded_end } as const;
@@ -86,6 +104,7 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
     if (a.windows_key === 'always') return uncounted ? '' : `${B} opens ${b.window_count} ${b.window_count === 1 ? 'window' : 'windows'} per ${ticks(period_b)} ticks; ${A} leaves it on`;
     if (b.window_count === 0) return `${B} never switches it on`;
     if (uncounted) return '';
+    if (sameForGood(a, period_a, b, period_b)) return 'Same windows';
     // the windows of A in one period of B, whole but for the rounding of a fractional period
     const exact = a.window_count * period_b / period_a, a_count = Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : exact;
     const plural = (count: number) => count === 1 ? 'window' : 'windows';
@@ -94,10 +113,8 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
         if (Number.isInteger(a_count)) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${ticks(period_b)} ticks; ${A} opens ${n(a_count)} in the same span`;
         return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${ticks(period_b)} ticks; ${A} ${a.window_count} per ${ticks(period_a)}`;
     }
-    // the windows of one period: [window][segment] = [first tick, last tick]
-    const windows = (row: TimingRow) => JSON.parse(windowsText(row)) as [number, number][][];
-    const on = (row: TimingRow) => windows(row).flat().reduce((sum, [start, end]) => sum + end - start + 1, 0) / Math.max(1, row.window_count);
-    const first = (row: TimingRow) => windows(row)[0]?.[0]?.[0] ?? 0;
+    const on = (row: TimingRow) => ticksOn(windowsOf(row).flat()) / Math.max(1, row.window_count);
+    const first = (row: TimingRow) => windowsOf(row)[0]?.[0]?.[0] ?? 0;
     const shift = first(b) - first(a), longer = Math.round(on(b) - on(a));
     const parts = [
         shift ? `opens ${Math.abs(shift)} ticks ${shift > 0 ? 'later' : 'earlier'}` : '',
