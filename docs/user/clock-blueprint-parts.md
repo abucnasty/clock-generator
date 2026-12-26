@@ -37,7 +37,8 @@ To start the clock again, set the **Clock lock** to off. The clock starts again 
 can be one tick longer or shorter.
 
 After a stop, a build for agricultural science can run out of pentapod eggs and make no more packs. Stop the clock, put
-18 eggs into each egg biochamber, and start the clock again.
+18 eggs into each egg biochamber, and start the clock again. To prevent this, set the two inserters between the egg
+biochambers to **Always on** before you make the clock.
 
 ## Related information
 
