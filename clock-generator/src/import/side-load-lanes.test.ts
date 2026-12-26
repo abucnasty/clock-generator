@@ -72,7 +72,7 @@ describe("a lane whose one item a side load shows is not asked", () => {
         const build = paste([...AROUND, ...row(0, 1), underground(70, 2.5, "input"), underground(71, 4.5, "output"), ...row(5, 9),
             ...load(20, 2.5, -1, "iron-plate"), stock(28, 0.5, -2.5, "copper-plate"), arm(29, 1.5, -2.5, WEST)]);
         expect(asked(build)).toEqual([]);
-        expect(lanes(build)).toEqual([["iron-plate", "iron-plate"]]);
+        expect(lanes(build)).toEqual([["iron-plate", null]]);
     });
 
     it("a load after a splitter that brings another item on the other lane", () => {
@@ -103,6 +103,42 @@ describe("a lane whose one item a side load shows is not asked", () => {
         // the gears lie on lane 2 of their side belt, and leave on lane 1
         expect(paste(entities, { selection: [30] }).selection?.lanes).toMatchObject([{ lane: 1, role: "drops", item: itemRef("iron-gear-wheel") }]);
     });
+});
+
+/** An inserter that takes from the middle of the side belt at x into a chest */
+const sideTaker = (n: number, x: number, side: -1 | 1) => [arm(n, x - 1, 0.5 + side * 2, EAST), at(n + 1, "steel-chest", x - 2, 0.5 + side * 2)];
+
+describe("a pickup on a loading belt, with a lane of the main belt that no pickup shows", () => {
+    const FROM_NORTH = [load(20, 5.5, -1, "iron-plate", { from: -1 }), sideTaker(80, 5.5, -1)];
+    const FROM_SOUTH = [load(20, 5.5, 1, "iron-plate", { from: -1 }), sideTaker(80, 5.5, 1)];
+    const COPPER_AND_STEEL = ["copper-plate", "steel-plate"];
+    /** Copper and steel drop onto the main belt after the junction: from the north onto lane 2, from the south onto lane 1 */
+    const twoDrops = (side: -1 | 1) => [dropped(60, 6.5, side, "copper-plate"), dropped(70, 8.5, side, "steel-plate")];
+
+    it.each<[string, Entity[][], unknown[]]>([
+        ["two items drop onto the lane that the belt from the north does not load", [...FROM_NORTH, ...twoDrops(-1)], [[2, COPPER_AND_STEEL]]],
+        ["two items drop onto the lane that the belt from the south does not load", [...FROM_SOUTH, ...twoDrops(1)], [[1, COPPER_AND_STEEL]]],
+        ["pickups stand on two loading belts and none on the main belt",
+            [...FROM_NORTH, load(40, 1.5, -1, "iron-plate", { from: -1 }), sideTaker(82, 1.5, -1), ...twoDrops(-1)], [[2, COPPER_AND_STEEL]]],
+        ["the pickup's belt is itself loaded from the side", [sideBelt(20, 5.5, -1), [belt(24, 5.5, -3.5, SOUTH), belt(90, 6.5, -2.5, WEST), belt(91, 7.5, -2.5, WEST),
+            stock(92, 7.5, -4.5, "iron-plate"), arm(93, 7.5, -3.5, NORTH)], sideTaker(80, 5.5, -1), ...twoDrops(-1)], [[2, COPPER_AND_STEEL]]],
+    ])("asks where %s", (_, parts, questions) => {
+        expect(asked(inside(...parts))).toEqual(questions);
+    });
+
+    it("asks in a section too, and takes the answer there", () => {
+        const entities = [...AROUND, ...row(0, 9), ...load(20, 5.5, -1, "iron-plate", { from: -1 }), ...twoDrops(-1).flat(),
+            at(30, "assembling-machine-3", 2.5, -1.5, { recipe: "iron-gear-wheel" }), arm(80, 4.5, -1.5, EAST), at(32, "assembling-machine-3", 30.5, -10.5, { recipe: "copper-cable" })];
+        const section = (answers: ImportInputs["answers"]) => paste(entities, { selection: [30], answers });
+        expect(asked(section({}))).toEqual([[2, COPPER_AND_STEEL]]);
+        expect(asked(section({ "lane-item:21:2": itemRef("steel-plate") }))).toEqual([]);
+    });
+});
+
+it("still asks for an empty lane beside one that a chest with unknown items feeds, before a pickup and two more loads", () => {
+    const before = [...load(20, 1.5, -1, "iron-plate"), at(28, "steel-chest", -0.5, -2.5), arm(29, 0.5, -2.5, WEST)];
+    const build = inside(before, taker(80, 3.5), load(40, 6.5, -1, "iron-plate"), load(50, 9.5, -1, "copper-plate"));
+    expect(asked(build)).toEqual([[2, BOTH]]);
 });
 
 describe("a side load that asked nothing before asks nothing", () => {

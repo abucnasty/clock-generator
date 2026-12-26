@@ -311,7 +311,7 @@ export type Solved = {
     laneDrops: () => LaneDrops;
     /** The question keys of the lanes that are not asked, as belts that load the line from its side bring them nothing or one item */
     settled_lanes: ReadonlySet<string>;
-    /** By line, the outlet at which such lanes were read, where neither lane of the line is asked or answered */
+    /** By line, the outlet at which such lanes were read, where neither lane of the line is asked, answered or unsettled */
     settled_outlets: ReadonlyMap<number, number>;
     mixed_lanes: MixedLaneCause[];
     silo_filter_mismatch?: number;
