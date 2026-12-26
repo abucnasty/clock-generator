@@ -128,8 +128,11 @@ function createDeciderCombinatorForTransfers(
     if (!swing_counts && inserter_clock && inserter_clock.kind !== "own-windows" && Entity.isInserter(entity)) {
         // the window repeats every modulus ticks on the clock, or on the modulo the decider reads when that is its length
         const signal = modulo && modulo.split.modulus === inserter_clock.modulus ? modulo.signal : SignalId.clock;
-        const shown = clockValueRanges(wholeRanges([...windowsOfClock(inserter_clock)]));
-        description_lines = unplannedDescriptionLines(entity_ids, entity_registry, items, inserter_clock, shown, signal, turn_line, letter);
+        // several windows show the values the decider reads, with their unit and the window cycle as the other lines show it
+        const several = inserter_clock.windows !== undefined;
+        const shown = clockValueRanges(several ? ranges : wholeRanges([inserter_clock.window]));
+        description_lines = unplannedDescriptionLines(entity_ids, entity_registry, items, inserter_clock, shown, signal, turn_line, letter,
+            several ? window_cycle : undefined);
     }
 
     if (!swing_counts && Entity.isDrill(entity)) {

@@ -502,6 +502,8 @@ export function unplannedDescriptionLines(
     signal: SignalId | null,
     turn_line?: string,
     letter?: string,
+    /** For several windows: the window cycle they are in, as the other descriptions show it, and the scale of a subtick clock */
+    window_cycle?: { ticks: string; subtick_scale?: number },
 ): string[] {
     const items = itemIcons(item_names);
     const open = `${signal === null ? CLOCK_ICON : SignalId.toDescriptionString(signal)} ${[window].flat().map(rangeText).join(", ")}`;
@@ -511,8 +513,9 @@ export function unplannedDescriptionLines(
             turn: turn_line, letter, prefix: "Fuel: ",
         });
     }
+    const unit = window_cycle?.subtick_scale ? ` (in 1/${window_cycle.subtick_scale} ticks)` : "";
     return enablingDescription(inserter_ids, registry, items, {
-        timing: `Clears it: open ${open} of every ${inserter_clock.modulus} ticks; outside the main plan`,
+        timing: `Clears it: open ${open}${unit} of every ${window_cycle?.ticks ?? inserter_clock.modulus} ticks; outside the main plan`,
         turn: turn_line, letter, prefix: "By-product: ", by_product: true,
     });
 }

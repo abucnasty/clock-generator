@@ -4,6 +4,8 @@ import { itemRef } from "../../data/item-ref";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { windowMap } from "../installation";
+import { shownWindowCycleTicks } from "../installation/descriptions";
+import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { buildAsBuiltConfig, runClockOnBuild } from "../trial/trial-core";
 import { stockSeriesOf } from "../wake-ups/machine-stock";
 
@@ -47,7 +49,11 @@ it.each([
     expect(constants.filter((_, index) => index % 2 === 1).map((end, index) => end - constants[2 * index])).toEqual(clock.windows!.map(({ start, end }) => (end - start) * scale));
     expect(constants.filter((_, index) => index % 2 === 0).map(start => start - constants[0])).toEqual(clock.windows!.map(({ start }) => (start - clock.window.start) * scale));
     expect(blueprint.entities).toHaveLength(combinators);
-    expect(decider.player_description).toContain(` ${clock.windows!.map(({ start, end }) => `${start + 1}–${end + 1}`).join(", ")} of every ${clock.modulus} ticks; outside the main plan`);
+    // the line reads the decider's own values, and the window cycle as the other lines of the clock show it
+    const pairs = Array.from({ length: constants.length / 2 }, (_, index) => [constants[2 * index], constants[2 * index + 1]]);
+    const unit = scale === 1 ? "" : ` (in 1/${scale} ticks)`;
+    const listed = pairs.map(([start, end]) => start === end ? `${start}` : `${start}–${end}`).join(", ");
+    expect(decider.player_description).toContain(` ${listed}${unit} of every ${shownWindowCycleTicks(clock.modulus, result.subtick !== undefined)} ticks; outside the main plan`);
     // 1082 ticks hold the same 11 windows twice, for which the shorter blueprint gets no modulo of 541 ticks
     expect(result.modulo_blueprint).toBeUndefined();
 
@@ -71,14 +77,27 @@ it.each([[8, 48, "6-10"], [13, 5760 / 13, "6-10"]])("keeps the seeds' clock of o
     expect(selected.verdict).toBe("stable");
 });
 
-it("runs a clock rounded down to whole ticks with the windows that it lists", async () => {
-    const { config, alternatives } = await generated(7.001);
-    const { result, rounded } = alternatives.find(it => it.rounded?.tried_on_its_window_cycle && it.verdict === "stable")!;
-    // the 5759 whole ticks have the divisor 13, which the window cycle of 5759.18 ticks has not
-    expect(rounded!.window_cycle_ticks).toBe(5759);
+// the rounded clock is chosen by the window cycle the case names: the first rounded alternative may have another one
+it.each([[7.001, 5759], [6.967, 5787], [6.967, 826]])("runs a clock rounded down to whole ticks with the windows that it lists, at %d a second with a window cycle of %d", async (rate, whole_ticks) => {
+    const { config, alternatives } = await generated(rate);
+    const { result, rounded } = alternatives.find(it => it.rounded?.tried_on_its_window_cycle && it.verdict === "stable" && it.rounded.window_cycle_ticks === whole_ticks)!;
+    // the whole ticks have their own divisor or windows, which the window cycle of the fraction has not
+    expect(rounded!.window_cycle_ticks).toBe(whole_ticks);
     const listed = result.unplanned_inserter_clocks!["inserter:4"].windows!;
-    const control = buildAsBuiltConfig(config, windowMap(result.clock_windows), 5759).inserters[3].overrides!.enable_control!;
-    expect("ranges" in control && control.ranges.map(({ start, end }) => end - start)).toEqual(listed.map(({ start, end }) => end - start));
+    const control = buildAsBuiltConfig(config, windowMap(result.clock_windows), whole_ticks).inserters[3].overrides!.enable_control!;
+    expect("ranges" in control && control.ranges.map(({ start, end }) => [start, end]))
+        .toEqual(listed.map(({ start, end }) => [start + CIRCUIT_LATENCY_TICKS, end + CIRCUIT_LATENCY_TICKS]));
+});
+
+it("names the whole ticks of a rounded clock whose line fits, at 6.967 a second", async () => {
+    const { alternatives } = await generated(6.967);
+    const { result } = alternatives.find(it => it.rounded?.tried_on_its_window_cycle && it.verdict === "stable" && it.rounded.window_cycle_ticks === 826)!;
+    const decider = (result.subtick ?? result).blueprint!.entities.find(entity => entity.player_description?.startsWith("By-product: "))!;
+    const constants = decider.control_behavior!.decider_conditions!.conditions!.map(condition => condition.constant!);
+    // the line reads the decider's own values, and the whole ticks of the window cycle
+    const listed = Array.from({ length: constants.length / 2 }, (_, index) => [constants[2 * index], constants[2 * index + 1]])
+        .map(([start, end]) => start === end ? `${start}` : `${start}–${end}`).join(", ");
+    expect(decider.player_description).toContain(` ${listed} of every 826 ticks; outside the main plan`);
 });
 
 it("still refuses an inserter that a hand is made faster than it swings", async () => {
