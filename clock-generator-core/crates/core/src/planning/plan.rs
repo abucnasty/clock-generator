@@ -2264,7 +2264,7 @@ pub fn crafting_shares(b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, f64)>> {
 /// `machine.output.production_rate.amount_per_tick.toDecimal()` (machine.ts `mainProductOf` on `machineCraftingRate`,
 /// crafting-rate.ts, production-rate.ts): with no amount ignored by productivity, the crafting rate's items a second as a
 /// double, made a Fraction again, times the productivity, over 60; else the amount a craft times the crafts a tick (a double)
-fn main_amount_per_tick(m: &PlanMachine) -> Res<f64> {
+pub(crate) fn main_amount_per_tick(m: &PlanMachine) -> Res<f64> {
     let o = &m.outputs[0];
     let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?;
     let crafts_per_tick = parse(1.0)?.div(&ticks_per_craft)?;
