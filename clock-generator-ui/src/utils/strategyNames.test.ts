@@ -22,8 +22,8 @@ describe('the definitions on the page', () => {
     const definitionOf = (id: string) => rest.find(entry => entry.id === id)!.definition;
 
     it('say that observed windows come from a planning run, as the glossary defines it', () => {
-        expect(clockChipsOf(clock({ strategy: strategy('takt_batches', 'observed') })).find(chip => chip.id === 'tuning_method')!.line).toBe('Windows drawn around a planning run of the build.');
-        expect(definitionOf('tuning_method')).toContain('Observed: around what a planning run of your build moves.');
+        expect(clockChipsOf(clock({ strategy: strategy('takt_batches', 'observed') })).find(chip => chip.id === 'tuning_method')!.line).toBe('Windows drawn around what a simulator run of the build moves.');
+        expect(definitionOf('tuning_method')).toContain('Observed: around what a simulator run of your build moves.');
         expect(definitionOf('planning_run')).toBeTruthy();
     });
 

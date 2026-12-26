@@ -73,7 +73,7 @@ export function familyCopyOf(clock: NamedClock): StrategyCatalogRow | null {
 
 const TUNING_METHOD_COPY: Record<TuningMethod, Omit<ClockChip, 'id'>> = {
     calculated: { label: 'calculated', line: 'Windows calculated from the build\'s numbers.' },
-    observed: { label: 'observed', line: 'Windows drawn around a planning run of the build.' },
+    observed: { label: 'observed', line: 'Windows drawn around what a simulator run of the build moves.' },
 };
 
 const SELECTION_COPY: Record<Selection, Omit<ClockChip, 'id'>> = {

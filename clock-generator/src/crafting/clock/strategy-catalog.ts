@@ -8,7 +8,7 @@ import type { ClockStrategy, ListedStrategyId, StrategyId } from "./clock-strate
  * A strategy is identified by its id and its tuning method (the two Takt Batches); a row is found by both.
  */
 
-/** How a strategy's enable windows are found: calculated from the build's numbers, or drawn around a planning run of the build */
+/** How a strategy's enable windows are found: calculated from the build's numbers, or drawn around what a simulator run of the build moves */
 export type TuningMethod = "calculated" | "observed";
 
 /** How the generator settles on a clock: it makes one version, the best of several versions by simulation, or searches placements */

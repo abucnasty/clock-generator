@@ -228,7 +228,7 @@ export function insertionLimitsInsight(result: BlueprintGenerationResult, entiti
 }
 
 
-/** Machines whose recipe makes at least as much of an ingredient as it uses, which the simulation starts already holding that ingredient */
+/** Machines whose recipe makes at least as much of an ingredient as it uses, which the simulation starts already holding that ingredient; null where the config asks for a kick start of 0 */
 export function loopingRecipeInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[], kick_start_items: number,
     machines: readonly MachineToName[], nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
     const rows = result.machine_facts.flatMap(({ entity_id, facts }) => {
@@ -240,7 +240,7 @@ export function loopingRecipeInsight(result: BlueprintGenerationResult, entities
             item: input.item_name,
             per_craft: input.amount_per_craft,
             started_with: kickStartTaken(input.item_name, input.automated_insertion_limit, kick_start_items),
-        }));
+        })).filter(row => row.started_with > 0);
     });
     if (rows.length === 0) {
         return null;

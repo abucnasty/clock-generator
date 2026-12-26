@@ -10,8 +10,8 @@ import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { clockInsights } from "./insights";
 
 const made = (config: Config) => generateClockForConfig(config, { logger: quiet, verify_as_built: false, fuel_consumption_view: false });
-const insightOf = (config: Config, id: string, result: BlueprintGenerationResult = made(config)) =>
-    clockInsights(result, true, config.machines, undefined, buildToNameOf(config)).find(it => it.id === id);
+const insightOf = (config: Config, id: string, result: BlueprintGenerationResult = made(config), kick_start_items?: number) =>
+    clockInsights(result, true, config.machines, kick_start_items, buildToNameOf(config)).find(it => it.id === id);
 const sample = async (path: string, change?: (config: Config) => void) => {
     const config = structuredClone(await loadConfigFromFile(path));
     change?.(config);
@@ -91,6 +91,13 @@ describe("the insight on the insertion limits", () => {
 describe("the insight on a recipe that makes its own ingredient", () => {
     it("is left out where the simulator gives no kick start: a recycler gives back less ore than it takes", async () => {
         expect(insightOf(await sample(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED), "looping-recipe")).toBeUndefined();
+    });
+
+    it("is left out where the config asks for a kick start of 0, and says the items of any other", async () => {
+        const config = await sample(config_paths.IRON_BACTERIA_380_CULTIVATION);
+        const result = made(config);
+        expect(insightOf(config, "looping-recipe", result, 0)).toBeUndefined();
+        expect(insightOf(config, "looping-recipe", result, 30)!.what).toContain("starts with 30 iron bacteria");
     });
 
     it.each(["legendary", "normal"] as const)("names the recipe with its quality: %s", async quality => {

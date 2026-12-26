@@ -390,7 +390,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'tuning_method',
         term: 'tuning method',
         definition: 'How the generator finds the enable windows. Calculated: from the numbers of your build. Observed: around what '
-            + 'a planning run of your build moves.',
+            + 'a simulator run of your build moves.',
     },
     {
         id: 'selection',
