@@ -94,7 +94,7 @@ export function lossLabel(loss: DisturbanceTrial): string {
 /**
  * The trials of a loss that breaks a clock, as numbers: those its plan has, those run (every trial of the plan, see
  * withEveryTrialCounted: `run` equals `planned`), those the build recovers from, and the first it does not recover from.
- * The counts are of the run that broke it: from the cold start on one copy, or the first run of the copies under which
+ * The counts are of the run that broke it: from the judged start on one copy, or the first run of the copies under which
  * the clock does not recover.
  */
 export interface TrialCount {
@@ -428,7 +428,7 @@ export interface LossOutcome {
     window_cycles_per_bin: number;
     no_proof_stride?: true;
     expected_per_bin: number;
-    /** Trials from the cold start, up to the first that does not recover */
+    /** Trials from the judged start, up to the first that does not recover */
     trials: LossTrial[];
     /** The trials the loss has: each place in the window cycle for each length; `trials` stops at the first that does not recover */
     planned_trials: number;
@@ -447,8 +447,8 @@ export interface LossOutcome {
 /**
  * The losses a build can have: one for each item an inserter takes off a belt or out of an infinity chest, and one
  * for each item an inserter puts onto a belt or into a chest nothing takes from. The product the build is for comes
- * first among the last kind. A mining drill is no supply that stops: the ore is in the ground. Fluids are left out,
- * as the simulator leaves them out: a loss of a fluid is not tried.
+ * first among the last kind. A mining drill is no supply that stops: the ore is in the ground. Fluids are left out:
+ * the simulator can model them (`fluid_topology`), but a loss of a fluid is not tried.
  */
 export function disturbanceTrialsOf(entity_registry: Pick<ReadableEntityRegistry, "getAll" | "getEntityById">, target_item?: ItemName): DisturbanceTrial[] {
     const inserters = entity_registry.getAll().filter(Entity.isInserter);

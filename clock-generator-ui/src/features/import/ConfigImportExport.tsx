@@ -27,7 +27,7 @@ import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles
 import { researchChoiceOf } from '@/utils/researchLine';
 import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
     type ConfigImportExportProps } from './configImportExportHelpers';
-import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
+import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from './questions/answers';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
 
@@ -78,7 +78,7 @@ export function ConfigImportExport({
 
     const preview_state = useImportPreviewState({ current_form, current_target, item_names, itemLabel });
     const {
-        pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection,
+        pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection, plan_overrides, awaited,
         blueprint_ask_out, setBlueprintAskOut, live_blueprint_ref, selected_incoming, selected_selections, selected_preview,
         can_import, importedForm, pasteToStore,
     } = preview_state;
@@ -288,14 +288,14 @@ export function ConfigImportExport({
             if (answered.product !== undefined) {
                 const rate = hasCurrentProduct(answered) && sameItem(live.product, answered.product) && !live.suggested
                     ? live.setpoint.items_per_second : answered.setpoint.items_per_second;
-                return { ...answered, overrides: live.overrides, suggested: !sameItem(live.product, answered.product) || live.suggested,
+                return { ...answered, overrides: live.overrides, typed_before_split: live.typed_before_split, suggested: !sameItem(live.product, answered.product) || live.suggested,
                     setpoint: { ...answered.setpoint, items_per_second: rate } };
             }
-            if (live.product !== undefined) return { ...answered, overrides: live.overrides };
+            if (live.product !== undefined) return { ...answered, overrides: live.overrides, typed_before_split: live.typed_before_split };
             // the rate follows the suggestion only while the live setpoint still does
             const rate = live.suggested ? answered.setpoint.items_per_second : live.setpoint.items_per_second;
             const item = live.item_edited ? live.setpoint.item : answered.setpoint.item;
-            return { ...answered, overrides: live.overrides, suggested: live.suggested, item_edited: live.item_edited,
+            return { ...answered, overrides: live.overrides, typed_before_split: live.typed_before_split, suggested: live.suggested, item_edited: live.item_edited,
                 setpoint: { ...answered.setpoint, item, items_per_second: rate } };
         };
         const keepTyped = (answered: BlueprintSession) => (previous: PendingImport | null): PendingImport => pendingBlueprintImport(withTyped(answered, previous?.blueprint));
@@ -342,8 +342,10 @@ export function ConfigImportExport({
         const changed_target = change.setpoint;
         const follows = current.suggested && change.item_edited === true && changed_target !== undefined
             && fluids.some(entry => sameItem(entry, current.setpoint.item) || sameItem(entry, changed_target.item));
+        // values typed under a split stay with their machines, as those typed under Whole build do, also where the split goes
         // a setpoint the user typed is theirs: it no longer follows the suggestion, and the row is ticked for it
-        const next: BlueprintSession = { ...current, ...change, ...(change.setpoint && { suggested: follows }),
+        const next: BlueprintSession = { ...withPlanOverrides(current, plan_overrides, awaited), ...change, ...(change.setpoint && { suggested: follows }),
+            ...(change.prefer_whole_section && { typed_before_split: undefined }),
             ...(change.selection !== undefined && { prefer_whole_section: false }),
             ...((change.product !== undefined || (change.selection !== undefined && current.product !== undefined)) && {
                 // A shared boundary can carry a different item in the next selection.
@@ -359,7 +361,7 @@ export function ConfigImportExport({
             || (!awaits_item && !sameHeld(held(next, ticked), held(current, import_selections.target)));
         setPendingImport(pendingBlueprintImport(next));
         if (asks) askAgain(next, ticked);
-    }, [pending_import, blueprint_ask_out, askAgain, held, import_selections.target, setImportSelections, setPendingImport]);
+    }, [pending_import, blueprint_ask_out, askAgain, held, import_selections.target, setImportSelections, setPendingImport, plan_overrides, awaited]);
 
     /** Retry after a failed ask: the import is asked again with the values that ask tried */
     const retryBlueprint = useCallback(() => {
