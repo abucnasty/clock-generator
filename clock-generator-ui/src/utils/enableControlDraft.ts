@@ -27,7 +27,7 @@ export interface EnableControlDraft {
 }
 
 /** The clock's wake windows for the entity and its window cycle, which a Clocked rule starts from when it has none */
-interface PlannedWindows {
+export interface PlannedWindows {
     ranges: EnableControlRange[];
     window_cycle_ticks: number;
 }

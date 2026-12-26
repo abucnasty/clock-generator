@@ -67,7 +67,8 @@ export function useClockCopy({
     const rule_timing = useMemo(
         () => ruleTimingOf({
             results: timing_clock
-                ? { cycle_ticks: timing_clock.cycleTicks, window_cycle_ticks: timing_clock.simulationDurationTicks, windows: timing_clock.clockWindows }
+                ? { cycle_ticks: timing_clock.cycleTicks, window_cycle_ticks: timing_clock.simulationDurationTicks, windows: timing_clock.clockWindows,
+                    inserter_clocks: timing_clock.inserterClocks }
                 : null,
             check: checked_cycle !== null && checked_window_cycle !== null ? { cycle_ticks: checked_cycle, window_cycle_ticks: checked_window_cycle } : null,
         }),

@@ -12,7 +12,7 @@ import { OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBel
 import type { Config } from '../../config/schema';
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from '../../config/side-loaded-drop';
 import { chestName } from '../../common/entity-types';
-import { chestDrillBecause } from '../generate/chest-drill-windows';
+import { chestDrillBecause, ownWindowsText } from '../generate/chest-drill-windows';
 import { describeDropSpacing, dropSpacing, dropSpacingTable } from '../../config/drop-spacing';
 import { partUncheckedText, uncheckedPartDrops } from '../../config/drop-spacing-lines';
 import { describeOnePerCopyFeed, lanesExactlyFull, lanesExactlyFullNote, onePerCopyFeeds } from '../../config/lane-capacity-validator';
@@ -458,11 +458,20 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
         return [];
     }
     const clocked = drills.filter(drill => drill.enabled_ticks !== null);
+    const others = drills.filter(drill => drill.own_windows === undefined);
+    const own = "The generator changes none of your enable windows. A clock that does not hold with them is listed as unstable.";
+    const planned = "enable window ends the tick before an inserter takes from the chest, and is as long as the drill needs to mine "
+        + "what is taken until its next enable window, checked by running the drill against the takes. The enable windows are not part of "
+        + "the swing counts and do not change the inserters' enable windows; the clock-only check and the loss trials are run "
+        + "with them. A clock that does not hold with them is made again with them a tick longer, then with the drill always "
+        + "enabled. A drill stays always enabled where nothing times it: no inserter of the plan takes its item out of the "
+        + "chest, something else fills the chest with the same item, or the configuration sets it so.";
     const window_cycle_ticks = Number(result.simulation_duration.ticks.toFixed(2));
     return [{
         id: "chest-drill-windows",
         scope: "clock",
-        title: clocked.length === drills.length ? "The drills into containers are enabled just in time"
+        title: others.length === 0 ? "The drills into containers use your enable windows"
+            : clocked.length === drills.length ? others.length < drills.length ? "Some drills into containers use your enable windows" : "The drills into containers are enabled just in time"
             : clocked.length === 0 ? "The drills into containers are always enabled" : "Some drills into containers are always enabled",
         what: drills.map(drill => {
             // a drill by what it mines and its chest by its kind (entity-name.ts) where the build names them, else by their numbers
@@ -474,17 +483,13 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
             if (drill.enabled_ticks === null) {
                 return `${into} and is always enabled: ${drill.always_enabled_because === undefined ? "nothing times it" : chestDrillBecause(drill.always_enabled_because, build)}.`;
             }
+            if (drill.own_windows) return `${into} and is ${ownWindowsText(drill.own_windows)}.`;
             const ticks = Number(drill.enabled_ticks.toFixed(2));
             return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick window cycle, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}.`;
         }).join(" "),
         why: "A drill mines into a hold of its own and, each tick it is enabled, first drops what it holds into the chest, as far "
             + "as the chest has room. What it mines in its last enabled tick stays in the hold while it is disabled and drops "
             + "first in its next enable window. Disabled, it keeps its hold and its progress.",
-        explanation: "Each enable window ends the tick before an inserter takes from the chest, and is as long as the drill needs to mine "
-            + "what is taken until its next enable window, checked by running the drill against the takes. The enable windows are not part of "
-            + "the swing counts and do not change the inserters' enable windows; the clock-only check and the loss trials are run "
-            + "with them. A clock that does not hold with them is made again with them a tick longer, then with the drill always "
-            + "enabled. A drill stays always enabled where nothing times it: no inserter of the plan takes its item out of the "
-            + "chest, something else fills the chest with the same item, or the configuration sets it so.",
+        explanation: others.length === drills.length ? `Each ${planned}` : others.length === 0 ? own : `${own} For the other drills, each ${planned}`,
     }];
 }

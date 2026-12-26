@@ -586,7 +586,7 @@ You can override the automatic enable control logic for individual inserters and
 
 #### Inserter Override Example
 
-Both overrides are optional; `window_cycle_ticks` defaults to the output cycle duration.
+Both overrides are optional; `window_cycle_ticks` defaults to the window cycle of each clock.
 
 ```json
 {
