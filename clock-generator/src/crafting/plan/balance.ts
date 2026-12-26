@@ -16,7 +16,8 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  *   places several results that are taken makes what the one that needs the most crafts asks;
  * - an edge that fills a lane moves its share of what every edge taking off the belt moves of its item, split evenly among
  *   the inserters that drop the item onto the belt, at its own hand; consumers outside the build that empty an export
- *   belt draw from its fillers too;
+ *   belt draw from its fillers too, but for the target itself never from the inserters it leaves the build through: the
+ *   seed alone says what those move;
  * - a machine makes what the target asks of it directly plus what the edges taking from it move, and what the machines
  *   that place results into others are asked.
  * Hands need not be whole a cycle: the window cycle is the lcm of their denominators (the repetitions vector), and a machine's
@@ -195,6 +196,8 @@ interface BalanceView {
     readonly splitter_feeders: ReadonlyMap<string, ItemMap<readonly string[]>>;
     /** The machines of the target, whose own work the cycle sets */
     readonly targets: ReadonlySet<string>;
+    /** Set while the export belts are filled: the target and its takers and feeders, which the seed has listed in full */
+    readonly listed_output?: Pick<MadeSeed, "item" | "outputs">;
 }
 
 /** The node an edge drops into, or for a lane its belt: a belt's fillers fill it whatever lane they drop on */
@@ -245,6 +248,11 @@ function handOf(view: BalanceView, entity: string, item: ItemRef): number {
 
 const carries = (view: BalanceView, entity: string, item: ItemRef): boolean =>
     (view.edges_of.get(entity) ?? []).some(edge => sameItem(edge.item, item));
+
+/** Whether the seed has already listed all that an inserter moves of an item: the target, on its way out of the build */
+const isListedOutput = ({ listed_output }: BalanceView, entity: string, item: ItemRef): boolean =>
+    listed_output !== undefined && sameItem(listed_output.item, item)
+    && listed_output.outputs.some(({ takers, feeders }) => [...takers, ...feeders].some(it => it.entity === entity));
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The transfers as they are listed
@@ -446,7 +454,7 @@ function containerFillersOf(
         const items: BalancedItem[] = [];
         let total = fraction(0);
         for (const take of taken) {
-            if (!carries(view, filler, take.item)) continue;
+            if (!carries(view, filler, take.item) || isListedOutput(view, filler, take.item)) continue;
             const hands = take.hands.divide(sharing(take.item)).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, hands });
             total = total.add(hands);
@@ -488,7 +496,7 @@ function beltFillersOf(
         const items: BalancedItem[] = [];
         let total = fraction(0);
         for (const take of taken) {
-            if (!feeds(filler, take.item)) continue;
+            if (!feeds(filler, take.item) || isListedOutput(view, filler, take.item)) continue;
             const sharing = fillers.filter(it => feeds(it, take.item)).length;
             const hands = take.hands.divide(sharing).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, hands });
@@ -680,8 +688,10 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
         ask(direct.machines, output.machine, swings.multiply(seed.hand));
     }
 
-    // export belts: what consumers outside the build take off them, from the fillers other than the target's own
+    // export belts: what consumers outside the build take off them, from the fillers other than the target's own. An
+    // inserter that brings the target out of a container still counts among those that share the item, and moves no more
     if (seed.cycle_ticks !== undefined) {
+        const export_view: BalanceView = seed.counts === "made" ? { ...view, listed_output: seed } : view;
         const output_machines = new Set(seed.outputs.map(it => it.machine));
         const belts = [...new Set([...view.node.values()].flatMap(node => node.kind === "lane" ? [node.entity] : []))];
         for (const belt of belts) {
@@ -689,7 +699,7 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
                 .flatMap(node => node.kind === "lane" && node.entity === belt && node.lane.listed && node.lane.item !== null && (node.lane.export_per_second ?? 0) > 0
                     ? [{ item: node.lane.item, hands: fraction(node.lane.export_per_second!).multiply(seed.cycle_ticks!).divide(60) }] : []);
             if (consumed.length > 0) {
-                beltFillersOf(view, belt, () => 1, consumed, listing, direct,
+                beltFillersOf(export_view, belt, () => 1, consumed, listing, direct,
                     filler => !output_machines.has(nodeKeyOf(view.edges_of.get(filler)![0].from)));
             }
         }

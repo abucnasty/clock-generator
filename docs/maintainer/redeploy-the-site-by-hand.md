@@ -40,7 +40,7 @@ deploy.
 The site of the users has the latest released version again.
 
 If a merge of a release stopped before it made the tag, a start by hand does not release it. Start the failed run again
-in GitHub (**Re-run failed jobs**). If GitHub refuses the tag, make the release by hand: see step 9 of
+in GitHub (**Re-run failed jobs**). If GitHub refuses the tag, make the release by hand: see step 10 of
 [Release a version](release-a-version.md).
 
 ## Related information

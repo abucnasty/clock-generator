@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
+import { fluidRateBeltConfig, fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { FluidModelError } from "../../config/fluid-topology";
 import { parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
@@ -472,6 +472,28 @@ describe("a molten setpoint through a passive caster pool", () => {
                 stack_size: 16, source: { type: "belt", id: 1 } } : arm),
         }));
         expect(() => validateConfig(config, { logger: quiet })).toThrow(new FluidModelError("SharedLanes"));
+    });
+
+    const oreBelt = (...lanes: Parameters<typeof fluidRateBeltConfig>[0]) =>
+        parseConfig(JSON.stringify({ ...fluidRateBeltConfig(lanes), format: 2 }));
+
+    it("clocks copies with an empty belt lane as if the lane were stated per copy", async () => {
+        const answersOf = (config: Config) => {
+            const clock = generateClockForConfig(config, { logger: quiet, verify_as_built: true });
+            return { check: validateConfig(config, { logger: quiet }), windows: clock.clock_windows, ticks: clock.simulation_duration.ticks,
+                stability: clock.stability_check };
+        };
+        const control = answersOf(await oreBelt({ ore: true, sharing: "per_copy" }, { ore: false, sharing: "per_copy" }));
+        expect(control.stability).toMatchObject({ holds: true, as_built: { holds: true } });
+        expect(answersOf(await oreBelt({ ore: true, sharing: "per_copy" }, { ore: false }))).toEqual(control);
+        expect(answersOf(await oreBelt({ ore: false, sharing: "shared" }, { ore: true, sharing: "per_copy" }))).toMatchObject({ stability: { holds: true } });
+    });
+
+    it.each(["shared", undefined] as const)("tells the user what to do about an ore lane the copies share (sharing: %s)", async sharing => {
+        const config = await oreBelt({ ore: true, sharing }, { ore: false });
+        const refusal = "Give each copy its own belt lanes and set Sharing to Per copy on them: a fluid setpoint cannot use lanes that copies share.";
+        expect(() => validateConfig(config, { logger: quiet })).toThrow(refusal);
+        expect(() => generateClockForConfig(config, { logger: quiet })).toThrow(refusal);
     });
 
     it.each(["iron", "copper"] as const)("offers molten %s for the whole paste", metal => {

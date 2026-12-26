@@ -6,14 +6,18 @@ import type { LaneRoleOfLane } from '../worker/types';
 /**
  * The fields of a config that the roles of its lanes come from, as the engine's own store of roles keys them
  * (build-traits.ts `laneRolesOfConfig`): the belts' items, the machines, chests and drills, and each inserter's ends and
- * filters and filter mode; and the setpoint's item, which says which items are by-products. Two configs with the same key have the same roles, so an edit of a lane's end or supply rate asks nothing new.
+ * filters and filter mode; the setpoint's item, which says which items are by-products; and what the drop
+ * spacing finds its lines by (drop-spacing-lines.ts `dropLines`). Two configs with the same key have the same roles, so an edit of a lane's end or supply rate asks nothing new.
  */
-export function laneRolesKeyOf(config: Pick<Config, 'belts' | 'machines' | 'chests' | 'drills' | 'inserters' | 'setpoint'>): string {
+export function laneRolesKeyOf(config: Pick<Config, 'belts' | 'machines' | 'chests' | 'drills' | 'inserters' | 'setpoint' | 'output_belt' | 'output_lines'>): string {
     return JSON.stringify([
         config.belts.map(belt => [belt.id, belt.lanes.map(lane => lane.ingredient)]),
         config.machines, config.chests ?? null, config.drills ?? null,
         config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null, inserter.filter_mode ?? null]),
         config.setpoint.item,
+        config.setpoint.copies, config.setpoint.copy_offset ?? null, config.output_belt ?? null, config.output_lines ?? null,
+        config.belts.map(belt => new Set(belt.lanes.map(lane => lane.stack_size)).size),
+        config.inserters.map(inserter => inserter.sink.type === 'belt' ? [inserter.id ?? null, inserter.position ?? null, inserter.direction ?? null, inserter.sink] : null),
     ]);
 }
 
@@ -29,6 +33,8 @@ export interface FormLaneFact {
     sharing: LaneSharing;
     /** Its item is a by-product, so a rate it states has no effect; absent where it is none and while the engine cannot tell */
     by_product?: true;
+    /** The drop spacing of the copies reads the sharing of both lanes of its belt, an empty one too; absent while the engine cannot tell */
+    drop_spacing?: true;
 }
 
 /** The lanes of a config as the engine reads them, by belt id and lane number */
@@ -61,6 +67,7 @@ export function formLaneFactsOf(config: Pick<Config, 'belts' | 'overrides'>, rol
         capacity: decimal(lane.capacity),
         sharing: lane.sharing,
         ...(by_lane.get(`${lane.belt_id}.${lane.lane}`)?.by_product && { by_product: true as const }),
+        ...(by_lane.get(`${lane.belt_id}.${lane.lane}`)?.drop_spacing && { drop_spacing: true as const }),
     }));
     const of = new Map(lanes.map(lane => [`${lane.belt_id}.${lane.lane}`, lane]));
     return { of: (belt_id, lane) => of.get(`${belt_id}.${lane}`), lanes };

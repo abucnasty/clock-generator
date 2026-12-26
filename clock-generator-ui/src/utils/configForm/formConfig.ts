@@ -89,5 +89,7 @@ export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.Zod
 export function parseSavedForm<T>(schema: z.ZodType<T>, config: unknown): z.ZodSafeParseResult<T> {
     return parseDraft(schema, config, issue => isFormProblem(issue, config)
         // the mark the schema puts where the rule stands (BETWEEN_FIELDS in the engine)
-        || (issue.code === 'custom' && issue.params?.between_fields === true));
+        || (issue.code === 'custom' && issue.params?.between_fields === true)
+        // the supply length of a lane that no inserter takes from: the form keeps it, formDataToConfig leaves it out
+        || (issue.code === 'custom' && issue.path.length === 5 && issue.path[0] === 'belts' && issue.path[4] === 'supply_tiles'));
 }

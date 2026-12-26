@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
+import type { EnableControlOverrideConfig } from "../../config/schema-entities";
 import { itemRef } from "../../data/item-ref";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { quiet } from "../generate-blueprint-test-helpers";
@@ -174,6 +175,33 @@ describe("a machine that the target does not need", () => {
         const built = buildAsBuiltConfig(config, windows, 1920);
         expect(built.inserters.map(it => it.overrides!.enable_control)).toEqual(built.inserters.map(() => always));
         expect(built.drills!.configs[0].overrides!.enable_control).toEqual(always);
+    });
+});
+
+describe("a user's enable windows on an inserter of a machine that is not needed", () => {
+    const never = (window_cycle_ticks: number) => ({ mode: "CLOCKED", ranges: [], window_cycle_ticks });
+    /** A control without the mark of the clock's off form, with the same members */
+    const unmarked = (control: object) => Object.fromEntries(Object.entries(control));
+
+    it("refuses empty windows with a window cycle, as it does on any other inserter", async () => {
+        // the loader refuses `ranges: []` in a file, so the empty list is made in memory, past the loader
+        const config = await configOf(science({ 6: { mode: "CLOCKED", ranges: [{ start: 1, end: 9 }], window_cycle_ticks: 1920 } }));
+        config.inserters.find(it => it.id === 6)!.overrides!.enable_control = never(1920) as EnableControlOverrideConfig;
+        expect(() => unclockedRun(config, { logger: quiet })).toThrow("Inserter 6 has its own enable windows, but none of them can open in the window cycle of 1920 ticks");
+    });
+
+    it("refuses a window past its own window cycle, as it does on any other inserter", async () => {
+        const config = await configOf(science({ 6: { mode: "CLOCKED", ranges: [{ start: 2000, end: 2100 }], window_cycle_ticks: 1920 } }));
+        expect(() => unclockedRun(config, { logger: quiet })).toThrow("Inserter 6 has its own enable windows, but none of them can open in the window cycle of 1920 ticks: set a window within ticks 0 to 1919");
+    });
+
+    it("still refuses the same build with empty windows after a build with the clock's off form has passed", async () => {
+        const { config, selected: { result } } = await generated(science());
+        const built = buildAsBuiltConfig(withExportedWiring(config, result), windowMap(result.clock_windows), result.simulation_duration.ticks);
+        expect(() => unclockedRun(built, { logger: quiet })).not.toThrow();
+        const user = { ...built, inserters: built.inserters.map(it => it.overrides?.enable_control?.mode === "CLOCKED"
+            ? { ...it, overrides: { ...it.overrides, enable_control: unmarked(it.overrides.enable_control) } } : it) };
+        expect(() => unclockedRun(user as typeof built, { logger: quiet })).toThrow("has its own enable windows, but none of them can open in the window cycle");
     });
 });
 

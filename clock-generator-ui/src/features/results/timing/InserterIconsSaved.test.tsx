@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { show } from '@/test/fixtures';
@@ -10,6 +10,13 @@ import { TimingResults } from './TimingResults';
 import { DetailsPanel } from '../details/DetailsPanel';
 import { FlowReplay } from './FlowReplay';
 
+/** Presses the right arrow on the page, which moves the timeline one tick (15 with Shift), as a key press does with a user */
+const pressRight = (shift: boolean) => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: shift, bubbles: true, cancelable: true })); });
+/** Moves the timeline forward by `ticks`: Shift steps of 15 first, then single ticks */
+const moveRight = (ticks: number) => {
+    for (let left = ticks; left >= 15; left -= 15) pressRight(true);
+    for (let left = ticks % 15; left > 0; left--) pressRight(false);
+};
 const pictures = (root: Element) => [...root.querySelectorAll('img')].map(img => img.getAttribute('src'));
 const assetOf = (kind: string, grade: string) => [`/icons/${kind}.png`, `/images/inserter-preview/badge-${grade}.png`];
 const fast_rare = assetOf('fast-inserter', 'rare');
@@ -68,6 +75,44 @@ describe("a run's saved inserters", () => {
         const { container } = showTimeline(config, { clockWindows: clock_windows });
         const row = container.querySelector('[data-row="inserter:' + id + '"]')!;
         expect(pictures(row).slice(0, 2)).toEqual(shown);
+    });
+
+    it.each(['fuel', 'own-windows'] as const)('lists an inserter on a clock of its own (%s) as on only while its window is open', async kind => {
+        const { user } = showTimeline(config, { clockWindows: { 'inserter:9': [{ start: 0, end: 119 }] },
+            inserterClocks: { 'inserter:2': { kind, modulus: 7, own_clock: true, window: { start: 3, end: 4 } } } });
+        const texts: string[] = [];
+        for (let tick = 0; tick < 12; tick++) {
+            texts.push(document.querySelector('[data-on-now]')!.textContent!.replace(/^On at tick \d+: /, ''));
+            await user.keyboard('{ArrowRight}');
+        }
+        expect(texts.flatMap((text, tick) => text === 'Inserters 2, 9' ? [tick] : [])).toEqual([3, 4, 10, 11]);
+        expect(new Set(texts)).toEqual(new Set(['Inserters 9', 'Inserters 2, 9']));
+    });
+
+    it('repeats a clock of its own of the compared clock past the end of its shorter window cycle', async () => {
+        const base = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
+        const made = (id: string, ticks: number, inserter_clocks: ClockAlternativeView['inserterClocks']): ClockAlternativeView => ({
+            ...base, id, simulationDurationTicks: ticks, clockWindows: { 'inserter:2': [{ start: 0, end: 9 }], 'inserter:9': [{ start: 0, end: 0 }] },
+            stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: ticks }, transferHistory: { entities: [], total_duration_ticks: ticks }, inserterClocks: inserter_clocks,
+        });
+        const { user } = show(<TimingResults active config={config} selected_index={0} onSelect={() => {}} recommended_index={0} running={false} details={null}
+            search={null} pending={[]} alternatives={[made(base.id, 144, undefined),
+                made('other', 72, { 'inserter:2': { kind: 'own-windows', modulus: 120, own_clock: true, window: { start: 0, end: 9 } } })]} />);
+        await user.click(document.querySelector('[data-compare-button]')!);
+        await user.click(screen.getAllByRole('menuitem')[0]);
+        // Each tick where a window opens or closes, with its neighbors, of the 144 ticks; the others repeat their state.
+        const checked = [0, 1, 9, 10, 71, 72, 73, 119, 120, 129, 130, 143];
+        const on = new Map<number, string>();
+        let at = 0;
+        for (const tick of checked) {
+            moveRight(tick - at);
+            at = tick;
+            on.set(tick, document.querySelector('[data-on-now]')!.textContent!.split(' · ')[1]);
+        }
+        const ticksWith = (inserter: string) => checked.filter(tick => new RegExp(`Inserters .*\\b${inserter}\\b`).test(on.get(tick)!));
+        expect(ticksWith('2')).toEqual([0, 1, 9, 120, 129]);
+        // one on the clock's own counter starts again with it
+        expect(ticksWith('9')).toEqual([0, 72]);
     });
 
     it('shows transferred items for a blacklisted belt pickup absent from the saved state history', () => {

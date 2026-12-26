@@ -1,6 +1,6 @@
-import { ItemSet, proofRequested } from 'clock-generator/light';
+import { proofRequested, sameItem } from 'clock-generator/light';
 import type { SetpointReason } from 'clock-generator/light';
-import type { ClockAlternativeRun, ClockInsight, Config, FluidModelError, LocalFeedEntry, MachineToName, SearchRangeEdge } from 'clock-generator/browser';
+import type { CheckedLanes, ClockAlternativeRun, ClockInsight, Config, FluidModelError, LocalFeedEntry, MachineToName, SearchRangeEdge } from 'clock-generator/browser';
 import type { z } from 'zod';
 import { laneTakersOf } from '../utils/laneTakers';
 import type { GameNames } from '../utils/gameNames';
@@ -8,7 +8,7 @@ import { withBurnerFuels } from './burnerFuels';
 import { installFactsOf } from './installFacts';
 import { proofIdentityKey } from './types';
 import type { FactorioLookups, ProofIdentity, RecipeInfo } from './types';
-import type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, ShiftRangeEdge } from './resultTypes';
+import type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, FuelViewData, OutputDrops, ShiftOptionsView, ShiftRangeEdge } from './resultTypes';
 
 export type WorkerClockGenerator = typeof import('clock-generator/worker-engine');
 
@@ -19,6 +19,22 @@ interface RunViewDeps {
     insightView: (insight: ClockInsight) => ClockInsight;
     proof_identities: WeakMap<ClockAlternativeView, ProofIdentity>;
     proof_ledgers: Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>;
+}
+
+/**
+ * The kick starts the machines of a generated clock take: the engine's own cap of the asked items (`kickStartTaken`), and none
+ * for a machine that takes nothing. A machine's recipe must make back at least as much of the ingredient as it takes.
+ */
+export function kickStartSeedsOf(machine_facts: ClockAlternativeRun['alternatives'][number]['result']['machine_facts'], config: Config,
+    clock_generator: Pick<WorkerClockGenerator, 'kickStartTaken' | 'DEFAULT_KICK_START_ITEMS'>): ClockAlternativeView['assumptions']['kickStarts'] {
+    const asked = config.overrides?.kick_start_items ?? clock_generator.DEFAULT_KICK_START_ITEMS;
+    return machine_facts.flatMap(({ entity_id, facts }) => {
+        const outputs = facts.outputs ?? [{ item_name: facts.output_item, amount_per_craft: facts.output_per_craft }];
+        return facts.inputs.filter(input => outputs.some(output => sameItem(output.item_name, input.item_name) && output.amount_per_craft >= input.amount_per_craft))
+            .map(input => ({ machineId: entity_id, item: input.item_name,
+                items: clock_generator.kickStartTaken(input.item_name, input.automated_insertion_limit, asked) }))
+            .filter(seed => seed.items > 0);
+    });
 }
 
 function shiftOptionsOf(clock_generator: WorkerClockGenerator, result: ClockAlternativeRun['alternatives'][number]['result']): ShiftOptionsView | null {
@@ -66,6 +82,8 @@ function fuelViewOf(clock_generator: WorkerClockGenerator, result: ClockAlternat
         run: view ? {
             window_cycles: view.window_cycles,
             durationTicks: view.duration_ticks,
+            // the engine leaves it out where the clocks start again with the run
+            clockTickAtStart: view.clock_tick_at_start ?? 0,
             fuelSwingsRecorded: view.fuel_swings_recorded,
             ranOutOfFuel: view.ran_out_of_fuel,
             levels: view.fuel_levels,
@@ -86,6 +104,32 @@ function localFeedsOf(clock_generator: WorkerClockGenerator, config: Config): Lo
         console.error('The feeds of each copy could not be read', error);
         return [];
     }
+}
+
+/**
+ * How the drops onto a belt were run, where not every inserter states its own drop spot. A build with no `output_belt` and no
+ * `output_lines` is 'free-lane'. Where the check of the shared lanes ran them, those of `output_belt` are together where the build
+ * puts them; a drop of `output_lines` can fall back to a belt of its own (every status but `graph`), so that all, some or none
+ * are. Where the check was not run ('unchecked-belt'), the drops that the build puts on the belt were not run there.
+ */
+function outputDropsRun(checked: CheckedLanes | null | undefined, config: Config, inserter_ids: number[], output_inserter_ids: string[]): Pick<OutputDrops, 'mode' | 'alone'> {
+    const { output_belt, output_lines } = config;
+    if (output_belt === undefined && output_lines === undefined) return { mode: 'free-lane' };
+    const ran = checked?.line.run_with_copies === true;
+    if (output_lines === undefined) {
+        return { mode: ran && checked.line.output_belt !== null && inserter_ids.every(id => output_inserter_ids.includes(`inserter:${id}`)) ? 'checked-belt' : 'unchecked-belt' };
+    }
+    const stated = 'drops' in output_lines && output_lines.drops.some(drop => inserter_ids.includes(drop.inserter));
+    if (!stated) return { mode: 'alone-belt' };
+    if (!ran) return { mode: 'unchecked-belt' };
+    const on_lines = new Set(checked.output_lines_statuses?.filter(it => it.status === 'graph').map(it => `${it.inserter}/${it.copy}`));
+    const copies = Array.from({ length: Math.ceil(config.setpoint.copies) }, (_, copy) => copy + 1);
+    const alone = inserter_ids.flatMap(id => {
+        const off = copies.filter(copy => !on_lines.has(`${id}/${copy}`));
+        return off.length === 0 ? [] : [{ inserterId: id, ...(off.length < copies.length && { copies: off }) }];
+    });
+    if (alone.length === 0) return { mode: 'checked-belt' };
+    return alone.length === inserter_ids.length && alone.every(it => it.copies === undefined) ? { mode: 'alone-belt' } : { mode: 'partly-checked-belt', alone };
 }
 
 export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config, keep_proof_replay = false): ClockAlternativeRunView | null {
@@ -138,18 +182,15 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
                 laneTakers: laneTakersOf(config),
                 machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
                     inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
-                kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
-                    const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
-                        ?? clock_generator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
-                    return facts.inputs.filter(input => outputs.has(input.item_name))
-                        .map(input => ({ machineId: entity_id, item: input.item_name,
-                            items: config.overrides?.kick_start_items ?? clock_generator.DEFAULT_KICK_START_ITEMS }));
-                }),
+                // the engine's looping ingredients (`Machine.looping_ingredients`): a craft makes at least as much as it takes
+                kickStarts: kickStartSeedsOf(result.machine_facts, config, clock_generator),
                 outputDrops: [...new Set(config.inserters.filter(ins => ins.sink.type === 'belt').map(ins => ins.sink.id))]
                     .map(belt_id => {
                         const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === belt_id);
-                        return { beltId: belt_id, inserterIds: inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1),
-                            mode: inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? 'shared-lanes' as const : 'free-lane' as const };
+                        const inserter_ids = inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1);
+                        return { beltId: belt_id, inserterIds: inserter_ids,
+                            ...(inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? { mode: 'shared-lanes' as const }
+                                : outputDropsRun(alternative.checked_lanes, config, inserter_ids, output_inserter_ids)) };
                     }),
                 overrides: config.overrides,
                 machineFuel: config.machines.flatMap(machine => machine.fuel === undefined ? [] : [{ machineId: machine.id, fuel: machine.fuel }]),
@@ -215,7 +256,8 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
         ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }) };
 }
 
-export const FLUID_MODEL_MESSAGE: Record<FluidModelError['code'], string> = {
+/** The refusals of a fluid build in words for the user; the engine's own error of shared lanes is in such words already */
+export const FLUID_MODEL_MESSAGE: Record<Exclude<FluidModelError['code'], 'SharedLanes'>, string> = {
     InvalidPeriod: 'The fluid rate needs a different window cycle.',
     InvalidOpening: 'The starting fluid stock is outside the storage limits.',
     InvalidPort: 'Connect the foundry ports for the selected fluid.',
@@ -226,7 +268,6 @@ export const FLUID_MODEL_MESSAGE: Record<FluidModelError['code'], string> = {
     UnsupportedPath: 'This fluid path is unsupported.',
     UnsupportedRecipe: 'This fluid path uses an unsupported recipe.',
     InfeasibleQuota: 'The foundries and inserters cannot sustain this fluid rate.',
-    SharedLanes: 'Give each copy its own belt lanes for this fluid setpoint.',
     Precision: 'Use a fluid rate with fewer decimal places.',
     Unsolved: 'Check could not balance fluid stock over the window cycle.',
 };

@@ -58,6 +58,8 @@ export const MAKER_REASON_CODES = {
     no_count_holds: ["swings_max", "whole_counts", "as_built_refusals", "margin_refusals"],
     // a maker whose clock exports no control because its planning run moved no item
     planning_run_moved_nothing: ["window_cycle_ticks", "expected_items"],
+    // a clock in whose window cycle no enable window that the user gives an inserter opens
+    own_windows_closed: ["window_cycle_ticks"],
     // a clock, part or composition that was made and is not listed or taken
     not_stable: ["verdict"],
     margin_check: ["check", "shift_ticks", "group_size"],

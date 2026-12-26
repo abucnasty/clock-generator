@@ -97,6 +97,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
+- planning: count a target that goes through a chest onto an export belt once, not again as an export of the belt
 - simulation: mining drills that feed a chest or a belt act after the inserters and the machines, as those that feed a machine do
 - simulation: of several mining drills at one full chest the one that has waited longest drops first, and at the start the last one in the config
 - simulation: a full productivity bar gives a by-product of a fixed amount, and craft and bar ask room for that amount; before, its bonus was spread over the crafts
@@ -154,6 +156,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
+- planning: a belt lane without an item no longer refuses a fluid setpoint with copies
 - simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
 
 ### Removed

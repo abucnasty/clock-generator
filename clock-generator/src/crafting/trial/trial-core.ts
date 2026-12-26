@@ -2,6 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
+import { clock_off_control, type ClockOffControl } from '../../config/outside-supply';
 import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, unusedMachineClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
@@ -232,7 +233,10 @@ export function buildAsBuiltConfig(
 
     const asBuiltControl = (entity_key: string): EnableControlOverrideConfig => {
         // the core never enables an inserter on a clock with no window
-        if (unused.get(entity_key)?.kind === "off") return { mode: "CLOCKED", ranges: [], window_cycle_ticks, decider_build_order: decider_build_order.get(entity_key) };
+        if (unused.get(entity_key)?.kind === "off") {
+            const off: ClockOffControl = { mode: "CLOCKED", ranges: [], window_cycle_ticks, decider_build_order: decider_build_order.get(entity_key), [clock_off_control]: true };
+            return off;
+        }
         if (entity_key.startsWith("inserter:") && wired !== undefined && !wired.has(entity_key)) {
             return { mode: "ALWAYS" };
         }
