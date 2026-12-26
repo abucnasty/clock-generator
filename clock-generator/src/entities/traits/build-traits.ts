@@ -28,7 +28,7 @@ import { beltLanesOfFacts, laneKey, LaneTrait } from "./lane";
 import { LaneFactsOfBuild, laneFactsOf } from "./lane-facts";
 import { LaneRolesOfBuild, laneRolesOf } from "./lane-role";
 import { LoopTrait, machineLoop } from "./loop";
-import { machineOutputBlock, OutputBlockTrait } from "./output-block";
+import { ingredientsStopAt, machineOutputBlock, OutputBlockTrait } from "./output-block";
 import { drillPlacement, machinePlacement, PlacementTarget, PlacementTrait } from "./placement";
 import { drillProduction, machineProduction, ProductionTrait } from "./production";
 import { recipeSelectionOf, RecipeSelectionTrait } from "./recipe-selection";
@@ -114,7 +114,8 @@ export function machineTraitsOf(config: MachineConfiguration, target?: ItemRef):
     return {
         kind: "machine",
         entity: EntityId.forMachine(config.id).id,
-        production: machineProduction(config, prototype?.type ?? null, recipe, crafting_rate, inputs, main.production_rate, overload_multiplier),
+        production: machineProduction(config, prototype?.type ?? null, recipe, crafting_rate, inputs, main.production_rate,
+            ingredientsStopAt(recipe_selection, recipe, overload_multiplier, machinePlacesResults(config))),
         yield: yield_trait,
         input_limits: machineInputLimits(overload_multiplier, inputs, energy.fuel),
         output_block: machineOutputBlock(recipe_selection, recipe, overload_multiplier),

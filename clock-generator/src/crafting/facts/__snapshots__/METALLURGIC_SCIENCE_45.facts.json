@@ -145,7 +145,7 @@
         "crafts_per_tick": 1.1479166666666667,
         "productivity": 200,
         "bonus_per_craft": 2,
-        "ticks_per_bonus": 1.7422867513611615,
+        "ticks_per_bonus": 0.4355716878402904,
         "inputs": [
           {
             "item": {
@@ -378,7 +378,7 @@
         "crafts_per_tick": 0.30125,
         "productivity": 150,
         "bonus_per_craft": 1.5,
-        "ticks_per_bonus": 4.979253112033195,
+        "ticks_per_bonus": 2.2130013831258646,
         "inputs": [
           {
             "item": {
@@ -503,7 +503,7 @@
         "crafts_per_tick": 0.319135,
         "productivity": 150,
         "bonus_per_craft": 1.5,
-        "ticks_per_bonus": 4.7002052422955805,
+        "ticks_per_bonus": 2.0889801076869245,
         "inputs": [
           {
             "item": {
