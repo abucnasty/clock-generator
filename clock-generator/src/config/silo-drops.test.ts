@@ -212,7 +212,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         { name: "a machine that uses them, whose products an infinity chest removes", fills: false, products: end("chest", 60) },
         { name: "a machine that uses them, whose products go into a car", fills: true, products: end("chest", 61) },
         { name: "a machine that uses them, whose products nothing takes", fills: true },
-        { name: "a machine that uses them, whose products the target machine gets", fills: false, products: end("machine", 1) },
+        { name: "a machine that uses them, whose products another machine gets", fills: true, products: end("machine", 1) },
     ])("says that copper plates fill the silo in the end: $fills, where an inserter puts them into $name", ({ fills, into, on, products, splitter = false }) => {
         const config = built({ fillers: ["copper-plate"] }), only = { filters: [itemRef("copper-plate")], stack_size: 1 };
         const type = into === undefined ? "machine" : "type" in into ? "chest" : "belt", from = end(type, splitter ? 51 : 50);
@@ -245,6 +245,18 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         const supply = { id: 40, type: "infinity-chest", item_filter: [{ item_name: itemRef("iron-ore"), request_count: 100 }, { item_name: itemRef("copper-plate"), request_count }] };
         expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, chests: [...config.chests!, supply],
             inserters: [...config.inserters, { id: 30, source: end("chest", 40), sink: end("chest", 1), stack_size: 1 }] }))).toBe(fills);
+    });
+
+    it.each([
+        { fills: false, cargo: "copper-ore", recipe: "copper-plate", prototype: "electric-furnace", why: "needs nothing else" },
+        { fills: true, cargo: "copper-ore", recipe: "copper-plate", prototype: "stone-furnace", why: "burns a fuel too" },
+        { fills: true, cargo: "copper-cable", recipe: "electronic-circuit", prototype: "assembling-machine-3", why: "needs iron plates too" },
+    ])("says that $cargo fills the silo in the end: $fills, where the $prototype that uses it $why and an infinity chest removes its products", ({ fills, cargo, recipe, prototype }) => {
+        const config = built({ fillers: [cargo] });
+        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, machines: [...config.machines, { ...config.machines[0], id: 2, recipe: itemRef(recipe), prototype }],
+            chests: [...config.chests!, { id: 60, type: "infinity-chest", remove_unfiltered_items: true, item_filter: [] }],
+            inserters: [...config.inserters, { id: 30, source: end("chest", 1), sink: end("machine", 2), filters: [itemRef(cargo)], stack_size: 1 },
+                { id: 31, source: end("machine", 2), sink: end("chest", 60), stack_size: 1 }] }))).toBe(fills);
     });
 
     it.each([{ type: "car" }, { type: "belt" }])("does not ask where a single cargo goes: one ore over a $type to the target machine", ({ type }) => {

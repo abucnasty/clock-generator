@@ -99,6 +99,10 @@ describe('two cargoes that share the weight of one silo', () => {
             name: `copper plates that an inserter ${who} cannot take to the infinity chest`, config: build(40, { chests: [plates, { id: 3, type: 'car' },
                 { id: 4, type: 'infinity-chest', item_filter: [{ item_name: itemRef('copper-plate'), request_count: 0 }] }],
                 more: [stack(chest(2), chest(3), always), stack(chest(3), chest(1), { ...any, stack_size: 8 }), stack(chest(1), chest(4), filters)] }) })),
+        // stops after 56 minutes, when the wagon is full of cable: the inserter behind it takes only ore
+        { name: 'copper plates for a machine whose cable no way takes on to the target', config: build(40, { chests: [plates, { id: 4, type: 'cargo-wagon' }], machines: [furnace(1), furnace(2), cable],
+            more: [stack(chest(2), chest(1), always), stack(chest(1), machine(3), always), stack(machine(3), chest(4), any),
+                stack(chest(4), machine(1), { ...any, filters: [itemRef('iron-ore')] }), stack(chest(2), machine(3), always)] }) },
         { name: 'copper ore by a second drill', says: mayFill('iron ore and copper ore', 'copper ore'), config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
     ])('calls no clock stable where nobody takes one of them out: $name', ({ config, says = PLATES_MAY_FILL }) => {
         const { alternatives, selected, why_not_stable } = clocksOf(config);

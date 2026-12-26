@@ -7,6 +7,7 @@ import { feedsOf } from "./inserter-scope";
 import { chestAsModelled } from "./modelled-chest";
 import { recipeForItemTransfers } from "./output-transfer";
 import type { Config } from "./schema";
+import { machineFuelOf } from "./supplied-fuel";
 
 /** A rocket silo that may fill: every cargo it gets without end, and those of them that the build does not show to be used up */
 interface SiloThatMayFill { silo_id: number; cargo: ItemRef[]; unproven: ItemRef[] }
@@ -41,21 +42,23 @@ export function silosThatMayFill(config: Config): SiloThatMayFill[] {
 
 /**
  * Whether an inserter puts the item straight from the chest to where it is used up: into an end that never fills
- * (`neverFills`), or into a machine that uses or burns it and does not stop, since the target needs the machine or since
- * inserters put its products straight into such an end. A longer way, over a belt or another container, does not count:
- * the build does not show whether the item gets stuck on it. The inserter must move the item in the simulator
- * (`inserterMoves`): that its filters and its sink allow the item is not enough. So a clock that holds can be refused for such a way.
+ * (`neverFills`), or into a machine that waits for nothing else, neither another ingredient nor a fuel, and whose every
+ * product goes straight into such an end. A longer way, over a belt, another container or another machine, does not count:
+ * the build does not show whether the item or a product gets stuck on it. The inserter must move the item in the simulator
+ * (`inserterMoves`): that its filters and its sink allow the item is not enough. So a clock that holds can be refused.
  */
 function isUsedUp(config: Config, item: ItemRef, chest_id: number): boolean {
-    const { reachesTarget } = waysOf(config);
     return config.inserters.some(({ source, sink }, index) => {
         if (source.type !== "chest" || source.id !== chest_id || !inserterMoves(config, index, item)) return false;
         if (sink.type !== "machine") return neverFills(config, sink, item);
         const machine = config.machines.find(({ id }) => id === sink.id);
-        if (machine === undefined || reachesTarget(`machine:${sink.id}`)) return true;
-        const { results, fluid_results } = recipeForItemTransfers(machine.recipe);
-        return fluid_results.length === 0 && results.every(({ name }) => config.inserters.some((taker, place) => taker.source.type === "machine"
-            && taker.source.id === sink.id && inserterMoves(config, place, name) && neverFills(config, taker.sink, name)));
+        if (machine === undefined) return false;
+        const { ingredients, fluid_ingredients, results, fluid_results } = recipeForItemTransfers(machine.recipe);
+        const fuel = machineFuelOf(machine, config);
+        return [...ingredients.map(({ name }) => name), ...(fuel ? [fuel] : [])].every(needed => sameItem(needed, item))
+            && fluid_ingredients.length === 0 && fluid_results.length === 0
+            && results.every(({ name }) => config.inserters.some((taker, place) => taker.source.type === "machine"
+                && taker.source.id === sink.id && inserterMoves(config, place, name) && neverFills(config, taker.sink, name)));
     });
 }
 
@@ -93,8 +96,8 @@ function pipesOf({ machines, fluid_topology }: Config): [maker: number, user: nu
         .map((user): [number, number] => [maker.id, user.id]));
 }
 
-/** What anything at a chest or a machine gets to through the build, and the machines that make the target */
-function waysOf(config: Config) {
+/** Whether the target machines get anything through the chest, or stop with a machine whose items end up in it */
+function targetDependsOn(config: Config, chest: number): boolean {
     const key = ({ type, id }: { type: string; id: number }) => `${type}:${id}`;
     const moves = [...config.inserters.map(({ source, sink }) => [key(source), key(sink)]),
         ...config.machines.flatMap(({ id, result_target }) => result_target === undefined ? [] : [[`machine:${id}`, key(result_target)]]),
@@ -110,12 +113,6 @@ function waysOf(config: Config) {
         const { ingredients, results, fluid_results } = recipeForItemTransfers(recipe);
         return (config.setpoint.counts === "destroyed" ? ingredients : [...results, ...fluid_results]).some(row => sameItem(row.name, config.setpoint.item));
     }).map(({ id }) => `machine:${id}`);
-    return { reachesTarget: (from: string) => targets.some(target => reachedFrom(from).has(target)), reachedFrom };
-}
-
-/** Whether the target machines get anything through the chest, or stop with a machine whose items end up in it */
-function targetDependsOn(config: Config, chest: number): boolean {
-    const { reachesTarget, reachedFrom } = waysOf(config);
     const stops_with_it = config.machines.map(({ id }) => `machine:${id}`).filter(machine => reachedFrom(machine).has(`chest:${chest}`));
-    return [`chest:${chest}`, ...stops_with_it].some(reachesTarget);
+    return [`chest:${chest}`, ...stops_with_it].some(from => targets.some(target => reachedFrom(from).has(target)));
 }
