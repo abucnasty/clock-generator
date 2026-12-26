@@ -8,6 +8,14 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: keep the calibrated arm on the stack it goes for
+
+The state that a run compares now holds the stack that the calibrated arm of the legendary stack inserter goes for, so some runs are found to repeat
+in an earlier window cycle. Only the proofs, and with them the results hash, of three listed clocks moved. No selected clock, verdict, rate, window
+cycle, wakeup count or window changed.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP: the listed clocks round_robin_polling_swings_6, round_robin_polling_swings_6_per_hand and time_study_windows.
+
 ## refactor: give a right bend's upstream pickup the physical lines of every other bend
 
 The build of this job names the physical lines of its bend, so its inserter there has the arm that turns and extends, whose recordings match the

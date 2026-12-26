@@ -371,7 +371,8 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
     }
     let belt_lanes = &belts[*belt].lanes;
     // a hand on its way to a stack goes for that one while it stands in reach, also when another one comes into reach
-    if let Some((arm, (index, before))) = ins.arm.as_mut().and_then(|arm| arm.lock.take().map(|lock| (arm, lock))) {
+    if let Some((arm, (index, before))) = ins.arm.as_mut().and_then(|arm| arm.went_for(tick - 1).map(|stack| (arm, stack))) {
+        arm.lock = None;
         let lane = &mut lanes[belt_lanes[index]];
         if ins.held.is_some() && lane.item == Some(item) {
             let stock = &mut all_stocks[stocks[index]];
@@ -1207,6 +1208,12 @@ mod tests {
     /// An inserter of the kind beside a turbo belt whose two lanes are empty fed lanes, into a chest, with `held` iron
     /// plates in its hand over the belt: a part hand on a dry lane
     fn part_hand_on_a_dry_lane(prototype: &str, quality: &str, held: f64) -> (World, usize) {
+        let (w, k) = part_hand_over_empty_lanes(prototype, quality, held);
+        assert!(w.inserters[k].turning.is_some(), "an arm that turns and extends");
+        (w, k)
+    }
+
+    fn part_hand_over_empty_lanes(prototype: &str, quality: &str, held: f64) -> (World, usize) {
         use crate::config::{build_of, config_of_value, world_of, RadiusTable};
         use crate::world::belts::Stock;
         let lane = serde_json::json!({"ingredient": {"name": "iron-plate", "quality": "normal"},"stack_size":4,"lane_end":{"kind":"infinite"}});
@@ -1226,7 +1233,6 @@ mod tests {
             w.belts.stocks[s] = Stock::Fed { stacks: vec![], speed: 32.0, length: 256.0, dead_end: false, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY };
         }
         let ins = &mut w.inserters[k];
-        assert!(ins.turning.is_some(), "an arm that turns and extends");
         let iron = ins.items[0];
         ins.held = Some((iron, held));
         ins.phase = InserterPhase::Pickup;
@@ -1254,6 +1260,35 @@ mod tests {
         let (mut w, k) = part_hand_on_a_dry_lane("stack-inserter", "normal", 4.0);
         assert_eq!(ticks_over_the_belt(&mut w, k, 200), None);
         assert_eq!(w.inserters[k].held.map(|held| held.1), Some(4.0));
+    }
+
+    #[test]
+    fn a_calibrated_arm_gives_its_stack_up_while_the_supply_is_withheld() {
+        let (mut w, k) = part_hand_over_empty_lanes("stack-inserter", "legendary", 4.0);
+        let Pickup::Belt { belt, ref stocks, .. } = w.inserters[k].pickup else { unreachable!() };
+        let (near, far) = (stocks[0], stocks[1]);
+        let iron = w.inserters[k].items[0];
+        let fed = |stacks: Vec<(f64, f64)>| Stock::Fed { stacks, speed: 8.0, length: 256.0, dead_end: false, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY };
+        w.belts.stocks[near] = fed(vec![(304.0, 4.0)]);
+        w.belts.stocks[far] = fed(vec![(240.0, 4.0), (304.0, 4.0)]);
+        let arm = w.inserters[k].arm.as_mut().expect("the calibrated arm");
+        (arm.radius, arm.last_move_tick) = (Some(100.0), 0.0);
+        w.run_tick().unwrap();
+        assert_eq!(w.inserters[k].arm.as_ref().unwrap().lock, Some((1, 232.0)), "it goes for the first stack of the far lane");
+        w.belts.belts[belt].withheld[iron] = true;
+        for _ in 2..=8 { w.run_tick().unwrap(); }
+        assert_eq!(w.inserters[k].held, Some((iron, 4.0)));
+        w.belts.belts[belt].withheld[iron] = false;
+        // now a stack of each lane is at 232, the far one the stack behind, and the arm is between the two
+        w.inserters[k].arm.as_mut().unwrap().radius = Some(275.0);
+        w.run_tick().unwrap();
+        assert_eq!(w.inserters[k].held, Some((iron, 8.0)));
+        let mut standing = |stock: usize| {
+            let mut stacks = Vec::new();
+            w.belts.stocks[stock].stacks_with(9, &mut [], &mut stacks);
+            stacks
+        };
+        assert_eq!((standing(near), standing(far)), (vec![], vec![(168.0, 4.0), (232.0, 4.0)]), "it takes the near lane's stack");
     }
 
     #[test]

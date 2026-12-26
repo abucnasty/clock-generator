@@ -386,7 +386,7 @@ fn project_advanced(
         waits_for_sink: ins.waits_for_sink,
         held: ins.held.map(|(i, n)| (i, json_word(n))),
         arm: match (ins.held, &ins.arm) {
-            (Some((i, n)), Some(arm)) if n < ins.hand_size_of[i] => Some((arm.radius.map(word), arm.last_move_tick == tick as f64, arm.lock.map(|(lane, position)| (lane, word(position))))),
+            (Some((i, n)), Some(arm)) if n < ins.hand_size_of[i] => Some((arm.radius.map(word), arm.last_move_tick == tick as f64, arm.went_for(tick).map(|(lane, position)| (lane, word(position))))),
             _ => None,
         },
         turning: ins.turning.as_ref().map(|arm| turning_key(arm, ins.held.is_some(), ins.swing_ticks, tick, word)),
@@ -616,7 +616,7 @@ pub(crate) fn drill_warmup_key(world: &mut World, whole_items: fn(f64) -> bool) 
         ]);
         if let Some(arm) = &a.arm {
             words.extend([arm.radius.map_or(u64::MAX, f64::to_bits), u64::from(arm.last_move_tick == world.tick as f64)]);
-            words.extend(arm.lock.map_or([u64::MAX; 2], |(lane, position)| [lane as u64, position.to_bits()]));
+            words.extend(arm.went_for(world.tick).map_or([u64::MAX; 2], |(lane, position)| [lane as u64, position.to_bits()]));
         }
     }
     for m in &world.machines {

@@ -605,11 +605,17 @@ pub struct Arm {
     pub extension: f64,
     pub radius: Option<f64>,
     pub last_move_tick: f64,
-    /// The stack a hand is still on its way to: (lane index, its position in the last update)
+    /// The stack a hand is still on its way to: (lane index, its position at `last_move_tick`)
     pub lock: Option<(usize, f64)>,
 }
 
 impl Arm {
+    /// The stack the arm went for at `tick`. In an update in which it does not move, as when the belt's supply is
+    /// withheld, it gives its stack up.
+    pub fn went_for(&self, tick: i64) -> Option<(usize, f64)> {
+        self.lock.filter(|_| self.last_move_tick == tick as f64)
+    }
+
     pub fn try_collect(&mut self, tick: i64, target: f64, new_hand: bool) -> bool {
         let now = tick as f64;
         let Some(mut radius) = self.radius.filter(|_| !new_hand) else {
