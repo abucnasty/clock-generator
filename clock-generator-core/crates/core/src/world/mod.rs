@@ -12,7 +12,7 @@ mod machine;
 
 pub use container::{Container, ContainerKind, SlotCell, SlotFilter};
 pub use control::{
-    clock_ask, next_change_after, next_due, Base, ChestInput, ClockMemo, Control, ControlKind, FloatClock,
+    clock_ask, next_change_after, next_due, Base, ClockMemo, Control, ControlKind, FloatClock, MachineInput,
     Node, NodeMemo,
 };
 pub(crate) use drill::advance_bar;

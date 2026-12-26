@@ -559,6 +559,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
     const clocks = fields.inserter_clocks ?? {};
     const inserter_clocks = new Map<string, InserterClock>(Object.entries(clocks).map(([id, c]) => [id, {
         inserter_id: idOf(id), kind: c.kind, modulus: c.modulus, own_clock: c.own_clock, window: OpenRange.from(c.window.start, c.window.end),
+        ...(c.windows !== undefined && { windows: c.windows.map(window => OpenRange.from(window.start, window.end)) }),
     }]));
     for (const [id, clock] of ownWindowClocks(config, duration.ticks)) inserter_clocks.set(id, clock);
     // the late output hands in the order the controls were made, the context's inserters' (`orderInsertersDownstreamFirst` of the

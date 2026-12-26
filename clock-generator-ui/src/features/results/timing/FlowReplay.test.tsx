@@ -161,7 +161,7 @@ it('shares one playhead across clocks and holds the shorter replay at its last r
     expect(ruler.getAttribute('aria-valuenow')).toBe('20');
     expect(screen.getByText('Not recorded at tick 20.').parentElement?.textContent).toContain('ends at tick 19');
     // Programmed windows repeat even when the shorter recording has ended.
-    expect(document.querySelector('[data-on-now]')?.textContent).toMatch(/^On at tick 20: Inserters 2 .*: Inserters 1, 2$/);
+    expect(document.querySelector('[data-on-now]')?.textContent).toMatch(/^On at tick 20: Inserters 2, drill 1 .*: Inserters 1, 2, drill 1$/);
     fireEvent.keyDown(ruler, { key: 'ArrowLeft' });
     expect(ruler.getAttribute('aria-valuenow')).toBe('19');
     expect(screen.queryByText(/Not recorded at tick/)).toBeNull();

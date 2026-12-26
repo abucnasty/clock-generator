@@ -217,8 +217,8 @@
               "denominator": 10000000000000
             },
             "per_second": {
-              "numerator": 882671752701731,
-              "denominator": 135131035651
+              "numerator": 4919905891136860,
+              "denominator": 753204094659
             },
             "main": true,
             "stochastic": false

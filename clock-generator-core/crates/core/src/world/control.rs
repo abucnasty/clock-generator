@@ -1,4 +1,4 @@
-use super::{Container, InvKind, Item, Machine, World};
+use super::{Container, Item, Machine, World};
 
 /// A window clock whose position and inclusive bounds stay in floating-point ticks.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,17 +51,20 @@ pub enum ControlKind {
     Planned(Vec<Node>),
 }
 
-/// The inventory read by a chest-fed inserter's latch (`quantityPutInOf`).
+/// The inventory of a machine that a planner's control reads for an item put into it (`quantityPutInOf`).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ChestInput {
+pub enum MachineInput {
     Ingredient,
+    /// An ingredient that the machine also makes, which it keeps apart from its products
+    SelfIngredient,
     Fuel,
 }
 
-impl ChestInput {
+impl MachineInput {
     fn quantity(self, machine: &Machine, item: Item) -> f64 {
         match self {
             Self::Ingredient => machine.inventory.get(item),
+            Self::SelfIngredient => machine.self_inventory.get(item),
             Self::Fuel => machine.fuel_inventory.get(item),
         }
     }
@@ -88,14 +91,14 @@ pub enum Node {
     /// less than allowed and `slack`. `start` is the absolute tick the run's relative ticks count from.
     SpanBudget { items: f64, span_ticks: f64, exact_span: Option<crate::fraction::Fraction>, slack: f64, span: Option<f64>, allowed: f64, start: i64 },
     /// `fromChestToMachineForItem`'s base: the chest gives the item and the machine holds less than `below` of it
-    ChestFeeds { container: usize, machine: usize, input: ChestInput, item: Item, below: f64 },
+    ChestFeeds { container: usize, machine: usize, input: MachineInput, item: Item, below: f64 },
     /// `fromChestToMachineForItem`'s release: the machine holds its limit of the item, or the chest is empty
-    ChestStops { container: usize, machine: usize, input: ChestInput, item: Item, limit: f64 },
-    /// `forDrill`'s base lambda: what the machine holds of the item (`quantityPutInOf`, inventory `kind`) less `minus` is
+    ChestStops { container: usize, machine: usize, input: MachineInput, item: Item, limit: f64 },
+    /// `forDrill`'s base lambda: what the machine holds of the item (`quantityPutInOf`, `input`) less `minus` is
     /// below `below`
-    PutInBelow { machine: usize, kind: InvKind, item: Item, minus: f64, below: f64 },
-    /// `forDrill`'s release: the machine holds at least `at_least` of the item (`quantityPutInOf`, inventory `kind`)
-    PutInAtLeast { machine: usize, kind: InvKind, item: Item, at_least: f64 },
+    PutInBelow { machine: usize, input: MachineInput, item: Item, minus: f64, below: f64 },
+    /// `forDrill`'s release: the machine holds at least `at_least` of the item (`quantityPutInOf`, `input`)
+    PutInAtLeast { machine: usize, input: MachineInput, item: Item, at_least: f64 },
     /// `sourceIsGreaterThan`: `floor(amount_per_craft + quantity) >= hand`, the machine's main product counted in
     /// its inventory, the sum a Fraction's
     OutputReady { machine: usize, item: Item, per_craft: crate::fraction::Fraction, hand: f64, kept: NodeMemo },
@@ -112,12 +115,12 @@ pub enum Node {
     /// and the hands of each item dropped so far, counted when the hand's item changes from it. In the tree, no node's child.
     HandsDropped { held: Option<Item>, counts: Vec<(Item, f64)> },
     /// `fromBeltToMachine`'s refill of one item (its lambda): on where what the machine holds of the item (`quantityPutInOf`,
-    /// inventory `kind`) less `minus` falls below `below`, off at `limit` or once `planned` hands were dropped since it
+    /// `input`) less `minus` falls below `below`, off at `limit` or once `planned` hands were dropped since it
     /// came on (`before` the count then). `counter` is the index of the inserter's `HandsDropped`.
-    BeltRefill { counter: usize, machine: usize, kind: InvKind, item: Item, limit: f64, minus: f64, below: f64, planned: f64, refilling: bool, before: f64 },
-    /// `latchedUntilLessThanMinimum`'s base: the machine holds at most `at_most` of the item (`quantityPutInOf`, inventory
-    /// `kind`)
-    PutInAtMost { machine: usize, kind: InvKind, item: Item, at_most: f64 },
+    BeltRefill { counter: usize, machine: usize, input: MachineInput, item: Item, limit: f64, minus: f64, below: f64, planned: f64, refilling: bool, before: f64 },
+    /// `latchedUntilLessThanMinimum`'s base: the machine holds at most `at_most` of the item (`quantityPutInOf`,
+    /// `input`)
+    PutInAtMost { machine: usize, input: MachineInput, item: Item, at_most: f64 },
 }
 
 fn budget_span_at(elapsed: i64, span_ticks: f64, exact_span: Option<crate::fraction::Fraction>) -> f64 {
@@ -204,8 +207,8 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
         &mut Node::ChestStops { container, machine, input, item, limit } => {
             input.quantity(&machines[machine], item) >= limit || containers[container].is_empty()
         }
-        &mut Node::PutInBelow { machine, kind, item, minus, below } => machines[machine].inv(kind).get(item) - minus < below,
-        &mut Node::PutInAtLeast { machine, kind, item, at_least } => machines[machine].inv(kind).get(item) >= at_least,
+        &mut Node::PutInBelow { machine, input, item, minus, below } => input.quantity(&machines[machine], item) - minus < below,
+        &mut Node::PutInAtLeast { machine, input, item, at_least } => input.quantity(&machines[machine], item) >= at_least,
         Node::OutputReady { machine, item, per_craft, hand, kept } => {
             // Math.floor(amount_per_craft.add(quantity).toDecimal()): a count of items always reads as a fraction; a
             // function of the count's bits, so the last answer is kept by them
@@ -235,7 +238,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
         &mut Node::ChestFullFor { container, item } => containers[container].is_full_for(item),
         // no node's child: never asked (its refills count through it)
         Node::HandsDropped { .. } => true,
-        &mut Node::BeltRefill { counter, machine, kind, item, limit, minus, below, planned, refilling, before } => {
+        &mut Node::BeltRefill { counter, machine, input, item, limit, minus, below, planned, refilling, before } => {
             // countDroppedHands: one hand of the item last seen where the hand now holds another or none
             let dropped = match &mut nodes[counter] {
                 Node::HandsDropped { held: seen, counts } => {
@@ -252,7 +255,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
                 }
                 _ => 0.0,
             };
-            let put_in = machines[machine].inv(kind).get(item);
+            let put_in = input.quantity(&machines[machine], item);
             let on = if refilling { !(put_in >= limit || dropped - before >= planned) } else { put_in - minus < below };
             if let Node::BeltRefill { refilling: r, before: b, .. } = &mut nodes[i] {
                 if !refilling && on {
@@ -262,7 +265,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
             }
             on
         }
-        &mut Node::PutInAtMost { machine, kind, item, at_most } => machines[machine].inv(kind).get(item) <= at_most,
+        &mut Node::PutInAtMost { machine, input, item, at_most } => input.quantity(&machines[machine], item) <= at_most,
     }
 }
 
@@ -899,8 +902,8 @@ mod tests {
             Node::ChestFeeds { container: 0, machine: 0, input, item, below: 2.0 },
             Node::ChestStops { container: 0, machine: 0, input, item, limit: 5.0 },
         ];
-        let mut fuel = latch(ChestInput::Fuel, coal);
-        let mut ingredient = latch(ChestInput::Ingredient, ore);
+        let mut fuel = latch(MachineInput::Fuel, coal);
+        let mut ingredient = latch(MachineInput::Ingredient, ore);
         let ask = |nodes: &mut [Node], machines: &[Machine], chests: &[Container]| node_ask(nodes, 0, machines, chests, 0, 0.0, None);
 
         machines[0].inventory.set(coal, 5.0);

@@ -29,10 +29,8 @@ import { laneKey } from "../../entities/traits/lane";
 import { PlacementTrait } from "../../entities/traits/placement";
 import { ProductionTrait } from "../../entities/traits/production";
 import { ratioOf } from "../../entities/traits/ratio";
-import { stacksOf } from "../../entities/traits/timing";
 import { TRAIT_BASIS } from "../../entities/traits/trait-basis";
 import { beltOutputOf, fastestSingleItemHand } from "./belt-output";
-import { dropSpotLaneOf } from "../../common/belt-drop-spot";
 
 /** The standings, best first: a floor stands only from "measured" up (P3 2.2 item 4) */
 const STANDINGS: readonly FactsStanding[] = ["measured", "game-rule", "game-data", "config", "derived", "assumed", "label"];
@@ -108,10 +106,9 @@ function landsIn(sink: InserterConfig["sink"], item: ItemRef, traits: ConfigTrai
 
 /**
  * The edges of an inserter, one per item it carries, in the order it takes them. The lane it takes an item from is the
- * lane of its source belt that carries the item, its nearest lane where both do; the lane it drops on is the config's
- * drop spot (`sink.drop.lane`) where it names one, else the lane its hand of the item is rounded to (timing.by_item's
- * sink lane). For a proven single-item cadence, the floor and ceiling use the fastest legal hand. The other floors
- * use the traits, with an explicit drop spot's own stack size where it differs from the hand lane.
+ * lane of its source belt that carries the item, its nearest lane where both do; the lane it drops on is the lane its
+ * hand of the item is rounded to (timing.by_item's sink lane). For a proven single-item cadence, the floor and ceiling
+ * use the fastest legal hand. The other floors are the traits'.
  */
 function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, traits: ConfigTraits,
     outputOf: ReturnType<typeof beltOutputOf>, belts_of_fillers: ReadonlyMap<number, number>): InserterEdge[] {
@@ -123,23 +120,20 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
             : near !== null && timing.source_lanes.includes(near) ? near
                 : timing.source_lanes[0] ?? laneKey(source.id, source.near_lane ?? 1);
         const to = sink.type !== EntityType.BELT ? endKey(sink)
-            : sink.drop !== undefined ? laneKey(sink.id, dropSpotLaneOf(sink.drop))
-                : timing.sink_lane ?? laneKey(sink.id, 1);
+            : timing.sink_lane ?? laneKey(sink.id, 1);
         const splitter_feeders = source.type === EntityType.BELT ? (source.splitter_feeds ?? []).flatMap(feed =>
             sameItem(feed.item, item) && feed.belt !== source.id && belts_of_fillers.get(feed.inserter) === feed.belt
                 && timing.source_lanes.includes(laneKey(source.id, feed.lane))
                 ? [EntityId.forInserter(feed.inserter).id] : []) : [];
-        // a drop spot on another lane than the one the trait times the drop on
-        const moved = sink.type === EntityType.BELT && to !== timing.sink_lane;
         const pickup = standing(timing.floor.pickup, FLOOR_STANDING.pickup);
         const output = outputOf(config, id, item, t.hand.max_belt_stack_size);
         const fastest = output?.cadence && pickup !== null && hand > 0
             ? fastestSingleItemHand(output.speed, hand, pickup, t.timing.rotation_ticks) : null;
-        const drop = standing(fastest?.drop ?? (moved ? stacksOf(hand, (traits[to] as LaneTraits).lane.stack) : timing.floor.drop), FLOOR_STANDING.drop);
+        const drop = standing(fastest?.drop ?? timing.floor.drop, FLOOR_STANDING.drop);
         const floor: EdgeFloorFacts = {
             pickup,
             drop,
-            cycle: standing(pickup === null || drop === null ? null : fastest?.cycle ?? (moved ? pickup + 2 * t.timing.rotation_ticks + drop : timing.floor.cycle),
+            cycle: standing(pickup === null || drop === null ? null : fastest?.cycle ?? timing.floor.cycle,
                 FLOOR_STANDING.cycle),
         };
         const { prototype, quality, nominal, research, items, full_hand, wait_for_full_hand, grab_less_to_match_belt_stack, max_belt_stack_size } = t.hand;
@@ -162,7 +156,7 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
             ...(fastest !== null && { timed_belt_hand: fastest.hand }),
             ...(output !== null && output.lanes.length > 0 && { output_lanes: output.lanes }),
             ceiling: floor.cycle === null ? null
-                : moved || fastest !== null ? ratioOf(fraction((fastest?.hand ?? hand) * 60).divide(floor.cycle))
+                : fastest !== null ? ratioOf(fraction(fastest.hand * 60).divide(floor.cycle))
                     : t.throughput.by_item[index].items_per_second_ceiling,
             belt_pickup_calibrated: t.timing.belt_pickup_calibrated,
             enable_latency_ticks: t.timing.enable_latency_ticks,
