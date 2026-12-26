@@ -1,6 +1,7 @@
 import { itemRef, ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
+import { laneFactsOfConfig } from "../entities/traits/build-traits";
 import { filterRowsOf } from "./belt-buffer";
 import { feedsOf } from "./inserter-scope";
 import { chestAsModelled } from "./modelled-chest";
@@ -60,17 +61,20 @@ function isUsedUp(config: Config, item: ItemRef, chest_id: number): boolean {
 
 /**
  * Whether what an inserter puts there goes on for good: into an infinity chest, or onto a belt where each lane that the item
- * can land on goes on. A lane that states no end is a dead end where an inserter takes from the belt (`lane_end`).
+ * can land on has an infinite end (`laneFactsOfConfig`). An unknown end does not show it, nor does a lane that states no end
+ * on a belt that an inserter takes from.
  */
 function neverFills(config: Config, sink: Config["inserters"][number]["sink"], item: ItemRef): boolean {
     if (sink.type === "chest") return config.chests?.some(chest => chest.id === sink.id && chestAsModelled(config, chest).type === "infinity-chest") === true;
     const belt = sink.type === "belt" && config.belts.find(({ id }) => id === sink.id);
     if (!belt) return false;
     const lane_of_drop = sink.type === "belt" ? sink.drop?.lane : undefined;
-    const listed = belt.lanes.filter((lane, index) => lane_of_drop === undefined ? sameItem(lane.ingredient, item) : index + 1 === lane_of_drop);
+    const lanes = belt.lanes.map((lane, index) => ({ lane, number: index + 1 as 1 | 2 }));
+    const listed = lanes.filter(({ lane, number }) => lane_of_drop === undefined ? sameItem(lane.ingredient, item) : number === lane_of_drop);
     const taken = config.inserters.some(({ source }) => source.type === "belt" && (source.id === belt.id || source.splitter_feeds?.some(feed => feed.belt === belt.id)));
-    return (listed.length > 0 ? listed : belt.lanes).every(lane => lane.lane_end ? lane.lane_end.kind !== "dead_end"
-        : ("consumption_per_second" in lane && lane.consumption_per_second !== undefined) || !taken);
+    const facts = laneFactsOfConfig(config);
+    return (listed.length > 0 ? listed : lanes).every(({ lane, number }) => facts.of(belt.id, number).lane_end.kind === "infinite"
+        && (!taken || lane.lane_end !== undefined || ("consumption_per_second" in lane && lane.consumption_per_second !== undefined)));
 }
 
 /**

@@ -226,6 +226,27 @@ describe("a mining drill that drops straight into a rocket silo", () => {
                 ...(products ? [{ id: 32, source: end("machine", 2), sink: products, stack_size: 1 }] : [])] }))).toBe(fills);
     });
 
+    // the inserter puts the plates on lane 2; the ends are those that the lane facts give (unstated-lane-end.test.ts)
+    it.each<{ name: string; fills: boolean; own: [item: string | null, end?: string]; other: [item: string | null, end?: string] }>([
+        { name: "a lane that states no end", fills: false, own: ["copper-plate"], other: ["iron-plate", "dead_end"] },
+        { name: "an empty lane beside a dead end, whose end it has", fills: true, own: [null], other: ["iron-plate", "dead_end"] },
+        { name: "an empty lane beside a lane that goes on", fills: false, own: [null], other: ["iron-plate", "infinite"] },
+        { name: "a lane whose end the build does not show", fills: true, own: ["copper-plate", "unknown"], other: ["iron-plate", "infinite"] },
+    ])("says that copper plates fill the silo in the end: $fills, where an inserter puts them onto $name", ({ fills, own, other }) => {
+        const config = built({ fillers: ["copper-plate"] });
+        const belt = { id: 50, type: "turbo-transport-belt", lanes: [other, own].map(([item, kind]) => ({ ingredient: item && itemRef(item), stack_size: 4, ...(kind && { lane_end: { kind } }) })) };
+        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, belts: [...config.belts, belt],
+            inserters: [...config.inserters, { id: 30, source: end("chest", 1), sink: { ...end("belt", 50), drop: { lane: 2, position: 0.5 } }, filters: [itemRef("copper-plate")], stack_size: 1 }] }))).toBe(fills);
+    });
+
+    it.each([{ request_count: 100, fills: true }, { request_count: 0, fills: false }])("counts a chest as a source of copper plates only where it supplies them: $request_count", ({ request_count, fills }) => {
+        const config = built({});
+        // the ore keeps the chest a source; the drill brings the same ore
+        const supply = { id: 40, type: "infinity-chest", item_filter: [{ item_name: itemRef("iron-ore"), request_count: 100 }, { item_name: itemRef("copper-plate"), request_count }] };
+        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, chests: [...config.chests!, supply],
+            inserters: [...config.inserters, { id: 30, source: end("chest", 40), sink: end("chest", 1), stack_size: 1 }] }))).toBe(fills);
+    });
+
     it.each([{ type: "car" }, { type: "belt" }])("does not ask where a single cargo goes: one ore over a $type to the target machine", ({ type }) => {
         const config = built({}), way = end(type === "car" ? "chest" : "belt", 50);
         expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config,
