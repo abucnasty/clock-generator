@@ -113,6 +113,14 @@ describe("a lane the copies share, beside an export at a fixed rate", () => {
         expect(targetRateMaxOf(build(1, { supply: 40 }))!.per_copy_per_second).toBe(0);
     });
 
+    it("counts a rate up to 2^-40 a second for each copy as 0, though the check accepts it", () => {
+        // 7.5e-13 a second for each of two copies: one item in 42,000 years
+        const config = { gears: 0.00001, supply: 0.00004000000225 };
+        expect(accepted(build(1.5e-12, config))).toBe(true);
+        expect(targetRateMaxOf(build(1, config))!.per_copy_per_second).toBe(0);
+        expect(targetRateMaxOf(build(1, { ...config, supply: 0.00004 }))!.per_copy_per_second).toBe(0);
+    });
+
     it("finds the rate where a need does not grow in a straight line: fuel is rounded up to parts of a hand", () => {
         const steel = (rate: number) => ConfigSchema.parse({ format: 2, setpoint: { item: n("steel-plate"), items_per_second: rate, copies: 2 }, chests,
             machines: [{ id: 1, recipe: n("iron-plate"), prototype: "steel-furnace", crafting_speed: 200, productivity: 0, fuel: n("coal") },

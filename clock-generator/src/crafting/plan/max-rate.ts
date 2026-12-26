@@ -93,7 +93,10 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
 const NEAR = 1e-12;
 /** The least rate the search asks for: a decimal much smaller cannot be read as a fraction */
 const LEAST_RATE = 1e-5;
-/** A rate per copy on the line up to this is 0: the denominators of rounded fractions go to 2^40, so none finer can be planned */
+/**
+ * A rate per copy up to this is named as 0, also where the check would accept it: it is one item in more than 30,000 years, and
+ * rounded fractions, whose denominators go to 2^40, can leave as much on a lane that is used up
+ */
 const NOISE = 2 ** -40;
 /** How far below a round number that does not hold the search names its rate, as a part of it: past the rounding of the page */
 const BELOW_ROUND = 1e-5;
