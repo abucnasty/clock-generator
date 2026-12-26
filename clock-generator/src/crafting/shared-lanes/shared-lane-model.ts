@@ -212,6 +212,13 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         const node = traits[id];
         return node.kind === "machine" || node.kind === "drill" ? node.yield.results.filter(result => result.product_kind !== "fluid").map(result => result.item) : [];
     };
+    /** The items a chest gives without anything put into it: the rows of an infinity chest, or what a car or a silo holds at the start */
+    const own_items = new Map((config.chests ?? []).map(chest => [EntityId.forChest(chest.id).id,
+        chest.type === "infinity-chest" ? filterRowsOf(chest).filter(row => row.request_count > 0).map(row => row.item_name)
+            : "contents" in chest ? (chest.contents ?? []).filter(content => content.count > 0).map(content => content.item) : []] as const));
+    const ownItems = (id: string): readonly ItemRef[] => own_items.get(id) ?? [];
+    /** The belts of which no lane names its item */
+    const blank_belts = new Set(config.belts.filter(belt => belt.lanes.every(lane => lane.ingredient === null)).map(belt => EntityId.forBelt(belt.id).id));
     /** What moves items (`id`: an inserter, a machine that places its results, a drill), between which entities, and which items */
     const all_moves = [
         ...config.inserters.map((inserter, index) => ({ id: EntityId.forInserter(inserter.id ?? index + 1).id, from: endId(inserter.source), to: endId(inserter.sink), items: [...carried(index)] })),
@@ -219,18 +226,21 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
             .map(({ id, to }) => ({ id, from: id, to, items: madeBy(id) })),
         ...(config.drills?.configs ?? []).map(drill => ({ id: EntityId.forDrill(drill.id).id, to: endId(drill.target) }))
             .map(({ id, to }) => ({ id, from: id, to, items: madeBy(id) })),
-    ].map(move => ({ ...move, unknown: move.items.length === 0, items: move.items.filter(item => (!machines.has(move.from) || includes(madeBy(move.from), item))
+    ].map(move => ({ ...move, unknown: move.items.length === 0 && (chests.has(move.from) || blank_belts.has(move.from)), items: move.items.filter(item => (!machines.has(move.from) || includes(madeBy(move.from), item))
         // a filter or a machine that places its results can name an item that the machine at the end does not take in
         && (!machines.has(move.to) || traitsOfMachine(traits, move.to).input_limits.limits.some(limit => sameItem(limit.item, item)))) }));
-    // a filter can also name an item that never comes into the chest it takes from
+    // a chest gives what it has itself and what is brought into it; an infinity chest that supplies items gives only its own
     for (let changed = true; changed;) {
         changed = false;
         for (const move of all_moves) {
-            const into = chests.has(move.from) && !stocks.has(move.from) ? all_moves.filter(({ to }) => to === move.from) : [];
-            if (into.length === 0 || into.some(({ unknown }) => unknown)) continue;
-            const items = move.items.filter(item => into.some(it => includes(it.items, item)));
-            if (items.length < move.items.length) changed = true;
+            if (!chests.has(move.from)) continue;
+            const into = stocks.has(move.from) ? [] : all_moves.filter(({ to }) => to === move.from);
+            const from_outside = !stocks.has(move.from) && into.length === 0 && ownItems(move.from).length === 0;
+            if (from_outside || into.some(({ unknown }) => unknown)) continue;
+            const items = move.items.filter(item => includes(ownItems(move.from), item) || into.some(it => includes(it.items, item)));
+            if (items.length < move.items.length || move.unknown) changed = true;
             move.items = items;
+            move.unknown = false;
         }
     }
     /** The transfers that can happen. One without items is one whose items are not known; a taker of a shared lane always stays in the list */
@@ -328,7 +338,7 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
     } while (stuck.length > 0);
     const brought_keys = new Set(needs.map(need => need.key)), filled = new Set<string>();
     /** Whether an item is in the place that a transfer takes it from: in a chest, only when something held brings it there, or nothing in the build does */
-    const isIn = (from: string, item: ItemRef) => !chests.has(from) || !brought_keys.has(keyOf(from, item)) || filled.has(keyOf(from, item));
+    const isIn = (from: string, item: ItemRef) => !chests.has(from) || includes(ownItems(from), item) || !brought_keys.has(keyOf(from, item)) || filled.has(keyOf(from, item));
     // a chest can be filled by an inserter that this adds, so it goes on until none is added
     for (let size = -1; size < held.size + filled.size;) {
         size = held.size + filled.size;
