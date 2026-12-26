@@ -100,9 +100,10 @@ function MachineTable({ machines, run }: { machines: FuelMachinePlan[]; run: Fue
         { header: 'Crafts', align: 'right', cell: machine => percent(machine.crafting_share) },
         { header: 'Effective burn', align: 'right', cell: machine => formatRateText(machine.effective_burn_rate_per_second, { max_decimals: 3 }) },
         { header: 'Per window cycle', align: 'right', cell: machine => formatNumberText(machine.burned_per_window_cycle) },
-        { header: `Limit of ${machines[0]?.insertion_limit} lasts`, align: 'right', cell: machine => machine.insertion_limit_lasted_at_least_ticks === undefined
-            ? ticksAndSeconds(machine.insertion_limit_lasts_ticks)
-            : `at least ${ticksAndSeconds(machine.insertion_limit_lasted_at_least_ticks)}` },
+        { header: 'Limit lasts', align: 'right', cell: machine => `${machine.insertion_limit} ${machine.insertion_limit === 1 ? 'item' : 'items'}, `
+            + (machine.insertion_limit_lasted_at_least_ticks === undefined
+                ? ticksAndSeconds(machine.insertion_limit_lasts_ticks)
+                : `at least ${ticksAndSeconds(machine.insertion_limit_lasted_at_least_ticks)}`) },
         { header: 'Energy use', align: 'right', cell: machine => `${machine.energy_consumption_bonus >= 0 ? '+' : ''}${formatNumberText(machine.energy_consumption_bonus, { max_decimals: 0 })}%` },
         run !== null && { header: 'Simulated burn', align: 'right', cell: machine => {
             const levels = levelsOf(machine);
@@ -196,14 +197,28 @@ function SwingBar({ swing, duration_ticks, inserter_number }: { swing: FuelSwing
     );
 }
 
+/** The recorded swings are this many ticks behind the clock */
+const RECORDING_LAG_TICKS = 2;
+
+/**
+ * The ticks of the run at which the enable windows of a fuel clock open, with one that is open when the run starts (below 0);
+ * none for a saved result that does not say at which tick of the clock its run starts
+ */
+function windowStartsOf({ window, modulus }: FuelInserterPlan, { clockTickAtStart, durationTicks }: FuelRunView): number[] {
+    if (clockTickAtStart === undefined) return [];
+    const starts: number[] = [];
+    let start = (window.start - clockTickAtStart - RECORDING_LAG_TICKS) % modulus;
+    while (start + window.end - window.start < 0) start += modulus;
+    for (; start < durationTicks; start += modulus) starts.push(start);
+    return starts;
+}
+
 /** One fuel inserter over the run: every enable window of its fuel clock, and the windows it swung in */
-function FuelClockRow({ inserter, identity, swings, duration_ticks, description_id }: { inserter: FuelInserterPlan; identity: NoteInserter | undefined; swings: FuelSwing[]; duration_ticks: number; description_id: string }) {
+function FuelClockRow({ inserter, identity, run, description_id }: { inserter: FuelInserterPlan; identity: NoteInserter | undefined; run: FuelRunView; description_id: string }) {
     const { palette, track: TIMELINE_TRACK_COLOR } = useChartColors();
     const WINDOW_COLOR = palette.lightGrey;
-    const window_starts: number[] = [];
-    for (let start = inserter.window.start; start < duration_ticks; start += inserter.modulus) {
-        window_starts.push(start);
-    }
+    const duration_ticks = run.durationTicks;
+    const swings = run.swings[inserter.inserter_id] ?? [];
     const window_ticks = inserter.window.end - inserter.window.start + 1;
 
     return (
@@ -227,7 +242,7 @@ function FuelClockRow({ inserter, identity, swings, duration_ticks, description_
                     preserveAspectRatio="none"
                     sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
                 >
-                    {window_starts.map(start => (
+                    {windowStartsOf(inserter, run).map(start => (
                         // the stroke keeps a window visible when a long run makes it narrower than a pixel
                         <rect
                             key={start} x={start} width={window_ticks} y={0} height={1}
@@ -346,8 +361,7 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
                                 key={inserter.inserter_id}
                                 inserter={inserter}
                                 identity={inserterNumbered(inserters, inserter.inserter_number)}
-                                swings={run.swings[inserter.inserter_id] ?? []}
-                                duration_ticks={durationTicks}
+                                run={run}
                                 description_id={`${summary_id}-inserter-${inserter.inserter_number}`}
                             />
                         ))}

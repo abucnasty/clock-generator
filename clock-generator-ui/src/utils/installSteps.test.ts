@@ -45,6 +45,8 @@ describe('installSteps', () => {
         const cases: [string, Input, InstallStepId, string[]][] = [
             ['says to use the first blueprint of a book', book, 'book', ['Use the first blueprint', 'the book opens on it']],
             ['says how to wire a drill and set it to switch on', drill_only, 'drills', ['"1 drill"', 'Anything > 0']],
+            ['says how a combinator for fuel or a by-product begins', plain, 'wire', ['The count can follow "Fuel:" or "By-product:".']],
+            ['says that one combinator can switch several drills', with_drill, 'wire', ['starts with a count of drills, such as "1 drill", switches those mining drills on']],
             ['says how to set an inserter to switch on', plain, 'enable', ['Anything > 0', 'Enable if']],
             ['names the count in the description and the routes in the wiring reference', plain, 'wire', [
                 'starts with a count of inserters, such as "2 inserters"',

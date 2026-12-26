@@ -367,7 +367,7 @@ export type { BuildToName, ItemWords, TextWords } from '../crafting/names/entity
 export { buildToNameOf, entityNamesInSentence } from '../crafting/names/build-names';
 export { beltBufferChestIdsOf } from '../config/belt-buffer';
 export type { SharedItemDeadlockRisk } from '../crafting/explain/deadlock-risk';
-export { DEFAULT_KICK_START_ITEMS } from '../crafting/explain/kick-start';
+export { DEFAULT_KICK_START_ITEMS, kickStartTaken } from '../crafting/explain/kick-start';
 
 
 export { regionOrbitsOfConfig } from "../crafting/graph/regions";
