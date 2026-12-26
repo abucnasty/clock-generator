@@ -172,7 +172,8 @@ function inserterTraitsOf(
     const { source, sink } = config;
     const items = carriedItems(config, view);
     const sink_lanes = sink.type === EntityType.BELT ? view.beltLanes(sink.id) : undefined;
-    const hands = inserterHands(nominal, items, sink_lanes && { lanes: sink_lanes, prototype });
+    const drop = sink.type === EntityType.BELT ? sink.drop : undefined;
+    const hands = inserterHands(nominal, items, sink_lanes && { lanes: sink_lanes, prototype, drop });
     const hand = inserterHand(prototype, quality, nominal, hands.hand_sizes);
     const sink_lane_traits = sink.type === EntityType.BELT ? lanes.get(sink.id) ?? [] : [];
     const sink_lane_of = new ItemMap<LaneTrait>();

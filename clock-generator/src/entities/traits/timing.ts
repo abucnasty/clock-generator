@@ -25,7 +25,7 @@ export interface TimingItem {
     readonly item: ItemRef;
     /** The lanes of its source belt that carry the item; none for a machine or chest source */
     readonly source_lanes: readonly string[];
-    /** The lane of its sink belt its hand of the item is rounded to; null for a machine or chest sink */
+    /** The lane of its sink belt it drops the item on, which its hand is rounded to (inserterHands); null for a machine or chest sink */
     readonly sink_lane: string | null;
     readonly floor: TimingFloor;
 }

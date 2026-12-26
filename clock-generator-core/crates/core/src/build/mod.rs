@@ -648,6 +648,24 @@ struct Inserter {
     control: Option<EnableControl>,
 }
 
+/// The lane an inserter's drop onto a belt is timed on: the lane of the drop spot, where the config gives one (lane 1 if it
+/// names none, as `world_of` drops). Without one, selectLaneForDrop: the first lane of an item it carries, else the first of
+/// the largest stack
+fn drop_lane_of<'a>(lanes: &'a [BeltLaneOf], spot: Option<DropSpot>, items: &[ItemRef]) -> &'a BeltLaneOf {
+    if let Some(spot) = spot {
+        return &lanes[spot.lane.map_or(0, |lane| lane as usize - 1)];
+    }
+    lanes.iter().find(|l| l.item.as_ref().is_some_and(|item| items.contains(item))).unwrap_or_else(|| {
+        let mut max = &lanes[0];
+        for l in &lanes[1..] {
+            if l.stack > max.stack {
+                max = l;
+            }
+        }
+        max
+    })
+}
+
 fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machines: &[(u64, Machine)], chests: &[(u64, Chest)], belts: &[(u64, Belt)]) -> Res<Inserter> {
     let number = c.id.unwrap_or(index as u64 + 1);
     let id = format!("inserter:{number}");
@@ -850,17 +868,9 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         let hand = match sink_lanes {
             None => capacity,
             Some(lanes) => {
-                // the lane that carries the item, else selectLaneForDrop: the first lane of a carried item, else the
-                // first of the largest stack
-                let lane = lanes.iter().find(|l| l.item.as_ref() == Some(item)).or_else(|| lanes.iter().find(|l| l.item.as_ref().is_some_and(|item| items.contains(item)))).unwrap_or_else(|| {
-                    let mut max = &lanes[0];
-                    for l in &lanes[1..] {
-                        if l.stack > max.stack {
-                            max = l;
-                        }
-                    }
-                    max
-                });
+                // without a drop spot the lane that carries the item comes first
+                let own = lanes.iter().find(|l| c.sink.drop.is_none() && l.item.as_ref() == Some(item));
+                let lane = own.unwrap_or_else(|| drop_lane_of(lanes, c.sink.drop, &items));
                 let put = libm::fminimum(lane.stack, max_belt_stack);
                 if capacity < put {
                     capacity
@@ -1496,22 +1506,13 @@ impl Build {
     }
 
     /// The drop of an inserter's animation: 1 tick into a machine or a chest; onto a belt `Belt.dropDuration` of the lane
-    /// `selectLaneForDrop` picks (the first lane of an item it carries, else the first of the largest stack) and the hand
-    /// of that lane's item, or the smallest hand (inserterHands' belt_drop)
+    /// it drops on (`drop_lane_of`) and the hand of that lane's item, or the smallest hand (inserterHands' belt_drop)
     fn drop_ticks_of(&self, a: &Inserter) -> Res<f64> {
         if a.sink.0 != "belt" {
             return Ok(1.0);
         }
         let belt = &self.belts.iter().find(|(k, _)| *k == a.sink.1).ok_or("the sink belt")?.1;
-        let lane = belt.lanes.iter().find(|l| l.item.as_ref().is_some_and(|item| a.items.contains(item))).unwrap_or_else(|| {
-            let mut max = &belt.lanes[0];
-            for l in &belt.lanes[1..] {
-                if l.stack > max.stack {
-                    max = l;
-                }
-            }
-            max
-        });
+        let lane = drop_lane_of(&belt.lanes, a.drop_spot, &a.items);
         let hand = match a.items.iter().position(|item| lane.item.as_ref() == Some(item)) {
             Some(k) => a.hands[k],
             None => a.hands.iter().fold(a.stack_size, |m, &h| libm::fminimum(m, h)),
@@ -2564,5 +2565,30 @@ mod tests {
         ] {
             assert_eq!(build_error(spot_drops(lanes, [None; 4])).as_deref(), message);
         }
+    }
+
+    /// Gears on both lanes of a belt: the hand of 6 and its drop are those of the lane the drop names, else of lane 1
+    #[test]
+    fn a_drop_is_planned_with_the_stack_size_of_its_lane() {
+        let gear = json!({"name": "iron-gear-wheel", "quality": "normal"});
+        let planned = |stacks: [u8; 2], lane: Option<u8>| {
+            let mut sink = json!({"type": "belt", "id": 1});
+            if let Some(lane) = lane {
+                sink["drop"] = json!({"lane": lane, "position": 0.5});
+            }
+            let config = config_of_value(json!({
+                "setpoint": {"item": gear, "items_per_second": 1, "copies": 1},
+                "machines": [{"id": 1, "recipe": gear, "prototype": "assembling-machine-3", "crafting_speed": 1.25, "productivity": 0}],
+                "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": stacks.map(|stack| json!({"ingredient": gear, "stack_size": stack}))}],
+                "chests": [],
+                "inserters": [{"id": 2, "source": {"type": "machine", "id": 1}, "sink": sink, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 6}],
+            })).expect("the gear build parses");
+            let plan = build_of(&config, &game_data()).expect("the gear build").plan_build();
+            (plan.inserters[0].hands.clone(), plan.inserters[0].drop_ticks.clone())
+        };
+        let (stacks_of_4, stacks_of_1) = ((vec![4.0], Ok(1.0)), (vec![6.0], Ok(9.0)));
+        let got = [([1, 4], Some(2)), ([4, 1], Some(2)), ([4, 1], Some(1)), ([1, 4], Some(1)), ([4, 1], None), ([1, 4], None)]
+            .map(|(stacks, lane)| planned(stacks, lane));
+        assert_eq!(got, [stacks_of_4.clone(), stacks_of_1.clone(), stacks_of_4.clone(), stacks_of_1.clone(), stacks_of_4, stacks_of_1]);
     }
 }
