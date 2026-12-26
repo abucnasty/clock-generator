@@ -1,5 +1,5 @@
 import type { Config, ConversionEntityKind, RepeatedUnitConversionPlan } from 'clock-generator/browser';
-import { remapSplitterFeeds, withoutPastedBuild } from 'clock-generator/light';
+import { followRowNumbers, withoutPastedBuild } from 'clock-generator/light';
 import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from './formData';
 import { formDataToConfig } from './configMapping';
 import { configKeyOf } from '../resultsStaleness';
@@ -52,32 +52,21 @@ export function applyRepeatedUnitConversion(form: ConfigFormData, plan: Repeated
             previous_index = entry.sourceIndex;
         }
     }
-    const idOf = (kind: ConversionEntityKind, id: number): number => {
-        const result = maps[kind].get(id);
-        if (result === undefined) throw new Error('Incomplete conversion reference map');
-        return result;
-    };
-    const endpoint = <T extends { type: 'machine' | 'belt' | 'chest'; id: number }>(end: T): T => ({
-        ...end, id: idOf(end.type === 'machine' ? 'machines' : end.type === 'belt' ? 'belts' : 'chests', end.id),
-    });
     try {
-        const next = sanitizePickupPathPositions({
+        const next = sanitizePickupPathPositions(followRowNumbers({
             ...form,
             ...(form._ground_inserters && { _ground_inserters: remapGroundInserters(form._ground_inserters, (list, id) => maps[list].get(id)) }),
             setpoint: withCopyOffset({ ...form.setpoint, copies: plan.copies }, plan.candidate.setpoint.copy_offset),
             machines: plan.retained.machines.map(it => ({ ...form.machines[it.sourceIndex], id: it.resultId })),
-            inserters: plan.retained.inserters.map(it => {
-                const row = form.inserters[it.sourceIndex];
-                const source = remapSplitterFeeds(endpoint(row.source), (kind, id) => maps[kind].get(id));
-                return { ...row, id: it.resultId, source, sink: endpoint(row.sink) };
-            }),
+            inserters: plan.retained.inserters.map(it => ({ ...form.inserters[it.sourceIndex], id: it.resultId })),
             belts: plan.retained.belts.map(it => ({ ...form.belts[it.sourceIndex], id: it.resultId })),
             chests: plan.retained.chests.map(it => ({ ...form.chests[it.sourceIndex], id: it.resultId })),
-            ...(form.drills && { drills: { ...form.drills, configs: plan.retained.drills.map(it => {
-                const row = form.drills!.configs[it.sourceIndex];
-                return { ...row, id: it.resultId, target: { ...row.target, id: idOf('machines', row.target.id) } };
-            }) } }),
-        });
+            ...(form.drills && { drills: { ...form.drills,
+                configs: plan.retained.drills.map(it => ({ ...form.drills!.configs[it.sourceIndex], id: it.resultId })) } }),
+        // only the plan knows which kept inserter stands for one of a copy left out
+        }, (kind, id) => maps[kind].get(id), () => plan.candidate.output_lines));
+        // the plan's connections are those of the kept copy; without them the form keeps the old ones, and says that they were dropped
+        if (plan.candidate.fluid_topology !== undefined) next.fluid_topology = plan.candidate.fluid_topology;
         // This verifies all candidate rows, references, globals, target and field presence as exported.
         const exported = formDataToConfig(next);
         return sameRecords(withoutPastedBuild(exported), withoutPastedBuild(plan.candidate)) && configKeyOf(exported) === configKeyOf(plan.candidate) ? next : null;

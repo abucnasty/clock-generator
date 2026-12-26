@@ -182,3 +182,31 @@ export class FluidModelError extends Error {
         this.name = "FluidModelError";
     }
 }
+
+/**
+ * The connections of the machines that stay, by their own numbers in the build. Each pool that only machines left out use
+ * goes with its pipes. Undefined where a machine that stays shares a pool with one that goes: which part is whose is not known.
+ */
+export function topologyOfKept(topology: FluidTopology, stays: (machine_id: number) => boolean): FluidTopology | undefined {
+    const machines = topology.machines.filter(row => stays(row.machine_id));
+    if (machines.length === topology.machines.length) return topology;
+    const systemsOf = (rows: FluidTopology["machines"]) => new Set(rows.flatMap(row => row.boxes.map(box => box.system)));
+    const systems = systemsOf(machines);
+    const shared = [...systemsOf(topology.machines.filter(row => !stays(row.machine_id)))].some(id => systems.has(id));
+    if (machines.length === 0 || shared) return undefined;
+    const segments = topology.segments.filter(row => systems.has(row.system));
+    const segment_ids = new Set(segments.map(row => row.id));
+    // a pump between two fluids has no system: it goes with the segments at its ends
+    const pumps = topology.pumps.filter(row => row.system === null
+        ? [row.from, row.to].some(id => id !== null && segment_ids.has(id)) : systems.has(row.system));
+    if (pumps.some(row => [row.from, row.to].some(id => id !== null && !segment_ids.has(id)))) return undefined;
+    const numbers = new Set([...machines, ...pumps, ...segments.flatMap(row => row.storage)].map(row => row.entity_number));
+    return {
+        ...topology, machines, segments, pumps,
+        systems: topology.systems.filter(row => systems.has(row.id)),
+        connections: topology.connections.filter(row => segment_ids.has(row.segment)),
+        boundaries: topology.boundaries.filter(row => segment_ids.has(row.segment)),
+        ...(topology.declared_boundaries && { declared_boundaries: topology.declared_boundaries.filter(row => systems.has(row.pool)) }),
+        diagnostics: topology.diagnostics.filter(row => row.entity_number === undefined || numbers.has(row.entity_number)),
+    };
+}

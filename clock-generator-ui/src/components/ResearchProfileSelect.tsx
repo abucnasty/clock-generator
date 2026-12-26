@@ -13,6 +13,8 @@ interface ResearchProfileSelectProps {
     /** The id of the chosen profile or template */
     value: string;
     onChange: (id: string) => void;
+    /** The chosen profile was picked again, which is no change */
+    onChooseAgain?: () => void;
     label?: string;
     full_width?: boolean;
     /** The small inline form for a header bar: as wide as the chosen name, never the full width */
@@ -20,9 +22,9 @@ interface ResearchProfileSelectProps {
 }
 
 /** The list of research profiles and the two templates, to choose one from. A template is marked as one in the list. */
-export function ResearchProfileSelect({ entries, value, onChange, label = 'Profile', full_width = true, compact = false }: ResearchProfileSelectProps) {
+export function ResearchProfileSelect({ entries, value, onChange, onChooseAgain, label = 'Profile', full_width = true, compact = false }: ResearchProfileSelectProps) {
     const by_id = new Map(entries.map(entry => [entry.id, entry]));
-    const field = <SelectField label={label} fullWidth={compact ? false : full_width} value={value} options={entries.map(entry => entry.id)} onChange={onChange}
+    const field = <SelectField label={label} fullWidth={compact ? false : full_width} value={value} options={entries.map(entry => entry.id)} onChange={onChange} onChooseAgain={onChooseAgain}
         render={id => by_id.get(id)?.name ?? id}
         renderOption={id => <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline', justifyContent: 'space-between', width: '100%' }}>
             <span>{by_id.get(id)?.name ?? id}</span>

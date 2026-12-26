@@ -13,7 +13,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
  */
 
 import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, GenerateClockOptions, LogMessage, Logger, NotMadeClock } from 'clock-generator/browser';
-import { parseFormConfig, withFormItemQualities } from '@/utils/configForm/formConfig';
+import { parseFormConfig, parseSavedForm, withFormItemQualities } from '@/utils/configForm/formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
@@ -386,7 +386,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const { format: _format, ...form } = clock_generator.withReadablePastedBuild(config) as Record<string, unknown>;
     void _format;
     const editable = withoutDestroyedFluidSetpoint(form);
-    const result = parseFormConfig(clock_generator.ConfigSchema, editable);
+    const result = parseSavedForm(clock_generator.ConfigSchema, editable);
     return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(editable)) } : { problem: result.error.message, form };
 }
 

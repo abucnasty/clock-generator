@@ -14,7 +14,7 @@ on Vercel to `https://clock.abucnasty.dev`.
 - You can create API tokens in the Cloudflare account that has the zone `abucnasty.dev`.
 - You can create an environment of the repository and set its secrets with `gh`.
 - You have access to the Vercel project of the old address.
-- Node.js is installed.
+- Node.js and Rust are installed: `npm run build` compiles the Rust core.
 
 ## Procedure
 
@@ -38,8 +38,8 @@ on Vercel to `https://clock.abucnasty.dev`.
    cd clock-generator-ui
    npm ci
    npm run build
-   npx wrangler@4.161.0 login
-   npx wrangler@4.161.0 deploy
+   npx wrangler@4.177.0 login
+   npx wrangler@4.177.0 deploy
    ```
 
    The command makes the Worker `clock-generator`, its DNS record and its certificate on `clock.abucnasty.dev`. Until
@@ -57,7 +57,7 @@ on Vercel to `https://clock.abucnasty.dev`.
 5. Release a version, as in [Release a version](release-a-version.md). The `production` job deploys it to
    `https://clock.abucnasty.dev`.
 
-6. Tell the users that the site moved. The browser keeps **Your builds** for each address: before step 7, a user can
+6. Tell the users that the site moved. The browser keeps **Your configurations** for each address: before step 7, a user can
    open each build at the old address and save it to a file.
 
 7. Deploy the redirect of the old address to Vercel, from a folder that has only `vercel.json`.
