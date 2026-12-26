@@ -1,4 +1,5 @@
-import { configuredPickupLaneLength, pickupLayoutProblem } from '../common/belt-pickup-layout';
+import { configuredPickupLaneLength, malformedPickupLines, pickupLayoutProblem } from '../common/belt-pickup-layout';
+import { BETWEEN_FIELDS } from './between-fields';
 import { normalizePickupCaptureConfig, pickupCaptureProblem } from './pickup-capture';
 import { z } from 'zod';
 import { retiredPeriodSettingMessage, retiredPeriodSettingsIn } from './format';
@@ -482,13 +483,14 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
         context.addIssue({ code: "custom", ...problem });
     }
     // a setpoint counts one output of one recipe, and the engine counts the one it counts today: a pick of another output,
-    // or of a recipe that has no item result, is refused with the code and its data (the page words it)
+    // or of a recipe that has no item result, is refused with the code and its data (the page words it,
+    // and opens a build by the reason, as it does by the mark of a rule between fields)
     if (FactorioDataService.isAvailable() && config.setpoint !== undefined) {
         const { item, counts } = config.setpoint;
         const recipes = config.machines.map(machine => machine.recipe.name);
         const fluid = FactorioDataService.isFluid(item.name);
         if (fluid && item.quality !== "normal") {
-            context.addIssue({ code: "custom", path: ["setpoint", "item"],
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["setpoint", "item"],
                 message: `Fluid "${FactorioDataService.prototypeDisplayName(item.name)}" has no quality; use normal.` });
         } else {
             const invalid_item = !fluid && !FactorioDataService.isItem(item.name);
@@ -510,15 +512,15 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
         const outputs = config.inserters.filter(inserter => inserter.sink.type === TargetType.BELT && config.belts.some(belt =>
             belt.id === inserter.sink.id && belt.lanes.some(lane => sameItem(lane.ingredient, item)))).length;
         for (const problem of outputBeltProblems(config.output_belt, copy_offset, outputs)) {
-            context.addIssue({ code: "custom", path: ["output_belt", ...problem.path], message: problem.message });
+            context.addIssue({ code: "custom", ...problem, path: ["output_belt", ...problem.path] });
         }
     }
     if (config.output_belt !== undefined && config.output_lines !== undefined) {
-        context.addIssue({ code: "custom", path: ["output_lines"], message: "The config states output_belt and output_lines. A config states one of them: "
+        context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["output_lines"], message: "The config states output_belt and output_lines. A config states one of them: "
             + "output_lines is what the import reads from the blueprint, output_belt is written by hand. Remove one." });
     } else if (config.output_lines !== undefined) {
         for (const problem of outputLinesProblems(config.output_lines, config)) {
-            context.addIssue({ code: "custom", path: ["output_lines", ...problem.path], message: problem.message });
+            context.addIssue({ code: "custom", ...problem, path: ["output_lines", ...problem.path] });
         }
     }
     config.inserters.forEach((inserter, index) => {
@@ -526,11 +528,11 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             const path = ["inserters", index, "source", "path_position"];
             const lane_count = config.belts.find(belt => belt.id === inserter.source.id)?.lanes.length ?? 0;
             if ((config.setpoint?.copies ?? 1) > 1) {
-                context.addIssue({ code: "custom", path, message: "Pickup path positions require one copy or less." });
+                context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path, message: "Pickup path positions require one copy or less." });
             }
             for (const lane of ["1", "2"] as const) {
                 if (inserter.source.path_position[lane] !== undefined && Number(lane) > lane_count) {
-                    context.addIssue({ code: "custom", path: [...path, lane], message: "Pickup path position names a lane the belt does not have." });
+                    context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: [...path, lane], message: "Pickup path position names a lane the belt does not have." });
                 }
             }
         }
@@ -538,11 +540,11 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             const source = inserter.source;
             const lane_count = config.belts.find(belt => belt.id === source.id)?.lanes.length;
             const problem = pickupLayoutProblem(source, lane_count);
-            if (problem) context.addIssue({code: "custom", path: ["inserters", index, "source", "pickup_layout"], message: problem});
+            if (problem) context.addIssue({code: "custom", ...(!malformedPickupLines(source.pickup_lane_lines) && BETWEEN_FIELDS), path: ["inserters", index, "source", "pickup_layout"], message: problem});
         }
         if (inserter.source.type === TargetType.BELT && inserter.source.pickup_capture?.status === "supported") {
             const problem = pickupCaptureProblem(inserter.source);
-            if (problem) context.addIssue({code: "custom", path: ["inserters", index, "source", "pickup_capture"], message: problem});
+            if (problem) context.addIssue({code: "custom", ...BETWEEN_FIELDS, path: ["inserters", index, "source", "pickup_capture"], message: problem});
         }
         if (inserter.source.type === TargetType.BELT && inserter.source.drop !== undefined) {
             context.addIssue({
@@ -558,7 +560,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
         if (chest.type === ChestType.INFINITY_CHEST && !chest.item_filter.length && !chest.remove_unfiltered_items
             && config.inserters.some(inserter => inserter.sink.type === TargetType.CHEST && inserter.sink.id === chest.id)
             && beltBufferItemsOf(config, chest.id).length === 0 && !isBeltChestOfNoItem(config, chest)) {
-            context.addIssue({ code: "custom", path: ["chests", index, "item_filter"], params: { editable_chest_settings: true },
+            context.addIssue({ code: "custom", path: ["chests", index, "item_filter"], params: { ...BETWEEN_FIELDS.params, editable_chest_settings: true },
                 message: `Chest ${chest.id}: enable Remove unfiltered items to use an empty infinity chest as an output, or configure a filter.` });
         }
     });
@@ -569,17 +571,17 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             const target = config.machines.find(target => target.id === machine.result_target!.id);
             const path = ["machines", index, "result_target"];
             if (!target) {
-                context.addIssue({ code: "custom", path: [...path, "id"], message: `Machine ${machine.id} places its results into machine ${chest_id}, which is not in the configuration` });
+                context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: [...path, "id"], message: `Machine ${machine.id} places its results into machine ${chest_id}, which is not in the configuration` });
             } else if (target.id === machine.id) {
-                context.addIssue({ code: "custom", path, message: `Machine ${machine.id} cannot place its results into itself. Pick the machine at its output side.` });
+                context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path, message: `Machine ${machine.id} cannot place its results into itself. Pick the machine at its output side.` });
             }
         } else if (!config.chests?.some(chest => chest.id === chest_id)) {
-            context.addIssue({ code: "custom", path: ["machines", index, "result_target", "id"],
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["machines", index, "result_target", "id"],
                 message: `Machine ${machine.id} places its results into chest ${chest_id}, which is not in the configuration` });
         }
         // the prototype's game data says whether it places its results itself; without the data this is checked when it loads
         if (FactorioDataService.isAvailable() && !machinePlacesResults(machine)) {
-            context.addIssue({ code: "custom", path: ["machines", index, "result_target"],
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["machines", index, "result_target"],
                 message: `Machine ${machine.id}${machine.prototype === undefined ? " names no prototype, so it" : ` (${machine.prototype})`} `
                     + "does not place its results itself: only a machine that does (a recycler) has a `result_target`; "
                     + "an inserter takes the results out of any other" });
@@ -589,14 +591,14 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
         if (drill.target.type !== TargetType.CHEST) return;
         const chest_id = drill.target.id;
         if (!config.chests?.some(chest => chest.id === chest_id)) {
-            context.addIssue({ code: "custom", path: ["drills", "configs", index, "target", "id"],
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["drills", "configs", index, "target", "id"],
                 message: `Drill ${drill.id} drops into chest ${chest_id}, which is not in the configuration` });
         }
         // a drill into a chest is on the windows the generator makes for it (AUTO), on its own (CLOCKED) or always on;
         // a condition needs an inserter's hand to read
         const mode = drill.overrides?.enable_control?.mode;
         if (mode === EnableControlMode.CONDITIONAL) {
-            context.addIssue({ code: "custom", path: ["drills", "configs", index, "overrides", "enable_control"],
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["drills", "configs", index, "overrides", "enable_control"],
                 message: `Drill ${drill.id} drops into a chest; its override can be AUTO, CLOCKED or ALWAYS, not ${mode}` });
         }
     });
@@ -604,7 +606,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
     config.belts.forEach((belt, belt_index) => {
         (belt.lanes as readonly { consumption_per_second?: number; lane_end?: unknown }[]).forEach((lane, lane_index) => {
             if (lane.consumption_per_second === undefined || lane.lane_end === undefined) return;
-            context.addIssue({ code: "custom", path: ["belts", belt_index, "lanes", lane_index, "lane_end"],
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["belts", belt_index, "lanes", lane_index, "lane_end"],
                 message: `Lane ${lane_index + 1} of belt ${belt.id} states a consumption rate and a lane end. The consumption rate `
                     + "states what leaves the end of the lane. Remove the lane end." });
         });
@@ -620,13 +622,13 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
                     || (inserter.filter_mode === "blacklist" ? !inserter.filters.some(item => sameItem(item, lane.ingredient)) : inserter.filters.some(item => sameItem(item, lane.ingredient))))
                 ? [inserter.source] : []);
             if (takers.length === 0) {
-                context.addIssue({ code: "custom", path, message: `${name} states supply_tiles ${lane.supply_tiles}, and no inserter takes ${lane.ingredient === null ? "an item" : FactorioDataService.itemErrorLabel(lane.ingredient)} from it. `
+                context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path, message: `${name} states supply_tiles ${lane.supply_tiles}, and no inserter takes ${lane.ingredient === null ? "an item" : FactorioDataService.itemErrorLabel(lane.ingredient)} from it. `
                     + "The supply length is the belt before the first pickup of a lane. Remove supply_tiles." });
                 return;
             }
             const half = Math.max(...takers.map(source => configuredPickupLaneLength(source, lane_index + 1))) / 2;
             if (lane.supply_tiles < half) {
-                context.addIssue({ code: "custom", path, message: `${name} states supply_tiles ${lane.supply_tiles}, less than half the pickup of an inserter that takes from it `
+                context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path, message: `${name} states supply_tiles ${lane.supply_tiles}, less than half the pickup of an inserter that takes from it `
                     + `(${half} tiles): the items would come onto the lane inside the pickup. State the tiles from the middle of the first tile where the items come `
                     + "onto the lane to the middle of copy 1's pickup tile." });
             }
@@ -664,11 +666,11 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             const end = drop.front_end_position;
             const path = ["inserters", index, "sink", "drop", "front_end_position"];
             if (!(end - 1 <= drop.position && drop.position < end)) {
-                context.addIssue({ code: "custom", path, message: "The front drop position must be on the last tile of the belt." });
+                context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path, message: "The front drop position must be on the last tile of the belt." });
                 continue;
             }
             if (belt !== undefined && belt.type !== BeltType.TURBO_TRANSPORT_BELT) {
-                context.addIssue({ code: "custom", path, message: "sink.drop.front_end_position is supported only on turbo belts." });
+                context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path, message: "sink.drop.front_end_position is supported only on turbo belts." });
                 continue;
             }
             const laneUnits = (tiles: number) => Math.sign(tiles) * Math.round(Math.abs(tiles) * 256);
@@ -676,7 +678,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             const position_units = laneUnits(drop.position);
             if (!Number.isFinite(end_units) || !Number.isFinite(position_units) || end_units - position_units !== 179) {
                 context.addIssue({
-                    code: "custom", path,
+                    code: "custom", ...BETWEEN_FIELDS, path,
                     message: `sink.drop.front_end_position: position ${drop.position} must be 179/256 tile before the end after rounding.`,
                 });
                 continue;
@@ -684,7 +686,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             const lane = dropSpotLaneOf(drop);
             const previous = front_ends.get(lane);
             if (previous !== undefined && previous !== end) {
-                context.addIssue({ code: "custom", path, message: `Lane ${lane} of belt ${belt_id} has conflicting front end positions.` });
+                context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path, message: `Lane ${lane} of belt ${belt_id} has conflicting front end positions.` });
             } else {
                 front_ends.set(lane, end);
             }
@@ -696,7 +698,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             const end = front_ends.get(lane);
             if (end !== undefined && drop.position > end) {
                 context.addIssue({
-                    code: "custom", path: ["inserters", index, "sink", "drop", "position"],
+                    code: "custom", ...BETWEEN_FIELDS, path: ["inserters", index, "sink", "drop", "position"],
                     message: `The drop is beyond the end of lane ${lane} of belt ${belt_id}.`
                 });
             }
@@ -705,11 +707,11 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
         const spots = on_belt.flatMap(it => it.sink.drop !== undefined ? [{ ...it, drop: it.sink.drop }] : []);
         const unnamed = spots.filter(it => it.drop.lane === undefined);
         if (unnamed.length > 0 && unnamed.length < spots.length) {
-            context.addIssue({ code: "custom", path: ["inserters", unnamed[0].index, "sink", "drop", "lane"],
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["inserters", unnamed[0].index, "sink", "drop", "lane"],
                 message: `Give every drop onto belt ${belt_id} a lane, or none.` });
         }
         if (unnamed.length > 0 && belt !== undefined && (belt.lanes[0].ingredient === null || belt.lanes[1].ingredient !== null)) {
-            context.addIssue({ code: "custom", path: ["belts", config.belts.indexOf(belt), "lanes"],
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["belts", config.belts.indexOf(belt), "lanes"],
                 message: "A belt whose drops name no lane lists its item on lane 1 and leaves lane 2 empty." });
         }
         const without = on_belt.filter(it => it.sink.drop === undefined);
@@ -718,7 +720,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
         }
         const names = without.map(it => it.inserter.id !== undefined ? String(it.inserter.id) : `at index ${it.index}`);
         context.addIssue({
-            code: "custom",
+            code: "custom", ...BETWEEN_FIELDS,
             path: ["inserters", without[0].index, "sink", "drop"],
             message: `Belt ${belt_id}: inserter ${names.join(", ")} drop(s) on it without \`drop\`, while others have it; ` +
                 "give every inserter that drops on a belt a `drop` (position, and lane where known), or none"

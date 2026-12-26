@@ -70,6 +70,23 @@ describe('pickup type edits and saved assumptions', () => {
         expect(withPickupType(captured, 'side-exit')).not.toHaveProperty('pickup_capture');
         expect(captured.pickup_capture?.status).toBe('supported');
     });
+    it('writes which line each lane is on with a bend, and keeps a mapping that is there', () => {
+        const bends = ['bend-right-open-side', 'bend-right-terminal', 'bend-left-upstream', 'bend-left-open-side', 'bend-left-terminal'] as const;
+        for (const type of bends) {
+            const chosen = withPickupType(source, type);
+            expect(chosen, type).toEqual({ ...source, near_lane: 1, pickup_length: 1, pickup_layout: type, pickup_lane_lines: [1, 2] });
+            const crossed: Source = { ...source, pickup_layout: 'bend-left-upstream', pickup_lane_lines: [2, 1] };
+            expect(withPickupType(crossed, type)).toMatchObject({ near_lane: 2, pickup_lane_lines: [2, 1] });
+            // the upstream pickup of a right bend has no mapping of its own, whatever was chosen before it
+            expect(withPickupType(chosen, 'bend-right-upstream')).toEqual(withPickupType(source, 'bend-right-upstream'));
+            expect(withPickupType(chosen, 'side-straight')).not.toHaveProperty('pickup_lane_lines');
+        }
+        expect(withPickupType(source, 'bend-right-upstream')).not.toHaveProperty('pickup_lane_lines');
+        const captured: Source = { ...source, near_lane: 1, pickup_layout: 'bend-left-terminal', pickup_lane_lines: [1, 2], pickup_capture: supported(4) };
+        expect(withPickupType(captured, 'bend-right-upstream')).toMatchObject({ pickup_lane_lines: [1, 2] });
+        const incomplete: Source = { ...source, near_lane: 1, pickup_layout: 'bend-left-terminal', pickup_capture: supported(4) };
+        expect(withPickupType(incomplete, 'bend-left-terminal')).not.toHaveProperty('pickup_lane_lines');
+    });
     it('does not attach geometry to a machine or chest source', () => {
         for (const type of ['machine', 'chest'] as const) {
             const source = { type, id: 2 };

@@ -43,19 +43,11 @@ function valueAt(config: unknown, path: readonly PropertyKey[]): unknown {
 }
 
 /**
- * Checks the form state (saved in localStorage, or exported to a file) against a schema, accepting values out of
- * bounds: the form can hold values the generator rejects, e.g. 0 items per second or an inserter end left unset after
- * its entity was removed, and shows them to be fixed there. Only a broken structure is rejected.
- *
- * The schema is given by the caller, as only the simulation worker loads the engine.
+ * Whether the form shows the problem to be fixed there: a value out of bounds, e.g. 0 items per second or an inserter end
+ * left unset after its entity was removed, an item not chosen yet, or one of a few rules between fields.
  */
-export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.ZodSafeParseResult<T> {
-    const result = schema.safeParse(config);
-    if (result.success) return { success: true, data: canonicalRate(result.data) };
-    if (result.error.issues.some(issue => issue.path.at(-1) === 'name' && (issue.path.some(key => ITEM_FIELDS.has(key)) || isMachineRecipePath(issue.path.slice(0, -1))))) return result;
-    if (result.error.issues.some(issue => issue.path[0] === 'setpoint' && issue.path[1] === 'items_per_second'
-        && (issue.path.length > 2 || (issue.code === 'custom' && issue.params?.rate_precision !== true)))) return result;
-    if (!result.error.issues.every((issue) => issue.code === 'too_small' || issue.code === 'too_big'
+function isFormProblem(issue: z.core.$ZodIssue, config: unknown): boolean {
+    return issue.code === 'too_small' || issue.code === 'too_big'
         || (issue.code === 'invalid_type' && (DRAFT_ITEM_FIELDS.has(issue.path[issue.path.length - 1]) || isMachineRecipePath(issue.path)) && valueAt(config, issue.path) === null)
         || (issue.code === 'custom' && issue.params?.rate_precision === true && issue.path.join('.') === 'setpoint.items_per_second')
         || (issue.code === 'custom' && issue.path.length === 2 && issue.path[0] === 'setpoint'
@@ -68,8 +60,34 @@ export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.Zod
         // the strict schema. A bad drop shape/type is not a custom refinement and remains rejected here.
         || (issue.code === 'custom' && issue.path.length === 4 && issue.path[0] === 'inserters'
             && typeof issue.path[1] === 'number' && (issue.path[2] === 'source' || issue.path[2] === 'sink')
-            && issue.path[3] === 'drop'))) {
-        return result;
-    }
+            && issue.path[3] === 'drop');
+}
+
+function parseDraft<T>(schema: z.ZodType<T>, config: unknown, accepts: (issue: z.core.$ZodIssue) => boolean): z.ZodSafeParseResult<T> {
+    const result = schema.safeParse(config);
+    if (result.success) return { success: true, data: canonicalRate(result.data) };
+    if (result.error.issues.some(issue => issue.path.at(-1) === 'name' && (issue.path.some(key => ITEM_FIELDS.has(key)) || isMachineRecipePath(issue.path.slice(0, -1))))) return result;
+    if (result.error.issues.some(issue => issue.path[0] === 'setpoint' && issue.path[1] === 'items_per_second'
+        && (issue.path.length > 2 || (issue.code === 'custom' && issue.params?.rate_precision !== true)))) return result;
+    if (!result.error.issues.every(accepts)) return result;
     return { success: true, data: canonicalRate(withFormItemQualities(config)) as T };
+}
+
+/**
+ * Checks the form state of an imported file or a share link against a schema, accepting the problems of `isFormProblem`.
+ *
+ * The schema is given by the caller, as only the simulation worker loads the engine.
+ */
+export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.ZodSafeParseResult<T> {
+    return parseDraft(schema, config, issue => isFormProblem(issue, config));
+}
+
+/**
+ * Checks a build that the page saved itself, as `parseFormConfig` does, and accepts every rule between fields too: an
+ * edit can break one, and refusing the build would lose it. Only a broken structure is rejected.
+ */
+export function parseSavedForm<T>(schema: z.ZodType<T>, config: unknown): z.ZodSafeParseResult<T> {
+    return parseDraft(schema, config, issue => isFormProblem(issue, config)
+        // the mark the schema puts where the rule stands (BETWEEN_FIELDS in the engine)
+        || (issue.code === 'custom' && issue.params?.between_fields === true));
 }

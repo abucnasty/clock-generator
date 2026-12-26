@@ -1,13 +1,17 @@
 import { itemRef, sameItem } from "../data/item-ref";
+import { BETWEEN_FIELDS } from "./between-fields";
 import type { Config } from "./schema";
 
 type Build = Pick<Config, "belts" | "drills" | "inserters"> & { setpoint?: Pick<Config["setpoint"], "copies"> };
 type Path = (string | number)[];
 
+/** A rule between the drill's belt target and the other fields of the build */
+type Problem = typeof BETWEEN_FIELDS & { path: Path; message: string };
+
 /** The recorded big drill and a pickup on its straight terminal tile. Both positions are tile centres. */
-export function drillBeltProblems(config: Build): { path: Path; message: string }[] {
-    const problems: { path: Path; message: string }[] = [];
-    const report = (path: Path, message: string) => problems.push({ path, message });
+export function drillBeltProblems(config: Build): Problem[] {
+    const problems: Problem[] = [];
+    const report = (path: Path, message: string) => problems.push({ ...BETWEEN_FIELDS, path, message });
     const sources = new Set<number>();
     config.drills?.configs.forEach((drill, index) => {
         const target = drill.target;
