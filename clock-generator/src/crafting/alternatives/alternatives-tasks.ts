@@ -24,7 +24,7 @@ import { outputWitnessClock } from '../plan/takt-output-witness';
 import { witnessRefusal } from '../plan/takt-output-witness-helpers';
 import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from '../generate/tighten-selected-task';
 import { tightenInPasses } from '../generate/tighten-verified-clock';
-import { checkFinishedClock, type FinishedClock } from '../trial/selected-clock-check';
+import { checkFinishedClock, canTryEveryStart, everyStartCheck, type FinishedClock } from '../trial/selected-clock-check';
 import type { SerializableClockWindows } from '../clock/clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from '../run-log/maker-log-events';
@@ -368,14 +368,22 @@ export function tightenSelectedOnBuild(config: Config, selected: TightenSelected
 
 
 
-/** Whether a step of a second tightening falls short in the check of the selected clock, which each distinct clock gets once (`checked_as`) */
-function stepsThatFallShort(config: Config, checked_as: FinishedClock, logger: Logger): (clock_windows: SerializableClockWindows) => boolean {
-    const known = new Map<string, boolean>();
-    return clock_windows => {
-        const key = JSON.stringify(clock_windows);
-        const falls_short = known.get(key) ?? checkFinishedClock(config, { ...checked_as, clock_windows }, logger).answer === "falls_short";
-        known.set(key, falls_short);
-        return falls_short;
+/** The checks of a second tightening (`checked_as`). Each distinct clock gets each of them once. */
+function checksOfSecondTightening(config: Config, checked_as: FinishedClock, logger: Logger) {
+    const once = (test: (clock: FinishedClock) => boolean) => {
+        const known = new Map<string, boolean>();
+        return (clock_windows: SerializableClockWindows): boolean => {
+            const key = JSON.stringify(clock_windows);
+            const answer = known.get(key) ?? test({ ...checked_as, clock_windows });
+            known.set(key, answer);
+            return answer;
+        };
+    };
+    return {
+        /** Whether a step falls short in the check of the selected clock */
+        refuses: once(clock => checkFinishedClock(config, clock, logger).answer === "falls_short"),
+        /** Asked last, since it takes the most runs: the check of the selected clock tries only a sample of the starts */
+        holdsFromEveryStart: once(everyStartCheck(config, logger)),
     };
 }
 
@@ -387,15 +395,17 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
         const takt_step = taktStepOf(selected.clock_windows);
         const export_baseline = { combinators: export_count };
         let baseline_blueprint = selected.baseline_blueprint;
-        const refuses = selected.checked_as && stepsThatFallShort(config, selected.checked_as, logger);
+        // no clock with this window cycle would be taken in the end
+        if (selected.checked_as !== undefined && !canTryEveryStart(selected.checked_as.counter.ticks)) return null;
+        const checks = selected.checked_as && checksOfSecondTightening(config, selected.checked_as, logger);
         try {
             // the last clock is held to the selected one, or to the clock its pass started from where that was accepted before (passesOf)
             const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
-            return tightenInPasses({ config, selected, options, logger, legacy_export, refuses }, (result, from, counted_before, uses_slice_three) => {
+            return tightenInPasses({ config, selected, options, logger, legacy_export, refuses: checks?.refuses }, (result, from, counted_before, uses_slice_three) => {
                 const run = runAlternativeOfWithModel(model, {
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
-                    tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), refusesMerge: refuses, run: () => result,
+                    tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), refusesMerge: checks?.refuses, run: () => result,
                 }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
                 if (uses_slice_three && baseline_blueprint !== undefined) {
@@ -411,6 +421,8 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
                     const shipped = windowMergeCostOf(run?.merged_windows?.[0] ?? clock);
                     if (!keepsWindowMergeCost(baseline, shipped) || costKey(shipped) >= costKey(baseline)) return null;
                 }
+                const shipped = run?.merged_windows?.[0] ?? clock;
+                if (checks?.holdsFromEveryStart(shipped.result.clock_windows) === false) return null;
                 if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
                 return run;
             }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait),

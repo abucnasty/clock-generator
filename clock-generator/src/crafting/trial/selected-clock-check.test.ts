@@ -9,11 +9,13 @@ import { withoutOutsideSupply } from "../../config/outside-supply";
 import { itemRef } from "../../data/item-ref";
 import { ChestType } from "../../common/entity-types";
 import { OpenRange } from "../../data-types";
+import { circuitPlantChain } from "../../../tests/game/builds/advanced-circuit-240-circuit-plant-chain";
+import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
 import { longRunOfFreeRunningBuild } from "./trial-long-run";
-import { checkFinishedClock, checkSelectedClock, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock } from "./selected-clock-check";
+import { checkFinishedClock, checkSelectedClock, everyStartCheck, everyStartOf, EVERY_START_LIMIT, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock, type FinishedClock } from "./selected-clock-check";
 
 interface KeptClock { build: keyof typeof config_paths; window_cycle_ticks: number; expected_output_items: number; terminal_swing_count: number; windows: Record<string, string> }
 
@@ -65,6 +67,65 @@ describe("the check of the selected clock over a longer run", () => {
         expect(lossFrom(clock, { build: "full", place: 24 }, { ...quiet, log: message => seen.push(String(message)) })).toBeNull();
         // the run itself fell short, and only the second look keeps the clock
         expect(seen.filter(message => message.includes("does not go on"))).toHaveLength(1);
+    });
+});
+
+describe("every start of a clock", () => {
+    it.each([1, 2, 60, 72, 1936])("has each place of a counter of %i once on each build", counter => {
+        const starts = everyStartOf(counter);
+        for (const build of ["full", "judged"] as const) {
+            expect(starts.filter(it => it.build === build).map(it => it.place).sort((a, b) => a - b)).toEqual(Array.from({ length: counter }, (_, place) => place));
+        }
+    });
+
+    // The clock comes from the circuit plant chain, a large build, since no small one was found: of 647 clocks on small gear builds that
+    // pass the check of the selected clock, none falls short from another start.
+    it("finds the starts that the check of the selected clock misses", async () => {
+        const { falls_short, holds } = readCommittedJson<{ falls_short: FinishedClock; holds: FinishedClock["clock_windows"] }>(
+            path.join(__dirname, "../fixtures/circuit-plant-chain-tightened-clocks.json.zst"));
+        const config = withoutOutsideSupply(await circuitPlantChain());
+        const missed = [...Array.from({ length: 8 }, (_, index) => 283 + index), ...Array.from({ length: 7 }, (_, index) => 730 + index)];
+        const every = new Set(everyStartOf(falls_short.counter.ticks).filter(it => it.build === "full").map(it => it.place));
+        expect(checkFinishedClock(config, falls_short, quiet)).toEqual({ answer: "holds" });
+        for (const place of missed) {
+            expect(every.has(place)).toBe(true);
+            const start = [{ build: "full" as const, place }];
+            // for good: 9,680 of the 309,760 items of the 40 window cycles that repeat
+            expect(checkFinishedClock(config, falls_short, quiet, undefined, start)).toMatchObject({ answer: "falls_short",
+                loss: { start: "full", clock_tick: place, output_items_per_window_cycle: 7744 - 242, expected_output_items: 7744 } });
+            expect(checkFinishedClock(config, { ...falls_short, clock_windows: holds }, quiet, undefined, start)).toEqual({ answer: "holds" });
+        }
+        // its 3,872 starts are more than one generation tries
+        expect(everyStartCheck(config, quiet)({ ...falls_short, clock_windows: holds })).toBe(false);
+    }, 60_000);
+
+    it("tries no more starts than the limit over all clocks", async () => {
+        const plate = itemRef("iron-plate"), gear = itemRef("iron-gear-wheel");
+        const config = await parseConfig(JSON.stringify({
+            format: 2,
+            setpoint: { item: gear, items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 1, productivity: 0 }],
+            belts: [],
+            chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] }, { type: "buffer-chest", id: 2, storage_size: 10, item_filter: gear }],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 2, filters: [plate] },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+            ],
+        }));
+        const clock: FinishedClock = { clock_windows: { "inserter:1": [{ start: 12, end: 17 }], "inserter:2": [{ start: 1, end: 8 }] },
+            window_cycle_ticks: 60, expected_output_items: 1, counter: { ticks: 60, scale: 1 }, swings: {}, wired_inserters: [1, 2], planned: { terminal_swing_count: 1 } };
+        const holdsFromEveryStart = everyStartCheck(config, quiet);
+        // a clock that falls short from its first start takes one start of the limit, and one that holds takes all of its 120
+        expect(holdsFromEveryStart({ ...clock, expected_output_items: 2 })).toBe(false);
+        const covered = Math.floor((EVERY_START_LIMIT - 1) / 120);
+        expect(Array.from({ length: covered + 1 }, () => holdsFromEveryStart(clock))).toEqual([...Array.from({ length: covered }, () => true), false]);
+    }, 60_000);
+
+    it("comes near every place of a long counter within its first starts", () => {
+        const early = everyStartOf(1936).slice(0, 32).map(it => it.place);
+        for (let first = 0; first < 1936; first++) {
+            expect(early.some(place => (place - first + 1936) % 1936 <= 1936 / 8)).toBe(true);
+        }
     });
 });
 
