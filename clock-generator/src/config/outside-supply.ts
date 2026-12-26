@@ -1,6 +1,6 @@
 import { EnableControlMode } from '../common/enable-control-types';
 import { chestName } from '../common/entity-types';
-import { countedWindowCycleTicks, subtickClockForWindowCycle } from '../common/subtick-window-cycle';
+import { countedWindowCycleTicks } from '../common/subtick-window-cycle';
 import type { Duration } from '../data-types';
 import { filterRowsOf } from './belt-buffer';
 import { formatRate } from './feasibility-errors';
@@ -93,11 +93,11 @@ export function assertOwnWindowsSupplied(config: SupplyConfig): void {
     }
 }
 
-/** The windows that open in a window cycle, less what is past its last tick, or past the last part of a tick that a subtick clock comes by */
+/** The windows that open in a window cycle, less what is past its end: the parts of a tick that a subtick clock comes by are 1/1000 or more apart */
 export function windowsThatOpen(ranges: readonly EnableControlRange[], window_cycle_ticks: number): EnableControlRange[] {
-    const last = Math.ceil(window_cycle_ticks) - 1, subtick = subtickClockForWindowCycle(window_cycle_ticks);
+    const last = Number.isInteger(window_cycle_ticks) ? window_cycle_ticks - 1 : Math.max(Math.ceil(window_cycle_ticks) - 1, window_cycle_ticks - 1e-4);
     return ranges.filter(({ start, end }) => start <= end && start < window_cycle_ticks)
-        .map(({ start, end }) => ({ start, end: end <= last ? end : subtick === null ? last : (subtick.window_cycle_ticks - 1) / subtick.scale }));
+        .map(({ start, end }) => ({ start, end: Math.min(end, last) }));
 }
 
 /** Whether an entity has enable windows of its own on a window cycle in which none of them opens; false where the cycle is not known */

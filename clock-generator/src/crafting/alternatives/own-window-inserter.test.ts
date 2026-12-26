@@ -217,7 +217,7 @@ describe("an inserter with enable windows of its own, from a container that noth
                 expect([...new Set(alternatives.map(it => it.result.simulation_duration.ticks))].sort((a, b) => a - b), `start ${start}`).toEqual(cycles);
                 for (const { result } of alternatives) {
                     const cycle = result.simulation_duration.ticks;
-                    expect(result.unplanned_inserter_clocks?.["inserter:1"]?.window).toEqual({ start, end: Math.min(start + 8, (cycle % 1 === 0 ? cycle * 5 - 5 : Math.round(cycle * 5) - 1) / 5) });
+                    expect(result.unplanned_inserter_clocks?.["inserter:1"]?.window).toEqual({ start, end: Math.min(start + 8, cycle % 1 === 0 ? cycle - 1 : cycle - 1e-4) });
                 }
                 expect(not_made!.some(it => it.closed_window_cycle_ticks !== undefined)).toBe(start !== starts[0][0]);
             }
