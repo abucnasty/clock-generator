@@ -29,3 +29,17 @@ it('opens each clock’s recorded-swing tooltip with keyboard focus', async () =
         await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
     }
 });
+
+it('compares fuel inserters whose own clocks have different periods', () => {
+    const row: TimingRow = {
+        id: 'inserter:10', kind: 'inserter', number: 10, label: 'Inserter 10',
+        items: [], bars: [], repeats: true, own_cycle: 192, windows_key: '192:[[[0,7]]]', window_count: 1, swing_count: 0,
+    };
+    const other = { ...row, own_cycle: 352, windows_key: '352:[[[0,7]]]' };
+    show(<TimingChart view="windows" groups={groupRows([row], 'none', item => item.name)}
+        other={new Map([[row.id, other]])} other_mode="outline" tags={{ a: '#1', b: '#2', period_a: 128, period_b: 128 }}
+        domain={{ start: 0, end: 128 }} tick={0} overview={{ changes: [], current: undefined }} legend={null}
+        missed={new Map()} missed_b={new Map()} hover={null} onHover={() => {}} open={new Set()}
+        onToggle={() => {}} onSeek={() => {}} row_height={24} label_width={180} note_width={200} />);
+    expect(screen.getByText('#2 opens 1 window per 352 ticks; #1 1 per 192')).toBeTruthy();
+});
