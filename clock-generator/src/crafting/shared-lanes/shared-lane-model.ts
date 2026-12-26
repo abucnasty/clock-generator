@@ -213,15 +213,28 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         return node.kind === "machine" || node.kind === "drill" ? node.yield.results.filter(result => result.product_kind !== "fluid").map(result => result.item) : [];
     };
     /** What moves items (`id`: an inserter, a machine that places its results, a drill), between which entities, and which items */
-    const moves = [
+    const all_moves = [
         ...config.inserters.map((inserter, index) => ({ id: EntityId.forInserter(inserter.id ?? index + 1).id, from: endId(inserter.source), to: endId(inserter.sink), items: [...carried(index)] })),
         ...config.machines.flatMap(({ id, result_target }) => result_target === undefined ? [] : [{ id: EntityId.forMachine(id).id, to: endId(result_target) }])
             .map(({ id, to }) => ({ id, from: id, to, items: madeBy(id) })),
         ...(config.drills?.configs ?? []).map(drill => ({ id: EntityId.forDrill(drill.id).id, to: endId(drill.target) }))
             .map(({ id, to }) => ({ id, from: id, to, items: madeBy(id) })),
-    ].map(move => ({ ...move, items: move.items.filter(item => (!machines.has(move.from) || includes(madeBy(move.from), item))
+    ].map(move => ({ ...move, unknown: move.items.length === 0, items: move.items.filter(item => (!machines.has(move.from) || includes(madeBy(move.from), item))
         // a filter or a machine that places its results can name an item that the machine at the end does not take in
         && (!machines.has(move.to) || traitsOfMachine(traits, move.to).input_limits.limits.some(limit => sameItem(limit.item, item)))) }));
+    // a filter can also name an item that never comes into the chest it takes from
+    for (let changed = true; changed;) {
+        changed = false;
+        for (const move of all_moves) {
+            const into = chests.has(move.from) && !stocks.has(move.from) ? all_moves.filter(({ to }) => to === move.from) : [];
+            if (into.length === 0 || into.some(({ unknown }) => unknown)) continue;
+            const items = move.items.filter(item => into.some(it => includes(it.items, item)));
+            if (items.length < move.items.length) changed = true;
+            move.items = items;
+        }
+    }
+    /** The transfers that can happen. One without items is one whose items are not known; a taker of a shared lane always stays in the list */
+    const moves = all_moves.filter(({ id, items, unknown }) => unknown || items.length > 0 || lane_takers.has(id));
     type Move = typeof moves[number];
     const notChosen = ({ id }: Move) => lane_takers.has(id) && !chosen.has(id);
 
@@ -313,16 +326,18 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         stuck = [...held].filter(id => machines.has(id) && !first_stage.has(id) && !canLeave(id));
         for (const id of stuck) left_out.add(id);
     } while (stuck.length > 0);
-    /** Whether the chest that `move` takes from gets one of its items from what is held, or from nothing in the build */
-    const isFilled = (move: Move) => !chests.has(move.from) || stocks.has(move.from) || move.items.length === 0 || move.items.some(item => {
-        const into = moves.filter(({ to, items }) => to === move.from && includes(items, item));
-        return into.length === 0 || into.some(({ id }) => held.has(id));
-    });
+    const brought_keys = new Set(needs.map(need => need.key)), filled = new Set<string>();
+    /** Whether an item is in the place that a transfer takes it from: in a chest, only when something held brings it there, or nothing in the build does */
+    const isIn = (from: string, item: ItemRef) => !chests.has(from) || !brought_keys.has(keyOf(from, item)) || filled.has(keyOf(from, item));
     // a chest can be filled by an inserter that this adds, so it goes on until none is added
-    for (let size = -1; size < held.size;) {
-        size = held.size;
+    for (let size = -1; size < held.size + filled.size;) {
+        size = held.size + filled.size;
+        for (const { id, item, key, into } of needs) {
+            if (chests.has(id) && into.some(move => held.has(move.id) && isIn(move.from, item))) filled.add(key);
+        }
         for (const move of moves) {
-            if (held.has(move.from) && !staysOut(move) && isFilled(move) && (held.has(move.to) || move.to.startsWith("belt"))) held.add(move.id);
+            if (held.has(move.from) && !staysOut(move) && (move.items.length === 0 || move.items.some(item => isIn(move.from, item)))
+                && (held.has(move.to) || move.to.startsWith("belt"))) held.add(move.id);
         }
     }
     for (const machine of config.machines) {

@@ -193,6 +193,42 @@ describe("the part copy of a build of two stages", () => {
         expect(partOf(config)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9, 10], chests: [1, 2] });
     });
 
+    it("leaves out a machine that only an impossible transfer reaches", () => {
+        // machine 1 makes gears, so a filter for iron plate names an item it never puts into the car
+        const plates = { filters: [n("iron-plate")] }, results = { filters: [n("transport-belt")] };
+        const car = (more: object[], takers_into_3 = arm(5, "chest 2", "machine 3", plates)) => build([...gears, ...belts], [...takers, arm(3, "machine 1", "machine 3"),
+            arm(4, "machine 2", "machine 4"), takers_into_3, arm(6, "chest 2", "machine 4", plates), arm(7, "machine 3", "chest 2"), arm(8, "machine 4", "chest 2"),
+            arm(9, "chest 1", "chest 2"), arm(10, "chest 2", "belt 2", results), ...more], [{ id: 2, type: "car" }]);
+        const without = car([]), with_impossible = car([arm(12, "machine 1", "chest 2", plates)]);
+        expect(partOf(with_impossible)).toEqual(partOf(without));
+        expect(madeRates(with_impossible)).toEqual(madeRates(without));
+    });
+
+    it("leaves out a machine whose missing ingredient is only named in a filter", () => {
+        // the plate buffer never holds circuits, so a filter that names them must not bring them to machine 3
+        const plates = { filters: [n("iron-plate")] }, both = { filters: [n("iron-plate"), n("electronic-circuit")] };
+        const config = (filters: object) => {
+            const built = build([gears[0], machine(3, "inserter"), machine(4, "inserter")], [takers[0], laneArm(2, "machine 1", 4.5), laneArm(9, "chest 1", 2.5),
+                arm(3, "machine 1", "machine 3"), arm(4, "machine 1", "machine 4"), arm(5, "chest 1", "machine 3", filters), arm(6, "chest 1", "machine 4"),
+                arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2"), arm(10, "belt 3", "machine 3", { position: { x: 6.5, y: 0.5 } }),
+                arm(11, "belt 3", "machine 4", { position: { x: 1.5, y: 0.5 } })], [], 1.5, { product: "inserter", third_lane: "electronic-circuit" });
+            return { ...built, chests: [buffer(1, "iron-plate")] } as Config;
+        };
+        expect(partOf(config(both), [1, 3])).toEqual(partOf(config(plates), [1, 3]));
+    });
+
+    it("leaves out an inserter whose item only a machine that stays out brings", () => {
+        // cars 2 and 4 pass on plates and copper cable; machine 4 alone makes the cable, and nothing in the part copy needs it
+        const only = (...names: string[]) => ({ filters: names.map(n) });
+        const copper = { id: 3, type: "infinity-chest", item_filter: [{ item_name: n("copper-plate"), request_count: 100 }] };
+        const built = build([...gears, belts[0], machine(4, "copper-cable")], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 3"),
+            arm(5, "chest 4", "machine 3", only("iron-plate")), arm(6, "chest 3", "machine 4"), arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "chest 2"),
+            arm(9, "chest 1", "chest 2"), arm(10, "chest 4", "chest 1", only("copper-cable")), arm(12, "chest 2", "chest 4", only("iron-plate", "copper-cable"))],
+        [{ id: 2, type: "car" }, copper, { id: 4, type: "car" }]);
+        const config = { ...built, chests: built.chests!.map(chest => chest.id === 1 ? { ...chest, remove_unfiltered_items: true } : chest) } as Config;
+        expect(partOf(config)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9, 12], chests: [1, 2, 4] });
+    });
+
     it("holds a stage whose results stay in the car that holds the plates", () => {
         const plates = { filters: [n("iron-plate")] };
         const slot_filters = Array.from({ length: 16 }, (_, i) => ({ slot: i + 1, item: n("transport-belt") }));
