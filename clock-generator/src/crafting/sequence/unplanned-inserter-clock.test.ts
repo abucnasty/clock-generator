@@ -147,12 +147,12 @@ describe("by-product clocks", () => {
     });
 
     // one machine at speed 1 whose by-product keeps ingredients out from less than a stack, with an inserter for each product
-    const byProductClockOf = async (recipe: string, main: string, by_product: string, hand: number, window_cycle_ticks: number) => {
+    const byProductClockOf = async (recipe: string, main: string, by_product: string, hand: number, window_cycle_ticks: number, crafting_speed = 1) => {
         const fromMachine = (id: number, item: string, stack_size: number) =>
             ({ id, source: { type: "machine", id: 1 }, sink: { type: "belt", id }, filters: [itemRef(item)], stack_size });
         const registry = createEntityRegistryFromConfig(await parseConfig(JSON.stringify({
             setpoint: { item: itemRef(main), items_per_second: 0.01, copies: 1 },
-            machines: [{ id: 1, recipe: { name: recipe, quality: "normal" }, crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: recipe, quality: "normal" }, crafting_speed, productivity: 0 }],
             belts: [main, by_product].map((item, k) => ({ id: k + 1, type: "turbo-transport-belt",
                 lanes: [{ ingredient: itemRef(item), stack_size: 4 }, { ingredient: itemRef(item), stack_size: 4 }] })),
             inserters: [fromMachine(1, main, 16), fromMachine(2, by_product, hand)], chests: [],
@@ -168,6 +168,13 @@ describe("by-product clocks", () => {
         expect((await byProductClockOf("advanced-metallic-asteroid-crushing", "iron-ore", "copper-ore", 16, 3_000)).modulus).toBe(300);
         expect((await byProductClockOf("advanced-metallic-asteroid-crushing", "iron-ore", "copper-ore", 2, 3_000)).modulus).toBe(150);
     });
+
+    // the decimal of a speed is rounded either way: the tick of a by-product must not be lost where it is a hair under a whole number
+    it.each([[64.51612903225806, 93], [61.855670103092784, 97], [89.55223880597015, 67]])(
+        "keeps a whole number of ticks at a speed of %d", async (crafting_speed, modulus) => {
+            // 0.02 seeds a craft of a second: a hand of 2 builds up in 6000 / speed ticks, whether the decimal is rounded up or down
+            expect((await byProductClockOf("yumako-processing", "yumako-mash", "yumako-seed", 2, modulus, crafting_speed)).modulus).toBe(modulus);
+        });
 
     it("says when one inserter cannot keep up", async () => {
         const registry = await registryOf();

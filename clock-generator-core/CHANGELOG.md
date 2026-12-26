@@ -133,6 +133,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - game data: a missing item's error names the item's English name and its quality
 - recording: accept exact and mismatched window cycles and list entities and simultaneous events by copy
 - planning: give single-swing fractional machine-to-machine inputs a two-tick enable window
+- planning: a by-product's clock keeps a whole number of ticks where rounding of the speed took one
 - build: name blacklisted steel chest feeds that deliver no items
 - recording: correct the drill waiting state in the game timeline
 - recording: retain every stack on open belt lanes
