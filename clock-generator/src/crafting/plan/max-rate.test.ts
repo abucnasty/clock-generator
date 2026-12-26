@@ -107,6 +107,8 @@ describe("a lane the copies share, beside an export at a fixed rate", () => {
         // two copies at 3 plates a belt with its gear
         expect(targetRateMaxOf(build(1, { gears: 0, supply: 0.000015 }))!.per_copy_per_second).toBeCloseTo(0.000005, 12);
         expect(targetRateMaxOf(build(1, { supply: 40.000015 }))!.per_copy_per_second).toBeCloseTo(0.000005, 12);
+        expect(targetRateMaxOf(build(1, { gears: 0, supply: 1.5e-9 }))!.per_copy_per_second).toBeCloseTo(5e-10, 14);
+        expect(targetRateMaxOf(build(1, { supply: 40.0000000015 }))!.per_copy_per_second).toBeCloseTo(5e-10, 13);
         expect(targetRateMaxOf(build(1, { supply: 40 }))!.per_copy_per_second).toBe(0);
     });
 
@@ -119,8 +121,10 @@ describe("a lane the copies share, beside an export at a fixed rate", () => {
         for (const rate of [2, 7, 33]) {
             // 120 of ore, less 2 x 10 for the plates taken out, at 5 a steel plate
             const most = targetRateMaxOf(steel(rate))!.per_copy_per_second;
-            expect(most).toBeCloseTo(10, 9);
-            expect([most * 2, most * 2 + 0.001].map(total => accepted(steel(total)))).toEqual([true, false]);
+            // at 20 itself the coal is rounded up to more than the lane gets: the named rate is a little lower, so that no rounding makes 20 of it
+            expect(most).toBeCloseTo(10, 3);
+            expect(most * 2).toBeLessThan(20 * (1 - 1e-6));
+            expect([most * 2, 19.99, 19, 20, 20.001].map(total => accepted(steel(total)))).toEqual([true, true, true, false, false]);
         }
     });
 
@@ -131,7 +135,8 @@ describe("a lane the copies share, beside an export at a fixed rate", () => {
             return target.items_per_second;
         };
         expect(suggestedAt(60)).toBeCloseTo(80 / 3, 9);
-        for (const supply of [60, 70, 57.3]) expect(accepted(build(suggestedAt(supply), { copies: 1, supply }))).toBe(true);
+        for (const supply of [60, 70, 57.3, 20.0000001]) expect(accepted(build(suggestedAt(supply), { copies: 1, supply }))).toBe(true);
+        expect(suggestedAt(20.0000001)).toBeGreaterThan(0);
         for (const supply of [18, 20]) expect(suggestedAt(supply)).toBe(suggestedAt(supply, false));
     });
 });

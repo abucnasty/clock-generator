@@ -93,8 +93,10 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
 const NEAR = 1e-12;
 /** The least rate the search asks for: a decimal much smaller cannot be read as a fraction */
 const LEAST_RATE = 1e-5;
-/** A rate on the line below this is the noise of decimals round 0 */
-const NOISE = 1e-9;
+/** A rate on the line below this is 0 but for the rounding of the fractions (their denominators go to 2^40) */
+const NOISE = 1e-12;
+/** How far below a round number that does not hold the search names its rate, as a part of it: past the rounding of the page */
+const BELOW_ROUND = 1e-5;
 /** The most halvings or doublings of that search */
 const MOST_ASKED = 100;
 
@@ -103,8 +105,9 @@ const MOST_ASKED = 100;
  * (`sharedLaneSupplyIssues`), whatever the config's own target is; 0 where no target holds. A take can have a part that
  * does not follow the target (what a fixed export needs), so each set's bound is read off the line through its takes at
  * two targets. That rate is asked before it is named: where it does not hold, or a slightly higher one does, the takes
- * follow no line, and halving between a target that holds and one that does not finds it. Null where no lane bounds it
- * or the config's target is not above 0.
+ * follow no line, and halving between a target that holds and one that does not finds it. The page reads a rate just
+ * under a round number as that number: where the round number does not hold, a little less is named. Null where no lane
+ * bounds it or the config's target is not above 0.
  */
 function sharedLaneMaxOf(config: Config, per_copy: Fraction): Fraction | null {
     if (!(per_copy.get_numerator > 0)) return null;
@@ -124,7 +127,13 @@ function sharedLaneMaxOf(config: Config, per_copy: Fraction): Fraction | null {
         if (sharedLanesHold(config, next)) holding = next;
         else refused = next;
     }
-    return refused === null ? null : holding;
+    if (refused === null) return null;
+    if (!(holding.get_numerator > 0)) return holding;
+    const total = holding.multiply(config.setpoint.copies).toDecimal();
+    const round = Number(total.toPrecision(9));
+    if (!(round > total) || sharedLaneSupplyIssues(withRate(config, round)).length === 0) return holding;
+    const lower = holding.multiply(1 - BELOW_ROUND);
+    return sharedLanesHold(config, lower) ? lower : holding;
 }
 
 const withRate = (config: Config, items_per_second: SetpointRate): Config => ({ ...config, setpoint: { ...config.setpoint, items_per_second } });
@@ -163,9 +172,20 @@ function sharedLanesHold(config: Config, per_copy: Fraction): boolean {
     }
 }
 
-/** An exact rate above 0 as a decimal that is not above it: the nearest double can be, and a shared lane has no room for that */
+/**
+ * An exact rate above 0 as a decimal that is not above it and that a config can state: the nearest double can be above it, and a
+ * very small one has too many decimal places to be read. Digits are cut off until it is both; 0 where none is left
+ */
 export function decimalAtMost(rate: Fraction): number {
-    let decimal = rate.toDecimal();
-    while (above(fraction(decimal), rate)) decimal *= 1 - Number.EPSILON;
-    return decimal;
+    const nearest = rate.toDecimal();
+    const [digits, exponent] = nearest.toExponential(16).split("e");
+    for (let length = digits.length + 1; length > 0; length--) {
+        const decimal = length > digits.length ? nearest : Number(`${digits.slice(0, length)}e${exponent}`);
+        try {
+            if (!above(fraction(decimal), rate)) return decimal;
+        } catch {
+            // too many decimal places to be read as a fraction
+        }
+    }
+    return 0;
 }

@@ -299,12 +299,13 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
     const most = targetRateMaxOf(parsed.data as Config);
     // the most is for one copy; a suggestion is for copies 1, so it is the total
     if (most === null || !(most.per_copy_per_second < suggestion.target.items_per_second)) return suggestion;
+    const items_per_second = decimalAtMost(fractionOf(most.per_copy));
     // no target holds: there is no rate to suggest for the build
-    if (!(most.per_copy_per_second > 0)) return suggestion;
+    if (!(items_per_second > 0)) return suggestion;
     const { belt_limit: _belt, ...rest_of } = suggestion;
     return {
         ...rest_of,
-        target: { ...suggestion.target, items_per_second: decimalAtMost(fractionOf(most.per_copy)) },
+        target: { ...suggestion.target, items_per_second },
         build_limit: { machines_per_second: made, text: most.limit },
     };
 }
