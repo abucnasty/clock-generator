@@ -140,9 +140,10 @@ pub struct Scheduling {
     /// The members a notice wakes, collected here and used again by the next notice (no list made a notice)
     notified: Vec<usize>,
     /// The drills in the order they act in, one a place. The drills of one container change places only among themselves
-    /// (`drill_joins_in_front`); every other drill keeps its place in the configuration
+    /// (`drill_joins_in_front`); every other drill keeps its place in the configuration. Empty where no two drills share a
+    /// container: the drills then act as configured
     pub drill_order: Vec<usize>,
-    /// Of each place in `drill_order` the list for room of the container that its drill fills
+    /// Of each place in `drill_order` the list for room of the container that its drill fills; empty with it
     drill_rooms: Vec<Option<usize>>,
     /// The events told to an observer, in order, where somebody observes (None: nobody, and no event is kept)
     pub events: Option<Vec<Event>>,
@@ -436,6 +437,10 @@ impl Scheduling {
     /// The build's drills, each by the list for room of the container it fills (`Sleepers::for_room`). Nothing sleeps yet:
     /// of several drills at one container the last one listed acts first
     pub fn set_drills(&mut self, rooms: Vec<Option<usize>>) {
+        (self.drill_order, self.drill_rooms) = (Vec::new(), Vec::new());
+        if !rooms.iter().enumerate().any(|(drill, room)| room.is_some() && rooms[..drill].contains(room)) {
+            return;
+        }
         self.drill_order = (0..rooms.len()).collect();
         self.drill_rooms = rooms;
         for drill in 0..self.drill_rooms.len() {
@@ -871,14 +876,14 @@ mod tests {
     }
 
     #[test]
-    fn a_drill_alone_at_its_container_has_no_turn() {
+    fn drills_that_share_no_container_keep_no_order() {
         let mut s = scheduler(0, &[]);
         s.set_drills(vec![Some(0), None, Some(1)]);
         s.drill_sleeps(0, 0);
         s.drill_sleeps(2, 1);
         assert_eq!(s.drill_turns(), vec![]);
         s.notify(0);
-        assert_eq!(s.drill_order, vec![0, 1, 2]);
+        assert_eq!((s.drill_order.capacity(), s.drill_rooms.capacity()), (0, 0));
     }
 
     #[test]

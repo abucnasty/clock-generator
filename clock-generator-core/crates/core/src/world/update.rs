@@ -43,8 +43,6 @@ pub struct WakeTable {
     pub crafting: Vec<Option<MachineSeal>>,
     /// Per drill its control's answer, sampled before the inserters and used after the machines.
     drill_controls: Vec<bool>,
-    /// The order the drills act in this tick, kept only for its memory (`Scheduling::drill_order`)
-    drill_order: Vec<usize>,
     /// `finish_controls`' list, empty between ticks: kept only for its memory
     opening: Vec<usize>,
 }
@@ -53,7 +51,7 @@ impl WakeTable {
     pub(crate) fn continuation_clone_bytes(&self) -> usize {
         use crate::world::clone_bytes::slice_bytes;
         slice_bytes(&self.due) + slice_bytes(&self.machines) + slice_bytes(&self.crafting)
-            + slice_bytes(&self.drill_controls) + slice_bytes(&self.drill_order) + slice_bytes(&self.opening)
+            + slice_bytes(&self.drill_controls) + slice_bytes(&self.opening)
     }
 }
 
@@ -553,13 +551,13 @@ impl World {
         self.sched.deliver_machine_pass();
         pass?;
         // the takes of this tick have put the drills they woke in front. What a drill drops into a car can wake another
-        // one, which then acts first from the next tick on, so the order is copied
-        let mut order = std::mem::take(&mut self.wakes.drill_order);
-        order.clone_from(&self.sched.drill_order);
-        assert_eq!(order.len(), self.drills.len(), "every drill has a place in the order");
-        let ran = order.iter().try_for_each(|&d| self.run_drill_with_control(d, self.wakes.drill_controls[d]));
-        self.wakes.drill_order = order;
-        ran?;
+        // one, which then acts first from the next tick on, so the order is copied (empty where no drills share a container)
+        let order = self.sched.drill_order.clone();
+        assert!(order.is_empty() || order.len() == self.drills.len(), "every drill has a place in the order");
+        for place in 0..self.drills.len() {
+            let d = order.get(place).copied().unwrap_or(place);
+            self.run_drill_with_control(d, self.wakes.drill_controls[d])?;
+        }
         self.finish_controls();
         Ok(())
     }
