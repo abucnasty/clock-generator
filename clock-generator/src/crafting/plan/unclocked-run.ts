@@ -548,7 +548,8 @@ function settledFuelClocks(
     try {
         const unused = unusedMachineClocks(config, plan.run.unused_machines ?? [], duration.ticks);
         measured_clocks = new Map([...unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals,
-            new Set([...always_enabled_by_config, ...unused.keys()]), clockedByConfig(config)), ...ownWindowClocks(config, duration.ticks), ...unused]);
+            new Set([...always_enabled_by_config, ...Array.from(unused).filter(([, { kind }]) => kind === "off").map(([key]) => key)]), clockedByConfig(config)),
+            ...ownWindowClocks(config, duration.ticks), ...unused]);
     } catch (error) {
         logger.log(`Fuel clocks: kept from the plan, the measured ones cannot be made (${error instanceof Error ? error.message : error})`);
         return keptFromThePlan(planned_view);

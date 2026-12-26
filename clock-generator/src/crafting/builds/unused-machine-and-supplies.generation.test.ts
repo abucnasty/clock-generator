@@ -8,6 +8,9 @@ import { windowMap } from "../installation";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { unclockedRun } from "../plan/unclocked-run-build";
 import { validateConfig } from "../plan/validate-config";
+import { EntityId } from "../../entities";
+import { OpenRange } from "../../data-types";
+import type { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { buildAsBuiltConfig, runClockOnBuild, withExportedWiring } from "../trial/trial-core";
 import { stockSeriesOf } from "../wake-ups/machine-stock";
 
@@ -367,5 +370,32 @@ describe("a splitter feed to a lane that carries no item", () => {
     it("keeps a feed to a lane that carries the item as a supply", async () => {
         const { selected } = await generated(kovarex(1));
         expect(selected.result.unplanned_inserter_clocks?.["inserter:3"]).toBeUndefined();
+    });
+});
+
+describe("the replay of a clock whose machine has two by-product inserters, the first with windows of the user's", () => {
+    /** Inserter 3 is the first by-product inserter, with windows of the user's; inserter 5 is the second, on a chest of its own */
+    const uranium = (more: object = {}) => make("uranium-235", 0.3, [maker(1, "kovarex-enrichment-process", "centrifuge", 2)],
+        [stock(1, "uranium-235", 200), stock(6, "uranium-238", 200), trash(2), trash(4), trash(5)],
+        [arm(1, "chest 1", "machine 1", small), arm(2, "machine 1", "chest 2", { filters: [itemRef("uranium-235")] }), arm(6, "chest 6", "machine 1", { filters: [itemRef("uranium-238")] }),
+            { ...arm(3, "machine 1", "chest 4", { filters: [itemRef("uranium-238")] }), prototype: "inserter", stack_size: 1, quality: "legendary", ...more },
+            { ...arm(5, "machine 1", "chest 5", { filters: [itemRef("uranium-238")] }), prototype: "inserter", stack_size: 1, quality: "legendary" }]);
+    /** The clock's own inserter clocks as the replay takes them from the export (record-timeline.ts) */
+    const fuelOf = (result: BlueprintGenerationResult) => new Map(Object.entries(result.unplanned_inserter_clocks ?? {}).map(([id, clock]) => [id, {
+        ...clock, inserter_id: EntityId.forInserter(Number(id.slice("inserter:".length))),
+        window: OpenRange.from(clock.window.start, clock.window.end), windows: clock.windows?.map(window => OpenRange.from(window.start, window.end)),
+    }] as const)) as ReadonlyMap<string, InserterClock>;
+
+    it("gives the second by-product inserter the same windows in the replay as in the clock", async () => {
+        const windowed = uranium({ overrides: { enable_control: { mode: "CLOCKED", ranges: [{ start: 1, end: 9 }], window_cycle_ticks: 1920 } } });
+        const config = await configOf(windowed);
+        const { selected } = await generated(windowed);
+        const result = selected.result;
+        const ticks = result.simulation_duration.ticks;
+        const controlOf = (built: ReturnType<typeof buildAsBuiltConfig>, id: number) => built.inserters.find(it => it.id === id)!.overrides!.enable_control;
+        const plain = buildAsBuiltConfig(withExportedWiring(config, result), windowMap(result.clock_windows), ticks);
+        const replay = buildAsBuiltConfig(withExportedWiring(config, result), windowMap(result.clock_windows), ticks, fuelOf(result));
+        expect(result.unplanned_inserter_clocks!["inserter:5"].kind).toBe("by-product");
+        expect(controlOf(replay, 5)).toEqual(controlOf(plain, 5));
     });
 });

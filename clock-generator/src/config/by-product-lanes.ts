@@ -31,6 +31,12 @@ function machineFlows(machine: MachineConfiguration, build: BuildEntities): { ta
     }
 }
 
+/** The sink of the inserter at `index` of the build, as splitterFeedCounts names it ("belt:3"), or undefined for a machine or chest */
+function feederSinkOf(build: BuildEntities, index: number): string | undefined {
+    const feeder = build.inserters[index];
+    return feeder?.sink.type === "belt" ? `belt:${feeder.sink.id}` : undefined;
+}
+
 /**
  * Source of truth: whether an item that inserters put onto a belt of the build is a by-product, which raises no demand.
  * All of these hold:
@@ -41,12 +47,6 @@ function machineFlows(machine: MachineConfiguration, build: BuildEntities): { ta
  *    machines of the build use, over any number of steps, to make it.
  * The rate of the lane plays no part.
  */
-/** The sink of the inserter at `index` of the build, as splitterFeedCounts names it ("belt:3"), or undefined for a machine or chest */
-function feederSinkOf(build: BuildEntities, index: number): string | undefined {
-    const feeder = build.inserters[index];
-    return feeder?.sink.type === "belt" ? `belt:${feeder.sink.id}` : undefined;
-}
-
 export function byProductRuleOf(build: BuildEntities, setpoint_item: ItemRef): (belt_id: number, item: ItemRef) => boolean {
     const flows = new Map(build.machines.map(machine => [machine.id, machineFlows(machine, build)] as const));
     const machines = [...flows.values()];

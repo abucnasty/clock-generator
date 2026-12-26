@@ -200,8 +200,9 @@ export function buildAsBuiltConfig(
     const entity_registry = createEntityRegistryFromConfig(config);
     // the inserters of unused machines, from the clock's export or its plan, else from the clocks it is replayed with
     const unused = new Map([...unusedMachineClocks(config, wiring?.unused ?? [], window_cycle_ticks),
-        ...Array.from(fuel_clocks ?? []).filter(([, { kind }]) => kind === "off" || kind === "own-windows")]);
-    const not_clocked = new Set([...alwaysEnabledByConfig(config), ...unused.keys()]);
+        ...Array.from(fuel_clocks ?? []).filter(([, { kind }]) => kind === "off")]);
+    // the off inserters take no place in the stagger; those in windows of the user's keep theirs, as the plan has them
+    const not_clocked = new Set([...alwaysEnabledByConfig(config), ...Array.from(unused).filter(([, { kind }]) => kind === "off").map(([key]) => key)]);
     // inserters outside the plan swing on clocks that do not come from the windows of the plan
     const inserter_clocks = new Map([...unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, not_clocked, clockedByConfig(config)),
         ...unused, ...ownWindowClocks(config, window_cycle_ticks)]);
