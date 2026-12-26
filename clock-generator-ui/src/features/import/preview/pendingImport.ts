@@ -1,4 +1,3 @@
-import type { MachineFormData } from '@/utils/configForm/formData';
 import { Option, type ImportList, type ImportSelections, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import type { Config, RepeatedUnitConversionPlan, SuggestedTarget, ImportInputs, LayoutRoutePiece } from 'clock-generator/browser';
 import type { TargetValues } from '@/utils/pasteTarget';
@@ -43,6 +42,11 @@ export interface BlueprintSession {
     profile_id: string;
     setpoint: TargetValues;
     overrides: MachineOverrides;
+    /**
+     * The values among `overrides` typed while the check of a section's copies was awaited: a split gives them to every copy.
+     * Null once a value was typed with the copies refused, or on Whole build: from then on each value is its machine's own.
+     */
+    typed_before_split?: MachineOverrides | null;
     /** The manual scope, before any product narrows it; none is the whole paste. */
     selection: readonly number[];
     /** Undefined for ordinary selection, null while waiting for a terminal product. */
@@ -64,7 +68,7 @@ export interface BlueprintSession {
 }
 
 /** What the dialog of a pasted blueprint can change in its session; the import is asked again where it can move the answer */
-export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>;
+export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'typed_before_split' | 'selection' | 'product' | 'prefer_whole_section'>>;
 
 export function hasCurrentProduct(session: BlueprintSession): boolean {
     const selected = session.pasted.selection;
@@ -153,26 +157,47 @@ export function withUnitOverrides(candidate: Config, kept_of: ReadonlyMap<number
 }
 
 
+/** Two sets of typed values as one: where both have a value of a machine, the later one counts */
+export function mergedOverrides(earlier: MachineOverrides, later: MachineOverrides): MachineOverrides {
+    const out: Record<number, MachineOverrides[number]> = { ...earlier };
+    for (const [number, values] of Object.entries(later)) out[Number(number)] = { ...out[Number(number)], ...values };
+    return out;
+}
+
+const withoutMachines = (overrides: MachineOverrides, numbers: ReadonlySet<number>): MachineOverrides =>
+    Object.fromEntries(Object.entries(overrides).filter(([number]) => !numbers.has(Number(number))));
+
+/** A value typed over a machine of the pasted lists; `awaited`: what was typed since the copies are awaited, null where they are not */
+export function typedOverMachine({ overrides }: BlueprintSession, number: number, values: MachineOverrides[number], awaited: MachineOverrides | null): BlueprintChange {
+    return {
+        overrides: mergedOverrides(overrides, { [number]: values }),
+        typed_before_split: awaited && mergedOverrides(awaited, { [number]: values }),
+    };
+}
+
+/** The session at a change: what was typed under a split joins its own values, and what still waits for a split stays apart */
+export function withPlanOverrides(session: BlueprintSession, plan_overrides: MachineOverrides, awaited: MachineOverrides | null): BlueprintSession {
+    return {
+        ...session, overrides: mergedOverrides(session.overrides, plan_overrides),
+        typed_before_split: withoutMachines(awaited ?? {}, new Set(Object.keys(plan_overrides).map(Number))),
+    };
+}
+
 /**
- * The values typed under a unit plan, for the whole paste: each on the same machine of every unit like its kept one (the
- * same recipes in the same order), by entity number
+ * The values typed under a unit plan, by entity number, on each machine that the plan says is the same: the kept one and its
+ * copies. The kept machine's own value comes first where the plan now pairs machines that were typed apart.
  */
-export function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, machines: readonly { id: number; recipe: MachineFormData['recipe'] }[],
-    number_of: ReadonlyMap<number, number>): Record<number, MachineOverrides[number]> {
-    const recipe_of = new Map(machines.map(machine => [machine.id, machine.recipe]));
-    const id_of = new Map([...number_of].map(([id, number]) => [number, id]));
-    const kindOf = (unit: { machines: number[] }) => JSON.stringify(unit.machines.map(id => recipe_of.get(id) ?? null));
+export function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, number_of: ReadonlyMap<number, number>): MachineOverrides {
     const out: Record<number, MachineOverrides[number]> = {};
-    for (const [number, values] of Object.entries(typed)) {
-        const id = id_of.get(Number(number));
-        const unit = plan.units.find(candidate => id !== undefined && candidate.machines.includes(id));
-        if (id === undefined || unit === undefined) continue;
-        const place = unit.machines.indexOf(id);
-        for (const twin of plan.units.filter(other => kindOf(other) === kindOf(unit))) {
-            const twin_number = number_of.get(twin.machines[place]);
-            if (twin_number !== undefined) out[twin_number] = { ...out[twin_number], ...values };
-        }
-    }
+    plan.units.forEach((kept, index) => {
+        if (!kept.kept) return;
+        const family = [...plan.units.filter(unit => unit.copy_of === index && unit !== kept), kept];
+        kept.machines.forEach((_, place) => {
+            const numbers = family.flatMap(unit => number_of.get(unit.machines[place]) ?? []);
+            const values: MachineOverrides[number] = Object.assign({}, ...numbers.map(number => typed[number]));
+            if (Object.keys(values).length > 0) for (const number of numbers) out[number] = values;
+        });
+    });
     return out;
 }
 

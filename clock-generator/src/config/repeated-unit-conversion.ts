@@ -28,9 +28,13 @@ export interface RepeatedUnitConversionReason {
     /** The belts the reason names, by their config ids */
     belts?: number[];
 }
-/** A unit of the build as the proof finds it, in the order of its lowest machine: the ids of its entities, and whether the plan keeps it */
+/** A unit of the build as the proof finds it, in the order of its lowest machine: the ids of its entities */
 interface ConversionUnitMembers { machines: number[]; inserters: number[]; chests: number[]; drills: number[] }
-export interface ConversionUnit extends ConversionUnitMembers { kept: boolean }
+export interface ConversionUnit extends ConversionUnitMembers {
+    kept: boolean;
+    /** The kept unit it is a copy of, by its place in the plan's units; its own place where it is kept. Machines pair by their place in the units' lists */
+    copy_of: number;
+}
 export type RepeatedUnitSource = Pick<Config, 'machines' | 'inserters' | 'belts' | 'chests' | 'drills' | 'output_lines' | 'overrides'>;
 export interface RepeatedUnitStructure {
     units: ConversionUnitMembers[];
@@ -621,6 +625,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             refuse('split-by-capacity', 'Copies found by their capacity are offered as one group or as the whole build only.');
         }
         const kept_nodes = new Set<string>(), kept_inserters = new Set<number>(), kept_units = new Set<Component>();
+        const kept_for = new Map<Component, Component>();
         for (const group of groups.values()) {
             group.sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
             // copies found by their capacity keep the unit of least capacity; chosen on a copy of the group, which keeps its order
@@ -633,6 +638,10 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
                 component.nodes.forEach(key => kept_nodes.add(key));
                 component.inserters.forEach(index => kept_inserters.add(index));
             });
+            // the other units copy the kept ones in turn, both in the order of their lowest machine
+            const [originals, repeats] = [true, false].map(is_kept => group.map(unit => unit.component).filter(it => kept_units.has(it) === is_kept));
+            originals.forEach(component => kept_for.set(component, component));
+            repeats.forEach((component, index) => kept_for.set(component, originals[index % originals.length]));
         }
         const kept_resources = new Set<string>();
         kept_inserters.forEach(index => {
@@ -701,7 +710,9 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         if (split === multiplicity && findRepeatedUnits(candidate_build, 'with-speed').gcd > 1) {
             refuse('candidate-still-repeated', 'The retained composition still contains repetition under the existing Copies check.');
         }
-        const units = orderedComponents(analysis).map(component => ({ ...unitMembers(config, component), kept: kept_units.has(component) }));
+        const ordered = orderedComponents(analysis);
+        const units = ordered.map(component => ({ ...unitMembers(config, component), kept: kept_units.has(component),
+            copy_of: ordered.indexOf(kept_for.get(component)!) }));
         return { kind: 'available', sourceConfigKey: buildKeyOf(given), multiplicity, split,
             previousCopies: config.setpoint.copies, copies, candidate, retained, units };
     } catch (error) {

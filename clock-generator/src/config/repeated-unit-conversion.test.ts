@@ -489,7 +489,7 @@ describe('complete repeated-unit conversion', () => {
         if (plan.kind !== 'available') return;
         expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2));
         expect(plan.candidate.chests).toEqual([source.chests[0]]);
-        expect(plan.units[1]).toEqual({ machines: [2], inserters: [3, 4], chests: [2], drills: [], kept: false });
+        expect(plan.units[1]).toEqual({ machines: [2], inserters: [3, 4], chests: [2], drills: [], kept: false, copy_of: 0 });
         expect(repeatedUnitStructure(source)?.splits).toEqual([2, 4, 8]);
         expect(() => validateConfig(plan.candidate)).not.toThrow();
         // a chest that two units drop into joins them: seven units and one of another kind are no copies
@@ -583,8 +583,22 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         expect(plan.kind).toBe('available');
         if (plan.kind !== 'available') return;
         expect(plan.units).toHaveLength(8);
-        expect(plan.units[2]).toEqual({ machines: [3], inserters: [5, 6], chests: [], drills: [], kept: false });
+        expect(plan.units[2]).toEqual({ machines: [3], inserters: [5, 6], chests: [], drills: [], kept: false, copy_of: 0 });
         expect(plan.units.map(unit => unit.kept)).toEqual([true, true, false, false, false, false, false, false]);
+    });
+
+    it('says of every unit which kept unit it is a copy of, within the units that are copies of each other', () => {
+        const copies = (source: Config, split: number) => {
+            const plan = planRepeatedUnitConversion(source, { split });
+            return plan.kind === 'available' ? plan.units.map(unit => unit.copy_of) : plan.reason.code;
+        };
+        expect(copies(eightUnits(), 2)).toEqual([0, 1, 2, 3, 0, 1, 2, 3]);
+        expect(copies(eightUnits(), 4)).toEqual([0, 1, 0, 1, 0, 1, 0, 1]);
+        expect(copies(eightUnits(), 1)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        // two kinds of unit with the same recipe, in the order 1, 2, 2, 1
+        const mixed = byHand(4, 1);
+        [1, 2].forEach(index => { mixed.machines[index].productivity = 10; });
+        expect(copies(mixed, 2)).toEqual([0, 1, 1, 0]);
     });
 
     it('reads the gap between the copies of a split from the units each copy holds', () => {
@@ -686,7 +700,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         if (plan.kind !== 'available') return;
         expect(plan.candidate.chests).toEqual([source.chests![0]]);
         expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2));
-        expect(plan.units[0]).toEqual({ machines: [1], inserters: [1, 2], chests: [], drills: [], kept: true });
+        expect(plan.units[0]).toEqual({ machines: [1], inserters: [1, 2], chests: [], drills: [], kept: true, copy_of: 0 });
         expect(() => validateConfig(plan.candidate)).not.toThrow();
         const half = planRepeatedUnitConversion(source, { split: 2 });
         expect(half.kind === 'available' && half.candidate.chests).toEqual(source.chests!.slice(0, 4));
