@@ -17,6 +17,7 @@ const crafting = createRequire(__filename);
 const layer: typeof import("../alternatives/region-layer") = crafting("../../../dist/crafting/alternatives/region-layer.js");
 const feasibility: typeof import("../plan/feasibility/assert-feasible") = crafting("../../../dist/crafting/plan/feasibility/assert-feasible.js");
 const definitions: typeof import("../alternatives/alternatives-definitions") = crafting("../../../dist/crafting/alternatives/alternatives-definitions.js");
+const planner: typeof import("../search/ordinary/planner") = crafting("../../../dist/crafting/search/ordinary/planner.js");
 
 /**
  * A gear machine that feeds two groups, each of a transport belt machine and a fast transport belt machine. Each group fills its own
@@ -126,5 +127,14 @@ describe("an error of the region step", () => {
         });
         expect(run).toThrow("a fault after the plan");
         expect(calls).toBe(2);
+    });
+
+    it("ends the run where the search does not take the cut group's first clock", () => {
+        const { run } = regionTaskOf(twoGroups(1));
+        const advance = planner.advance;
+        vi.spyOn(planner, "advance").mockImplementation((state, event) =>
+            !(state.request.nested && event.kind === "reply" && event.ticket.id === "primary") && advance(state, event));
+        expect(run).toThrow("Unexpected synchronous ordinary reply");
+        expect(() => generate(twoGroups(1))).toThrow("Unexpected synchronous ordinary reply");
     });
 });

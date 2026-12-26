@@ -367,8 +367,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             host = nodePass(model, attempt, config, options, context, tasks, signature, nested, open, isFluidSetpoint(config));
         });
     const { state, pending, dispatch, send, reply, settleChecks } = host;
-    reply(pending("primary")!, plan.primary);
     freeze?.(plan.context);
+    reply(pending("primary")!, plan.primary);
     completed++;
 
     // Request-local: a new generation (or changed config/data) never inherits another run's verdict.
