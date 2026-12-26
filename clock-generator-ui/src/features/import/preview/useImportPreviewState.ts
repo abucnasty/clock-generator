@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IMPORT_LISTS, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel,
     type ImportSelections, type ImportList, type ItemRef } from 'clock-generator/light';
 import type { Config, ImportNote, PasteRefusal, RefusedRows, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
@@ -19,7 +19,10 @@ import { lineUnderHand, pictureNumberOf, toEntityNumber, type MessageEntity } fr
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
 import { configKeyOf } from '@/utils/resultsStaleness';
-import { freshImportSelections, hasCurrentProduct, hasTypedValues, heldSetpoint, machineNumbersOf, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
+import { freshImportSelections, hasCurrentProduct, hasTypedValues, heldSetpoint, machineNumbersOf, mergedOverrides, overridesInEveryCopy, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
+
+/** Nothing typed: one value for the memo of a session without typed values, so that its identity holds */
+const NOTHING_TYPED: MachineOverrides = {};
 
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;
@@ -145,6 +148,14 @@ export function useImportPreviewState({ current_form, current_target, item_names
         && choice.plan.sourceConfigKey === simplification_key && (manual_plan ? choice.plan === manual_plan.plan
             : default_copy_plan && choice.split === section_copies)) : undefined;
     const selected_plan = chosen_split?.kind === 'available' ? chosen_split.plan : null;
+    // what was typed since the copies of this section are awaited; null where they are refused or not wanted, so a value is its machine's own
+    const awaits_copies = default_copy_plan && selected_plan === null && (checking_plan || blueprint_ask_out);
+    const typed_since = blueprint?.typed_before_split === undefined ? NOTHING_TYPED : blueprint.typed_before_split;
+    const awaited = selected_plan !== null || awaits_copies ? typed_since : null;
+    // what was typed for a machine of the chosen split, before the split stood or under it, for that machine and its copies in the paste
+    const plan_overrides = useMemo(() => selected_plan && pasted
+        ? overridesInEveryCopy(selected_plan, mergedOverrides(typed_since ?? {}, manual_plan?.overrides ?? {}), machineNumbersOf(pasted)) : {},
+    [selected_plan, pasted, manual_plan, typed_since]);
     const copy_fallback_reason = simplification_config ? 'The copies split did not pass Check.'
         : pending_import?.fill ? 'Select the Setpoint box to check the copies split.' : 'Set a setpoint to check the copies split.';
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
@@ -152,7 +163,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         const source = it.sourceId ?? pending_import.machines[it.sourceIndex]?.id;
         return source === undefined ? [] : [[it.resultId, source] as const];
     })) : null;
-    const candidate = selected_plan && pasted && manual_plan ? withUnitOverrides(selected_plan.candidate, kept_of!, machineNumbersOf(pasted), manual_plan.overrides)
+    const candidate = selected_plan && pasted ? withUnitOverrides(selected_plan.candidate, kept_of!, machineNumbersOf(pasted), plan_overrides)
         : selected_plan?.candidate;
     // what Import applies: a repeated-unit candidate replaces the original rows, with its own output lines, never the original paste's
     const selected_incoming = selected_plan && candidate && pending_import ? { ...withCandidateBuild(pending_import, candidate),
@@ -312,7 +323,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         pending_import, setPendingImport,
         import_selections, setImportSelections,
         setSetpointDraft, setLaneRateDrafts,
-        setPlanned,
+        setPlanned, plan_overrides,
         setAcknowledged, reset, toggleSelection,
         acknowledged_current,
         blueprint, product_mode, section_product_mode, current_product,
@@ -321,7 +332,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         blueprint_asked,
         complete_preview, section_copies,
         simplification_config, simplification_key, structure, plan_as, checking_plan, plan_preview, setpoint_prompt,
-        manual_plan, default_copy_plan, selected_plan, copy_fallback_reason, kept_of, candidate,
+        default_copy_plan, selected_plan, awaited, copy_fallback_reason, kept_of, candidate,
         selected_incoming, selected_selections, selected_preview,
         import_causes, can_import, importedForm, pasteToStore,
         notes_shown_as_causes, ground_inserters, connectedEntity, crossingNames, requester_notes, clock_causes,

@@ -32,6 +32,7 @@ describe('copies written out that differ only in a speed', () => {
         expect([plan.multiplicity, plan.copies]).toEqual([7, 7]);
         // the end unit, whose drills are the slower ones
         expect(plan.retained.machines.map(it => it.sourceId)).toEqual(range(31, 35));
+        expect(plan.units.map(unit => unit.copy_of)).toEqual(Array(7).fill(plan.units.findIndex(unit => unit.kept)));
         expect(plan.retained.drills.map(it => it.sourceId)).toEqual(range(25, 28));
         expect(plan.candidate.setpoint.copy_offset).toEqual({ x: 12, y: 0 });
     });
