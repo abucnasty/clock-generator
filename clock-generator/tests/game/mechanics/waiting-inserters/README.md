@@ -104,7 +104,8 @@ the state of every inserter that waits.
 - A drop that starts the lane a full hand waits over.
 - Red and blue belts, stacks of 2 and 3, belts longer than 24 tiles.
 - Bends, splitters, side loads and underground belts.
-- A waiting inserter that is no stack inserter, one that a circuit switches off while it waits at a belt, and one that waits at a machine.
+- A waiting inserter that is no stack inserter. One that a circuit switches off while it waits at a belt, and one whose machine takes no more
+  of the item, are recorded in [other games](../waiting-hands/README.md).
 - An empty hand at a tank or a wagon.
 - The simulator beside the builds at a belt.
 
