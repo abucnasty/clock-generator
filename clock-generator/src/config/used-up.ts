@@ -7,17 +7,23 @@ import { chestAsModelled } from "./modelled-chest";
 import { outputInserterAcceptsItem, recipeForItemTransfers } from "./output-transfer";
 import type { Config } from "./schema";
 
+/** A rocket silo that may fill: every cargo it gets without end, and those of them that the build does not show to be used up */
+interface SiloThatMayFill { silo_id: number; cargo: ItemRef[]; unproven: ItemRef[] }
+
+/** Whether a rocket silo of the build may fill (`silosThatMayFill`): no clock of the build is then called stable */
+export const siloFillsWithUntakenCargo = (config: Config): boolean => silosThatMayFill(config).length > 0;
+
 /**
- * Whether a rocket silo that a drill fills gets two cargoes or more without end, one of which `isUsedUp` cannot tell to be used up, and the
- * target depends on the silo. A cargo that stays takes the room of the other by weight, a little at each hand, until the silo is full
+ * The rocket silos that a drill fills, that get two cargoes or more without end, one of which `isUsedUp` cannot tell to be used up, and that the
+ * target depends on. A cargo that stays takes the room of the other by weight, a little at each hand, until the silo is full
  * of it. No clock is then called stable: a run long enough to show it would take hours of game time. It is read off
  * the build: that an inserter can take the item to its use does not say that it keeps up.
  */
-export function siloFillsWithUntakenCargo(config: Config): boolean {
+export function silosThatMayFill(config: Config): SiloThatMayFill[] {
     const drills = config.drills?.configs ?? [];
-    return config.chests?.some(silo => {
+    return (config.chests ?? []).flatMap(silo => {
         const isSilo = (end: { type: string; id: number }) => end.type === "chest" && end.id === silo.id;
-        if (silo.type !== "rocket-silo" || !drills.some(drill => isSilo(drill.target))) return false;
+        if (silo.type !== "rocket-silo" || !drills.some(drill => isSilo(drill.target))) return [];
         // every item a source of the build gives without end
         const supplied = new ItemSet([...drills.map(drill => itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality)),
             ...config.belts.flatMap(belt => belt.lanes.flatMap(lane => lane.ingredient ?? [])),
@@ -26,8 +32,10 @@ export function siloFillsWithUntakenCargo(config: Config): boolean {
         // an item that is too heavy for the rocket stays in the hand
         const cargo = [...supplied].filter(item => feedsOf(config, item, true).chestIsFed(silo.id) && RocketSiloChest.fromConfig(silo).getCapacity(item) > 0);
         // a single cargo takes no room from another
-        return cargo.length > 1 && cargo.some(item => !isUsedUp(config, item, silo.id)) && targetDependsOn(config, silo.id);
-    }) === true;
+        if (cargo.length < 2) return [];
+        const unproven = cargo.filter(item => !isUsedUp(config, item, silo.id));
+        return unproven.length > 0 && targetDependsOn(config, silo.id) ? [{ silo_id: silo.id, cargo, unproven }] : [];
+    });
 }
 
 /**

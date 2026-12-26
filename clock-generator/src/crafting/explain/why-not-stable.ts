@@ -16,6 +16,8 @@ import { itemLabel } from "../../data/item-ref";
  *   (`assessment.shared_lane_losses`), or those lanes could not be checked: the message then says so, and why.
  * - **Join full:** it holds the rate on one copy, and the side belt of the outputs has no room for them at its join.
  * - **No recovery:** it holds the rate, and does not get back to it after the losses it names.
+ * - **Deadlock risk:** the clock moves the target in every run, and the build does not show that it uses up every item a rocket
+ *   silo gets (`siloDeadlockRiskText`).
  * - **Nothing holds:** it does not hold the rate; the nearest clock is selected, and the clocks that could not be made
  *   are listed with their reasons.
  *
@@ -35,7 +37,7 @@ import type { ClockInsight } from "./insights-core";
 import { distanceFromSetpointKey, nearerWithoutWindows, type ClockRanking } from "../search";
 import type { AsBuiltStabilityCheck, ClockAssessment, ClockVerdict } from "../assessment";
 
-export type WhyNotStableCause = "moving lane phases" | "output chest full" | "export belt short" | "results not taken out" | "shared lane short" | "join full" | "no recovery" | "nothing holds";
+export type WhyNotStableCause = "moving lane phases" | "output chest full" | "export belt short" | "results not taken out" | "shared lane short" | "join full" | "no recovery" | "deadlock risk" | "nothing holds";
 
 export interface WhyNotStable {
     cause: WhyNotStableCause;
@@ -103,6 +105,8 @@ export interface WhyNotStableClock {
     export_shortfalls: readonly ExportShortfall[];
     /** For a machine that places its results into a container: what was taken of them over the clock's long run */
     results_taken?: readonly ResultsTaken[];
+    /** What says that a rocket silo of the build may fill, where only that refuses the clock */
+    silo_deadlock_risk?: string;
 }
 
 /**
@@ -135,6 +139,7 @@ export function whyNotStableClockOf(clock: {
         spare_time: clock.insights.find(it => it.spare_time !== undefined)?.spare_time ?? null,
         full_output_chests: as_built?.full_output_chests ?? [],
         export_shortfalls: as_built?.export_shortfalls ?? [],
+        ...(as_built?.silo_deadlock_risk !== undefined && { silo_deadlock_risk: as_built.silo_deadlock_risk }),
         ...(as_built?.results_taken !== undefined && { results_taken: as_built.results_taken }),
     };
 }
@@ -462,5 +467,6 @@ export function whyNotStable(clocks: readonly WhyNotStableClock[], selected_inde
         ?? resultsNotTaken(clock, at_target, build)
         ?? sharedLaneShort(clock)
         ?? movingLanePhases(clock, build)
+        ?? (clock.silo_deadlock_risk !== undefined && at_target ? { cause: "deadlock risk", message: clock.silo_deadlock_risk } satisfies WhyNotStable : null)
         ?? (clock.verdict === "no recovery" && at_target ? noRecovery(clock) : nothingHolds(clock, build, nearer_without_windows));
 }

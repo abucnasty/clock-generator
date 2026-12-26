@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ConfigSchema, type Config } from '../../config/schema';
 import { itemRef } from '../../data/item-ref';
 import { generateClockForConfig, generateClockWithSwingBackoff } from '../generate/generate-clock';
+import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
+import { withSettledOutput } from '../trial/trial';
 import { generateClockAlternatives } from './alternatives';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
@@ -27,7 +29,8 @@ const clocksOf = (config: Config) => {
     const made = generateClockAlternatives(config, { logger: quiet });
     return { ...made, selected: made.alternatives[made.selected_index] };
 };
-const START_DECIDES = 'does not keep it up from every start';
+const mayFill = (cargo: string, unproven: string, it = 'it') => `Deadlock risk: rocket silo 1 gets ${cargo} from different sources. If the build does not use up all the ${unproven}, ${it} may fill the silo and stop the build.`;
+const PLATES_MAY_FILL = mayFill('iron ore and copper plate', 'copper plate');
 
 describe('a clock for a drill into a rocket silo that inserters empty', () => {
     it.each([
@@ -91,14 +94,16 @@ describe('two cargoes that share the weight of one silo', () => {
         // stops after 129 minutes, when the chest is full of cable
         { name: 'copper plates for a machine whose cable fills a chest', config: build(40, { chests: [plates, steel(12, 'copper-cable')], machines: [furnace(1), furnace(2), cable],
             more: [PLATES_THROUGH[0], stack(chest(1), machine(3), always), stack(machine(3), chest(4), any)] }) },
-        { name: 'copper ore by a second drill', config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
-    ])('calls no clock stable where nobody takes one of them out: $name', ({ config }) => {
+        { name: 'copper ore by a second drill', says: mayFill('iron ore and copper ore', 'copper ore'), config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
+    ])('calls no clock stable where nobody takes one of them out: $name', ({ config, says = PLATES_MAY_FILL }) => {
         const { alternatives, selected, why_not_stable } = clocksOf(config);
         expect(alternatives.map(clock => clock.verdict)).toEqual(alternatives.map(() => 'unstable'));
         expect(alternatives.some(clock => clock.ranking.meets_target_rate || clock.result.stability_check.holds || clock.result.stability_check.as_built?.holds)).toBe(false);
         expect(selected.assessment).toMatchObject({ holds: false, disturbance_trial: null });
         expect(selected.assessment.items_per_second).toBeCloseTo(config.setpoint.items_per_second as number, 6);
-        expect(why_not_stable).toMatchObject({ cause: 'nothing holds', message: expect.stringContaining(START_DECIDES) });
+        // the reason and the note of the clock say the same, and no longer that the clock falls short
+        expect(why_not_stable).toEqual({ cause: 'deadlock risk', message: says });
+        expect(selected.insights.filter(note => note.id === 'unstable')).toEqual([{ id: 'unstable', scope: 'clock', title: 'Deadlock risk', what: says.replace('Deadlock risk: r', 'R'), why: '', explanation: '' }]);
     }, 60_000);
 
     it.each([{ verify_as_built: false }, { verify_as_built: true }])('nor a clock made on its own: %o', options => {
@@ -140,15 +145,40 @@ describe('two cargoes that share the weight of one silo', () => {
         { name: 'the second ore goes over a belt to a furnace', more: { ...COPPER_ORE, machines: [furnace(1), furnace(2), { ...furnace(3, 'copper-plate'), crafting_speed: 4, productivity: 0 }],
             belts: [lanes(2, 'copper-ore'), lanes(3, 'copper-plate', 0.5)], more: [stack(chest(1), belt(2), only_copper_ore), stack(belt(2), machine(3)), stack(machine(3), belt(3))] } },
     ])('calls no clock stable where $name, though the build holds', ({ more }) => {
-        const { alternatives } = clocksOf(build(40, more));
+        const { alternatives, why_not_stable } = clocksOf(build(40, more));
         expect(alternatives.map(clock => clock.verdict)).toEqual(alternatives.map(() => 'unstable'));
+        expect(why_not_stable).toMatchObject({ cause: 'deadlock risk' });
     }, 60_000);
 
-    it('gives another reason, and not this one, where an inserter takes the plates out and does not get enough', () => {
-        const { why_not_stable } = clocksOf(build(40, { chests: [plates], belts: [lanes(2, 'copper-plate', 20)],
-            more: [PLATES_IN, stack(chest(1), belt(2), { filters: [itemRef('copper-plate')] })] }));
-        expect(why_not_stable).toMatchObject({ cause: 'export belt short', message: expect.not.stringContaining(START_DECIDES) });
+    // where the ore goes to the furnaces over a belt, the rule refuses the build too
+    it.each([{ over_a_belt: false }, { over_a_belt: true }])('tells what the run showed, and not that the silo may fill, where an inserter takes the plates out and does not get enough: %o', ({ over_a_belt }) => {
+        const direct = build(40, { chests: [plates], belts: [lanes(2, 'copper-plate', 20), ...(over_a_belt ? [lanes(3, 'iron-ore')] : [])],
+            more: [PLATES_IN, stack(chest(1), belt(2), { filters: [itemRef('copper-plate')] }), ...(over_a_belt ? [stack(chest(1), belt(3), { filters: [itemRef('iron-ore')] })] : [])] });
+        const config = over_a_belt ? { ...direct, inserters: direct.inserters.map((inserter, index) => index > 1 ? inserter : { ...inserter, source: belt(3) }) as Config['inserters'] } : direct;
+        expect(siloDeadlockRiskText(config)).toBe(over_a_belt ? mayFill('iron ore and copper plate', 'iron ore') : '');
+        const { selected, why_not_stable } = clocksOf(config);
+        expect(why_not_stable?.cause).toBe('export belt short');
+        expect(selected.insights.find(note => note.id === 'unstable')?.title).toBe('This clock does not hold the setpoint');
+        expect(selected.result.stability_check.as_built).not.toHaveProperty('silo_deadlock_risk');
     }, 60_000);
+
+    it('does not say that the silo may fill of a clock that keeps up in its first check only', () => {
+        const config = build(40, { drills: [{ ...drill(1, 'iron-ore'), overrides: always.overrides }], chests: [plates], more: [PLATES_IN] }), { selected: { result } } = clocksOf(config);
+        const settled = (clock_windows: typeof result.clock_windows) =>
+            withSettledOutput(config, { ...result, clock_windows }, result.simulation_duration.ticks, quiet).stability_check.as_built;
+        expect(settled(result.clock_windows)).toMatchObject({ output_basis: 'long-run mean', silo_deadlock_risk: PLATES_MAY_FILL });
+        // one of the two output inserters opens in its first enable window alone
+        const short = settled({ ...result.clock_windows, 'inserter:3': result.clock_windows['inserter:3'].slice(0, 1) });
+        expect(short?.actual_output_items).toBeLessThan(result.stability_check.expected_output_items);
+        expect(short).not.toHaveProperty('silo_deadlock_risk');
+    }, 60_000);
+
+    it('names every cargo that it cannot tell to be used up', () => {
+        const { inserters, ...config } = build(40, { chests: [plates, { id: 3, type: 'car' }], more: [PLATES_IN] });
+        // the ore goes to the furnaces through a car
+        expect(siloDeadlockRiskText({ ...config, inserters: inserters.flatMap((inserter, index) => index > 1 ? [inserter] : [{ ...inserter, source: chest(3) }, { ...inserter, sink: chest(3) }]) as Config['inserters'] }))
+            .toBe(mayFill('iron ore and copper plate', 'iron ore and copper plate', 'they'));
+    });
 
     // where a fast machine takes the second cargo, the warm-up waits for a machine whose cargo finds no room in the silo (prepare_ticks), and ends with this error
     it.each([

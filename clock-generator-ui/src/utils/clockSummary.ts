@@ -31,6 +31,7 @@ export const SUMMARY_COPY = {
     error: 'Error',
     startDependent: 'Start-dependent',
     noLaneCheck: 'No lane check',
+    deadlockRisk: 'Deadlock risk',
     // beside No lane check: why the check of the shared lanes gave no result
     noLaneCheckMissingFeature: 'the generator cannot do this check at this time',
     noLaneCheckStopped: 'the lanes could not be checked',
@@ -59,6 +60,7 @@ export const SUMMARY_COPY = {
         ['Error', 'The loss trials gave no answer. The line under the clock\'s name gives the reason.'],
         ['Start-dependent', 'It holds the setpoint from some start points and not from others.'],
         ['No lane check', 'The check of the lanes its copies share gave no result. The clock is not counted as stable.'],
+        ['Deadlock risk', 'It holds the setpoint, but a rocket silo gets items from different sources. If the build does not use up one of them, it may fill the silo and stop the build.'],
     ] as const,
     // under the statuses in the help of the Status column: how the clocks are checked
     statusChecks: (start: JudgedStart) => `The simulator checks the blueprint's enable windows from ${startNameOf(start)}, including clock-phase checks where available. `
@@ -125,10 +127,14 @@ function laneCheckNotRunOf(clock: Pick<SummaryClock, 'assessment'>): { reason: s
     return { reason: loss.reason, missing_feature: loss.code === 'missing_feature' };
 }
 
+/** What the engine says of a clock at the setpoint that it does not count as stable only because a rocket silo of the build may fill */
+export const siloDeadlockRiskOf = (clock: Pick<SummaryClock, 'ranking' | 'asBuilt'>): string | undefined =>
+    isOffTarget(clock) ? undefined : clock.asBuilt?.silo_deadlock_risk;
+
 /** What a clock makes against the setpoint, in one word, and what is said beside it */
 interface OutputTerm {
     term: typeof SUMMARY_COPY.stable | typeof SUMMARY_COPY.underproduces | typeof SUMMARY_COPY.overproduces | typeof SUMMARY_COPY.oscillates
-        | typeof SUMMARY_COPY.noLaneCheck;
+        | typeof SUMMARY_COPY.noLaneCheck | typeof SUMMARY_COPY.deadlockRisk;
     /**
      * "makes 180/s of 240/s" off the setpoint; the words for the engine's reason code on a shared-lane loss, where it gives
      * one; the window cycles off the expected output beside Oscillates
@@ -163,7 +169,7 @@ export function oscillationWords(facts: OscillationFacts, copies = 1, counts?: T
  * below, Underproduces; above, Overproduces; with the rate beside it. At the setpoint, a clock that is not unstable is
  * Stable; an unstable one whose lanes its copies share were not checked No lane check, with why (no rate was measured on
  * them); an unstable one with a loss on a lane its copies share Underproduces, with the words for the engine's reason;
- * one whose long run makes the expected output on average with bins off it (the engine's reason `oscillation`) Oscillates,
+ * one that only the rule on a rocket silo's cargo refuses (`silo_deadlock_risk`) Deadlock risk; one whose long run makes the expected output on average with bins off it (the engine's reason `oscillation`) Oscillates,
  * with its numbers; any other unstable one by its judged output against the expected output: above, Overproduces; else
  * Underproduces.
  */
@@ -184,6 +190,7 @@ export function outputTermOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | '
         const code = clock.checkedLanes?.cause?.reason?.code;
         return { term: SUMMARY_COPY.underproduces, ...(code !== undefined && { detail: REASON_WORDS[code] }) };
     }
+    if (siloDeadlockRiskOf(clock) !== undefined) return { term: SUMMARY_COPY.deadlockRisk };
     const reason = clock.asBuilt?.output_reason;
     if (reason?.code === 'oscillation') return { term: SUMMARY_COPY.oscillates, detail: oscillationWords(reason.data, clock.copies, clock.counts) };
     const judged = clock.asBuilt?.actual_output_items;
@@ -202,7 +209,7 @@ export function attemptResultOf(attempt: { holds: boolean; actual_output_items: 
 
 /** A clock's status, as one word: which one, its word, and what is said beside it */
 export interface ClockStatus {
-    kind: 'start-dependent' | 'underproduces' | 'overproduces' | 'oscillates' | 'no-lane-check' | 'no-recovery' | 'error' | 'stable';
+    kind: 'start-dependent' | 'underproduces' | 'overproduces' | 'oscillates' | 'no-lane-check' | 'deadlock-risk' | 'no-recovery' | 'error' | 'stable';
     text: string;
     /**
      * Beside Underproduces or Overproduces: the rate, or the words for the engine's reason code (outputTermOf); beside
@@ -218,6 +225,7 @@ const OUTPUT_KIND = {
     [SUMMARY_COPY.overproduces]: 'overproduces',
     [SUMMARY_COPY.oscillates]: 'oscillates',
     [SUMMARY_COPY.noLaneCheck]: 'no-lane-check',
+    [SUMMARY_COPY.deadlockRisk]: 'deadlock-risk',
 } as const satisfies Record<string, ClockStatus['kind']>;
 
 /** Why the loss trials of a clock were not run: the engine's message; undefined where they were run */
@@ -238,7 +246,7 @@ function errorReasonOf(clock: Pick<SummaryClock, 'assessment'>): string {
 
 /**
  * A clock's status: the one rule the card's chip, the compare table's Status and the full table's Status read. The first that
- * matches: it is start-dependent; its output term is Underproduces, Overproduces, Oscillates or No lane check (outputTermOf, with what is said beside it);
+ * matches: it is start-dependent; its output term is Underproduces, Overproduces, Oscillates, No lane check or Deadlock risk (outputTermOf, with what is said beside it);
  * it has no recovery; its loss trials gave no answer (Error, with the reason); else it is Stable.
  */
 export function statusOf(clock: Pick<SummaryClock, 'id' | 'verdict' | 'ranking' | 'assessment' | 'checkedLanes' | 'asBuilt' | 'expectedOutputItems' | 'counts' | 'copies'>): ClockStatus {

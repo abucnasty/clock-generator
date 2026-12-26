@@ -21,6 +21,7 @@ export function ClockStatusMark({ kind, sampled = false }: { kind: ClockStatus['
         }
         case 'start-dependent':
         case 'no-recovery':
+        case 'deadlock-risk':
             return <Warning fontSize="small" aria-hidden sx={{ color: 'warning.main' }} data-status-mark={kind} />;
         case 'no-lane-check':
             return <RemoveCircleOutline fontSize="small" aria-hidden sx={{ color: 'text.secondary' }} data-status-mark={kind} />;

@@ -21,6 +21,7 @@ import { EntityTransferCountMap, type EntityTransferCount } from '../sequence/cy
 import type { SwingDistributionMap } from '../sequence/cycle/swing-distribution';
 import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from '../sequence/cycle/output-cycle';
 import { siloFillsWithUntakenCargo } from '../../config/used-up';
+import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
 import { composedPeriod } from '../../config/setpoint-rate';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
@@ -421,10 +422,10 @@ function durationOf(window_cycle_ticks: number, options: RunOptions): Duration {
 const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
 
 
-/** The core's check of a run. A build whose silo fills up in the end does not hold, though no run is long enough to show it */
+/** The core's check of a run. A build whose silo may fill does not hold, though no run is long enough to show it (`silo_deadlock_risk`) */
 function stabilityOf(config: Config, registry: EntityRegistry, value: z.infer<typeof wire_stability>): BuildRun["stability_check"] {
     const { full_output_chests, ...measured } = value;
-    const stability = { ...measured, holds: measured.holds && !siloFillsWithUntakenCargo(config) };
+    const stability = { ...measured, ...(measured.holds && siloFillsWithUntakenCargo(config) && { holds: false, silo_deadlock_risk: siloDeadlockRiskText(config) }) };
     if (full_output_chests === undefined) return stability;
     return {
         ...stability,

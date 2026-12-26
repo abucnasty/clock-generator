@@ -82,7 +82,7 @@ export class SampledStartMemo {
     save(owner: object, key: string, answer: SimulationStabilityCheck): void {
         // Results with labels or other compound diagnostics retain their original reads and ownership.
         if (answer.full_output_chests !== undefined || answer.export_shortfalls !== undefined
-            || answer.observation_span !== undefined || answer.as_built !== undefined) return;
+            || answer.silo_deadlock_risk !== undefined || answer.observation_span !== undefined || answer.as_built !== undefined) return;
         let id = this.owners.get(owner);
         if (id === undefined) {
             id = this.next_owner++;

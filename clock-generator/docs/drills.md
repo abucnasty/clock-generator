@@ -95,9 +95,9 @@ The stop into a machine was changed in #310 to the larger of the stack and the i
 - The timing of reported drill status in the drill-fed machine replays is still open (A24-3).
 - A chest drill's windows are made from the takes the plan gives its takers: the steel wagon's ore taker takes 320 ore a window cycle in the clock-only run where the plan gives it 160. The clock-only check, the disturbance trials and the fallback decide goal 1; the windows can be longer than they need where the plan undercounts.
 - The recording harness wires a clocked drill to the built drill that drops into the machine the config's drill does, in each copy of the build (since 0.22.0; before, only in a build with one drill). A drill into a chest (a car, a cargo wagon, a rocket silo) is wired to the built drill that drops into the chest the config's does, found through the inserters that move items of it; where the config has two chests of one type the match cannot tell them apart and the harness refuses the clock.
-
 - A rocket silo that a drill fills is a chest to the simulator: it builds and launches no rocket.
 - When a silo that a drill fills gets two items, each must be used up, or the unused one fills the silo and the build stops. An item counts as used up only where an inserter puts it straight from the silo into a machine that keeps running, into an infinity chest, or onto a belt that goes on. After a longer way, over a belt or another container, no clock is called stable, also where the build does hold (`src/config/used-up.ts`).
+
 - The first-tick offset above is not modelled.
 - The mining bar is recorded up to 92.5 items a second, on scrap.
 - The simulator accepts one shape of drill onto a belt: a big mining drill on stone without bonuses, beside an eastbound turbo belt with dead ends that nothing else feeds, in stacks of 4 for one inserter. It refuses every other shape.

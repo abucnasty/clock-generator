@@ -28,6 +28,7 @@ import { outputLineDropKey } from '../../entities/belt/join/output-line';
 import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
 import type { ClockInsight } from './insights-core';
 import { movedText, unitOf, unstableClockInsight } from './refused-clock';
+import { underItsTitle } from './silo-deadlock-risk';
 
 
 /**
@@ -53,6 +54,8 @@ export function withWakeUpsFromStarts(insights: readonly ClockInsight[], from_st
 function unstableInsight(result: BlueprintGenerationResult): ClockInsight {
     const check = result.stability_check;
     const as_built = check.as_built;
+    const silo_deadlock_risk = (as_built ?? check).silo_deadlock_risk;
+    if (silo_deadlock_risk !== undefined) return { id: "unstable", scope: "clock", title: "Deadlock risk", what: underItsTitle(silo_deadlock_risk), why: "", explanation: "" };
     // a long-run mean is not a whole number of items: shown to two decimals
     const actual = round(as_built?.actual_output_items ?? check.actual_output_items, 2);
     const unit = unitOf(result.output_cycle_plan.fluid_per_cycle === undefined ? undefined : "fluid");
