@@ -347,6 +347,22 @@ describe("the description of an enabling combinator", () => {
             "Inserter 2: machine 1 [recipe=rocket-fuel-from-jelly] → [item=jellynut-seed] → [entity=turbo-transport-belt]",
             "Clears it: open [virtual-signal=signal-clock] 7–11 of every 32 ticks; outside the main plan",
         ]);
+        const several = { ...by_product, modulus: 97, windows: [OpenRange.from(6, 10), OpenRange.from(39, 43), OpenRange.from(71, 71)] };
+        const shown = values(several.windows);
+        expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, itemsOf("jellynut-seed"), several, shown, SignalId.clock)[2])
+            .toBe("Clears it: open [virtual-signal=signal-clock] 7–11, 40–44, 72 of every 97 ticks; outside the main plan");
+    });
+
+    it("gives several windows on a subtick clock their unit and the window cycle as the decider reads them", () => {
+        const windows = [OpenRange.from(6, 10), OpenRange.from(55, 59)];
+        const subtick: InserterClock = { inserter_id: EntityId.forInserter(2), kind: "by-product", modulus: 822.8571428571429, own_clock: false, window: OpenRange.from(6, 10), windows };
+        expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, itemsOf("jellynut-seed"), subtick, values(windows), SignalId.clock, undefined, undefined,
+            { ticks: "822.8571428571429", subtick_scale: 7 })[2])
+            .toBe("Clears it: open [virtual-signal=signal-clock] 7–11, 56–60 (in 1/7 ticks) of every 822.8571428571429 ticks; outside the main plan");
+        // a clock rounded down to whole ticks shows the whole ticks of its window cycle, not the fraction
+        expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, itemsOf("jellynut-seed"), { ...subtick, modulus: 5787.282905124157 },
+            values(windows), SignalId.clock, undefined, undefined, { ticks: "5787" })[2])
+            .toBe("Clears it: open [virtual-signal=signal-clock] 7–11, 56–60 of every 5787 ticks; outside the main plan");
     });
 });
 

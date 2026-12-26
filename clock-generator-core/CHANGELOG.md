@@ -52,6 +52,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: a test replays the kept belt-join game recordings on the output belt's join model, tick for tick
 - docs: added a contributor guide to host requests, simulator modules and recording order
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
+- contracts: an entry of `inserter_clocks` carries `windows` where the inserter has several
 
 ### Changed
 
@@ -121,6 +122,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a drill that still holds a full drop does not mine
 - simulation: an electric drill whose mining bar makes its first item while the belt has no room shows the wait in that tick
 - belts: a drop beside or downstream of an underground exit lands 1/256 tile inside its half
+- planning: a by-product inserter gets several windows in a window cycle that no divisor fits
 - recording: a raw record has room for every stack that drops can put on a lane
 - simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
 - simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
