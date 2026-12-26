@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "fs";
+import { gearsThroughBuffer } from "../../../tests/configs/gears-through-buffer";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
@@ -22,7 +23,7 @@ function madeBalanceAt(config: Config, swings: Fraction) {
     const target = TargetProductionRate.fromConfig(config.setpoint);
     const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, target.machine_production_rate.item));
     const ticks = fraction(16).divide(target.machine_production_rate.amount_per_tick.divide(machines.length)).multiply(swings);
-    return { ticks, balance: madeTargetBalance(machines, registry, config, swings, 16, ticks.toDecimal()) };
+    return { ticks, balance: madeTargetBalance(machines, registry, config, swings, 16, ticks) };
 }
 
 describe("the balance equations of accumulator 640", () => {
@@ -169,5 +170,31 @@ describe("the balance's machine rows, solved loop by loop", () => {
         expect(reversed.get("inserter:6")!.toString()).toBe("2716/143");
         expect([...reversed].map(([entity, total]) => `${entity} ${total}`).sort())
             .toEqual([...listed].map(([entity, total]) => `${entity} ${total}`).sort());
+    });
+});
+
+describe("the ratios of a plan", () => {
+    /** The window cycle of the plan in the core, and the cycles it holds by the plan in TypeScript, at the same output swings */
+    const plannedBy = (config: Config) => {
+        const { used_lcm, window_cycle_ticks, output_swings_per_cycle } = validateConfig(config);
+        return { used_lcm, window_cycle_ticks, cycles: windowCycleCyclesOf(madeBalanceAt(config, fraction(output_swings_per_cycle)).balance.transfers) };
+    };
+
+    it.each((["car", "buffer-chest"] as const).flatMap(buffer => [
+        { buffer, hands: [12], cycles: 3 }, { buffer, hands: [12, 12], cycles: 3 }, { buffer, hands: [16, 12], cycles: 3 }, { buffer, hands: [16], cycles: 1 },
+    ]))("stay exact between hands of $hands into a $buffer and a hand of 16 out of it", ({ buffer, hands, cycles }) => {
+        expect(plannedBy(gearsThroughBuffer(buffer, hands))).toEqual({ used_lcm: cycles, window_cycle_ticks: 960 * cycles, cycles });
+    });
+
+    it("stay exact between an export belt's rate and a cycle that is no whole number of ticks", async () => {
+        const raw = rawOf(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+        raw.setpoint.items_per_second = 70;
+        // a cycle of 768/7 ticks
+        expect(plannedBy(await parseConfig(JSON.stringify(raw)) as Config)).toEqual({ used_lcm: 385, window_cycle_ticks: 42_240, cycles: 385 });
+    });
+
+    it("stay exact between what the crafts make and the output hand, with fractional swings", () => {
+        // 16 crafts at +6% are 53/50 hands of 16
+        expect(validateConfig(gearsThroughBuffer("car", [16], 6), { fractional_swings: true })).toMatchObject({ used_lcm: 50, window_cycle_ticks: 50_880 });
     });
 });
