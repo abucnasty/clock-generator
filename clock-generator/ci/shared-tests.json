@@ -47,6 +47,7 @@
  "src/config/unknown-recipe.test.ts",
  "src/config/zod-issues.test.ts",
  "src/crafting/alternatives/find-gates.test.ts",
+ "src/crafting/alternatives/infinity-chest-part-hand.test.ts",
  "src/crafting/alternatives/primitive-alternatives.test.ts",
  "src/crafting/alternatives/region-layer.test.ts",
  "src/crafting/alternatives/witness-partial-copy.test.ts",
