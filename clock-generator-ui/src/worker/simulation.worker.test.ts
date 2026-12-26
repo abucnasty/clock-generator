@@ -2514,7 +2514,9 @@ if (part === 'main') describe("the format key at the site's doors", () => {
         form.inserters[0].overrides = { enable_control };
         const saved = await openSaved(readSavedBuild(serializeConfig(form)));
         expect(saved).toMatchObject({ problem: null });
-        const file = await openFile(readConfigFile(JSON.stringify({ format: 2, ...formDataToConfig(form) })));
+        const reopened = formDataToConfig(saved.form as ConfigFormData);
+        expect(reopened.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        const file = await openFile(readConfigFile(JSON.stringify({ format: 2, ...reopened })));
         expect(file.inserters[0].overrides?.enable_control).toEqual(enable_control);
         const config = formDataToConfig(configToFormData(file));
         expect(config.inserters[0].overrides?.enable_control).toEqual(enable_control);
