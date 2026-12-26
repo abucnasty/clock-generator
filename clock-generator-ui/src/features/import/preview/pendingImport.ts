@@ -1,4 +1,3 @@
-import type { MachineFormData } from '@/utils/configForm/formData';
 import { Option, type ImportList, type ImportSelections, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import type { Config, RepeatedUnitConversionPlan, SuggestedTarget, ImportInputs, LayoutRoutePiece } from 'clock-generator/browser';
 import type { TargetValues } from '@/utils/pasteTarget';
@@ -154,25 +153,20 @@ export function withUnitOverrides(candidate: Config, kept_of: ReadonlyMap<number
 
 
 /**
- * The values typed under a unit plan, for the whole paste: each on the same machine of every unit like its kept one (the
- * same recipes in the same order), by entity number
+ * The values typed under a unit plan, by entity number, on each machine that the plan says is the same: the kept one and its
+ * copies. The kept machine's own value comes first where the plan now pairs machines that were typed apart.
  */
-export function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, machines: readonly { id: number; recipe: MachineFormData['recipe'] }[],
-    number_of: ReadonlyMap<number, number>): Record<number, MachineOverrides[number]> {
-    const recipe_of = new Map(machines.map(machine => [machine.id, machine.recipe]));
-    const id_of = new Map([...number_of].map(([id, number]) => [number, id]));
-    const kindOf = (unit: { machines: number[] }) => JSON.stringify(unit.machines.map(id => recipe_of.get(id) ?? null));
+export function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, number_of: ReadonlyMap<number, number>): MachineOverrides {
     const out: Record<number, MachineOverrides[number]> = {};
-    for (const [number, values] of Object.entries(typed)) {
-        const id = id_of.get(Number(number));
-        const unit = plan.units.find(candidate => id !== undefined && candidate.machines.includes(id));
-        if (id === undefined || unit === undefined) continue;
-        const place = unit.machines.indexOf(id);
-        for (const twin of plan.units.filter(other => kindOf(other) === kindOf(unit))) {
-            const twin_number = number_of.get(twin.machines[place]);
-            if (twin_number !== undefined) out[twin_number] = { ...out[twin_number], ...values };
-        }
-    }
+    plan.units.forEach((kept, index) => {
+        if (!kept.kept) return;
+        const family = [...plan.units.filter(unit => unit.copy_of === index && unit !== kept), kept];
+        kept.machines.forEach((_, place) => {
+            const numbers = family.flatMap(unit => number_of.get(unit.machines[place]) ?? []);
+            const values: MachineOverrides[number] = Object.assign({}, ...numbers.map(number => typed[number]));
+            if (Object.keys(values).length > 0) for (const number of numbers) out[number] = values;
+        });
+    });
     return out;
 }
 

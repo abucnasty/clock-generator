@@ -78,7 +78,7 @@ export function ConfigImportExport({
 
     const preview_state = useImportPreviewState({ current_form, current_target, item_names, itemLabel });
     const {
-        pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection,
+        pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection, setPlanned,
         blueprint_ask_out, setBlueprintAskOut, live_blueprint_ref, selected_incoming, selected_selections, selected_preview,
         can_import, importedForm, pasteToStore,
     } = preview_state;
@@ -350,6 +350,8 @@ export function ConfigImportExport({
                 answers: withoutBoundaryAnswers(current.answers),
                 product: change.product, setpoint: emptyRow(current.setpoint.copies), suggested: true, item_edited: false,
             }) };
+        // values typed under a split belong to its section, product and copies
+        if (change.selection !== undefined || change.product !== undefined || next.setpoint.copies !== current.setpoint.copies) setPlanned(null);
         if (change.setpoint) setImportSelections(selections => selections.target ? selections : { ...selections, target: true });
         const ticked = change.setpoint !== undefined || import_selections.target;
         // a rate typed in an empty row while an ask is out: its answer can still give the row an item, and asks again if so
@@ -359,7 +361,7 @@ export function ConfigImportExport({
             || (!awaits_item && !sameHeld(held(next, ticked), held(current, import_selections.target)));
         setPendingImport(pendingBlueprintImport(next));
         if (asks) askAgain(next, ticked);
-    }, [pending_import, blueprint_ask_out, askAgain, held, import_selections.target, setImportSelections, setPendingImport]);
+    }, [pending_import, blueprint_ask_out, askAgain, held, import_selections.target, setImportSelections, setPendingImport, setPlanned]);
 
     /** Retry after a failed ask: the import is asked again with the values that ask tried */
     const retryBlueprint = useCallback(() => {
