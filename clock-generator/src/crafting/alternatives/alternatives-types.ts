@@ -11,6 +11,8 @@ import type { SharedItemDeadlockRisk } from '../explain/deadlock-risk';
 import type { ClockInsight } from '../explain/insights-core';
 import type { ClockBelt } from '../clock/clock';
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from '../plan/clock-window-cycle-limit';
+import { graphOf } from '../plan/feasibility/assert-feasible';
+import { buildViewOf, destroyedPerSecondOf, destroyersOf } from '../plan/feasibility/demand';
 import type { SecondaryPlanningCount } from '../candidates/round-robin-polling-primitive-policy';
 import type { CheckedGroupedPart, CoordinatedSourcesPart, WiderCompositionRun } from '../candidates/coordinated-sources-parts';
 import type { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
@@ -620,13 +622,19 @@ export function fastPercent(share: number): string {
 
 /**
  * Items a second the machines that make the target item can make together, over all copies: each one's main product
- * rate as its Yield trait gives it, as a decimal, added up in the order the entity registry holds the machines
+ * rate as its Yield trait gives it, as a decimal, added up in the order the entity registry holds the machines. For a
+ * target that counts an item destroyed, what the machines that destroy it can destroy of it, less what comes back
  */
 export function outputCapacityPerSecond(config: Config): number {
+    const copies = config.setpoint.copies ?? 1;
+    if (config.setpoint.counts === "destroyed") {
+        const built = graphOf(config);
+        return built === null ? 0 : destroyedPerSecondOf(destroyersOf(buildViewOf(built.facts, built.graph))).toDecimal() * copies;
+    }
     const item = TargetProductionRate.fromConfig(config.setpoint).machine_production_rate.item;
     return machinesInOrder(config, traitsOf(config)).map(machine => machine.yield.results[0])
         .filter(main => sameItem(main.item, item))
-        .reduce((sum, main) => sum + decimalOf(main.per_second), 0) * (config.setpoint.copies ?? 1);
+        .reduce((sum, main) => sum + decimalOf(main.per_second), 0) * copies;
 }
 
 

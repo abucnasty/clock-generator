@@ -97,7 +97,7 @@ export interface RoundedClock {
     window_cycle_ticks: number;
     /** How much faster than the target it runs, as a share: 0.0002 for 0.02% */
     runs_fast: number;
-    /** Its rate is at most what the machines that make the target item can make together */
+    /** Its rate is at most what the machines that make the target item can make together, or destroy of a target destroyed */
     within_machines: boolean;
     /**
      * Its verdict is of its own window cycle: the clock-only check and the loss trials ran on the clock of whole ticks. Only
