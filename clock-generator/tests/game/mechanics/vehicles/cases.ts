@@ -4,7 +4,8 @@ export type SlotContent = [slot: number, item: string, count: number];
 /** A part of a cell (probe.lua says what each does with its fields); places are from the cell's own origin */
 export type Part = { id: string } & (
     | { kind: "wagon"; x: number; y: number; open?: number; filters?: [slot: number, item: string][]; contents?: SlotContent[] }
-    | { kind: "vehicle"; name: "car" | "tank"; x: number; y: number; orientation?: number; contents?: SlotContent[]; fuel?: SlotContent[]; ammo?: SlotContent[] }
+    | { kind: "vehicle"; name: "car" | "tank"; x: number; y: number; orientation?: number; contents?: SlotContent[]; fuel?: SlotContent[]; ammo?: SlotContent[]; early?: true }
+    | { kind: "drill"; name: string; x: number; y: number; item: string; modules: string[]; productivity: number }
     | { kind: "chest"; x: number; y: number; contents?: [item: string, count: number][] }
     | { kind: "inserter"; name: string; quality?: string; x: number; y: number }
     | { kind: "loader"; name: string; type: "input" | "output"; x: number; y: number }
@@ -149,4 +150,22 @@ const on_belts: VehicleRun = {
     ],
 };
 
-export const VEHICLE_RUNS: VehicleRun[] = [one_of_each, wagon_and_fuel, loaders, on_belts];
+const IRON_FOR_A_PART_HAND: SlotContent[] = [[1, "iron-plate", 4]];
+/** A big mining drill on coal that drops into a car, 8 ticks an item, from the first tick on. An inserter waits at the car with 4 iron plates */
+const drilled = (more: Partial<Extract<Part, { kind: "vehicle" }>> = {}): Part[] => [
+    vehicle("car", {x: 0.668, y: 1.008, orientation: 0.25, early: true, contents: IRON_FOR_A_PART_HAND, ...more}),
+    {id: "drill", kind: "drill", name: "big-mining-drill", x: -3.5, y: 0.5, item: "coal", modules: Array<string>(4).fill("speed-module-3"), productivity: 0},
+    ...empty(STACK, 0.5, 2.5)];
+
+/** Which slots a drill's coal goes into, and whether coal that goes into the fuel slot alone wakes an inserter that waits at the car */
+const own_slots: VehicleRun = {
+    name: "own-slots", ticks: 100, cells: [
+        {name: "coal-beside-part-hand", parts: [vehicle("car", {contents: IRON_FOR_A_PART_HAND}), ...fill([["coal", 2000]]), ...empty()]},
+        {name: "drill-into-empty-fuel", parts: drilled()},
+        {name: "drill-into-part-fuel", parts: drilled({fuel: [[1, "coal", 46]]})},
+        // as in `wagon-and-fuel`: its first 100 ticks again
+        {name: "coal-through-car", parts: [vehicle("car"), ...fill([["coal", 2000]]), ...empty()]},
+    ],
+};
+
+export const VEHICLE_RUNS: VehicleRun[] = [one_of_each, wagon_and_fuel, loaders, on_belts, own_slots];

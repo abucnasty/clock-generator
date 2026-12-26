@@ -86,6 +86,12 @@ struct Inserter<'a, const RUNS: bool> {
     at_pickup: Series<'a, RUNS>,
     #[serde(skip_serializing_if = "Option::is_none")]
     drop_room: Option<Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drill_drops: Option<Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sink_drill_drops: Option<Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waits_for_room: Option<Series<'a, RUNS>>,
 }
 
 #[derive(Serialize)]
@@ -139,6 +145,9 @@ impl<'a, const RUNS: bool> From<&'a crate::stock::Stock> for Stock<'a, RUNS> {
                 factorio_state: Series(Samples::Names(&a.factorio_state, |x| states::FACTORIO_STATE_NAMES[x as usize])),
                 at_pickup: Series(Samples::Flags(&a.at_pickup)),
                 drop_room: a.drop_room.as_ref().map(|v| Series(Samples::Flags(v))),
+                drill_drops: a.drill_drops.as_ref().map(|(_, v)| numbers(v)),
+                sink_drill_drops: a.sink_drill_drops.as_ref().map(|(_, v)| numbers(v)),
+                waits_for_room: a.waits_for_room.as_ref().map(|v| Series(Samples::Flags(v))),
             })
             .collect();
         Self {
@@ -485,6 +494,15 @@ impl<'a> From<&'a crate::stock::Stock> for Periods<'a> {
             if let Some(v) = &a.drop_room {
                 o.insert("drop_room", Series(Flags(v)));
             }
+            if let Some((_, v)) = &a.drill_drops {
+                o.insert("drill_drops", Series(Numbers(v)));
+            }
+            if let Some((_, v)) = &a.sink_drill_drops {
+                o.insert("sink_drill_drops", Series(Numbers(v)));
+            }
+            if let Some(v) = &a.waits_for_room {
+                o.insert("waits_for_room", Series(Flags(v)));
+            }
             inserters.push(o);
         }
         Self {
@@ -608,7 +626,7 @@ mod tests {
             }],
             inserters: vec![],
             machine_names: vec![("machine:1".into(), "iron-gear-wheel".into())],
-            inserter_ids: vec![],
+            inserter_ids: vec![], room_seen: vec![],
             items: vec![ItemRef { name: "iron-plate".into(), quality: crate::Quality::Uncommon }],
         };
         let item = json!({"name": "iron-plate", "quality": "uncommon"});
@@ -646,9 +664,12 @@ mod tests {
                 factorio_state: vec![0; 6].into(),
                 at_pickup: vec![false, false, false, false, true, true].into(),
                 drop_room: None,
+                drill_drops: None,
+                sink_drill_drops: None,
+                waits_for_room: None,
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
-            inserter_ids: vec!["inserter:1".into()],
+            inserter_ids: vec!["inserter:1".into()], room_seen: vec![],
             items: ["iron-plate", "gear"].map(ItemRef::normal).to_vec(),
         };
         // the run lists as the answer writes them
@@ -763,10 +784,13 @@ mod tests {
                 factorio_state: (0..40).map(|t| (t % 3) as u8).collect(),
                 at_pickup: (0..40).map(|t| t % 5 == 0).collect(),
                 drop_room: Some(vec![true; 40].into()),
+                drill_drops: Some((vec![0], (0..40).map(|t| (t / 7) as f64).collect())),
+                sink_drill_drops: Some((vec![0], (0..40).map(|t| (t / 5) as f64).collect())),
+                waits_for_room: Some((0..40).map(|t| t % 9 > 4).collect()),
                 held: held.into(),
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
-            inserter_ids: vec!["inserter:1".into()],
+            inserter_ids: vec!["inserter:1".into()], room_seen: vec![],
             items: ["iron-plate", "gear"].map(ItemRef::normal).to_vec(),
         };
         let periods = stock_as_periods(&s);
@@ -809,9 +833,12 @@ mod tests {
                 factorio_state: vec![1, 0, 0, 4].into(),
                 at_pickup: vec![false, true, false, false].into(),
                 drop_room: None,
+                drill_drops: None,
+                sink_drill_drops: None,
+                waits_for_room: None,
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
-            inserter_ids: vec!["inserter:1".into()],
+            inserter_ids: vec!["inserter:1".into()], room_seen: vec![],
             items: ["iron-plate", "gear", "copper-plate", "coal"].map(ItemRef::normal).to_vec(),
         };
         let value = stock_as_value(&s);

@@ -1,3 +1,4 @@
+import { ChestType } from "../../common/entity-types";
 import { ItemMap, type ItemRef } from "../../data/item-ref";
 import { FactorioBlueprint } from "../../blueprints/blueprint";
 import { Config } from "../../config";
@@ -154,17 +155,34 @@ export interface CountedInserter extends InserterEnds {
     pickup_has_backpressure?: boolean;
 }
 
-/** Whether an inserter takes from a container that can run empty: any but an infinity chest */
-export function takesFromContainer(registry: Pick<ReadableEntityRegistry, "getEntityById">, inserter: Inserter): boolean {
-    const source = registry.getEntityById(inserter.source.entity_id);
-    return source !== null && Entity.isChest(source) && !Chest.isInfinityChest(source);
+/**
+ * Whether each take and each drop at a container wakes all that wait there, for items and for room: at a car and a tank. At
+ * a chest and a cargo wagon a take wakes those that wait for room and a drop those that wait for items
+ * (tests/game/mechanics/waiting-inserters/README.md). A rocket silo is taken to do the same
+ */
+function wakesAllThatWait(chest: Chest): boolean {
+    return chest.chest_type === ChestType.CAR || chest.chest_type === ChestType.TANK;
+}
+
+/** The containers at the ends of an inserter, where they can run empty or full (any but an infinity chest), and whether each take and each drop there wakes all that wait */
+export function containersAtEnds(registry: Pick<ReadableEntityRegistry, "getEntityById">, inserter: Inserter):
+    Pick<InserterEnds, "source_container_id" | "sink_container_id" | "source_container_wakes_all" | "sink_container_wakes_all"> {
+    const containerAt = (entity_id: EntityId): Chest | null => {
+        const end = registry.getEntityById(entity_id);
+        return end !== null && Entity.isChest(end) && !Chest.isInfinityChest(end) ? end : null;
+    };
+    const source = containerAt(inserter.source.entity_id), sink = containerAt(inserter.sink.entity_id);
+    return {
+        ...(source !== null && { source_container_id: source.entity_id.id, ...(wakesAllThatWait(source) && { source_container_wakes_all: true }) }),
+        ...(sink !== null && { sink_container_id: sink.entity_id.id, ...(wakesAllThatWait(sink) && { sink_container_wakes_all: true }) }),
+    };
 }
 
 /** The machines at the ends of every inserter of the config, and what is at each of their ends */
 export function countedInserters(config: Config): CountedInserter[] {
     const machineId = (entity_id: EntityId) => EntityId.isMachine(entity_id) ? entity_id.id : null;
     const registry = createEntityRegistryFromConfig(config);
-    // a chest a machine places its results into is watched through that machine
+    // a chest a machine places its results into is watched through that machine; of several that place there only the last is known
     const placers = new Map(registry.getAll().filter(Entity.isMachine).flatMap(machine =>
         machine.result_target === undefined ? [] : [[machine.result_target.id, machine.entity_id.id] as const]));
     // a hand of the largest size of the items it carries: the stock does not record which item is in the hand
@@ -177,7 +195,8 @@ export function countedInserters(config: Config): CountedInserter[] {
         source_machine_id: machineId(inserter.source.entity_id),
         sink_machine_id: machineId(inserter.sink.entity_id),
         ...(placers.has(inserter.source.entity_id.id) && { source_placer_id: placers.get(inserter.source.entity_id.id)! }),
-        ...(takesFromContainer(registry, inserter) && { takes_from_container: true }),
+        ...(EntityId.isChest(inserter.sink.entity_id) && placers.has(inserter.sink.entity_id.id) && { sink_placer_id: placers.get(inserter.sink.entity_id.id)! }),
+        ...containersAtEnds(registry, inserter),
         return_ticks: returnTicksOf(inserter.animation.rotation.ticks),
         handSizeOf: (item_name: ItemRef) => handSizeFor(inserter, item_name),
         ...(belt_lines.has(inserter.entity_id.id) && { belt_lines: belt_lines.get(inserter.entity_id.id)! }),

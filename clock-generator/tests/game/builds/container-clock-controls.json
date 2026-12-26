@@ -160,10 +160,10 @@
     "container-wagon-filtered": {
       "recorded": {
         "pr": 0,
-        "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
+        "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
+        "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
-        "clock_sha256": "e5bfb6128bd4f3f68f704255005a985c7e61e112fb06ed2bb4aab8aea1fe7734",
+        "clock_sha256": "430c6ae1b173465ed07aa59e6917c9e1360618a13dc4436f53d6bee40db3e794",
         "clock_basis": "capture"
       },
       "native": {
@@ -176,10 +176,10 @@
         "steady": 7056,
         "baseline": {
           "ticks": 3600,
-          "total": 300,
+          "total": 299,
           "expected": 300,
           "min": 299,
-          "max": 301,
+          "max": 303,
           "held": false,
           "meets": true,
           "measured": {
@@ -195,23 +195,23 @@
           {
             "kind": "cut iron-plate",
             "start": 10656,
-            "drop": 10674,
-            "release": 10674,
-            "recovered": 14735
+            "drop": 10782,
+            "release": 10782,
+            "recovered": 14536
           },
           {
             "kind": "block output",
-            "start": 14735,
-            "drop": 14802,
-            "release": 14802,
-            "recovered": 18575
+            "start": 14536,
+            "drop": 14622,
+            "release": 14622,
+            "recovered": 18376
           },
           {
             "kind": "cut iron-plate",
-            "start": 18575,
-            "drop": 18642,
-            "release": 18642,
-            "recovered": 22799
+            "start": 18376,
+            "drop": 18462,
+            "release": 18462,
+            "recovered": 22216
           }
         ],
         "stock": {
@@ -220,28 +220,28 @@
           "holds": true
         },
         "result": "holds",
-        "ended": 22799
+        "ended": 22216
       },
       "generation": {
         "period": 192,
         "expected": 16,
         "verdict": "stable",
         "selection": {
-          "id": "time_division_windows",
+          "id": "takt_batches_observed",
           "holds": true,
           "rate": 5,
           "supply": null
         },
-        "clock_sha256": "e5bfb6128bd4f3f68f704255005a985c7e61e112fb06ed2bb4aab8aea1fe7734"
+        "clock_sha256": "430c6ae1b173465ed07aa59e6917c9e1360618a13dc4436f53d6bee40db3e794"
       }
     },
     "container-wagon-legendary": {
       "recorded": {
         "pr": 0,
-        "commit": "d6ef4d9734f7508bfcd8964f43ace484f072406d",
-        "frozen_head": "d6ef4d9734f7508bfcd8964f43ace484f072406d",
+        "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
+        "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
-        "clock_sha256": "e5bfb6128bd4f3f68f704255005a985c7e61e112fb06ed2bb4aab8aea1fe7734",
+        "clock_sha256": "d3dd0c6a299dc0823c2f32dc8b2e9bdadeab8fda38cb56e18147390a39a76d21",
         "clock_basis": "capture"
       },
       "native": {
@@ -254,10 +254,10 @@
         "steady": 7056,
         "baseline": {
           "ticks": 3600,
-          "total": 300,
+          "total": 299,
           "expected": 300,
           "min": 299,
-          "max": 301,
+          "max": 303,
           "held": false,
           "meets": true,
           "measured": {
@@ -273,23 +273,23 @@
           {
             "kind": "cut iron-plate",
             "start": 10656,
-            "drop": 10674,
-            "release": 10674,
-            "recovered": 14735
+            "drop": 10782,
+            "release": 10782,
+            "recovered": 14536
           },
           {
             "kind": "block output",
-            "start": 14735,
-            "drop": 14802,
-            "release": 14802,
-            "recovered": 18575
+            "start": 14536,
+            "drop": 14622,
+            "release": 14622,
+            "recovered": 18376
           },
           {
             "kind": "cut iron-plate",
-            "start": 18575,
-            "drop": 18642,
-            "release": 18642,
-            "recovered": 22799
+            "start": 18376,
+            "drop": 18462,
+            "release": 18462,
+            "recovered": 22216
           }
         ],
         "stock": {
@@ -298,19 +298,19 @@
           "holds": true
         },
         "result": "holds",
-        "ended": 22799
+        "ended": 22216
       },
       "generation": {
         "period": 192,
         "expected": 16,
         "verdict": "stable",
         "selection": {
-          "id": "time_division_windows",
+          "id": "takt_batches_observed",
           "holds": true,
           "rate": 5,
           "supply": null
         },
-        "clock_sha256": "e5bfb6128bd4f3f68f704255005a985c7e61e112fb06ed2bb4aab8aea1fe7734"
+        "clock_sha256": "d3dd0c6a299dc0823c2f32dc8b2e9bdadeab8fda38cb56e18147390a39a76d21"
       }
     },
     "container-wagon-legendary-mixed": {
@@ -394,10 +394,10 @@
     "container-wagon-normal": {
       "recorded": {
         "pr": 0,
-        "commit": "d6ef4d9734f7508bfcd8964f43ace484f072406d",
-        "frozen_head": "d6ef4d9734f7508bfcd8964f43ace484f072406d",
+        "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
+        "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
-        "clock_sha256": "e5bfb6128bd4f3f68f704255005a985c7e61e112fb06ed2bb4aab8aea1fe7734",
+        "clock_sha256": "d3dd0c6a299dc0823c2f32dc8b2e9bdadeab8fda38cb56e18147390a39a76d21",
         "clock_basis": "capture"
       },
       "native": {
@@ -410,10 +410,10 @@
         "steady": 7056,
         "baseline": {
           "ticks": 3600,
-          "total": 300,
+          "total": 299,
           "expected": 300,
           "min": 299,
-          "max": 301,
+          "max": 303,
           "held": false,
           "meets": true,
           "measured": {
@@ -429,23 +429,23 @@
           {
             "kind": "cut iron-plate",
             "start": 10656,
-            "drop": 10674,
-            "release": 10674,
-            "recovered": 14735
+            "drop": 10782,
+            "release": 10782,
+            "recovered": 14536
           },
           {
             "kind": "block output",
-            "start": 14735,
-            "drop": 14802,
-            "release": 14802,
-            "recovered": 18575
+            "start": 14536,
+            "drop": 14622,
+            "release": 14622,
+            "recovered": 18376
           },
           {
             "kind": "cut iron-plate",
-            "start": 18575,
-            "drop": 18642,
-            "release": 18642,
-            "recovered": 22799
+            "start": 18376,
+            "drop": 18462,
+            "release": 18462,
+            "recovered": 22216
           }
         ],
         "stock": {
@@ -454,19 +454,19 @@
           "holds": true
         },
         "result": "holds",
-        "ended": 22799
+        "ended": 22216
       },
       "generation": {
         "period": 192,
         "expected": 16,
         "verdict": "stable",
         "selection": {
-          "id": "time_division_windows",
+          "id": "takt_batches_observed",
           "holds": true,
           "rate": 5,
           "supply": null
         },
-        "clock_sha256": "e5bfb6128bd4f3f68f704255005a985c7e61e112fb06ed2bb4aab8aea1fe7734"
+        "clock_sha256": "d3dd0c6a299dc0823c2f32dc8b2e9bdadeab8fda38cb56e18147390a39a76d21"
       }
     }
   }

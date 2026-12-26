@@ -22,7 +22,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: the members `flat_copies` and `flat_drops` give what the copies made, stopped at, took and dropped as flat rows of numbers, and `copies_belt` gives only the output belt of the copies at the ends of a run that goes on
 - contracts: a session counts a compact answer toward its bounds as the same answer in the ordinary form
 - contracts: the run option `wake_count` counts the wake-ups and working times of the inserters in the recorded stock, given in the answer member `wake_count`; a session counts such a run toward its bounds as the same run without it
-- contracts: an inserter of `wake_count` has the optional `takes_from_container`, for one whose part hand from a container is also woken by the machine it puts into
+- contracts: an inserter of `wake_count` has the optional `source_container_id` and `sink_container_id`, and the takes and drops at that container count as wake-ups; with `source_container_wakes_all` or `sink_container_wakes_all` (a car, a tank) each of them wakes all that wait there; `sink_placer_id` names the machine that places its results there; the recorded series `drill_drops` and `sink_drill_drops` give what drills put into the container an inserter takes from and into the one it puts into; the recorded series `waits_for_room` says when an empty hand from a container waits for room at a car, a tank, a wagon or a silo, which its shown state does not say
 - contracts: the run option `stop_off_output` ends a run at the first bin whose output is off, for a caller that reads only whether the build keeps up
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
