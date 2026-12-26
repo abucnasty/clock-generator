@@ -69,6 +69,17 @@ describe('output enable windows', () => {
         })).toBe('0–2 enable windows per output inserter in each output cycle');
     });
 
+    it('gives no count where an output inserter repeats its windows on a counter of its own', () => {
+        const window = { start: 0, end: 9 };
+        const own = { kind: 'own-windows', modulus: 50, own_clock: true, window } as const;
+        const two = { ...clock, ...count, outputInserterIds: ['inserter:1', 'inserter:2'], install: { ...clock.install, wiring: [[1], [2]] } };
+        const swings = '2 swings per 108-tick output cycle per output machine.';
+        expect(outputSwingDetail({ ...two, inserterClocks: { 'inserter:2': own } })).toBe(swings);
+        expect(outputSwingDetail({ ...two, clockWindows: {}, inserterClocks: { 'inserter:1': own, 'inserter:2': own } })).toBe(swings);
+        expect(outputSwingDetail({ ...two, clockWindows: { ...clock.clockWindows, 'inserter:2': clock.clockWindows['inserter:1'] },
+            inserterClocks: { 'inserter:2': { ...own, own_clock: false } } })).toContain('2 enable windows per output inserter');
+    });
+
     it('omits spacing when the gap at the window cycle boundary differs', () => {
         expect(outputEnableWindowsText({
             ...clock,

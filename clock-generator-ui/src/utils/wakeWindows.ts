@@ -4,6 +4,17 @@ export interface TickSpan {
     end: number;
 }
 
+/** A span as it is drawn. On a fractional window cycle `until` is the position it is open to, as `end` is cut to a tick of the cycle */
+export interface Segment extends TickSpan {
+    until?: number;
+}
+
+/** The position just after the last one in a segment */
+export const untilOf = (segment: Segment) => segment.until ?? segment.end + 1;
+
+/** The first tick at or after a position of the window cycle numbered `cycle` */
+export const tickAt = (position: number, cycle: number, window_cycle_ticks: number) => Math.ceil(cycle * window_cycle_ticks + position - 1e-5) + 0;
+
 export interface WakeWindow {
     /** First tick of the window; for a window that wraps past the end of the window cycle, `end` is less than `start` */
     start: number;
@@ -12,7 +23,7 @@ export interface WakeWindow {
     /** Ticks in the window, both ends included */
     length: number;
     /** What is drawn: one bar, or two for a window that wraps (from `start` to the end of the window cycle, then from 0) */
-    segments: TickSpan[];
+    segments: Segment[];
     wraps: boolean;
 }
 
@@ -25,7 +36,7 @@ export function windowLengthTicks(window: Pick<WakeWindow, 'segments'>): number 
     return window.segments.reduce((sum, segment) => sum + segment.end - segment.start + 1, 0);
 }
 
-function windowOf(segments: TickSpan[]): WakeWindow {
+function windowOf(segments: Segment[]): WakeWindow {
     const first = segments[0];
     const last = segments[segments.length - 1];
     const window = { start: first.start, end: last.end, segments, wraps: segments.length > 1 };
@@ -37,16 +48,21 @@ function windowOf(segments: TickSpan[]): WakeWindow {
  * touching windows merged (touching ones only on a whole window cycle: a fractional one has parts of a tick between them), and a window that runs past the end of the window cycle joined with its rest from tick 0.
  */
 export function normalizeWindows(raw: readonly TickSpan[], window_cycle_ticks: number): WakeWindow[] {
-    const last_tick = lastTickOf(window_cycle_ticks);
+    const last_tick = lastTickOf(window_cycle_ticks), whole = Number.isInteger(window_cycle_ticks);
     const clamped = raw
-        .map(window => ({ start: Math.max(0, window.start), end: Math.min(last_tick, window.end) }))
-        .filter(window => window.end >= window.start)
+        .filter(window => window.end >= Math.max(0, window.start) && window.start < window_cycle_ticks)
+        .map((window): Segment => {
+            const start = Math.max(0, window.start), end = Math.max(start, Math.min(last_tick, window.end));
+            // the positions are 1/1000 tick or more apart
+            return whole ? { start, end } : { start, end, until: Math.min(window.end + 1e-4, window_cycle_ticks) };
+        })
         .sort((a, b) => a.start - b.start || a.end - b.end);
-    const merged: TickSpan[] = [], gap = Number.isInteger(window_cycle_ticks) ? 1 : 0;
+    const merged: Segment[] = [], gap = whole ? 1 : 0;
     for (const window of clamped) {
         const previous = merged[merged.length - 1];
         if (previous && window.start <= previous.end + gap) {
             previous.end = Math.max(previous.end, window.end);
+            if (!whole) previous.until = Math.max(untilOf(previous), untilOf(window));
         } else {
             merged.push({ ...window });
         }

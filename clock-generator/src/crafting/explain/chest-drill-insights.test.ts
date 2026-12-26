@@ -56,6 +56,15 @@ describe("the note on the drills into containers", () => {
             expect(insight.what).toContain(`in your own enable windows, for ${says}.`);
         });
 
+    it("counts the ticks over the exact window cycle, not over the nearest one that a counter can count", async () => {
+        const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
+        config.drills!.configs[0].overrides = { enable_control: { mode: "CLOCKED", ranges: [{ start: 0, end: 4 }] } };
+        const near = { numerator: 209_999_999, denominator: 2_000_000 };
+        const ownWindows = (exact?: typeof near) => chestDrillWindows(config, new Map(), 104.9999995, exact).drills[0].own_windows;
+        expect(ownWindows()).toEqual({ enabled_ticks: 9, repeat_ticks: 210 });
+        expect(ownWindows(near)).toEqual({ enabled_ticks: 5, repeat_ticks: 104 });
+    });
+
     it("says how the generator times the other drills beside one with the user's own", async () => {
         const { insight } = await of(72, user(5000), { mode: "ALWAYS" });
         expect(insight.title).toBe("Some drills into containers are always enabled");

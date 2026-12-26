@@ -1,5 +1,6 @@
 import { formatNumberText } from '@/utils/numberText';
 import { shortSwingCount, swingCountText } from '@/utils/swingCounts';
+import { tickAt } from '@/utils/wakeWindows';
 import { timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { useGrouping: Number.isInteger(value) });
@@ -15,14 +16,15 @@ export function missedText(miss: Missed): string {
     return `✕ misses ${parts.join(' · ')}${swings.size === 1 ? ` of ${n([...swings][0])}` : ''}`;
 }
 
-/** Programmed bars repeated over the domain: a clock's enable windows repeat every window cycle */
+/** Programmed bars repeated over the domain, each at the whole ticks that come by in it: a clock's enable windows repeat every window cycle */
 function tiled(bars: Bar[], period: number, domain: { start: number; end: number }): Bar[] {
     if (period <= 0) return bars;
     const out: Bar[] = [];
     const first = Math.floor(domain.start / period) - 1, last = Math.ceil(domain.end / period);
+    const inCycle = (bar: Bar, k: number) => ({ start: tickAt(bar.start, k, period), end: tickAt(bar.end, k, period) });
     for (let k = first; k <= last; k++) for (const bar of bars) {
-        const start = bar.start + k * period, end = bar.end + k * period;
-        if (end > domain.start && start < domain.end) out.push({ ...bar, start, end, own: k === 0 ? undefined : { start: bar.start, end: bar.end } });
+        const { start, end } = inCycle(bar, k);
+        if (end > start && end > domain.start && start < domain.end) out.push({ ...bar, start, end, own: k === 0 ? undefined : inCycle(bar, 0) });
     }
     return out;
 }

@@ -4,7 +4,7 @@ import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type It
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { windowCycleTicksOf } from '@/utils/swingCounts';
-import { normalizeWindows } from '@/utils/wakeWindows';
+import { normalizeWindows, untilOf } from '@/utils/wakeWindows';
 import { sentenceStart } from '@/utils/entityLabel';
 import { chestConfigItems } from '@/utils/configForm/formData';
 import { itemChartStyles, type ItemChartStyle } from '@/theme/beltCharts';
@@ -206,7 +206,7 @@ function swingBars(loads: Load[], styles: ItemMap<ItemChartStyle>, itemLabel: (i
  */
 export function rowsOf(view: TimingView, config: Config | null | undefined, clock: ClockAlternativeView, styles: ItemMap<ItemChartStyle>,
     recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>, not_recorded = false): TimingRow[] {
-    const W = Math.ceil(windowCycleTicksOf(clock));
+    const W = windowCycleTicksOf(clock);
     const no_recording = not_recorded ? 'Not recorded' : 'Recording…';
     const by_entity = loadsByEntity(recording);
     const rows = baseRows(config, clock, recording, known).map((route): TimingRow => {
@@ -230,7 +230,7 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         if (windows.length === 0) return { ...row, note: 'Never on' };
         const swings = swingBars(loads, styles, itemLabel);
         const bars = windows.flatMap((window, index) => window.segments.flatMap(segment => {
-            const start = segment.start, end = segment.end + 1, text = `On (window ${window.start}–${window.end})`;
+            const start = segment.start, end = untilOf(segment), text = `On (window ${window.start}–${window.end})`;
             // a clock of its own repeats apart from the window cycle, so no window of it stands for the swings of one recording
             if (!recording || own_clock) return [{ start, end, styles: [own], text, window: index }];
             // the swings inside this segment (a swing past the end of the cycle comes round to its start)

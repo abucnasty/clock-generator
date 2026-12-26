@@ -300,12 +300,12 @@ export function TimingResults(props: TimingResultsProps) {
     const data_view = view === 'cycles' || view === 'flow' ? 'windows' : view;
     const rows_a = useMemo(() => {
         if (!A) return [];
-        return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a), WA, domain);
-    }, [A, data_view, config, styles, rec_a, itemLabel, known, no_rec_a, WA, domain]);
+        return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a), windowCycleTicksOf(A), domain);
+    }, [A, data_view, config, styles, rec_a, itemLabel, known, no_rec_a, domain]);
     const rows_b = useMemo(() => {
         if (!B) return null;
-        return new Map(tiledRows(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known, no_rec_b), WB, domain).map(row => [row.id, row]));
-    }, [B, data_view, config, styles, rec_b, itemLabel, known, no_rec_b, WB, domain]);
+        return new Map(tiledRows(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known, no_rec_b), windowCycleTicksOf(B), domain).map(row => [row.id, row]));
+    }, [B, data_view, config, styles, rec_b, itemLabel, known, no_rec_b, domain]);
     const groups = useMemo(() => groupRows(rows_a, group_by, itemLabel), [rows_a, group_by, itemLabel]);
     const missed = useMemo(() => missedOf(A), [A]);
     const missed_b = useMemo(() => missedOf(B), [B]);

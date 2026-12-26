@@ -68,7 +68,7 @@ export function outputSwingDetail(clock: OutputCount & OutputWindows): string | 
 }
 
 type OutputWindows = Pick<ClockAlternativeView,
-    'outputInserterIds' | 'counts' | 'clockWindows' | 'install' | 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'>;
+    'outputInserterIds' | 'counts' | 'clockWindows' | 'install' | 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks' | 'inserterClocks'>;
 
 /** The exported window cycle, or the original cycle if it needed no rounding. */
 export function windowCycleTicksOf(clock: Pick<OutputWindows, 'roundedWindowCycleTicks' | 'simulationDurationTicks'>): number {
@@ -93,7 +93,7 @@ function evenSpacing(windows: readonly WakeWindow[], ticks: number): number | nu
     }) ? spacing : null;
 }
 
-/** Count openings in each output cycle, including the opening of a wrapped window just once. */
+/** Count openings in each output cycle, including the opening of a wrapped window just once. None on a counter of its own, which does not repeat with the clock. */
 export function outputEnableWindowsText(clock: OutputWindows): string | null {
     if (!clock.outputInserterIds?.length || !(clock.cycleTicks > 0)) return null;
     const output_cycles = Math.round(clock.simulationDurationTicks / clock.cycleTicks);
@@ -103,7 +103,7 @@ export function outputEnableWindowsText(clock: OutputWindows): string | null {
     const wired = new Set(clock.install.wiring.flat().map(id => `inserter:${id}`));
     const schedules = clock.outputInserterIds.filter(id => wired.has(id)).map(id =>
         normalizeWindows(clock.clockWindows[id] ?? [], ticks));
-    if (!schedules.length) return null;
+    if (!schedules.length || clock.outputInserterIds.some(id => wired.has(id) && clock.inserterClocks?.[id]?.own_clock)) return null;
 
     // The rounded export fits the same number of output cycles into its shorter window cycle.
     let min = Infinity;

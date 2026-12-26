@@ -2,7 +2,8 @@ import type { Config } from 'clock-generator/browser';
 import { ItemMap } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
-import { compareNote, recordedSwingText } from './chartLogic';
+import { compareNote, recordedSwingText, tiledRows } from './chartLogic';
+import { enableChanges } from './enableChanges';
 import { rowsOf, type TimingRow } from './timingRows';
 
 const row: TimingRow = {
@@ -64,6 +65,35 @@ describe('enable window compare notes', () => {
     };
     const note = (a: ReturnType<typeof side>, b: ReturnType<typeof side>) =>
         compareNote('windows', a.row, b.row, { a: '#1', b: '#2', period_a: a.window_cycle, period_b: b.window_cycle });
+    /** The bars over `ticks` ticks from the start */
+    const bars = (window_cycle: number, windows: Windows, ticks: number, own_cycle?: number) =>
+        tiledRows([side(window_cycle, windows, own_cycle).row], window_cycle, { start: 0, end: ticks })[0].bars;
+
+    it('repeats the windows of a whole window cycle tick by tick', () => {
+        expect(bars(72, [[0, 4], [9, 9]], 150).map(({ start, end, own }) => [start, end, own && [own.start, own.end]])).toEqual([
+            [0, 5, undefined], [9, 10, undefined], [72, 77, [0, 5]], [81, 82, [9, 10]], [144, 149, [0, 5]],
+        ]);
+    });
+
+    it.each<[string, number, number, Windows]>([
+        ['one position each', 384, 5, [[0, 0], [1, 1]]],
+        ['up to the end of the cycle', 384, 5, [[70, 76.7999]]],
+        ['in the last part of a tick alone', 384, 5, [[76.4, 76.6]]],
+        ['as the generator makes them', 38400, 77, [[0, 4], [2 + 100, 127 - 1 / 77], [490, 38400 / 77 - 1 / 77]]],
+    ])('draws a fractional window cycle at the ticks that its blueprint counts: %s', (_, count, scale, windows) => {
+        const cycle = count / scale;
+        const counted = Array.from({ length: count }, (_, tick) => tick).filter(tick => windows.some(([start, end]) => {
+            const position = tick * scale % count;
+            return Math.round(start * scale) <= position && position <= Math.round(end * scale);
+        }));
+        const ticksIn = (spans: { start: number; end: number }[]) =>
+            [...new Set(spans.flatMap(({ start, end }) => Array.from({ length: end - start }, (_, i) => start + i)))].filter(tick => tick >= 0 && tick < count).sort((a, b) => a - b);
+        const changes = enableChanges(['inserter:10'], { 'inserter:10': windows.map(([start, end]) => ({ start, end })) }, cycle, { start: 0, end: count });
+        expect(ticksIn(bars(cycle, windows, count))).toEqual(counted);
+        expect(ticksIn(bars(100, windows, count, cycle))).toEqual(counted);
+        expect(ticksIn(changes.flatMap(({ tick, on }, i) => on.length ? [{ start: tick, end: changes[i + 1]?.tick ?? count }] : []))).toEqual(counted);
+    });
+
     const every = (ticks: number, count: number): Windows => Array.from({ length: count }, (_, i) => [i * ticks, i * ticks + 7]);
 
     it('gives each inserter’s own period where they differ at one window cycle', () => {

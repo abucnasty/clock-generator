@@ -234,8 +234,8 @@ interface ClockExportExtras {
 
 export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, OpenRange[]>,
     options: Pick<GenerateClockOptions, "fuel_consumption_view" | "modulo_blueprint">, report_drills = false) {
-    const ticks = plan.run.duration.ticks;
-    const chest_drill_clock = chestDrillWindows(plan.config, windows, ticks);
+    const { ticks, exact_ticks } = plan.run.duration;
+    const chest_drill_clock = chestDrillWindows(plan.config, windows, ticks, exact_ticks);
     if (report_drills) for (const drill of chest_drill_clock.drills) plan.logger.log(chestDrillClockLine(drill));
     const fuel = settledFuelClocks(plan, chest_drill_clock.windows, options);
     return { ...fuel, chest_drill_clock, clock_windows: withInserterClocks(chest_drill_clock.windows, fuel.inserter_clocks, ticks) };

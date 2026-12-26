@@ -5,6 +5,7 @@ import { drillNameInText, inserterNameInText, NO_BUILD, textWords, theName, type
 import { EnableControlMode } from "../../common/enable-control-types";
 import { ChestType, chestName } from "../../common/entity-types";
 import { clockPosition } from "../../common/clock-position";
+import type { Ratio } from "../../entities/traits/ratio";
 import { roundedDownWindowCycleTicks, subtickClockForWindowCycle } from "../../common/subtick-window-cycle";
 import { OpenRange } from "../../data-types";
 import Fraction from "../../data-types/fraction";
@@ -329,9 +330,9 @@ function enabledTicks(ranges: readonly OpenRange[], window_cycle_ticks: number):
 }
 
 /** The ticks the user's windows enable until their window cycle repeats in whole ticks, which has each 1/scale tick of it once */
-function ownWindowTicks(windows: readonly OpenRange[], window_cycle_ticks: number): NonNullable<ChestDrillClock["own_windows"]> {
-    const subtick = subtickClockForWindowCycle(window_cycle_ticks), scale = subtick?.scale ?? 1;
-    const repeat_ticks = subtick?.window_cycle_ticks ?? roundedDownWindowCycleTicks(window_cycle_ticks);
+function ownWindowTicks(windows: readonly OpenRange[], window_cycle_ticks: number, exact?: Ratio): NonNullable<ChestDrillClock["own_windows"]> {
+    const subtick = subtickClockForWindowCycle(window_cycle_ticks, exact), scale = subtick?.scale ?? 1;
+    const repeat_ticks = subtick?.window_cycle_ticks ?? roundedDownWindowCycleTicks(window_cycle_ticks, exact);
     return { repeat_ticks, enabled_ticks: windows.reduce((ticks, { start_inclusive, end_inclusive }) =>
         ticks + Math.max(0, Math.min(Math.round(end_inclusive * scale), repeat_ticks - 1) - start_inclusive * scale + 1), 0) };
 }
@@ -501,7 +502,7 @@ export function chestDrillWindowsKeepUp(config: Config, windows: Map<string, Ope
  * sets to always enabled, or that nothing can time, gets none and so stays always enabled. Returns `windows` itself
  * when it adds nothing.
  */
-export function chestDrillWindows(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number): { windows: Map<string, OpenRange[]>; drills: ChestDrillClock[] } {
+export function chestDrillWindows(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, exact?: Ratio): { windows: Map<string, OpenRange[]>; drills: ChestDrillClock[] } {
     const drills = chestDrillsOf(config);
     if (drills.length === 0) {
         return { windows, drills: [] };
@@ -512,7 +513,7 @@ export function chestDrillWindows(config: Config, windows: Map<string, OpenRange
     for (const { plan, mode, extra_ticks } of drills) {
         const key = plan.drill.entity_id.id;
         const clock = users.get(key), own = clock && windowsOfClock(clock);
-        const own_windows = own && ownWindowTicks(own, clock.modulus);
+        const own_windows = own && ownWindowTicks(own, clock.modulus, clock.modulus === window_cycle_ticks ? exact : undefined);
         const report = { drill_id: plan.drill_id, chest_id: plan.chest_id, chest_type: plan.chest.chest_type, item: plan.item, planned: mode === "AUTO", ...(own_windows && { own_windows }) };
         const given = windows.get(key);
         if (given !== undefined) {
