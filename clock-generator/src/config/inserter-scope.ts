@@ -10,8 +10,9 @@ import {
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { chestAcceptsItem, outputInserterAcceptsItem, recipeForItemTransfers } from "./output-transfer";
+import { chestAcceptsItem, recipeForItemTransfers } from "./output-transfer";
 import { filtersExclude } from "./inserter-filters";
+import { isUsedUp } from "./used-up";
 import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
 import type { BeltConfig, ChestConfig, Config } from "./schema";
 import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities";
@@ -378,17 +379,17 @@ function bringsIngredients(config: BeltPickupSinkConfig, inserter: ScopedInserte
 }
 
 /**
- * Whether a rocket silo that a drill fills gets a cargo without end that no inserter can take out of it, and the target
- * depends on the silo. Such a cargo takes the room of the other by weight, a little at each hand, until the silo is full
+ * Whether a rocket silo that a drill fills gets a cargo without end that the build does not use up (`isUsedUp`), and the
+ * target depends on the silo. Such a cargo takes the room of the other by weight, a little at each hand, until the silo is full
  * of it: no clock of the build is stable, and a run long enough to show it would take hours of game time. It is read off
- * the build: that an inserter can take the item does not say that it keeps up.
+ * the build: that an inserter can take the item to its use does not say that it keeps up.
  */
 export function siloFillsWithUntakenCargo(config: Config): boolean {
     const drills = config.drills?.configs ?? [];
     return config.chests?.some(silo => {
         const isSilo = (end: { type: string; id: number }) => end.type === "chest" && end.id === silo.id;
         if (silo.type !== "rocket-silo" || !drills.some(drill => isSilo(drill.target))) return false;
-        const fillers = config.inserters.filter(inserter => isSilo(inserter.sink)), takers = config.inserters.filter(inserter => isSilo(inserter.source));
+        const fillers = config.inserters.filter(inserter => isSilo(inserter.sink));
         const mined = (rows: typeof drills) => rows.map(drill => itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality));
         // every item a source of the build gives without end
         const supplied = new ItemSet([...mined(drills), ...config.belts.flatMap(belt => belt.lanes.flatMap(lane => lane.ingredient ?? [])),
@@ -396,7 +397,7 @@ export function siloFillsWithUntakenCargo(config: Config): boolean {
             ...(config.chests ?? []).flatMap(chest => chest.type === "infinity-chest" ? filterRowsOf(chest).map(row => row.item_name) : [])]);
         const cargo = new ItemSet([...mined(drills.filter(drill => isSilo(drill.target))),
             ...[...supplied].filter(item => fillers.some(filler => feedsOf(config, item, true).armGives(filler)))]);
-        return [...cargo].some(item => !takers.some(taker => outputInserterAcceptsItem(taker, item, config) !== false))
+        return [...cargo].some(item => !isUsedUp(config, item, silo.id))
             && targetDependsOn(config, silo.id);
     }) === true;
 }

@@ -68,12 +68,21 @@ describe('a clock for a drill into a rocket silo that inserters empty', () => {
 });
 
 describe('two cargoes that share the weight of one silo', () => {
+    const always = { filters: [itemRef('copper-plate')], overrides: { enable_control: { mode: 'ALWAYS' } } };
+    const PLATES_THROUGH = [stack(chest(2), chest(1), always), stack(chest(1), chest(4), always)];
+    const PLATES_ROUND = [stack(chest(2), chest(3), always), stack(chest(3), chest(1), always), stack(chest(1), chest(3), always)];
+    const endless = { id: 5, type: 'infinity-chest', remove_unfiltered_items: true, item_filter: [] };
+    const steel = (storage_size: number) => ({ id: 4, type: 'buffer-chest', storage_size, item_filter: itemRef('copper-plate') });
     // in the simulator the plates fill the silo, and the furnaces stop: at 40 a second after 57 minutes, at 20 after 113
     it.each([
         { name: 'copper plates by an inserter, 40 a second', config: build(40, { chests: [plates], more: [PLATES_IN] }) },
         { name: 'copper plates by an inserter, 20 a second', config: build(20, { chests: [plates], more: [PLATES_IN] }) },
         { name: 'copper plates by an inserter, 13 a second, whose window cycle is no whole number of ticks', config: build(13, { chests: [plates], more: [PLATES_IN] }) },
         { name: 'copper plates that go through a car', config: build(40, { chests: [{ id: 2, type: 'car' }, supply(3, 'copper-plate')], more: [PLATES_IN, stack(chest(3), chest(2))] }) },
+        // these two stop after 113 and 127 minutes, and one with the usual 48 slots later
+        { name: 'copper plates that an inserter carries back into the silo', config: build(40, { chests: [plates, { id: 3, type: 'car' }], more: PLATES_ROUND }) },
+        { name: 'copper plates that go into a chest of 12 slots', config: build(40, { chests: [plates, steel(12)], more: PLATES_THROUGH }) },
+        { name: 'copper plates that go into a chest of 48 slots', config: build(40, { chests: [plates, steel(48)], more: PLATES_THROUGH }) },
         { name: 'copper ore by a second drill', config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
     ])('calls no clock stable where nobody takes one of them out: $name', ({ config }) => {
         const { alternatives, selected, why_not_stable } = clocksOf(config);
@@ -108,6 +117,8 @@ describe('two cargoes that share the weight of one silo', () => {
         { name: 'the plates are one plate in a car', more: { chests: [{ id: 2, type: 'car', contents: [{ slot: 1, item: itemRef('copper-plate'), count: 1 }] }], more: [PLATES_IN] } },
         { name: 'they go into another silo, which the target does not need', more: { chests: [plates, { id: 7, type: 'rocket-silo' }],
             drills: [drill(1, 'iron-ore'), drill(2, 'iron-ore', 80000, 7)], more: [stack(chest(2), chest(7))] } },
+        { name: 'an infinity chest removes the plates', more: { chests: [plates, endless], more: [PLATES_THROUGH[0], stack(chest(1), chest(5), always)] } },
+        { name: 'the plates go through a car into an infinity chest', more: { chests: [plates, { id: 3, type: 'car' }, endless], more: [...PLATES_ROUND, stack(chest(3), chest(5), always)] } },
         { name: 'an inserter takes the second ore out', more: { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 6000)], belts: [lanes(2, 'copper-ore', 1)],
             more: [stack(chest(1), belt(2), { filters: [itemRef('copper-ore')] })] } },
     ])('keeps the stable clock where $name', ({ more }) => {
