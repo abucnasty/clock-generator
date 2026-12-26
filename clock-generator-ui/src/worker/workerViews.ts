@@ -21,6 +21,22 @@ interface RunViewDeps {
     proof_ledgers: Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>;
 }
 
+/**
+ * The kick starts the machines of a generated clock take: the engine's own cap of the asked items (`kickStartTaken`), and none
+ * for a machine that takes nothing. A machine's recipe must make back at least as much of the ingredient as it takes.
+ */
+export function kickStartSeedsOf(machine_facts: ClockAlternativeRun['alternatives'][number]['result']['machine_facts'], config: Config,
+    clock_generator: Pick<WorkerClockGenerator, 'kickStartTaken' | 'DEFAULT_KICK_START_ITEMS'>): ClockAlternativeView['assumptions']['kickStarts'] {
+    const asked = config.overrides?.kick_start_items ?? clock_generator.DEFAULT_KICK_START_ITEMS;
+    return machine_facts.flatMap(({ entity_id, facts }) => {
+        const outputs = facts.outputs ?? [{ item_name: facts.output_item, amount_per_craft: facts.output_per_craft }];
+        return facts.inputs.filter(input => outputs.some(output => sameItem(output.item_name, input.item_name) && output.amount_per_craft >= input.amount_per_craft))
+            .map(input => ({ machineId: entity_id, item: input.item_name,
+                items: clock_generator.kickStartTaken(input.item_name, input.automated_insertion_limit, asked) }))
+            .filter(seed => seed.items > 0);
+    });
+}
+
 function shiftOptionsOf(clock_generator: WorkerClockGenerator, result: ClockAlternativeRun['alternatives'][number]['result']): ShiftOptionsView | null {
     const search = result.search;
     if (!search || search.picked === null || (search.kind !== 'shifted cycle' && search.kind !== 'moved output swing')) {
@@ -167,15 +183,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
                 machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
                     inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
                 // the engine's looping ingredients (`Machine.looping_ingredients`): a craft makes at least as much as it takes
-                kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
-                    const outputs = facts.outputs ?? [{ item_name: facts.output_item, amount_per_craft: facts.output_per_craft }];
-                    const asked = config.overrides?.kick_start_items ?? clock_generator.DEFAULT_KICK_START_ITEMS;
-                    // what the machine really receives: the engine's own cap (kickStartTaken), and none when it receives nothing
-                    return facts.inputs.filter(input => outputs.some(output => sameItem(output.item_name, input.item_name) && output.amount_per_craft >= input.amount_per_craft))
-                        .map(input => ({ machineId: entity_id, item: input.item_name,
-                            items: clock_generator.kickStartTaken(input.item_name, input.automated_insertion_limit, asked) }))
-                        .filter(seed => seed.items > 0);
-                }),
+                kickStarts: kickStartSeedsOf(result.machine_facts, config, clock_generator),
                 outputDrops: [...new Set(config.inserters.filter(ins => ins.sink.type === 'belt').map(ins => ins.sink.id))]
                     .map(belt_id => {
                         const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === belt_id);

@@ -24,16 +24,19 @@ async function generatedClock(sample: string, edit = (config: Config) => config)
     return (response as PrimaryCompletedResponse).primary!.alternatives[0];
 }
 const detailsOf = async (...args: Parameters<typeof generatedClock>) => modeledDetails(await generatedClock(...args)).join('\n');
+// the agricultural generation is the slow part of this file: the tests that need it share one
+let agricultural_clock: ReturnType<typeof generatedClock> | undefined;
+const generatedAgricultural = () => (agricultural_clock ??= generatedClock(agricultural));
 
 describe('what the model checks say of a generated clock', () => {
     it('names a kick start only where a craft gives back the ingredient it takes', async () => {
         expect(await detailsOf(ironOreVoider)).not.toContain('kick start');
         // the machines of the sample take 84 each (the engine's cap: stack 20 and insertion limit 7, + 64), not the 200 asked
-        const text = await detailsOf(agricultural);
+        const text = modeledDetails(await generatedAgricultural()).join('\n');
         expect(text.match(/gets a kick start of \d+ pentapod-egg/g)).toEqual(['gets a kick start of 84 pentapod-egg', 'gets a kick start of 84 pentapod-egg']);
-        expect(await detailsOf(agricultural, config => ({ ...config, overrides: { ...config.overrides, kick_start_items: 50 } }))).toContain('gets a kick start of 50 pentapod-egg');
-        // a request for 0 makes no clock here (the loop never starts), so there is no line to show
-        const none = await send({ type: 'plan', runId: 1, config: { ...parseConfigFromJson(agricultural), overrides: { ...parseConfigFromJson(agricultural).overrides, kick_start_items: 0 } } as Config, streamLogs: false });
+        // a request for 0 makes no clock here (the loop never starts), so there is no line to show; the line filter is tested in kickStartSeeds.test.ts
+        const base = parseConfigFromJson(agricultural);
+        const none = await send({ type: 'plan', runId: 1, config: { ...base, overrides: { ...base.overrides, kick_start_items: 0 } } as Config, streamLogs: false });
         expect((none as PrimaryCompletedResponse).primary).toBeNull();
     }, 60_000);
 
