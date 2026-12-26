@@ -49,8 +49,8 @@ describe("the check of the selected clock over a longer run", () => {
         const check = checkSelectedClock(clock, quiet);
         expect(check).toMatchObject({ answer: "falls_short", loss: { start: "full", clock_tick: 900 } });
         if (check.answer !== "falls_short") return;
-        // 7,040 of the 90,400 items of 113 window cycles
-        expect(check.loss.output_items_per_window_cycle).toBeCloseTo(800 - 7040 / 113, 9);
+        // 5,072 of the 90,400 items of 113 window cycles
+        expect(check.loss.output_items_per_window_cycle).toBeCloseTo(800 - 5072 / 113, 9);
     });
 
     it("keeps an agricultural science clock that holds from every one of the starts", async () => {

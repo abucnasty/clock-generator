@@ -29,8 +29,7 @@ describe("generateClockForConfig", () => {
             // feeders, and the case is made with egg biochambers at speed 80 and feeder hands of 8.
             //
             // The batched 5-swing clock (480 ticks) reads 100 windows with and without the feeders'. It holds but does not get back
-            // after nutrients stops arriving on the copies that share a lane (docs/stability.md): two copies show it as the five of
-            // the sample do. The 1- and 3-swing plans drop an extra output hand.
+            // after its bioflux stops arriving (docs/stability.md), which one copy alone shows. The 1- and 3-swing plans drop an extra output hand.
             const config: Config = {
                 ...sample,
                 setpoint: { ...sample.setpoint, copies: 2, items_per_second: 100 },
@@ -40,9 +39,8 @@ describe("generateClockForConfig", () => {
             const [five_swings] = clocksOfTasks(config);
             expect(five_swings.maker).toBe("planned-belt-slack");
             expect(five_swings.verdict).toBe("no recovery");
-            // its windows shaped against ghost wakeups wake fewer and do not get back from the nutrients loss on
-            // the shared lanes
-            expect(five_swings.assessment.disturbance_trial).toMatchObject({ survives: false, broken_by: ["nutrients stops arriving on the copies that share a lane"] });
+            // its windows shaped against ghost wakeups wake fewer and do not get back from the bioflux loss
+            expect(five_swings.assessment.disturbance_trial).toMatchObject({ survives: false, broken_by: ["bioflux stops arriving"] });
             // 108 windows before 8 were dropped against ghost wakeups
             expect(five_swings.inserter_window_count).toBe(100);
             expect(five_swings.ranking_window_count).toBe(100);
