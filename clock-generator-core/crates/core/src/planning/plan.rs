@@ -503,7 +503,11 @@ struct View<'a> {
     edges: Vec<Edge>,
     /// Inserters with no item, by the node they drop into
     idle_fillers: Vec<(String, usize)>,
+    /// Set while the export belts are filled: the target and its takers and feeders, which the seed has listed in full
+    listed_output: ListedOutput<'a>,
 }
+
+type ListedOutput<'a> = Option<(&'a ItemRef, &'a [OutputSeed])>;
 
 /// Transfers by entity in the order first listed; what is listed again of an entity is added to it
 #[derive(Default)]
@@ -584,7 +588,7 @@ impl View<'_> {
                 None => idle_fillers.push((a.sink.clone(), 1)),
             }
         }
-        View { build, edges, idle_fillers }
+        View { build, edges, idle_fillers, listed_output: None }
     }
 
     fn edges_of<'s>(&'s self, entity: &'s str) -> impl Iterator<Item = &'s Edge> {
@@ -612,6 +616,12 @@ impl View<'_> {
 
     fn carries(&self, entity: &str, item: &ItemRef) -> bool {
         self.edges_of(entity).any(|e| &e.item == item)
+    }
+
+    /// isListedOutput: whether the seed has already listed all the inserter moves of the item
+    fn is_listed_output(&self, entity: &str, item: &ItemRef) -> bool {
+        self.listed_output.is_some_and(|(target, outputs)| target == item
+            && outputs.iter().any(|o| o.takers.iter().chain(&o.feeders).any(|(key, _)| key == entity)))
     }
 
     /// perCraftOf: of the main product, or of an item
@@ -716,7 +726,7 @@ impl View<'_> {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
-                if !self.carries(&filler, item) {
+                if !self.carries(&filler, item) || self.is_listed_output(&filler, item) {
                     continue;
                 }
                 let hands = hands.div(&parse(sharing)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(&filler, item)?)?)?;
@@ -755,7 +765,7 @@ impl View<'_> {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
-                if !feeds(filler, item) {
+                if !feeds(filler, item) || self.is_listed_output(filler, item) {
                     continue;
                 }
                 let sharing = fillers.iter().filter(|f| feeds(f, item)).count() as f64;
@@ -772,8 +782,9 @@ impl View<'_> {
         Ok(())
     }
 
-    /// beltFillersOf with the hand downstream 1 and the export step's filter (balance.ts 610-611): the belt's fillers whose
-    /// first edge does not leave an output machine; item by item, an even share among those that drop the item
+    /// beltFillersOf with the hand downstream 1 and the export step's filter (balanceMade): the belt's fillers whose
+    /// first edge does not leave an output machine; item by item, an even share among those that drop the item, of which
+    /// an inserter that brings the target out of a container is one, though the seed alone says what it moves
     fn export_fillers_of(&self, belt: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, output_machines: &[&str]) -> Res<()> {
         let included = |filler: &str| match &self.edges_of(filler).next().expect("an edge").from {
             From::Machine(m) => !output_machines.contains(&m.as_str()),
@@ -784,7 +795,7 @@ impl View<'_> {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
-                if !self.carries(filler, item) {
+                if !self.carries(filler, item) || self.is_listed_output(filler, item) {
                     continue;
                 }
                 let sharing = fillers.iter().filter(|f| self.carries(f, item)).count() as f64;
@@ -1013,11 +1024,11 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
         }
         ask(&mut direct, &o.machine, swings.mul(&parse(hand)?)?)?;
     }
-    finish_made_balance(view, listing, direct, cycle_ticks)
+    finish_made_balance(view, listing, direct, cycle_ticks, Some((item, outputs)))
 }
 
-fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: &Fraction) -> Res<MadeBalance> {
-    // export belts (balance.ts 601-614): what consumers outside the build take off them, one entry a listed lane with a
+fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: &Fraction, listed_output: ListedOutput) -> Res<MadeBalance> {
+    // export belts (balanceMade): what consumers outside the build take off them, one entry a listed lane with a
     // consumption, from the fillers other than the target's own, in hands of 1 downstream
     let output_machines: Vec<String> = direct.iter().map(|(machine, _)| machine.clone()).collect();
     let output_machines: Vec<&str> = output_machines.iter().map(String::as_str).collect();
@@ -1029,7 +1040,8 @@ fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cyc
             }
         }
         if !consumed.is_empty() {
-            view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines)?;
+            let export_view = View { listed_output, ..View::of(view.build) };
+            export_view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines)?;
         }
     }
     let (without_fuel, _) = machine_loaders(view, &direct, false)?;
@@ -1347,7 +1359,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         }
         payout_cycles = exact_cycle_lcm(payout_cycles, total_duration_ticks.denominator(), s.exact.unwrap_or((s.items_per_second, 1.0)))?;
     }
-    let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, &total_duration_ticks)?.transfers);
+    let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, &total_duration_ticks, None)?.transfers);
     for machine in targets {
         for item in &machine.outputs[1..] {
             let mut remaining = per_craft(item, machine.productivity)?;
