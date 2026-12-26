@@ -91,6 +91,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - storage: made vehicle and silo slot counts and limits unsigned; refused fractional transfers [#961](https://github.com/abucnasty/clock-generator/pull/961)
 - core: shared typed request decoding, borrowed responses and typed repeat keys across both bindings [#960](https://github.com/abucnasty/clock-generator/pull/960)
 - simulation: Node and browser workers generate clocks, check builds and record timelines, refusing unsupported runs [#959](https://github.com/abucnasty/clock-generator/pull/959)
+- world: `ChestInput` is now `MachineInput`, and planner nodes that read what a machine holds take it instead of `InvKind`
 - contracts: a feeder of a shared lane states `drop_items`, what it puts down at once; left out, it is the lane's stack size
 
 ### Fixed
@@ -127,6 +128,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
+- planning: inserter controls cover belt-fed fuel, carried by-products, chest-fed self ingredients and products productivity ignores in part
 - simulation: the machine pass holds its notices and delivers input notices last-visited machine first, then output notices first-visited machine first, preserving each machine's notice order
 - contracts: a partial copy's loss trial is judged at its share of the full copy's output (`part`); groups not judged give `copies_not_judged_reasons`
 - build: an empty belt lane holds no item (`Lane.item` is `None`), so it is never looked up in the game data

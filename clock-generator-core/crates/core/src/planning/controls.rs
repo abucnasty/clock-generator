@@ -6,8 +6,9 @@
 
 use crate::config::{self, Labels};
 use crate::fraction::Fraction;
-use crate::plan::{per_craft, Plan, PlanBuild, PlanDrill, PlanInserter, PlanMachine, Transfer};
-use crate::world::{ChestInput, ContainerKind, Control, ControlKind, InvKind, Node, Target, World};
+use crate::plan::{main_amount_per_tick, per_craft, Plan, PlanBuild, PlanDrill, PlanInserter, PlanMachine, PlanOutput, Transfer};
+use crate::world::{ContainerKind, Control, ControlKind, Item, MachineInput, Node, Target, World};
+use crate::ItemRef;
 
 type Res<T> = Result<T, String>;
 
@@ -57,6 +58,14 @@ fn animation_total(a: &PlanInserter) -> Res<f64> {
     Ok(a.pickup_ticks + a.drop_ticks.clone()? + 2.0 * a.swing_ticks)
 }
 
+/// What a control reads of one item a machine takes: where the machine keeps it, what a craft uses of it and its limit
+struct SinkInput {
+    input: MachineInput,
+    item: Item,
+    per_craft: f64,
+    limit: f64,
+}
+
 struct Factory<'a> {
     world: &'a World,
     labels: &'a Labels,
@@ -79,6 +88,21 @@ impl<'a> Factory<'a> {
     fn machine(&self, key: &str) -> Option<(usize, &'a PlanMachine)> {
         let m = self.b.machines.iter().find(|m| m.key == key)?;
         Some((self.labels.machines.iter().position(|l| l == key)?, m))
+    }
+
+    /// Where machine `mi` keeps an ingredient of its recipe (`quantityPutInOf`)
+    fn ingredient_input(&self, mi: usize, item: Item) -> MachineInput {
+        if self.world.machines[mi].self_ingredients.contains(&item) { MachineInput::SelfIngredient } else { MachineInput::Ingredient }
+    }
+
+    /// `getInsertableInput`: the ingredient of that name, or a burner's fuel where it is no ingredient; None for neither
+    fn sink_input(&self, mi: usize, m: &PlanMachine, name: &ItemRef) -> Option<SinkInput> {
+        let item = self.world.items.iter().position(|i| i == name)?;
+        if let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) {
+            return Some(SinkInput { input: self.ingredient_input(mi, item), item, per_craft: m.ingredients[k].1, limit: m.limits[k] });
+        }
+        let fuel = only_fuel(m).filter(|fuel| fuel.item == *name)?;
+        Some(SinkInput { input: MachineInput::Fuel, item, per_craft: fuel.per_craft, limit: fuel.slot_limit })
     }
 
     /// `transferCountOf`
@@ -225,8 +249,7 @@ fn only_fuel(m: &PlanMachine) -> Option<&crate::plan::PlanFuel> {
     m.fuel.as_ref().filter(|fuel| !m.takes(&fuel.item))
 }
 
-/// The refusal where a planner control would take the fuel input of a burner (`getInsertableInput` of the fuel): no run
-/// reaches one
+/// The refusal where a planner control would wait on a source's main product that is the fuel of a burner
 fn fuel_input_refused(a: &PlanInserter, m: &PlanMachine, how: &str) -> String {
     format!("{}: {how} of the fuel of {}, a burner (its fuel slot as the input, not ported)", a.key, m.key)
 }
@@ -238,14 +261,15 @@ fn consumption_per_tick(m: &PlanMachine, amount: f64) -> Res<f64> {
 
 /// `machine.insertion_duration.tick_duration.toDecimal()` (insertion-duration.ts): `fraction(overload) /
 /// production_rate.amount_per_tick`, the production rate `fromCraftingRate` of the crafting rate's amount a second (a
-/// double: `CraftingRate.fromCraftingSpeed` of the main product's expected amount) with the machine's productivity
+/// double: `CraftingRate.fromCraftingSpeed` of the main product's expected amount) with the machine's productivity; of a
+/// product with a part that productivity ignores, `ProductionRate.perTick`, which counts that part once
 fn insertion_duration(m: &PlanMachine) -> Res<f64> {
     let main = &m.outputs[0];
-    if main.ignored != 0.0 {
-        return Err(format!("{}: insertion_duration of a main product whose amount productivity ignores in part (ProductionRate.perTick, not ported)", m.key));
-    }
     // OverloadMultiplier.fromCraftingSpeed (as build/mod.rs `machine_of`)
     let overload = ((1.166 / (m.energy_required / m.crafting_speed)).ceil() + 1.0).clamp(2.0, 100.0);
+    if main.ignored != 0.0 {
+        return Ok(parse(overload)?.div(&parse(main_amount_per_tick(m)?)?)?.to_decimal());
+    }
     let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?;
     let crafts_per_tick = parse(1.0)?.div(&ticks_per_craft)?;
     let amount_per_second = parse(main.expected)?.mul(&crafts_per_tick)?.mul(&parse(60.0)?)?.to_decimal();
@@ -308,25 +332,20 @@ fn from_belt_to_machine(f: &Factory, a: &PlanInserter, t: &Transfer, mi: usize, 
     let counter = tree.push(Node::HandsDropped { held: None, counts: Vec::new() });
     let mut refills = Vec::new();
     for name in items {
-        let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
-            if only_fuel(m).is_some_and(|fuel| &fuel.item == name) {
-                return Err(fuel_input_refused(a, m, "a belt refill"));
-            }
+        let Some(SinkInput { input, item, per_craft, limit }) = f.sink_input(mi, m, name) else {
             return Err(format!("{}: belt-fed {} is no ingredient of {} (getInsertableInputOrThrow)", a.key, crate::export::item_label_in_error(&serde_json::Value::Null, name), m.key));
         };
-        let item = f.world.items.iter().position(|i| i == name).ok_or(format!("{}: not an item of the World", crate::export::item_label_in_error(&serde_json::Value::Null, name)))?;
-        let min = m.ingredients[k].1;
-        let rate = consumption_per_tick(m, min)?;
+        // the fuel slot starts to fill at its own threshold, as from a chest: what burns until the drop is not taken off
+        let minus = if input == MachineInput::Fuel { 0.0 } else { (consumption_per_tick(m, per_craft)? * to_drop).ceil() };
         let planned = t.items.iter().find(|(i, _)| i == name).map_or(f64::INFINITY, |(_, x)| x.numerator());
-        let kind = if f.world.machines[mi].self_ingredients.contains(&item) { InvKind::SelfIngredients } else { InvKind::Inventory };
         refills.push(tree.push(Node::BeltRefill {
             counter,
             machine: mi,
-            kind,
+            input,
             item,
-            limit: m.limits[k],
-            minus: (rate * to_drop).ceil(),
-            below: min * 2.0,
+            limit,
+            minus,
+            below: per_craft * 2.0,
             planned,
             refilling: false,
             before: 0.0,
@@ -364,43 +383,59 @@ fn input_inserter_ranges(f: &Factory, a: &PlanInserter) -> Res<Vec<Range>> {
 /// `fromMachinetoMachine` (the factory 530-603): the sink latched on from at most twice a craft's amount of the source's
 /// main product until its insertion limit (`latchedUntilLessThanMinimum`), with the source's next craft ready for a hand
 /// (`sourceIsGreaterThan`) unless the source blocks below a hand; on a split window cycle both under the input's
-/// sub-cycle windows; in the sink's low mode always where the sink blocks below a hand
+/// sub-cycle windows; in the sink's low mode always where the sink blocks below a hand. An inserter that carries only
+/// by-products into a machine that takes no main product waits so on any of them
 fn from_machine_to_machine(f: &Factory, a: &PlanInserter, (si, sm): (usize, &PlanMachine), (mi, m): (usize, &PlanMachine), tree: &mut Tree) -> Res<usize> {
-    let name = sm.main();
-    let item = f.world.machines[si].output_item.ok_or("no item product")?;
-    let hand = a.hand_for(name);
-    let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
-        if only_fuel(m).is_some_and(|fuel| &fuel.item == name) {
-            return Err(fuel_input_refused(a, m, "a machine-to-machine latch"));
+    let main = &sm.outputs[0];
+    let mut waits_on: Vec<&PlanOutput> = Vec::new();
+    if !m.takes(&main.item) && !a.items.contains(&main.item) {
+        waits_on.extend(sm.outputs[1..].iter().filter(|o| a.items.contains(&o.item) && f.sink_input(mi, m, &o.item).is_some()));
+    }
+    if waits_on.is_empty() {
+        waits_on.push(main);
+    }
+    let mut children = Vec::new();
+    if f.fractional {
+        children.push(tree.push(f.clock(&input_inserter_ranges(f, a)?)?));
+    }
+    let mut any = Vec::new();
+    for &product in &waits_on {
+        let conditions = product_conditions(f, a, (si, sm), (mi, m), product, tree)?;
+        if waits_on.len() == 1 {
+            children.extend(conditions);
+        } else {
+            any.push(tree.all_or_any(true, conditions));
         }
+    }
+    if !any.is_empty() {
+        children.push(tree.all_or_any(false, any));
+    }
+    Ok(tree.all_or_any(true, children))
+}
+
+/// What `from_machine_to_machine` asks of one product of the source, all of it: a hand ready there, and the sink's latch
+fn product_conditions(f: &Factory, a: &PlanInserter, (si, sm): (usize, &PlanMachine), (mi, m): (usize, &PlanMachine), product: &PlanOutput, tree: &mut Tree) -> Res<Vec<usize>> {
+    let name = &product.item;
+    let hand = a.hand_for(name);
+    let sink = f.sink_input(mi, m, name);
+    if name == sm.main() && sink.as_ref().is_some_and(|s| s.input == MachineInput::Fuel) {
+        return Err(fuel_input_refused(a, m, "a machine-to-machine latch"));
+    }
+    let Some(SinkInput { input, item, per_craft: min, limit }) = sink else {
         return Err(format!("{}: a machine-to-machine input of {}, no ingredient of {} (getInsertableInputOrThrow)", a.key, crate::export::item_label_in_error(&serde_json::Value::Null, name), m.key));
     };
-    let kind = if f.world.machines[mi].self_ingredients.contains(&item) { InvKind::SelfIngredients } else { InvKind::Inventory };
-    let (min, limit) = (m.ingredients[k].1, m.limits[k]);
-    let latch = |tree: &mut Tree| {
-        let base = tree.push(Node::PutInAtMost { machine: mi, kind, item, at_most: min * 2.0 });
-        let release = tree.push(Node::PutInAtLeast { machine: mi, kind, item, at_least: limit });
-        tree.push(Node::Latched { latched: false, base, release })
-    };
-    let ready = |tree: &mut Tree| -> Res<usize> { Ok(tree.push(Node::OutputReady { machine: si, item, per_craft: per_craft(&sm.outputs[0], sm.productivity)?, hand, kept: Default::default() })) };
-    if f.fractional {
-        let clock = tree.push(f.clock(&input_inserter_ranges(f, a)?)?);
-        let r = ready(tree)?;
-        let l = latch(tree);
-        return Ok(tree.all_or_any(true, vec![clock, r, l]));
+    let low = !f.fractional && f.input_mode(a, m) == Mode::LowInsertionLimits;
+    if low && f.world.machines[mi].ingredients_blocked_at < hand {
+        return Ok(vec![tree.push(Node::Fixed(true))]);
     }
-    if f.input_mode(a, m) == Mode::LowInsertionLimits {
-        if f.world.machines[mi].ingredients_blocked_at < hand {
-            return Ok(tree.push(Node::Fixed(true)));
-        }
-        return Ok(latch(tree));
+    let mut conditions = Vec::new();
+    if f.fractional || !low && product.blocked_at >= hand {
+        conditions.push(tree.push(Node::OutputReady { machine: si, item, per_craft: per_craft(product, sm.productivity)?, hand, kept: Default::default() }));
     }
-    if f.world.machines[si].ingredients_blocked_at < hand {
-        return Ok(latch(tree));
-    }
-    let r = ready(tree)?;
-    let l = latch(tree);
-    Ok(tree.all_or_any(true, vec![r, l]))
+    let base = tree.push(Node::PutInAtMost { machine: mi, input, item, at_most: min * 2.0 });
+    let release = tree.push(Node::PutInAtLeast { machine: mi, input, item, at_least: limit });
+    conditions.push(tree.push(Node::Latched { latched: false, base, release }));
+    Ok(conditions)
 }
 
 /// A tree under construction: nodes pushed as they are made, the root put first at the end
@@ -573,11 +608,11 @@ fn drill_control_of(f: &Factory, d: usize, pd: &PlanDrill, tree: &mut Tree) -> R
         return Err(format!("{}: a drill into {key} with no placement input of its item (miningDrillMaxInsertion)", pd.key));
     };
     // quantityPutInOf: the ingredient where the machine keeps it
-    let kind = if f.world.machines[machine].self_ingredients.contains(&item) { InvKind::SelfIngredients } else { InvKind::Inventory };
+    let input = f.ingredient_input(machine, item);
     let clock = tree.push(f.clock(&[(1.0, 1.0)])?);
-    let low = tree.push(Node::PutInBelow { machine, kind, item, minus: (rate * time_to_transfer_minimum).ceil(), below: min * 4.0 });
+    let low = tree.push(Node::PutInBelow { machine, input, item, minus: (rate * time_to_transfer_minimum).ceil(), below: min * 4.0 });
     let base = tree.all_or_any(false, vec![clock, low]);
-    let release = tree.push(Node::PutInAtLeast { machine, kind, item, at_least: stop });
+    let release = tree.push(Node::PutInAtLeast { machine, input, item, at_least: stop });
     Ok(tree.push(Node::Latched { latched: false, base, release }))
 }
 
@@ -819,16 +854,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         if !a.items.contains(name) {
             continue;
         }
-        let (input, per_craft, limit) = if let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) {
-            if f.world.machines[mi].self_ingredients.contains(&item) {
-                return Err(format!("{}: a chest-fed input of an item its machine also makes", a.key));
-            }
-            (ChestInput::Ingredient, m.ingredients[k].1, m.limits[k])
-        } else if let Some(fuel) = only_fuel(m).filter(|fuel| fuel.item == *name) {
-            (ChestInput::Fuel, fuel.per_craft, fuel.slot_limit)
-        } else {
-            continue;
-        };
+        let Some(SinkInput { input, per_craft, limit, .. }) = f.sink_input(mi, m, name) else { continue };
         let base = tree.push(Node::ChestFeeds { container: c, machine: mi, input, item, below: per_craft * 2.0 });
         let release = tree.push(Node::ChestStops { container: c, machine: mi, input, item, limit });
         latches.push(tree.push(Node::Latched { latched: false, base, release }));
@@ -871,3 +897,7 @@ mod float_clock_tests;
 #[cfg(test)]
 #[path = "input_window_tests.rs"]
 mod input_window_tests;
+
+#[cfg(test)]
+#[path = "carried_input_tests.rs"]
+mod carried_input_tests;
