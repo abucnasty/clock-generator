@@ -3,7 +3,7 @@ import { type ItemRef } from "../data/item-ref";
 import { machineFuelOf } from "./supplied-fuel";
 import { effectiveHandSize } from "../entities/inserter/inserter";
 import {
-    BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_PLACES, beltPickupCalibrationOf, beltPickupKeyText, beltPickupPlaceHolds, configuredHandSize, type BeltPickupPlace,
+    BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_PLACES, beltPickupCalibrationOf, beltPickupKeyText, beltPickupPlaceHolds, configuredHandSize, type BeltPickupKey, type BeltPickupPlace,
 } from "../entities/inserter/metadata/inserter-spec";
 import type { Logger } from "../common/logger";
 import { beltPickupKeysOf, cellOf, type BeltPickupCell } from "./inserter-scope";
@@ -19,7 +19,8 @@ import { beltNameInText, capitalized, inserterNameInText, NO_BUILD, textWords, t
 
 /**
  * A belt pickup outside what belt pickup timing was calibrated on: an item an inserter takes off a belt in stacks other
- * than 4, or with a hand other than 16. Nothing was measured there, so the simulator's timing is untested.
+ * than 4, or with a hand other than 16, or where a recording shows a known mismatch. Nothing was measured there, or it
+ * differs from the game, so the simulator's timing is untested.
  */
 export interface UncalibratedBeltPickup {
     inserter_id: number;
@@ -92,6 +93,9 @@ function otherInserterPickupOf(
         recorded_hands, ...(lane_supply && { lane_supply }) }];
 }
 
+/** Whether a recording of this pickup shows a known mismatch of the legendary stack inserter */
+const isKnownMismatch = (key: BeltPickupKey): boolean => BELT_PICKUP_KNOWN_MISMATCHES.some(mismatch => mismatch.key === beltPickupKeyText(key));
+
 /**
  * Whether the recordings of a place clear the legendary stack inserter's "not tested" warning for this pickup: the place
  * says so (clears_not_tested_warning), it was recorded there with each supply its lanes may have, and none of these is a
@@ -102,7 +106,7 @@ function clearedByRecordings(config: Config, inserter: InserterConfig, places: r
     if (clearing.length === 0) return false;
     const keys = beltPickupKeysOf(config, inserter);
     return keys !== null && keys.every(key => clearing.some(place => beltPickupPlaceHolds(place, key))
-        && !BELT_PICKUP_KNOWN_MISMATCHES.some(mismatch => mismatch.key === beltPickupKeyText(key)));
+        && !isKnownMismatch(key));
 }
 
 /** The belt pickups of an inserter that are outside the calibration, one per item it takes off its belt */
@@ -114,6 +118,7 @@ function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserte
     if (belt === undefined) return [];
     if (calibration === null) return otherInserterPickupsOf(config, inserter, inserter_id, belt);
     if (clearedByRecordings(config, inserter, places)) return [];
+    const mismatch = beltPickupKeysOf(config, inserter)?.some(isKnownMismatch) === true;
     const hand = configuredHandSize(inserter);
     const items = [...new ItemSet(belt.lanes.flatMap(lane => lane.ingredient === null ? [] : [lane.ingredient]))]
         .filter(item => !filtersExclude(inserter, item) && sinkTakes(config, inserter, item));
@@ -123,7 +128,7 @@ function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserte
         // the simulator's own pickup hand: the item's stack size cuts it, the belt stack does not
         const item_hand = effectiveHandSize(hand, item);
         const hand_size = item_hand === calibration.hand_size ? null : item_hand;
-        if (lane_stack_sizes.length === 0 && hand_size === null) return [];
+        if (lane_stack_sizes.length === 0 && hand_size === null && !mismatch) return [];
         return [{ inserter_id, belt_id: belt.id, item, lane_stack_sizes, hand_size,
             item_stack_size: hand_size !== null && hand_size < hand ? hand_size : null }];
     });
@@ -131,7 +136,7 @@ function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserte
 
 /**
  * Every belt pickup of a config whose timing is not tested. For the legendary stack inserter: an item it takes in belt
- * stacks other than 4 or with a hand other than 16. For any other inserter that the lookup lets run (cellOf): a hand
+ * stacks other than 4 or with a hand other than 16, or where a recording shows a known mismatch. For any other inserter that the lookup lets run (cellOf): a hand
  * that was not recorded for its kind, a lane that the copies share, or a lane supplied with less than it carries; a
  * pickup that the lookup refuses gives none. Read from the config alone, so that the live editor can show it
  * while the build is half made: an inserter whose recipe, fuel or item the data does not know is left out, never thrown

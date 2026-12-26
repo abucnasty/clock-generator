@@ -370,7 +370,7 @@ swing from machine to machine is 8 ticks for a legendary stack inserter, 24 for 
 normal inserter. Belt pickup supports recorded combinations of electric inserter kind, quality, hand, belt tier, stack
 size, pickup layout and lane use. The legendary stack inserter also keeps its earlier belt pickup support. Pickups
 outside the timing measurements that the generator can run appear as warnings in the log, clock insights and the
-web form's Build check. [Game data and scope](docs/game-data-and-scope.md)
+web form's Build check. [Pickups from a belt](docs/game-data-and-scope.md#pickups-from-a-belt)
 
 Basic, fast, long-handed and bulk inserters swing with part of a hand and drop one item at a time onto a belt.
 Stack inserters wait for a full hand and can drop stacks. See the single-copy belt-to-belt samples for

@@ -23,6 +23,26 @@ An inserter that waits with part of a hand between two machines sleeps on the ou
 - config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: `time_study_windows`, not selected, 430 -> 440 packs a second. The results hash of `round_robin_polling` moved too.
 - Only the results hash of clocks: config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN and variants-SUPERCAPACITOR_960_11_WITNESS.
 
+## fix: every electric inserter takes from belts as in the game
+
+No selected clock, verdict, rate, window cycle, wakeup count or window changed. Only results hashes of listed clocks and one config hash moved. In two jobs the selected clock is one of them.
+
+In front of an underground entrance the arm of the legendary stack inserter now turns and extends as every other inserter's does, and its
+recordings there match the game. Its pickups start up to 2 ticks later.
+
+- front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-different-items: the listed clock takt_batches_observed_swings_2; in the mirrored job also takt_batches_observed_swings_1.
+- front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items: the selected clock takt_batches_observed, with the same windows, rate and wakeups; in the mirrored job also takt_batches_observed_swings_1.
+- front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-moving-same-item: the listed clocks takt_batches_observed_swings_1, takt_batches_observed_swings_2 and takt_batches_observed_swings_4.
+
+The state that a run compares now holds the stack that the calibrated arm of the legendary stack inserter goes for, so some runs are found to repeat
+in an earlier window cycle, and their proofs moved.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP: the listed clocks round_robin_polling_swings_6, round_robin_polling_swings_6_per_hand and time_study_windows.
+
+The build of this job now names the physical lines of its bend, as at every other bend.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: only the config hash.
+
 ## feature: count the wakeups at containers
 
 Clocks are now also ranked by the wakeups of inserters that wait at a chest, a car, a tank, a wagon or a rocket silo. Before, only wakeups at machines counted. Three jobs select another clock and two more select a clock with other windows. Every verdict, rate and hold is as before. Where a figure is higher with the same windows, the clock is not worse: its wakeups at containers were not counted before.
