@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: let drills into chests and onto belts act after the inserters
+
+A mining drill that feeds a chest, a car or a wagon acts after the inserters, as recorded in the game. The results hash covers the shown states, and in seven clocks of three jobs a drill's states come a tick earlier. None of the seven is selected. No selection, window, verdict, rate, hold or wakeup count moved.
+
+- config-IRON_PLATE_80_CAR_CHEST: `takt_batches_observed`.
+- config-STEEL_PLATE_26_WAGON_CHEST and variants-STEEL_HUB_26_CONTAINER_OUTPUT: `takt_batches_observed_swings_2_subtick`, `takt_batches_observed_swings_4_subtick` and `takt_batches_observed_swings_6_subtick`. In the clocks of two and four swings a few ticks of an inserter moved too, by one to five ticks.
+
 ## fix: take by-products before more than one hand builds up
 
 The window of an inserter that clears a by-product comes back before more than one hand of it is made. Before, where the stack had room for more

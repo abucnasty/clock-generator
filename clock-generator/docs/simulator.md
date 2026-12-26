@@ -552,7 +552,7 @@ An inserter that finds a chest, a car, a tank, a wagon or a rocket silo full, or
 - **By a drill or a machine.** What a drill or a recycler puts into the container wakes those who wait for items in the same way.
 - **An infinity chest** has no lists: it is never full, and what it gives never runs out.
 
-Recorded in Factorio 2.1.24 (`tests/game/mechanics/waiting-loaders/`): 25 builds with one filling and one emptying inserter, and 14 of 16 builds with several inserters, are equal to the simulator in contents, hands and shown states from the first take or drop on. In the other two a drill brings the first items. The simulator's drill drops a tick before the game's, and the taker acts a tick after the drop in both.
+Recorded in Factorio 2.1.24 (`tests/game/mechanics/waiting-loaders/`): 25 builds with one filling and one emptying inserter, and 14 of 16 builds with several inserters, are equal to the simulator in contents, hands and shown states from the first take or drop on. In the other two a drill brings the first items. The simulator's drill starts to mine a tick before the game's ([drills.md](drills.md#the-first-tick)), so it drops a tick earlier. The taker acts a tick after the drop in both.
 
 Who is woken at which container is recorded in `tests/game/mechanics/waiting-inserters/`, also in Factorio 2.1.24. Its 10 builds at a container are equal to the simulator in the hands and in the shown states of the inserters that wait. In `car-take` a take that brings a waiting inserter nothing decides that another one gets the last room later. At a chest (`chest-take`) it does not.
 
@@ -565,7 +565,7 @@ Limits:
 - **What is shown at a full container** is recorded with an empty hand for a steel chest, a car, a cargo wagon and a rocket silo. With a part of a hand that waits at its source it is recorded for a rocket silo alone (`cargo-standing-belt` in `tests/game/mechanics/rocket-silo-ingredients/`: "waiting for more items" with 3 and with 14 plates of 16). For a car and a wagon with a part of a hand, and for a tank, it is inferred from these. For a steel chest with a part of a hand the simulator shows waiting for space, which is not recorded.
 - **The second list of a part of a hand** is recorded with a car as the source and a recycler as the sink (6 of 6 craft starts in which no ore came to the car, on two clocks of one build), and with machines as source and sink ([wakeups](wake-ups.md)). For other containers and machines, and for a fuel take or an output taken with a container as the source, it is inferred.
 - **Not recorded:** an empty hand that a craft start could wake at a container, several inserters at a tank that wait for the same, several inserters that wait at a full car or an empty wagon, and two items in shared slots.
-- **Drills keep their own rule.** A drill that waits for room has no place in these lists and drops a tick after the take, where the game's drops in the tick of the take. Of two drills at one full container only the first in the config drops (`tests/game/mechanics/rocket-silo-fillers/`).
+- **Drills keep their own rule.** A drill that waits for room drops in the tick of the take, before the inserters that the take wakes. Of two drills at one full container only the first in the config drops, where the game's run empty by turns (`tests/game/mechanics/rocket-silo-fillers/`).
 
 ### When a waiting inserter acts
 
