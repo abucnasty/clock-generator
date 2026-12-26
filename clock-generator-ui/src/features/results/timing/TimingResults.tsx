@@ -281,7 +281,7 @@ export function TimingResults(props: TimingResultsProps) {
     const request_b = useMemo(() => B ? timelineRequestFor(config, B, mode) : null, [config, B, mode]);
     const { data: rec_b, error: recording_error_b, status: status_b } = useTimelineRecording(request_b);
     const no_rec_a = !rec_a && status_a !== 'loading', no_rec_b = !rec_b && status_b !== 'loading';
-    const recording_error = needs_recording && !is_flow ? recording_error_a ?? recording_error_b : null;
+    const recording_errors = needs_recording && !is_flow ? { a: recording_error_a, b: recording_error_b } : null;
 
     const WA = Math.max(1, Math.ceil(A ? windowCycleTicksOf(A) : 1));
     const WB = Math.max(1, Math.ceil(B ? windowCycleTicksOf(B) : WA));
@@ -628,7 +628,7 @@ export function TimingResults(props: TimingResultsProps) {
                         })}
                     </Box>
                 </Box>
-                {(recording_choice || recording_error) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.15, py: 0.3, borderBottom: '1px solid var(--studio-rule)' }}>
+                {(recording_choice || recording_errors?.a || recording_errors?.b) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.15, py: 0.3, borderBottom: '1px solid var(--studio-rule)' }}>
                     {recording_choice && <><ToggleButtonGroup value={recording_mode} exclusive size="small" aria-label="Simulation shown in the timelines"
                         onChange={(_, value: 'clock' | 'plan' | null) => { if (value) { setPlaying(false); setRecordingMode(value); } }}
                         sx={{ '& button': { py: 0, px: 0.65, fontSize: 11.5 } }}>
@@ -638,7 +638,8 @@ export function TimingResults(props: TimingResultsProps) {
                     <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11.5 }}>
                         One modelled copy · {recording_mode === 'clock' ? 'blueprint clock, including circuit latency' : 'planning controls'}
                     </Typography></>}
-                    {recording_error && <Typography variant="caption" role="status" color="error">{recording_error}</Typography>}
+                    {recording_errors?.a && <Typography variant="caption" role="status" color="error">{tags && `${tags.a}${recording_errors.b === recording_errors.a ? `, ${tags.b}` : ''}: `}{recording_errors.a}</Typography>}
+                    {recording_errors?.b && recording_errors.b !== recording_errors.a && <Typography variant="caption" role="status" color="error">{tags && `${tags.b}: `}{recording_errors.b}</Typography>}
                 </Box>}
                 {failing.map(box => failLine(box, A, tags?.a, MISS))}
                 {failing_b.map(box => failLine(box, B!, tags?.b, OTHER))}

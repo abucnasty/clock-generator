@@ -30,6 +30,9 @@ function Grid({ domain, step }: { domain: TickDomain; step: number }) {
     return <>{marks.map(mark => <Box key={mark} aria-hidden data-grid-line="" sx={{ position: 'absolute', top: 0, bottom: 0, left: `${((mark - domain.start) / span) * 100}%`, borderLeft: '1px solid var(--studio-grid)', pointerEvents: 'none' }} />)}</>;
 }
 
+/** Why a lane is empty, written on it; the paint of an unrecorded lane says that itself, and "Always on" has a mark of its own */
+const emptyNoteOf = (row: TimingRow) => row.note === 'Always on' || (row.note === 'Not recorded' && row.recorded_end !== undefined) ? undefined : row.note;
+
 function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title, step }: {
     row: TimingRow; domain: TickDomain; height: number; mode: 'fill' | 'outline' | 'ghost';
     missed?: boolean; hovered?: boolean; onSeek?(tick: number): void; label: string; title?: string; step: number;
@@ -298,11 +301,13 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                             <Lane row={row} domain={domain} height={row_height} mode="fill" missed={Boolean(miss)} hovered={is_hovered} step={step}
                                                 onSeek={props.onSeek} title={recording || undefined}
                                                 label={item.rows.map(it => it.label).join(', ')} />
-                                            {row.note && row.note !== 'Always on' && (row.note !== 'Not recorded' || row.recorded_end === undefined) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{row.note}</Typography>}
+                                            {emptyNoteOf(row) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{emptyNoteOf(row)}</Typography>}
                                             {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: '#1a1a1a', px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
-                                            {other_row && <Box sx={{ mt: '2px' }}><Lane row={other_row} domain={domain} height={Math.round(row_height * 0.6)} mode={props.other_mode} step={step}
+                                            {other_row && <Box sx={{ mt: '2px', position: 'relative' }}><Lane row={other_row} domain={domain} height={Math.round(row_height * 0.6)} mode={props.other_mode} step={step}
                                                 title={other_recording || undefined}
-                                                label={`${tags?.b ?? 'Other clock'}, ${row.label}`} /></Box>}
+                                                label={`${tags?.b ?? 'Other clock'}, ${row.label}`} />
+                                                {emptyNoteOf(other_row) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 0, bottom: 0, display: 'flex', alignItems: 'center', color: 'var(--studio-other-text)', pointerEvents: 'none', fontFamily: MONO, fontSize: 10, lineHeight: 1 }}>{emptyNoteOf(other_row)}</Typography>}
+                                            </Box>}
                                         </Box>
                                         <Box sx={{ minWidth: 0, pl: (miss || miss_b || note) ? 0.5 : 0, borderLeft: note ? '1px solid var(--studio-rule)' : undefined }}>
                                             {miss && <Typography variant="caption" sx={{ color: MISS, fontWeight: 700, display: 'block', lineHeight: 1.25, fontSize: 11.5 }} data-missed-mark="">{tags ? `${tags.a} ` : ''}{missedText(miss)}</Typography>}
