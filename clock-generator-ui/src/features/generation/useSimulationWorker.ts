@@ -593,7 +593,10 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         deeper_source_ref.current = undefined;
         restore_token_ref.current = null;
         // Revoke before replacing any worker. A restored clock may have exactly the old output.
+        const check = pending_checks.current;
         pending_checks.dropAll();
+        // A check runs synchronously on its worker. The next build must not wait for it or end with its crash.
+        if (check) replace([check.worker]);
         prepareWorkers([]);
         // a run still going stops now, and what it leaves is what is set aside
         const generation = generation_ref.current;
@@ -612,7 +615,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         setLogs([]);
         setValidation({ status: 'none' });
         clearError();
-    }, [clearError, invalidateKepler, pending_checks, prepareWorkers, progress_store, showNothing, stopGeneration]);
+    }, [clearError, invalidateKepler, pending_checks, prepareWorkers, progress_store, replace, showNothing, stopGeneration]);
 
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {
