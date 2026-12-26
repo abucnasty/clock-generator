@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import data from 'clock-generator/resources/data-filtered.json?raw';
 import rocketFuel from 'clock-generator/resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.json';
-import { computeMachineFacts, ConfigSchema, FactorioDataService, machineFuelOf, type Config, type FactorioData } from 'clock-generator/browser';
+import { computeMachineFacts, ConfigSchema, deriveOutputTransfers, FactorioDataService, machineFuelOf, type Config, type FactorioData } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
 import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -44,16 +44,18 @@ beforeEach(() => {
 });
 
 /** The machine list and the diagram of one build, which keeps their edits; gives the build as it is saved */
-async function openPage(start: object) {
+async function openPage(start: object, transfersOf: (config: Config) => EngineAnswers['output-transfers']['transfers'] | null = () => []) {
     let saved = '';
     function Page() {
         const [form, setForm] = useState(() => configToFormData(ConfigSchema.parse(start)));
         saved = serializeConfig(form);
+        const output_transfers = transfersOf(formDataToConfig(form));
         return configured(<>
             <MachinesForm engine_config={formDataToConfig(form)} machines={form.machines} belts={form.belts} chests={form.chests}
-                inserters={form.inserters} drills={[]} recipe_names={['iron-plate']} getRecipeInfo={getRecipeInfo} output_transfers={[]} />
+                inserters={form.inserters} drills={[]} recipe_names={['iron-plate']} getRecipeInfo={getRecipeInfo}
+                output_transfers={output_transfers} output_transfers_loading={output_transfers === null} />
             <ConfigFlowDiagram selection={null} onSelectionChange={vi.fn()} />
-        </>, { config: form, state: { getRecipeInfo, output_transfers: [] }, actions: {
+        </>, { config: form, state: { getRecipeInfo, output_transfers }, actions: {
             ...configurationActions(), patchMachine: (index, patch) => setForm(prev => patchMachine(prev, index, patch)) } });
     }
     const { user } = show(<Page />, { crafting_machines, names: names({ coal: 'Coal', wood: 'Wood', nutrients: 'Nutrients', 'iron-ore': 'Iron ore',
@@ -112,6 +114,19 @@ it.each([
     expect.soft(unassigned(page)).toContain('Copper plate');
     expect.soft(unassigned(page)).not.toContain('Coal');
     expect(drawn(1)).toContain('takes iron ore and coal from');
+});
+
+it('gives a fuel that another machine makes its route when the engine names it, and calls it unassigned at no time before', async () => {
+    const start = { ...rocketFuel, machines: [...rocketFuel.machines, { ...rocketFuel.machines[0], id: 4, recipe: itemRef('nutrients-from-bioflux'), fuel: undefined }],
+        inserters: rocketFuel.inserters.map(inserter => inserter.id === 10 ? { ...inserter, source: { type: 'machine', id: 4 } } : inserter) };
+    for (const [waits, transfersOf] of [[true, () => null], [false, () => null], [true, deriveOutputTransfers]] as const) {
+        waiting.clear();
+        if (waits) waiting.add('machine-row-fuels');
+        expect.soft(unassigned(await openPage(start, transfersOf)) ?? '').not.toContain('Inserter 10');
+        cleanup();
+    }
+    waiting.clear();
+    expect(routeOf(await openPage(start, deriveOutputTransfers), 'Nutrients')).toContain('Inserter 10');
 });
 
 it('names the coal of an automatic furnace in the list, the routes, the dialog and the diagram, and saves none', async () => {

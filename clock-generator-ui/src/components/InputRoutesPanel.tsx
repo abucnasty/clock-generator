@@ -57,17 +57,20 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, fue
         }
     }
 
+    // While the engine is asked for the routes, a connection whose route only it can name is not called unassigned.
+    const routes_asked = transfers === null && loading;
+
     // Configured physical output/drop targets remain visible when their evidence DTO is absent, but are never treated
     // as accepted routes without an engine result saying so.
     for (const machine of build.machines) if (machine.result_target?.type === 'machine' && machine.result_target.id === machine_id
         && !(transfers ?? []).some(summary => summary.source.type === 'machine' && summary.source.id === machine.id)) {
         unavailable = true;
-        unassigned.push({ item: null, label: 'Configured direct output', detail: `${entityLabel('machine', machine.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
+        if (!routes_asked) unassigned.push({ item: null, label: 'Configured direct output', detail: `${entityLabel('machine', machine.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
     }
     for (const drill of build.drills) if (drill.target.type === 'machine' && drill.target.id === machine_id
         && !(transfers ?? []).some(summary => summary.source.type === 'drill' && summary.source.id === drill.id)) {
         unavailable = true;
-        unassigned.push({ item: null, label: 'Configured drill drop', detail: `${entityLabel('drill', drill.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
+        if (!routes_asked) unassigned.push({ item: null, label: 'Configured drill drop', detail: `${entityLabel('drill', drill.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
     }
 
     // Engine route facts are authoritative for machine-output sources. Other configured sources are visibly inferred
@@ -84,7 +87,7 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, fue
                 if (!found) unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · ${summary.status === 'unavailable' ? 'other item routes unavailable' : 'no item route reported'}`, inserter_id: inserter.id });
                 continue;
             }
-            unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · item route unavailable`, inserter_id: inserter.id });
+            if (!routes_asked) unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · item route unavailable`, inserter_id: inserter.id });
             continue;
         }
         const itemsFrom = (source: InserterFormData['source']) => sourceItemsOf(source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
