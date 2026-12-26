@@ -25,6 +25,7 @@ In one tick the inserters act first, then the machines craft, then the drills dr
 
 - **Into a machine** up to the drill's [stop into a machine](#the-stop-into-a-machine).
 - **Into a chest** as far as it has room (since 0.20.0, a drill's `target` of type `chest`; `src/rules-of-the-game/index.ts` rule 16). There is no cap on a tick's drop: a drill holding 25,000 ore fills a legendary steel chest's 6,000 in one tick. The drill drops what it mines as far as the chest has room, by the chest's own rules: the free slots of a car, a tank or a wagon in slot order, the rocket inventory of a silo by weight, a buffer chest of its item. The simulator does not run a drill that drops straight into a silo yet, so Build check and Generate refuse that build. What does not fit stays in the drill, which mines no more until it has dropped it: a full chest stops the drill. A drill into a full chest that gets room puts in what it held in that tick and what it mines then in the next (5, then 11, in the containers family's filtered car).
+- **Several drills at one full chest** take turns. The drill that has waited longest drops first, then the next one. A drill that still holds items keeps its turn. One that runs empty mines again and then waits behind the others. At the start the last drill in the configuration goes first. In the game that is the drill built last, and a configuration does not say which one that was. Recorded with two big mining drills at a steel chest and at a car, and with three at a steel chest (`tests/game/mechanics/rocket-silo-fillers/`).
 
 ## Waiting while it holds anything
 
@@ -90,7 +91,7 @@ The stop into a machine was changed in #310 to the larger of the stack and the i
 
 ## Known limits
 
-- Of two drills at one full chest or car, the simulator always lets the first in the configuration fill the room. In the game they run empty by turns (`tests/game/mechanics/rocket-silo-fillers/`).
+- The turns of several drills at one full chest are not recorded for burner and electric drills, for a tank or a cargo wagon, or for a drill that its circuit switches off while it waits. The simulator uses the same rule there. A drill that is switched off keeps its turn until the next take.
 - The timing of reported drill status in the drill-fed machine replays is still open (A24-3).
 - A chest drill's windows are made from the takes the plan gives its takers: the steel wagon's ore taker takes 320 ore a window cycle in the clock-only run where the plan gives it 160. The clock-only check, the disturbance trials and the fallback decide goal 1; the windows can be longer than they need where the plan undercounts.
 - The recording harness wires a clocked drill to the built drill that drops into the machine the config's drill does, in each copy of the build (since 0.22.0; before, only in a build with one drill). A drill into a chest (a car, a cargo wagon, a rocket silo) is wired to the built drill that drops into the chest the config's does, found through the inserters that move items of it; where the config has two chests of one type the match cannot tell them apart and the harness refuses the clock.

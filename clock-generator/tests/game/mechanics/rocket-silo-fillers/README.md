@@ -72,12 +72,13 @@ The build order changes no row.
 
 ## Against the simulator
 
-[simulation.test.ts](simulation.test.ts) runs the chest and car builds and holds the differences. It refuses a drill into a silo.
+[simulation.test.ts](simulation.test.ts) runs the chest and car builds of all three games, with the drills listed in the order
+they were built in. The simulator refuses a drill into a silo.
 
-- **The simulator's drill fills in the tick of the take,** as the game's. The ore and the hands are equal in every row.
-- **Of two drills only the first in the config fills.** It runs empty in rows 157, 261 and 365, the other never does.
-- **A drill with a waiting inserter is equal in every row,** the drill's bar too: the inserter drops 9 ore after take 13, in all
-  three build orders.
+- **From row 60 on every row is equal:** the ore, the hands and the drills' bars. The takers start in that row. Before it the
+  simulator's drills mine their first ore a tick sooner than the game's.
+- **Two and three drills take turns as in the game,** also after a take that empties two of them.
+- **A drill with a waiting inserter:** the inserter drops 9 ore after take 13, in all three build orders.
 
 ## Not recorded
 
