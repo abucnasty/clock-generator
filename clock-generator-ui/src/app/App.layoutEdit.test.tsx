@@ -115,6 +115,31 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
         expect(note.closest('[role="alert"]')).not.toBeNull();
     });
 
+    it('keeps the fluid connections when a machine without fluids is deleted, and shows the note when a fluid machine is', async () => {
+        const position = { x: 3.5, y: 0.5 };
+        const current = build({ machines: [machine(1), machine(2, { prototype: 'foundry', position }), machine(3)] });
+        current.fluid_topology = {
+            prototype_version: '2.1.24', prototype_build: 87808, blueprint_version: '2.1.24.0',
+            machines: [{ entity_number: 10, machine_id: 2, prototype: 'foundry', recipe: 'iron-gear-wheel',
+                quality: 'normal', recipe_quality: 'normal', crafting_speed: 1, productivity: 0,
+                position, direction: 0, mirror: false, boxes: [] }],
+            systems: [], segments: [], connections: [], pumps: [], boundaries: [], diagnostics: [],
+        };
+        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(current));
+        render(<MessageProvider><App /></MessageProvider>);
+        const note = () => screen.queryByText('Dropped the imported fluid connections and storage because the machines changed.');
+        const deleteMachine1 = async () => {
+            const button = await screen.findByRole('button', { name: 'Delete Machine 1' });
+            await act(async () => { fireEvent.click(button); });
+        };
+        await deleteMachine1();
+        expect(screen.queryByRole('button', { name: 'Delete Machine 3' })).toBeNull();
+        expect(note()).toBeNull();
+        await deleteMachine1();
+        expect(screen.queryByRole('button', { name: 'Delete Machine 2' })).toBeNull();
+        expect(note()).not.toBeNull();
+    });
+
     it('saves an edit made from the Layout view to the build, as the same edit from the Diagram does', async () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         onTestFinished(() => { vi.useRealTimers(); });

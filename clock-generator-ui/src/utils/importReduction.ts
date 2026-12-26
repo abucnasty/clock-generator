@@ -1,21 +1,9 @@
-import type { Config, RepeatedUnitConversionPlan, ResearchBlock, RetainedConversionEntity } from 'clock-generator/browser';
+import { followResearch } from 'clock-generator/light';
+import type { Config, RepeatedUnitConversionPlan, ResearchBlock } from 'clock-generator/browser';
 
-/** Keep research attached to the original retained entity, then write the candidate's new id. */
+/** The research of the pasted blueprint, which the plan's candidate does not hold, for the rows that the plan keeps */
 export function researchForPlan(block: ResearchBlock, plan: RepeatedUnitConversionPlan): ResearchBlock {
-    const mapped = <T extends { id: number }>(rows: readonly T[], retained: readonly RetainedConversionEntity[]): T[] => {
-        const by_id = new Map(rows.map(row => [row.id, row]));
-        return retained.flatMap(entry => {
-            const source = by_id.get(entry.sourceId ?? entry.sourceIndex + 1);
-            return source ? [{ ...source, id: entry.resultId }] : [];
-        });
-    };
-    return { ...block, base: {
-        machines: mapped(block.base.machines, plan.retained.machines),
-        drills: mapped(block.base.drills, plan.retained.drills),
-        silos: mapped(block.base.silos, plan.retained.chests),
-        inserters: mapped(block.base.inserters, plan.retained.inserters),
-        belts: mapped(block.base.belts, plan.retained.belts),
-    } };
+    return followResearch(block, (kind, id) => plan.retained[kind].find(entry => (entry.sourceId ?? entry.sourceIndex + 1) === id)?.resultId);
 }
 
 export interface ImportReduction {

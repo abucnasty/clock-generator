@@ -94,6 +94,7 @@ export { COPIES_DECIMAL_ERROR, copiesValueIssue, isShortDecimalCopies, multiplie
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from "../config/format";
 export type { ConfigFormatProblem, RetiredPeriodSetting } from "../config/format";
 export { fraction } from "../data-types/fraction";
+export { followResearch, followRowNumbers } from "../config/row-numbers";
 export { remapSplitterFeeds } from "../config/splitter-feeds";
 export { fluidSetpointProductOf, modeledFluidProducts, reasonString, refusalOfPickIn } from "../config/setpoint-refusal";
 export type { SetpointReason } from "../config/setpoint-refusal";
