@@ -244,7 +244,7 @@ to take its path through the generator. `belt-pickup-clock-mechanics.test.ts` ch
 generating: the recorded controls against the fixture configs, and the simulator's first hands against the game's. For each of the three, the per-job
 checks compare the cause given where the clock is not stable and the expected output of a window cycle with the pin, and the verdict,
 rate and supply with the game run. The two express fixtures with moving supply at an underground entrance and exit have no game recording and are no record jobs: the
-controls hold the turbo tier only, so nothing here compares their clocks with the game. The loss trials run from the cold start
+controls hold the turbo tier only, so nothing here compares their clocks with the game. The loss trials run from the judged start
 alone, so a "no recovery" verdict is not set against a lane phase. A measured shortfall on any build still fails, and where a clock was recorded under
 its own supply, a baseline miss has to make the generator's own holds verdict false. Fresh generation also
 saves the selected rate, required supply and clock id in `generation-selection.json` when that metadata

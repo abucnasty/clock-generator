@@ -503,7 +503,7 @@ export function simulateClockOnly(
  * Whether a clock survives backpressure loss (GOALS.md): the build is run on the windows alone, as its blueprint runs
  * it, once undisturbed and once for every loss it can have (each item that comes off a belt or out of a chest stops
  * arriving, each item it puts on a belt or in a chest is not taken away), and has to be back at exactly its expected
- * output after each. Every loss is run from the cold start alone: the lane phases and the orders of the inserters that
+ * output after each. Every loss is run from the judged start alone: the lane phases and the orders of the inserters that
  * take one product from one machine that the clock-only check varies are not varied here. The losses stop at the first
  * the clock does not get back from; the ones left are reported as not tried.
  * See disturbance-trial.ts for how a loss is run and judged.

@@ -44,8 +44,8 @@ One thing in the game: a machine, inserter, belt, chest or drill. The game's wor
 _Avoid_: object, piece
 
 **Setpoint**:
-The item or fluid a build must make, or the item it must destroy, and the rate it must hold for all copies, in items or fluid units per second. Set by the user; the
-clock never changes it. It names one item. A recipe with more than one output is not the setpoint: the user selects
+The item or fluid a build must make, or the item it must destroy, and the rate it must hold for all copies. The rate is in
+items or fluid units per second. Set by the user; the clock never changes it. It names one item or fluid. A recipe with more than one output is not the setpoint: the user selects
 one of its outputs. Control theory: the setpoint (Janert p.21-22, who uses it for rate targets). In IEC terms it is
 the command variable (IEC 351-48-09): it comes from outside, and the control does not change it. IEC's reference
 variable (351-48-02) is the input of a comparing element in closed-loop control, so the open-loop clock has none. A
@@ -159,9 +159,9 @@ the lane there, full, and a supply stop stops the items there. Without it, the l
 pickup. STE: SUPPLY (n) and LENGTH (n), approved.
 
 **Lane role**:
-What the build does with a lane. **Input**: an inserter takes the item of the lane from it, and no inserter drops that
-item on it. **Output**: an inserter drops the item of the lane on it, and no inserter takes that item from it.
-**Buffer**: inserters drop the item on it and take the item from it. The generator finds the role from the
+What the build does with a lane. **Input**: an inserter takes the item of the lane from it, and no inserter or drill
+drops that item on it. **Output**: an inserter or a drill drops the item of the lane on it, and no inserter takes that
+item from it. **Buffer**: inserters or drills drop the item on it, and inserters take the item from it. The generator finds the role from the
 inserters and drills, item by item. The configuration does not state it. A lane with no item has the role of the other lane of
 its belt. A project technical noun (STE rule 1.6): STE approves ROLE (n), and has no entry for lane.
 _Avoid_: transport lane (a buffer lane)
