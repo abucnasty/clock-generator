@@ -19,10 +19,13 @@ const partOf = <K extends Part["kind"]>(cell: Cell, kind: K): Extract<Part, { ki
 /** The wagon or vehicle of a cell that stands */
 export const containerOf = (cell: Cell) => [...partOf(cell, "wagon"), ...partOf(cell, "vehicle")][0];
 
+/** Four speed modules 3, as the game reports it (`speed_bonus` of the recording) */
+export const DRILL_SPEED_BONUS = 2;
+
 /**
  * A cell's standing wagon or vehicle with its inserters. The slots behind a wagon's red bar are blocked slots: the config has no
  * bar, and the core refuses items in a blocked slot. Where an inserter only empties the wagon the bar is left out. A vehicle has its trunk only: the config has no fuel and no ammunition slot. The chest an
- * inserter takes from is a car here, which holds any item; the one it fills takes all.
+ * inserter takes from is a car here, which holds any item; the one it fills takes all. A drill drops into the wagon or vehicle.
  */
 export function standingConfig(cell: Cell): Config {
     const container = containerOf(cell), arms = partOf(cell, "inserter");
@@ -33,6 +36,8 @@ export function standingConfig(cell: Cell): Config {
         setpoint: {item: itemRef("iron-gear-wheel"), items_per_second: 1, copies: 1},
         machines: [{id: 1, recipe: {name: "iron-gear-wheel", quality: "normal"}, crafting_speed: 1, productivity: 0}],
         belts: [],
+        drills: {configs: partOf(cell, "drill").map((drill, index) => ({id: index + 1, type: drill.name, mined_item_name: itemRef(drill.item),
+            speed_bonus: DRILL_SPEED_BONUS, productivity: 100 * drill.productivity, target: {type: "chest", id: 1}, overrides: {enable_control: {mode: "ALWAYS"}}}))},
         chests: [
             {type: container.kind === "wagon" ? "cargo-wagon" : container.name, id: 1, contents: contentsOf(container.contents),
                 slot_filters: [...filters.filter(([slot]) => slot <= open).map(([slot, item]) => ({slot, item: itemRef(item)})), ...barred]},
@@ -43,10 +48,18 @@ export function standingConfig(cell: Cell): Config {
         inserters: arms.map((arm, index) => {
             const own = {type: "chest", id: 1}, chest = {type: "chest", id: 10 + index};
             return {id: index + 1, source: arm.id === "in" ? chest : own, sink: arm.id === "in" ? own : chest,
-                prototype: arm.name, quality: arm.quality ?? "normal", stack_size: arm.name === "stack-inserter" ? 16 : 4};
+                prototype: arm.name, quality: arm.quality ?? "normal", stack_size: arm.name === "stack-inserter" ? 16 : 4,
+                overrides: {enable_control: {mode: "ALWAYS"}}};
         }),
     });
 }
+
+const handText = (answer: unknown): string => {
+    const {item, quantity} = answer as PartHand;
+    return item === null ? "" : `${item.name}:${quantity}`;
+};
+const slotsText = (answer: unknown): string =>
+    (answer as [ItemRef | null, number][]).map(([item, count]) => item === null ? "" : `${item.name}:${count}`).join("|").replace(/\|+$/, "");
 
 /** The simulator's rows of `ticks` ticks from empty hands */
 export function simulateStanding(cell: Cell, ticks: number): SimRow[] {
@@ -58,10 +71,27 @@ export function simulateStanding(cell: Cell, ticks: number): SimRow[] {
     });
     const {answers} = askCorePart(standingConfig(cell), steps);
     return reads.map(read => ({
-        hands: Object.fromEntries(read.hands.map((at, index) => {
-            const hand = answers[at] as PartHand;
-            return [arms[index].id, hand.item === null ? "" : `${hand.item.name}:${hand.quantity}`];
-        })),
-        slots: (answers[read.slots] as [ItemRef | null, number][]).map(([item, count]) => item === null ? "" : `${item.name}:${count}`).join("|").replace(/\|+$/, ""),
+        hands: Object.fromEntries(read.hands.map((at, index) => [arms[index].id, handText(answers[at])])),
+        slots: slotsText(answers[read.slots]),
+    }));
+}
+
+/** A row of the simulator before its tick, with the state shown for each inserter */
+interface SimStateRow extends SimRow { states: Record<string, string> }
+
+/**
+ * The simulator's rows from the one in which the contents are put in, in whole ticks of the world, so that an inserter sleeps until
+ * something wakes it, and with the cell's drill. A row's index is its tick since then
+ */
+export function simulateWakes(cell: Cell, ticks: number): SimStateRow[] {
+    const arms = partOf(cell, "inserter"), config = standingConfig(cell);
+    const steps: PartStep[] = arms.map((_, index) => ({control: {inserter: `inserter:${index + 1}`, enabled: true, looks_ahead: true, game_clock: true}}));
+    const reads = Array.from({length: ticks + 1}, () => steps.push({slots: {container: "chest:1"}},
+        ...arms.flatMap((_, index): PartStep[] => [{hand: {inserter: `inserter:${index + 1}`}}, {inserter_state: {inserter: `inserter:${index + 1}`}}]), {tick: {}}) - 2 - 2 * arms.length);
+    const {answers} = askCorePart(config, steps, {configured_controls: true});
+    return reads.map(at => ({
+        slots: slotsText(answers[at]),
+        hands: Object.fromEntries(arms.map(({id}, index) => [id, handText(answers[at + 1 + 2 * index])])),
+        states: Object.fromEntries(arms.map(({id}, index) => [id, answers[at + 2 + 2 * index] as string])),
     }));
 }

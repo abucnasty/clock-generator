@@ -3,7 +3,9 @@
 -- from its own origin. A cell: {name, parts}; a part: {id, kind, ...}, with a name of the game's where the kind has several:
 --   wagon     {x, y, open, filters, contents}: a cargo wagon without a locomotive on a short track; open: only so many slots before
 --             the red bar; filters {slot, item}
---   vehicle   {name, x, y, orientation, contents, fuel, ammo}: a car or a tank
+--   vehicle   {name, x, y, orientation, contents, fuel, ammo, early}: a car or a tank; early: it holds its contents from the first row on
+--   drill     {name, x, y, item, modules, productivity}: it mines its item from the first row on and drops to its east side; the productivity is
+--             the whole force's
 --   chest     {x, y, contents}: a steel chest; its contents are {item, count}, all others {slot, item, count}
 --   inserter  {name, x, y, quality}: takes from its west side and drops to its east side
 --   loader    {name, x, y, type}: "input" fills what lies east of it, "output" empties what lies west of it; both run east
@@ -105,8 +107,9 @@ function MAKE.vehicle(part, build)
         info.prototypes[part.name] = {slots = #trunk, supports_bar = trunk.supports_bar(), fuel = accepted(fuel), ammo = accepted(ammo),
             box = entity.prototype.collision_box, burnt_result_slots = entity.burner.burnt_result_inventory and #entity.burner.burnt_result_inventory or 0}
     end
-    return {entity = entity,
-        start = function() set_slots(trunk, part.contents) set_slots(fuel, part.fuel) set_slots(ammo, part.ammo) end,
+    local function put_in() set_slots(trunk, part.contents) set_slots(fuel, part.fuel) set_slots(ammo, part.ammo) end
+    if part.early then put_in() end
+    return {entity = entity, start = not part.early and put_in or nil,
         read = function(add, place)
             add("x", round(entity.position.x - place.x))
             add("y", round(entity.position.y - place.y))
@@ -148,6 +151,21 @@ function MAKE.inserter(part, build)
         add("pickup", target(cell, entity.pickup_target))
         add("drop", target(cell, entity.drop_target))
     end}
+end
+
+function MAKE.drill(part, build)
+    force.mining_drill_productivity_bonus = part.productivity
+    for x = part.x - 2, part.x + 2 do for y = part.y - 2, part.y + 2 do build(part.item, x, y, {amount = 1000000, force = "neutral"}) end end
+    local entity = build(part.name, part.x, part.y, {direction = defines.direction.east})
+    for _, module in ipairs(part.modules) do assert(entity.get_module_inventory().insert({name = module, count = 1}) == 1, "no room for a module") end
+    return {entity = entity,
+        read = function(add, _, cell)
+            add("status", info.status[tostring(entity.status)] or tostring(entity.status))
+            add("progress", round(entity.mining_progress))
+            add("drop", target(cell, entity.drop_target))
+        end,
+        about = function(place) return {x = entity.position.x - place.x, y = entity.position.y - place.y, speed_bonus = entity.speed_bonus,
+            productivity_bonus = entity.productivity_bonus, drop_x = entity.drop_position.x - place.x, drop_y = entity.drop_position.y - place.y} end}
 end
 
 function MAKE.loader(part, build)

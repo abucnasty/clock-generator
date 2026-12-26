@@ -1,7 +1,7 @@
 import {beforeAll, describe, expect, test} from "vitest";
 import {START, VEHICLE_RUNS, type Cell} from "./cases";
 import {loadRecording, rowsOf, type Row, type VehicleRecording} from "./recording";
-import {containerOf, simulateStanding} from "./simulation";
+import {containerOf, DRILL_SPEED_BONUS, simulateStanding, simulateWakes} from "./simulation";
 
 /**
  * What the game's inserters and loaders do at a limited wagon, a car, a tank and a vehicle on a belt, read from recordings/
@@ -53,6 +53,8 @@ test("no item is lost or made in any tick", () => {
     const held = /\.(slots|trunk|fuel|ammo|hand|items|line\d)$/;
     for (const [run, cell, rows] of everyCell()) {
         if (run === "loaders" && JOINED_BELTS.includes(cell.name)) continue;
+        // a drill makes items: its own test counts them
+        if (cell.parts.some(part => part.kind === "drill")) continue;
         const keys = Object.keys(rows[0]).filter(key => held.test(key)), at = (row: Row, field: string) =>
             Object.keys(row).filter(key => key.endsWith(field)).reduce((sum, key) => sum + Number(row[key]), 0);
         const total = (row: Row) => keys.reduce((sum, key) => sum + count(row[key]), 0) + Number(row.ground) - at(row, ".fed") + at(row, ".drained");
@@ -143,6 +145,43 @@ describe("fuel and ammunition at a car or a tank", () => {
         for (const [run, cell, rows] of everyCell()) for (const key of Object.keys(rows[0]).filter(it => it.endsWith(".burning")))
             expect(rows.find(row => row[key] !== "")?.t, `${run} ${cell.name}`).toBeUndefined();
         expect(changes(rowsFor("wagon-and-fuel", "coal-in-trunk-only"), "car.trunk")).toEqual([]);
+    });
+});
+
+/** Row by row, what a drop into a car changes there: the coal that the fuel slot and the trunk get, and the state then shown for the inserter that waits */
+const dropsInto = (rows: Row[], from: number): [t: number, fuel: number, trunk: number, waiting: string][] => rows.slice(from).flatMap(row => {
+    const [fuel, trunk] = ["car.fuel", "car.trunk"].map(key => count(row[key], "coal") - count(rows[row.t - 1][key], "coal"));
+    return fuel || trunk ? [[row.t, fuel, trunk, String(row["out.status"])]] : [];
+});
+const every8 = (from: number) => Array.from({length: Math.floor((100 - from) / 8) + 1}, (_, index) => from + 8 * index);
+const own = (cell: string) => rowsFor("own-slots", cell);
+
+describe("the fuel slot of a car: a drill, and an inserter that waits", () => {
+    test("a drill's coal goes into the fuel slot until it is full, then into the trunk", () => {
+        const empty = own("drill-into-empty-fuel"), part = own("drill-into-part-fuel");
+        expect(dropsInto(empty, 1).map(([t, fuel, trunk]) => [t, fuel, trunk])).toEqual(every8(10).map(t => [t, 1, 0]));
+        expect(dropsInto(part, 1).map(([t, fuel, trunk]) => [t, fuel, trunk])).toEqual(every8(10).map((t, index) => index < 4 ? [t, 1, 0] : [t, 0, 1]));
+        expect([empty[100], part[100]].map(row => [row["car.fuel"], row["car.trunk"]])).toEqual([["coal:12", ""], ["coal:50", "coal:8"]]);
+        for (const cell of ["drill-into-empty-fuel", "drill-into-part-fuel"]) {
+            const {speed_bonus, productivity_bonus} = recordings.get("own-slots")!.recording.info.cells[cell].drill;
+            expect([speed_bonus, productivity_bonus], cell).toEqual([DRILL_SPEED_BONUS, 0]);
+        }
+    });
+
+    test("a drop that goes into the fuel slot alone wakes the inserter that waits at the car", () => {
+        // a woken inserter with a part hand is "working" for one row, although nothing is there for it
+        const inserter = dropsInto(own("coal-beside-part-hand"), START + 1);
+        expect(inserter.map(([t, fuel, trunk]) => [t, fuel, trunk])).toEqual(every8(25).map((t, index) => [t, index < 3 ? 16 : index === 3 ? 2 : 0, index < 3 ? 0 : index === 3 ? 14 : 16]));
+        for (const [cell, from] of [["coal-beside-part-hand", START + 1], ["drill-into-empty-fuel", 2], ["drill-into-part-fuel", 2]] as const) {
+            const rows = own(cell).slice(from), drops = dropsInto(own(cell), from).map(([t]) => t);
+            expect(rows.find(row => row["out.hand"] !== "iron-plate:4")?.t, cell).toBeUndefined();
+            expect(rows.filter(row => row["out.status"] === "working").map(row => row.t), cell).toEqual(drops);
+            expect(rows.find(row => !drops.includes(row.t) && row["out.status"] !== "waiting_for_more_items")?.t, cell).toBeUndefined();
+        }
+    });
+
+    test("a build of an earlier run comes out the same again", () => {
+        expect(own("coal-through-car")).toEqual(rowsFor("wagon-and-fuel", "coal-through-car").slice(0, 101));
     });
 });
 
@@ -249,7 +288,7 @@ describe("a vehicle on a belt", () => {
 });
 
 describe("the simulator's standing wagon and vehicle", () => {
-    const standing = () => everyCell().filter(([, cell]) => cell.parts.some(part => part.kind === "inserter") && !cell.parts.some(part => part.kind === "belt"));
+    const standing = () => everyCell().filter(([run, cell]) => run !== "own-slots" && cell.parts.some(part => part.kind === "inserter") && !cell.parts.some(part => part.kind === "belt"));
     /** Cells whose items go into a fuel or an ammunition slot, which the simulator does not have: how many end there */
     const INTO_OWN_SLOTS: Record<string, number> = {"coal-into-empty-car": 50, "magazines-into-empty-car": 100, "coal-into-part-fuel": 10, "coal-into-tank": 100,
         "shells-into-tank": 100, "magazines-into-tank": 100};
@@ -287,5 +326,24 @@ describe("the simulator's standing wagon and vehicle", () => {
             "coal-into-tank: hand equal, slots 25", "shells-into-tank: hand equal, slots 25", "magazines-into-tank: hand equal, slots 25"]);
         // items behind the bar with an inserter that fills
         expect(refused).toEqual(["bar-room-behind", "bar-fill-and-empty"]);
+    });
+
+    /**
+     * A known difference: the simulator has no fuel slot. All coal goes into its trunk, so the trunk differs from the game's in every row
+     * from the first drop on, by the coal that the game's fuel slot got. When the simulator gets the slot, the trunk is to be equal. The hands and wakes are to stay equal
+     */
+    test.each<[cell: string, from: number, first: number, more: number]>([
+        ["coal-beside-part-hand", START, 25, 50],
+        ["drill-into-empty-fuel", 1, 10, 12],
+        ["drill-into-part-fuel", 1, 10, 4],
+    ])("own-slots %s: the hands and wakes are equal, the trunk is not", (name, from, first, more) => {
+        const cell = everyCell().find(([run, {name: it}]) => run === "own-slots" && it === name)![1], rows = own(name);
+        // the row in which the contents are put in is not compared: the inserters have not acted yet
+        const sim = simulateWakes(cell, 100 - from).map((row, index) => ({...row, game: rows[from + index]})).slice(1);
+        expect(sim.find(({hands, game}) => Object.entries(hands).some(([id, held]) => held !== game[`${id}.hand`]))?.game.t, "first row with another hand").toBeUndefined();
+        expect(sim.find(({states, game}) => Object.entries(states).some(([id, state]) => state !== game[`${id}.status`]))?.game.t, "first row with another state").toBeUndefined();
+        expect(sim.filter(({slots, game}) => slots !== game["car.trunk"]).map(({game}) => game.t), "rows with another trunk").toEqual(Array.from({length: 101 - first}, (_, index) => first + index));
+        expect(sim.find(({slots, game}) => count(slots) - count(game["car.trunk"]) !== count(game["car.fuel"]) - count(rows[from]["car.fuel"]))?.game.t, "first row in which the missing coal is elsewhere").toBeUndefined();
+        expect(count(sim.at(-1)!.slots) - count(sim.at(-1)!.game["car.trunk"])).toBe(more);
     });
 });
