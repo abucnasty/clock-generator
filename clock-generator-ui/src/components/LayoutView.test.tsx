@@ -193,7 +193,7 @@ describe('playback and docked layout', () => {
     });
 
     it('centres the playback outlines on entities and draws them beneath every badge', () => {
-        const playback = { on: new Set<number>(), outlined: new Set(['machine:1', 'belt:1', 'inserter:1']) };
+        const playback = { on: new Set<string>(), outlined: new Set(['machine:1', 'belt:1', 'inserter:1']) };
         const { container } = draw(form, { playback });
         const outlines = container.querySelector('[data-playback-outlines]')!;
         expect(outlines).not.toBeNull();
@@ -223,7 +223,7 @@ describe('playback and docked layout', () => {
     });
 
     it('marks a lit inserter with a yellow badge and a dark corner dot', () => {
-        const playback = { on: new Set([1]), outlined: new Set<string>() };
+        const playback = { on: new Set(['inserter:1']), outlined: new Set<string>() };
         const { container } = draw(form, { playback });
         const badges = [...container.querySelectorAll('[data-inserter-badge]')];
         const badge = (id: number) => badges.find(rect => rect.parentElement?.querySelector('text')?.textContent === String(id))!;
@@ -246,7 +246,7 @@ describe('playback and docked layout', () => {
 
     it('reports pointing at picture entities and leaves out the help during playback', () => {
         const onPoint = vi.fn();
-        const playback = { on: new Set<number>(), outlined: new Set<string>(), onPoint };
+        const playback = { on: new Set<string>(), outlined: new Set<string>(), onPoint };
         const { container } = draw(form, { playback });
         for (const [kind, name] of [['machine', 'Machine 1'], ['belt', 'Belt 1'], ['inserter', 'Inserter 1']] as const) {
             const entity = within(container).getByRole('button', { name });

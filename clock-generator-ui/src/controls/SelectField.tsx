@@ -11,6 +11,8 @@ interface SelectFieldProps<T extends string | number> extends Omit<FormControlPr
     /** How a choice shows in the list, when it says more there (a description) */
     renderOption?: (value: T) => ReactNode;
     onChange: (value: T) => void;
+    /** The field's own value was picked again in the list, which is no change */
+    onChooseAgain?: () => void;
     /** A choice shown in the list but not offered */
     disabled?: (value: T) => boolean;
     /** The field's value; without it the field is an action that shows `placeholder` and does what is chosen */
@@ -47,7 +49,7 @@ function keepOnLetter(event: KeyboardEvent) {
 }
 
 /** A small dropdown of a few choices, with a visible label when supplied. */
-export function SelectField<T extends string | number>({ label, options, render = String, renderOption = render, disabled, onChange, value, placeholder,
+export function SelectField<T extends string | number>({ label, options, render = String, renderOption = render, disabled, onChange, onChooseAgain, value, placeholder,
     input_aria_label, described_by, helper_text, helper_text_sx, field_disabled, onOpen, onClose, read_only = false,
     shrink = placeholder !== undefined, start_adornment, first = false, input_ref, ...root_props }: SelectFieldProps<T>) {
     const id = useId();
@@ -66,7 +68,7 @@ export function SelectField<T extends string | number>({ label, options, render 
             displayEmpty={action} renderValue={selected => selected === ''
                 ? action ? <Typography variant="body2" color="textSecondary">{placeholder}</Typography> : null
                 : render(selected)}>
-            {options.map(option => <MenuItem key={option} value={option} disabled={disabled?.(option)}>{renderOption(option)}</MenuItem>)}
+            {options.map(option => <MenuItem key={option} value={option} disabled={disabled?.(option)} onClick={option === value ? onChooseAgain : undefined}>{renderOption(option)}</MenuItem>)}
         </Select>
         {help_id && <FormHelperText id={help_id} sx={helper_text_sx}>{helper_text}</FormHelperText>}
     </FormControl>;

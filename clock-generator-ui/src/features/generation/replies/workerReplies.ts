@@ -97,10 +97,11 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             || !sameProofIdentity(finished.identity, response.identity)) return;
         finished_proof_ref.current = null;
         const view = results_view_ref.current;
-        const index = view.selected_alternative_index;
+        // the user can have selected another clock while the proof ran
+        const index = view.alternatives.findIndex(clock => sameProofIdentity(clock.proofIdentity, finished.identity)
+            && occurrenceOf(clock) === finished.occurrence && outputIdentity(clock) === finished.output);
+        if (response.proof === undefined || index === -1) return;
         const clock = view.alternatives[index];
-        if (response.proof === undefined || !sameProofIdentity(clock?.proofIdentity, finished.identity)
-            || occurrenceOf(clock) !== finished.occurrence || outputIdentity(clock) !== finished.output) return;
         const alternatives = [...view.alternatives];
         alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
         updateResults({ alternatives });
@@ -108,7 +109,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         if (shown?.results.alternatives === view.alternatives) {
             const prior = shown.pick;
             const pick = prior && prior.occurrence === finished.occurrence && prior.output === finished.output
-                ? pickOf(alternatives[index], prior.label) : null;
+                ? pickOf(alternatives[index], prior.label) : prior;
             user_selection_ref.current = pick;
             keepShown({ pick, results: { ...shown.results, alternatives } });
         }

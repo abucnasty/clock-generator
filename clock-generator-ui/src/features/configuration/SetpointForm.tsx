@@ -120,7 +120,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                                 size="small"
                             />
                         )}
-                        <Typography variant="caption" color="textSecondary" component="span">tiles</Typography>
+                        {shown !== 'diagonal' && <Typography variant="caption" color="textSecondary" component="span">tiles</Typography>}
                         {shown !== 'diagonal' && (
                             <SelectField value={shown.side} input_aria_label="Side of the next copy" options={SIDES}
                                 onChange={side => updateSetpoint('copy_offset', copyOffsetOf(shown.tiles, side))} sx={{ minWidth: 76, '& .MuiSelect-select': { py: 0.4, fontSize: 13 } }} />

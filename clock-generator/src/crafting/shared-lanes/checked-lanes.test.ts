@@ -185,6 +185,14 @@ describe("the rows of a build that states its output belt", () => {
         expect(lanes.cause!.reason).toEqual({ code: "target_full", data: { missed: 84, swings: 756 } });
     });
 
+    it("name an output inserter of each copy in the cause, where one copy's loss is a taker's and another's is on the output belt itself", async () => {
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240) as Config;
+        const output = config.inserters.findIndex(it => it.source.type === "machine" && it.sink.type === "belt") + 1;
+        const losses = [join(4), { ...join(8), belt_id: 2, inserter_id: output, on_output_belt: true as const }];
+        const { cause } = checked({ config, judged: judged(losses, { lanes: ["1/1", "1/2"] }) });
+        expect(cause!.where.data.takers.map(it => [it.copy, it.inserter_id])).toEqual([[4, output], [8, output]]);
+    });
+
     it("hold at the output belt and count the waits at a join that misses no swing", async () => {
         const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240) as Config;
         const waits = [{ copy: 1, held_hands: 0, hands: 390 }, { copy: 4, held_hands: 130, hands: 390 }, { copy: 8, held_hands: 130, hands: 390 }];
