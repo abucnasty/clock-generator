@@ -9,12 +9,12 @@ import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 /** Where an inserter's end is, as entity-name.ts names an inserter by it */
 const endOf = (type: string): EndToName => type === "belt" || type === "machine" || type === "chest" ? type : "other";
 
-/** What a chest holds as a text names it: a buffer chest's item, an infinity chest's rows, or the one item a belt pickup gives an empty one */
+/** What a chest holds as a text names it: a buffer chest's item, an infinity chest's stocked rows, or the one item a belt pickup gives an empty one */
 function holdsOf(config: Config, chest: NonNullable<Config["chests"]>[number]): ItemRef[] {
     if (chest.type === "buffer-chest") return [chest.item_filter];
     if (chest.type !== "infinity-chest") return [];
     const verdict = infinityBeltVerdict(config, chest);
-    return verdict?.kind === "buffer" ? [verdict.item] : filterRowsOf(chest).map(it => it.item_name);
+    return verdict?.kind === "buffer" ? [verdict.item] : filterRowsOf(chest).filter(it => it.request_count > 0).map(it => it.item_name);
 }
 
 /**

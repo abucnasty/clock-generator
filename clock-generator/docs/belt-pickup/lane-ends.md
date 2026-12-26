@@ -49,6 +49,7 @@ The generator finds the role of each lane from the inserters and drills, item by
 
 A lane with no item (`"ingredient": null`, or no `ingredient`) has the role and the lane end of the other lane of its belt. A lane that no
 inserter takes from and no inserter or drill drops on has no role. It has an infinite end. The generator never gives an unknown end.
+Where an inserter takes from the front of a belt that stops, the two lanes stop too. Each of them that states no lane end is a dead end.
 
 Thus a build that states no lane end has dead ends on its input lanes: the generator makes
 its clocks for pickups with backpressure. A stated `lane_end` is always the end of the lane.
