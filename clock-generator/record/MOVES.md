@@ -13,7 +13,7 @@ request adds to this file.
 A machine takes its ingredients until its output is full, so the time in which an inserter can fill it is longer than was assumed. No selected clock moved. Two listed clocks moved, neither of them selected.
 
 - config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: `takt_batches_observed_swings_6` has other windows and makes 225 -> 180 items a second. It was unstable before and stays unstable.
-- config-UTILITY_SCIENCE_320_METERED_TAKERS: only the results hash of `round_robin_polling_metered_takers`. Its windows, rate, wakeups and verdict are the same.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS: only the results hash of `round_robin_polling_metered_takers`, which covers its insights, transfer history and state history; those three differ, and its windows, rate, wakeups and verdict are the same.
 
 ## fix: explain clocks with their right items, kinds and window cycle
 
