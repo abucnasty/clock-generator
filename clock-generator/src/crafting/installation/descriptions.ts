@@ -497,22 +497,25 @@ export function unplannedDescriptionLines(
     registry: ReadableEntityRegistry,
     item_names: Iterable<ItemRef>,
     inserter_clock: InserterClock,
-    /** The window as the condition reads it (the 0-based window plus the clock's first value) */
-    window: OpenRange,
+    /** The window, or each of several, as the condition reads it (the 0-based window plus the clock's first value) */
+    window: OpenRange | readonly OpenRange[],
     signal: SignalId | null,
     turn_line?: string,
     letter?: string,
+    /** For several windows: the window cycle they are in, as the other descriptions show it, and the scale of a subtick clock */
+    window_cycle?: { ticks: string; subtick_scale?: number },
 ): string[] {
     const items = itemIcons(item_names);
-    const open = `${signal === null ? CLOCK_ICON : SignalId.toDescriptionString(signal)} ${rangeText(window)}`;
+    const open = `${signal === null ? CLOCK_ICON : SignalId.toDescriptionString(signal)} ${[window].flat().map(rangeText).join(", ")}`;
     if (inserter_clock.kind === "fuel") {
         return enablingDescription(inserter_ids, registry, items, {
             timing: `Open ${open}${signal === null ? " of the fuel clock" : ""}, once every ${inserter_clock.modulus} ticks; does not swing while the fuel slot is full`,
             turn: turn_line, letter, prefix: "Fuel: ",
         });
     }
+    const unit = window_cycle?.subtick_scale ? ` (in 1/${window_cycle.subtick_scale} ticks)` : "";
     return enablingDescription(inserter_ids, registry, items, {
-        timing: `Clears it: open ${open} of every ${inserter_clock.modulus} ticks; outside the main plan`,
+        timing: `Clears it: open ${open}${unit} of every ${window_cycle?.ticks ?? inserter_clock.modulus} ticks; outside the main plan`,
         turn: turn_line, letter, prefix: "By-product: ", by_product: true,
     });
 }

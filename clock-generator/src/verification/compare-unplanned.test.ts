@@ -135,6 +135,19 @@ describe("comparing a recording with an inserter outside the plan", () => {
     });
 });
 
+it("checks a by-product inserter against each of its windows in the window cycle", () => {
+    const recording = recordFuelBiochamber(), modulus = result.simulation_duration.ticks;
+    const { modulus: every, window } = result.unplanned_inserter_clocks!["inserter:3"];
+    const windows = Array.from({ length: modulus / every }, (_, index) => ({ start: window.start + index * every, end: window.end + index * every }));
+    const outsideOf = (listed: typeof windows) => compareWithExportedClocks(recording, config, { ...result, unplanned_inserter_clocks: {
+        "inserter:3": { kind: "by-product", modulus, own_clock: false, window, windows: listed },
+    } }, matchRecordingToConfig(recording, config)).clocked_inserters[0].outside.length;
+    expect(windows.length).toBeGreaterThan(2);
+    expect(outsideOf(windows)).toBe(0);
+    // a swing between two windows is outside, though it is before the end of the last
+    expect(outsideOf(windows.filter((_, index) => index !== 1))).toBeGreaterThan(0);
+});
+
 describe("comparing the fuel a recording burned", () => {
     it("matches the energy consumption of the config", () => {
         const report = compare();

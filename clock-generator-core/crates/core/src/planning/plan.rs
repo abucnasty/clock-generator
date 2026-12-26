@@ -173,8 +173,8 @@ pub struct InserterClock {
     pub kind: &'static str,
     pub modulus: f64,
     pub own_clock: bool,
-    pub start: f64,
-    pub end: f64,
+    /// Every window (start, end) within the first `modulus` ticks: several only for a by-product no divisor fits
+    pub windows: Vec<(f64, f64)>,
 }
 
 pub struct Plan {
@@ -1850,7 +1850,7 @@ mod tests {
     fn a_by_product_clock_comes_back_within_a_hand() {
         let item = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
-        for (hand, modulus) in [(1, 21.0), (4, 84.0), (8, 42.0)] {
+        let clocks_of = |hand: i32, window_cycle_ticks: f64| {
             let config = crate::config::config_of_value(serde_json::json!({
                 "setpoint": {"item": item("jelly"), "items_per_second": 1, "copies": 1}, "belts": [],
                 "machines": [{"id": 1, "recipe": item("jellynut-processing"), "crafting_speed": 56.122, "productivity": 150}],
@@ -1860,9 +1860,19 @@ mod tests {
             }))
             .unwrap();
             let b = crate::config::build_for_run(&config, &data).unwrap().plan_build();
-            let clocks = unplanned_inserter_clocks(&b, 2688.0, None).unwrap();
+            unplanned_inserter_clocks(&b, window_cycle_ticks, None)
+        };
+        for (hand, modulus) in [(1, 21.0), (4, 84.0), (8, 42.0)] {
+            let clocks = clocks_of(hand, 2688.0).unwrap();
             assert_eq!(clocks.iter().map(|c| (c.kind, c.modulus)).collect::<Vec<_>>(), [("by-product", modulus)], "a hand of {hand}");
         }
+        // no divisor: several windows within the room's 42 ticks, and within a hand's 21 also over the end of a cycle of 42 or 43
+        for (hand, cycle, starts) in [(8, 211.0, vec![0.0, 36.0, 71.0, 106.0, 141.0, 176.0]), (1, 42.5, vec![0.0, 14.0, 28.0])] {
+            let clocks = clocks_of(hand, cycle).unwrap();
+            assert_eq!((clocks[0].modulus, clocks[0].own_clock), (cycle, false));
+            assert_eq!(clocks[0].windows, starts.iter().map(|s| (*s, s + 4.0)).collect::<Vec<_>>(), "a cycle of {cycle}");
+        }
+        assert_eq!(clocks_of(8, 7.5).unwrap_err(), "Inserter inserter:1 cannot keep up: a hand the machine makes lasts 171 ticks and a swing takes 9");
     }
 
     /// setpoint-rate.test.ts and output-cycle.test.ts 39-52 (master 2ed8519f): the exact arithmetic of a rate pair
@@ -2105,7 +2115,7 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
         let window_ticks = libm::fminimum(pickup_ticks_of(b, a, &fuel.item) + 4.0, modulus);
         let stagger = next_index(&m.key) as f64 * (window_ticks + 1.0);
         let start = if stagger + window_ticks <= modulus { stagger } else { 0.0 };
-        clocks.push(InserterClock { inserter: a.key.clone(), kind: "fuel", modulus, own_clock: true, start, end: start + window_ticks - 1.0 });
+        clocks.push(InserterClock { inserter: a.key.clone(), kind: "fuel", modulus, own_clock: true, windows: vec![(start, start + window_ticks - 1.0)] });
     }
     for a in b.inserters.iter().filter(|a| by_product_only(b, a)) {
         let Some(m) = b.machine(&a.source) else { continue };
@@ -2190,6 +2200,14 @@ fn largest_divisor_at_most(window_cycle_ticks: f64, limit: f64, minimum: f64) ->
     None
 }
 
+/// severalWindowStarts: the first ticks of the fewest windows in one window cycle at most `interval` apart, also over its
+/// end, where they are at least a swing apart. A cycle that is not whole lasts its whole ticks or one more.
+fn several_window_starts(window_cycle_ticks: f64, interval: f64, swing_ticks: f64) -> Option<Vec<f64>> {
+    let whole = window_cycle_ticks.floor();
+    let count = (window_cycle_ticks / interval).ceil();
+    (count * swing_ticks <= whole).then(|| (0..count as usize).map(|k| (k as f64 * whole / count).ceil()).collect())
+}
+
 /// byProductClockFor with clockEvery on the window cycle's clock
 fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, index: usize) -> Res<InserterClock> {
     let by_products: Vec<&PlanOutput> = m.outputs[1..].iter().filter(|o| a.carries(&o.item)).collect();
@@ -2214,18 +2232,28 @@ fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, 
     // the first of the soonest, as a strict `<` scan keeps it
     let soonest = |key: fn(&(f64, f64)) -> f64| limits[1..].iter().fold(key(&limits[0]), |m, l| if key(l) < m { key(l) } else { m });
     let room_ticks = soonest(|l| l.1);
-    let room_fits = largest_divisor_at_most(window_cycle_ticks, room_ticks, swing_ticks).is_some();
-    let interval = if room_fits { room_ticks } else { soonest(|l| l.0) };
+    let hand_ticks = soonest(|l| l.0);
+    let divisor_fits = |ticks: f64| largest_divisor_at_most(window_cycle_ticks, ticks, swing_ticks).is_some();
+    let room_fits = divisor_fits(room_ticks)
+        || !divisor_fits(hand_ticks) && several_window_starts(window_cycle_ticks, room_ticks, swing_ticks).is_some();
+    let interval = if room_fits { room_ticks } else { hand_ticks };
     // pickupTicks: from a machine, the pickup of the animation
     let pickup = a.pickup_ticks;
-    let modulus = largest_divisor_at_most(window_cycle_ticks, interval, swing_ticks).ok_or(format!(
-        "Inserter {} cannot keep up: a hand the machine makes lasts {interval} ticks and a swing takes {swing_ticks}",
-        a.key
-    ))?;
-    let window_ticks = (pickup + 4.0).min(modulus);
+    let refusal = || format!("Inserter {} cannot keep up: a hand the machine makes lasts {interval} ticks and a swing takes {swing_ticks}", a.key);
+    // the ticks the windows repeat in, their starts, and the fewest ticks from one start to the next
+    let (modulus, starts, gap) = match largest_divisor_at_most(window_cycle_ticks, interval, swing_ticks) {
+        Some(divisor) => (divisor, vec![0.0], divisor),
+        None => {
+            let starts = several_window_starts(window_cycle_ticks, interval, swing_ticks).ok_or_else(refusal)?;
+            let gap = (window_cycle_ticks.floor() / starts.len() as f64).floor();
+            (window_cycle_ticks, starts, gap)
+        }
+    };
+    let window_ticks = (pickup + 4.0).min(gap);
     let stagger = index as f64 * (window_ticks + 1.0);
-    let start = if stagger + window_ticks <= modulus { stagger } else { 0.0 };
-    Ok(InserterClock { inserter: a.key.clone(), kind: "by-product", modulus, own_clock: false, start, end: start + window_ticks - 1.0 })
+    let first = if stagger + window_ticks <= gap { stagger } else { 0.0 };
+    let windows = starts.iter().map(|start| (first + start, first + start + window_ticks - 1.0)).collect();
+    Ok(InserterClock { inserter: a.key.clone(), kind: "by-product", modulus, own_clock: false, windows })
 }
 
 /// `plannedCraftingShares` (plan/unclocked-run.ts 2882-2907): by machine, in the registry's order, what the planned

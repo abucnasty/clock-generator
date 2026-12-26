@@ -52,6 +52,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: a test replays the kept belt-join game recordings on the output belt's join model, tick for tick
 - docs: added a contributor guide to host requests, simulator modules and recording order
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
+- contracts: an entry of `inserter_clocks` carries `windows` where the inserter has several
 
 ### Changed
 
@@ -142,6 +143,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
+- planning: a by-product inserter gets several windows in a window cycle that no divisor fits
 
 ### Removed
 

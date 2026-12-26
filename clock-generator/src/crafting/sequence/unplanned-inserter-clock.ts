@@ -18,7 +18,8 @@ const WINDOW_SLACK_TICKS = 4;
  *   clock of its own that counts `modulus` ticks, whatever the window cycle is: the fewer windows, the less often the
  *   inserter is woken up to find the fuel slot full.
  * - "by-product": takes a by-product, which no machine in the config uses, off its machine. Its `modulus` is a divisor
- *   of the window cycle, so the clock of the window cycle holds a whole number of repeats.
+ *   of the window cycle, so the clock of the window cycle holds a whole number of repeats. Where no divisor fits, it is
+ *   the window cycle, with several windows in it (`severalWindowStarts`).
  * - "own-windows": brings items onto a belt from a chest that nothing fills, in the windows that the user gives it
  *   (outside-supply.ts). It has a clock of its own where the window cycle does not hold a whole number of its repeats.
  */
@@ -31,7 +32,7 @@ export interface InserterClock {
     own_clock: boolean;
     /** The window within the first `modulus` ticks */
     window: OpenRange;
-    /** Every window within the first `modulus` ticks, where there are several ("own-windows"); `window` is the first */
+    /** Every window within the first `modulus` ticks, where there are several (never "fuel"); `window` is the first */
     windows?: readonly OpenRange[];
 }
 
@@ -149,6 +150,17 @@ export function largestDivisorAtMost(window_cycle_ticks: number, limit: number, 
     return null;
 }
 
+/**
+ * The first ticks of the fewest windows in one window cycle that come at most `interval_ticks` apart, also from the last
+ * to the first of the next cycle, or null when they would be closer than a swing. A window cycle that is not whole lasts
+ * its whole ticks or one more, so the windows are spread over the whole ticks with the shortest gap last.
+ */
+function severalWindowStarts(window_cycle_ticks: number, interval_ticks: number, swing_ticks: number): number[] | null {
+    const whole_ticks = Math.floor(window_cycle_ticks);
+    const count = Math.ceil(window_cycle_ticks / interval_ticks);
+    return count * swing_ticks <= whole_ticks ? Array.from({ length: count }, (_, index) => Math.ceil(index * whole_ticks / count)) : null;
+}
+
 /** Ticks it takes to fill a hand at the pickup: a belt gives a lane stack a tick, a machine or a chest is the pickup animation */
 function pickupTicks(inserter: Inserter, entity_registry: ReadableEntityRegistry, item_name: ItemRef): number {
     const source = entity_registry.getEntityById(inserter.source.entity_id);
@@ -162,8 +174,8 @@ function pickupTicks(inserter: Inserter, entity_registry: ReadableEntityRegistry
 
 /**
  * The clock of an inserter that repeats every at most `interval_ticks`, which `index` staggers from the others on the
- * same machine. On the clock of the window cycle (`window_cycle_ticks`) it repeats every divisor of the window cycle; on a clock of its
- * own (`window_cycle_ticks` null) every `interval_ticks`.
+ * same machine. On the clock of the window cycle (`window_cycle_ticks`) it repeats every divisor of the window cycle, or has several
+ * windows in it where no divisor fits; on a clock of its own (`window_cycle_ticks` null) it repeats every `interval_ticks`.
  */
 function clockEvery(
     inserter: Inserter,
@@ -175,10 +187,13 @@ function clockEvery(
     cannotKeepUp: () => string,
 ): InserterClock {
     const swing_ticks = inserter.animation.total.ticks + 1;
-    const modulus = window_cycle_ticks === null
+    const repeat_ticks = window_cycle_ticks === null
         ? (interval_ticks >= swing_ticks ? interval_ticks : null)
         : largestDivisorAtMost(window_cycle_ticks, interval_ticks, swing_ticks);
-    if (modulus === null) {
+    const modulus = repeat_ticks ?? window_cycle_ticks;
+    const starts = repeat_ticks !== null ? [0]
+        : window_cycle_ticks === null ? null : severalWindowStarts(window_cycle_ticks, interval_ticks, swing_ticks);
+    if (modulus === null || starts === null) {
         throw new Error(
             `Inserter ${inserter.entity_id.number} cannot keep up: ${cannotKeepUp()} lasts ${interval_ticks} ticks `
             + `and a swing takes ${swing_ticks}`
@@ -187,15 +202,19 @@ function clockEvery(
         );
     }
 
-    const window_ticks = Math.min(pickup_ticks + WINDOW_SLACK_TICKS, modulus);
+    // the fewest ticks from the start of a window to that of the next
+    const gap_ticks = repeat_ticks ?? Math.floor(Math.floor(modulus) / starts.length);
+    const window_ticks = Math.min(pickup_ticks + WINDOW_SLACK_TICKS, gap_ticks);
     const stagger = index * (window_ticks + 1);
-    const start = stagger + window_ticks <= modulus ? stagger : 0;
+    const first = stagger + window_ticks <= gap_ticks ? stagger : 0;
+    const windows = starts.map(start => OpenRange.from(first + start, first + start + window_ticks - 1));
     return {
         inserter_id: inserter.entity_id,
         kind,
         modulus,
         own_clock: window_cycle_ticks === null,
-        window: OpenRange.from(start, start + window_ticks - 1),
+        window: windows[0],
+        ...(windows.length > 1 && { windows }),
     };
 }
 
@@ -340,7 +359,8 @@ function roomForByProduct({ output_block, ingredient }: MachineOutput, hand: num
  * - the machine never holds so much of it that it stops until the next window: `room / rate` ticks (`roomForByProduct`).
  *
  * The window is short: the inserter checks the machine's output only there, picks up what is ready, and swings once its
- * hand is full. When no divisor of the window cycle fits the room, the hand's interval is used instead.
+ * hand is full. When no divisor of the window cycle fits the room, the hand's interval is used instead. When none fits
+ * that either, several windows in the window cycle do the same: close enough for the room, else for the hand.
  */
 export function byProductClockFor(
     inserter: Inserter,
@@ -369,8 +389,11 @@ export function byProductClockFor(
 
     // a divisor that keeps the machine going if there is one, else one that at least takes a hand as it builds up
     const for_room = soonest("room_ticks");
-    const room_fits = largestDivisorAtMost(window_cycle_ticks, for_room.room_ticks, swing_ticks) !== null;
-    const chosen = room_fits ? for_room : soonest("hand_ticks");
+    const for_hand = soonest("hand_ticks");
+    const divisorFits = (ticks: number) => largestDivisorAtMost(window_cycle_ticks, ticks, swing_ticks) !== null;
+    const room_fits = divisorFits(for_room.room_ticks)
+        || !divisorFits(for_hand.hand_ticks) && severalWindowStarts(window_cycle_ticks, for_room.room_ticks, swing_ticks) !== null;
+    const chosen = room_fits ? for_room : for_hand;
     const interval_ticks = room_fits ? chosen.room_ticks : chosen.hand_ticks;
     return clockEvery(
         inserter, "by-product", interval_ticks,
@@ -432,7 +455,21 @@ export function unplannedInserterClocks(
     return clocks;
 }
 
-/** The windows of a clock repeated over a window cycle, for a clock that divides it */
+/**
+ * The several windows of the by-product clocks of a window cycle that is not whole and is rounded down to `whole_ticks`, by
+ * inserter id. The intervals are whole ticks, so every such window cycle has the same windows: they are made for half a tick more.
+ */
+export function roundedByProductWindows(entity_registry: ReadableEntityRegistry, whole_ticks: number, always_enabled_ids?: ReadonlySet<string>): Map<string, readonly OpenRange[]> {
+    try {
+        const clocks = unplannedInserterClocks(entity_registry, whole_ticks + 0.5, undefined, undefined, always_enabled_ids);
+        return new Map(Array.from(clocks).flatMap(([id, { kind, windows }]) => kind === "by-product" && windows !== undefined ? [[id, windows] as const] : []));
+    } catch {
+        // an inserter that cannot keep up on such a window cycle: no clock of one can be rounded down to these ticks
+        return new Map();
+    }
+}
+
+/** The windows of a clock repeated over a window cycle, for a clock whose modulus divides it or is all of it */
 export function clockWindowsOverWindowCycle(clock: InserterClock, window_cycle_ticks: number): OpenRange[] {
     const windows: OpenRange[] = [];
     for (let start = 0; start < window_cycle_ticks; start += clock.modulus) {

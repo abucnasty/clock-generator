@@ -10,7 +10,7 @@ import { DRILL_ITEMS_PER_SWING } from '../plan';
 import type { EntityTransferCountMap, EntityTransferCount, OutputPath } from '../sequence/cycle/swing-counts';
 import { SwingDistribution } from '../sequence/cycle/swing-distribution';
 import type { GuardedTaker } from '../plan/unclocked-run-types';
-import { isByProductOnlyInserter, unplannedInserterClocks, type InserterClock } from '../sequence/unplanned-inserter-clock';
+import { isByProductOnlyInserter, unplannedInserterClocks, windowsOfClock, type InserterClock } from '../sequence/unplanned-inserter-clock';
 import { laneHandRoomTicks } from '../clock/clock';
 import type { DropTieBreak } from '../../config/drop-spacing';
 import type { TurnGroup } from '../installation';
@@ -559,7 +559,7 @@ export function roundRobinPollingPlan(
         if (inserter === undefined || clock.kind !== "by-product" || !isByProductOnlyInserter(entity_registry, inserter)
             || transfers.has(id) || clock.inserter_id.id !== id || clock.own_clock || window_cycle_ticks % clock.modulus !== 0
             || computed === undefined || computed.modulus !== clock.modulus
-            || computed.window.start_inclusive !== clock.window.start_inclusive || computed.window.end_inclusive !== clock.window.end_inclusive) {
+            || JSON.stringify(windowsOfClock(computed)) !== JSON.stringify(windowsOfClock(clock))) {
             refuse(`${id} is not a retained unplanned by-product clock`);
         }
     }

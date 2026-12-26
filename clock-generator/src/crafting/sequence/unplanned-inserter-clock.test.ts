@@ -5,7 +5,7 @@ import { test_config_paths } from "../../../tests/configs/paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import { FactorioDataService } from "../../data";
 import { itemRef } from "../../data/item-ref";
-import { byProductClockFor, byProductOnlyInserters, fuelDeliveryTicks, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, largestDivisorAtMost, loopInserters, sharedFuelClockTicks, unplannedInserterClocks } from "./unplanned-inserter-clock";
+import { byProductClockFor, byProductOnlyInserters, fuelDeliveryTicks, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, largestDivisorAtMost, loopInserters, sharedFuelClockTicks, unplannedInserterClocks, windowsOfClock } from "./unplanned-inserter-clock";
 import { Entity, Machine } from "../../entities";
 
 beforeAll(() => {
@@ -170,12 +170,34 @@ describe("by-product clocks", () => {
     });
 
     it("says when one inserter cannot keep up", async () => {
-        const registry = await registryOf();
-        const inserter = byProductOnlyInserters(registry)[0];
-        const machine = registry.getEntityByIdOrThrow(inserter.source.entity_id);
-        // a prime window cycle above the time a hand of seeds takes has no divisor between a swing and that time
-        expect(() => byProductClockFor(inserter, machine as Machine, registry, 211))
-            .toThrow(/cannot keep up: a hand of jellynut-seed the machine makes lasts/);
+        // a hand of 2 seeds lasts 42 ticks: a cycle of 43 needs two windows for it, and two swings of 26 do not fit
+        expect(await seedWindows(43, 2).catch((error: Error) => error.message)).toBe("Inserter 11 cannot keep up: a hand of jellynut-seed the machine makes "
+            + "lasts 42 ticks and a swing takes 26 (and no divisor of the 43 tick clock fits between them). Add another inserter or raise its stack size.");
+        // and one seed comes faster than a swing
+        await expect(seedWindows(211, 1)).rejects.toThrow(/cannot keep up: a hand of jellynut-seed the machine makes lasts 21 ticks and a swing takes 25\./);
+    });
+
+    /** The windows of the seed inserter of the rocket fuel build, as a fast inserter with this hand */
+    const seedWindows = async (window_cycle_ticks: number, hand: number) => {
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
+        Object.assign(config.inserters.find(it => it.id === 11)!, { stack_size: hand, prototype: "fast-inserter", quality: "normal" });
+        return windowsOfClock(unplannedInserterClocks(createEntityRegistryFromConfig(config), window_cycle_ticks).get("inserter:11")!);
+    };
+
+    // 211 is prime and the others are not whole, so no divisor fits; 84.5 has two windows 42 ticks apart and then 42.5, a tick too late
+    it.each([[211, 6], [210.5, 6], [97.5, 3], [84.5, 3]])("has windows a hand apart in a window cycle of %d ticks, also over its end", async (window_cycle_ticks, count) => {
+        const windows = await seedWindows(window_cycle_ticks, 2);
+        expect(windows).toHaveLength(count);
+        for (const cycle_ticks of [Math.floor(window_cycle_ticks), Math.ceil(window_cycle_ticks)]) {
+            const starts = [...windows.map(it => it.start_inclusive), cycle_ticks + windows[0].start_inclusive];
+            for (const gap of starts.slice(1).map((start, index) => start - starts[index])) {
+                expect(gap).toBeGreaterThanOrEqual(26);
+                expect(gap).toBeLessThanOrEqual(42);
+            }
+        }
+        // whole ticks inside the cycle, long enough for the pickup of a tick and its slack
+        expect(windows.every(it => Number.isInteger(it.start_inclusive) && it.end_inclusive - it.start_inclusive === 4)).toBe(true);
+        expect(windows.at(-1)!.end_inclusive).toBeLessThan(Math.floor(window_cycle_ticks));
     });
 });
 
