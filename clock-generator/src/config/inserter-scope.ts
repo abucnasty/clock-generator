@@ -389,15 +389,15 @@ export function siloFillsWithUntakenCargo(config: Config): boolean {
     return config.chests?.some(silo => {
         const isSilo = (end: { type: string; id: number }) => end.type === "chest" && end.id === silo.id;
         if (silo.type !== "rocket-silo" || !drills.some(drill => isSilo(drill.target))) return false;
-        const fillers = config.inserters.filter(inserter => isSilo(inserter.sink));
-        const mined = (rows: typeof drills) => rows.map(drill => itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality));
         // every item a source of the build gives without end
-        const supplied = new ItemSet([...mined(drills), ...config.belts.flatMap(belt => belt.lanes.flatMap(lane => lane.ingredient ?? [])),
+        const supplied = new ItemSet([...drills.map(drill => itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality)),
+            ...config.belts.flatMap(belt => belt.lanes.flatMap(lane => lane.ingredient ?? [])),
             ...config.machines.flatMap(machine => recipeForItemTransfers(machine.recipe).results.map(result => result.name)),
             ...(config.chests ?? []).flatMap(chest => chest.type === "infinity-chest" ? filterRowsOf(chest).map(row => row.item_name) : [])]);
-        const cargo = new ItemSet([...mined(drills.filter(drill => isSilo(drill.target))),
-            ...[...supplied].filter(item => fillers.some(filler => feedsOf(config, item, true).armGives(filler)))]);
-        return [...cargo].some(item => !isUsedUp(config, item, silo.id))
+        const endless = (chest: number) => [...supplied].filter(item => feedsOf(config, item, true).chestIsFed(chest));
+        // an item that is too heavy for the rocket stays in the hand
+        const cargo = endless(silo.id).filter(item => RocketSiloChest.fromConfig(silo).getCapacity(item) > 0);
+        return cargo.some(item => !isUsedUp(config, item, silo.id, endless))
             && targetDependsOn(config, silo.id);
     }) === true;
 }

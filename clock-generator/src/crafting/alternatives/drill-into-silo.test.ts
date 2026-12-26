@@ -83,6 +83,9 @@ describe('two cargoes that share the weight of one silo', () => {
         { name: 'copper plates that an inserter carries back into the silo', config: build(40, { chests: [plates, { id: 3, type: 'car' }], more: PLATES_ROUND }) },
         { name: 'copper plates that go into a chest of 12 slots', config: build(40, { chests: [plates, steel(12)], more: PLATES_THROUGH }) },
         { name: 'copper plates that go into a chest of 48 slots', config: build(40, { chests: [plates, steel(48)], more: PLATES_THROUGH }) },
+        // stops after 113 minutes: the ore that nobody takes out of the wagon keeps the plates from the infinity chest
+        { name: 'copper plates that a full wagon keeps from an infinity chest', config: build(40, { chests: [plates, { id: 3, type: 'car' }, endless, { id: 6, type: 'cargo-wagon',
+            contents: Array.from({ length: 40 }, (_, slot) => ({ slot: slot + 1, item: itemRef('iron-ore'), count: 50 })) }], more: [...PLATES_ROUND, stack(chest(3), chest(6), always), stack(chest(6), chest(5), always)] }) },
         { name: 'copper ore by a second drill', config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
     ])('calls no clock stable where nobody takes one of them out: $name', ({ config }) => {
         const { alternatives, selected, why_not_stable } = clocksOf(config);
@@ -119,6 +122,7 @@ describe('two cargoes that share the weight of one silo', () => {
             drills: [drill(1, 'iron-ore'), drill(2, 'iron-ore', 80000, 7)], more: [stack(chest(2), chest(7))] } },
         { name: 'an infinity chest removes the plates', more: { chests: [plates, endless], more: [PLATES_THROUGH[0], stack(chest(1), chest(5), always)] } },
         { name: 'the plates go through a car into an infinity chest', more: { chests: [plates, { id: 3, type: 'car' }, endless], more: [...PLATES_ROUND, stack(chest(3), chest(5), always)] } },
+        { name: 'the silo cannot lift the second cargo', more: { chests: [supply(2, 'rocket-silo')], more: [PLATES_IN] } },
         { name: 'an inserter takes the second ore out', more: { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 6000)], belts: [lanes(2, 'copper-ore', 1)],
             more: [stack(chest(1), belt(2), { filters: [itemRef('copper-ore')] })] } },
     ])('keeps the stable clock where $name', ({ more }) => {
