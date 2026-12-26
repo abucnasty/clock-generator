@@ -615,7 +615,7 @@ fn of_several_drills_the_longest_in_sleep_fills_first() {
     take_ore(&mut world, place, 10.0);
     world.run_tick().unwrap();
     assert_eq!(holds(&world), [4.0, 0.0, 0.0], "one take empties two drills");
-    assert_eq!(world.sched.drill_turns(), vec![(vec![0], vec![2, 1])], "the two that mine act after the one in sleep, in their order");
+    assert_eq!(world.sched.drill_turns(), vec![(vec![0], vec![2, 1, 0])], "two mine, and one sleeps again");
     for _ in 0..60 { world.run_tick().unwrap(); }
     assert_eq!(world.sched.drill_turns(), vec![(vec![0, 2, 1], vec![])], "both mined an ore in one tick");
     take_ore(&mut world, place, 3.0);
@@ -645,6 +645,35 @@ fn the_turns_of_several_drills_at_one_container_are_in_the_repeat_key() {
         });
         assert_eq!(after, [[6.0, 2.0], [2.0, 6.0]]);
     }
+}
+
+/// A car with one slot for iron ore, which is full, and one for coal, which has room. The iron drills A and B sleep, A the
+/// longest. The coal drill's drop wakes both: whoever acts after it falls asleep again in that tick, before those that
+/// acted ahead of it. So the place of a drill in sleep beside one that is awake is in the key
+#[test]
+fn a_sleeping_drills_place_beside_one_awake_is_in_the_repeat_key() {
+    let filters = [("iron-ore", 1), ("coal", 2)].map(|(ore, slot)| json!({"slot": slot, "item": item(ore)}));
+    let blocked = (3..=80).map(|slot| json!({"slot": slot, "blocked": true}));
+    let car = json!({"id": 1, "type": "car", "slot_filters": filters.into_iter().chain(blocked).collect::<Vec<_>>()});
+    let (mut world, _, place) = with_drills(car, &["iron-ore", "iron-ore", "coal"]);
+    let [iron, coal] = ["iron-ore", "coal"].map(|ore| item_by_name(&world, ore));
+    world.containers[place].insert(iron, 50.0).unwrap();
+    for (drill, (ore, count)) in [(iron, 6.0), (iron, 4.0), (coal, 1.0)].into_iter().enumerate() { world.drills[drill].held.add(ore, count); }
+    let room = world.sched.sleepers[place].for_room.unwrap();
+    for drill in [0, 1] { world.sched.drill_sleeps(drill, room); }
+    let [ahead, behind] = [[0, 1, 2], [0, 2, 1]].map(|order| {
+        let mut world = world.clone();
+        world.sched.drill_order = order.to_vec();
+        world
+    });
+    assert!(repeat_key_of(&ahead) != repeat_key_of(&behind));
+    let after = [ahead, behind].map(|mut world| {
+        world.run_tick().unwrap();
+        take_ore(&mut world, place, 4.0);
+        world.run_tick().unwrap();
+        holds(&world)[..2].to_vec()
+    });
+    assert_eq!(after, [[2.0, 4.0], [6.0, 0.0]]);
 }
 
 /// A drill alone at its container has nobody to take turns with: its place beside a waiting inserter changes nothing later

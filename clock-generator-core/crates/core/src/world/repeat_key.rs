@@ -159,7 +159,7 @@ impl StateKey {
         let drills = self.drills.iter().map(|d| slice_bytes(&d.held)).sum::<usize>();
         let scheduler = &self.scheduler;
         let channels = scheduler.channels.iter().map(|(_, channel)| slice_bytes(channel)).sum::<usize>();
-        let turns = scheduler.drill_turns.iter().map(|(asleep, awake)| slice_bytes(asleep) + slice_bytes(awake)).sum::<usize>();
+        let turns = scheduler.drill_turns.iter().map(|(asleep, acting)| slice_bytes(asleep) + slice_bytes(acting)).sum::<usize>();
         slice_bytes(&self.belts) + slice_bytes(&self.fluid_stock) + slice_bytes(&self.containers) + containers
             + slice_bytes(&self.machines) + machines + slice_bytes(&self.hands) + hands + slice_bytes(&self.drills) + drills
             + slice_bytes(&scheduler.active) + scheduler.remaining.as_deref().map_or(0, slice_bytes)
@@ -768,9 +768,9 @@ impl StateKey {
         row.extend(s.leaving.iter().map(|&i| i as u64 + 1));
         row.push(0);
         optional(&mut row, s.updating.map(|(i, picked)| [i as u64, picked as u64]));
-        for (asleep, awake) in &s.drill_turns {
+        for (asleep, acting) in &s.drill_turns {
             ids(&mut row, asleep);
-            ids(&mut row, awake);
+            ids(&mut row, acting);
         }
         emit(&row);
     }

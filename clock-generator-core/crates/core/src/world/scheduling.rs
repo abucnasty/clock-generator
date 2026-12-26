@@ -463,8 +463,10 @@ impl Scheduling {
         }
     }
 
-    /// Who fills next, for each container that several drills fill: those in sleep, the longest in sleep first, then the
-    /// others in the order they act in. A drill alone at its container has no turn to wait for
+    /// What decides who fills next, for each container that several drills fill: those in sleep, the longest in sleep first,
+    /// and the order all of them act in. One that is awake can wake the others with its drop, and those that act after it
+    /// then fall asleep first. With all in sleep that order is left out: whatever wakes them sets a new one.
+    /// A drill alone at its container has no turn to wait for
     pub fn drill_turns(&self) -> Vec<(Vec<usize>, Vec<usize>)> {
         let mut turns = Vec::new();
         for (place, room) in self.drill_rooms.iter().enumerate() {
@@ -475,9 +477,12 @@ impl Scheduling {
             let mut asleep: Vec<usize> = self.sleepers_on(room).into_iter()
                 .filter_map(|s| if let Sleeper::Drill(drill) = s { Some(drill) } else { None }).collect();
             asleep.reverse();
-            let awake = self.drill_order.iter().zip(&self.drill_rooms)
-                .filter(|(drill, of)| **of == Some(room) && !asleep.contains(drill)).map(|(&drill, _)| drill).collect();
-            turns.push((asleep, awake));
+            let mut acting: Vec<usize> = self.drill_order.iter().zip(&self.drill_rooms)
+                .filter(|(_, of)| **of == Some(room)).map(|(&drill, _)| drill).collect();
+            if acting.len() == asleep.len() {
+                acting.clear();
+            }
+            turns.push((asleep, acting));
         }
         turns
     }
@@ -872,7 +877,7 @@ mod tests {
         assert_eq!(s.channels[1].size, 0);
         s.drill_sleeps(4, 1);
         assert_eq!(s.sleepers_on(1), vec![Sleeper::Drill(4)]);
-        assert_eq!(s.drill_turns(), vec![(vec![4], vec![7, 6])]);
+        assert_eq!(s.drill_turns(), vec![(vec![4], vec![7, 4, 6])]);
     }
 
     #[test]
