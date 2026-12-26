@@ -435,6 +435,7 @@ The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test 
 | `metered_plan_override` | `terminal_swing_count` (null for AUTO), `lcm` | `not_made`: an explicit planning setting lies outside the metered maker’s supported count or LCM |
 | `no_count_holds` | `swings_max` (the most output swings tried), `whole_counts` (the counts on which every taker moves whole hands and crafts), `as_built_refusals`, `margin_refusals` (the counts whose windows failed the as-built check, or the margin of a tick) | `not_made`: Round-Robin Polling with metered takers found no output swing count whose windows hold |
 | `planning_run_moved_nothing` | `window_cycle_ticks` (the ticks of the planning run's window cycle), `expected_items` (the output it was to move) | `not_made`: the planning run moved no item, so the clock exports no control |
+| `own_windows_closed` | `window_cycle_ticks` (the clock's window cycle) | `not_made`: no enable window that the user gives an inserter opens in the clock's window cycle |
 | `same_as_listed_clock` | none | `not_made`, `composition`: the clock made is one that is listed already |
 | `not_stable` | `verdict` | `part`: a clock that is not stable and does not hold on one copy gives no windows. `composition`, `not_made`: the clock made is not stable |
 | `margin_check` | `check` (`as_placed`, or `shifted` for a group moved a tick), `shift_ticks`, `group_size` (the inserters in the group) | `composition`, `part`: the windows do not hold with their margin |

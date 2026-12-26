@@ -2,7 +2,7 @@ import { itemLabel } from "../../data/item-ref";
 import { ItemSet, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
-import { ownWindowFeeders } from "../../config/outside-supply";
+import { ownWindowFeeders, windowsThatOpen } from "../../config/outside-supply";
 import { OpenRange } from "../../data-types";
 import { Belt, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import type { MachineOutput } from "../../entities/machine/output";
@@ -47,7 +47,7 @@ export function ownWindowClocks(config: Config, window_cycle_ticks: number): Map
         const inserter = config.inserters[index], control = inserter.overrides?.enable_control;
         if (control?.mode !== "CLOCKED") return [];
         const modulus = control.window_cycle_ticks ?? window_cycle_ticks;
-        const ranges = control.ranges.map(({ start, end }) => ({ start, end: Math.min(end, Math.ceil(modulus) - 1) })).filter(({ start, end }) => start <= end);
+        const ranges = windowsThatOpen(control.ranges, modulus);
         if (ranges.length === 0) return [];
         const windows = OpenRange.reduceRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)));
         const inserter_id = EntityId.forInserter(inserter.id ?? index + 1);

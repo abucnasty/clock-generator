@@ -1,9 +1,11 @@
 import { EnableControlMode } from '../common/enable-control-types';
 import { chestName } from '../common/entity-types';
 import { filterRowsOf } from './belt-buffer';
+import { formatRate } from './feasibility-errors';
 import { withByProductLanes, withDemandsKept } from './by-product-lanes';
 import { filtersExclude } from './inserter-filters';
 import type { Config } from './schema';
+import type { EnableControlOverrideConfig, EnableControlRange } from './schema-entities';
 
 /**
  * Outside supply: what puts items onto a belt from outside the build. It is an inserter that takes from a chest nothing
@@ -86,6 +88,42 @@ export function assertOwnWindowsSupplied(config: SupplyConfig): void {
         throw new Error(`Inserter ${inserter.id ?? index + 1} has its own enable windows, but nothing puts its items into ${name.charAt(0).toLowerCase()}${name.slice(1)}: `
             + "remove the enable windows, or take the items from an infinity chest that supplies them.");
     }
+}
+
+/** The windows that open in a window cycle, whose last tick is `Math.ceil(window_cycle_ticks) - 1`, less what is past its end */
+export function windowsThatOpen(ranges: readonly EnableControlRange[], window_cycle_ticks: number): EnableControlRange[] {
+    return ranges.filter(({ start, end }) => start <= end && start < window_cycle_ticks)
+        .map(({ start, end }) => ({ start, end: Math.min(end, Math.ceil(window_cycle_ticks) - 1) }));
+}
+
+/** Whether an entity has enable windows of its own on a window cycle in which none of them opens; false where the cycle is not known */
+export function windowsNeverOpen(control: EnableControlOverrideConfig | undefined, clock_cycle_ticks?: number): boolean {
+    if (control?.mode !== EnableControlMode.CLOCKED) return false;
+    const window_cycle_ticks = control.window_cycle_ticks ?? clock_cycle_ticks;
+    return window_cycle_ticks !== undefined && windowsThatOpen(control.ranges, window_cycle_ticks).length === 0;
+}
+
+const closedWindowsText = (inserter_number: number, window_cycle_ticks: number): string =>
+    `Inserter ${inserter_number} has its own enable windows, but none of them can open in the window cycle of ${formatRate(window_cycle_ticks)} ticks: `
+    + `set a window within ticks 0 to ${Math.ceil(window_cycle_ticks) - 1}, or remove the enable windows.`;
+
+/** Refuses a build with an inserter whose own enable windows never open in the window cycle that the user gives with them */
+export function assertOwnWindowsOpen(config: Pick<Config, 'inserters'>): void {
+    for (const [index, { id, overrides }] of config.inserters.entries()) {
+        const control = overrides?.enable_control;
+        if (windowsNeverOpen(control) && control?.mode === EnableControlMode.CLOCKED) {
+            throw new Error(closedWindowsText(id ?? index + 1, control.window_cycle_ticks!));
+        }
+    }
+}
+
+/**
+ * Why a clock of this window cycle does not keep a build's own enable windows, or null where it does: an inserter that brings
+ * items onto a belt (`ownWindowFeeders`) counts the clock's window cycle where the user gives none, and no window opens in it.
+ */
+export function closedWindowsOfClock(config: SupplyConfig, window_cycle_ticks: number): string | null {
+    const index = ownWindowFeeders(config).find(at => windowsNeverOpen(config.inserters[at].overrides?.enable_control, window_cycle_ticks));
+    return index === undefined ? null : closedWindowsText(config.inserters[index].id ?? index + 1, window_cycle_ticks);
 }
 
 /**

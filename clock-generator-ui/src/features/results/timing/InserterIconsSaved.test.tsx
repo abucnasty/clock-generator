@@ -70,6 +70,18 @@ describe("a run's saved inserters", () => {
         expect(pictures(row).slice(0, 2)).toEqual(shown);
     });
 
+    it.each(['fuel', 'own-windows'] as const)('lists an inserter on a clock of its own (%s) as on only while its window is open', async kind => {
+        const { user } = showTimeline(config, { clockWindows: { 'inserter:9': [{ start: 0, end: 119 }] },
+            inserterClocks: { 'inserter:2': { kind, modulus: 7, own_clock: true, window: { start: 3, end: 4 } } } });
+        const texts: string[] = [];
+        for (let tick = 0; tick < 12; tick++) {
+            texts.push(document.querySelector('[data-on-now]')!.textContent!.replace(/^On at tick \d+: /, ''));
+            await user.keyboard('{ArrowRight}');
+        }
+        expect(texts.flatMap((text, tick) => text === 'Inserters 2, 9' ? [tick] : [])).toEqual([3, 4, 10, 11]);
+        expect(new Set(texts)).toEqual(new Set(['Inserters 9', 'Inserters 2, 9']));
+    });
+
     it('shows transferred items for a blacklisted belt pickup absent from the saved state history', () => {
         const saved: Config = { ...config, inserters: config.inserters.map((arm, index) => index === 0 ? arm : {
             ...arm, source: { type: 'belt', id: 1 }, filter_mode: 'blacklist', filters: [{ name: "copper-plate", quality: "normal" }],

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, withLongerRun } from 'clock-generator/light';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
@@ -21,7 +21,7 @@ const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate':
 
 type Simulation = Props['simulation'];
 const empty: never[] = [];
-type FixtureProps = Partial<Pick<Simulation, 'logs' | 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending_alternatives' | 'skipped_searches' | 'is_running' | 'searched_deeper' | 'pick_gone'>
+type FixtureProps = Partial<Pick<Simulation, 'not_made' | 'generation_assumptions' | 'logs' | 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending_alternatives' | 'skipped_searches' | 'is_running' | 'searched_deeper' | 'pick_gone'>
     & Pick<Props['search'], 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
@@ -44,7 +44,7 @@ function Results({ alternatives, recommended_index, initial_index, swing_backoff
             : { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
         run_stats: undefined, generation_assumptions: null, is_running, error: null,
         alternatives, selected_alternative_index: selected_index, selectAlternative: setSelectedIndex, recommended_index,
-        pending_alternatives: empty, find_previews: empty, skipped_searches: empty, searched_deeper: false, blueprint_string: null,
+        pending_alternatives: empty, find_previews: empty, skipped_searches: empty, not_made: empty, searched_deeper: false, blueprint_string: null,
         fuel_view: null, shift_options: null, swing_backoff_report, logs: empty, clearLogs: () => {},
         stopped_early: false, pick_gone: null, ...simulation_fixture,
     };
@@ -159,6 +159,20 @@ describe('the shared timing workspace', () => {
         });
         expect(screen.getByRole('listbox', { name: 'Clocks' }).nextElementSibling?.textContent)
             .toBe('Generation · 10 ticks in 0.10 s (≈ 100 UPS)');
+    });
+
+    it('says why a run made no clocks where no enable window of an inserter can open', () => {
+        const none = 'This run made no clocks. Check the build or generate again.';
+        const reason = (ticks: number) => `Inserter 1 cannot open in ${ticks} ticks.`;
+        const entry = (ticks: number) => ({ id: `${ticks}`, label: 'Clock', reason: reason(ticks), closed_window_cycle_ticks: ticks });
+        const other = { id: 'other', label: 'Clock', reason: 'Another reason.' };
+        const fixture = { generation_assumptions: { startDependenceRequested: false, complete: true } as never };
+        results([], null, 0, null, undefined, { ...fixture, not_made: [other] });
+        expect(screen.getByText(none)).toBeTruthy();
+        cleanup();
+        results([], null, 0, null, undefined, { ...fixture, not_made: [entry(72), entry(216), other, entry(144)] });
+        expect(screen.getByText(reason(216))).toBeTruthy();
+        expect(screen.queryByText(none)).toBeNull();
     });
 
     it('starts on enable windows', () => {

@@ -229,7 +229,7 @@ const swatch = (background: string, extra: object = {}) => <Box sx={{ width: 18,
 
 function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { start: number; end: number }) {
     const ids = rows.filter(row => row.kind === 'inserter').map(row => row.number);
-    return enableChanges(ids, clock.clockWindows, clock.simulationDurationTicks, range);
+    return enableChanges(ids, clock.clockWindows, clock.simulationDurationTicks, range, clock.inserterClocks);
 }
 
 function currentAt(changes: EnableChange[], tick: number) {

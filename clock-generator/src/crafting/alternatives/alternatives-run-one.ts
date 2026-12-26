@@ -8,6 +8,7 @@ import { outputLinesOfRun } from '../plan/core-result';
 import { rateDecimal } from '../../config/setpoint-rate';
 import { windowCycleTicks } from '../../common/subtick-window-cycle';
 import type { Config } from '../../config';
+import { closedWindowsOfClock } from '../../config/outside-supply';
 import { Entity } from '../../entities';
 import { withListedCounters } from '../search/verification/provenance';
 import { withNetwork } from '../wake-ups/inserter-counters';
@@ -69,6 +70,16 @@ function planningRunMovedNothingError(result: BlueprintGenerationResult): CodedE
     const ticks = result.simulation_duration.ticks;
     return new CodedError(`Its planning run moved no items in ${ticks} ticks. No enable window came from it.`,
         reasonOf("planning_run_moved_nothing", { window_cycle_ticks: ticks, expected_items: result.stability_check.expected_output_items }));
+}
+
+/** Why a clock that was made is not listed, with what its entry in the clocks not made says besides the reason; null for one that is */
+export function refusedClockOf(config: Config, result: BlueprintGenerationResult): { error: CodedError; entry: Partial<NotMadeClock> } | null {
+    const window_cycle_ticks = result.simulation_duration.ticks;
+    const closed = closedWindowsOfClock(config, window_cycle_ticks);
+    if (closed !== null) {
+        return { error: new CodedError(closed, reasonOf("own_windows_closed", { window_cycle_ticks })), entry: { closed_window_cycle_ticks: window_cycle_ticks } };
+    }
+    return planningRunMovedNothing(result) ? { error: planningRunMovedNothingError(result), entry: { only_where_nothing_holds: true } } : null;
 }
 
 /**
@@ -214,13 +225,14 @@ export function runAlternativeOfWithModel(
         if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, reasonOfError(error)));
         return null;
     }
-    if (planningRunMovedNothing(result)) {
+    const refused = refusedClockOf(config, result);
+    if (refused !== null) {
         withdrawFindMaker(definition.id, "dropped");
-        // an empty clock is not listed: it goes into the clocks not made, shown only where nothing holds
-        const refusal = planningRunMovedNothingError(result);
-        logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
-        onNotMade?.({ id: definition.id, label: definition.label, reason: refusal.message, only_where_nothing_holds: true });
-        if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, refusal.reason));
+        // a refused clock is not listed: it goes into the clocks not made (an empty one is shown only where nothing holds)
+        const { error, entry } = refused;
+        logger.log(`Clock "${definition.label}" could not be generated: ${error.message}`);
+        onNotMade?.({ id: definition.id, label: definition.label, reason: error.message, ...entry });
+        if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, error.reason));
         return null;
     }
     const { id } = definition;
@@ -279,8 +291,9 @@ export function runAlternativeOfWithModel(
         try {
             if (without !== undefined) {
                 const made = inFindMaker(definition.id, () => without.run());
-                // a remake that moved nothing is refused like one that could not be made: the clock before it stays
-                if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
+                // a remake that is not to be listed is refused like one that could not be made: the clock before it stays
+                const unlisted = refusedClockOf(config, made);
+                if (unlisted !== null) throw unlisted.error;
                 if (result.stability_check.as_built !== undefined) withdrawFindCheck(result.stability_check.as_built, "loop changed");
                 result = made;
                 used = without;
@@ -304,8 +317,9 @@ export function runAlternativeOfWithModel(
         try {
             if (fallback === undefined) continue;
             made = inFindMaker(definition.id, () => fallback.run());
-            // a fallback that moved nothing is refused like one that could not be made: the clock before it stays
-            if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
+            // a fallback that is not to be listed is refused like one that could not be made: the clock before it stays
+            const unlisted = refusedClockOf(config, made);
+            if (unlisted !== null) throw unlisted.error;
         } catch (error) {
             if (isInternalError(error)) throw error;
             logger.log(`Clock "${definition.label}" with its drill enable windows ${index === 0 ? "a tick longer" : "always enabled"} could not be generated: ${error instanceof Error ? error.message : String(error)}`);
