@@ -470,9 +470,10 @@ Reference chests in inserter source/sink configurations:
 An inserter that takes two items off one belt takes from the lane nearest to it first, whenever its machine takes
 both. Which item that is can decide whether a clock holds: on the utility science sample it sets how the low density
 structures are split between the two inserters that bring them. Name the lane with `near_lane` on the inserter's
-source, 1 or 2 by its place in the belt's `lanes`. Without it, the inserter tries lane 1 first. A legendary stack
-inserter tries the items it accepts in order: the order of its filters, if they allow items, else that of the machine's
-ingredients. A blacklist gives no order.
+source, 1 or 2 by its place in the belt's `lanes`.
+
+Without `near_lane`, a legendary stack inserter tries the items it accepts in order: the order of its filters, if they
+allow items, else that of the machine's ingredients. A blacklist gives no order. Every other inserter tries lane 1 first.
 
 ```json
 {
@@ -483,8 +484,7 @@ ingredients. A blacklist gives no order.
 ```
 
 The blueprint import writes it for an inserter that takes from a belt, and the inserter's panel in the UI has a
-field for it. Without it the items are taken in the order of the inserter's `filters`, or of the machine's
-ingredients when it has none.
+field for it.
 
 ### Output belt
 
