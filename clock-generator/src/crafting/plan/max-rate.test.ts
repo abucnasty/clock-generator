@@ -97,6 +97,19 @@ describe("a lane the copies share, beside an export at a fixed rate", () => {
         }
     });
 
+    it.each([[2, 40.705, 0.47], [1, 20.705, 0.47], [2, 40.03, 0.02]])("accepts the round rate at the limit of a supply that is no exact decimal: %d copies, %d a second", (copies, supply, total) => {
+        const max = targetRateMaxOf(build(100, { copies, supply }))!;
+        expect(max.per_copy_per_second * copies).toBeCloseTo(total, 9);
+        expect([total, total + 0.000001].map(rate => accepted(build(rate, { copies, supply })))).toEqual([true, false]);
+    });
+
+    it("names a very small rate, and 0 only where no target holds", () => {
+        // two copies at 3 plates a belt with its gear
+        expect(targetRateMaxOf(build(1, { gears: 0, supply: 0.000015 }))!.per_copy_per_second).toBeCloseTo(0.000005, 12);
+        expect(targetRateMaxOf(build(1, { supply: 40.000015 }))!.per_copy_per_second).toBeCloseTo(0.000005, 12);
+        expect(targetRateMaxOf(build(1, { supply: 40 }))!.per_copy_per_second).toBe(0);
+    });
+
     it("finds the rate where a need does not grow in a straight line: fuel is rounded up to parts of a hand", () => {
         const steel = (rate: number) => ConfigSchema.parse({ format: 2, setpoint: { item: n("steel-plate"), items_per_second: rate, copies: 2 }, chests,
             machines: [{ id: 1, recipe: n("iron-plate"), prototype: "steel-furnace", crafting_speed: 200, productivity: 0, fuel: n("coal") },

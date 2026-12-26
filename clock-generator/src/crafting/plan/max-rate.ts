@@ -91,8 +91,10 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
 
 /** How near the search brings a target that holds and one that does not, items a second */
 const NEAR = 1e-12;
-/** A rate below this counts as none: a decimal much smaller cannot be read as a fraction */
+/** The least rate the search asks for: a decimal much smaller cannot be read as a fraction */
 const LEAST_RATE = 1e-5;
+/** A rate on the line below this is the noise of decimals round 0 */
+const NOISE = 1e-9;
 /** The most halvings or doublings of that search */
 const MOST_ASKED = 100;
 
@@ -108,6 +110,7 @@ function sharedLaneMaxOf(config: Config, per_copy: Fraction): Fraction | null {
     if (!(per_copy.get_numerator > 0)) return null;
     const on_line = lineMaxOf(config);
     if (on_line === null) return null;
+    if (on_line.toDecimal() > NOISE && on_line.toDecimal() <= LEAST_RATE) return on_line;
     let holding = fraction(0);
     let refused: Fraction | null = null;
     if (on_line.toDecimal() > LEAST_RATE) {
@@ -144,12 +147,16 @@ function lineMaxOf(config: Config): Fraction | null {
     return least;
 }
 
+/** Whether no set of shared lanes is asked for more than it gets, exact: the check itself allows the noise of decimals on top */
+const takesFit = (config: Config): boolean => laneLoads(config).every(load => load.kind !== "take"
+    || !above(load.items_per_second.multiply(config.setpoint.copies), sharedLaneSupplyOf(config, load)));
+
 /** Whether the check of the shared lanes accepts a target per copy, as a decimal and, where it can be planned exactly, as a pair */
 function sharedLanesHold(config: Config, per_copy: Fraction): boolean {
     const total = per_copy.multiply(config.setpoint.copies);
-    if (sharedLaneSupplyIssues(withRate(config, decimalAtMost(total))).length > 0) return false;
+    if (!takesFit(withRate(config, decimalAtMost(total)))) return false;
     try {
-        return sharedLaneSupplyIssues(withRate(config, ratioOf(total))).length === 0;
+        return takesFit(withRate(config, ratioOf(total)));
     } catch {
         // past the precision of an exact rate, which the check refuses to plan: only the decimal can be typed
         return true;

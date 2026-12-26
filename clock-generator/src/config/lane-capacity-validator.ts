@@ -16,6 +16,7 @@ import { buildToNameOf } from '../crafting/names/build-names';
 import { capitalized, lanesInSentence, type BuildToName } from '../crafting/names/entity-name';
 import { describeLanes, LaneCapacityError, LaneCapacityIssue, LaneFlowKind, LaneRateError, LaneRateIssue, SharedLaneSupplyError, SharedLaneSupplyIssue } from './errors';
 import { formatRate } from "./feasibility-errors";
+import { CAPACITY_ROUNDING_PARTS } from "./setpoint-rate";
 import { dropSideLane } from './drop-side';
 import { isEitherLaneBelt } from '../entities/inserter/inserter';
 import { Config } from './schema';
@@ -80,6 +81,9 @@ interface OutputLinesLoad extends LaneLoad {
 }
 
 const above = (a: Fraction, b: Fraction): boolean => a.subtract(b).get_numerator > 0;
+
+/** One rate over another, by more than the noise of the decimals a config states (CAPACITY_ROUNDING_PARTS) */
+const aboveRounded = (a: Fraction, b: Fraction): boolean => above(a, b.multiply(fraction(CAPACITY_ROUNDING_PARTS + 1, CAPACITY_ROUNDING_PARTS)));
 
 /**
  * The lanes, by place in the belt's `lanes`, that an inserter's drop of an item can land on: its `drop.lane` when it has
@@ -651,7 +655,7 @@ export function sharedLaneSupplyOf(config: Config, load: LaneLoad): Fraction {
 /**
  * The lanes the copies take more from, summed, than the lanes get: their supply rate, once for a lane the copies share
  * and once for each copy on a lane that is per copy. A set of lanes whose excess a smaller set already shows is left
- * out.
+ * out. As for a machine, a take over the supply by no more than the noise of decimals is not over it.
  */
 export function sharedLaneSupplyIssues(config: Config, cycle?: OutputCyclePlan): SharedLaneSupplyIssue[] {
     const copies = fraction(config.setpoint.copies);
@@ -661,7 +665,7 @@ export function sharedLaneSupplyIssues(config: Config, cycle?: OutputCyclePlan):
     for (const load of laneLoads(config, cycle).filter(load => load.kind === 'take')) {
         const supply = sharedLaneSupplyOf(config, load);
         const inside = (other: LaneLoad) => other.belt_id === load.belt_id && other.lanes.every(lane => load.lanes.includes(lane));
-        if (!above(load.items_per_second.multiply(copies), supply) || shown.some(inside)) continue;
+        if (!aboveRounded(load.items_per_second.multiply(copies), supply) || shown.some(inside)) continue;
         shown.push(load);
         found.push({ belt_id: load.belt_id, lanes: load.lanes, inserter_ids: load.inserter_ids, copies: config.setpoint.copies,
             per_copy: onePerCopy(facts, load), items_per_second: load.items_per_second.toDecimal(),
