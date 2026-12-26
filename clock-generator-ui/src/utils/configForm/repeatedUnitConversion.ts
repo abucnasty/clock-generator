@@ -65,6 +65,8 @@ export function applyRepeatedUnitConversion(form: ConfigFormData, plan: Repeated
                 configs: plan.retained.drills.map(it => ({ ...form.drills!.configs[it.sourceIndex], id: it.resultId })) } }),
         // only the plan knows which kept inserter stands for one of a copy left out
         }, (kind, id) => maps[kind].get(id), () => plan.candidate.output_lines));
+        // the plan's connections are those of the kept copy; without them the form keeps the old ones, and says that they were dropped
+        if (plan.candidate.fluid_topology !== undefined) next.fluid_topology = plan.candidate.fluid_topology;
         // This verifies all candidate rows, references, globals, target and field presence as exported.
         const exported = formDataToConfig(next);
         return sameRecords(withoutPastedBuild(exported), withoutPastedBuild(plan.candidate)) && configKeyOf(exported) === configKeyOf(plan.candidate) ? next : null;

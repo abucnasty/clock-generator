@@ -2,6 +2,7 @@ import { itemRef, researchTemplateOf } from 'clock-generator/light';
 import factorio_data from 'clock-generator/resources/data-filtered.json?raw';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { applyResearch, ConfigSchema, FactorioDataService, planRepeatedUnitConversion, researchDifferences, type Config, type ResearchBase } from 'clock-generator/browser';
+import { fluidRateHandConfig } from 'clock-generator/test-data';
 import { configToFormData, formDataToConfig } from './configMapping';
 import type { ConfigFormData, EntityKind } from './formData';
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
@@ -201,11 +202,24 @@ describe('fluid connections', () => {
 
 describe('fluid connections of copies', () => {
     beforeAll(() => FactorioDataService.initialize(data));
-    /** Two casters of iron, 10 tiles apart, that take molten iron by their pipes and drop iron plates on belt 1 */
-    function copiedFluidBuild(): ConfigFormData {
+    /**
+     * Two casters of iron, 10 tiles apart, that take molten iron by their pipes and drop iron plates on belt 1. Each caster has its
+     * own pool, or both share one pool (a pipe that joins them)
+     */
+    function copiedFluidBuild(shared = false): ConfigFormData {
         const iron_plate = itemRef('iron-plate');
         const placed = [[1, 30], [2, 130]] as const;
         const position = (id: number) => ({ x: 10 * (id - 1), y: 0 });
+        const caster = fluidRateHandConfig('iron', 1).fluid_topology.machines[1];
+        const pool = (k: number) => shared ? 'system:10:1' : `system:${10 + 100 * k}:1`;
+        const segment = (k: number) => shared ? 'segment:20:1' : `segment:${20 + 100 * k}:1`;
+        const profile = placed.map(([id, entity_number], k) => ({ ...caster, entity_number, machine_id: id, position: position(id),
+            boxes: caster.boxes.map(box => ({ ...box, id: `${entity_number}:1`, system: pool(k), segments: [segment(k)],
+                ports: box.ports.map((port, i) => ({ ...port, id: `${entity_number}:1:${i + 1}:1` })) })) }));
+        const segments = placed.map((_, k) => ({ id: segment(k), system: pool(k), fluid: 'molten-iron', boxes: [`${placed[k][1]}:1`], storage: [],
+            capacity: { kind: 'known' as const, source: 'prototype' as const, volume: 100 } }))
+            .filter((row, k, all) => all.findIndex(other => other.id === row.id) === k)
+            .map(row => shared ? { ...row, boxes: placed.map(([, entity]) => `${entity}:1`) } : row);
         return configToFormData({
             setpoint: { item: iron_plate, items_per_second: 1, copies: 1 },
             machines: placed.map(([id, entity_number]) => ({ id, prototype: 'foundry', recipe: { name: 'casting-iron', quality: 'normal' as const },
@@ -216,16 +230,27 @@ describe('fluid connections of copies', () => {
             chests: [],
             fluid_topology: {
                 prototype_version: '2.1.24', prototype_build: 87808, blueprint_version: '2.1.24.0',
-                machines: placed.map(([id, entity_number]) => ({ entity_number, machine_id: id, prototype: 'foundry', recipe: 'casting-iron',
-                    quality: 'normal', recipe_quality: 'normal', crafting_speed: 4, productivity: 0, direction: 0, mirror: false, boxes: [],
-                    position: position(id) })),
-                systems: [], segments: [], connections: [], pumps: [], boundaries: [], diagnostics: [],
+                machines: profile.map(row => ({ ...row, prototype: 'foundry', recipe: 'casting-iron', quality: 'normal', recipe_quality: 'normal',
+                    crafting_speed: 4, productivity: 0, direction: 0, mirror: false })),
+                systems: [...new Set(profile.flatMap(row => row.boxes.map(box => box.system)))].map(id => ({ id, fluid: 'molten-iron', segments: segments.filter(row => row.system === id).map(row => row.id) })),
+                segments, connections: [], pumps: [], boundaries: [], diagnostics: [],
             },
         } as unknown as Config);
     }
 
-    it('convert to copies without the connections of the copy that is left out, and the form keeps them for the notice', () => {
+    it('keep the connections of the copy that stays, and the form equals the plan with them', () => {
         const form = copiedFluidBuild();
+        const plan = planRepeatedUnitConversion(formDataToConfig(form));
+        expect(plan.kind).toBe('available');
+        if (plan.kind !== 'available') return;
+        expect(plan.candidate.fluid_topology?.machines.map(row => row.machine_id)).toEqual([1]);
+        const next = applyRepeatedUnitConversion(form, plan);
+        expect(next).not.toBeNull();
+        expect(formDataToConfig(next!)).toEqual(plan.candidate);
+    });
+
+    it('drop the connections of two copies on one shared pool, and the form keeps them for the notice', () => {
+        const form = copiedFluidBuild(true);
         const plan = planRepeatedUnitConversion(formDataToConfig(form));
         expect(plan.kind).toBe('available');
         if (plan.kind !== 'available') return;
