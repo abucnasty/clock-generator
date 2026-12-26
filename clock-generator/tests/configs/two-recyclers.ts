@@ -8,6 +8,8 @@ export interface Recycler {
     readonly id: 1 | 2;
     readonly crafting_speed: number;
     readonly productivity?: number;
+    /** The stack size of the inserter that feeds it: its hand of circuits (default 16) */
+    readonly hand?: number;
 }
 
 /**
@@ -17,6 +19,7 @@ export interface Recycler {
 export function twoRecyclers(recyclers: readonly Recycler[], items_per_second: number, own_cars = false) {
     const carOf = (id: number) => own_cars && id === 2 ? 4 : 2;
     const legendary = { prototype: "stack-inserter", quality: "legendary", stack_size: 16 };
+    const feeding = (id: number, hand = 16) => ({ id, source: chest(1), sink: machine(id), ...legendary, stack_size: hand });
     const emptying = (id: number, car: number) => ({ id, source: chest(car), sink: chest(3), prototype: "bulk-inserter", quality: "legendary", stack_size: 12, filters: RESULTS });
     return ConfigSchema.parse({
         format: 2, setpoint: { item: CIRCUIT, items_per_second, copies: 1, counts: "destroyed" },
@@ -25,7 +28,7 @@ export function twoRecyclers(recyclers: readonly Recycler[], items_per_second: n
         belts: [],
         chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: CIRCUIT, request_count: 100 }] }, { id: 2, type: "car" },
             { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, ...(own_cars ? [{ id: 4, type: "car" }] : [])],
-        inserters: [{ id: 1, source: chest(1), sink: machine(1), ...legendary }, { id: 2, source: chest(1), sink: machine(2), ...legendary },
+        inserters: [feeding(1, recyclers.find(r => r.id === 1)?.hand), feeding(2, recyclers.find(r => r.id === 2)?.hand),
             emptying(3, 2), ...(own_cars ? [emptying(4, 4)] : [])],
     });
 }

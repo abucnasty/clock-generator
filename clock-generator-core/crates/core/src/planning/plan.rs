@@ -1623,9 +1623,11 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     if s.exact.is_some() {
         return Err("a target that counts an item destroyed at a rate pair (destroyedTargetBasisOf's exact periods)".into());
     }
-    let hand = b.bringing_in(machines[0], item)[0].hand_for(item);
+    let hand_of = |m: &PlanMachine| b.bringing_in(m, item)[0].hand_for(item);
+    // one hand into each machine, each of its own size
+    let items_per_hand: f64 = machines.iter().map(|m| hand_of(m)).sum();
     let rate = parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?;
-    let ticks_per_hand = parse(hand)?.div(&rate.div(&parse(machines.len() as f64)?)?)?;
+    let ticks_per_hand = parse(items_per_hand)?.div(&rate)?;
     let mut base_hands = 1.0;
     while base_hands < MAX_DESTROYED_CYCLE_HANDS && ticks_per_hand.mul(&parse(base_hands)?)?.denominator() != 1.0 {
         base_hands += 1.0;
@@ -1644,7 +1646,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     let transfers = balance_destroyed(&view, &machines, item, &parse(whole_hands)?)?;
     let cycle_ticks = ticks_per_hand.mul(&parse(base_hands)?)?.to_decimal();
     let whole_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?.to_decimal();
-    let crafts_of = |m: &PlanMachine, hands: f64| -> Res<f64> { Ok(b.destroyed_crafts(m, item, &parse(hands * hand)?)?.to_decimal()) };
+    let crafts_of = |m: &PlanMachine, hands: f64| -> Res<f64> { Ok(b.destroyed_crafts(m, item, &parse(hands * hand_of(m))?)?.to_decimal()) };
     // wholeHandsFit: the first machine whose results do not come out in whole hands
     let mut too_slow: Option<&PlanMachine> = None;
     for m in &machines {
@@ -2305,3 +2307,6 @@ mod shared_result_hand_tests;
 #[cfg(test)]
 #[path = "slow_results_tests.rs"]
 mod slow_results_tests;
+#[cfg(test)]
+#[path = "recycler_hands_tests.rs"]
+mod recycler_hands_tests;

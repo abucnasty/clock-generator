@@ -40,4 +40,15 @@ describe("the at-target rates of a machine that places its results itself", () =
             expect(rates.get(2)!.crafting_share).toBeCloseTo(1.5 / 14.4, 9);
         }
     });
+
+    it("are for two recyclers whose feeding hands differ each one's part of the plan, in either order", () => {
+        // 24 circuits a cycle of 360 ticks: 16 circuits in one hand of 16 and 8 in one of 8, so the cycle's hands are (16 + 8) / 4 a second
+        const feeding_hands: Recycler[] = [{ id: 1, crafting_speed: 1, hand: 16 }, { id: 2, crafting_speed: 0.6, hand: 8 }];
+        const forward = ratesOf(feeding_hands);
+        const backward = ratesOf([...feeding_hands].reverse());
+        expect(backward).toEqual(forward);
+        expect(forward.get(1)!.output_rate_per_second).toBeCloseTo(2, 9);
+        expect(forward.get(2)!.output_rate_per_second).toBeCloseTo(1, 9);
+        expect(forward.get(1)!.output_rate_per_second + forward.get(2)!.output_rate_per_second).toBeCloseTo(3, 9);
+    });
 });

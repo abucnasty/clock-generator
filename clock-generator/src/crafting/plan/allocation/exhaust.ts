@@ -27,8 +27,9 @@ const MAX_DESTROYED_CYCLE_HANDS = 1000;
 export interface DestroyedTargetBasis {
     readonly item: ItemRef;
     readonly machines: readonly Machine[];
-    readonly hand: number;
-    /** Ticks a hand lasts at the target rate of one machine */
+    /** The hand that brings the item into each machine, of its own inserter's size */
+    readonly hand_of: ReadonlyMap<Machine, number>;
+    /** Ticks that one hand into each machine lasts at the target rate */
     readonly ticks_per_hand: Fraction;
     /** The fewest hands brought into each machine that last a whole number of ticks */
     readonly base_hands: number;
@@ -49,17 +50,19 @@ export function destroyedTargetBasisOf(
     const target = { item, counts: target_production_rate.counts };
     const machines = targetMachinesOf(target, entity_registry);
     assert(machines.length > 0, `No machine takes ${itemLabel(item)} in from outside the build to destroy it`);
-    const hand = handSizeFor(targetInsertersOf(machines[0], target, entity_registry)[0], item);
+    const hand_of = new Map(machines.map(machine => [machine, handSizeFor(targetInsertersOf(machine, target, entity_registry)[0], item)]));
+    // one hand into each machine, each of its own size
+    const items_per_hand = [...hand_of.values()].reduce((sum, hand) => sum + hand, 0);
     const rate = target_production_rate.machine_production_rate.amount_per_tick;
     const exact = target_production_rate.exact_setpoint;
     const ticks_per_hand = exact
-        ? exactPeriod(exact, [hand, machines.length, rate.get_denominator], [rate.get_numerator], "destroyed hand")
-        : fraction(hand).divide(rate.divide(machines.length));
+        ? exactPeriod(exact, [items_per_hand, rate.get_denominator], [rate.get_numerator], "destroyed hand")
+        : fraction(items_per_hand).divide(rate);
     let base_hands = exact ? Math.min(ticks_per_hand.get_denominator, MAX_DESTROYED_CYCLE_HANDS) : 1;
     while (!exact && base_hands < MAX_DESTROYED_CYCLE_HANDS && ticks_per_hand.multiply(base_hands).get_denominator !== 1) {
         base_hands++;
     }
-    return { item, machines, hand, ticks_per_hand, base_hands, forced: config_overrides.terminal_swing_count };
+    return { item, machines, hand_of, ticks_per_hand, base_hands, forced: config_overrides.terminal_swing_count };
 }
 
 /**
@@ -87,9 +90,9 @@ export function exhaustDecisionOf(
     config_overrides: Partial<ConfigOverrides>,
     basis: DestroyedTargetBasis = destroyedTargetBasisOf(target_production_rate, entity_registry, config_overrides),
 ): ExhaustDecision {
-    const { item, machines, hand, ticks_per_hand, base_hands, forced } = basis;
+    const { item, machines, hand_of, ticks_per_hand, base_hands, forced } = basis;
     assertSeparateResultHands(machines, entity_registry);
-    const craftsOf = (machine: Machine, hands: number) => destroyedTargetCrafts(machine, entity_registry, item, fraction(hands * hand)).toDecimal();
+    const craftsOf = (machine: Machine, hands: number) => destroyedTargetCrafts(machine, entity_registry, item, fraction(hands * hand_of.get(machine)!)).toDecimal();
     const whole_hands = forced ?? base_hands;
     const whole_transfers = transfersOfBalance(destroyedTargetBalance([...machines], entity_registry, config, item, fraction(whole_hands),
         (machine, brought) => destroyedTargetCrafts(machine, entity_registry, item, brought)), entity_registry);
@@ -103,7 +106,7 @@ export function exhaustDecisionOf(
     const terms: ExhaustTerms = {
         item,
         machines: machines.map(machine => machine.entity_id.number),
-        hand,
+        hand: hand_of.get(machines[0])!,
         ticks_per_hand: { numerator: ticks_per_hand.get_numerator, denominator: ticks_per_hand.get_denominator },
         base_hands,
         forced: forced ?? null,

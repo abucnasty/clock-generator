@@ -156,6 +156,7 @@ export interface ExhaustTerms {
     readonly item: ItemRef;
     /** The machines that destroy it, by number */
     readonly machines: readonly number[];
+    /** The hand of the first machine's inserter; each machine's hand is its own inserter's */
     readonly hand: number;
     readonly ticks_per_hand: FactsRatio;
     /** The fewest hands a cycle that last whole ticks */
