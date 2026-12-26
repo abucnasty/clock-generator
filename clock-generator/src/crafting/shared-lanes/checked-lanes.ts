@@ -429,7 +429,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
         const output_inserter = outputInserterOf(config);
         const swinger = (copy: number) => output_inserter === undefined ? `the output inserter of copy ${copy}` : inserterOfCopy(output_inserter, copy, build);
         const same = at_join.every(it => it.missed === at_join[0].missed && it.swings === at_join[0].swings && it.held_hands === at_join[0].held_hands && it.hands === at_join[0].hands);
-        // the output belt run alone, with no lane taken from: the output inserters of each copy together, in line or on side belts
+        // a copy behind on the output belt itself, not by a taker short on a lane: the output inserters of each copy together, in line or on side belts
         const on_belt = losses.some(loss => loss.on_output_belt === true);
         const inserters = (copy: number) => `the output inserters of ${config.setpoint.copies > 1 ? `copy ${copy}` : "the build"}`;
         if (on_belt) {
@@ -439,7 +439,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
             const output_swings = at_join.map(it => ({ copy: it.copy, of: losses.filter(loss => loss.copy === it.copy).map(factsOf).find(facts => facts?.output_swings !== undefined)?.output_swings }));
             const swings: MissedSwings | undefined = output_swings.every(it => it.of !== undefined)
                 ? { kind: "join", side_belt: config.output_belt?.side_belt !== undefined, copies: output_swings.map(it => ({ copy: it.copy, window_cycles: it.of!.made.length, made: [...it.of!.made], gives: it.of!.gives })) } : undefined;
-            const namedBy = (copy: number) => losses.find(loss => loss.copy === copy)?.inserter_id ?? 0;
+            const namedBy = (copy: number) => losses.find(loss => loss.copy === copy && loss.on_output_belt === true)?.inserter_id ?? output_inserter ?? 0;
             return {
                 kind,
                 headline: { text: missedSentence(at_join), data: { copies: at_join.map(({ copy, missed, swings }) => ({ copy, missed, swings })) } },

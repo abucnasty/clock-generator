@@ -72,7 +72,9 @@ import { FillOfOpening, laneFillOf, SharedLanesForLog } from './shared-lane-log'
  * more with each output inserter on a tile of its own (the run before the output belt). Where the output belt makes the
  * entity the loss names further behind by more than one craft or hand, the loss says that its join is full
  * (`join_full`), not that the lane gives it too few items; else it names the lane, and gives the held hands beside it
- * (`side_belt_waits`).
+ * (`side_belt_waits`). A copy's output inserter can miss swings at the output belt with no taker of the copy short: each
+ * judged run is read for that as the run on the output belt alone is (below), and a copy whose full join no loss names yet
+ * gets that loss, after those of the lanes.
  *
  * A build that states its output belt and shares no lane the model runs is run on its output belt alone
  * (`judgedOnOutputBelt`): with no taker, a copy's output inserter behind its target there, by the output belt, is the loss.
@@ -216,7 +218,7 @@ export interface SharedLaneLoss {
      */
     join_full?: JoinFull;
     /**
-     * Where the copies share no lane the check runs and the config states its output belt (`judgedOnOutputBelt`): the loss
+     * Where the config states its output belt and no taker's loss names the copy's full join (`outputBeltLossesOf`): the loss
      * is that of the copy's output inserters on the output belt, not of a taker. `inserter_id` is its output inserter furthest
      * behind; `belt_id` the belt it drops onto, and `lane` the first lane of it with the target's item; `items` and `swings`
      * its output inserters' over the judged window cycles, against the run with each on a tile of its own (`alone_items`,
