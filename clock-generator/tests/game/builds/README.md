@@ -889,8 +889,8 @@ BELT_SPEED_CAPTURE_DIR=.scratch/utility-science-480-lds-foundry-chain-new BELT_C
 modules a second over 6 copies; the scaffold is one copy, 13.33 a second, 16 modules in a window cycle of 72 ticks) on the sample's scaffold.
 The clock is the one the generator selected before Coordinated Sources: the windows of `src/crafting/candidates/round-robin-polling.ts` (hands rounded up where they are fractional,
 the order of the chain of machines), made without a search. The record now selects `coordinated_sources` for this build (72
-ticks, 620 wakeups a minute). [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) holds 50 window cycles of that clock before its
-losses and 50 after. [The long run](#the-productivity-module-chain-over-400-window-cycles) holds 410 of the same clock with tightened windows, which was selected before. The harness wires it to the 14 inserters of the build. The protocol is the
+ticks, 790 wakeups a minute, those at the chests counted). [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) holds 50 window cycles of that clock before its
+losses and 50 after. [The long run](#the-productivity-module-chain-over-400-window-cycles) holds 410 of the clock with tightened windows that was selected before. The harness wires it to the 14 inserters of the build. The protocol is the
 family's with the losses the build has, each long enough to be felt, since the build holds stock: 63 whole window cycles, then the coal
 cut for 40 window cycles (the inserter that puts the coal on the belt is switched off and the belt emptied; the output first falls short
 about 33 window cycles in), the output loader taken away for 24 (the output belt takes about 11 window cycles of modules before it is full) and
@@ -973,7 +973,7 @@ Recorded at Factorio 2.1.24, all six holding their target on every copy and reco
 | --- | --- | --- | --- | --- | --- |
 | `AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING` | Pitch Pickups (72) | 9 of 9 | 50 / 50 | 7,292 | 17,736 |
 | `FLYING_ROBOT_FRAME_80` | Moved Output Swing (288) | 12 of 12 | 12 / 12 | 7,056 | 25,260 |
-| `PRODUCTIVITY_MODULE_80_CHEST_CHAIN` | Coordinated Sources (72) | 1 of 6 | 50 / 50 | 7,436 | 27,145 |
+| `PRODUCTIVITY_MODULE_80_CHEST_CHAIN` | Coordinated Sources (72) | 1 of 6 | 50 / 50 | 7,436 | 27,073 |
 | `ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED` | Coordinated Sources (40) | 2 of 5 | 90 / 90 | 7,200 | 32,427 |
 | `PROCESSING_UNIT_15_CHEST_FED` | Euclidean Swings (384) | 1 of 1 | 9 / 9 | 7,074 | 19,010 |
 | `LOGISTIC_SCIENCE_240` | Takt Batches (176) | 22 of 11 (two rows) | 20 / 20 | 7,193 | 20,041 |
@@ -984,7 +984,7 @@ Recorded at Factorio 2.1.24, all six holding their target on every copy and reco
   (`start: "backpressure"`, see "Loop builds and the backpressure start" below): the lock holds the clocked inserters off, the unclocked part fills and runs until every
   machine made the same in two windows of 3,600 ticks, and the lock opens at the clock's first tick. The values in the table for those five are the runs from that
   start (Factorio 2.1.24, 2026-11-19, each repeated on a second run with the same result on every copy, window cycle and loss); the runs from the plain staged start
-  before it differed by at most two ticks in steady state and in the last recovery. Every copy built holds its share in every whole window cycle checked, before and after the losses.
+  before it differed by at most two ticks in steady state and in the last recovery. The productivity module chain was recorded again since, once, on [the clock selected now](#the-clocks-that-the-wakeups-at-containers-moved). Every copy built holds its share in every whole window cycle checked, before and after the losses.
 - The first pick is "no recovery" in the simulator (copper plate stops arriving on the copies that share a lane). In the game all nine copies keep their rate and
   the output comes back after that loss, so the game and the simulator differ, as for utility science 120 above.
 - Named limits: the scaffold of the productivity module chain holds one copy of the job's six, and that of the electromagnetic science recycler build two of five (it is recorded on five copies below, "The stamped scaffolds of the job's copies"); the
@@ -1371,6 +1371,7 @@ clock in [missing-recordings-clock-controls.json](missing-recordings-clock-contr
 An inserter that waits at a container is in sleep, and a take or a drop there wakes it for the next tick. A machine also wakes one that holds a part of a hand for it.
 With this repaired in the simulator, sixteen recorded cases got another clock.
 Each clock was recorded once on Factorio 2.1.24, with `CLOCK_RECORDING_CACHE=off`. The start and the losses are those of the case.
+The wagon cases of the first row and `lithium-silo-selected-staged` have [another clock since](#the-clocks-that-the-wakeups-at-containers-moved), so their rows here are of the clocks before.
 Fifteen hold. The lithium clock with 7 output swings reaches no steady state within 36,000 ticks, as before, and the simulator does not hold it either.
 
 | Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
@@ -1410,3 +1411,20 @@ A loss that ends before the minute's output has fallen far takes less.
 The summaries of the clocks before are in the `*-clock-history-controls.json` file of each family.
 
 What the recordings do not show: a second run of a case, another start, or a loss that comes less often than the window cycles recorded.
+
+## The clocks that the wakeups at containers moved
+
+The clocks are also ranked by the wakeups at containers ([wake-ups.md](../../../docs/wake-ups.md#at-a-container)). With that, five recorded cases got another clock.
+Each was recorded once on Factorio 2.1.24, uncached, from the backpressure start and with the losses of the case. All five hold.
+
+| Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
+| --- | --- | ---: | --- | --- |
+| `container-wagon-normal`, `-legendary` | Takt Batches Observed (192, `d3dd0c6a`) | 7,056 | 288 of 288 | 3,754, 3,754, 3,754 |
+| `container-wagon-filtered` | Takt Batches Observed (192, `430c6ae1`) | 7,056 | 288 of 288 | 3,754, 3,754, 3,754 |
+| `lithium-silo-selected-staged` | Euclidean Swings (1,080, `54659686`) | 6,840 | 4,320 of 4,320 | 4,065, 5,093, 4,065 |
+| `productivity-module-80-chest-chain` (1 of 6 copies) | Coordinated Sources (72, `3453dc46`) | 7,436 | 800 of 800 | 4,097, 3,896, 3,915 |
+
+- **After the blocked output** the lithium build takes 5,093 ticks to recover, where the clock before took 3,656.
+- **The chain** makes its 16 modules in each of the 50 window cycles before the losses and of the 50 after them.
+
+What the recordings do not show: the wakeups (nobody counted them in the game), a second run, another start, other losses, or the other five copies of the chain.

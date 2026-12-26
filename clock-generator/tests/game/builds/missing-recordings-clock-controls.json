@@ -2104,10 +2104,10 @@
   "productivity-module-80-chest-chain": {
    "recorded": {
     "pr": 0,
-    "commit": "aa0eb4c8",
-    "frozen_head": "aa0eb4c8",
-    "note": "Recorded from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The clock was selected then and is selected again. Its hash was 99e946cc4272 in the form from before the hashes of uncompressed JSON (#1334).",
-    "clock_sha256": "0ab63e037aa3513a5d1189fa76e9150a81c5bc0b2b6b016d56adc6a459f1ebe0",
+    "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
+    "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
+    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "clock_sha256": "3453dc46826d79a36e77d7d57a2aab891b4826f862d6ab327e6eccc7f7f03f7e",
     "clock_basis": "capture"
    },
    "native": {
@@ -2141,21 +2141,21 @@
       "start": 11036,
       "drop": 13347,
       "release": 13347,
-      "recovered": 17804
+      "recovered": 17444
      },
      {
       "kind": "block output",
-      "start": 17804,
-      "drop": 19073,
-      "release": 19073,
-      "recovered": 22969
+      "start": 17444,
+      "drop": 18713,
+      "release": 18713,
+      "recovered": 22609
      },
      {
       "kind": "stop casting-iron",
-      "start": 22969,
-      "drop": 23478,
-      "release": 23478,
-      "recovered": 27145
+      "start": 22609,
+      "drop": 23158,
+      "release": 23158,
+      "recovered": 27073
      }
     ],
     "stock": {
@@ -2164,7 +2164,7 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 27145
+    "ended": 27073
    },
    "generation": {
     "period": 72,
@@ -2176,7 +2176,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "0ab63e037aa3513a5d1189fa76e9150a81c5bc0b2b6b016d56adc6a459f1ebe0"
+    "clock_sha256": "3453dc46826d79a36e77d7d57a2aab891b4826f862d6ab327e6eccc7f7f03f7e"
    }
   },
   "rocket-fuel-60": {

@@ -118,10 +118,10 @@
     "lithium-silo-selected-staged": {
       "recorded": {
         "pr": 0,
-        "commit": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
-        "frozen_head": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
+        "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
+        "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
-        "clock_sha256": "659169f8acc8e4dea27b02701ce6f218e1245a4f7fdae10ddd726bd77ef9342c",
+        "clock_sha256": "54659686b2283fc8f6540628237968fe35c2b2a1d5ae7687b5752c5811b1fad0",
         "clock_basis": "capture"
       },
       "native": {
@@ -162,23 +162,23 @@
             "start": 14876,
             "drop": 15741,
             "release": 15741,
-            "recovered": 19397
+            "recovered": 20834
           },
           {
             "kind": "cut holmium-plate",
-            "start": 19397,
-            "drop": 20111,
-            "release": 20111,
-            "recovered": 24074
+            "start": 20834,
+            "drop": 21611,
+            "release": 21611,
+            "recovered": 25676
           }
         ],
         "stock": {
           "lowest": 66,
-          "end": 262,
+          "end": 118,
           "holds": true
         },
         "result": "holds",
-        "ended": 24074
+        "ended": 25676
       },
       "generation": {
         "period": 1080,
@@ -190,7 +190,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "659169f8acc8e4dea27b02701ce6f218e1245a4f7fdae10ddd726bd77ef9342c"
+        "clock_sha256": "54659686b2283fc8f6540628237968fe35c2b2a1d5ae7687b5752c5811b1fad0"
       }
     }
   }
