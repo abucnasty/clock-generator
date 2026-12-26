@@ -138,6 +138,7 @@
  "src/crafting/plan/core-run-wire.test.ts",
  "src/crafting/plan/core-stock.test.ts",
  "src/crafting/plan/feasibility/feasibility-samples.test.ts",
+ "src/crafting/plan/feasibility/one-supplier.test.ts",
  "src/crafting/plan/feasibility/utilization.test.ts",
  "src/crafting/plan/fuel-room-retry.test.ts",
  "src/crafting/plan/ghost-windows.test.ts",

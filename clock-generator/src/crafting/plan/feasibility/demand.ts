@@ -11,16 +11,18 @@ import { ItemSet, ItemMap, sameItem, type ItemRef } from "../../../data/item-ref
  *   group's inputs at its crafts. A demand is carried by its edges; it is fed from its roots, found by walking back from
  *   its edges through the ports that pass the item on: a producer group, a lane that brings the item from outside (at most
  *   its ceiling), or a source of no known bound (an infinity chest, a chest or lane nothing fills).
- * - **Crafts.** A demand whose roots are one producer group and bounded lanes is charged to that group, less what the
- *   lanes can bring; any other demand is charged to nobody (the split is the planner's, and the sums are checked on their
- *   own). The groups are walked in the reverse of the graph's order, so a group's consumers are charged before it; the
- *   groups of a loop are solved together as one exact linear system (as a loop of machines is in plan/balance.ts).
+ * - **Crafts.** A demand whose roots are machines of one producer group and bounded lanes is charged to those machines,
+ *   less what the lanes can bring. An input is charged so for each set of its consumer's machines: they must craft what
+ *   the others cannot, whatever feeds those. Any other demand is charged to nobody (the split is the planner's, and the
+ *   sums are checked on their own). A group is walked after every group that charges it; groups that charge each other in
+ *   a loop are solved together as one exact linear system (as a loop of machines is in plan/balance.ts).
  *   Where the system is an M-matrix its solution is the least crafts the loop can run at; where it is not, and a
  *   certificate shows the loop cannot make what is asked of it, the loop is a trap (S3).
  */
 import Fraction, { fraction } from "../../../data-types/fraction";
 import type { DrillNode, FactsRatio, LaneNode, MachineNode, PlannerFacts, PlannerNode } from "../../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../../data-types/planner-graph";
+import { condense } from "../../graph/components";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Exact arithmetic; null is a bound nobody knows, which never refuses
@@ -71,6 +73,8 @@ export interface ProducerGroup {
 export interface Roots {
     /** Producer groups, by key */
     readonly producers: ReadonlySet<string>;
+    /** The machines (or drills) of those groups that it comes from, by key */
+    readonly makers: ReadonlySet<string>;
     /** Lane ports that bring the item from outside, each at most its lane's ceiling */
     readonly lanes: ReadonlyMap<string, Fraction>;
     /** A source of no known bound: an infinity chest that gives the item, a chest or lane nothing fills */
@@ -219,6 +223,7 @@ export function laneBrings(node: PlannerNode, item: ItemRef): boolean {
 /** The roots of an item at a vertex: a producer, a lane from outside, or what feeds a port that passes it on */
 export function rootsOf(view: BuildView, vertices: readonly string[], item: ItemRef): Roots {
     const producers = new Set<string>();
+    const makers = new Set<string>();
     const lanes = new Map<string, Fraction>();
     let unbounded = false;
     const seen = new Set<string>();
@@ -232,8 +237,10 @@ export function rootsOf(view: BuildView, vertices: readonly string[], item: Item
         }
         if (node.kind === "machine" || node.kind === "drill") {
             const group = view.group_of.get(node.key)!;
-            if (group.yields.has(item)) producers.add(group.key);
-            else unbounded = true;
+            if (group.yields.has(item)) {
+                producers.add(group.key);
+                makers.add(node.key);
+            } else unbounded = true;
             return;
         }
         const fed = (view.into.get(vertex) ?? []).filter(edge => sameItem(edge.item, item));
@@ -251,7 +258,72 @@ export function rootsOf(view: BuildView, vertices: readonly string[], item: Item
         for (const edge of fed) edge.from_ports.forEach(walk);
     };
     vertices.forEach(walk);
-    return { producers, lanes, unbounded };
+    return { producers, makers, lanes, unbounded };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What a machine can make at most
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Whether an item an edge carries leaves the build or is used up: the edge is terminal, it drops into a machine (which
+ * takes it in as an ingredient or fuel: `lands_in` is not null), or into a port it leaves from in turn
+ */
+export function leaks(view: BuildView, edge: GraphEdge, seen: Set<string>): boolean {
+    if (edge.terminal !== null) return true;
+    if (!edge.to.includes("#")) return true;
+    if (seen.has(edge.to)) return false;
+    seen.add(edge.to);
+    return (view.out_of.get(edge.to) ?? []).some(out => sameItem(out.item, edge.item) && leaks(view, out, seen));
+}
+
+/** The most items a second edges carry: the sum of their ceilings; null where one has none (a placement, a null floor) */
+export const ceilingOf = (edges: readonly GraphEdge[]): Fraction | null => sumOf(edges.map(edge => edge.ceiling === null ? null : exact(edge.ceiling)));
+
+/** What limits one machine: its crafts a second, or the edges of one input or result */
+export interface MachineLimit {
+    readonly kind: "crafts" | "input" | "output";
+    readonly item: ItemRef | null;
+    readonly edges: readonly GraphEdge[];
+    readonly per_craft: Fraction | null;
+}
+
+export interface MachineCapacity {
+    readonly member: ProducerNode;
+    readonly crafts: Fraction;
+    readonly limit: MachineLimit;
+}
+
+/**
+ * The most crafts a second a machine (or a drill) makes: the least of its crafts a second, each input's edges over what
+ * a craft takes, and each result's edges out of it over what a craft makes. An edge into a port its item never leaves
+ * carries nothing for good; a result that spoils is left out (it can leave as its spoil); a bound nobody knows is left out.
+ */
+function machineCapacityOf(view: BuildView, member: ProducerNode): MachineCapacity {
+    let best: MachineCapacity = { member, crafts: exact(member.production.crafts_per_second), limit: { kind: "crafts", item: null, edges: [], per_craft: null } };
+    const consider = (crafts: Fraction | null, limit: MachineLimit) => {
+        if (crafts !== null && above(best.crafts, crafts)) best = { member, crafts, limit };
+    };
+    for (const [item, per_craft] of takesPerCraft(view, member)) {
+        // what the machine holds may spoil into the input: it then comes without an edge
+        if (spoilsInto(member, item)) continue;
+        const edges = (view.into.get(member.key) ?? []).filter(edge => sameItem(edge.item, item));
+        consider(ceilingOf(edges)?.divide(per_craft) ?? null, { kind: "input", item, edges, per_craft });
+    }
+    for (const [item, made] of view.group_of.get(member.key)!.yields) {
+        if (!resultMustLeaveByEdge(member, item)) continue;
+        const edges = (view.out_of.get(member.key) ?? []).filter(edge => sameItem(edge.item, item) && leaks(view, edge, new Set()));
+        consider(ceilingOf(edges)?.divide(made) ?? null, { kind: "output", item, edges, per_craft: made });
+    }
+    return best;
+}
+
+/** The most crafts a second some machines of a group make together. Each fluid producer does one base craft per cycle: its rate is its peers' */
+export function capacityOfMembers(capacities: ReadonlyMap<string, MachineCapacity>, group: ProducerGroup, members: readonly ProducerNode[]): Fraction {
+    const crafts = (its: readonly ProducerNode[]) => its.map(member => capacities.get(member.key)!.crafts);
+    return group.members[0].yield.results.some(result => result.product_kind === "fluid")
+        ? crafts(group.members).reduce((a, b) => above(a, b) ? b : a).multiply(members.length)
+        : crafts(members).reduce((sum, limit) => sum.add(limit), ZERO);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -313,12 +385,23 @@ export interface CraftsBasis {
     readonly how: "made" | "loop" | "destroyed";
 }
 
+/** What some machines of a group must craft a second between them: they alone can make something the build needs */
+export interface PartNeed {
+    readonly members: readonly ProducerNode[];
+    readonly crafts: Fraction;
+    readonly basis: CraftsBasis;
+}
+
 export interface DemandResult {
     readonly view: BuildView;
     /** The least crafts a second of each group, by key */
     readonly crafts: ReadonlyMap<string, Fraction>;
     /** Why, for each group with crafts above zero */
     readonly basis: ReadonlyMap<string, CraftsBasis>;
+    /** What the machines of a part of a group must craft, by the group's key; the whole group is in `crafts` */
+    readonly parts: ReadonlyMap<string, readonly PartNeed[]>;
+    /** The most each machine (or drill) crafts, by its key */
+    readonly capacities: ReadonlyMap<string, MachineCapacity>;
     /** What a craft of each group takes, at least, of each item (the least over its machines) */
     readonly takes: ReadonlyMap<string, ItemMap<Fraction>>;
     readonly demands: readonly Demand[];
@@ -339,13 +422,48 @@ interface DemandSkeleton {
     readonly belt: string | null;
 }
 
-/** A demand's charge to its one producer group: the amount less what its lanes from outside can bring */
+/** A demand's charge to the machines of one producer group: what its takers need less what their lanes from outside can bring */
 interface Charge {
-    readonly group: string;
     readonly item: ItemRef;
     readonly skeleton: DemandSkeleton;
-    /** What the lanes from outside can bring */
+    /** For an input, the consumer's machines that have no other supply */
+    readonly takers: ReadonlySet<string>;
+    /** The machines of the group that feed them */
+    readonly makers: ReadonlySet<string>;
+    /** What the lanes from outside can bring them */
     readonly lanes: Fraction;
+}
+
+/** Up to so many kinds of supply every set of them is charged; above it each kind alone and all together, a lower bound still */
+const MOST_KINDS_IN_SETS = 6;
+
+/** Every non-empty set of some kinds of supply that is charged */
+function setsOf<T>(kinds: readonly T[]): T[][] {
+    if (kinds.length > MOST_KINDS_IN_SETS) return [...kinds.map(kind => [kind]), [...kinds]];
+    return kinds.reduce<T[][]>((sets, kind) => [...sets, ...sets.map(set => [...set, kind])], [[]]).slice(1);
+}
+
+/** The charges of a demand to a producer group, one for each set of its takers that only the group and bounded lanes feed */
+function chargesTo(view: BuildView, skeleton: DemandSkeleton, producer: string): Charge[] {
+    if (skeleton.kind === "destroyed" || !skeleton.roots.producers.has(producer)) return [];
+    const kinds = new Map<string, { takers: string[]; roots: Roots }>();
+    const consumer = view.groups.find(group => group.key === skeleton.consumer);
+    if (consumer === undefined) kinds.set("", { takers: [], roots: skeleton.roots });
+    for (const { key } of consumer?.members ?? []) {
+        const roots = rootsOf(view, skeleton.edges.filter(edge => edge.to === key).flatMap(edge => edge.from_ports), skeleton.item);
+        const signature = JSON.stringify([[...roots.makers].sort(), [...roots.lanes.keys()].sort(), roots.unbounded]);
+        const kind = kinds.get(signature);
+        if (kind === undefined) kinds.set(signature, { takers: [key], roots });
+        else kind.takers.push(key);
+    }
+    const only = [...kinds.values()].filter(({ roots }) => !roots.unbounded && [...roots.producers].every(key => key === producer));
+    return setsOf(only).map(set => ({
+        item: skeleton.item,
+        skeleton,
+        takers: new Set(set.flatMap(kind => kind.takers)),
+        makers: new Set(set.flatMap(kind => [...kind.roots.makers])),
+        lanes: sumOf([...new Map(set.flatMap(kind => [...kind.roots.lanes])).values()])!,
+    })).filter(charge => charge.makers.size > 0);
 }
 
 function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fraction>>): DemandSkeleton[] {
@@ -495,86 +613,98 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
         }
     }
 
-    const charges: Charge[] = skeletons.flatMap(skeleton => {
-        const { roots } = skeleton;
-        if (skeleton.kind === "destroyed" || roots.unbounded || roots.producers.size !== 1) return [];
-        return [{ group: [...roots.producers][0], item: skeleton.item, skeleton, lanes: sumOf([...roots.lanes.values()])! }];
-    });
+    // each group's charges, those of one demand together: only the largest of them counts
+    const charges = new Map(view.groups.map(group => [group.key, skeletons
+        .map(skeleton => chargesTo(view, skeleton, group.key)).filter(of => of.length > 0)] as const));
+    // the sets of a group's machines that something comes from alone, but for the whole group
+    const part_makers = new Map(view.groups.map(group => {
+        const sets = new Map(charges.get(group.key)!.flat().map(({ makers }) => [[...makers].sort().join(), makers] as const));
+        return [group.key, [...sets.values()].filter(makers => makers.size < group.members.length)] as const;
+    }));
+    const parts = new Map<string, readonly PartNeed[]>();
+    const capacities = new Map(view.groups.flatMap(group => group.members).map(member => [member.key, machineCapacityOf(view, member)] as const));
 
-    // units: the groups of one loop are solved together; a unit sits in the order where its first vertex does
-    const position = new Map<string, number>();
-    graph.order.forEach((key, at) => position.set(key, at));
-    for (const component of graph.components) {
-        for (const member of component.members) position.set(member, position.get(component.key)!);
-    }
-    const unit_of = new Map(view.groups.map(group => [group.key, group.key]));
-    const find = (key: string): string => unit_of.get(key) === key ? key : find(unit_of.get(key)!);
-    for (const component of graph.components) {
-        const keys = component.members.flatMap(member => view.group_of.has(member) ? [view.group_of.get(member)!.key] : []);
-        for (const key of keys.slice(1)) unit_of.set(find(key), find(keys[0]));
-    }
-    const units = new Map<string, ProducerGroup[]>();
-    for (const group of view.groups) pushTo(units, find(group.key), group);
-    const firstOf = (unit: readonly ProducerGroup[]) => Math.min(...unit.flatMap(group => group.members.map(member => position.get(member.key) ?? Infinity)));
-    const ordered = [...units.values()].sort((a, b) => firstOf(b) - firstOf(a));
+    /**
+     * What the takers of a charge must craft: what the group, or a part of it, must craft and its other machines cannot.
+     * Some of the group are charged no more than they can craft: past that they are too slow themselves, not their supplier
+     */
+    const craftsOfTakers = (consumer: string, takers: ReadonlySet<string>): Fraction => {
+        const group = view.groups.find(it => it.key === consumer)!;
+        const most = [{ members: group.members, crafts: crafts.get(consumer)! }, ...parts.get(consumer) ?? []]
+            .map(need => less(need.crafts, capacityOfMembers(capacities, group, need.members.filter(member => !takers.has(member.key)))))
+            .reduce(larger);
+        return takers.size === group.members.length ? most
+            : lowest(most, capacityOfMembers(capacities, group, group.members.filter(member => takers.has(member.key))))!;
+    };
+    const chargeOf = ({ skeleton, takers, lanes }: Charge): Fraction =>
+        less(skeleton.fixed ?? craftsOfTakers(skeleton.consumer!, takers).multiply(skeleton.per_craft!), lanes);
+
+    // units: the groups that charge each other in a loop are solved together, after every group that charges one of them
+    const { components, order } = condense(view.groups.map(group => group.key), [...charges].flatMap(([from, of]) =>
+        of.flatMap(([{ skeleton }]) => skeleton.consumer === null ? [] : [{ from, to: skeleton.consumer }])));
+    const ordered = [...order].reverse().map(at => components[at].map(key => view.groups.find(group => group.key === key)!));
 
     const amountOf = (skeleton: DemandSkeleton): Fraction =>
         skeleton.fixed ?? crafts.get(skeleton.consumer!)!.multiply(skeleton.per_craft!);
+    const craftsOf = (it: CraftsBasis | null): Fraction => it === null ? ZERO : it.per_second.divide(it.per_craft);
     const loop_traps: LoopTrap[] = [];
     for (const unit of ordered) {
-        const inside = new Set(unit.map(group => group.key));
-        // what each item of each group is charged from outside the unit, and the coefficients of the unit's own inputs
-        // charged to it with no lane from outside (a lane makes the charge no longer linear: left out, a lower bound)
-        const outside = new Map<string, ItemMap<Fraction>>();
-        const coefficient = new Map<string, ItemMap<Map<string, Fraction>>>();
-        for (const charge of charges) {
-            if (!inside.has(charge.group)) continue;
-            const consumer = charge.skeleton.consumer;
-            if (consumer !== null && inside.has(consumer)) {
-                if (charge.lanes.get_numerator === 0) {
-                    const items = coefficient.get(charge.group) ?? new ItemMap<Map<string, Fraction>>();
-                    const consumers = items.get(charge.item) ?? new Map<string, Fraction>();
-                    consumers.set(consumer, (consumers.get(consumer) ?? ZERO).add(charge.skeleton.per_craft!));
-                    items.set(charge.item, consumers);
-                    coefficient.set(charge.group, items);
-                }
-                continue;
+        const unit_keys = new Set(unit.map(group => group.key));
+        const isInside = ({ consumer }: DemandSkeleton) => consumer !== null && unit_keys.has(consumer);
+        /** What some machines of a group are charged a second of each item, by the groups of the unit too or not */
+        const chargedTo = (group: ProducerGroup, makers: ReadonlySet<string> | null, inside: boolean): ItemMap<Fraction> => {
+            const items = new ItemMap<Fraction>();
+            for (const of of charges.get(group.key)!) {
+                if (!inside && isInside(of[0].skeleton)) continue;
+                const most = of.filter(charge => makers === null || [...charge.makers].every(key => makers.has(key))).map(chargeOf).reduce(larger, ZERO);
+                items.set(of[0].item, (items.get(of[0].item) ?? ZERO).add(most));
             }
-            const items = outside.get(charge.group) ?? new ItemMap<Fraction>();
-            items.set(charge.item, (items.get(charge.item) ?? ZERO).add(less(amountOf(charge.skeleton), charge.lanes)));
-            outside.set(charge.group, items);
-        }
-        // what a group must craft for what it is charged from outside the unit, and the target it destroys
-        const direct = (group: ProducerGroup): CraftsBasis | null => {
-            let best = destroyed.get(group.key) ?? null;
-            const fluid = target_yield.get(group.key);
-            if (fluid !== undefined) {
-                best = {
-                    item: facts.target.item,
-                    per_second: exact(facts.target.per_copy).multiply(fluid).divide(total_fluid),
-                    per_craft: group.yields.get(facts.target.item)!,
-                    how: "made",
-                };
-            }
+            return items;
+        };
+        const mostCrafts = (group: ProducerGroup, charged: ItemMap<Fraction>, start: CraftsBasis | null): CraftsBasis | null => {
+            let best = start;
             for (const [item, made] of group.yields) {
-                const per_second = outside.get(group.key)?.get(item) ?? ZERO;
-                if (best === null ? per_second.get_numerator > 0 : above(per_second.divide(made), best.per_second.divide(best.per_craft))) {
-                    best = { item, per_second, per_craft: made, how: "made" };
-                }
+                const per_second = charged.get(item) ?? ZERO;
+                if (above(per_second.divide(made), craftsOf(best))) best = { item, per_second, per_craft: made, how: "made" };
             }
             return best;
         };
-        const craftsOf = (it: CraftsBasis | null): Fraction => it === null ? ZERO : it.per_second.divide(it.per_craft);
+        // what a group must craft for what it is charged, and the target it destroys
+        const direct = (group: ProducerGroup, inside = false): CraftsBasis | null => {
+            const fluid = target_yield.get(group.key);
+            return mostCrafts(group, chargedTo(group, null, inside), fluid === undefined ? destroyed.get(group.key) ?? null : {
+                item: facts.target.item,
+                per_second: exact(facts.target.per_copy).multiply(fluid).divide(total_fluid),
+                per_craft: group.yields.get(facts.target.item)!,
+                how: "made",
+            });
+        };
+        const directParts = (group: ProducerGroup, inside = false): PartNeed[] => part_makers.get(group.key)!.flatMap(makers => {
+            const need = mostCrafts(group, chargedTo(group, makers, inside), null);
+            return need === null ? [] : [{ members: group.members.filter(member => makers.has(member.key)), crafts: craftsOf(need), basis: need }];
+        });
         const settle = (group: ProducerGroup, it: CraftsBasis | null) => {
             crafts.set(group.key, craftsOf(it));
             if (it !== null) basis.set(group.key, it);
         };
+        for (const group of unit) parts.set(group.key, directParts(group));
+        // the coefficients of the unit's own inputs charged to it whole and with no lane from outside (a lane, or a machine
+        // with another supply, makes the charge no longer linear: left out here, a lower bound)
+        const coefficient = new Map<string, ItemMap<Map<string, Fraction>>>();
+        for (const group of unit) {
+            for (const { item, skeleton, takers, lanes } of charges.get(group.key)!.flat()) {
+                if (!isInside(skeleton) || lanes.get_numerator > 0) continue;
+                const consumer = skeleton.consumer!;
+                if (takers.size < view.groups.find(it => it.key === consumer)!.members.length) continue;
+                const items = coefficient.get(group.key) ?? new ItemMap<Map<string, Fraction>>();
+                const consumers = items.get(item) ?? new Map<string, Fraction>();
+                consumers.set(consumer, (consumers.get(consumer) ?? ZERO).add(skeleton.per_craft!));
+                items.set(item, consumers);
+                coefficient.set(group.key, items);
+            }
+        }
         const looping = unit.map(group => [...group.yields.keys()].find(item =>
             coefficient.get(group.key)?.has(item) === true) ?? null);
-        if (looping.every(item => item === null)) {
-            unit.forEach(group => settle(group, direct(group)));
-            continue;
-        }
 
         // one row a group: made - taken inside the unit >= charged from outside, of its looping item; a group with none
         // is held at what it is charged directly
@@ -584,7 +714,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
             const taken = coefficient.get(group.key)?.get(item)?.get(other.key) ?? ZERO;
             return (row === column ? group.yields.get(item)! : ZERO).subtract(taken);
         }));
-        const rhs = unit.map((group, row) => looping[row] === null ? craftsOf(direct(group)) : outside.get(group.key)?.get(looping[row]!) ?? ZERO);
+        const rhs = unit.map((group, row) => looping[row] === null ? craftsOf(direct(group)) : chargedTo(group, null, false).get(looping[row]!) ?? ZERO);
         const solved = solveWithoutExchanges(matrix, rhs);
         if ("solution" in solved) {
             unit.forEach((group, row) => {
@@ -594,6 +724,15 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
                 if (item === null || !above(solution, craftsOf(alone))) settle(group, alone);
                 else settle(group, { item, per_second: solution.multiply(group.yields.get(item)!), per_craft: group.yields.get(item)!, how: "loop" });
             });
+            // the charges left out of the system, once for each step from group to group: every round is a lower bound
+            for (let round = 1; round < unit.length; round++) {
+                const next = unit.map(group => ({ group, whole: direct(group, true), of_parts: directParts(group, true) }));
+                next.forEach(({ group, whole, of_parts }, row) => {
+                    parts.set(group.key, of_parts);
+                    if (whole === null || !above(craftsOf(whole), crafts.get(group.key)!)) return;
+                    settle(group, sameItem(whole.item, looping[row]) ? { ...whole, how: "loop" } : whole);
+                });
+            }
             continue;
         }
         const certificate = infeasibilityCertificate(matrix, rhs, solved.failed_at);
@@ -614,5 +753,5 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
         key: skeleton.key, kind: skeleton.kind, item: skeleton.item, consumer: skeleton.consumer, amount: amountOf(skeleton),
         edges: skeleton.edges, roots: skeleton.roots, belt: skeleton.belt,
     }));
-    return { view, crafts, basis, takes, demands, destroyers, loop_traps };
+    return { view, crafts, basis, parts, capacities, takes, demands, destroyers, loop_traps };
 }

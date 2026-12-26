@@ -16,8 +16,11 @@ import { graphOf } from "./feasibility/assert-feasible";
 import { Cut, cutsOf, refuses } from "./feasibility/checks";
 import { above, demandOf } from "./feasibility/demand";
 
-/** The rounds that settle a cut whose need is not in proportion to the target (what a lane gives up to the others is not) */
+/** The rounds that settle a cut whose need is not in proportion to the target (what a lane or a machine gives up to the others is not) */
 const ROUNDS = 40;
+
+/** How far from 1 a ratio found along a slope may be: the noise of rounded fractions, far below the margin of `refuses` */
+const SLOPE_NOISE = fraction(1, 1_000_000_000_000);
 
 export interface TargetRateMax {
     /** The most one copy's target can be, exact */
@@ -46,9 +49,30 @@ function tightestOf(cuts: readonly Cut[]): { cut: Cut; ratio: Fraction } | null 
     return best;
 }
 
+const isOne = (ratio: Fraction, noise: Fraction): boolean => !above(ratio, noise.add(1)) && !above(fraction(1).subtract(noise), ratio);
+
+/** The tightest cut's need over its capacity at a target: above 1 it is refused */
+interface Load { readonly per_copy: Fraction; readonly load: Fraction }
+
+/**
+ * A target between one that holds and one that is refused. The line through the loads halfway and at the refused one is
+ * followed down to a load of 1, which is the maximum where no other cut takes over in between. Where one does, the next
+ * round has at most half the gap left.
+ */
+function between(facts: PlannerFacts, holds: Fraction, refused: Load): Fraction {
+    const half = refused.per_copy.subtract(holds).divide(2);
+    const middle = holds.add(half);
+    const tightest = tightestOf(cutsAt(facts, middle));
+    const fall = tightest === null ? refused.load : refused.load.subtract(fraction(1).divide(tightest.ratio));
+    if (!(fall.get_numerator > 0)) return middle;
+    const next = refused.per_copy.subtract(half.multiply(refused.load.subtract(1)).divide(fall));
+    return above(next, holds) ? next : middle;
+}
+
 /**
  * The largest target per copy that no cut of the feasibility pass is above, found by scaling the target to the tightest
- * cut until it holds (one round where every need is in proportion to the target). Null where the config's facts or
+ * cut until it holds (one round where every need is in proportion to the target). Where a need is not in proportion,
+ * scaling gives a target that holds and one that is refused, and the search closes in between them. Null where the config's facts or
  * graph cannot be built, nothing bounds the target, or the figures cannot be worked out exactly: the config is then
  * checked where it is today. Null too where a machine or a drill drops straight into a rocket silo: no target makes that build run.
  */
@@ -60,11 +84,21 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
         const { facts } = built;
         let per_copy = facts.target.per_copy.numerator > 0 ? fractionOf(facts.target.per_copy) : fraction(1);
         let tightest = tightestOf(cutsAt(facts, per_copy));
-        for (let round = 0; tightest !== null && round < ROUNDS && tightest.ratio.subtract(1).get_numerator !== 0; round++) {
-            per_copy = per_copy.multiply(tightest.ratio);
+        let holds: Fraction | null = null;
+        let refused: Load | null = null;
+        let noise = fraction(0);
+        for (let round = 0; tightest !== null && round < ROUNDS && !isOne(tightest.ratio, noise); round++) {
+            if (above(fraction(1), tightest.ratio)) refused = { per_copy, load: fraction(1).divide(tightest.ratio) };
+            else holds = per_copy;
+            if (holds !== null && refused !== null) {
+                noise = SLOPE_NOISE;
+                per_copy = between(facts, holds, refused);
+            } else {
+                per_copy = per_copy.multiply(tightest.ratio);
+            }
             tightest = tightestOf(cutsAt(facts, per_copy));
         }
-        if (tightest === null || tightest.ratio.subtract(1).get_numerator !== 0) return null;
+        if (tightest === null || !isOne(tightest.ratio, noise)) return null;
         // the maximum is the target at which no cut is refused: it holds, and a hair above it does not
         if (cutsAt(facts, per_copy).some(refuses)) return null;
         const original = fractionOf(facts.target.per_copy);
