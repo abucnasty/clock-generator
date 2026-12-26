@@ -191,6 +191,8 @@ pub struct LaneRow {
 pub struct RowFeeder {
     pub spot_tiles: f64,
     pub hand_items: f64,
+    /// What it puts down at once; the lane's stack size where a request leaves it out
+    pub drop_items: Option<f64>,
     pub rotation_ticks: f64,
     pub pickup_ticks: f64,
 }
@@ -450,9 +452,9 @@ fn lane_args(config: &Config, row: &LaneRow) -> Res<SharedLaneArgs> {
             .feeders
             .iter()
             .flatten()
-            .map(|f| FeederArgs { spot_tiles: f.spot_tiles, hand_items: f.hand_items, rotation_ticks: f.rotation_ticks, pickup_ticks: f.pickup_ticks })
+            .map(|f| FeederArgs { spot_tiles: f.spot_tiles, hand_items: f.hand_items, drop_items: f.drop_items.unwrap_or(lane_config.stack_size), rotation_ticks: f.rotation_ticks, pickup_ticks: f.pickup_ticks })
             .collect();
-        if !feeders.iter().all(|f| f.hand_items > 0.0 && f.rotation_ticks >= 0.0 && f.pickup_ticks >= 0.0) {
+        if !feeders.iter().all(|f| f.hand_items > 0.0 && f.drop_items > 0.0 && f.rotation_ticks >= 0.0 && f.pickup_ticks >= 0.0) {
             return Err(format!("belt {} lane {}: A feeder carries a hand and turns forwards", row.belt_id, row.lane));
         }
         // laneFactsOf: a stated end as it is; the end a lane's role gives is not ported

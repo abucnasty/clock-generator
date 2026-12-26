@@ -360,9 +360,11 @@ tile, copy 1 parts after 38 (#737).
 Where the config states a lane's feeders, they are its entry in place of the flow at `supply_rate`. A feeder is outside
 supply (an inserter from a chest nothing drops into, onto the belt) with a `drop` spot on the lane. The most upstream
 one stands at the lane's start, the others downstream of it by their drop positions, once for the row. Each feeder puts
-its hand down one stack a tick wherever there is room: a stack lands one belt step past the middle of the feeder's tile,
-or a quarter tile behind the next stack at or past that middle, and not where a stack stands anywhere from there up to the
-middle (a stack further upstream does not hold it back). With an empty hand the arm turns back, picks up and turns out again (its prototype's
+its hand down in drops, at most one a tick, wherever there is room. A stack inserter drops a stack of the lane's stack
+size, every other kind one item, and the last drop is what is left in the hand. The hand is the one the inserter has
+elsewhere: no more than the item stacks to, and for a stack inserter whole belt stacks where it holds at least one. A
+drop lands one belt step past the middle of the feeder's tile, or a quarter tile behind the next stack at
+or past that middle, and not where a stack stands anywhere from there up to the middle (a stack further upstream does not hold it back). With an empty hand the arm turns back, picks up and turns out again (its prototype's
 and quality's turn). A dead-ended lane starts as its feeders fill it from empty, and a supply stop stands them, hand and
 arm. On the nine copies of automation science 240 with the scaffold's four feeders stated, the run equals the game's
 lane, feeders and takers on every tick from the start of the clock to the copper stop (7,473 ticks), and a run from the

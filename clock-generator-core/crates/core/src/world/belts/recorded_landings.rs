@@ -73,7 +73,7 @@ mod tests {
         let wrong = wrong_drops(drops.iter().filter(|drop| drop.end.is_none()), |drop| {
             let mut lane = SharedLane::new(SharedLaneArgs {
                 speed: drop.speed, stack_size: 1.0, length_tiles: 8.0, supply: Ratio { numerator: 0.0, denominator: 1.0 }, infinite_end: None,
-                feeders: vec![FeederArgs { spot_tiles: SPOT / 256.0, hand_items: 1.0, rotation_ticks: 3.0, pickup_ticks: 1.0 }], cuts_tiles: None,
+                feeders: vec![FeederArgs { spot_tiles: SPOT / 256.0, hand_items: 1.0, drop_items: 1.0, rotation_ticks: 3.0, pickup_ticks: 1.0 }], cuts_tiles: None,
             });
             lane.feeders[0].hand = 1.0;
             lane.feeders[0].away = 0.0;
