@@ -105,3 +105,65 @@ test("a recorded take of a rare item, whose quality the recording does not hold,
     wakeUpsOfRecording(taken, match, 0, 8, config, (...event) => events.push(event));
     expect(events).toEqual([["inserter:1", 6, "source", "belt"]]);
 });
+
+test("a recorded hand of a rare item is full at what the item stacks to, so the machine it waits at wakes it", () => {
+    // labs stack to 10, so a hand of 16 is full with 10 of it: on its way to the drop, not asleep at the chest
+    const lab = { name: "lab", quality: "rare" }, biolab = { name: "biolab", quality: "rare" };
+    const config = ConfigSchema.parse({
+        setpoint: { item: biolab, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, prototype: "assembling-machine-3", recipe: biolab, crafting_speed: 1, productivity: 0 }],
+        belts: [],
+        chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: lab, request_count: 100 }] }],
+        inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 }],
+    });
+    const fed = parseRecording({
+        format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 8, config: { inserters: [], belts: [] },
+        machines: [{ id: 1, name: "assembling-machine-3", recipe: "biolab", samples: {
+            status: [[0, "working"]], crafting_progress: [], bonus_progress: [], inputs: {}, outputs: {},
+            products_finished: [0, 0, 0, 0, 0, 0, 0, 0], crafts_started: [0, 0, 0, 0, 0, 0, 1, 1],
+        } }],
+        inserters: [{
+            id: 1, name: "stack-inserter", source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16,
+            samples: { held_count: [0, 0, 10, 10, 10, 10, 10, 0], held_item: [[0, ""], [2, "lab"], [7, ""]],
+                status: [[0, "working"], [2, "waiting_for_source_items"], [3, "waiting_for_space_in_destination"], [7, "working"]] },
+        }],
+    });
+    const match = { ...matchWith([[1, 1]]), inserters: new Map([[1, 1]]), unmatched_recorded_inserters: [] };
+    const events: Parameters<WakeListener>[] = [];
+    wakeUpsOfRecording(fed, match, 0, 8, config, (...event) => events.push(event));
+    expect(events).toEqual([["inserter:1", 6, "sink", "machine"]]);
+});
+
+test.each(["normal", "rare"])("a recorded take that fills the hand with a part of a stack of %s seeds does not start the belt again", quality => {
+    // seeds stack to 10: the hand of 16 takes 4, 4 and 2 of them, so the last take leaves 2 of its stack on the belt and the belt stops.
+    // The first inserter waits at the belt for iron plates, and its machine starts a craft in tick 6
+    const plate = { name: "iron-plate", quality: "normal" }, gear = { name: "iron-gear-wheel", quality: "normal" }, seed = { name: "jellynut-seed", quality };
+    const config = ConfigSchema.parse({
+        setpoint: { item: gear, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: gear, crafting_speed: 1, productivity: 0 }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: plate, stack_size: 4 }, { ingredient: seed, stack_size: 4 }] }],
+        chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: seed, request_count: 100 }] }],
+        inserters: [
+            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [plate] },
+            { id: 2, source: { type: "belt", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16, filters: [seed] },
+        ],
+    });
+    const taken = parseRecording({
+        format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 8, config: { inserters: [], belts: [] },
+        machines: [{ id: 1, name: "assembling-machine-3", recipe: "iron-gear-wheel", samples: {
+            status: [[0, "working"]], crafting_progress: [], bonus_progress: [], inputs: {}, outputs: {},
+            products_finished: [0, 0, 0, 0, 0, 0, 0, 0], crafts_started: [0, 0, 0, 0, 0, 0, 1, 1],
+        } }],
+        inserters: [{
+            id: 1, name: "stack-inserter", source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16,
+            samples: { held_count: [0, 0, 0, 0, 0, 0, 0, 0], held_item: [[0, ""]], status: [[0, "waiting_for_source_items"]] },
+        }, {
+            id: 2, name: "stack-inserter", source: { type: "belt", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16,
+            samples: { held_count: [0, 4, 8, 10, 10, 10, 10, 10], held_item: [[0, ""], [1, "jellynut-seed"]], status: [[0, "working"]] },
+        }],
+    });
+    const match = { ...matchWith([[1, 1]]), inserters: new Map([[1, 1], [2, 2]]), unmatched_recorded_inserters: [] };
+    const events: Parameters<WakeListener>[] = [];
+    wakeUpsOfRecording(taken, match, 0, 8, config, (...event) => events.push(event));
+    expect(events).toEqual([["inserter:1", 2, "source", "belt"], ["inserter:1", 6, "sink", "machine"]]);
+});
