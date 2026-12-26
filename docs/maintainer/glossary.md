@@ -347,7 +347,7 @@ The setting that overrides the Enable Control Strategy of one inserter or drill 
 _Avoid_: enable rule, enable control
 
 **Tuning method**:
-How the generator finds the enable windows. Calculated: the windows come from the numbers of the build. Observed: the windows are drawn around an unclocked run of the build. In control theory this is tuning (Åström and Murray 10.3, p.302). Calculated is tuning from a model (feedforward, IEC 351-47-09). Observed is tuning from the response of the plant with no controller: the process reaction curve (Janert 2013, p.82).
+How the generator finds the enable windows. Calculated: the windows come from the numbers of the build. Observed: the windows are drawn around what a planning run of the build moves. In control theory this is tuning (Åström and Murray 10.3, p.302). Calculated is tuning from a model (feedforward, IEC 351-47-09). Observed is tuning from the response of the plant with no controller: the process reaction curve (Janert 2013, p.82).
 
 **Selection**:
 How the generator gets the clock of a strategy. One version: it makes one clock. Best of N versions: it makes N clocks. The simulation keeps the one with the fewest wakeups that holds. Found by search: it moves the windows through many placements in the simulator. It keeps the best one that holds.
