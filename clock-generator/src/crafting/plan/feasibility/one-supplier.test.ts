@@ -61,6 +61,19 @@ describe("a furnace that alone feeds one of two gear assemblers", () => {
         expect(targetRateMaxOf(config)!.limit).toBe(TOO_SLOW);
     });
 
+    it.each([
+        ["the assembler is hardly faster than its furnace allows", { ...gears(1), crafting_speed: 0.08 }, furnace(3), { numerator: 645, denominator: 32 }],
+        ["the furnace is hardly slower than its assembler", gears(1), furnace(3, 127.95), { numerator: 5119, denominator: 128 }],
+    ] as const)("the most does not depend on the target it is asked at, where %s", (_name, assembler, supplier, per_copy) => {
+        const config = build([assembler, gears(2), supplier], FURNACE_TO_1);
+        const most = per_copy.numerator / per_copy.denominator;
+        for (const target of [0.5, 19, most, most + 0.003, most + 0.01, 30, 40, 41, 1000]) {
+            expect(targetRateMaxOf(withTarget(config, target))?.per_copy, `asked at ${target}`).toEqual(per_copy);
+        }
+        expect(textsAt(config, most)).toEqual([]);
+        expect(textsAt(config, most + 0.003)).toHaveLength(1);
+    });
+
     it.each([["Check", validateConfig], ["Generate", generateClockForConfig]] as const)("%s refuses it", (_name, run) => {
         const config = cases[0][1];
         expect(() => run(config)).toThrow(FeasibilityError);

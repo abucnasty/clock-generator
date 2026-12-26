@@ -19,9 +19,6 @@ import { above, demandOf } from "./feasibility/demand";
 /** The rounds that settle a cut whose need is not in proportion to the target (what a lane or a machine gives up to the others is not) */
 const ROUNDS = 40;
 
-/** How far below a target the slope of its needs is read, as a share of the target */
-const SLOPE_STEP = fraction(1, 1024);
-
 /** How far from 1 a ratio found along a slope may be: the noise of rounded fractions, far below the margin of `refuses` */
 const SLOPE_NOISE = fraction(1, 1_000_000_000_000);
 
@@ -54,24 +51,28 @@ function tightestOf(cuts: readonly Cut[]): { cut: Cut; ratio: Fraction } | null 
 
 const isOne = (ratio: Fraction, noise: Fraction): boolean => !above(ratio, noise.add(1)) && !above(fraction(1).subtract(noise), ratio);
 
+/** The tightest cut's need over its capacity at a target: above 1 it is refused */
+interface Load { readonly per_copy: Fraction; readonly load: Fraction }
+
 /**
- * The target where the needs just below a refused one, followed down in a straight line, meet their capacity; null where
- * they do not fall to it. Up to where the machines are too slow themselves a need rises ever more steeply with the target,
- * so the line stays above the maximum unless its two ends lie on both sides of a bend; the search then scales up again
+ * A target between one that holds and one that is refused. The line through the loads halfway and at the refused one is
+ * followed down to a load of 1, which is the maximum where no other cut takes over in between. Where one does, the next
+ * round has at most half the gap left.
  */
-function alongSlope(facts: PlannerFacts, per_copy: Fraction, ratio: Fraction): Fraction | null {
-    const step = per_copy.multiply(SLOPE_STEP);
-    const below = tightestOf(cutsAt(facts, per_copy.subtract(step)));
-    const load = fraction(1).divide(ratio);
-    const fall = below === null ? load : load.subtract(fraction(1).divide(below.ratio));
-    const next = fall.get_numerator > 0 ? per_copy.subtract(step.multiply(load.subtract(1)).divide(fall)) : null;
-    return next !== null && next.get_numerator > 0 ? next : null;
+function between(facts: PlannerFacts, holds: Fraction, refused: Load): Fraction {
+    const half = refused.per_copy.subtract(holds).divide(2);
+    const middle = holds.add(half);
+    const tightest = tightestOf(cutsAt(facts, middle));
+    const fall = tightest === null ? refused.load : refused.load.subtract(fraction(1).divide(tightest.ratio));
+    if (!(fall.get_numerator > 0)) return middle;
+    const next = refused.per_copy.subtract(half.multiply(refused.load.subtract(1)).divide(fall));
+    return above(next, holds) ? next : middle;
 }
 
 /**
  * The largest target per copy that no cut of the feasibility pass is above, found by scaling the target to the tightest
- * cut until it holds (one round where every need is in proportion to the target). Where scaling down goes too far, the
- * need is not in proportion, and the search comes down along its slope instead. Null where the config's facts or
+ * cut until it holds (one round where every need is in proportion to the target). Where a need is not in proportion,
+ * scaling gives a target that holds and one that is refused, and the search closes in between them. Null where the config's facts or
  * graph cannot be built, nothing bounds the target, or the figures cannot be worked out exactly: the config is then
  * checked where it is today. Null too where a machine or a drill drops straight into a rocket silo: no target makes that build run.
  */
@@ -83,14 +84,18 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
         const { facts } = built;
         let per_copy = facts.target.per_copy.numerator > 0 ? fractionOf(facts.target.per_copy) : fraction(1);
         let tightest = tightestOf(cutsAt(facts, per_copy));
-        let scaled_down = false;
+        let holds: Fraction | null = null;
+        let refused: Load | null = null;
         let noise = fraction(0);
         for (let round = 0; tightest !== null && round < ROUNDS && !isOne(tightest.ratio, noise); round++) {
-            const is_refused = above(fraction(1), tightest.ratio);
-            const sloped: Fraction | null = is_refused && scaled_down ? alongSlope(facts, per_copy, tightest.ratio) : null;
-            if (sloped !== null) noise = SLOPE_NOISE;
-            scaled_down ||= is_refused;
-            per_copy = sloped ?? per_copy.multiply(tightest.ratio);
+            if (above(fraction(1), tightest.ratio)) refused = { per_copy, load: fraction(1).divide(tightest.ratio) };
+            else holds = per_copy;
+            if (holds !== null && refused !== null) {
+                noise = SLOPE_NOISE;
+                per_copy = between(facts, holds, refused);
+            } else {
+                per_copy = per_copy.multiply(tightest.ratio);
+            }
             tightest = tightestOf(cutsAt(facts, per_copy));
         }
         if (tightest === null || !isOne(tightest.ratio, noise)) return null;
