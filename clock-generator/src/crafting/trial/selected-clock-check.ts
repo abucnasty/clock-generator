@@ -175,10 +175,10 @@ function endlessChestFor(chest: ChestConfig): ChestConfig {
 }
 
 /**
- * The build with a chest that never fills up in place of each chest, car, tank, wagon or silo that no inserter takes from. It takes
- * the items the container takes (`chosenItemsOf`). The game does not do this: there the container fills up and stops the build,
- * whatever the clock. But robots, a train, a launch or the user can empty it, and a full one would refuse a clock that holds and
- * hide the loss of one that does not.
+ * The build with a chest that never fills up in place of each chest, car, tank, wagon or silo that an inserter fills and no
+ * inserter empties. It takes the items the container takes (`chosenItemsOf`). The game does not do this: there the container
+ * fills up and stops the build, whatever the clock. But robots, a train, a launch or the user can empty it, and a full one would
+ * refuse a clock that holds and hide the loss of one that does not.
  */
 function withRoomForTheOutput(config: Config): Config {
     const emptied = new Set(config.inserters.flatMap(({ source }) => source.type === "chest" ? [source.id] : []));
