@@ -1,4 +1,3 @@
-import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { type WindowCycle } from "../../common/subtick-window-cycle";
 import assert from "../../common/assert";
@@ -18,7 +17,7 @@ import { OpenRange } from "../../data-types";
 import { clockSeamInputs, type ClockTrialOptions } from "../trial/trial-core";
 import { copiesLossRun, copiesTakesRun } from "../plan/run-backend";
 import type { RunOptions } from "../plan/unclocked-run-types";
-import { alongFlow, laneHasPathPositions, pathPositionOf } from "./shared-lane-lanes";
+import { alongFlow, laneHasPathPositions, pathPositionOf, takersOf } from "./shared-lane-lanes";
 import type { DisturbanceTrialOptions, LossOutcome } from "../trial/disturbance-trial";
 import { dropSpotLaneOf } from "../../common/belt-drop-spot";
 
@@ -179,12 +178,6 @@ function copyWidthTiles(config: Config): number {
     return Math.min(...[...FactorioDataService.getAllCraftingMachines(), ...FactorioDataService.getAllMiningDrills()].map(longerSide));
 }
 
-/** Whether an inserter that takes from a belt takes the lane's item, by its filters */
-function takesItem(inserter: Config["inserters"][number], item: ItemRef): boolean {
-    return inserter.filters === undefined || inserter.filters.length === 0
-        || (inserter.filter_mode === "blacklist" ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item)));
-}
-
 /**
  * The entities of the config a part copy holds: its share of the takers of each shared lane, with the machines they
  * feed: the takers `chosen`, every machine, chest and drill that their sinks need, found upstream through what
@@ -255,8 +248,7 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
         const item = belt?.lanes[lane - 1]?.ingredient;
         if (belt === undefined || item === undefined || item === null) return [];
         const along = (position: { x: number; y: number }) => alongFlow(position, flow);
-        const of_lane = config.inserters.flatMap((inserter, index) => inserter.source.type === "belt" && inserter.source.id === belt_id && takesItem(inserter, item)
-            ? [{ inserter, index }] : []);
+        const of_lane = takersOf(config, belt_id, lane);
         if (of_lane.length === 0) return [];
         const path_ordered = laneHasPathPositions(config, belt_id, lane);
         const positioned = of_lane.every(({ inserter }) => inserter.position !== undefined);

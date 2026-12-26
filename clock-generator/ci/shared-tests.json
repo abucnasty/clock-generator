@@ -200,6 +200,7 @@
  "src/crafting/shared-lanes/shared-lane-model.test.ts",
  "src/crafting/shared-lanes/shared-lane-trial.test.ts",
  "src/crafting/shared-lanes/shared-lanes-not-checked.test.ts",
+ "src/crafting/shared-lanes/taken-items.test.ts",
  "src/crafting/shared-lanes/warm-up-shared-lanes.test.ts",
  "src/crafting/trial/cold-start.test.ts",
  "src/crafting/trial/disturbance-trial.test.ts",

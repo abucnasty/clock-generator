@@ -1,9 +1,7 @@
-import { sameItem } from "../../data/item-ref";
-import { type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
 import { FlowAcrossCopySpacingError, FlowAcrossCopySpacingIssue } from "../../config/errors";
 import { feedersFromOutside } from "../../config/outside-supply";
-import { laneFactsOfConfig } from "../../entities/traits/build-traits";
+import { beltTakersOf, laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { FlowDirection, LaneEnd } from "../../entities/traits/lane-facts";
 
 /**
@@ -34,15 +32,15 @@ export function droppedOnto(config: Config): Set<number> {
     return new Set(config.inserters.flatMap((inserter, index) => inserter.sink.type === "belt" && !from_outside.has(index) ? [inserter.sink.id] : []));
 }
 
-/** Whether an inserter that takes from a belt takes an item, by its filters */
-const takesItem = (inserter: Config["inserters"][number], item: ItemRef): boolean => inserter.filters === undefined || inserter.filters.length === 0
-    || (inserter.filter_mode === "blacklist" ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item)));
+type Takers = ReturnType<typeof beltTakersOf>;
 
-/** The inserters of the config that take the item of a lane of a belt from it (its takers): none where the lane has no item */
-function takersOf(config: Config, belt_id: number, lane: 1 | 2): Config["inserters"] {
+/**
+ * The inserters of the config that take the item of a lane of a belt from it (its takers), each with its place in the
+ * config's list: none where the lane has no item
+ */
+export function takersOf(config: Config, belt_id: number, lane: 1 | 2): Takers {
     const item = config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1]?.ingredient;
-    if (item === undefined || item === null) return [];
-    return config.inserters.filter(inserter => inserter.source.type === "belt" && inserter.source.id === belt_id && takesItem(inserter, item));
+    return item === undefined || item === null ? [] : beltTakersOf(config, belt_id, item);
 }
 
 /** The stated midpoint of an inserter's reach, along the configured lane. */
@@ -51,14 +49,19 @@ export function pathPositionOf(source: Config["inserters"][number]["source"], la
 }
 
 /** Path order is known only with a position for every taker of the lane. */
-export function laneHasPathPositions(config: Config, belt_id: number, lane: 1 | 2): boolean {
-    const takers = takersOf(config, belt_id, lane);
-    return takers.length > 0 && takers.every(inserter => pathPositionOf(inserter.source, lane) !== undefined);
+export function laneHasPathPositions(config: Config, belt_id: number, lane: 1 | 2, takers: Takers = takersOf(config, belt_id, lane)): boolean {
+    return takers.length > 0 && takers.every(({ inserter }) => pathPositionOf(inserter.source, lane) !== undefined);
+}
+
+/** Each lane of the config's belts with an item and a taker of it, with its takers */
+function lanesWithTakersOf(config: Config): { belt_id: number; lane: 1 | 2; takers: Takers }[] {
+    return config.belts.flatMap(belt => ([1, 2] as const).map(lane => ({ belt_id: belt.id, lane, takers: takersOf(config, belt.id, lane) })))
+        .filter(({ takers }) => takers.length > 0);
 }
 
 /** The lanes a belt pickup of the config takes an item from: each belt's lanes with an item and a taker of it */
 export function takenLanesOf(config: Config): { belt_id: number; lane: 1 | 2 }[] {
-    return config.belts.flatMap(belt => ([1, 2] as const).flatMap(lane => takersOf(config, belt.id, lane).length > 0 ? [{ belt_id: belt.id, lane }] : []));
+    return lanesWithTakersOf(config).map(({ belt_id, lane }) => ({ belt_id, lane }));
 }
 
 /**
@@ -68,10 +71,9 @@ export function takenLanesOf(config: Config): { belt_id: number; lane: 1 | 2 }[]
  * stand apart by `copy_offset` or the width of a copy, and the takers of a copy without positions a tile apart
  * (shared-lane-model.ts).
  */
-export function takerSpacingUnknown(config: Config, belt_id: number, lane: 1 | 2): boolean {
-    const takers = takersOf(config, belt_id, lane);
-    return !(config.setpoint.copies > 1) && takers.length >= 2 && takers.some(inserter => inserter.position === undefined)
-        && !laneHasPathPositions(config, belt_id, lane);
+export function takerSpacingUnknown(config: Config, belt_id: number, lane: 1 | 2, takers: Takers = takersOf(config, belt_id, lane)): boolean {
+    return !(config.setpoint.copies > 1) && takers.length >= 2 && takers.some(({ inserter }) => inserter.position === undefined)
+        && !laneHasPathPositions(config, belt_id, lane, takers);
 }
 
 /**
@@ -80,22 +82,22 @@ export function takerSpacingUnknown(config: Config, belt_id: number, lane: 1 | 2
  * as one). Then the check runs the lane with every one of them on it: the copies `copy_offset` apart, the takers of a copy
  * where their positions put them (shared-lane-model.ts). A build of one copy with one taker of the lane has none.
  */
-export function takenTogether(config: Config, belt_id: number, lane: 1 | 2): boolean {
-    return takersOf(config, belt_id, lane).length * Math.ceil(config.setpoint.copies) >= 2;
+export function takenTogether(config: Config, belt_id: number, lane: 1 | 2, takers: Takers = takersOf(config, belt_id, lane)): boolean {
+    return takers.length * Math.ceil(config.setpoint.copies) >= 2;
 }
 
 /** The lanes the model judges (see shared-lane-verdict.ts) */
 export function modelLanesOf(config: Config): ModelLane[] {
     const facts = laneFactsOfConfig(config);
     const dropped = droppedOnto(config);
-    return takenLanesOf(config).flatMap(({ belt_id, lane }) => {
+    return lanesWithTakersOf(config).flatMap(({ belt_id, lane, takers }) => {
         if (dropped.has(belt_id)) return [];
         const lane_facts = facts.of(belt_id, lane);
         // a lane of one copy whose takers' distance is not known is not run with them together: as one copy alone, where its end is unknown
-        const shared = lane_facts.sharing === "shared" && takenTogether(config, belt_id, lane) && !takerSpacingUnknown(config, belt_id, lane);
+        const shared = lane_facts.sharing === "shared" && takenTogether(config, belt_id, lane, takers) && !takerSpacingUnknown(config, belt_id, lane, takers);
         if (!shared && lane_facts.lane_end.kind !== "unknown") return [];
         return [{ belt_id, lane, shared, stated: lane_facts.lane_end, flow: lane_facts.flow_direction,
-            ...(laneHasPathPositions(config, belt_id, lane) && { path_ordered: true as const }) }];
+            ...(laneHasPathPositions(config, belt_id, lane, takers) && { path_ordered: true as const }) }];
     });
 }
 
