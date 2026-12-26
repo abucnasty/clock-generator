@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BETWEEN_FIELDS } from "./between-fields";
 import { withoutOutletWords } from "./infinite-end";
 import { strictObject } from "./zod-issues";
 
@@ -147,6 +148,8 @@ export interface OutputBeltProblem {
     /** Below `output_belt` */
     path: (string | number)[];
     message: string;
+    /** The mark of a rule between fields (`BETWEEN_FIELDS`); without it the problem is one field's shape */
+    params?: typeof BETWEEN_FIELDS.params;
 }
 
 /** The tiles between two copies along a stretch: the steps of `copy_offset` */
@@ -514,24 +517,24 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
                 shape.push({ path, message: "State `tiles` on this point: the steps from the previous point. Count one step for each belt entity, and the tiles between its ends for an underground pair." });
             }
             if (kinds.length > 1) {
-                shape.push({ path, message: `A point states one of \`side_load\`, \`drop\`, \`splitter_input\`, \`splitter_output\` and \`lane_end\`; `
+                shape.push({ ...BETWEEN_FIELDS, path, message: `A point states one of \`side_load\`, \`drop\`, \`splitter_input\`, \`splitter_output\` and \`lane_end\`; `
                     + `this one states ${words(kinds)}. State the others at points of their own.` });
             }
             const takes = point.side_load !== undefined || point.drop !== undefined;
             if (takes && point.lane === undefined) {
-                shape.push({ path, message: "State the `lane` that takes the drop or the side load: \"left\" or \"right\" in the direction of travel." });
+                shape.push({ ...BETWEEN_FIELDS, path, message: "State the `lane` that takes the drop or the side load: \"left\" or \"right\" in the direction of travel." });
             }
             if (!takes && point.lane !== undefined) {
-                shape.push({ path, message: "`lane` is the lane that takes a drop or a side load: state it with `drop` or `side_load` only." });
+                shape.push({ ...BETWEEN_FIELDS, path, message: "`lane` is the lane that takes a drop or a side load: state it with `drop` or `side_load` only." });
             }
             if (point.side_load !== undefined && point.layout === undefined) {
-                shape.push({ path, message: "State the `layout` of the tile that takes the side load: side-straight, side-entrance or side-exit." });
+                shape.push({ ...BETWEEN_FIELDS, path, message: "State the `layout` of the tile that takes the side load: side-straight, side-entrance or side-exit." });
             }
             if (point.drop === undefined && point.drop_tile !== undefined) {
-                shape.push({ path, message: "`drop_tile` is the underground entrance or exit a copy's output inserter drops onto: state it with `drop` only." });
+                shape.push({ ...BETWEEN_FIELDS, path, message: "`drop_tile` is the underground entrance or exit a copy's output inserter drops onto: state it with `drop` only." });
             }
             if (point.side_load === undefined && point.layout !== undefined) {
-                shape.push({ path, message: "`layout` is the tile that takes a side load: state it with `side_load` only." });
+                shape.push({ ...BETWEEN_FIELDS, path, message: "`layout` is the tile that takes a side load: state it with `side_load` only." });
             }
             if (point.splitter_output !== undefined && p > 0) {
                 shape.push({ path, message: "A stretch starts at a splitter output: state `splitter_output` on its first point only." });
@@ -542,7 +545,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
             if (p > 0) {
                 const before = (point.tiles ?? 1) - 1;
                 if (curvesOf(point) > before) {
-                    shape.push({ path, message: `This run holds ${curvesOf(point)} curves in ${before} tile${before === 1 ? "" : "s"} before its point; `
+                    shape.push({ ...BETWEEN_FIELDS, path, message: `This run holds ${curvesOf(point)} curves in ${before} tile${before === 1 ? "" : "s"} before its point; `
                         + "a curve takes a tile of its own." });
                 }
             }
@@ -555,15 +558,15 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
                     shape.push({ path, message: "List the copies of a side load in the order they stand along the stretch, upstream first, each once." });
                 }
                 if (copies.length > 1 && outputs_a_copy > 1) {
-                    shape.push({ path, message: `A copy has ${outputs_a_copy} output inserters, and a list of side loads steps by \`setpoint.copy_offset\`, `
+                    shape.push({ ...BETWEEN_FIELDS, path, message: `A copy has ${outputs_a_copy} output inserters, and a list of side loads steps by \`setpoint.copy_offset\`, `
                         + "one copy a step. State each output inserter's side load at a point of its own, with its `tiles`." });
                 } else if (copies.length > 1 && (spacing === undefined || !Number.isInteger(spacing))) {
-                    shape.push({ path, message: "State `setpoint.copy_offset` in whole tiles: the side loads of a list stand that far apart along the stretch." });
+                    shape.push({ ...BETWEEN_FIELDS, path, message: "State `setpoint.copy_offset` in whole tiles: the side loads of a list stand that far apart along the stretch." });
                 }
             } else if (point.side_load !== undefined) {
                 const target = point.side_load.stretch;
                 if (target > count || target === s + 1) {
-                    shape.push({ path, message: `\`side_load\` names stretch ${target}, which is not in \`stretches\` (1 to ${count}), or this stretch itself.` });
+                    shape.push({ ...BETWEEN_FIELDS, path, message: `\`side_load\` names stretch ${target}, which is not in \`stretches\` (1 to ${count}), or this stretch itself.` });
                 } else {
                     named.set(target, [...(named.get(target) ?? []), s + 1]);
                     stretch_loads.push({ sender: target, receiver: s + 1, path });
@@ -573,10 +576,10 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
     });
     const lists = belt.stretches.some(stretch => stretch.points.some(point => Array.isArray(point.side_load)));
     if (lists && belt.side_belt === undefined && belt.side_belts === undefined) {
-        shape.push({ path: [], message: "State `side_belt`: the belt that each copy's output inserter drops on, up to its side load." });
+        shape.push({ ...BETWEEN_FIELDS, path: [], message: "State `side_belt`: the belt that each copy's output inserter drops on, up to its side load." });
     }
     if (belt.side_belt !== undefined && curvesOf(belt.side_belt) > belt.side_belt.tiles - 1) {
-        shape.push({ path: ["side_belt"], message: `The side belt holds ${curvesOf(belt.side_belt)} curves in ${belt.side_belt.tiles - 1} tiles after its drop tile; `
+        shape.push({ ...BETWEEN_FIELDS, path: ["side_belt"], message: `The side belt holds ${curvesOf(belt.side_belt)} curves in ${belt.side_belt.tiles - 1} tiles after its drop tile; `
             + "a curve takes a tile of its own." });
     }
 
@@ -588,22 +591,22 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
             entry.outputs.forEach((number, j) => {
                 const path = ["side_belts", e, "outputs", j];
                 if (entered.has(number)) {
-                    shape.push({ path, message: `Output ${number} is named by two entries of \`side_belts\`. State the side belt of each output once.` });
+                    shape.push({ ...BETWEEN_FIELDS, path, message: `Output ${number} is named by two entries of \`side_belts\`. State the side belt of each output once.` });
                 } else if (!loaded.has(number)) {
-                    shape.push({ path, message: `\`side_belts\` states a side belt for output ${number}, but no \`side_load\` names it. `
+                    shape.push({ ...BETWEEN_FIELDS, path, message: `\`side_belts\` states a side belt for output ${number}, but no \`side_load\` names it. `
                         + "Remove the number, or state its side load." });
                 }
                 entered.add(number);
             });
             if (curvesOf(entry) > entry.tiles - 1) {
                 const after = entry.tiles - 1;
-                shape.push({ path: ["side_belts", e], message: `The side belt of outputs ${words(entry.outputs)} holds ${curvesOf(entry)} curves in `
+                shape.push({ ...BETWEEN_FIELDS, path: ["side_belts", e], message: `The side belt of outputs ${words(entry.outputs)} holds ${curvesOf(entry)} curves in `
                     + `${after} tile${after === 1 ? "" : "s"} after its drop tile; a curve takes a tile of its own.` });
             }
         });
         const bare = [...loaded].filter(number => !entered.has(number));
         if (belt.side_belt === undefined && bare.length > 0) {
-            shape.push({ path: ["side_belts"], message: `${bare.length === 1 ? `Output ${bare[0]} side-loads and has` : `Outputs ${words(bare)} side-load and have`} no side belt. `
+            shape.push({ ...BETWEEN_FIELDS, path: ["side_belts"], message: `${bare.length === 1 ? `Output ${bare[0]} side-loads and has` : `Outputs ${words(bare)} side-load and have`} no side belt. `
                 + "State `side_belt` for every output that `side_belts` does not name, or name "
                 + `${bare.length === 1 ? "it" : "them"} in \`side_belts\`.` });
         }
@@ -614,13 +617,13 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
     belt.stretch_groups?.forEach((group, g) => {
         group.forEach((number, i) => {
             if (number > count) {
-                shape.push({ path: ["stretch_groups", g, i], message: `\`stretch_groups\` names stretch ${number}, which is not in \`stretches\` (1 to ${count}). `
+                shape.push({ ...BETWEEN_FIELDS, path: ["stretch_groups", g, i], message: `\`stretch_groups\` names stretch ${number}, which is not in \`stretches\` (1 to ${count}). `
                     + "State the number of a stretch of the output belt." });
                 return;
             }
             const before = groups_of.get(number) ?? [];
             if (before.length > 0 && !before.includes(g + 1)) {
-                shape.push({ path: ["stretch_groups", g, i], message: `Stretch ${number} is in groups ${words([...before, g + 1])} of \`stretch_groups\`. State each stretch in one group.` });
+                shape.push({ ...BETWEEN_FIELDS, path: ["stretch_groups", g, i], message: `Stretch ${number} is in groups ${words([...before, g + 1])} of \`stretch_groups\`. State each stretch in one group.` });
             } else if (before.includes(g + 1)) {
                 shape.push({ path: ["stretch_groups", g, i], message: `Stretch ${number} is twice in group ${g + 1} of \`stretch_groups\`. State each stretch once.` });
             }
@@ -630,7 +633,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
     if (belt.stretch_groups !== undefined) {
         const left_out = belt.stretches.flatMap((_, s) => groups_of.has(s + 1) ? [] : [s + 1]);
         if (left_out.length > 0) {
-            shape.push({ path: ["stretch_groups"], message: `${left_out.length === 1 ? `Stretch ${left_out[0]} is` : `Stretches ${words(left_out)} are`} in no group of \`stretch_groups\`. `
+            shape.push({ ...BETWEEN_FIELDS, path: ["stretch_groups"], message: `${left_out.length === 1 ? `Stretch ${left_out[0]} is` : `Stretches ${words(left_out)} are`} in no group of \`stretch_groups\`. `
                 + "State every stretch in the group whose infinite end its items reach, or remove `stretch_groups` when the output belt has one infinite end." });
         }
     }
@@ -649,17 +652,17 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
         for (const side of BELT_LANES) {
             const same = ends.filter(end => end.side === side);
             if (same.length > 1) {
-                shape.push({ path: same[1].path, message: `The splitter's ${side} ${kind} is stated twice (stretches ${words(same.map(end => end.stretch))}). `
+                shape.push({ ...BETWEEN_FIELDS, path: same[1].path, message: `The splitter's ${side} ${kind} is stated twice (stretches ${words(same.map(end => end.stretch))}). `
                     + "State one stretch for each input and each output." });
             }
         }
     }
     if ((inputs.length > 0 || outputs.length > 0) && belt.splitter === undefined) {
-        shape.push({ path: [], message: "State `splitter` with its `input_priority` and `output_priority`: "
+        shape.push({ ...BETWEEN_FIELDS, path: [], message: "State `splitter` with its `input_priority` and `output_priority`: "
             + `stretches ${words(inputs.map(end => end.stretch))} end at its inputs, and stretches ${words(outputs.map(end => end.stretch))} start at its outputs.` });
     }
     if (belt.splitter !== undefined && (inputs.length === 0 || outputs.length === 0)) {
-        shape.push({ path: ["splitter"], message: "No stretch ends in an input of the splitter, or none starts at an output. "
+        shape.push({ ...BETWEEN_FIELDS, path: ["splitter"], message: "No stretch ends in an input of the splitter, or none starts at an output. "
             + "State `splitter_input` and `splitter_output` on the stretches at the splitter, or remove `splitter`." });
     }
 
@@ -667,7 +670,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
     belt.stretches.forEach((stretch, s) => {
         const first = stretch.points[0];
         if (first.side_load === undefined && first.drop === undefined && first.splitter_output === undefined) {
-            rules.push({ path: at(s, 0), message: `Stretch ${s + 1} starts with nothing that feeds it. Its first point must be where items come onto it: `
+            rules.push({ ...BETWEEN_FIELDS, path: at(s, 0), message: `Stretch ${s + 1} starts with nothing that feeds it. Its first point must be where items come onto it: `
                 + "a copy's drop (`drop`), a side load (`side_load`) or a splitter output (`splitter_output`). "
                 + "The generator does not model a belt that comes onto the output belt from outside the build." });
         }
@@ -678,17 +681,17 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
         const last = stretch.points[p];
         const by = named.get(s + 1) ?? [];
         if (p > 0 && isRunOnly(last) && by.length === 0) {
-            rules.push({ path: at(s, p), message: `The last point of stretch ${s + 1} holds only its run, but no \`side_load\` names stretch ${s + 1}. `
+            rules.push({ ...BETWEEN_FIELDS, path: at(s, p), message: `The last point of stretch ${s + 1} holds only its run, but no \`side_load\` names stretch ${s + 1}. `
                 + `State where its items go: \`side_load: {"stretch": ${s + 1}}\` at the point that takes them, \`splitter_input\`, or the infinite end.` });
         } else if (!(p > 0 && (isRunOnly(last) || last.splitter_input !== undefined || last.lane_end !== undefined))) {
-            rules.push({ path: at(s, p), message: `Stretch ${s + 1} does not end. Its last point must hold only the run to where it side-loads, `
+            rules.push({ ...BETWEEN_FIELDS, path: at(s, p), message: `Stretch ${s + 1} does not end. Its last point must hold only the run to where it side-loads, `
                 + "end in a splitter input, or be the infinite end." });
         } else if (by.length > 0 && !isRunOnly(last)) {
-            rules.push({ path: at(s, p), message: `Stretch ${s + 1} ends ${last.splitter_input !== undefined ? "in the splitter" : "at the infinite end"}, `
+            rules.push({ ...BETWEEN_FIELDS, path: at(s, p), message: `Stretch ${s + 1} ends ${last.splitter_input !== undefined ? "in the splitter" : "at the infinite end"}, `
                 + `so it cannot also side-load onto stretch ${by[0]}. State its last point as the run to that side load only.` });
         }
         if (by.length > 1) {
-            rules.push({ path: at(s, p), message: `Stretch ${s + 1} side-loads onto stretches ${words(by)}. A stretch ends once: state one side load of it.` });
+            rules.push({ ...BETWEEN_FIELDS, path: at(s, p), message: `Stretch ${s + 1} side-loads onto stretches ${words(by)}. A stretch ends once: state one side load of it.` });
         }
     });
     // one infinite end: of the output belt, or of each group of stretches
@@ -699,13 +702,13 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
     if (belt.stretch_groups === undefined) {
         const infinite_end_count = endsIn(belt.stretches.map((_, s) => s + 1));
         if (infinite_end_count !== 1) {
-            rules.push({ path: [], message: `The output belt states ${endsStated(infinite_end_count)}. ${ENDS_FIX}` });
+            rules.push({ ...BETWEEN_FIELDS, path: [], message: `The output belt states ${endsStated(infinite_end_count)}. ${ENDS_FIX}` });
         }
     } else {
         belt.stretch_groups.forEach((group, g) => {
             const numbers = group.filter(number => number <= count);
             if (endsIn(numbers) !== 1) {
-                rules.push({ path: ["stretch_groups", g], message: `Group ${g + 1} (${numbers.length === 1 ? "stretch" : "stretches"} ${words(numbers)}) states ${endsStated(endsIn(numbers))}. ${ENDS_FIX}` });
+                rules.push({ ...BETWEEN_FIELDS, path: ["stretch_groups", g], message: `Group ${g + 1} (${numbers.length === 1 ? "stretch" : "stretches"} ${words(numbers)}) states ${endsStated(endsIn(numbers))}. ${ENDS_FIX}` });
             }
         });
         // a side load of a stretch and the splitter join stretches of one group only
@@ -714,14 +717,14 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
             const from = groupOf(load.sender);
             const onto = groupOf(load.receiver);
             if (from !== undefined && onto !== undefined && from !== onto) {
-                rules.push({ path: load.path, message: `Stretch ${load.sender} (group ${from}) side-loads onto stretch ${load.receiver} (group ${onto}). `
+                rules.push({ ...BETWEEN_FIELDS, path: load.path, message: `Stretch ${load.sender} (group ${from}) side-loads onto stretch ${load.receiver} (group ${onto}). `
                     + `A group holds the stretches that join: state both stretches in one group, or end stretch ${load.sender} in an infinite end of its own.` });
             }
         }
         const at_splitter = [...inputs, ...outputs];
         const splitter_groups = [...new Set(at_splitter.flatMap(end => groupOf(end.stretch) ?? []))].sort((a, b) => a - b);
         if (splitter_groups.length > 1) {
-            rules.push({ path: ["splitter"], message: `The splitter joins stretches of groups ${words(splitter_groups)} (its inputs are stretches ${words(inputs.map(end => end.stretch))}, `
+            rules.push({ ...BETWEEN_FIELDS, path: ["splitter"], message: `The splitter joins stretches of groups ${words(splitter_groups)} (its inputs are stretches ${words(inputs.map(end => end.stretch))}, `
                 + `its outputs are stretches ${words(outputs.map(end => end.stretch))}). State them in one group.` });
         }
     }
@@ -736,7 +739,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
             if (same.length < 2) continue;
             const senders = same.map(each => "side_belt_of_copy" in each.sender ? each.sender.side_belt_of_copy : `stretch ${each.sender.stretch}`);
             const what = senders.every(sender => typeof sender === "number") ? `the side belts of copies ${words(senders)}` : `the side loads of ${words(senders)}`;
-            rules.push({ path: same[1].path, message: `Stretch ${s + 1} takes ${same.length} side loads on one tile (${what}). `
+            rules.push({ ...BETWEEN_FIELDS, path: same[1].path, message: `Stretch ${s + 1} takes ${same.length} side loads on one tile (${what}). `
                 + "The generator does not model a tile that takes two side loads. State each side load at a tile of its own, "
                 + "and the distance between the copies in `setpoint.copy_offset`." });
         }
@@ -762,7 +765,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
             : `Stretch ${load.sender.stretch} side-loads its`;
         const end = load.layout === "side-exit" ? "exit" : "entrance";
         const passing = load.lanes.find(each => each.passes)!.sender_lane;
-        rules.push({ path: load.path, message: `${sender} ${words(shut)} lane onto ${LAYOUT_NAME[load.layout]} (${load.layout}) from the ${load.lane} `
+        rules.push({ ...BETWEEN_FIELDS, path: load.path, message: `${sender} ${words(shut)} lane onto ${LAYOUT_NAME[load.layout]} (${load.layout}) from the ${load.lane} `
             + `of stretch ${load.stretch}, and the ${end}'s hood shuts that lane: its items stop there. On an ${end}, only the ${passing} lane passes `
             + `from the ${load.lane}. State the lane that the items move on, or the layout of the tile that takes them.` });
     }
