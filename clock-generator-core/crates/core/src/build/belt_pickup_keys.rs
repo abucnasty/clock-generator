@@ -459,7 +459,7 @@ mod tests {
                 assert_eq!(refusal(&p), None, "{kind} {layout}, two items");
             }
         }
-        // in front of an exit the belt ends: a lane that states no end is backed up, one that goes on or whose end is unknown is refused
+        // in front of an exit the belt ends: a lane whose end is not known is backed up, one that goes on or whose end is unknown is refused
         let front_exit = |end| at("long-handed-inserter", "normal", 4.0, "front-exit", 60.0, 4.0, end);
         assert_eq!([refusal(&front_exit(Some(true))), refusal(&front_exit(None))], [None, None]);
         assert!(refusal(&front_exit(Some(false))).is_some());
@@ -496,7 +496,7 @@ mod tests {
         let uncommon = |layout, lanes| at_bend("stack-inserter", "uncommon", 16.0, layout, lanes, Some(false)).is_none();
         assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-right-upstream", lanes)), [true; 3]);
         assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-left-upstream", lanes)), [true; 3]);
-        // a lane that states no end is judged with both supplies
+        // a lane whose end is not known is judged with both supplies
         let normal = |end| at_bend("inserter", "normal", 4.0, "bend-left-open-side", [true, true], end).is_none();
         assert_eq!([Some(true), Some(false), None].map(normal), [true; 3]);
         // one lane, on either physical line: line 2 is the far lane of the recordings
@@ -532,7 +532,7 @@ mod tests {
         assert_eq!(refusal(&mixed), None);
         mixed.lanes[1].2 = Some(false);
         assert!(refusal(&mixed).is_some());
-        // a lane that states no end is built as a dead end: beside an infinite end it differs too, in either order
+        // a lane whose end is not known is built as a dead end: beside an infinite end it differs too, in either order
         mixed.lanes[0].2 = None;
         assert!(refusal(&mixed).is_some());
         (mixed.lanes[0].2, mixed.lanes[1].2) = (Some(false), None);

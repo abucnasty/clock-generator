@@ -194,7 +194,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         for (const prototype of ["bulk-inserter", "long-handed-inserter"]) {
             expect(told(fed({ prototype, source: front_exit }))).toEqual(["not recorded",
                 expect.stringMatching(/^picking up from a belt with a \S+ \S+ \(hand \d+, belt stack 4, turbo-transport-belt\) is not supported in front of an underground exit when the belt goes on\.$/)]);
-            // a belt that ends there, and a lane that states no end
+            // a belt that ends there, and a lane whose end is not known
             for (const end of ["dead_end", null] as const) expect(told(fed({ prototype, source: front_exit }, [lane("iron-plate", 4, end), lane("iron-plate", 4, end)]))).toEqual(["admitted"]);
         }
         // mixed lanes: two belt stack sizes
@@ -452,7 +452,7 @@ describe("another inserter than the legendary stack inserter at a bend", () => {
         expect(cell({ lanes: [plate(), plate({ end: "infinite" })] })).toEqual(alike);
     });
 
-    it("is refused where its recordings do not match, with both supplies judged for a lane that states no end", () => {
+    it("is refused where its recordings do not match, with both supplies judged for a lane whose end is not known", () => {
         const moving = [beltPickupKeyText({ kind: "inserter", quality: "normal", hand: 4, belt: "turbo-transport-belt", stack: 4, supply: "moving", layout: "bend-right-open-side", lanes: "both" })];
         const normal = (end: Lane["end"], not_admitted = moving) => refusedAs(cellOfFacts(at({ prototype: "inserter", quality: "normal", hand: 4, lanes: [plate({ end }), plate({ end })] }), not_admitted));
         expect(normal("dead_end")).toEqual(["admitted"]);
