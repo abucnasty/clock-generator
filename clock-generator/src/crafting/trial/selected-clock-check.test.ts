@@ -15,7 +15,8 @@ import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
 import { longRunOfFreeRunningBuild } from "./trial-long-run";
-import { checkFinishedClock, checkSelectedClock, everyStartCheck, everyStartOf, EVERY_START_LIMIT, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock, type FinishedClock } from "./selected-clock-check";
+import { EVERY_START_LIMIT } from "./every-start-limit";
+import { checkFinishedClock, checkSelectedClock, everyStartCheck, everyStartOf, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock, type FinishedClock } from "./selected-clock-check";
 
 interface KeptClock { build: keyof typeof config_paths; window_cycle_ticks: number; expected_output_items: number; terminal_swing_count: number; windows: Record<string, string> }
 

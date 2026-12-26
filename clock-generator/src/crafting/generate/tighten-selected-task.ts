@@ -35,7 +35,7 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     merged_baseline?: WindowMergeCost;
     /**
      * Set where this clock is tightened a second time, since its tightened clock fell short in the check of the selected clock: the
-     * clock as that check reads it. Each step gets the same check with its own windows, and one that falls short is refused.
+     * clock as that check reads it. Each step gets the same check with its own windows, and one that does not pass is refused.
      */
     checked_as?: FinishedClock;
 }

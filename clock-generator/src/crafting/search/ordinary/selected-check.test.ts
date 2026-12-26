@@ -7,7 +7,7 @@ const task = (id: string, only_when_needed = false) => ({ id, label: id, only_wh
 const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d",
     original: {}, effective: {}, options: {}, tasks: [], cycle: 120, deeper: false, exhaustive: false };
 /** Only its count of a window cycle tells one clock here from another */
-const finished = (items: number) => ({ expected_output_items: items }) as FinishedClock;
+const finished = (items: number, ticks = 120) => ({ expected_output_items: items, counter: { ticks, scale: 1 } }) as FinishedClock;
 const row = (id: string, wake_ups: number, more: Partial<Row> = {}): Row => ({
     id, label: id, origin: id, lineage: [], finished: finished(wake_ups), verdict: "stable", assessment: { holds: true },
     ranking: { meets_target_rate: true, rate_off_target: 0, holds_expected_output: true, wake_ups_per_minute: wake_ups, window_count: 1 },
@@ -277,6 +277,43 @@ describe("the check and the output waits", () => {
         expect(check(next, holds)).toBe(20);
         expect(selected(next)).toBe("later");
         expect(next.output?.report?.wait).toBe(2);
+    });
+
+    // each second tightening has all starts of EVERY_START_LIMIT, so two of them would try more than one generation may
+    it.each(["node", "browser"] as const)("tightens again at one wait only, also where that gave no clock, on %s", host => {
+        let s = open({ ...request, host, output: { limit, wait: 0 } });
+        const refusedAt = (wake_ups: number) => {
+            made(s, "primary", run(`p${wake_ups}`, row("fast", wake_ups, { tightenInput: tighten_input, judged_output_wait: 0 })));
+            made(s, "tighten-selected", run(`t${wake_ups}`, row("fast", wake_ups - 1, { judged_output_wait: 0 })));
+            expect(check(s, short())).toBe(wake_ups - 1);
+        };
+        refusedAt(10);
+        expect(s.pending[0].input!.checked_as).toEqual(finished(10));
+        made(s, "tighten-selected", null);
+        expect(check(s, short())).toBe(10);
+        for (const [wake_ups, wait] of [[20, 2], [30, null]] as const) {
+            expect([s.status, s.output!.next]).toEqual(["next-pass", wait]);
+            // a page keeps the state between its workers as plain data
+            s = continuePass(structuredClone(s), { tasks: [], cycle: 120, output: wait === null ? undefined : { limit, wait } });
+            refusedAt(wake_ups);
+            expect(check(s, short())).toBe(wake_ups);
+        }
+    });
+
+    it.each(["node", "browser"] as const)("tightens a clock of more than 500 ticks no second time, and leaves that to a later wait, on %s", host => {
+        const s = open({ ...request, host, output: { limit, wait: 0 } });
+        const refusedAt = (pass: State, ticks: number) => {
+            made(pass, "primary", run("p", row("fast", 10, { tightenInput: tighten_input, judged_output_wait: 0, finished: finished(10, ticks) })));
+            made(pass, "tighten-selected", run("t", row("fast", 5, { judged_output_wait: 0 })));
+            expect(check(pass, short())).toBe(5);
+        };
+        refusedAt(s, 501);
+        expect(check(s, short())).toBe(10);
+        const next = continuePass(structuredClone(s), { tasks: [], cycle: 120, output: { limit, wait: 2 } });
+        // the check of a pass before this one is not made again
+        next.checks = [];
+        refusedAt(next, 500);
+        expect(next.pending).toMatchObject([{ id: "tighten-selected", input: { checked_as: finished(10, 500) } }]);
     });
 
     it("checks no clock of a pass that is made again", () => {

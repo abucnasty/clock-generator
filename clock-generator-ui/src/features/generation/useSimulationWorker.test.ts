@@ -1694,7 +1694,7 @@ describe('the final timed-output task', () => {
 });
 
 describe('the check of the selected clock', () => {
-    const finished = (expected_output_items: number) => ({ expected_output_items }) as NonNullable<ClockAlternativeView['finished']>;
+    const finished = (expected_output_items: number) => ({ expected_output_items, counter: { ticks: 72, scale: 1 } }) as NonNullable<ClockAlternativeView['finished']>;
     const checked = (id: string, wake_ups: number) => ({ ...selectionClock(id, wake_ups), finished: finished(wake_ups) });
     const loss = { start: 'full' as const, clock_tick: 3, output_items_per_window_cycle: 9, expected_output_items: 10, items_per_second: 0.9, rate_off_target: -0.1 };
     const selected = () => latest().alternatives[latest().selected_alternative_index];

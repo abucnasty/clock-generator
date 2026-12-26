@@ -17,7 +17,7 @@ import type { TightenSelectedInput } from "./tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock-proposals";
 import type { AsBuiltRun } from "../trial/trial-as-built";
 import { disturbanceTrialOf } from "../trial/trial-long-run";
-import { EVERY_START_LIMIT, finishedClockOf } from "../trial/selected-clock-check";
+import { finishedClockOf } from "../trial/selected-clock-check";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
@@ -102,13 +102,13 @@ describe("tightening of a selected Coordinated Sources clock", () => {
         }
     });
 
-    it("tightens no second time where the window cycle has too many starts to try", () => {
-        const clock = finishedClockOf(untightened)!;
-        const check = vi.spyOn(verification, "verifiedCheck");
+    it("takes no step that the check of the selected clock gives no answer to, in a second tightening", () => {
+        const check = vi.spyOn(checks, "checkFinishedClock").mockReturnValue({ answer: "none" });
         try {
-            const checked_as = { ...clock, counter: { ...clock.counter, ticks: EVERY_START_LIMIT / 2 + 1 } };
-            expect(runTightenSelectedTask(config, { ...input, checked_as }, options)).toBeNull();
-            expect(check).not.toHaveBeenCalled();
+            expect(runTightenSelectedTask(config, { ...input, checked_as: finishedClockOf(untightened)! }, options)).toBeNull();
+            // the steps are refused before a clock is confirmed, so the check is asked with its own sample of starts only
+            expect(check).toHaveBeenCalled();
+            expect(check.mock.calls.every(args => args[4] === undefined)).toBe(true);
         } finally {
             check.mockRestore();
         }

@@ -16,6 +16,7 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { targetItemOf } from '../sequence/cycle/target-ends';
 import { quietLogger, runClockOnBuild, type ClockTrialOptions } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
+import { EVERY_START_LIMIT } from './every-start-limit';
 
 /**
  * The last check of the selected clock (docs/stability.md): a longer run from the start every clock is judged from, then runs
@@ -45,13 +46,6 @@ const FLOAT_ERROR = 1e-6;
 
 /** Places in the window cycle that the clock starts at on a full build */
 const FULL_START_PLACES = 16;
-
-/**
- * The most starts that one generation tries to see whether tightened clocks hold from every start (`everyStartCheck`), over all of
- * those clocks. That many cost about as much as the whole search of a large build. A clock needs two starts for each tick of its
- * window cycle, so one of more than 500 ticks is not tried at all.
- */
-export const EVERY_START_LIMIT = 1_000;
 
 /** The clock as it is exported, on the config its other checks run on */
 export interface CheckedClock {
@@ -146,11 +140,6 @@ export function checkFinishedClock(config: Config, clock: FinishedClock, logger:
     const items_per_second = check.loss.output_items_per_window_cycle * 60 * (config.setpoint.copies ?? 1) / clock.window_cycle_ticks;
     return { answer: "falls_short", loss: { ...check.loss, items_per_second,
         rate_off_target: items_per_second - rateDecimal(config.setpoint.items_per_second) } };
-}
-
-/** Whether `EVERY_START_LIMIT` covers every start of one clock with this counter */
-export function canTryEveryStart(counter_ticks: number): boolean {
-    return everyStartOf(counter_ticks).length <= EVERY_START_LIMIT;
 }
 
 /**

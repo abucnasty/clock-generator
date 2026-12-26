@@ -24,7 +24,7 @@ import { outputWitnessClock } from '../plan/takt-output-witness';
 import { witnessRefusal } from '../plan/takt-output-witness-helpers';
 import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from '../generate/tighten-selected-task';
 import { tightenInPasses } from '../generate/tighten-verified-clock';
-import { checkFinishedClock, canTryEveryStart, everyStartCheck, type FinishedClock } from '../trial/selected-clock-check';
+import { checkFinishedClock, everyStartCheck, type FinishedClock } from '../trial/selected-clock-check';
 import type { SerializableClockWindows } from '../clock/clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from '../run-log/maker-log-events';
@@ -380,8 +380,8 @@ function checksOfSecondTightening(config: Config, checked_as: FinishedClock, log
         };
     };
     return {
-        /** Whether a step falls short in the check of the selected clock */
-        refuses: once(clock => checkFinishedClock(config, clock, logger).answer === "falls_short"),
+        /** Whether a step does not pass the check of the selected clock. One without an answer does not */
+        refuses: once(clock => checkFinishedClock(config, clock, logger).answer !== "holds"),
         /** Asked last, since it takes the most runs: the check of the selected clock tries only a sample of the starts */
         holdsFromEveryStart: once(everyStartCheck(config, logger)),
     };
@@ -395,8 +395,6 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
         const takt_step = taktStepOf(selected.clock_windows);
         const export_baseline = { combinators: export_count };
         let baseline_blueprint = selected.baseline_blueprint;
-        // no clock with this window cycle would be taken in the end
-        if (selected.checked_as !== undefined && !canTryEveryStart(selected.checked_as.counter.ticks)) return null;
         const checks = selected.checked_as && checksOfSecondTightening(config, selected.checked_as, logger);
         try {
             // the last clock is held to the selected one, or to the clock its pass started from where that was accepted before (passesOf)
