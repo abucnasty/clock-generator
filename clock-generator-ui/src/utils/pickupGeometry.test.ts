@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Config } from 'clock-generator/browser';
-import { build, inserter } from '../test/fixtures';
+import { belt, build, inserter } from '../test/fixtures';
 import type { InserterFormData } from './configForm/formData';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { endpointUpdate } from './inserterMetadata';
@@ -70,18 +70,27 @@ describe('pickup type edits and saved assumptions', () => {
         expect(withPickupType(captured, 'side-exit')).not.toHaveProperty('pickup_capture');
         expect(captured.pickup_capture?.status).toBe('supported');
     });
+    it('gives a bend its physical lines for every inserter', () => {
+        const linesOf = (layout: 'bend-right-upstream' | 'bend-left-terminal', fields: Partial<InserterFormData>) => {
+            const form = { ...buildFrom(withPickupType(source, layout)), belts: [belt(1)] };
+            const [chosen] = formDataToConfig({ ...form, inserters: [{ ...form.inserters[0], ...fields }] }).inserters;
+            expect(chosen.source).toMatchObject({ pickup_layout: layout, pickup_length: 1, near_lane: 1 });
+            return chosen.source.type === 'belt' ? chosen.source.pickup_lane_lines : null;
+        };
+        for (const fields of [{}, { prototype: 'stack-inserter', quality: 'legendary' }, { prototype: 'fast-inserter', quality: 'legendary' }, { prototype: 'long-handed-inserter', quality: 'normal' }] as const) {
+            expect(linesOf('bend-right-upstream', fields)).toEqual([1, 2]);
+            expect(linesOf('bend-left-terminal', fields)).toEqual([1, 2]);
+        }
+    });
     it('writes which line each lane is on with a bend, and keeps a mapping that is there', () => {
-        const bends = ['bend-right-open-side', 'bend-right-terminal', 'bend-left-upstream', 'bend-left-open-side', 'bend-left-terminal'] as const;
+        const bends = ['bend-right-upstream', 'bend-right-open-side', 'bend-right-terminal', 'bend-left-upstream', 'bend-left-open-side', 'bend-left-terminal'] as const;
         for (const type of bends) {
             const chosen = withPickupType(source, type);
             expect(chosen, type).toEqual({ ...source, near_lane: 1, pickup_length: 1, pickup_layout: type, pickup_lane_lines: [1, 2] });
             const crossed: Source = { ...source, pickup_layout: 'bend-left-upstream', pickup_lane_lines: [2, 1] };
             expect(withPickupType(crossed, type)).toMatchObject({ near_lane: 2, pickup_lane_lines: [2, 1] });
-            // the upstream pickup of a right bend has no mapping of its own, whatever was chosen before it
-            expect(withPickupType(chosen, 'bend-right-upstream')).toEqual(withPickupType(source, 'bend-right-upstream'));
             expect(withPickupType(chosen, 'side-straight')).not.toHaveProperty('pickup_lane_lines');
         }
-        expect(withPickupType(source, 'bend-right-upstream')).not.toHaveProperty('pickup_lane_lines');
         const captured: Source = { ...source, near_lane: 1, pickup_layout: 'bend-left-terminal', pickup_lane_lines: [1, 2], pickup_capture: supported(4) };
         expect(withPickupType(captured, 'bend-right-upstream')).toMatchObject({ pickup_lane_lines: [1, 2] });
         const incomplete: Source = { ...source, near_lane: 1, pickup_layout: 'bend-left-terminal', pickup_capture: supported(4) };

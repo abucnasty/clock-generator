@@ -254,13 +254,17 @@
       "source": {
         "type": "belt",
         "id": 4,
+        "pickup_lane_lines": [
+          1,
+          2
+        ],
         "near_lane": 1,
         "pickup_length": 1,
         "pickup_layout": "bend-right-upstream",
         "pickup_capture": {
           "status": "supported",
           "model": "belt",
-          "model_version": 3,
+          "model_version": 4,
           "entity_type": "transport-belt",
           "entity_name": "turbo-transport-belt"
         }

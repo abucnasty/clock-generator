@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { show } from '@/test/fixtures';
@@ -10,6 +10,13 @@ import { TimingResults } from './TimingResults';
 import { DetailsPanel } from '../details/DetailsPanel';
 import { FlowReplay } from './FlowReplay';
 
+/** Presses the right arrow on the page, which moves the timeline one tick (15 with Shift), as a key press does with a user */
+const pressRight = (shift: boolean) => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: shift, bubbles: true, cancelable: true })); });
+/** Moves the timeline forward by `ticks`: Shift steps of 15 first, then single ticks */
+const moveRight = (ticks: number) => {
+    for (let left = ticks; left >= 15; left -= 15) pressRight(true);
+    for (let left = ticks % 15; left > 0; left--) pressRight(false);
+};
 const pictures = (root: Element) => [...root.querySelectorAll('img')].map(img => img.getAttribute('src'));
 const assetOf = (kind: string, grade: string) => [`/icons/${kind}.png`, `/images/inserter-preview/badge-${grade}.png`];
 const fast_rare = assetOf('fast-inserter', 'rare');
@@ -93,14 +100,17 @@ describe("a run's saved inserters", () => {
                 made('other', 72, { 'inserter:2': { kind: 'own-windows', modulus: 120, own_clock: true, window: { start: 0, end: 9 } } })]} />);
         await user.click(document.querySelector('[data-compare-button]')!);
         await user.click(screen.getAllByRole('menuitem')[0]);
-        const on: string[] = [];
-        for (let tick = 0; tick < 144; tick++) {
-            on.push(document.querySelector('[data-on-now]')!.textContent!.split(' · ')[1]);
-            await user.keyboard('{ArrowRight}');
+        // Each tick where a window opens or closes, with its neighbors, of the 144 ticks; the others repeat their state.
+        const checked = [0, 1, 9, 10, 71, 72, 73, 119, 120, 129, 130, 143];
+        const on = new Map<number, string>();
+        let at = 0;
+        for (const tick of checked) {
+            moveRight(tick - at);
+            at = tick;
+            on.set(tick, document.querySelector('[data-on-now]')!.textContent!.split(' · ')[1]);
         }
-        const ticksWith = (inserter: string) => on.flatMap((text, tick) => new RegExp(`Inserters .*\\b${inserter}\\b`).test(text) ? [tick] : []);
-        const ten = (start: number) => Array.from({ length: 10 }, (_, at) => start + at);
-        expect(ticksWith('2')).toEqual([...ten(0), ...ten(120)]);
+        const ticksWith = (inserter: string) => checked.filter(tick => new RegExp(`Inserters .*\\b${inserter}\\b`).test(on.get(tick)!));
+        expect(ticksWith('2')).toEqual([0, 1, 9, 120, 129]);
         // one on the clock's own counter starts again with it
         expect(ticksWith('9')).toEqual([0, 72]);
     });
