@@ -37,5 +37,10 @@ describe("agricultural science with the inserters between its egg biochambers al
         test.each(COPIES)("copy %i holds the same in every tick in the hands away from the belts and in the eggs of both egg biochambers", copy => {
             for (const column of COMPARED) expect([column, differentRows(recorded, copy, column, simulated)]).toEqual([column, []]);
         });
+
+        test("a row the simulator has no value for counts as different", () => {
+            const cut = {...simulated, hand_12: simulated.hand_12.slice(0, recorded.rows)};
+            expect(differentRows(recorded, 1, "hand_12", cut)).toEqual([recorded.rows]);
+        });
     });
 });

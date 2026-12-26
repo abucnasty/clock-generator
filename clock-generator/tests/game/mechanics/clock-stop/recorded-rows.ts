@@ -70,9 +70,9 @@ export async function simulatedRows(recording: Recording, stops: readonly number
     return simulated;
 }
 
-/** The rows in which a copy of the game holds something else than the simulator */
+/** The rows in which a copy of the game holds something else than the simulator, or the simulator has no value */
 export function differentRows(recorded: Recorded, copy: number, column: string, simulated: Record<string, number[]>): number[] {
     const game = rowsOf(recorded, `c${copy}_${column}`), rows: number[] = [];
-    for (let row = ROW_OF_TICK_0; row <= recorded.rows; row++) if (Math.abs(game[row] - simulated[column][row]) > 1e-6) rows.push(row);
+    for (let row = ROW_OF_TICK_0; row <= recorded.rows; row++) if (!(Math.abs(game[row] - simulated[column][row]) <= 1e-6)) rows.push(row);
     return rows;
 }
