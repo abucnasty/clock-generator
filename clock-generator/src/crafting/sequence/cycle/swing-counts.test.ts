@@ -11,7 +11,7 @@ import { itemLabel, itemRef, sameItem } from "../../../data/item-ref";
 import { createEntityRegistryFromConfig } from "../config-registry";
 
 /** The transfers of a cycle of `swings` output hands of 16 of each machine making `item` */
-function transfersOf(config: Config, item: string, swings: Fraction, cycle_ticks?: number): EntityTransferCountMap {
+function transfersOf(config: Config, item: string, swings: Fraction, cycle_ticks?: Fraction): EntityTransferCountMap {
     const registry = createEntityRegistryFromConfig(config);
     const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, itemRef(item)));
     return transfersOfBalance(madeTargetBalance(machines, registry, config, swings, 16, cycle_ticks), registry);
@@ -77,11 +77,11 @@ describe("the transfers of a cycle through belts", () => {
         ],
     });
 
-    const swingsForConfig = (config: unknown, cycle_ticks?: number) =>
+    const swingsForConfig = (config: unknown, cycle_ticks?: Fraction) =>
         transfersOf(parseConfigFromObject(config), "electronic-circuit", fraction(1), cycle_ticks);
 
     it("plans the inserters filling a belt for what is taken off it", () => {
-        const swings = swingsForConfig(configWithCableBelt({}), 64);
+        const swings = swingsForConfig(configWithCableBelt({}), fraction(64));
 
         // 16 circuits need 48 cable off belt 2, made from 24 copper plates
         expect(swingsFor(swings, 3)).toBe(3);
@@ -94,7 +94,7 @@ describe("the transfers of a cycle through belts", () => {
         const swings = swingsForConfig(configWithCableBelt({
             strategy: "export",
             lanes: [{ ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, consumption_per_second: 30 }, { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }],
-        }), 64);
+        }), fraction(64));
 
         expect(swingsFor(swings, 3)).toBe(3);
         expect(swingsFor(swings, 2)).toBe(5);

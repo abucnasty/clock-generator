@@ -832,15 +832,32 @@ fn part_copy_plan(rates: &[Rate], branch_ids: &[&[String]], arms: &[OutputArm], 
     Ok(PartCopyPlan { parts, absent_branches })
 }
 
-/// Each part's output inserters (world indices, in the copy's order): the copy's outputs whose twins are the part's arms
-fn part_members(outputs: &[usize], twins: &[String], plan: &PartCopyPlan) -> Vec<Vec<usize>> {
+/// What the trials count of the target, by its place in the World's list of its kind: an output inserter's drops, or the
+/// fluid a machine made
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Output {
+    Inserter(usize),
+    FluidMachine(usize),
+}
+
+impl Output {
+    fn delivered(self, world: &World) -> f64 {
+        match self {
+            Output::Inserter(k) => world.inserters[k].items_dropped,
+            Output::FluidMachine(m) => world.machines[m].fluid_produced().expect("a fluid target producer"),
+        }
+    }
+}
+
+/// Each part's output inserters (in the copy's order): the copy's outputs whose twins are the part's arms
+fn part_members<T: Copy>(outputs: &[T], twins: &[String], plan: &PartCopyPlan) -> Vec<Vec<T>> {
     plan.parts.iter().map(|part| outputs.iter().zip(twins).filter(|(_, t)| part.arms.contains(t)).map(|(&k, _)| k).collect()).collect()
 }
 
 /// What a sampled counter counts of a copy it judges at one rate: the output inserters of its one part (a full copy of one
 /// branch: all its output). An arm planned to move nothing is in no part, so what it drops is not held to the part's rate.
 /// None where the copy has more than one part.
-fn counted_outputs(members: &[Vec<usize>]) -> Option<&[usize]> {
+fn counted_outputs<T>(members: &[Vec<T>]) -> Option<&[T]> {
     match members {
         [one] => Some(one),
         _ => None,
@@ -1156,8 +1173,11 @@ pub(super) fn loss_trials_with_jump(
     };
     // outputsOfCopies: the output inserters as one copy, or in a trial of the copies each copy's twins of them by its number
     // (World order, copies ascending); a copy that holds only some of them is left out and named
-    let id_of = |k: usize| if args.fluid_output { &labels.machines[k] } else { &labels.inserters[k].0 };
-    let mut groups: Vec<(u64, Vec<usize>)> = Vec::new();
+    let id_of = |output: Output| match output {
+        Output::Inserter(k) => &labels.inserters[k].0,
+        Output::FluidMachine(m) => &labels.machines[m],
+    };
+    let mut groups: Vec<(u64, Vec<Output>)> = Vec::new();
     let mut add = |copy, k| match groups.iter_mut().find(|g| g.0 == copy) {
         Some(g) => g.1.push(k),
         None => groups.push((copy, vec![k])),
@@ -1167,17 +1187,17 @@ pub(super) fn loss_trials_with_jump(
             let twin = crate::copies::twin_of(id);
             if args.output_ids.contains(&twin) {
                 let number: u64 = id.strip_prefix("machine:").and_then(|n| n.parse().ok()).ok_or("a fluid producer without a number")?;
-                add(number / crate::copies::COPY_NUMBER_STRIDE, k);
+                add(number / crate::copies::COPY_NUMBER_STRIDE, Output::FluidMachine(k));
             }
         }
     } else if copies.is_some() {
         for (k, (id, number)) in labels.inserters.iter().enumerate() {
             if args.output_ids.contains(&crate::copies::twin_of(id)) {
-                add(number / crate::copies::COPY_NUMBER_STRIDE, k);
+                add(number / crate::copies::COPY_NUMBER_STRIDE, Output::Inserter(k));
             }
         }
     } else {
-        groups.push((0, outputs.to_vec()));
+        groups.push((0, outputs.iter().map(|&k| Output::Inserter(k)).collect()));
     }
     if groups.is_empty() {
         return Err("a trial of the copies with no output inserter (judgedTogether of no copy)".into());
@@ -1189,7 +1209,7 @@ pub(super) fn loss_trials_with_jump(
     let branch_names: Vec<String> = if takes_surplus { args.terminal_branches.iter().map(|br| br.source_id.clone()).collect() } else { vec!["output".into()] };
     let mut not_judged: Vec<CopyNotJudged> = Vec::new();
     let mut group_rates: Vec<Vec<Rate>> = Vec::new();
-    let mut members: Vec<Vec<Vec<usize>>> = Vec::new();
+    let mut members: Vec<Vec<Vec<Output>>> = Vec::new();
     let mut parts: Vec<Option<PartCopy>> = Vec::new();
     let mut judged_groups = Vec::with_capacity(groups.len());
     for (copy, outputs) in std::mem::take(&mut groups) {
@@ -1245,15 +1265,16 @@ pub(super) fn loss_trials_with_jump(
     // partial copy of one part
     let counter_zeros: Vec<Option<i64>> = members.iter().zip(&group_rates).map(|(members, rates)| {
         let counted = counted_outputs(members).filter(|_| !takes_surplus && !args.fluid_output && opts.loss != Loss::None && rates.len() == 1)?;
-        let controls = counted.iter().map(|&k| &world.inserters[k].control.kind);
+        let controls = counted.iter().filter_map(|output| match output {
+            Output::Inserter(k) => Some(&world.inserters[*k].control.kind),
+            Output::FluidMachine(_) => None,
+        });
         output_counter_zero(controls, opts.window_cycle_ticks, bin)
     }).collect();
-    let dropped_of = |world: &World, ks: &[usize]| ks.iter().fold(0.0, |sum, &k| sum + if args.fluid_output {
-        world.machines[k].fluid_produced().expect("a fluid target producer")
-    } else { world.inserters[k].items_dropped });
-    let group_dropped = |world: &World| -> Vec<f64> { groups.iter().map(|g| dropped_of(world, &g.1)).collect() };
+    let delivered_of = |world: &World, outputs: &[Output]| outputs.iter().fold(0.0, |sum, output| sum + output.delivered(world));
+    let group_dropped = |world: &World| -> Vec<f64> { groups.iter().map(|g| delivered_of(world, &g.1)).collect() };
     let dropped = |world: &World| group_dropped(world).iter().fold(0.0, |sum, d| sum + d);
-    let branch_dropped = |world: &World, g: usize| -> Vec<f64> { members[g].iter().map(|ks| dropped_of(world, ks)).collect() };
+    let branch_dropped = |world: &World, g: usize| -> Vec<f64> { members[g].iter().map(|outputs| delivered_of(world, outputs)).collect() };
     let limit_ticks = opts.loss_limit_ticks.map_or(f64::INFINITY, |l| libm::fmaximum(1.0, l.ceil() - 1.0));
     let max_loss_ticks = libm::fminimum(limit_ticks, (MAX_LOSS_WINDOW_CYCLES * opts.window_cycle_ticks).ceil());
     let (hold_cycles, scout_ticks) = if orbit_judging && opts.loss != Loss::None {
@@ -1355,7 +1376,7 @@ pub(super) fn loss_trials_with_jump(
     let run_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, r: &mut Recovery, fork: bool| -> Res<Option<&'static str>> {
         let before = group_dropped(world);
         let branch_before: Vec<Vec<f64>> = (0..groups.len()).map(|g| branch_dropped(world, g)).collect();
-        let exported_before: Vec<f64> = args.watched_exports.iter().map(|w| dropped_of(world, &w.fillers)).collect();
+        let exported_before: Vec<f64> = args.watched_exports.iter().map(|w| w.dropped(world)).collect();
         // a step from tick t runs tick t + 1: the clock counts 1 in the step `mark` of the bin
         let mark = on_the_clock.map_or(-1, |at| ((at - world.tick - 1) % bin + bin) % bin);
         let mut counter_marks = r.counter_order.iter().peekable();
@@ -1367,7 +1388,7 @@ pub(super) fn loss_trials_with_jump(
             }
             while let Some(&(_, g)) = counter_marks.next_if(|(at, _)| *at == tick) {
                 let counter = r.copies[g].counter.as_mut().expect("a copy with an output counter");
-                counter.marks.push(dropped_of(world, counted_outputs(&members[g]).expect("a sampled counter judges one part")));
+                counter.marks.push(delivered_of(world, counted_outputs(&members[g]).expect("a sampled counter judges one part")));
             }
             if fork {
                 check_fork_step()?;
@@ -1386,7 +1407,7 @@ pub(super) fn loss_trials_with_jump(
             }
         }
         for ((bins, w), before) in r.exports.iter_mut().zip(&args.watched_exports).zip(&exported_before) {
-            bins.push(dropped_of(world, &w.fillers) - before);
+            bins.push(w.dropped(world) - before);
         }
         // only boundaries a whole stride apart have every clock standing at the same place
         if let Some(stride) = args.proof_stride {
@@ -1423,7 +1444,7 @@ pub(super) fn loss_trials_with_jump(
             for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
                 if !result.recovers {
                     if let Some(counter) = &copy.counter {
-                        counter.judge(result, dropped_of(world, counted_outputs(&members[g]).expect("a sampled counter judges one part")), group_rates[g][0], hold, bin_f);
+                        counter.judge(result, delivered_of(world, counted_outputs(&members[g]).expect("a sampled counter judges one part")), group_rates[g][0], hold, bin_f);
                     }
                 }
             }
@@ -2459,3 +2480,7 @@ mod cut_jump_tests;
 #[cfg(test)]
 #[path = "partial_copy_tests.rs"]
 mod partial_copy_tests;
+
+#[cfg(test)]
+#[path = "loss_export_tests.rs"]
+mod loss_export_tests;

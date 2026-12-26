@@ -21,9 +21,10 @@ pub(super) struct RecipeShare<'a> {
     rate: Fraction,
 }
 
+/// In the order of crafting-rate.ts `perSecondOf`: the noisy speed comes last, so the small numbers cancel first
 fn main_product_rate(machine: &PlanMachine) -> Res<Fraction> {
     per_craft(&machine.outputs[0], machine.productivity)?
-        .mul(&parse(machine.crafting_speed)?)?.div(&parse(machine.energy_required)?)
+        .div(&parse(machine.energy_required)?)?.mul(&parse(machine.crafting_speed)?)
 }
 
 pub(super) fn recipe_shares_of<'a>(build: &'a PlanBuild, machines: &[&'a PlanMachine], hand: f64) -> Res<Vec<RecipeShare<'a>>> {

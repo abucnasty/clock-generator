@@ -1,6 +1,5 @@
 import { type ItemRef } from "../../data/item-ref";
 import { Ingredient } from "../../data";
-import { Percentage } from "../../data-types";
 import type Fraction from "../../data-types/fraction";
 import { amountPerCraftOf, byProductOf, mainProductOf } from "../machine/machine";
 import { ProductionRate } from "../machine/output/production-rate";
@@ -62,7 +61,7 @@ export function machineYield(recipe: RecipeMetadata, crafting_rate: CraftingRate
         results: [recipe.output, ...byproducts].map((result, index) => {
             const made = index === 0
                 ? mainProductOf(recipe, crafting_rate, productivity)
-                : byProductOf(result, crafting_rate.crafts_per_tick, productivity);
+                : byProductOf(result, crafting_rate, productivity);
             return resultOf(result, index === 0, made.amount_per_craft, ratioOf(made.production_rate.amount_per_second));
         }),
         carry: "expected-with-carry",
@@ -73,9 +72,10 @@ export function machineYield(recipe: RecipeMetadata, crafting_rate: CraftingRate
 /** What a drill mines: one item a craft, productivity on top (mining-drill.ts) */
 export function drillYield(item: ItemRef, crafting_rate: CraftingRate, productivity: number): YieldTrait {
     const result: Ingredient<ItemRef> = { type: "item", name: item, amount: crafting_rate.amount_per_craft };
-    const rate = ProductionRate.fromCraftingRate(item, crafting_rate, new Percentage(productivity));
+    const amount_per_craft = amountPerCraftOf(result, productivity);
+    const rate = ProductionRate.fromCraftingRate(item, crafting_rate, amount_per_craft);
     return {
-        results: [resultOf(result, true, amountPerCraftOf(result, productivity), ratioOf(rate.amount_per_second))],
+        results: [resultOf(result, true, amount_per_craft, ratioOf(rate.amount_per_second))],
         carry: "whole-items",
         payouts_count_as_finishes: null,
     };
