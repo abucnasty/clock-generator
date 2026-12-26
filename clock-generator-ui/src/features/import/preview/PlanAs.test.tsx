@@ -196,16 +196,23 @@ describe('values typed in the import dialog', () => {
             at(n + 1, 'fast-inserter', i * 5 + 3.5, 1.5, { direction: 0 }), at(n + 2, 'fast-inserter', i * 5 + 3.5, 5.5, { direction: 0 })]),
         at(40, 'assembling-machine-2', 30.5, 1.5, { recipe: 'transport-belt' }),
     ];
+    /** `fed` with its belts as turbo belts, which give a faster rate */
+    const fast = fed.map(entity => ('name' in entity && entity.name === 'transport-belt' ? { ...entity, name: 'turbo-transport-belt' } : entity));
     let imported: ReturnType<typeof vi.fn<(form: ConfigFormData) => void>>;
     let refused_rate: number | null;
     let hold_until: Promise<void> | null;
+    let hold_blueprint: Promise<void> | null;
     beforeEach(() => {
         window.localStorage.clear();
         imported = vi.fn();
         refused_rate = null;
         hold_until = null;
+        hold_blueprint = null;
         ask.mockImplementation(async (query: EngineQuery) => {
-            if (query.kind === 'pasted-blueprint') return workerAnswerOf(query.text, query.inputs, query.inputs.research);
+            if (query.kind === 'pasted-blueprint') {
+                if (hold_blueprint) await hold_blueprint;
+                return workerAnswerOf(query.text, query.inputs, query.inputs.research);
+            }
             if (query.kind !== 'repeated-unit-conversion') return query.kind === 'paste-refusals' ? [] : null;
             if (hold_until) await hold_until;
             const plan = planRepeatedUnitConversion(query.config);
@@ -290,8 +297,6 @@ describe('values typed in the import dialog', () => {
     const COPIES = '1 group × 2 copies: 1 machines';
     /** Picks what to clock and waits for the copies that the dialog offers for it from the start */
     async function pick(user: User, name: RegExp) {
-        console.log('DBG radios', JSON.stringify(screen.queryAllByRole('radio').map(r => [r.getAttribute('aria-label') ?? r.textContent, (r as HTMLInputElement).checked])));
-        console.log('DBG buttons', JSON.stringify(screen.queryAllByRole('button').map(b => b.textContent).slice(0, 60)));
         const change = screen.queryByRole('button', { name: 'Change the section to clock' });
         if (screen.queryByRole('radio', { name }) === null && change !== null) await user.click(change);
         await user.click(screen.getByRole('radio', { name }));
@@ -382,6 +387,106 @@ describe('values typed in the import dialog', () => {
         expect(values('Speed')).toEqual([0.75]);
         await pick(user, first);
         expect(await importedValues(user, 'Speed')).toEqual([5]);
+    });
+
+    /** Holds the answers of the copies check until `release` is called */
+    const holdCheck = () => {
+        let release!: () => void;
+        hold_until = new Promise<void>(resolve => { release = resolve; });
+        return () => release();
+    };
+
+    it('carry a speed typed during the check of a changed rate to every copy', async () => {
+        const user = await open(fast);
+        await pick(user, /^Section 1/);
+        type('Speed, Machine 1', '5');
+        const release = holdCheck();
+        changes.rate(user);
+        type('Speed, Machine 1', '6');
+        expect(values('Speed')).toEqual([6, 5]);
+        release();
+        await ready();
+        settings();
+        expect(values('Speed')).toEqual([6]);
+        expect(await importedValues(user, 'Speed')).toEqual([6]);
+        expect(imported.mock.calls[0][0].setpoint.copies).toBe(2);
+    });
+
+    it('carry a speed typed during the first check of a section to every copy', async () => {
+        const user = await open(fast);
+        const release = holdCheck();
+        const change = screen.queryByRole('button', { name: 'Change the section to clock' });
+        if (change !== null) await user.click(change);
+        await user.click(screen.getByRole('radio', { name: /^Section 1/ }));
+        settings();
+        type('Speed, Machine 1', '6');
+        expect(values('Speed')).toEqual([6, 0.75]);
+        release();
+        await ready();
+        settings();
+        expect(values('Speed')).toEqual([6]);
+        expect(await importedValues(user, 'Speed')).toEqual([6]);
+    });
+
+    it('keep the slower machine when both machines are typed during the check', async () => {
+        const user = await open(fast);
+        await pick(user, /^Section 1/);
+        type('Speed, Machine 1', '5');
+        const release = holdCheck();
+        changes.rate(user);
+        type('Speed, Machine 1', '6');
+        type('Speed, Machine 2', '3');
+        release();
+        await ready();
+        settings();
+        expect(values('Speed')).toEqual([3]);
+        expect(await importedValues(user, 'Speed')).toEqual([3]);
+    });
+
+    it('carry the typed speed to every copy after another section was chosen and the first again', async () => {
+        const user = await open(row(['iron-gear-wheel'], ['iron-gear-wheel'], ['transport-belt'], ['transport-belt']));
+        await pick(user, /^Section 1/);
+        type('Speed, Machine 1', '5');
+        const release = holdCheck();
+        changes.rate(user);
+        type('Speed, Machine 1', '6');
+        release();
+        await ready();
+        await pick(user, /^Section 2/);
+        await pick(user, /^Section 1/);
+        expect(values('Speed')).toEqual([6]);
+        expect(await importedValues(user, 'Speed')).toEqual([6]);
+    });
+
+    it('show the whole section, with the values as typed, when a productivity typed during the check leaves no copies', async () => {
+        const user = await open(fast);
+        await pick(user, /^Section 1/);
+        type('Speed, Machine 1', '5');
+        const release = holdCheck();
+        changes.rate(user);
+        type('Productivity, Machine 1', '20');
+        release();
+        await ready();
+        settings();
+        expect(screen.getByText(/The copies split did not pass Check\. This section will import with all its machines\./)).toBeTruthy();
+        expect(values('Speed')).toEqual([5, 5]);
+        expect(values('Productivity')).toEqual([20, 0]);
+        expect(await importedValues(user, 'Productivity')).toEqual([20, 0]);
+    });
+
+    it('carry a speed typed while the import answer for a changed filter is out', async () => {
+        const user = await open(fast);
+        await pick(user, /^Section 1/);
+        type('Speed, Machine 1', '5');
+        let release!: () => void;
+        hold_blueprint = new Promise<void>(resolve => { release = resolve; });
+        changes.filter(user);
+        type('Speed, Machine 1', '6');
+        release();
+        await ready();
+        settings();
+        expect(values('Speed')).toEqual([6]);
+        expect(await importedValues(user, 'Speed')).toEqual([6]);
     });
 
     it('go when the dialog is closed', async () => {

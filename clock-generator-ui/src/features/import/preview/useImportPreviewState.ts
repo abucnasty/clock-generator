@@ -19,7 +19,7 @@ import { lineUnderHand, pictureNumberOf, toEntityNumber, type MessageEntity } fr
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
 import { configKeyOf } from '@/utils/resultsStaleness';
-import { freshImportSelections, hasCurrentProduct, hasTypedValues, heldSetpoint, machineNumbersOf, overridesInEveryCopy, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
+import { freshImportSelections, hasCurrentProduct, hasTypedValues, heldSetpoint, machineNumbersOf, mergedOverrides, overridesInEveryCopy, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
 
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;
@@ -145,9 +145,11 @@ export function useImportPreviewState({ current_form, current_target, item_names
         && choice.plan.sourceConfigKey === simplification_key && (manual_plan ? choice.plan === manual_plan.plan
             : default_copy_plan && choice.split === section_copies)) : undefined;
     const selected_plan = chosen_split?.kind === 'available' ? chosen_split.plan : null;
-    // what was typed under the chosen split, for that machine and its copies in the paste
-    const plan_overrides = useMemo(() => selected_plan && pasted && manual_plan
-        ? overridesInEveryCopy(selected_plan, manual_plan.overrides, machineNumbersOf(pasted)) : {}, [selected_plan, pasted, manual_plan]);
+    // what was typed for a machine of the chosen split, before the split stood or under it, for that machine and its copies in the paste
+    const typed_before_split = blueprint?.typed_before_split;
+    const plan_overrides = useMemo(() => selected_plan && pasted
+        ? overridesInEveryCopy(selected_plan, mergedOverrides(typed_before_split ?? {}, manual_plan?.overrides ?? {}), machineNumbersOf(pasted)) : {},
+    [selected_plan, pasted, manual_plan, typed_before_split]);
     const copy_fallback_reason = simplification_config ? 'The copies split did not pass Check.'
         : pending_import?.fill ? 'Select the Setpoint box to check the copies split.' : 'Set a setpoint to check the copies split.';
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads

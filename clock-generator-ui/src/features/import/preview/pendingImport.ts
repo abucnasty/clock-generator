@@ -42,6 +42,8 @@ export interface BlueprintSession {
     profile_id: string;
     setpoint: TargetValues;
     overrides: MachineOverrides;
+    /** The values among `overrides` typed while a section was to come as copies and no split stood: a split gives them to every copy */
+    typed_before_split?: MachineOverrides;
     /** The manual scope, before any product narrows it; none is the whole paste. */
     selection: readonly number[];
     /** Undefined for ordinary selection, null while waiting for a terminal product. */
@@ -63,7 +65,7 @@ export interface BlueprintSession {
 }
 
 /** What the dialog of a pasted blueprint can change in its session; the import is asked again where it can move the answer */
-export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>;
+export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'typed_before_split' | 'selection' | 'product' | 'prefer_whole_section'>>;
 
 export function hasCurrentProduct(session: BlueprintSession): boolean {
     const selected = session.pasted.selection;
@@ -151,6 +153,32 @@ export function withUnitOverrides(candidate: Config, kept_of: ReadonlyMap<number
     return machines === candidate.machines ? candidate : { ...candidate, machines };
 }
 
+
+/** Two sets of typed values as one: where both have a value of a machine, the later one counts */
+export function mergedOverrides(earlier: MachineOverrides, later: MachineOverrides): MachineOverrides {
+    const out: Record<number, MachineOverrides[number]> = { ...earlier };
+    for (const [number, values] of Object.entries(later)) out[Number(number)] = { ...out[Number(number)], ...values };
+    return out;
+}
+
+const withoutMachines = (overrides: MachineOverrides, numbers: ReadonlySet<number>): MachineOverrides =>
+    Object.fromEntries(Object.entries(overrides).filter(([number]) => !numbers.has(Number(number))));
+
+/** A value typed over a machine of the pasted lists; `as_copies`: a section is set to come as copies */
+export function typedOverMachine({ overrides, typed_before_split = {} }: BlueprintSession, number: number, values: MachineOverrides[number], as_copies: boolean): BlueprintChange {
+    return {
+        overrides: mergedOverrides(overrides, { [number]: values }),
+        typed_before_split: as_copies ? mergedOverrides(typed_before_split, { [number]: values }) : withoutMachines(typed_before_split, new Set([number])),
+    };
+}
+
+/** The session with what was typed under a split in its own values, where it no longer waits for a split */
+export function withPlanOverrides(session: BlueprintSession, plan_overrides: MachineOverrides): BlueprintSession {
+    return {
+        ...session, overrides: mergedOverrides(session.overrides, plan_overrides),
+        typed_before_split: withoutMachines(session.typed_before_split ?? {}, new Set(Object.keys(plan_overrides).map(Number))),
+    };
+}
 
 /**
  * The values typed under a unit plan, by entity number, on each machine that the plan says is the same: the kept one and its
