@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Alert, Box, Paper, Typography, useTheme } from '@mui/material';
-import { ItemMap } from 'clock-generator/light';
+import { closedWindowsRefusal, ItemMap } from 'clock-generator/light';
 import { JudgedStartContext } from '@/hooks/useJudgedStart';
 import { judgedStartOf } from '@/utils/judgedStart';
 import { startCheckSummary } from '@/utils/modelAssumptions';
@@ -73,7 +73,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
             {!has_results && !has_previews && !props.is_running && !props.error && (
                 <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
                     <Typography variant="body1" color="textSecondary">
-                        {props.generation_assumptions ? 'This run made no clocks. Check the build or generate again.' : 'Nothing generated yet. Press Generate to make clocks for your build.'}
+                        {props.generation_assumptions ? (!props.stopped_early && closedWindowsRefusal(props.not_made)) || 'This run made no clocks. Check the build or generate again.' : 'Nothing generated yet. Press Generate to make clocks for your build.'}
                     </Typography>
                 </Paper>
             )}
@@ -85,7 +85,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
                         <ModelChecks selected={selected} generation={props.generation_assumptions} swing_backoff_report={props.swing_backoff_report}
                             assumptions={saved && <InserterAssumptions inserters={saved.inserters} detailed />} />
                         <DetailsPanel insights={notes.overview} nothing={notes.diagnostics ? DIAGNOSTICS_COPY.overviewNothing : undefined}
-                            fuel_view={props.fuel_view} shift_options={props.shift_options} swing_backoff_report={props.swing_backoff_report} inserters={saved?.inserters}
+                            fuel_view={props.fuel_view} shift_options={props.shift_options} swing_backoff_report={props.swing_backoff_report} counts={selected.counts} inserters={saved?.inserters}
                             made_by={selected.madeBy}
                             onReviewInserter={props.stale_for === null ? props.onReviewInserter : undefined} />
                     </>}

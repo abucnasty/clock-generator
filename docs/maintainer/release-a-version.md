@@ -52,7 +52,8 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
 
 5. Do not make the record again. The record holds no hash of the text of a clock, and the version of the engine is in
    that text only, so the bump moves no file in `clock-generator/record/`.
-   If the "Rec summary" of the pull request shows a difference, stop. Do not merge the pull request.
+   If the "Rec summary" of the pull request shows a difference in the record, stop. Do not merge the pull request.
+   A warning about simulated ticks in the same summary does not stop the release.
 
 6. If the UAT shows a fault, merge the fix into `master` first. Then copy only that commit to the release branch. Write the
    entry from its description in the section of the version. Push the branch and start its preview.
@@ -75,22 +76,34 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
    gh pr create --base prod --head release/<slug> --title "release: x.y.z, <summary>" --body-file <file>
    ```
 
-8. When the required checks are correct, abucnasty merges the pull request with a merge commit.
+8. Make `clock-generator/ci/record-ticks.json` again when the checks `Rec 1/2` and `Rec 2/2` of this pull request are
+   complete. The pull request goes into `prod`, so its Test run generates every recorded build. The job files are the
+   artifacts `record-jobs-1` and `record-jobs-2` of that run. Use two new folders.
+
+   ```bash
+   gh run download <run> -p 'record-jobs-*' -D <shards>
+   python3 clock-generator/scripts/blast/shard.py merge <jobs> <shards>/record-jobs-*
+   python3 clock-generator/scripts/blast/record.py ticks --release <version> <jobs>
+   ```
+
+   Commit the file and push the branch. The checks start again. If a fix comes after this step, do this step again.
+
+9. When the required checks are correct, abucnasty merges the pull request with a merge commit.
 
    The merge starts `release.yml`. The `release` job makes the tag `v<version>` and the GitHub release, and the
    `production` job deploys the tag to production.
 
-9. If the `release` job stops because GitHub refuses the tag, run the commands that it shows, in a clone.
+10. If the `release` job stops because GitHub refuses the tag, run the commands that it shows, in a clone.
 
-   ```bash
-   git fetch origin prod
-   .github/scripts/create-release.sh <version> <commit of the merge>
-   gh workflow run release.yml --ref prod
-   ```
+    ```bash
+    git fetch origin prod
+    .github/scripts/create-release.sh <version> <commit of the merge>
+    gh workflow run release.yml --ref prod
+    ```
 
-   This occurs when the workflow files of the release are different from those on `master`.
+    This occurs when the workflow files of the release are different from those on `master`.
 
-10. Bring the version and the changelog back to `master`.
+11. Bring the version and the changelog back to `master`.
 
     ```bash
     git fetch origin && git switch -c chore/return-<version> origin/master
@@ -99,7 +112,8 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
     ```
 
     The last command brings `CHANGELOG.md` back as `prod` has it. If a different file has a conflict, keep the text of
-    `master`. Then make sure that `git diff --stat origin/master` shows only `CHANGELOG.md` and the three version files.
+    `master`. Then make sure that `git diff --stat origin/master` shows only `CHANGELOG.md`, the three version files
+    and `clock-generator/ci/record-ticks.json`.
 
     Make sure that no unreleased line gets lost. The first command shows what `master` changed in the changelog and `prod`
     does not have. If it adds a line below `[Unreleased]`, put that line back there. The second command must then show
@@ -110,7 +124,7 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
     git diff origin/prod -- CHANGELOG.md
     ```
 
-11. Open a pull request into `master` with the title `chore: return <version> to master`. Put `Closes #n` in its text
+12. Open a pull request into `master` with the title `chore: return <version> to master`. Put `Closes #n` in its text
     for each issue that the release closes: GitHub closes an issue only from a pull request into `master`. Merge it with
     a merge commit.
 
