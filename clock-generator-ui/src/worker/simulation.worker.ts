@@ -298,7 +298,7 @@ function repeatedUnitsRecoveryOf(units: readonly { machine_ids: readonly number[
 /** The message of a failed Check or run, with its stack */
 function failureOf(error: unknown, fallback: string): { message: string; stack?: string } {
     if (error instanceof clock_generator.FluidModelError) {
-        return { message: FLUID_MODEL_MESSAGE[error.code] };
+        return { message: error.code === 'SharedLanes' ? error.message : FLUID_MODEL_MESSAGE[error.code] };
     }
     // a recipe is named as the build names it, also where an item of that id has a game name
     if (error instanceof clock_generator.UnknownRecipeError) return { message: error.message, stack: error.stack };
@@ -507,7 +507,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return clock_generator.repeatedUnitStructure(query.source);
         case 'lane-roles':
             return laneRolesAnswer(query.config, clock_generator.laneFactsOfConfig(query.config),
-                query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined);
+                query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined,
+                clock_generator.beltsReadForSharing(query.config));
         case 'saved-config':
             return savedConfig(query.config);
         case 'config-file':

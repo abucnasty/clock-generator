@@ -6,7 +6,8 @@ import type { LiveCoverage } from '../worker/types';
 /**
  * Only routes, carried items, recipes and fuel can change connection coverage; an inserter's kind and filter mode can put
  * it out of scope; a lane's and an inserter's stack size can put a belt pickup outside its calibration; the target,
- * productivity, a belt's type and a drop's lane change what a lane is asked for against what it carries; a machine's
+ * productivity, a belt's type and a drop's lane change what a lane is asked for against what it carries; the sharing of a
+ * lane changes the notes on what the copies share and on their drop spacing; a machine's
  * prototype, against its recipe, is warned about. A buffer chest's prototype and slots decide whether a belt pickup may drop
  * into it.
  */
@@ -15,7 +16,7 @@ function coverageKey(config: Config): string {
         target: config.setpoint,
         machines: config.machines.map(({ id, recipe, fuel, productivity, prototype, result_target }) => [id, recipe, fuel, productivity, prototype,
             result_target?.type ?? null, result_target?.id ?? null]),
-        belts: config.belts.map(({ id, type, lanes }) => [id, type, lanes.map(lane => [lane.ingredient, lane.stack_size, lane.lane_end?.kind,
+        belts: config.belts.map(({ id, type, lanes }) => [id, type, lanes.map(lane => [lane.ingredient, lane.stack_size, lane.lane_end?.kind, lane.sharing ?? null,
             'consumption_per_second' in lane ? lane.consumption_per_second : null])]),
         chests: config.chests?.map(chest => [chest.id, chest.type, 'quality' in chest ? chest.quality ?? null : null, chest.type === 'buffer-chest' ? [chest.item_filter, chest.prototype ?? null, chest.storage_size]
             : chest.type === 'infinity-chest' ? [chest.remove_unfiltered_items ?? false, ...chest.item_filter.map(filter => [filter.item_name, filter.request_count > 0])]

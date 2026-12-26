@@ -164,6 +164,20 @@ export function copyStepOf(config: Config, line: Pick<DropLine, "axis" | "belt_i
 }
 
 
+/**
+ * The belts on which the check reads the sharing of both lanes, whatever they state: a line of straight drops that the next
+ * copy stands along. None where the lines cannot be made.
+ */
+export function beltsReadForSharing(config: Config): ReadonlySet<number> {
+    try {
+        // without the belts no lane states its sharing
+        return new Set(dropLines(config).filter(line => copyStepOf({ ...config, belts: [] }, line)?.shared === true).map(line => line.belt_id));
+    } catch {
+        return new Set();
+    }
+}
+
+
 /** What `output_belt` states of one output inserter's drops: its copy-1 drop side-loads, and the drops of its copies onto stretches */
 interface StatedDrops {
     side_loaded: boolean;
