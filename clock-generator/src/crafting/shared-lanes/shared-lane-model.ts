@@ -256,18 +256,25 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         || (chests.has(move.from) && move.items.length > 0 && !move.items.some(item => isThere(keyOf(move.from, item), there)));
 
     let held = new Set<string>(chosen);
-    /** Holds a machine or chest with all that feeds it, but for what stays out */
-    const reach = (id: string) => {
-        if (held.has(id)) return;
+    /** What `reach` went through: a machine by its id, a chest by each item that is taken from it */
+    let reached = new Set<string>();
+    /** Holds a machine with all that feeds it, or a chest with what brings `items` into it (all, where no item is known), but for what stays out */
+    const reach = (id: string, items: readonly ItemRef[]) => {
+        const by_item = chests.has(id) && items.length > 0;
+        const wanted = items.filter(item => !reached.has(keyOf(id, item)));
+        if (by_item ? wanted.length === 0 : reached.has(id)) return;
+        for (const key of by_item ? wanted.map(item => keyOf(id, item)) : [id]) reached.add(key);
         held.add(id);
         if (stocks.has(id)) return;
         for (const move of moves) {
             if (move.to !== id || staysOut(move)) continue;
-            if (machines.has(move.from) || chests.has(move.from)) reach(move.from);
+            const brought = by_item ? move.items.filter(item => includes(wanted, item)) : move.items;
+            if (by_item && move.items.length > 0 && brought.length === 0) continue;
+            if (machines.has(move.from) || chests.has(move.from)) reach(move.from, brought);
             held.add(move.id);
         }
     };
-    for (const { id, to } of moves) if (chosen.has(id) && (machines.has(to) || chests.has(to))) reach(to);
+    for (const { id, to, items } of moves) if (chosen.has(id) && (machines.has(to) || chests.has(to))) reach(to, items);
     /** Where a machine puts its results, and through chests, where the inserters that carry each item bring it (`null`: an item that is not known) */
     const sinksOf = (id: string) => {
         const sinks = new Set<string>(), seen = new Set<string>();
@@ -289,23 +296,33 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         return pipe_outputs.has(id) || sinks.length === 0 || sinks.some(sink => machines.has(sink) ? held.has(sink)
             : !chests.has(sink) || stocks.has(sink) || !moves.some(move => move.from === sink));
     };
-    const first_stage = held;
+    const first_stage = held, first_reached = reached;
     let stuck: string[];
     // each round leaves out the later machines whose results cannot leave, and with them what only they need
     do {
         held = new Set(first_stage);
+        reached = new Set(first_reached);
         const fed = new Set<string>();
         // a set gives the entities added while it is read, so this goes on through all stages
         for (const id of held) {
             if (!machines.has(id)) continue;
-            for (const sink of sinksOf(id)) if (machines.has(sink) && !left_out.has(sink)) { fed.add(sink); reach(sink); }
+            for (const sink of sinksOf(id)) if (machines.has(sink) && !left_out.has(sink)) { fed.add(sink); reach(sink, []); }
         }
         for (const id of fed) for (const sink of sinksOf(id)) if (chests.has(sink)) held.add(sink);
         stuck = [...held].filter(id => machines.has(id) && !first_stage.has(id) && !canLeave(id));
         for (const id of stuck) left_out.add(id);
     } while (stuck.length > 0);
-    for (const move of moves) {
-        if (held.has(move.from) && !staysOut(move) && (held.has(move.to) || move.to.startsWith("belt"))) held.add(move.id);
+    /** Whether the chest that `move` takes from gets one of its items from what is held, or from nothing in the build */
+    const isFilled = (move: Move) => !chests.has(move.from) || stocks.has(move.from) || move.items.length === 0 || move.items.some(item => {
+        const into = moves.filter(({ to, items }) => to === move.from && includes(items, item));
+        return into.length === 0 || into.some(({ id }) => held.has(id));
+    });
+    // a chest can be filled by an inserter that this adds, so it goes on until none is added
+    for (let size = -1; size < held.size;) {
+        size = held.size;
+        for (const move of moves) {
+            if (held.has(move.from) && !staysOut(move) && isFilled(move) && (held.has(move.to) || move.to.startsWith("belt"))) held.add(move.id);
+        }
     }
     for (const machine of config.machines) {
         if (held.has(EntityId.forMachine(machine.id).id) && machine.result_target !== undefined) held.add(endId(machine.result_target));

@@ -183,6 +183,16 @@ describe("the part copy of a build of two stages", () => {
         expect(partOf(config)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9, 10], chests: [1, 2] });
     });
 
+    it("leaves out a machine that only puts its results into the car that holds the plates", () => {
+        const plates = { filters: [n("iron-plate")] }, results = { filters: [n("transport-belt")] };
+        const gear_stock = { id: 3, type: "infinity-chest", item_filter: [{ item_name: n("iron-gear-wheel"), request_count: 100 }] };
+        const config = build([...gears, ...belts], [takers[0], takers[1], arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 3"),
+            arm(5, "chest 2", "machine 3", plates), arm(6, "chest 2", "machine 4", plates), arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "chest 2"),
+            arm(9, "chest 1", "chest 2"), arm(10, "chest 2", "belt 2", results), arm(11, "chest 3", "machine 4")], [{ id: 2, type: "car" }, gear_stock]);
+        expect(partOf(config)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9], chests: [1, 2] });
+        expect(madeRates(config)).toEqual([4, 2]);
+    });
+
     it("leaves out a loop whose inserter at the shared lane stays out, and what only the loop feeds", () => {
         // each enrichment gives back a part of its uranium-238 through a chest; machine 2 alone makes the uranium-235 of machine 4
         const u235 = { filters: [n("uranium-235")] }, u238 = { filters: [n("uranium-238")] };
