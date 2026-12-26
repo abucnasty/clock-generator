@@ -15,7 +15,7 @@ export interface PutIntoView {
 /**
  * The items the build's inserters put into a chest: an inserter's filters, else what its source gives (a machine's
  * products, a belt's lanes, a chest's configured items). A chest of mixed items can give these on. The machines'
- * products and the belts' lanes are read through `view`: the registry's entities (simulation-context.ts), or the
+ * products and the belts' lanes are read through `view`: the registry's entities (config-registry.ts), or the
  * traits (entities/traits).
  */
 export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "machines" | "drills" | "belts">, chest_id: number, view: PutIntoView): ItemRef[] {

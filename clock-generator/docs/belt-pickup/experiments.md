@@ -47,7 +47,8 @@ Normal means the standard transport-belt speed.
 Offline expectations and classifier-only checks do not count as native timing coverage. The speed backfill uses
 16-item hands and four-item belt stacks, and so does every native clock control: belt pickup timing is calibrated
 there only. Historical smaller-hand/interrupted-window/staggered-lane controls are not an exhaustive cross-speed
-matrix. Pickup from one- to three-item belt stacks and with hands other than 16 is **Not tested**
+matrix. Pickup from the front or at a bend is **Not tested** from one- to three-item belt stacks and with hands other
+than 16. Side pickups were measured with them
 ([below](#belt-stack-sizes-and-hand-sizes)).
 
 ### Side pickups
@@ -127,7 +128,7 @@ its timing is not tested. They are not measured yet.
 | Blocked output behind a belt drop, chest-fed: throughput and recovery, stack sizes 1–4 | Tested | Tested | Tested | Tested |
 
 The mismatches: the express moving side underground entrance and exit hold and have recovery in the game, where the generator says "no recovery" from lane phase [1,5], which the capture cannot set up (#269); the front exit on a moving config holds and has recovery in the game at express and normal, where the generator says "no recovery" and "unstable" from lane phases of a moving belt, which the exit's backed-up belt does not have (#274). Each verdict is the cautious side.
-The "no recovery" verdicts are of the engines of those recordings: since 2026-11-14 the loss trials run from the cold start only, so the generator no longer tries a loss from another lane phase, and these builds' verdicts now are not recorded here.
+The "no recovery" verdicts are of the engines of those recordings: since 2026-11-14 the loss trials run from one start only, so the generator no longer tries a loss from another lane phase, and these builds' verdicts now are not recorded here. That start was the cold start; now it is the judged start (`overrides.judged_start`), by default the backpressure start.
 
 Until 2026-11-03 the ordinary clocks were verified on **48 configurations** across all four speeds; the controls
 (`tests/game/builds/pickup-clock-controls.json`) now hold the 12 turbo ones. The 48, each with the PR that recorded it: the recapture after the belt
@@ -341,7 +342,7 @@ one window cycle of 48 items among four of 64 items, despite the generator's sta
 The [bounded native trace](../../tests/game/builds/lane-phase-controls.json) shows the interrupted
 lane shift by half a stack interval while the other lane keeps its phase. The existing pickup kernel reproduces
 this output pattern with separate lane phases. The mirrored express default similarly goes back to 96/112
-rather than 112 items per 1,120 ticks. Clock verification then varied lane phases for both output and recovery; since 2026-11-14 it varies them for output only, and the loss trials run from the cold start.
+rather than 112 items per 1,120 ticks. Clock verification then varied lane phases for both output and recovery; since 2026-11-14 it varies them for output only, and the loss trials run from one start: then the cold start, now the judged start.
 The [32 operating controls](../../tests/game/builds/over-hood-clock-history-controls.json) (#254) cover all four speeds, both
 mirroring states and supplies, and same/different ingredients: 21 meet exact baseline and recovery output,
 including all 16 same-item cases; eight already receive unstable/no-recovery verdicts; these three receive
@@ -463,7 +464,8 @@ Picking up from a belt tile that another belt side-loads onto is **out of scope*
 one side stream onto the pickup tile (formerly the per-lane `source.pickup_supply` profiles `side-inner` and
 `side-outer`) and two side streams merging onto one receiving lane (formerly `source.pickup_merge`). The generator
 models a belt that runs straight onto the pickup tile (through supply), an underground endpoint, an
-over-the-hood pickup and the upstream side of a right bend (`bend-right-upstream`, measured on turbo belts only). A config that names `pickup_supply` or `pickup_merge` is refused. Sidecar 0.11.0 marks a
+over-the-hood pickup, a front pickup where a straight belt stops (`front-straight-end`), and upstream, open-side and
+terminal pickups at a right or left bend (turbo belts only). A config that names `pickup_supply` or `pickup_merge` is refused. Sidecar 0.11.0 marks a
 pickup from a side-loaded tile unsupported with the reason `side-loaded`, and the generator refuses that capture
 instead of timing it as an ordinary belt. A manual config or a capture from an older Sidecar does not record
 side-loading. Neither model was released.

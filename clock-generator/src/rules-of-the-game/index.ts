@@ -9,8 +9,8 @@
 
 /**
  * 1. Output block (GOALS.md "Crafting Constraints"): the overload multiplier times the amount a craft makes, never
- * reached where that is more than a stack. Recorded cases: `simulation/archetypes/crafting-machine.test.ts`
- * ("at the output block": six recipes, and the plastic plant that takes coal at 100 of 100 bars).
+ * reached where that is more than a stack. Cases: `entities/machine/output/output-block.test.ts` (the plastic plant at a
+ * block of 100 and of 102 bars).
  */
 export { OutputBlock } from "../entities/machine/output/output-block";
 
@@ -37,12 +37,13 @@ export { miningDrillMaxInsertion } from "../entities/drill/mining-drill-ext";
 export { FuelSlot } from "../entities/machine/fuel/fuel-slot";
 
 /**
- * 5. When a waiting inserter acts (GOALS.md "When a waiting inserter acts"): a tick after the products are taken, in
- * the same tick when the machine finished a craft the tick before: a predicate of the machine's Wakes. Cases:
- * `rules-of-the-game.test.ts` and `simulation/components/hand.test.ts` (5,777 and 3,756 inserters, 843 and 248 belt
- * hands). An inserter whose window opens in the tick the products are taken takes its first items a tick later too,
+ * 5. When a waiting inserter acts (GOALS.md "When a waiting inserter acts"): a tick after the products are taken, by
+ * the update list. The simulator makes no exception where the machine finished a craft the tick before. The recordings
+ * differ there: the same tick in 3,756 of 3,756 cases, a tick later in 6,576 of 6,576. With no such craft it is a tick later
+ * (5,777 inserters, 843 and 248 belt hands).
+ * An inserter whose window opens in the tick the products are taken takes its first items a tick later too,
  * unless the inserter that took them opened its window in that tick as well (1,158 of 1,170 and 852 of 888 cases): the
- * idle rule of an inserter's Hand. A partial hand from a machine waits while the machine it puts into is at its block
+ * update list. A partial hand from a machine waits while the machine it puts into is at its block
  * (20,701 of 20,701 samples): the pickup of an inserter.
  */
 // Native implementation: clock-generator-core/crates/core/src/world/machine.rs (machine wake) and clock-generator-core/crates/core/src/world/inserter.rs (hand update).
@@ -56,8 +57,7 @@ export { nearestLaneFirst } from "../entities/inserter/inserter";
 
 /**
  * 7. The status of an inserter as the game shows it (GOALS.md "The status of an inserter"): decided by its sink
- * before the inserter itself. Cases: `state/factorio-entity-state.test.ts`; the tick ahead it is shown enabled (the
- * inserter's Wakes), `simulation/archetypes/inserter.test.ts`.
+ * before the inserter itself. It is shown enabled a tick ahead. Cases: the tests in the file below.
  */
 // Native implementation: clock-generator-core/crates/core/src/world/inserter.rs (shown_state).
 
@@ -75,7 +75,7 @@ export { sharedItemDeadlockRisks } from "../crafting/explain/deadlock-risk";
 
 /**
  * 10. A pickup from a belt (docs/simulator.md): the stock the hand reaches on each lane, taken one belt stack a tick at
- * most, from the lane nearest the inserter first. Cases: `simulation/components/belt-hand-pickup.test.ts`. A window of
+ * most, from the lane nearest the inserter first. Cases: `tests/core/replays/belt-hand-pickup.test.ts`. A window of
  * an inserter that picks up from a belt, a dead end or a lane that flows on, gets room for one more hand: the ticks that
  * hand takes at one lane stack a tick (docs/wake-ups.md). Cases: `rules-of-the-game.test.ts`.
  */
@@ -107,16 +107,16 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * slots in slot order; a slot filtered to another item never takes it (`SlotInventoryState.addQuantity`).
  * 14. What an inserter takes from one (the same section): the item of the last slot that holds one it may take, from
  * that slot backwards, a hand that holds some only more of its item (`SlotInventoryState.lastItemAmong`,
- * `MixedContainerHandPickup`). Cases of both: `state/slot-inventory.test.ts`, `crafting/builds/container-chest.test.ts`; against the
+ * `MixedContainerHandPickup`). Cases of both: the tests in the file below, `crafting/builds/container-chest.test.ts`; against the
  * game, `tests/game/mechanics/containers` (339 of 339 hands, 120 of 120 slots, at two places and in both build orders).
  * An infinity chest keeps its slots in the game's inventory order (`FactorioDataService.itemInventoryRankOrThrow`, docs/simulator.md
  * "What an inserter takes from an infinity chest"), so it gives the item that order puts last of those the sink takes
- * now (`ContainerHandPickup`). Cases: `simulation/components/hand-ports.test.ts`; in the game, 24 of 24 starts
+ * now (`ContainerHandPickup`). In the game, 24 of 24 starts
  * of an advanced circuit machine took electronic circuits, cable, then plastic, whatever the chest's filter order, and
  * `tests/game/mechanics/containers` (`infinity-source`) holds the slots and hands against the simulator.
  *
  * Known limit, a stand-in: which of two inserters acting on one container in the same tick goes first. The game serves
- * the last built first; the simulator serves the lowest config id first, as for clock deciders (rule 5). Built the
+ * the last built first; the simulator serves the first on its update list, the highest config id at the start of a run. Built the
  * other way, two of the five recorded builds split the container differently in the game.
  */
 // Native implementation: clock-generator-core/crates/core/src/world/container.rs (Container).
@@ -125,7 +125,7 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * 15. A rocket silo as a chest (the same section): its fixed recipe's ingredients, of that recipe's quality, go into its
  * input slots, a whole hand while under the automated insertion limit (rule 2); everything else goes into its rocket
  * inventory while the rocket lifts its weight (in the game's 1/65536 parts), and only that inventory gives. No craft is
- * run. Cases: `simulation/components/weight-storage.test.ts`; against the game, `tests/game/mechanics/containers`.
+ * run. Cases: the tests in `world/silo.rs` of the core; against the game, `tests/game/mechanics/containers`.
  */
 // Native implementation: clock-generator-core/crates/core/src/world/container.rs (Container).
 
@@ -152,7 +152,7 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * are doubles summed tick by tick, as in the game, in the game's units (0 to the resource's mining time). Near a whole
  * item the bonus bar has the game's tolerance (`bonusBarTick`): within 0.0001 below it makes the item, and after an
  * item a remainder of 0.001 or less is dropped; from 2 mining times it keeps the fraction of a mining time in its own units.
- * Cases: `simulation/archetypes/mining-drill.test.ts`, `simulation/components/mining.test.ts`; against the game,
+ * Cases: `entities/drill/mining-drill.test.ts` (the rate), `tests/core/replays/drill-car-progress.test.ts` (the bars); against the game,
  * `tests/game/mechanics/drills` (0.0167 to 1.35 items a tick into a car and into a machine, built last, moved and
  * circuit-disabled, one with productivity modules; the bonus bar set near a whole item on iron ore, scrap and tungsten
  * ore) and the containers family's drill fills (200 a tick).

@@ -1,8 +1,10 @@
 # Containers as chests
 
-`containers.game.test.ts` records twelve builds in the game, unclocked, and compares each with the simulator inserter by
-inserter: the hand each inserter carried at its fullest, what it holds at the end, the container's slots, or the
-silo's rocket inventory and input slots. The probe ([probe.lua](probe.lua)) puts a container's starting contents in.
+`containers.game.test.ts` records twelve builds in the game, unclocked, and compares each inserter by inserter. Nine are compared
+with the simulator. `silo-sink-normal`, `silo-source` and `drill-into-silo` are compared with saved results of the earlier
+TypeScript simulator (`historical-silo-observations.json.zst`), because the simulator now refuses these builds. A pass of those
+three does not show that the simulator supports them. The test compares the hand each inserter carried at its fullest, what it holds in the
+last tick, the container's slots, or the silo's rocket inventory and input slots. The probe ([probe.lua](probe.lua)) puts a container's starting contents in.
 
 | Build | What it checks |
 | --- | --- |
@@ -41,7 +43,7 @@ with 100 iron plates in the free slot and no items in the 39 blocked slots. The 
 Sidecar extraction/export path: it exports the 20 Deconstruction planner filters and 19 No item filters as 39 blocked
 slots, and the wagon with no starting contents.
 
-Recorded in Factorio 2.1.21: 5 of 5 equal the simulator, in place and moved, and the four drill builds 4 of 4 (since 0.20.0). Built ascending, the three builds without
+Recorded in Factorio 2.1.21: 5 of 5 equal the simulator of that time, in place and moved, and the four drill builds 4 of 4 (since 0.20.0). Built ascending, the three builds without
 two inserters on one container in a tick are unchanged, and `silo-sink-rare` and `wagon-sink` split the container the
 other way (see [the simulator page](../../../../docs/simulator.md#cars-wagons-and-rocket-silos-as-chests)).
 

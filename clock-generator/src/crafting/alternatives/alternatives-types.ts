@@ -122,7 +122,7 @@ export interface ClockAlternativesResult {
     start_dependence_note: string;
     /** The alternatives that could not be made, each with the generator's reason, in the order they were tried */
     not_made: NotMadeClock[];
-    /** Why the selected clock does not meet goal 1, in one of three causes (see whyNotStable); null when it is stable */
+    /** Why the selected clock does not meet goal 1, in one of its causes (see whyNotStable); null when it is stable */
     why_not_stable: WhyNotStable | null;
     /** The clocks of the explored strategies and whether the best of them beats the selected clock; set only when `explore_strategies` asks for it */
     explored?: ExploredClocks;

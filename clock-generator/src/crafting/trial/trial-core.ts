@@ -73,8 +73,9 @@ export function withExportedWiring(config: Config, result: BlueprintGenerationRe
  * Runs a build on clock windows alone, as its blueprint runs it in the game: what has windows is enabled by them, a
  * tick of the circuit network later, a fuel inserter by its fuel clock, and everything else is always enabled (see
  * `buildAsBuiltConfig`). Such a run plans nothing and checks nothing of its own; `options` say what it records and
- * how long it runs. It starts as the staged scaffold does: the machines empty and the clock from tick 0 (`cold_start`),
- * unless the options name a start of their own (`keep_output_buffers`, `start_stock`).
+ * how long it runs. The clock starts from tick 0 and the machines from empty (`cold_start`), unless the options name a
+ * start of their own (`keep_output_buffers`, `start_stock`). A run that judges the clock is filled first where the judged
+ * start is the backpressure start (`seamOptionsOf` adds that fill); a run that makes or tries windows stays empty.
  */
 export function runClockOnBuild(
     config: Config,

@@ -5,26 +5,26 @@ import { loopInserters } from "../sequence/unplanned-inserter-clock";
  * Wake-ups from more than one start (GOALS.md, goal 2; docs/wake-ups.md, "Wake-ups from more than one start").
  *
  * A build on a fixed clock can settle into more than one steady state, and which one it settles into depends on how it
- * starts: where its clock stands when its machines start empty, and, for a loop, what the loop holds. Each start
+ * starts: where its clock stands when the build starts, and, for a loop, what the loop holds. Each start
  * settles for good, and the wake-ups of the steady states differ: on the iron bacteria sample with one window a window cycle
  * on its loop inserters 317 to 907 a minute by start, the same from each start over 180,000 ticks. The figure of the
- * cold start alone is then one of several, and a clock that is lowest from it need not be lowest from the others.
+ * judged start alone is then one of several, and a clock that is lowest from it need not be lowest from the others.
  *
  * On a build that holds a stock its clock does not set (a loop of machines, or a machine that makes its own
- * ingredient) a clock is ranked by the mean of its wake-ups over a fixed set of starts: the config's cold start with
+ * ingredient) a clock is ranked by the mean of its wake-ups over a fixed set of starts: the config's judged start with
  * the clock standing at START_PLACES evenly spaced places in its window cycle, the places the as-built check starts it from
- * (`startPlaces`), the cold start itself the first. The loop is seeded as the config says (`overrides.kick_start_items`)
+ * (`startPlaces`), the judged start itself the first. The loop is seeded as the config says (`overrides.kick_start_items`)
  * from every start: the seed moves the mean (iron bacteria with one window a window cycle: 495 a minute over every place at a
  * seed of 200, 670 at 50), so it is part of the build the config describes, not a start to average over. Every other
- * build keeps the one figure of its cold start, for now (docs/wake-ups.md says why).
+ * build keeps the one figure of its judged start, for now (docs/wake-ups.md says why).
  */
 
-/** How many places in its window cycle the clock is started from, the cold start included */
+/** How many places in its window cycle the clock is started from, the judged start included */
 export const START_PLACES = 12;
 
 /** The wake-ups of a clock from each start of the set, and their mean, which the clock is ranked by */
 export interface WakeUpsFromStarts {
-    /** Ticks into its window cycle the clock stands at for each start, the cold start (0) first */
+    /** Ticks into its window cycle the clock stands at for each start, the judged start (0) first */
     places: number[];
     /** Wake-ups a minute, summed over the inserters of one copy, from each start, in the order of `places` */
     wake_ups_per_minute: number[];

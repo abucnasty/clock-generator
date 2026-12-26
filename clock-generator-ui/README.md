@@ -3,7 +3,7 @@
 The web front end of the Factorio clock generator: a React and Vite app for building a configuration, checking it and
 generating clocks as blueprints.
 
-It depends on the engine in `../clock-generator` through a `file:` dependency and the WebAssembly simulator built from
+It depends on the engine in `../clock-generator`, an npm workspace of the same repository, and the WebAssembly simulator built from
 `../clock-generator-core`. Generation runs in a pool of web workers, so the page stays responsive while clocks are
 simulated.
 

@@ -690,7 +690,7 @@ export interface RunOptions {
     stock_detail?: StockDetail;
     /**
      * Watch the recorded run for the simulation state repeating at a bin boundary, and stop it early when it does:
-     * a build on fixed clocks repeats forever from a repeated state (see runner/steady-state.ts), so the bins
+     * a build on fixed clocks repeats forever from a repeated state (see execution/repeat.rs of the core), so the bins
      * recorded to there say everything the full run would. The repeat is reported in `state_repeat`. Only read when
      * `simulate_window_cycles` is more than 1, and only on a build whose every control is a fixed clock (see
      * `provenRepeatBin`); any other run is never cut short.

@@ -32,7 +32,7 @@ import { movedText, unstableClockInsight } from './refused-clock';
 
 /**
  * The wake-ups insight of a clock of a build with a loop, whose wake-ups depend on how it starts (see wake-ups-from-starts.ts): its title is the mean it is
- * ranked by, and it says the range over the starts before what the long run from the cold start found, which its table
+ * ranked by, and it says the range over the starts before what the long run from the judged start found, which its table
  * stays of. The other insights are returned as they are.
  */
 export function withWakeUpsFromStarts(insights: readonly ClockInsight[], from_starts: WakeUpsFromStarts): ClockInsight[] {

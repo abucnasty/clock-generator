@@ -89,8 +89,8 @@ const BeltLaneConfigSchema = z.object({
     /**
      * Where the game cuts the lane into lines: the middle of each underground entrance that has an exit after it, in tiles
      * along the lane from the middle of copy 1's pickup tile (the most upstream taker of the config's copy), upstream
-     * negative, from upstream to downstream. A lane that states them runs as lines cut there (state/shared-lane.ts
-     * `SharedLaneLines`), so that a stack can wait one tick at an entrance as in the game; without them the lane is one line.
+     * negative, from upstream to downstream. A lane that states them runs as lines cut there
+     * (world/belts/shared_lane.rs of the core), so that a stack can wait one tick at an entrance as in the game; without them the lane is one line.
      * An entrance at or upstream of where the lane starts in the run of the copies is left out. Read only on a lane the
      * copies share that ends in a dead end: any other lane runs as one line.
      */
@@ -374,7 +374,7 @@ export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSe
      */
     search_for_fewer_wake_ups: z.boolean().optional().describe("Whether the generator always does the four searches, to find a clock with fewer wakeups."),
     /**
-     * Try every clock from other starts than the plain cold start of the staged scaffold too: with the clock standing 30,
+     * Try every clock from other starts than the plain judged start too: with the clock standing 30,
      * 300, 700 and 1000 ticks into its window cycle at the first tick, and with the inserters that compete for one machine's
      * product served in ascending config ids and in two random orders. The clock is stable when it reaches its target
      * from every start, start-dependent when it does from some, unstable when it does from none; a start-dependent

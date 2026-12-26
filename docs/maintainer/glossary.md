@@ -44,8 +44,8 @@ One thing in the game: a machine, inserter, belt, chest or drill. The game's wor
 _Avoid_: object, piece
 
 **Setpoint**:
-The item a build must make and the rate it must hold, in items per second, for all copies. Set by the user; the
-clock never changes it. It names one item. A recipe with more than one output is not the setpoint: the user selects
+The item or fluid a build must make, or the item it must destroy, and the rate it must hold for all copies. The rate is in
+items or fluid units per second. Set by the user; the clock never changes it. It names one item or fluid. A recipe with more than one output is not the setpoint: the user selects
 one of its outputs. Control theory: the setpoint (Janert p.21-22, who uses it for rate targets). In IEC terms it is
 the command variable (IEC 351-48-09): it comes from outside, and the control does not change it. IEC's reference
 variable (351-48-02) is the input of a comparing element in closed-loop control, so the open-loop clock has none. A
@@ -89,8 +89,9 @@ uses the word in "Button layout". A noun only.
 _Avoid_: map, floor plan, plan view
 
 **Not clocked** (provisional):
-A machine of a pasted blueprint that the import gives no row: it has no recipe, a circuit wire sets its recipe, the site
-has no data for it, or the site makes no clock for it (a crusher). The **Layout** draws it at its place, as a grey hatched
+A machine of a pasted blueprint that the import gives no row: it has no recipe, the site has no data for it, or the site
+makes no clock for it (a crusher). A machine whose recipe a circuit wire sets gets no row either. But if the
+blueprint names no recipe for it, the import asks for one, and the selected recipe gives the machine its row. The **Layout** draws it at its place, as a grey hatched
 box with its reason, and the line of what is not read names it. Nothing selects or counts it.
 _Avoid_: unclocked (the **Unclocked run** is another thing)
 
@@ -158,10 +159,10 @@ the lane there, full, and a supply stop stops the items there. Without it, the l
 pickup. STE: SUPPLY (n) and LENGTH (n), approved.
 
 **Lane role**:
-What the build does with a lane. **Input**: an inserter takes the item of the lane from it, and no inserter drops that
-item on it. **Output**: an inserter drops the item of the lane on it, and no inserter takes that item from it.
-**Buffer**: inserters drop the item on it and take the item from it. The generator finds the role from the
-inserters, item by item. The configuration does not state it. A lane with no item has the role of the other lane of
+What the build does with a lane. **Input**: an inserter takes the item of the lane from it, and no inserter or drill
+drops that item on it. **Output**: an inserter or a drill drops the item of the lane on it, and no inserter takes that
+item from it. **Buffer**: inserters or drills drop the item on it, and inserters take the item from it. The generator finds the role from the
+inserters and drills, item by item. The configuration does not state it. A lane with no item has the role of the other lane of
 its belt. A project technical noun (STE rule 1.6): STE approves ROLE (n), and has no entry for lane.
 _Avoid_: transport lane (a buffer lane)
 
@@ -347,13 +348,13 @@ The setting that overrides the Enable Control Strategy of one inserter or drill 
 _Avoid_: enable rule, enable control
 
 **Tuning method**:
-How the generator finds the enable windows. Calculated: the windows come from the numbers of the build. Observed: the windows are drawn around an unclocked run of the build. In control theory this is tuning (Åström and Murray 10.3, p.302). Calculated is tuning from a model (feedforward, IEC 351-47-09). Observed is tuning from the response of the plant with no controller: the process reaction curve (Janert 2013, p.82).
+How the generator finds the enable windows. Calculated: the windows come from the numbers of the build. Observed: the windows are drawn around a planning run of the build. In that run, the output inserters, the drills and the inserters that take from belt-filled chests keep their windows. In control theory this is tuning (Åström and Murray 10.3, p.302). Calculated is tuning from a model (feedforward, IEC 351-47-09). Observed is tuning from the response of the plant with no controller: the process reaction curve (Janert 2013, p.82).
 
 **Selection**:
 How the generator gets the clock of a strategy. One version: it makes one clock. Best of N versions: it makes N clocks. The simulation keeps the one with the fewest wakeups that holds. Found by search: it moves the windows through many placements in the simulator. It keeps the best one that holds.
 
 **Unclocked run**:
-A run of the build with no clock: all inserters and drills stay enabled. The generator watches what they do. Time-Study Windows are drawn around it.
+A run of the build with no clock: all inserters and drills stay enabled. The generator watches what they do. Time-Study Windows are drawn around a planning run, not around this run (**Tuning method**).
 
 **Planning run**:
 The run of the build that the generator plans a clock on. The controls of the plan enable the inserters and drills from the state of the machines, and the enable windows are read from what the run moves. No source has the word for this: it is the project's own technical noun.
@@ -481,7 +482,7 @@ _Avoid_: survives backpressure loss
 
 **Utilization**:
 The crafts a machine group must make, divided by the crafts it can make, in the same time. 1 means that the machines
-never stop. The code calls it `duty` (`feasibility/duty.ts`). A technical noun (STE rule 1.6): STE does not approve
+never stop. The code's `Feasibility.utilizations` (`feasibility/utilization.ts`). A technical noun (STE rule 1.6): STE does not approve
 utilization (n).
 _Avoid_: machine duty, duty (bare)
 
@@ -489,8 +490,7 @@ _Avoid_: machine duty, duty (bare)
 
 **Cold start**:
 A start of a build with every machine, belt buffer and hand empty and the supplies full. The clock starts at the first
-tick. The start the generator judges clocks from. Spike #689 measures whether the backpressure start should replace
-it. The code's `cold_start`.
+tick. The generator judges clocks from it only when `overrides.judged_start` is `cold`. The code's `cold_start`.
 Control theory: a step response from rest (IEC 351-45-27; Janert p.82).
 _Avoid_: empty start, unloaded start, cold startup
 
@@ -498,15 +498,15 @@ _Avoid_: empty start, unloaded start, cold startup
 A start of a build in which every entity that can fill without the clock is full. The supply belts are saturated.
 The machines that inserters without a clock fill, and their outputs, are full. The machines that only clocked inserters
 fill are empty. A loop starts from its kick start. The clock starts at the first tick, when the **Clock
-lock** is set to off. A user can always start a build this way. Planned as the judged start in place of the cold
-start, when spike #689 shows that it costs no more.
+lock** is set to off. A user can always start a build this way. The generator judges clocks
+from this start by default.
 Control theory has no single term: a step response from a saturated initial state (Janert p.28, p.101-103).
 _Avoid_: loaded start, warm start, full backpressure startup
 
 **Kick start**:
 The items put into each machine whose recipe makes its own ingredient (pentapod eggs), before its clock starts, so
 that the loop can run: such a loop cannot fill by itself. A noun only: give the loop its kick start. A loop of
-machines that only feed each other gets no kick start, and the generator cannot start it. The configuration's `loop_seed_items`. Control theory: like integrator
+machines that only feed each other gets no kick start, and the generator cannot start it. The configuration's `kick_start_items`. Control theory: like integrator
 preloading (Janert p.103).
 _Avoid_: seed (the game's Yumako, Jellynut and Tree seed items, and the map seed), prime, bootstrap, kick-start (as a
 verb)
@@ -545,7 +545,7 @@ The length of a startup period, in ticks or window cycles. Also the time to reco
 theory: IEC 351-45-37; Janert p.93.
 
 **Warm-up**:
-The window cycles that the simulator runs after a start and before it measures (`warmup_periods`). It must be at least
+The window cycles that the simulator runs after a start and before it measures (`warmup_window_cycles`). It must be at least
 as long as the startup period.
 _Avoid_: warm-up (for the startup period of the build)
 
@@ -616,7 +616,7 @@ _Avoid_: backpressure loss
 
 **Disturbance trial**:
 A supply stop or an output blockage that the generator applies to each clock. The trials show whether the clock is
-stable. The code calls them backpressure losses (`backpressure_loss`).
+stable. The code's `disturbance_trial`.
 _Avoid_: backpressure loss trial
 
 ## Statuses

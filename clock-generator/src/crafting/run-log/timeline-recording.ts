@@ -51,10 +51,10 @@ export interface TimelineRecordingOptions {
     max_ticks?: number;
     max_points?: number;
     /**
-     * Window cycles the build runs from its cold start before the recorded window cycle, where more than its warm-up: the recording
+     * Window cycles the build runs from its judged start before the recorded window cycle, where more than its warm-up: the recording
      * then shows a settled window cycle (the long run of the clock judges the build from one), not the first after warm-up.
      */
     settle_window_cycles?: number;
-    /** Ticks the clock runs from the cold start before the recorded window cycle, the warm-up included; takes precedence over `settle_window_cycles` */
+    /** Ticks the clock runs from the judged start before the recorded window cycle, the warm-up included; takes precedence over `settle_window_cycles` */
     settle_ticks?: number;
 }

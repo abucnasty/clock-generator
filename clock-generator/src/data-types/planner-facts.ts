@@ -362,7 +362,7 @@ export interface PlannerFacts {
     readonly schema: 1;
     readonly target: PlannerTarget;
     /**
-     * Lanes (by belt), machines, containers and drills: the entity registry's order (crafting/sequence/simulation-context.ts)
+     * Lanes (by belt), machines, containers and drills: the entity registry's order (crafting/sequence/config-registry.ts)
      * with the inserters, which are edges, left out. Ties are broken by this order
      */
     readonly nodes: readonly PlannerNode[];

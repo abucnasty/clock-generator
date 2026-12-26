@@ -29,7 +29,7 @@ import type { VerdictWithCopies } from '../shared-lanes/copies-verdict';
  * - **Groups:** the inserters that take from one source entity. A group takes the windows of all its inserters from one part, and
  * an inserter that part leaves always enabled stays so. No window is made that no part makes.
  * - **The local choice:** from today's recommended clock, the groups in turn from the output upstream, each with every choice it
- * has and the other groups as they are, ranked by the wakeups of the whole clock as built from the cold start; passes until
+ * has and the other groups as they are, ranked by the wakeups of the whole clock as built from the judged start; passes until
  * nothing changes. The clocks that hold are ranked by fewest wakeups (to a thousandth), the current choice first on a tie, and
  * the backpressure losses are tried in that order: the first that gets back from every loss is taken (`bestHolding` of
  * round-robin-polling.ts). No product over the groups is searched, and nothing is ranked by a prediction.

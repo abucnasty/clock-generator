@@ -17,6 +17,7 @@ cannot supply facts that the old capture omitted.
 | `side-exit` | 0.5 tile | Beside an underground exit |
 | `front-entrance` | 0.5 tile | Downstream, facing back into an entrance |
 | `front-exit` | 0.5 tile | Downstream, facing back into an exit |
+| `front-straight-end` | 1 tile | Downstream of a straight belt that stops, facing back into it |
 | `over-hood-exit` | 0.5 tile | Upstream, reaching across an exit's hood |
 | `bend-right-upstream` | Line 1: 295/256 tile, line 2: 106/256 tile | Opposite the outflow of a right bend |
 | `bend-right-open-side`, `bend-right-terminal` | Line 1: 295/256 tile, line 2: 106/256 tile | On the open side or at the dead end of a right bend |

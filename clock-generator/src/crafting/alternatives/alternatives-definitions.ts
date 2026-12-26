@@ -629,7 +629,7 @@ export interface HandRoomComparison {
 
 /**
  * A sentence for an alternative's description about its wake-ups from more than one start, on a build with a loop, whose
- * wake-ups depend on the start: the mean it is ranked by, the cold start's figure and the range.
+ * wake-ups depend on the start: the mean it is ranked by, the judged start's figure and the range.
  */
 export function wakeUpsFromStartsNote(from_starts: WakeUpsFromStarts | undefined, cold: number | null): string {
     if (from_starts === undefined) {
