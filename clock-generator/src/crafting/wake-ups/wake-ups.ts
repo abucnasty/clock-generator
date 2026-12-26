@@ -142,6 +142,13 @@ function keptListsAlarms(inserters: readonly WatchingInserter[], machines: reado
 }
 
 
+/** Per tick, whether any of the machines that place into one container placed a result there; undefined where none is recorded */
+function placingsOf(placer_ids: readonly string[] | undefined, alarms: KeptListsAlarms): Uint8Array | undefined {
+    const placings = (placer_ids ?? []).map(id => alarms.output.get(id)).filter(it => it !== undefined);
+    return placings.length < 2 ? placings[0] : placings[0].map((_, tick) => placings.some(it => it[tick] === 1) ? 1 : 0);
+}
+
+
 /**
  * The part of a tick an inserter joins the update list in: by another inserter's alarm, a machine's, a drill's drop into
  * a container, which comes after the machines of the tick, its clock's switch-on
@@ -215,6 +222,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     Omit<WokenInserter, "inserter_id"> {
     const { source_machine_id: source, sink_machine_id: sink } = inserter;
     const from_container = Boolean(inserter.source_container_id);
+    const from_placers = Boolean(inserter.source_placer_ids?.length);
     // its states as classes, the other takers' takes from its sink, its hand's emptyings: worked out once for both passes
     const { off, watched, waits, taken_by, sink_changed, source_changed, drill_dropped, sink_drill_dropped, emptied, hand_sizes } = preparedOf(inserter, alarms);
     const held = inserter.held ?? [];
@@ -242,11 +250,11 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const sink_alarm = sink === null ? undefined : alarms.input.get(sink);
     const sink_takers = sink === null ? [] : (alarms.taken.get(sink) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
     const source_alarm = source === null
-        ? (inserter.source_placer_id ? alarms.output.get(inserter.source_placer_id) : undefined)
+        ? placingsOf(inserter.source_placer_ids, alarms)
         : alarms.output.get(source);
     const source_fuel = source === null ? undefined : alarms.fuel_put_in.get(source);
     // at a car or a tank what a machine places there wakes those that wait for room too
-    const sink_placings = inserter.sink_container_id && inserter.sink_container_wakes_all && inserter.sink_placer_id ? alarms.output.get(inserter.sink_placer_id) : undefined;
+    const sink_placings = inserter.sink_container_id && inserter.sink_container_wakes_all ? placingsOf(inserter.sink_placer_ids, alarms) : undefined;
     const sinkAlarmed = (tick: number) => sink_alarm !== undefined && (sink_alarm[tick] === 1 || taken_by[tick] === 1)
         || sink_changed?.[tick] === 1 || sink_drill_dropped?.[tick] === 1 || sink_placings?.[tick] === 1;
     const sourceAlarmed = (tick: number) => source_alarm !== undefined && (source_alarm[tick] === 1 || source_fuel?.[tick] === true)
@@ -337,7 +345,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             return lineMovingAt(tick) ? 0 : ON_SINK | ON_OTHER;
         }
         const picked = held[tick] > held[tick - 1];
-        let lists = source !== null || inserter.source_placer_id ? ON_SOURCE : 0;
+        let lists = source !== null || from_placers ? ON_SOURCE : 0;
         if (from_container) lists |= ON_SOURCE_CONTAINER;
         // read with a machine at both ends (agricultural science), and with a part hand from a container (the ore voider);
         // from a belt or a container the rule cannot tell what is there for an empty hand
@@ -375,7 +383,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     };
     /** The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or a container (or 0) */
     const takerSleep = (tick: number): number =>
-        source === null && !inserter.source_placer_id && !from_container || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
+        source === null && !from_placers && !from_container || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
     /** The list, of those it is on, that a drill's drop of the tick alarms */
     const droppedByDrill = (on: number, tick: number): WatchedEnd | null => {
         const end = (on & ON_SOURCE_CONTAINER) !== 0 && drill_dropped?.[tick] === 1 ? "source" : (on & ON_SINK_CONTAINER) !== 0 && sink_drill_dropped?.[tick] === 1 ? "sink" : null;
@@ -607,10 +615,10 @@ export interface InserterEnds {
     inserter_id: string;
     source_machine_id: string | null;
     sink_machine_id: string | null;
-    /** The machine whose result target the inserter takes from (see WatchingInserter) */
-    source_placer_id?: string | null;
-    /** The machine whose result target the inserter puts into (see WatchingInserter) */
-    sink_placer_id?: string | null;
+    /** The machines whose result target the inserter takes from (see WatchingInserter) */
+    source_placer_ids?: readonly string[];
+    /** The machines whose result target the inserter puts into (see WatchingInserter) */
+    sink_placer_ids?: readonly string[];
     /** The containers it takes from and puts into, where they can run empty or full (see WatchingInserter) */
     source_container_id?: string | null;
     sink_container_id?: string | null;

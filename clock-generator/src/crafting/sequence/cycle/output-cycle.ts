@@ -125,6 +125,14 @@ export function markPlannedWithFractionalSwings(plan: OutputCyclePlan): void {
     planned_with_fractional_swings.add(plan);
 }
 
+// What each machine of a destroyed target makes a cycle, by the plan's balance; no serialized field either
+const planned_made = new WeakMap<OutputCyclePlan, ReadonlyMap<string, Fraction>>();
+
+/** Items of its main product each machine that destroys the target makes a base cycle, by machine; undefined for any other target */
+export function plannedMadeOf(plan: OutputCyclePlan): ReadonlyMap<string, Fraction> | undefined {
+    return planned_made.get(plan);
+}
+
 function withPlannedTerminalCount(plan: OutputCyclePlan, count: Fraction): OutputCyclePlan {
     planned_terminal_counts.set(plan, count.toDecimal());
     return plan;
@@ -157,16 +165,19 @@ function createDestroyedPlan(
     const { item, machines, ticks_per_hand, forced } = basis;
     const planOf = (hands: number, exhaust?: readonly ExhaustPlan[]): OutputCyclePlan => {
         const window_cycle_ticks = composedPeriod(ticks_per_hand, hands, target_production_rate.exact_setpoint);
-        return {
+        const balance = destroyedTargetBalance([...machines], entity_registry, config, item, fraction(hands),
+            (machine, brought) => destroyedTargetCrafts(machine, entity_registry, item, brought));
+        const plan: OutputCyclePlan = {
             total_duration: Duration.ofTicks(window_cycle_ticks.toDecimal(), target_production_rate.exact_setpoint && ratioOf(window_cycle_ticks)),
             total_duration_ticks: window_cycle_ticks,
-            entity_transfer_map: transfersOfBalance(destroyedTargetBalance([...machines], entity_registry, config, item, fraction(hands),
-                (machine, brought) => destroyedTargetCrafts(machine, entity_registry, item, brought)), entity_registry),
+            entity_transfer_map: transfersOfBalance(balance, entity_registry),
             production_rate: target_production_rate,
             fractional_swings_enabled: false,
             terminal_swing_count_overridden: forced !== undefined,
             ...(exhaust !== undefined && { exhaust }),
         };
+        planned_made.set(plan, balance.made);
+        return plan;
     };
     const decision = decided ?? exhaustDecisionOf(target_production_rate, entity_registry, config, config_overrides, basis);
     return decision.kind === "result-windows" ? planOf(decision.hands, decision.plans) : planOf(decision.hands);

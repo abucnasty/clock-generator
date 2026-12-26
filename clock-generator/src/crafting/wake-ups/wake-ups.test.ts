@@ -189,7 +189,7 @@ describe("wakeUps of a machine that places its results itself", () => {
     });
 
     it("wakes the inserters that take from the chest it places its results into, and no others there", () => {
-        const from_chest = { source_machine_id: null, source_placer_id: "machine:1" };
+        const from_chest = { source_machine_id: null, source_placer_ids: ["machine:1"] };
         const result = wakeUps([inserter(waiting, from_chest)], [placer()], 0, 6);
         expect(result.inserters[0].wake_ups_per_minute).toBe(2 * 3600 / 5);
         // a chest no machine places into wakes no one
@@ -362,7 +362,7 @@ describe("the rule \"kept-lists\"", () => {
     });
 
     it("counts one that went to sleep at the container a machine places into and was woken by a placing later in that tick", () => {
-        const at_container = { source_machine_id: null, source_placer_id: "machine:1" };
+        const at_container = { source_machine_id: null, source_placer_ids: ["machine:1"] };
         const placer = (results_placed: number[]): WatchedMachine => ({ ...machine("machine:1", 4, [2]), results_placed });
         // its hand rises to a part in tick 2 and the container is empty then; the placing of that tick wakes it
         const [taker] = partHand(at_container, 0);
@@ -427,7 +427,7 @@ describe("the rule \"kept-lists\"", () => {
         expect(woken({}, [4])).toEqual([]);
         expect(woken({}, [2, 4])).toEqual([]);
         // what a machine places into that container does
-        expect(woken({ source_placer_id: "machine:3" }, [], [takes], [{ ...machine("machine:3", 6, []), results_placed: [0, 0, 0, 0, 1, 1] }])).toEqual([[4, "source"]]);
+        expect(woken({ source_placer_ids: ["machine:3"] }, [], [takes], [{ ...machine("machine:3", 6, []), results_placed: [0, 0, 0, 0, 1, 1] }])).toEqual([[4, "source"]]);
         // room that the machine alone makes, by a craft start later in the tick, finds it on the machine's list
         expect(woken({}, [2, 4], [])).toEqual([[2, "sink"]]);
     });
@@ -586,8 +586,17 @@ describe("the rule \"kept-lists\" at a container", () => {
             const comes = states(SPACE, { 0: WORKING, 1: WORKING });
             expect(woken([loader(1, comes, undefined, { ...INTO_CAR, sink_drill_drops })])[1]).toEqual([[2, "sink"], [5, "sink"]]);
             const places = { ...machine("machine:3", TICKS, []), results_placed: [0, 0, 0, 0, 1, 1, 1, 1] };
-            expect(woken([loader(1, undefined, undefined, { ...INTO_CAR, sink_placer_id: "machine:3" })], [places])[1]).toEqual([[4, "sink"]]);
-            expect(woken([loader(1, undefined, undefined, { sink_placer_id: "machine:3" })], [places])[1]).toEqual([]);
+            expect(woken([loader(1, undefined, undefined, { ...INTO_CAR, sink_placer_ids: ["machine:3"] })], [places])[1]).toEqual([[4, "sink"]]);
+            expect(woken([loader(1, undefined, undefined, { sink_placer_ids: ["machine:3"] })], [places])[1]).toEqual([]);
+        });
+
+        it("counts what each of two machines places there, in either order, for the inserters that wait for items and for room", () => {
+            const placing = (id: string, at: number) => ({ ...machine(id, TICKS, []), results_placed: Array.from({ length: TICKS }, (_, tick) => tick >= at ? 1 : 0) });
+            const places = [placing("machine:3", 3), placing("machine:4", 5)];
+            for (const ids of [["machine:3", "machine:4"], ["machine:4", "machine:3"]]) {
+                expect(woken([taker(1, undefined, undefined, { ...CAR, source_placer_ids: ids }), loader(2, undefined, undefined, { ...INTO_CAR, sink_placer_ids: ids })], places))
+                    .toEqual({ 1: [[3, "source"], [5, "source"]], 2: [[3, "sink"], [5, "sink"]] });
+            }
         });
 
         it("counts one waking a tick, and none by its own hand", () => {
