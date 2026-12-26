@@ -10,6 +10,11 @@ export function usesBlacklist(inserter: { filters?: ItemRef[]; filter_mode?: str
     return inserter.filter_mode === 'blacklist' && !usesAutomaticFilters(inserter.filters);
 }
 
+/** The change that sets an inserter's filters: an empty list drops the blacklist too, so filters picked next name what it takes. */
+export function filtersUpdate(filters: ItemRef[] | undefined): { filters: ItemRef[] | undefined; filter_mode?: undefined } {
+    return usesAutomaticFilters(filters) ? { filters, filter_mode: undefined } : { filters };
+}
+
 export const BLACKLIST_NOTE = 'The inserter skips the listed items.';
 
 /**

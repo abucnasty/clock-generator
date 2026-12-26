@@ -1,5 +1,6 @@
 import { endpointEditProblem } from '@/utils/inserterMetadata';
 import type { ConfigFormData, InserterFormData } from '@/utils/configForm/formData';
+import { filtersUpdate } from '@/utils/inserterFilters';
 import { applyFields } from '../applyFields';
 
 /**
@@ -14,7 +15,7 @@ function applyInserterEdit(ins: InserterFormData, { overrides: rules, ...updates
         if (before.type === after.type && before.id === after.id) return after;
         return endpointEditProblem(ins, side, after) === null ? after : before;
     };
-    const next = applyFields(ins, { ...updates, id: ins.id, _uuid: ins._uuid, source: endpoint(ins.source, updates.source, 'source'),
+    const next = applyFields(ins, { ...updates, ...('filters' in updates && filtersUpdate(updates.filters)), id: ins.id, _uuid: ins._uuid, source: endpoint(ins.source, updates.source, 'source'),
         // Imported drop geometry is read-only, including attempts to clear it on the same route.
         sink: ins.sink.drop !== undefined ? ins.sink : endpoint(ins.sink, updates.sink, 'sink') });
     if (rules) {
@@ -22,8 +23,6 @@ function applyInserterEdit(ins: InserterFormData, { overrides: rules, ...updates
         if (Object.values(overrides).some(value => value !== undefined)) next.overrides = overrides;
         else delete next.overrides;
     }
-    // After Automatic, the next hand-picked filters must not inherit a captured blacklist.
-    if ('filters' in updates && !updates.filters?.length) delete next.filter_mode;
     return next;
 }
 
