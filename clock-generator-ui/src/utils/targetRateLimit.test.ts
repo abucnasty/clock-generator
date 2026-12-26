@@ -387,17 +387,19 @@ describe('agreement with the engine', () => {
                 const [plates, empty] = first.lanes;
                 return ConfigSchema.parse({ ...config, belts: [{ ...first, lanes: [{ ...plates, supply_rate }, empty] }, ...others] });
             };
-            // 2 plates a gear: 4.5e-7 gears a second in all, which cannot be read as a fraction
-            for (const copies of [1, 2]) {
-                const most = targetRateMaxOf(at(1, 9e-7, copies))!;
-                const max = rateMaxOf(null, { max: most, current: true });
-                const shown = Number(maxRateText(totalMachineCapacity(max!, copies)!, 'en-US').replace('/s', ''));
-                const button = highestSetpointOf(max, copies)!;
-                const pasted = targetToFill({ target: { item: fixtureItem('iron-gear-wheel'), items_per_second: most.per_copy_per_second, copies: 1 }, source: 'inferred' }).items_per_second;
-                expect([shown, button].map(rate => refusalOf(at(rate, 9e-7, copies)))).toEqual([undefined, undefined]);
-                // a paste fills in the rate of one copy
-                if (copies === 1) expect(refusalOf(at(pasted, 9e-7, 1))).toBeUndefined();
-                expect(shown).toBeGreaterThan(4e-7);
+            // 2 plates a gear: 4.5e-7 gears a second in all cannot be read as a fraction, nor can 1.1e-7, just above the most of the other
+            for (const supply of [9e-7, 2.19999999934e-7]) {
+                for (const copies of [1, 2]) {
+                    const most = targetRateMaxOf(at(1, supply, copies))!;
+                    const max = rateMaxOf(null, { max: most, current: true });
+                    const shown = Number(maxRateText(totalMachineCapacity(max!, copies)!, 'en-US').replace('/s', ''));
+                    expect(shown).toBeGreaterThan(supply * 0.45);
+                    expect(highestSetpointOf(max, copies)).toBe(shown);
+                    expect(refusalOf(at(shown, supply, copies))).toBeUndefined();
+                    // a paste fills in the rate of one copy
+                    const pasted = targetToFill({ target: { item: fixtureItem('iron-gear-wheel'), items_per_second: most.per_copy_per_second, copies: 1 }, source: 'inferred' });
+                    if (copies === 1) expect(pasted.items_per_second).toBe(shown);
+                }
             }
         });
     });

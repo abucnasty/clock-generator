@@ -93,8 +93,8 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
 const NEAR = 1e-12;
 /** The least rate the search asks for: a decimal much smaller cannot be read as a fraction */
 const LEAST_RATE = 1e-5;
-/** A rate of all copies on the line below this is 0 but for the rounding of the fractions (their denominators go to 2^40) */
-const NOISE = 1e-12;
+/** A rate per copy on the line up to this is 0: the denominators of rounded fractions go to 2^40, so none finer can be planned */
+const NOISE = 2 ** -40;
 /** How far below a round number that does not hold the search names its rate, as a part of it: past the rounding of the page */
 const BELOW_ROUND = 1e-5;
 /** The most halvings or doublings of that search */
@@ -113,7 +113,7 @@ function sharedLaneMaxOf(config: Config, per_copy: Fraction): Fraction | null {
     if (!(per_copy.get_numerator > 0)) return null;
     const on_line = lineMaxOf(config);
     if (on_line === null) return null;
-    if (on_line.multiply(config.setpoint.copies).toDecimal() > NOISE && on_line.toDecimal() <= LEAST_RATE) return smallRate(on_line, config.setpoint.copies);
+    if (on_line.toDecimal() > NOISE && on_line.toDecimal() <= LEAST_RATE) return smallRate(on_line, config.setpoint.copies);
     let holding = fraction(0);
     let refused: Fraction | null = null;
     if (on_line.toDecimal() > LEAST_RATE) {
@@ -146,16 +146,15 @@ function canBeStated(decimal: number): boolean {
 }
 
 /**
- * A very small rate per copy, or a little less: the page and a paste round the rate of all copies down to two digits, and where a
- * config cannot state that number, the next lower one that it can is named
+ * A very small rate per copy. Where that of all copies is below 1e-6 a second, it is cut down to two digits that a config can
+ * state: the page and a paste round it to two digits, down or to the nearest, and so all of them name this one rate
  */
 function smallRate(per_copy: Fraction, copies: number): Fraction {
     const total = per_copy.multiply(copies).toDecimal();
+    if (total >= 1e-6) return per_copy;
     const places = 1 - Math.floor(Math.log10(total));
     // the nudge keeps 2.9e-7, held as 2.8999…, at 2.9e-7
-    const two_digits = Math.floor(total * 10 ** places + 1e-9);
-    if (canBeStated(two_digits / 10 ** places)) return per_copy;
-    for (let digits = two_digits - 1; digits > 0; digits--) {
+    for (let digits = Math.floor(total * 10 ** places + 1e-9); digits > 0; digits--) {
         if (canBeStated(digits / 10 ** places)) return fraction(digits).divide(10 ** places).divide(copies);
     }
     return per_copy;
