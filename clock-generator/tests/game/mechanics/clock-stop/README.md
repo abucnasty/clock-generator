@@ -43,6 +43,6 @@ CLOCK_STOP_CAPTURE_DIR=.scratch/clock-stop \
   npm run test:game -- tests/game/mechanics/clock-stop/agricultural-science-always-on.game.test.ts
 ```
 
-The folder must exist. Copy the file from it into `recordings/` to replace the recording. The game test stops before the game when the
-generator selects another clock than the one in [always-on.ts](always-on.ts). The packs after each stop were written down before the
+The folder must exist. Copy the file from it into `recordings/` to replace the recording. The game test plays the
+clock named in [always-on.ts](always-on.ts), and stops before the game when the generator no longer lists it. The packs after each stop were written down before the
 game ran.

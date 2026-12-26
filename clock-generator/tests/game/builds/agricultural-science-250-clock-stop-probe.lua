@@ -2,7 +2,7 @@
 -- Clock lock, read in every tick from the first. The probe switches the lock and, where asked, puts eggs into the egg machines, as a
 -- player's hand would; it changes nothing else.
 -- options: item, egg, period, copies, copy_dx, stack_size, machines ({id, dx, dy} from the science machine of the copy), inserters (the same, with from: the
---   machine it takes from, none for a belt, and into: the machine it puts into, none for a chest), belts (ids of the inserters whose belt is read), egg_machines (ids), stop = {cycle, count, off}, more_stops = more of these or none, cure = {after, eggs_after, eggs, dark} or none, last_tick,
+--   machine it takes from, none for a belt, and into: the machine it puts into, none for a chest), belts (ids of the inserters whose belt is read), egg_machines (ids), stop = {cycle, count, off} or none, more_stops = more of these or none, cure = {after, eggs_after, eggs, dark} or none, last_tick,
 --   look_every = ticks from one look at what spoils to the next, or none
 -- Tick 0 is the tick the inserters and the clock are built in. Row t is the state the update of tick t starts from; what the probe does in
 -- tick t it does after it has read row t.
@@ -211,6 +211,7 @@ for _, stop in ipairs(options.more_stops or {}) do table.insert(stops, stop) end
 local function act(t)
     local stop, cure, now = stops[place], options.cure, capture.clock_value(clock)
     if options.look_every and t % options.look_every == 0 then look(t) end
+    if not stop then return end
     if place > 1 then
         -- under the lock the clock stands at 1, so the cycle of the restart is the first that is counted
         if now == 1 and last_clock ~= 1 then cycle = cycle + 1 end

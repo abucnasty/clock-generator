@@ -11,7 +11,7 @@ import {composeProbeSource} from "../../helpers/probe-source";
 
 /** The inserters between the two egg biochambers: each takes from the one and puts into the other */
 export const EGG_INSERTERS = [5, 8];
-/** The clock the generator selects with both set to Always on, and its hash (clockHash) */
+/** The clock of the runs, which the generator selected with both set to Always on, and its hash (clockHash) */
 export const CLOCK_ALTERNATIVE = "takt_batches_observed_swings_2";
 export const CLOCK_SHA256 = "e31a3d699177992b4b00757a0fb01e8ed160bb7de502a52628432f3dd7bc0489";
 
@@ -42,18 +42,23 @@ export function setAlwaysOn(config: Config): Config {
     return config;
 }
 
-/** The config of the sample with both inserters set to Always on, the clock the generator selects for it, and the probe */
-export async function preparedBuild() {
+/** The rows of a run: `cycles` whole window cycles from row 5, the first that shows window tick 0, and some to spare */
+export const lastTickWithoutStop = (cycles: number) => SWITCH_TICKS + cycles * PERIOD + SPARE_TICKS;
+
+/** The config of the sample with both inserters set to Always on, its clock CLOCK_SHA256 (picked by its hash, also when the generator selects another one), and the probe */
+export async function preparedBuild(stops: readonly (typeof STOPS)[number][] = STOPS, last_tick = LAST_TICK) {
     const config = setAlwaysOn(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250));
-    const {alternatives, selected_index} = generateClockAlternatives(config, {logger: quiet}), {id, result} = alternatives[selected_index];
+    const pinned = generateClockAlternatives(config, {logger: quiet}).alternatives.find(({result}) => clockHash(result) === CLOCK_SHA256);
+    if (!pinned) throw new Error(`The generator no longer lists the clock ${CLOCK_SHA256}, which the runs were predicted for`);
+    const {id, result} = pinned;
     const clock = {alternative: id, clock_sha256: clockHash(result), windows: Object.fromEntries(windowMap(result.clock_windows))};
     const anchor = config.machines.find(machine => machine.recipe.name === config.setpoint.item.name)!.position!;
-    const [stop, ...more_stops] = STOPS;
+    const [stop, ...more_stops] = stops;
     const lua = composeProbeSource(path.join(__dirname, "../../builds/agricultural-science-250-clock-stop-probe.lua"), {
         item: config.setpoint.item.name, egg: "pentapod-egg", period: PERIOD, copies: config.setpoint.copies!, copy_dx: config.setpoint.copy_offset!.x, stack_size: 4,
         inserters: placesOf(config.inserters, anchor).map((place, i) => ({...place, ...workOf(config.inserters[i])})), machines: placesOf(config.machines, anchor),
         belts: config.inserters.filter(it => it.source.type === "belt").map(it => it.id!), egg_machines: config.machines.filter(it => it.recipe.name === "pentapod-egg").map(it => it.id!),
-        stop, more_stops, look_every: PERIOD, last_tick: LAST_TICK,
+        stop, more_stops, look_every: PERIOD, last_tick,
     });
     return {config, result, clock, lua};
 }
