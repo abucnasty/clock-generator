@@ -1,7 +1,8 @@
 // node record-belt-pickups.js <built clock-generator dir> <new out dir> --belt <transport|fast|express|turbo>
 //     --stack <1..4> --supply <moving|backed> [--lanes both|1|2|two-items] [--cells pilot|control|full|<json file>]
-//     [--ticks 2400] [--warmup 400] [--feed-every N] [--window open,period] [--at belt|entrance|exit]
-//     [--keep lane,ticks,period]
+//     [--ticks 2400] [--warmup 400] [--feed-every N] [--window open,period] [--keep lane,ticks,period]
+//     [--at belt|entrance|exit|front-entrance|front-exit|over-hood-exit|front-straight-end
+//           |bend-<right|left>-<upstream|open-side|terminal>] [--mirror yes|no]
 // --window wires each inserter to a constant combinator the script switches on for `open` ticks in every `period`
 // (the inserter's condition: signal-A > 0); each tick then also records the signal the inserter reads, whether its
 // status is other than disabled_by_control_behavior (open), and the combinator's switch.
@@ -10,6 +11,13 @@
 // --at entrance|exit makes the pickup tile an underground belt entrance or exit (one tile of tunnel between the two
 // ends); the upstream columns then hold, as one line, every line upstream of the pickup piece's own half tile (for an
 // exit: the tunnel line, the entrance's half tile, the belt before it), each stack's position counted on from the line before.
+// The other values of --at are the layouts of the generator, beside which the inserter does not stand: it faces the end of an
+// entrance, of an exit or of a straight belt, reaches over an exit's hood along the belt, or takes from a belt's curve. In
+// front of an exit, of a straight belt's end and at a terminal bend the belt ends there, so they take --supply backed only.
+// Below an entrance's front and an exit's hood the tunnel runs under the inserter: the far end of a tunnel stands in the
+// first free tile, before or after the sink. That entrance is fed itself, so the upstream columns of --at over-hood-exit hold
+// the tunnel line only; that exit is emptied every tick (moving).
+// --mirror yes mirrors the inserter: in line with the belt it then takes from lane 2 first, in place of lane 1.
 // --lanes two-items puts steel plates on lane 1 and iron gear wheels on lane 2. The sink is then an assembling machine set to
 // engine units: it takes both items, and never crafts, because the pipes are missing. The script empties it every tick, so
 // it always takes both. --keep 2,240,480 does not empty lane 2's item in the first 240 of every 480 ticks after the
@@ -39,7 +47,26 @@ if (!belt || ![1, 2, 3, 4].includes(stack) || !["moving", "backed"].includes(sup
 }
 const ticks = Number(opt.ticks ?? 2400), warmup = Number(opt.warmup ?? 400), feed_every = Number(opt["feed-every"] ?? 1);
 const at = opt.at ?? "belt";
-if (!["belt", "entrance", "exit"].includes(at) || (at !== "belt" && opt.window)) { console.error("bad --at"); process.exit(2); }
+if (!["belt", "entrance", "exit", "front-entrance", "front-exit", "over-hood-exit", "front-straight-end", "bend-right-upstream", "bend-right-open-side", "bend-right-terminal", "bend-left-upstream", "bend-left-open-side", "bend-left-terminal"].includes(at) || (at !== "belt" && opt.window)) { console.error("bad --at"); process.exit(2); }
+// A place that the inserter does not stand beside: the way it faces, the ways the belt comes into the pickup tile and leaves
+// it, and the piece on that tile. The belt ends on the tile at a dead end. A bend is named after its outflow: a right bend
+// turns right.
+const PLACES = {
+    "front-entrance": { facing: "west", into: "east", out: "east", piece: "input" },
+    "front-exit": { facing: "west", into: "east", out: "east", piece: "output", dead_end: true },
+    "over-hood-exit": { facing: "east", into: "east", out: "east", piece: "output", hood: true },
+    "front-straight-end": { facing: "west", into: "east", out: "east", piece: "belt", shape: "straight", dead_end: true },
+    "bend-right-upstream": { facing: "east", into: "north", out: "east", piece: "belt", shape: "right" },
+    "bend-right-open-side": { facing: "west", into: "east", out: "south", piece: "belt", shape: "right" },
+    "bend-right-terminal": { facing: "west", into: "north", out: "east", piece: "belt", shape: "right", dead_end: true },
+    "bend-left-upstream": { facing: "east", into: "south", out: "east", piece: "belt", shape: "left" },
+    "bend-left-open-side": { facing: "west", into: "east", out: "north", piece: "belt", shape: "left" },
+    "bend-left-terminal": { facing: "west", into: "south", out: "east", piece: "belt", shape: "left", dead_end: true },
+};
+const place = PLACES[at] ?? null;
+if (place?.dead_end && supply !== "backed") { console.error(`--at ${at} takes --supply backed only: the belt ends there`); process.exit(2); }
+const mirror = opt.mirror ?? "no";
+if (!["yes", "no"].includes(mirror)) { console.error("bad --mirror"); process.exit(2); }
 const window = opt.window ? opt.window.split(",").map(Number) : null; // open ticks, period
 const keep = opt.keep ? opt.keep.split(",").map(Number) : null; // lane, ticks kept, period
 if (keep && !(two_items && keep.length === 3 && keep.every(Number.isInteger) && [1, 2].includes(keep[0]) && keep[1] > 0 && keep[1] < keep[2])) {
@@ -74,10 +101,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const job = { cells, belt, stack, supply, lanes: lanes === "both" || two_items ? [1, 2] : [Number(lanes)], ticks, warmup, feed_every, window, at, file: "oin-belt-pickups.jsonl" };
 if (two_items) Object.assign(job, { items: ["steel-plate", "iron-gear-wheel"], machine: "assembling-machine-1", recipe: "engine-unit" }, keep && { keep });
+// a game of an old place without a mirrored inserter gets the job that made the committed recordings
+if (place) job.place = place;
+if (mirror === "yes") job.mirrored = true;
 // What the script does otherwise with two items. A game with one item gets the script that made the committed recordings.
 const lua = two_items ? {
     sink: `force.recipes[job.recipe].enabled = true
-  local sink = s.create_entity({ name = job.machine, position = {math.floor(dp.x) + 0.5, math.floor(dp.y) + 0.5 + (dp.y > pp.y and 1 or -1)}, force = force })
+  local sink = s.create_entity({ name = job.machine, position = ${place ? "{math.floor(dp.x) + 0.5 + (dp.x > pp.x and 1 or -1), math.floor(dp.y) + 0.5}" : "{math.floor(dp.x) + 0.5, math.floor(dp.y) + 0.5 + (dp.y > pp.y and 1 or -1)}"}, force = force })
   sink.set_recipe(job.recipe)`,
     sink_of_cell: "sink = sink, ",
     check_item: `if d.stack.name ~= S.job.items[(l - 1) % 2 + 1] then error("lane " .. l .. " holds " .. d.stack.name) end `,
@@ -96,6 +126,57 @@ const lua = two_items ? {
     sink: `local sink = s.create_entity({ name = "infinity-chest", position = {math.floor(dp.x) + 0.5, math.floor(dp.y) + 0.5}, force = force })
   sink.remove_unfiltered_items = true`,
     sink_of_cell: "", check_item: "", sample: "", item: `"iron-plate"`,
+};
+// The belt of a cell and its inserter. `feed` is the piece fed at the back, `pick` the pickup tile's, `chain` the lines
+// upstream of it, `drain` the pieces emptied every tick.
+const cell = place ? {
+    facing: "defines.direction[job.place.facing]",
+    belts: `
+  local place, ways = job.place, { north = {0, -1}, east = {1, 0}, south = {0, 1}, west = {-1, 0} }
+  local function piece_at(k, way, type)
+    return s.create_entity({ name = type and ug or job.belt, position = {px + k * ways[way][1], py + k * ways[way][2]}, direction = defines.direction[way], force = force, type = type })
+  end
+  local reach = math.floor(math.abs(pp.x - ins.position.x) + 0.5)
+  local far = reach + (reach > 1 and 1 or job.machine and 4 or 2)
+  if place.hood then
+    feed = piece_at(-far, place.into, "input")
+    chain[1] = { e = feed, base = 2 }
+    pick = piece_at(0, place.out, "output")
+  else
+    local first, last = place.shape and -5 or -6, place.piece == "output" and -3 or -1
+    for k = first, last do local b = piece_at(k, place.into) if k == first then feed = b end if k == last then chain[1] = { e = b, base = 0 } end end
+    if place.piece == "output" then
+      local entrance = piece_at(-2, place.into, "input")
+      chain = { { e = entrance, base = 2 }, { e = entrance, base = 0 }, chain[1] }
+    end
+    pick = piece_at(0, place.out, place.piece ~= "belt" and place.piece or nil)
+  end
+  if place.piece == "input" then drain[1] = piece_at(far, place.out, "output")
+  elseif not place.dead_end and (place.shape or job.supply == "moving") then
+    for k = 1, 2 do drain[k] = piece_at(k, place.out) end
+  end
+  if place.shape and pick.belt_shape ~= place.shape then error("the pickup tile is a " .. pick.belt_shape .. " belt") end
+  if job.supply ~= "moving" then drain = {} end`,
+    meta: "mirrored = ins.mirroring, ",
+} : {
+    facing: "defines.direction.north",
+    belts: `
+  local function belt_at(k) return s.create_entity({ name = job.belt, position = {px + k, py}, direction = defines.direction.east, force = force }) end
+  local function ug_at(k, type) return s.create_entity({ name = ug, position = {px + k, py}, direction = defines.direction.east, force = force, type = type }) end
+  local last = 0
+  if job.at == "exit" then
+    for k = -6, -3 do local b = belt_at(k) if k == -6 then feed = b end if k == -3 then chain[3] = { e = b, base = 0 } end end
+    local entrance = ug_at(-2, "input")
+    pick = ug_at(0, "output")
+    chain[1] = { e = entrance, base = 2 } chain[2] = { e = entrance, base = 0 }
+  else
+    for k = -6, -1 do local b = belt_at(k) if k == -6 then feed = b end if k == -1 then chain[1] = { e = b, base = 0 } end end
+    if job.at == "entrance" then pick = ug_at(0, "input") ug_at(2, "output") last = 2 else pick = belt_at(0) end
+  end
+  if job.supply == "moving" then
+    for k = last + 1, last + 2 do drain[#drain + 1] = belt_at(k) end
+  end`,
+    meta: "",
 };
 const SETUP = `
 local job = helpers.json_to_table([==[${JSON.stringify(job)}]==])
@@ -116,28 +197,13 @@ for i, c in ipairs(job.cells) do
   local tiles = {}
   for tx = x - 10, x + 5 do for ty = y - 6, y + 5 do tiles[#tiles + 1] = { name = "refined-concrete", position = {tx, ty} } end end
   s.set_tiles(tiles, true)
-  local ins = s.create_entity({ name = c.kind, quality = c.quality, position = {x + 0.5, y + 0.5}, direction = defines.direction.north, force = force })
-  ins.inserter_stack_size_override = c.hand
+  local ins = s.create_entity({ name = c.kind, quality = c.quality, position = {x + 0.5, y + 0.5}, direction = ${cell.facing}, force = force })
+  ins.inserter_stack_size_override = c.hand${mirror === "yes" ? " ins.mirroring = true" : ""}
   ins.disabled_by_script = true
   local pp, dp = ins.pickup_position, ins.drop_position
   local px, py = math.floor(pp.x) + 0.5, math.floor(pp.y) + 0.5
   local feed, pick, drain, chain = nil, nil, {}, {}
-  local ug = string.gsub(job.belt, "transport%-belt", "underground-belt")
-  local function belt_at(k) return s.create_entity({ name = job.belt, position = {px + k, py}, direction = defines.direction.east, force = force }) end
-  local function ug_at(k, type) return s.create_entity({ name = ug, position = {px + k, py}, direction = defines.direction.east, force = force, type = type }) end
-  local last = 0
-  if job.at == "exit" then
-    for k = -6, -3 do local b = belt_at(k) if k == -6 then feed = b end if k == -3 then chain[3] = { e = b, base = 0 } end end
-    local entrance = ug_at(-2, "input")
-    pick = ug_at(0, "output")
-    chain[1] = { e = entrance, base = 2 } chain[2] = { e = entrance, base = 0 }
-  else
-    for k = -6, -1 do local b = belt_at(k) if k == -6 then feed = b end if k == -1 then chain[1] = { e = b, base = 0 } end end
-    if job.at == "entrance" then pick = ug_at(0, "input") ug_at(2, "output") last = 2 else pick = belt_at(0) end
-  end
-  if job.supply == "moving" then
-    for k = last + 1, last + 2 do drain[#drain + 1] = belt_at(k) end
-  end
+  local ug = string.gsub(job.belt, "transport%-belt", "underground-belt")${cell.belts}
   ${lua.sink}
   local comb = nil
   if job.window then
@@ -155,7 +221,7 @@ for i, c in ipairs(job.cells) do
   S.cells[i] = { ${lua.sink_of_cell}comb = comb, ins = ins, feed = feed, pick = pick, chain = chain, drain = drain, x = ins.position.x, y = ins.position.y }
   meta.cells[i] = { kind = c.kind, quality = c.quality, hand = c.hand, override = ins.inserter_stack_size_override,
     target_pickup_count = ins.inserter_target_pickup_count, position = ins.position, pickup = pp, drop = dp,
-    at = job.at, belt = pick.name, belt_type = pick.type == "underground-belt" and pick.belt_to_ground_type or "belt",
+    ${cell.meta}at = job.at, belt = pick.name, belt_type = pick.type == "underground-belt" and pick.belt_to_ground_type or "belt",
     chain_length = (function() local out = {} for l = 1, 2 do out[l] = {} for n, seg in ipairs(chain) do out[l][n] = seg.e.get_transport_line(seg.base + l).line_length end end return out end)(),
     belt_speed = pick.prototype.belt_speed, belt_position = pick.position,
     line_length = { pick.get_transport_line(1).line_length, pick.get_transport_line(2).line_length },

@@ -330,7 +330,8 @@ export function chestConfigItems(chest: ChestConfig, config?: BeltBufferBuild): 
     if (chest.type === ChestType.BUFFER_CHEST) return [chest.item_filter];
     if (chest.type === ChestType.INFINITY_CHEST) {
         const item = config ? beltBufferItemOf(chest, config) : null;
-        return item ? [item] : (chest.item_filter ?? []).map(filter => filter.item_name);
+        // a row of 0 removes its item: the chest supplies none of it
+        return item ? [item] : (chest.item_filter ?? []).filter(filter => filter.request_count > 0).map(filter => filter.item_name);
     }
     return containerItems(chest);
 }

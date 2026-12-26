@@ -234,8 +234,8 @@ interface ClockExportExtras {
 
 export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, OpenRange[]>,
     options: Pick<GenerateClockOptions, "fuel_consumption_view" | "modulo_blueprint">, report_drills = false) {
-    const ticks = plan.run.duration.ticks;
-    const chest_drill_clock = chestDrillWindows(plan.config, windows, ticks);
+    const { ticks, exact_ticks } = plan.run.duration;
+    const chest_drill_clock = chestDrillWindows(plan.config, windows, ticks, exact_ticks);
     if (report_drills) for (const drill of chest_drill_clock.drills) plan.logger.log(chestDrillClockLine(drill));
     const fuel = settledFuelClocks(plan, chest_drill_clock.windows, options);
     return { ...fuel, chest_drill_clock, clock_windows: withInserterClocks(chest_drill_clock.windows, fuel.inserter_clocks, ticks) };
@@ -548,7 +548,7 @@ function settledFuelClocks(
     try {
         const unused = unusedMachineClocks(config, plan.run.unused_machines ?? [], duration.ticks);
         measured_clocks = new Map([...unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals,
-            new Set([...always_enabled_by_config, ...unused.keys()])), ...ownWindowClocks(config, duration.ticks), ...unused]);
+            new Set([...always_enabled_by_config, ...unused.keys()]), clockedByConfig(config)), ...ownWindowClocks(config, duration.ticks), ...unused]);
     } catch (error) {
         logger.log(`Fuel clocks: kept from the plan, the measured ones cannot be made (${error instanceof Error ? error.message : error})`);
         return keptFromThePlan(planned_view);

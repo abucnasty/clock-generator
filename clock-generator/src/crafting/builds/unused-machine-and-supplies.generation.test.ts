@@ -21,7 +21,7 @@ const trash = (id: number) => ({ id, type: "infinity-chest", item_filter: [], re
 const car = (id: number) => ({ id, type: "car" });
 const maker = (id: number, recipe: string, prototype: string, crafting_speed: number, more: object = {}) =>
     ({ id, recipe: itemRef(recipe), prototype, crafting_speed, productivity: 0, ...more });
-const make = (item: string, items_per_second: number, machines: { id: number }[], chests: object[], inserters: { id: number }[]) =>
+const make = <I extends { id: number }>(item: string, items_per_second: number, machines: { id: number }[], chests: object[], inserters: I[]) =>
     ({ format: 2, setpoint: { item: itemRef(item), items_per_second, copies: 1 }, machines, belts: [], chests, inserters });
 
 const science = (rules: Record<number, object> = {}) => make("automation-science-pack", 0.35,
@@ -279,7 +279,7 @@ describe("a by-product that its own machine takes in", () => {
 });
 
 describe("a drill that fills only what serves a machine that is not needed", () => {
-    const furnaces = (rules: Record<number, object> = {}, extra: { inserters?: object[]; chests?: object[]; machines?: object[] } = {}) => ({
+    const furnaces = (rules: Record<number, object> = {}, extra: { inserters?: ReturnType<typeof arm>[]; chests?: { id: number }[]; machines?: { id: number }[] } = {}) => ({
         ...make("copper-plate", 0.55,
             [maker(1, "copper-plate", "electric-furnace", 2), maker(2, "copper-plate", "electric-furnace", 0.5), ...(extra.machines ?? [])],
             [stock(1, "copper-ore"), car(3), trash(2), ...(extra.chests ?? [])],

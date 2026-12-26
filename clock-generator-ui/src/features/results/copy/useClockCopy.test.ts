@@ -2,6 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { selectionClock } from '@/test/simulationWorkerHarness';
+import type { GeneratedFor } from '@/utils/resultsStaleness';
 import { useClockCopy } from './useClockCopy';
 
 vi.mock('@/hooks/useMessages', () => ({ useAnnounce: vi.fn, useNotify: vi.fn, useDismissMessage: vi.fn }));
@@ -26,4 +27,15 @@ it.each(['occurrence', 'output_binding'])('does not pin a replacement with the s
     expect(select).not.toHaveBeenCalled();
     expect(hook.result.current.copy.copied).toBe(false);
     hook.unmount();
+});
+
+it('gives the rule editor the window cycle that the blueprint of a rounded clock counts', () => {
+    const row = { ...selectionClock('rounded', 1), cycleTicks: 76.7693, simulationDurationTicks: 76.7693, roundedWindowCycleTicks: 76 };
+    const { result, unmount } = renderHook(() => useClockCopy({
+        build_id: 'build', alternatives: [row], selected_alternative_index: 0, recommended_index: 0,
+        is_running: false, blueprint_string: 'plain', generated_for: {} as GeneratedFor, stale_for: null,
+        validation: { status: 'none' }, check_status: 'none', selectAlternative: vi.fn(),
+    }));
+    expect(result.current.rule_timing).toMatchObject({ from: 'results', window_cycle_ticks: 76 });
+    unmount();
 });

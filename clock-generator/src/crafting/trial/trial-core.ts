@@ -17,7 +17,7 @@ import { historiesAskedAtOnce } from '../plan/run-backend';
 import { wholeCounterOf } from '../plan/clock-window-cycle-limit';
 import { LCM_STABILITY_TOLERANCE, trial_wiring, withTrialWiring } from '../plan/unclocked-run-types';
 import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } from '../plan/unclocked-run-types';
-import { alwaysEnabledByConfig, withInserterClocks } from '../plan/unclocked-run-helpers';
+import { alwaysEnabledByConfig, clockedByConfig, withInserterClocks } from '../plan/unclocked-run-helpers';
 import { runBuild, seamOptionsOf, trialRunOf, type TrialRun } from '../plan/unclocked-run-build';
 import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn } from '../installation';
 import { ExportedItem, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
@@ -193,7 +193,7 @@ export function buildAsBuiltConfig(
     fuel_clocks?: ReadonlyMap<string, InserterClock>,
     /** In what order the clock's window deciders are built: as the blueprint has them by default */
     decider_order: DeciderOrder = "built",
-    /** Applied after composing non-own predicates, before circuit latency; installation order stays canonical. */
+    /** Applied to the clock's counter and the counters of the user's windows, before circuit latency; installation order stays canonical. */
     main_clock_shift: number = 0,
 ): Config {
     const windows = new Map<string, EnableControlRange[]>();
@@ -203,7 +203,7 @@ export function buildAsBuiltConfig(
         ...Array.from(fuel_clocks ?? []).filter(([, { kind }]) => kind === "off" || kind === "own-windows")]);
     const not_clocked = new Set([...alwaysEnabledByConfig(config), ...unused.keys()]);
     // inserters outside the plan swing on clocks that do not come from the windows of the plan
-    const inserter_clocks = new Map([...unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, not_clocked),
+    const inserter_clocks = new Map([...unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, not_clocked, clockedByConfig(config)),
         ...unused, ...ownWindowClocks(config, window_cycle_ticks)]);
     const clocked = withInserterClocks(decider_windows, inserter_clocks, window_cycle_ticks);
     // a clock rounded down to whole ticks keeps the by-product windows it lists, which one made for the whole ticks may not have
@@ -213,7 +213,7 @@ export function buildAsBuiltConfig(
             && range.end_inclusive === windows[index].end_inclusive);
     };
     if (Number.isInteger(window_cycle_ticks) && Array.from(inserter_clocks).some(([key, { kind }]) => kind === "by-product" && decider_windows.has(key) && !isListed(key, clocked.get(key)))) {
-        for (const [key, windows] of roundedByProductWindows(entity_registry, window_cycle_ticks, not_clocked)) {
+        for (const [key, windows] of roundedByProductWindows(entity_registry, window_cycle_ticks, not_clocked, clockedByConfig(config))) {
             if (isListed(key, windows)) clocked.set(key, [...windows]);
         }
     }
@@ -240,10 +240,17 @@ export function buildAsBuiltConfig(
         if (entity_key.startsWith("inserter:") && wired !== undefined && !wired.has(entity_key)) {
             return { mode: "ALWAYS" };
         }
-        // a fuel inserter is on a clock of its own, which the run makes for it from the plan like the blueprint does
         const own = inserter_clocks.get(entity_key);
+        if (own?.own_clock && own.kind === "own-windows") {
+            // its counter stands where the clock's does: the blueprint takes both off one count, and both come by the circuit network
+            const place = Math.floor((window_cycle_ticks - shift) % window_cycle_ticks);
+            const moved = rotateRanges([...windowsOfClock(own)], own.modulus - place % own.modulus + CIRCUIT_LATENCY_TICKS, own.modulus);
+            return { mode: "CLOCKED", ranges: moved.map(window => ({ start: window.start_inclusive, end: window.end_inclusive })),
+                window_cycle_ticks: own.modulus, decider_build_order: decider_build_order.get(entity_key), latency_ticks: CIRCUIT_LATENCY_TICKS };
+        }
+        // a fuel inserter is on a clock of its own, which the run makes for it from the plan like the blueprint does
         if (own?.own_clock) {
-            const own_clock = own.kind === "own-windows" ? own : fuel_clocks?.get(entity_key);
+            const own_clock = fuel_clocks?.get(entity_key);
             return own_clock === undefined ? { mode: "AUTO" } : {
                 mode: "CLOCKED",
                 ranges: windowsOfClock(own_clock).map(window => ({ start: window.start_inclusive, end: window.end_inclusive })),

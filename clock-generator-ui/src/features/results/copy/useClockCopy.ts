@@ -5,6 +5,7 @@ import { copyBlueprintLabelOf, rateWarningOf } from '@/utils/rateWarning';
 import { fullClockName } from '@/utils/strategyNames';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import { copyBytes, outputIdentity, type BlueprintVariant } from '../selection';
+import { windowCycleTicksOf } from '@/utils/swingCounts';
 import { ruleTimingOf } from '@/utils/ruleTiming';
 import type { CheckStatus } from '@/utils/checkThenGenerate';
 import type { ValidationState } from '@/features/generation';
@@ -67,7 +68,8 @@ export function useClockCopy({
     const rule_timing = useMemo(
         () => ruleTimingOf({
             results: timing_clock
-                ? { cycle_ticks: timing_clock.cycleTicks, window_cycle_ticks: timing_clock.simulationDurationTicks, windows: timing_clock.clockWindows }
+                ? { cycle_ticks: timing_clock.cycleTicks, window_cycle_ticks: windowCycleTicksOf(timing_clock), windows: timing_clock.clockWindows,
+                    inserter_clocks: timing_clock.inserterClocks }
                 : null,
             check: checked_cycle !== null && checked_window_cycle !== null ? { cycle_ticks: checked_cycle, window_cycle_ticks: checked_window_cycle } : null,
         }),

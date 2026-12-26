@@ -1,5 +1,6 @@
 import { Config } from "../../config";
 import { withoutOutsideSupply } from "../../config/outside-supply";
+import { normalizePickupCaptureConfig } from "../../config/pickup-capture";
 import { EntityId } from "../../entities";
 import { OpenRange } from "../../data-types";
 import { Logger } from "../../common/logger";
@@ -44,15 +45,17 @@ export function recordSimulationTimeline(request: RecordTimelineRequest): Timeli
         throw new Error("This window cycle time cannot be recorded safely.");
     }
     // the build that was clocked: outside supply has no window and is not run (outside-supply.ts)
-    const clocked = withoutOutsideSupply(request.config);
+    // a saved result keeps the build as the version that made it wrote it
+    const clocked = withoutOutsideSupply(normalizePickupCaptureConfig(request.config) as Config);
     const config = { ...clocked, overrides: { ...clocked.overrides, terminal_swing_count: request.terminal_swing_count, derive_clock_windows: false } };
     const logger: Logger = { log() {}, warn() {}, error() {}, debug() {} };
     const settling = request.mode !== "clock" ? {} : request.settle_ticks !== undefined ? {settle_ticks: request.settle_ticks}
         : request.settle_window_cycles !== undefined && request.settle_window_cycles > 0 ? {settle_window_cycles: Math.floor(request.settle_window_cycles)} : {};
     const options = { logger, timeline_recording: { window_cycle_ticks: request.window_cycle_ticks, ...settling }, factorio_states: false };
     const windows = windowMap(request.windows);
+    const idOf = (id: string) => id.startsWith("drill:") ? EntityId.forDrill(Number(id.slice("drill:".length))) : EntityId.forInserter(Number(id.slice("inserter:".length)));
     const fuel_clocks = new Map<string, InserterClock>(Object.entries(request.inserter_clocks ?? {}).map(([id, clock]) => [id, {
-        ...clock, inserter_id: EntityId.forInserter(Number(id.split(":")[1])), window: OpenRange.from(clock.window.start, clock.window.end),
+        ...clock, inserter_id: idOf(id), window: OpenRange.from(clock.window.start, clock.window.end),
         windows: clock.windows?.map(window => OpenRange.from(window.start, window.end)),
     }]));
     // The exported run includes circuit latency, explicit controls and the actual independent fuel clocks.

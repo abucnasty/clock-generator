@@ -13,7 +13,7 @@ mod turning_arm;
 #[cfg(test)]
 pub(crate) mod recorded_landings;
 pub use pickup_geometry::{PickupRadius, RadiusTable};
-pub use turning_arm::{TurningArm, PART_HAND_WAIT};
+pub use turning_arm::{TurningArm, ADDED_TURN, PART_HAND_WAIT};
 
 use crate::keys::word;
 use crate::world::repeat_key::{inventory_words_with, json_word};
@@ -252,6 +252,14 @@ impl Stock {
                 out.extend(standing.stacks.iter().filter(|s| s.0 < standing.length).copied());
             }
         }
+    }
+
+    /// The stack in reach that stood at `before` in the last update, as (position, count): a stack moves at most half a
+    /// stack's spacing an update
+    pub fn moved_from(&mut self, tick: i64, before: f64, shared: &mut [SharedLane]) -> Option<(f64, f64)> {
+        let mut reach = Vec::new();
+        self.stacks_with(tick, shared, &mut reach);
+        reach.into_iter().find(|s| s.0 <= before + 1e-6 && s.0 >= before - 32.5)
     }
 
     /// Takes up to `capacity` from the stack in reach at `position` (one `stacks_with` gave at this tick); nothing where
@@ -597,10 +605,20 @@ pub struct Arm {
     pub extension: f64,
     pub radius: Option<f64>,
     pub last_move_tick: f64,
+    /// The stack a hand is still on its way to: (lane index, its position at `last_move_tick`). Every move ends it
+    /// (`try_collect`), and who moved the arm sets it again; `went_for` reads it.
+    pub lock: Option<(usize, f64)>,
 }
 
 impl Arm {
+    /// The stack the arm went for at `tick`. In an update in which it does not move, as when the belt's supply is
+    /// withheld, it gives its stack up.
+    pub fn went_for(&self, tick: i64) -> Option<(usize, f64)> {
+        self.lock.filter(|_| self.last_move_tick == tick as f64)
+    }
+
     pub fn try_collect(&mut self, tick: i64, target: f64, new_hand: bool) -> bool {
+        self.lock = None;
         let now = tick as f64;
         let Some(mut radius) = self.radius.filter(|_| !new_hand) else {
             self.radius = Some(target);
@@ -1266,7 +1284,7 @@ mod tests {
 
     #[test]
     fn ts_arm_advances_its_extension_once_a_tick() {
-        let mut arm = Arm { extension: 64.0, radius: None, last_move_tick: f64::NEG_INFINITY };
+        let mut arm = Arm { extension: 64.0, radius: None, last_move_tick: f64::NEG_INFINITY, lock: None };
         assert!(arm.try_collect(0, 196.0, true));
         assert!(!arm.try_collect(100, 334.0, false));
         assert!(!arm.try_collect(100, 334.0, false));
@@ -1278,7 +1296,7 @@ mod tests {
     /// +0, which `f64::max` leaves unspecified against -0, so an arm parked at -0 holds +0 after the tick.
     #[test]
     fn arm_step_orders_negative_zero_below_positive_zero() {
-        let mut arm = Arm { extension: 0.0, radius: Some(-0.0), last_move_tick: 0.0 };
+        let mut arm = Arm { extension: 0.0, radius: Some(-0.0), last_move_tick: 0.0, lock: None };
         assert!(!arm.try_collect(1, 5.0, false));
         assert!(arm.radius.is_some_and(|r| r == 0.0 && r.is_sign_positive()));
     }

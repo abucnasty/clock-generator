@@ -82,6 +82,8 @@ pub struct PlanInserter {
     pub always_by_config: bool,
     /// The config sets its control, to ALWAYS or to windows of its own
     pub set_by_config: bool,
+    /// The config gives it enable windows (`clockedByConfig`)
+    pub clocked_by_config: bool,
     /// The prototype's `wait_for_full_hand`: it swings no part hand
     pub waits_for_full_hand: bool,
 }
@@ -2001,6 +2003,33 @@ mod tests {
         assert_eq!(clocks_of(8, 7.5).unwrap_err(), "Inserter inserter:1 cannot keep up: a hand the machine makes lasts 171 ticks and a swing takes 9");
     }
 
+    /// Inserter 1 takes a by-product that is made faster than it swings; beside it, inserter 2 brings the machine its fuel
+    #[test]
+    fn an_inserter_with_windows_of_the_config_needs_no_clock_that_keeps_up() {
+        let item = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let clocks_of = |control: serde_json::Value, bonus: f64| {
+            let config = crate::config::config_of_value(serde_json::json!({
+                "setpoint": {"item": item("jelly"), "items_per_second": 1, "copies": 1}, "belts": [],
+                "machines": [{"id": 1, "recipe": item("jellynut-processing"), "prototype": "biochamber", "crafting_speed": 400, "productivity": 0, "energy_consumption_bonus": bonus}],
+                "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
+                    {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": item("nutrients"), "request_count": 100}]}],
+                "inserters": [{"id": 1, "prototype": "inserter", "quality": "normal", "stack_size": 1, "filters": [item("jellynut-seed")],
+                        "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}, "overrides": {"enable_control": control.clone()}},
+                    {"id": 2, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "filters": [item("nutrients")],
+                        "source": {"type": "chest", "id": 2}, "sink": {"type": "machine", "id": 1}, "overrides": {"enable_control": control}}],
+            }))
+            .unwrap();
+            let b = crate::config::build_for_run(&config, &data).unwrap().plan_build();
+            unplanned_inserter_clocks(&b, 960.0, None, &[]).map(|clocks| clocks.iter().map(|c| c.kind).collect::<Vec<_>>())
+        };
+        let (auto, clocked) = (serde_json::json!({"mode": "AUTO"}), serde_json::json!({"mode": "CLOCKED", "ranges": [{"start": 0, "end": 9}]}));
+        assert!(clocks_of(auto.clone(), 0.0).unwrap_err().starts_with("Inserter inserter:1 cannot keep up"));
+        assert!(clocks_of(auto, 100_000.0).unwrap_err().starts_with("Inserter 2 cannot keep up"));
+        assert_eq!(clocks_of(clocked.clone(), 0.0).unwrap(), ["fuel"]);
+        assert!(clocks_of(clocked, 100_000.0).unwrap().is_empty());
+    }
+
     #[test]
     fn a_by_product_clock_keeps_a_whole_tick_where_the_speed_is_a_decimal() {
         let item = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
@@ -2221,8 +2250,9 @@ pub(crate) fn fuel_only(b: &PlanBuild, a: &PlanInserter) -> bool {
 /// clock for every inserter that takes only by-products. The config's ALWAYS inserters get none. One stagger index a
 /// machine for both kinds: a fuel inserter's sink, a by-product inserter's source. `shares`: the planned crafting
 /// share by machine (`plannedCraftingShares`), a machine left out crafting all the time; `None` for none at all (every
-/// share 1, as `heldOffByTheClock` asks). No measured fuel intervals: the run never has them. An inserter in `off` has a
-/// clock with no window, whatever it carries.
+/// share 1, as `heldOffByTheClock` asks). No measured fuel intervals: the run never has them. An inserter that the config gives
+/// enable windows runs in these, so it gets no clock where none can be made that keeps up, and the build is not refused. An inserter
+/// in `off` has a clock with no window, whatever it carries.
 pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares: Option<&[(String, f64)]>, off: &[String]) -> Res<Vec<InserterClock>> {
     let mut used_per_machine: Vec<(String, usize)> = Vec::new();
     let mut next_index = |key: &str| match used_per_machine.iter_mut().find(|(k, _)| k == key) {
@@ -2254,6 +2284,10 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
         };
         // clockEvery on a clock of its own
         if interval < swing_ticks {
+            if a.clocked_by_config {
+                next_index(&m.key);
+                continue;
+            }
             let items = libm::fminimum(a.hand_for(&fuel.item), fuel.slot_limit);
             return Err(format!(
                 "Inserter {} cannot keep up: {items} {} in the fuel slot of {} lasts {interval} ticks and a swing takes {swing_ticks}. Add another inserter or raise its stack size.",
@@ -2274,7 +2308,10 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
             continue;
         }
         let index = next_index(&m.key);
-        clocks.push(by_product_clock(a, m, window_cycle_ticks, index)?);
+        match by_product_clock(a, m, window_cycle_ticks, index) {
+            Err(_) if a.clocked_by_config => {}
+            made => clocks.push(made?),
+        }
     }
     clocks.extend(off.iter().map(|key| InserterClock { inserter: key.clone(), kind: "off", modulus: window_cycle_ticks, own_clock: false, windows: vec![] }));
     Ok(clocks)

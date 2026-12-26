@@ -92,6 +92,8 @@ export function recordedPickupFrames(config: Config, samples: {tick: number; hel
             collecting = true;
             starts++;
         }
+        // a hand that was full before this tick has left the belt: a pickup asked of it would keep a stack in view for the next hand
+        if (mode === "all-ticks" && previous.held === hand_size) collecting = false;
         if (!collecting && mode === "while-collecting") continue;
         const tick = current.tick;
         const hand = steps.length;

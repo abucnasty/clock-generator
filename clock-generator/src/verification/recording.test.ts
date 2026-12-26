@@ -122,6 +122,16 @@ describe("the belt lanes of an inserter", () => {
         expect(parsed.config.inserters[0].source).toEqual(source);
     });
 
+    it("names the physical lines of a right bend's upstream pickup, in both recorded targets and embedded config", () => {
+        const pickup_capture = {status: "supported", model: "belt", model_version: 3, entity_type: "transport-belt"};
+        const source = {type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "bend-right-upstream", pickup_capture};
+        const target = inserter({source, sink: {type: "machine", id: 1}}, {});
+        const parsed = parseRecording({...withInserter(target), config: {inserters: [target], belts: []}});
+        const named = {...source, pickup_lane_lines: [1, 2], pickup_capture: {...pickup_capture, model_version: 4}};
+        expect(parsed.inserters[0].source).toEqual(named);
+        expect(parsed.config.inserters[0].source).toEqual(named);
+    });
+
     it("are rejected when a count is not a whole number of at least 0", () => {
         expect(() => parseRecording(withInserter(inserter({}, { drop_lane_items: [-1, 0] })))).toThrow();
         expect(() => parseRecording(withInserter(inserter({}, { drop_lane_items: [1.5, 0] })))).toThrow();

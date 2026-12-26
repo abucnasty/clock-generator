@@ -449,19 +449,26 @@ export function sharedLanesOf(config: Config, lanes: readonly BuildLane[] = buil
 }
 
 
-/** The belts the config's output inserters drop the target's item onto, and the chests they or the machines put it into */
+/**
+ * The belts the target's item is dropped onto, and the chests the machines that make it or their inserters put it into: by the
+ * inserters that carry it, out of such a machine or out of such a chest (a buffer)
+ */
 export function outputEndsOf(config: Config): { belts: Set<number>; chests: Set<number> } {
     const item = config.setpoint.item;
     const belts = new Set<number>(), chests = new Set<number>();
     const makers = new Set(config.machines.filter(machine =>
         recipeForItemTransfers(machine.recipe).results.some(result => sameItem(result.name, item))).map(machine => machine.id));
-    for (const inserter of config.inserters) {
-        if (inserter.source.type !== "machine" || !makers.has(inserter.source.id)) continue;
-        if (inserter.sink.type === "belt" && config.belts.find(belt => belt.id === inserter.sink.id)?.lanes.some(lane => sameItem(lane.ingredient, item))) belts.add(inserter.sink.id);
-        if (inserter.sink.type === "chest") chests.add(inserter.sink.id);
+    const carried = carriedItemsOf(config);
+    const carriers = config.inserters.filter((_, index) => carried(index).has(item));
+    for (const inserter of carriers) {
+        if (inserter.source.type === "machine" && makers.has(inserter.source.id) && inserter.sink.type === "chest") chests.add(inserter.sink.id);
     }
     for (const machine of config.machines) {
         if (makers.has(machine.id) && machine.result_target?.type === "chest") chests.add(machine.result_target.id);
+    }
+    for (const { source, sink } of carriers) {
+        const gives = source.type === "machine" ? makers : source.type === "chest" ? chests : null;
+        if (sink.type === "belt" && gives?.has(source.id) && config.belts.find(belt => belt.id === sink.id)?.lanes.some(lane => sameItem(lane.ingredient, item))) belts.add(sink.id);
     }
     return { belts, chests };
 }

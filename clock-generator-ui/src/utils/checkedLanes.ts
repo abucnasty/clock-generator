@@ -4,6 +4,7 @@ import type { ClockAlternativeView } from '../worker/resultTypes';
 import { beltLaneLabel, chestLabel, nameInSentence } from './entityLabel';
 import type { InserterNamer } from './inserterNames';
 import { copiesText, formatNumberText, formatRateText } from './numberText';
+import { windowCycleTicksOf } from './swingCounts';
 
 /**
  * What the page shows of a clock's checked lanes (the engine's `checked_lanes`) and the build's lanes (`lanes`). Every
@@ -110,6 +111,7 @@ function oneCopySentence(state: Exclude<CheckedLaneState, { kind: 'not_checked' 
     switch (state.kind) {
         case 'holds': {
             const steady = state.steady_run_only ? ' in the steady run' : '';
+            if (state.output_line_waits) return `${figure(state.output_line_waits)} held ${state.output_line_waits === 1 ? 'hand' : 'hands'} on this lane. No swing is missed.`;
             if (state.join_waits === undefined) return `Every inserter gets its items${steady}.`;
             const waiting = state.join_waits.filter(it => it.held_hands > 0);
             if (waiting.length === 0) return `No inserter waits at its join${steady}.`;
@@ -147,7 +149,7 @@ export function stateLabelOf(row: Pick<CheckedLaneRow, 'state' | 'label'>, one_c
 
 /**
  * The sentence the lane table shows under a row's state, by the state's kind; null where it would only repeat the tab: a lane
- * that holds says it in its label, unless copies wait at their join (`join_waits`), which the sentence adds; a full join
+ * that holds says it in its label, unless copies wait at their join (`join_waits`) or hands on its output line (`output_line_waits`), which the sentence adds; a full join
  * where every copy misses the same count says it in the tab's headline, and keeps its sentence where the copies differ; a lane
  * not run with the copies says it in its label, and the tests of the clock say why
  */
@@ -155,7 +157,7 @@ export function rowSentenceShown(row: Pick<CheckedLaneRow, 'state' | 'sentence'>
     const { state } = row;
     switch (state.kind) {
         case 'holds':
-            return state.join_waits === undefined ? null : stateSentence(row, one_copy);
+            return state.join_waits === undefined && !state.output_line_waits ? null : stateSentence(row, one_copy);
         case 'join_full':
             return state.copies.every(it => it.missed === state.copies[0].missed && it.swings === state.copies[0].swings) ? null : stateSentence(row, one_copy);
         case 'not_run':
@@ -235,7 +237,7 @@ export function lanesCountText(rows: readonly CheckedLaneRow[], one_copy = false
 export function withOtherClocksOf(alternatives: ClockAlternativeView[], selected_index: number): ClockAlternativeView[] {
     if (!alternatives.some(clock => clock.checkedLanes?.cause)) return alternatives;
     const shaped = alternatives.map(view => ({ id: view.id, label: view.label, verdict: view.verdict, checked_lanes: view.checkedLanes,
-        result: { simulation_duration: { ticks: view.simulationDurationTicks } }, view }));
+        result: { simulation_duration: { ticks: windowCycleTicksOf(view) } }, view }));
     const copies = alternatives[0]?.copies ?? 1;
     return withOtherClocks(shaped, selected_index, copies)
         .map(it => it.checked_lanes === it.view.checkedLanes ? it.view : { ...it.view, checkedLanes: it.checked_lanes as CheckedLanes });

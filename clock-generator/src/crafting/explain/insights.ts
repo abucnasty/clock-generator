@@ -12,7 +12,7 @@ import { OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBel
 import type { Config } from '../../config/schema';
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from '../../config/side-loaded-drop';
 import { chestName } from '../../common/entity-types';
-import { chestDrillBecause } from '../generate/chest-drill-windows';
+import { chestDrillBecause, ownWindowsText } from '../generate/chest-drill-windows';
 import { describeDropSpacing, dropSpacing, dropSpacingTable } from '../../config/drop-spacing';
 import { partUncheckedText, uncheckedPartDrops } from '../../config/drop-spacing-lines';
 import { describeOnePerCopyFeed, lanesExactlyFull, lanesExactlyFullNote, onePerCopyFeeds } from '../../config/lane-capacity-validator';
@@ -27,7 +27,7 @@ import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_AD
 import { outputLineDropKey } from '../../entities/belt/join/output-line';
 import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
 import type { ClockInsight } from './insights-core';
-import { movedText, unstableClockInsight } from './refused-clock';
+import { movedText, unitOf, unstableClockInsight } from './refused-clock';
 
 
 /**
@@ -55,14 +55,15 @@ function unstableInsight(result: BlueprintGenerationResult): ClockInsight {
     const as_built = check.as_built;
     // a long-run mean is not a whole number of items: shown to two decimals
     const actual = round(as_built?.actual_output_items ?? check.actual_output_items, 2);
+    const unit = unitOf(result.output_cycle_plan.fluid_per_cycle === undefined ? undefined : "fluid");
     const repeats = as_built?.repeat_window_cycles !== undefined && as_built.repeat_output_items !== undefined
         ? ` The build repeats every ${as_built.repeat_window_cycles} window cycles and moves ${as_built.repeat_output_items} of `
-            + `${check.expected_output_items * as_built.repeat_window_cycles} items over them.`
+            + `${check.expected_output_items * as_built.repeat_window_cycles} ${unit} over them.`
         : "";
     const offset = as_built?.failed_start_offset;
     // by the judged output against the expected output: below, it underproduces; above, it overproduces
     const judged = as_built?.actual_output_items ?? check.actual_output_items;
-    const what = movedText(actual, check.expected_output_items, as_built?.output_basis === "long-run mean")
+    const what = movedText(actual, check.expected_output_items, as_built?.output_basis === "long-run mean", unit)
         + (offset ? ` when the clock started ${offset} ticks later relative to the machines` : "") + `.${repeats}`;
     // above the expected output only what was measured is said: the reason below is of a clock that falls behind
     if (judged > check.expected_output_items) {
@@ -91,11 +92,11 @@ export function startDependenceInsight(note: string, dependence: StartDependence
 
 /** The insights for one potential clock, the ones about the whole build first */
 /** Why a clock that holds its expected output is still not listed as stable (GOALS.md, "Backpressure Loss") */
-export function disturbanceTrialInsight(verdict: DisturbanceTrialVerdict, expected_output_items: number): ClockInsight {
+export function disturbanceTrialInsight(verdict: DisturbanceTrialVerdict, expected_output_items: number, product_kind?: "fluid"): ClockInsight {
     const what = verdict.broken_by.length > 0
-        ? `This clock moves its ${expected_output_items} items every window cycle for as long as nothing runs out and nothing backs up. `
+        ? `This clock moves its ${expected_output_items} ${unitOf(product_kind)} every window cycle for as long as nothing runs out and nothing backs up. `
             + `It does not go back to them by itself after a supply stop or an output blockage: ${verdict.broken_by.join("; ")}.${notTriedSentence(verdict.not_tried)}`
-        : `The run the losses are tried on did not hold ${expected_output_items} items a window cycle with nothing cut, so no supply stop or output blockage says `
+        : `The run the losses are tried on did not hold ${expected_output_items} ${unitOf(product_kind)} a window cycle with nothing cut, so no supply stop or output blockage says `
             + "anything about this clock.";
     return {
         id: "backpressure-loss",
@@ -124,7 +125,7 @@ export function deadlockRiskInsight(risks: readonly SharedItemDeadlockRisk[], bu
         what: risks.map(risk => describeSharedItem(risk, build)).join(" "),
         why: "An inserter that starts picking an item up after the other has already put it in finds the item at its insertion "
             + "limit by the time its hand is ready, and holds the hand until the machine has used enough for it to drop. While it "
-            + "holds it, it takes nothing else off the belt. If the machine then runs out of what only that inserter brings while "
+            + "holds it, it takes nothing else. If the machine then runs out of what only that inserter brings while "
             + "the shared item is still at its limit, the machine cannot craft, the item never goes down, and the inserter never "
             + "lets go.",
         explanation: "The build then stops for good, whatever the clock does afterwards, and has to be cleared by hand. Whether it "
@@ -453,7 +454,7 @@ export function clockInsights(result: BlueprintGenerationResult, holds: boolean,
             what: result.splitter_route_note, why: "", explanation: "",
         },
         ...unusedMachineInsights(result, machines),
-        loopingRecipeInsight(result, entities, kick_start_items, nameOf),
+        loopingRecipeInsight(result, entities, kick_start_items, machines, nameOf),
         holds ? spareTimeInsight(result, run, nameOf) : null,
         insertionLimitsInsight(result, entities, nameOf),
         outputHandInsight(result, entities, nameOf),
@@ -475,11 +476,20 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
         return [];
     }
     const clocked = drills.filter(drill => drill.enabled_ticks !== null);
+    const others = drills.filter(drill => drill.own_windows === undefined);
+    const own = "The generator changes none of your enable windows. A clock that does not hold with them is listed as unstable.";
+    const planned = "enable window ends the tick before an inserter takes from the chest, and is as long as the drill needs to mine "
+        + "what is taken until its next enable window, checked by running the drill against the takes. The enable windows are not part of "
+        + "the swing counts and do not change the inserters' enable windows; the clock-only check and the loss trials are run "
+        + "with them. A clock that does not hold with them is made again with them a tick longer, then with the drill always "
+        + "enabled. A drill stays always enabled where nothing times it: no inserter of the plan takes its item out of the "
+        + "chest, something else fills the chest with the same item, or the configuration sets it so.";
     const window_cycle_ticks = Number(result.simulation_duration.ticks.toFixed(2));
     return [{
         id: "chest-drill-windows",
         scope: "clock",
-        title: clocked.length === drills.length ? "The drills into containers are enabled just in time"
+        title: others.length === 0 ? "The drills into containers use your enable windows"
+            : clocked.length === drills.length ? others.length < drills.length ? "Some drills into containers use your enable windows" : "The drills into containers are enabled just in time"
             : clocked.length === 0 ? "The drills into containers are always enabled" : "Some drills into containers are always enabled",
         what: drills.map(drill => {
             // a drill by what it mines and its chest by its kind (entity-name.ts) where the build names them, else by their numbers
@@ -491,17 +501,13 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
             if (drill.enabled_ticks === null) {
                 return `${into} and is always enabled: ${drill.always_enabled_because === undefined ? "nothing times it" : chestDrillBecause(drill.always_enabled_because, build)}.`;
             }
+            if (drill.own_windows) return `${into} and is ${ownWindowsText(drill.own_windows)}.`;
             const ticks = Number(drill.enabled_ticks.toFixed(2));
-            return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick window cycle, in ${drill.window_count} enable window${drill.window_count === 1 ? "" : "s"}.`;
+            return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick window cycle, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}.`;
         }).join(" "),
         why: "A drill mines into a hold of its own and, each tick it is enabled, first drops what it holds into the chest, as far "
             + "as the chest has room. What it mines in its last enabled tick stays in the hold while it is disabled and drops "
             + "first in its next enable window. Disabled, it keeps its hold and its progress.",
-        explanation: "Each enable window ends the tick before an inserter takes from the chest, and is as long as the drill needs to mine "
-            + "what is taken until its next enable window, checked by running the drill against the takes. The enable windows are not part of "
-            + "the swing counts and do not change the inserters' enable windows; the clock-only check and the loss trials are run "
-            + "with them. A clock that does not hold with them is made again with them a tick longer, then with the drill always "
-            + "enabled. A drill stays always enabled where nothing times it: no inserter of the plan takes its item out of the "
-            + "chest, something else fills the chest with the same item, or the configuration sets it so.",
+        explanation: others.length === drills.length ? `Each ${planned}` : others.length === 0 ? own : `${own} For the other drills, each ${planned}`,
     }];
 }

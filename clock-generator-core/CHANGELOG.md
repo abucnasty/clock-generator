@@ -70,6 +70,11 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - recording: keep series as runs of equal values and write answers straight from the records
 - execution: read exact certificate keys directly from an advanced world and hash state keys with FxHash
 - simulation: a line of a shared lane moves only its own stacks, and a lane that stands still is passed over
+- simulation: every inserter without the calibrated arm turns and extends its arm at every belt pickup, also in front of a belt and at a bend; one description of each place gives the distances, for a reach of one or two tiles
+- simulation: the legendary stack inserter also turns and extends its arm in front of an underground entrance, at the dead end of a straight belt and beside an underground exit, as its recordings do
+- contracts: a pickup at the upstream side of a right bend names its physical lines like every other bend; the form without lines and its capture version 3 are refused
+- simulation: the unmirrored legendary stack inserter there takes two items, any hand, any belt stacks and any lane ends with the arm that turns and extends
+- belts: every electric inserter in every quality takes from the last tile of a kept-fed straight turbo belt, with stacks of 4 and the hand of all the research
 - contracts: a session keeps its 64 most recently used parsed configs; `jobSizes` counts a dropped config that is parsed again
 
 - contracts: store machine recipes as a name and quality and qualify their item ingredients and products
@@ -98,6 +103,10 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Fixed
 
 - planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
+- planning: an inserter with enable windows from the config is no longer refused where no fuel or by-product clock could keep up
+- simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs
+- build: accept an infinity chest filter of count 0, which removes the item
+- build: judge a pickup lane that states no lane end as a dead end, and give each open lane the lane end of its role
 - planning: count a target that goes through a chest onto an export belt once, not again as an export of the belt
 - simulation: mining drills that feed a chest or a belt act after the inserters and the machines, as those that feed a machine do
 - simulation: of several mining drills at one full chest the one that has waited longest drops first, and at the start the last one in the config
@@ -130,6 +139,14 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
 - execution: loss trials count the watched exports of a fluid target from their inserters, not from machines
 - simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
+- simulation: an arm that turns and extends turns 1e-6 turn an update further than its prototype's speed, as in the game
+- simulation: a hand over the belt's tile whose stack is gone looks for the next one in the update after, at every place and no longer only at a bend; a hand beside the tile looks at once
+- simulation: at a bend the positions of a lane share the quarter turn evenly, and a stack stands on whole 1/256 tiles
+- simulation: an arm counts its angle in whole parts of a turn, and is at its drop when less than one update is left on both movements
+- simulation: a hand that is not full does not leave while it goes for a stack
+- simulation: the energy an inserter uses standing still adds to what its arm can use in an update
+- simulation: the calibrated arm of the legendary stack inserter stays with the stack it goes for
+- build: every recorded belt pickup runs
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
 - planning: inserter controls cover belt-fed fuel, carried by-products, chest-fed self ingredients and products productivity ignores in part
@@ -156,6 +173,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
+- simulation: an inserter at a bend searches the preferred lane from its first grab on
 - planning: a belt lane without an item no longer refuses a fluid setpoint with copies
 - simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
 

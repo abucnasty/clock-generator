@@ -452,8 +452,11 @@ fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
         return Err(format!("{id}: an item_filter that is no list"));
     };
     for row in rows {
-        if row.request_count <= 0.0 || filters.iter().any(|(item, _)| item == &row.item_name) {
-            return Err(format!("{id}: an infinity filter of {} with no stock or listed twice", item_label_in_error(data, &row.item_name)));
+        if row.request_count < 0.0 {
+            return Err(format!("{id}: the count of {} in the infinity chest's filters is below 0", item_label_in_error(data, &row.item_name)));
+        }
+        if filters.iter().any(|(item, _)| item == &row.item_name) {
+            return Err(format!("{id}: {} is listed twice in the infinity chest's filters", item_label_in_error(data, &row.item_name)));
         }
         filters.push((row.item_name.clone(), row.request_count));
     }
@@ -461,18 +464,32 @@ fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
 }
 
 /// A lane of a belt: its item, belt stack and whether a pickup on it meets a dead end (None: the config does not state
-/// its end, which the lane roles would give: not ported)
+/// its end, which `ends_of_roles` sets)
 struct BeltLaneOf {
     item: Option<ItemRef>,
     stack: f64,
     dead_end: Option<bool>,
-    /// The end the config states on the lane itself (true a dead end), which no rebuild with other lane ends changes;
-    /// the infinite end of a lane with a consumption that states none
-    stated_end: Option<bool>,
+    /// The end a pickup is judged by (`judged_lane_ends`), which no rebuild with other lane ends changes
+    judged_end: Option<bool>,
     /// Whether the config states the lane's end as unknown (built as an infinite end)
     stated_unknown: bool,
     /// `consumption_per_second` of an export lane (items a second taken off it outside the build)
     consumption: Option<f64>,
+}
+
+/// The end of each lane of a belt as a pickup is judged (true a dead end, None an unknown end; `pickupLaneEnds` of
+/// pickup-capture.ts): the stated one; without one an infinite end for a lane with a consumption, the end of the other
+/// lane for an empty lane beside a lane with an item, else a dead end
+pub(crate) fn judged_lane_ends(lanes: &[LaneConfig]) -> Vec<Option<bool>> {
+    let own = |l: &LaneConfig| match &l.lane_end {
+        Some(end) if end.kind == "unknown" => None,
+        Some(end) => Some(end.kind == "dead_end"),
+        None => Some(l.consumption_per_second.is_none()),
+    };
+    lanes.iter().enumerate().map(|(k, l)| {
+        let inherits = l.ingredient.is_none() && l.lane_end.is_none() && l.consumption_per_second.is_none();
+        own(lanes.get(k ^ 1).filter(|other| inherits && other.ingredient.is_some()).unwrap_or(l))
+    }).collect()
 }
 
 struct Belt {
@@ -521,13 +538,14 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
     // consumes (lane-facts.ts): an export lane that states no end has an infinite end, whatever its role or the switch
     let consumes = |l: &LaneConfig| l.consumption_per_second.is_some();
     // laneFactsOf: a stated end as it is; a lane with no item and no end has the other lane's end where the config does
-    // not state the switch; any other lane without an end has the end its role gives (not ported: None)
+    // not state the switch; any other lane without an end has the end its role gives (None until `ends_of_roles`)
     let stated: Vec<Option<bool>> = b.lanes.iter().map(|l| l.lane_end.as_ref().map(|e| e.kind == "dead_end").or(consumes(l).then_some(false))).collect();
     for l in b.lanes.iter().filter_map(|l| l.lane_end.as_ref()) {
         if !["dead_end", "infinite", "unknown"].contains(&l.kind.as_str()) {
             return Err(format!("{id}: a lane end {}", l.kind));
         }
     }
+    let judged = judged_lane_ends(&b.lanes);
     let lanes = b
         .lanes
         .iter()
@@ -539,7 +557,7 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
             } else {
                 stated[k]
             };
-            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, stated_end: match l.lane_end.as_ref() { Some(e) => match e.kind.as_str() { "dead_end" => Some(true), "infinite" => Some(false), _ => None }, None => consumes(l).then_some(false) }, stated_unknown: l.lane_end.as_ref().is_some_and(|e| e.kind == "unknown"), consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
+            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, judged_end: judged[k], stated_unknown: l.lane_end.as_ref().is_some_and(|e| e.kind == "unknown"), consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
         })
         .collect();
     Ok(Belt { id, speed, lanes })
@@ -569,40 +587,56 @@ const LAYOUTS: [&str; 13] = ["side-straight", "side-entrance", "side-exit", "fro
 
 /// pickupLengthForLayout
 fn length_for_layout(layout: &str) -> f64 {
-    if layout.starts_with("bend-") || matches!(layout, "side-straight" | "front-straight-end") { 1.0 } else { 0.5 }
+    if is_bend(layout) || matches!(layout, "side-straight" | "front-straight-end") { 1.0 } else { 0.5 }
+}
+
+/// Whether a pickup layout is at a bend, where every lane names its physical line
+fn is_bend(layout: &str) -> bool {
+    layout.starts_with("bend-")
 }
 
 impl BeltSource {
+    /// Whether the legendary stack inserter keeps its calibrated arm here. Beside an underground exit, in front of an
+    /// entrance, at the end of a straight belt and at a bend, it has the arm of every other inserter: only with that one
+    /// all its recordings there match the game.
+    fn keeps_calibrated_arm(&self) -> bool {
+        !is_bend(&self.layout) && !matches!(self.layout.as_str(), "side-exit" | "front-entrance" | "front-straight-end")
+    }
+
+    /// Whether a lane runs on the outer line of the bend; None at a place that is no bend
+    fn on_outer_line(&self, lane: usize) -> Option<bool> {
+        self.physical_lines.as_ref().map(|lines| self.layout.starts_with("bend-right-") == (lines[lane] == 1))
+    }
+
     fn lane_length(&self, lane: usize) -> f64 {
-        if self.layout.starts_with("bend-") {
-            let line = self.physical_lines.as_ref().map_or(lane + 1, |lines| usize::from(lines[lane]));
-            (if self.layout.starts_with("bend-right-") == (line == 1) { 295.0 } else { 106.0 }) / 256.0
-        } else {
-            self.length
-        }
+        self.on_outer_line(lane).map_or(self.length, |outer| (if outer { 295.0 } else { 106.0 }) / 256.0)
+    }
+
+    /// Where a stack of a moving lane stands at tick 0: its distance to the downstream end of the pickup's belt piece, in
+    /// 1/256 tile. In the recordings of a left or right turbo bend after a straight belt it is 7 on the outer line and 10 on
+    /// the inner line, modulo the 32 that the belt moves in a tick: the remainders of 295 and 106. On straight belts and
+    /// underground belts the recordings are at whole steps of 8. After a side load, another bend or a queue the stacks can
+    /// stand elsewhere (22 and 25 in one recorded build), which is not modelled. No bend of a slower belt was recorded, and
+    /// a run refuses a pickup there; a part request that admits it gets the same 7 and 10, from the lengths of the lines.
+    fn moving_start(&self, lane: usize) -> f64 {
+        self.on_outer_line(lane).map_or(0.0, |outer| if outer { 7.0 } else { 10.0 })
     }
 }
 
 fn physical_pickup_lines(source: &End, layout: &str, lane_count: usize) -> Res<Option<Vec<u8>>> {
-    let mapped = layout.starts_with("bend-") && (layout != "bend-right-upstream" || source.pickup_lane_lines.is_some());
+    let at_bend = is_bend(layout);
     if let Some(capture) = &source.pickup_capture {
         if capture["status"] == "supported" {
             let version = capture["model_version"].as_u64();
-            if (version == Some(4)) != mapped || (mapped && (capture["model"] != "belt" || capture["entity_type"] != "transport-belt")) {
+            if (version == Some(4)) != at_bend || (at_bend && (capture["model"] != "belt" || capture["entity_type"] != "transport-belt")) {
                 return Err("Bend pickup capture needs matching physical lines and a bend layout.".into());
             }
-            if version == Some(3) && (layout != "bend-right-upstream" || capture["entity_type"] != "transport-belt") {
-                return Err("Bend pickup capture needs a right bend with an upstream pickup.".into());
-            }
-            if !mapped && layout == "bend-right-upstream" && version != Some(3) {
-                return Err("Bend pickup geometry needs a new capture: paste the blueprint of the build again.".into());
-            }
-        } else if mapped || capture["reason"] == "bend" {
+        } else if at_bend || capture["reason"] == "bend" {
             let reason = capture["reason"].as_str().unwrap_or("bend");
             return Err(format!("Pickup captured as unsupported (transport-belt: {reason})."));
         }
     }
-    if !mapped {
+    if !at_bend {
         if source.pickup_lane_lines.is_some() {
             return Err("Physical lines can only be set for a bend pickup.".into());
         }
@@ -616,6 +650,11 @@ fn physical_pickup_lines(source: &End, layout: &str, lane_count: usize) -> Res<O
         return Err("The bend pickup's preferred lane must match its physical line.".into());
     }
     Ok(Some(lines.clone()))
+}
+
+/// Whether the import recorded the inserter of this pickup as mirrored
+fn is_mirrored(source: &End) -> bool {
+    source.pickup_capture.as_ref().is_some_and(|capture| capture["mirrored"] == true)
 }
 
 struct Inserter {
@@ -638,9 +677,9 @@ struct Inserter {
     max_belt_stack: f64,
     swing_ticks: f64,
     waits_for_full_hand: bool,
-    /// The arm's reach a tick in 1/256 tile, for a kind of the belt pickup calibration (legendary stack inserter)
+    /// The arm's reach a tick in 1/256 tile, for the legendary stack inserter where it keeps its calibrated arm
     arm_extension: Option<f64>,
-    /// The arm of any other kind at a side pickup of a belt: it turns and extends
+    /// The arm at every other belt pickup: it turns and extends
     turning: Option<Turning>,
     belt_source: Option<BeltSource>,
     /// The drop spot on a belt sink, if the config gives one
@@ -666,7 +705,7 @@ fn drop_lane_of<'a>(lanes: &'a [BeltLaneOf], spot: Option<DropSpot>, items: &[It
     })
 }
 
-fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machines: &[(u64, Machine)], chests: &[(u64, Chest)], belts: &[(u64, Belt)]) -> Res<Inserter> {
+fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machines: &[(u64, Machine)], chests: &[(u64, Chest)], belts: &[(u64, Belt)], admit_belt_pickups: bool) -> Res<Inserter> {
     let number = c.id.unwrap_or(index as u64 + 1);
     let id = format!("inserter:{number}");
     match c.filter_mode.as_deref() {
@@ -818,21 +857,22 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
                 return Err(format!("{id}: Unknown pickup layout."));
             }
         }
-        if layout.as_deref() == Some("bend-right-upstream") && c.source.pickup_lane_lines.is_none() && c.source.near_lane != Some(1) {
-            return Err(format!("{id}: Right-bend upstream pickups use lane 1 first."));
-        }
         let layout = layout.unwrap_or_else(|| "side-straight".into());
         let length = c.source.pickup_length.unwrap_or(length_for_layout(&layout));
         if length != length_for_layout(&layout) {
             return Err(format!("{id}: pickup layout and exposed length disagree (or an underground pickup without its layout)"));
         }
-        if layout == "bend-right-upstream" && b.speed != 60.0 {
-            return Err(format!("{id}: Right-bend upstream pickup timing is calibrated for turbo belts only."));
-        }
         let physical_lines = physical_pickup_lines(&c.source, &layout, b.lanes.len()).map_err(|problem| format!("{id}: {problem}"))?;
-        if physical_lines.is_some() {
-            belt_pickup_keys::mapped_bend_refusal(prototype, quality, stack_size, b, &items, layout.ends_with("-terminal"))
-                .map_err(|problem| format!("{id}: {problem}"))?;
+        if admit_belt_pickups && (physical_lines.is_some() || layout == "front-straight-end") {
+            // the hand for each item that the belt carries, cut to what the item stacks to
+            let hands: Vec<f64> = b.lanes.iter().filter_map(|lane| lane.item.as_ref()).filter(|item| items.contains(item))
+                .map(|item| libm::fminimum(stack_size, data.stack_size(item).unwrap_or(f64::INFINITY))).collect();
+            if physical_lines.is_some() {
+                belt_pickup_keys::bend_refusal(prototype, quality, stack_size, &hands, b, &items, &layout, is_mirrored(&c.source))
+                    .map_err(|problem| format!("{id}: {problem}"))?;
+            } else if let Some(problem) = belt_pickup_keys::front_end_hand_refusal(prototype, quality, stack_size, &hands) {
+                return Err(format!("Inserter {number}, Belt {}. {problem}", c.source.id));
+            }
         }
         belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length, physical_lines });
     }
@@ -881,17 +921,16 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         };
         hands.push(hand);
     }
-    // beltPickupCalibrated: the arm model only for the legendary stack inserter; BeltHandPickup's extension
-    let mapped_bend = belt_source.as_ref().is_some_and(|source| source.physical_lines.is_some());
-    let arm_extension = if !mapped_bend && c.source.kind == "belt" && prototype == "stack-inserter" && quality == "legendary" {
+    // the calibrated arm: only the legendary stack inserter's, at the places that keep it
+    let calibrated = prototype == "stack-inserter" && quality == "legendary" && belt_source.as_ref().is_some_and(BeltSource::keeps_calibrated_arm);
+    let arm_extension = if calibrated {
         Some(proto["extension_speed"].as_f64().ok_or("no extension speed")? * (1.0 + 0.3 * level) * 256.0)
     } else {
         None
     };
-    // every other kind at a side pickup: an arm that turns and extends at its prototype's speeds, from its rest place
-    // (0.3 tile short of the pickup position, 0.15 for a bulk kind) to its pickup and drop positions
-    let side_pickup = belt_source.as_ref().is_some_and(|b| matches!(b.layout.as_str(), "side-straight" | "side-entrance" | "side-exit"));
-    let turning = if mapped_bend || (arm_extension.is_none() && side_pickup) {
+    // at every other belt pickup: an arm that turns and extends at its prototype's speeds, from its rest place (0.3 tile
+    // short of the pickup position, 0.15 for a bulk kind) to its pickup and drop positions
+    let turning = if belt_source.is_some() && arm_extension.is_none() {
         let factor = 1.0 + 0.3 * level;
         let length = |name: &str| -> Result<f64, String> {
             let at = proto[name].as_array().ok_or(format!("{id}: no {name}"))?;
@@ -899,7 +938,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         };
         let reach = length("pickup_position")?;
         Some(Turning {
-            turn: speed,
+            turn: speed + crate::world::belts::ADDED_TURN,
             extension: proto["extension_speed"].as_f64().ok_or("no extension speed")? * factor,
             reach,
             drop: length("insert_position")?,
@@ -1019,8 +1058,8 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
 
 /// itemsPutInto a slot chest (items-put-into.ts 16-49), each item once in this order: per inserter whose sink it is, its
 /// filters, else what its source gives (a machine's outputs, `outputs_of`, a belt's lanes' items, a buffer chest's item,
-/// an infinity chest's filter items, a slot chest's contents' items); then each machine whose result
-/// target it is, its outputs; then each drill into it, what it mines (`mined_of`)
+/// an infinity chest's stocked items, a slot chest's contents' items), without an item that an infinity chest removes;
+/// then each machine whose result target it is, its outputs; then each drill into it, what it mines (`mined_of`)
 fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<ItemRef>, mined_of: &dyn Fn(&DrillConfig) -> Option<ItemRef>) -> Vec<ItemRef> {
     let mut items: Vec<ItemRef> = Vec::new();
     let silo = config.chests.iter().flatten().any(|c| c.id == chest && c.kind == "rocket-silo");
@@ -1035,8 +1074,11 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<I
             filtered_belt_items(lanes, a).for_each(&mut add);
             continue;
         }
+        let source = config.chests.iter().flatten().find(|s| a.source.kind == "chest" && s.id == a.source.id);
+        // the rows of an infinity chest; a row of count 0 removes its item
+        let rows = match source.map(|s| &s.item_filter) { Some(Some(ChestFilters::Infinity(rows))) => rows.as_slice(), _ => &[] };
         if let Some(filters) = a.filters.as_ref().filter(|f| !f.is_empty()) {
-            filters.iter().for_each(|i| add(i));
+            filters.iter().filter(|i| !rows.iter().any(|row| row.item_name == **i && row.request_count <= 0.0)).for_each(&mut add);
             continue;
         }
         match a.source.kind.as_str() {
@@ -1045,18 +1087,14 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<I
             "belt" => config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes)
                 .filter_map(|l| l.ingredient.as_ref()).for_each(&mut add),
             "chest" => {
-                let Some(source) = config.chests.iter().flatten().find(|s| s.id == a.source.id) else { continue };
+                let Some(source) = source else { continue };
                 match source.kind.as_str() {
                     "buffer-chest" => {
                         if let Some(ChestFilters::Buffer(item)) = &source.item_filter {
                             add(item);
                         }
                     }
-                    "infinity-chest" => {
-                        if let Some(ChestFilters::Infinity(filters)) = &source.item_filter {
-                            filters.iter().for_each(|filter| add(&filter.item_name));
-                        }
-                    }
+                    "infinity-chest" => rows.iter().filter(|row| row.request_count > 0.0).for_each(|row| add(&row.item_name)),
                     // a slot chest's contents (a rocket silo's are refused by name: `silo_chest_of`)
                     _ => {
                         source.contents.iter().flatten().for_each(|content| add(&content.item));
@@ -1252,8 +1290,10 @@ pub fn build_of_with_every_lane_dead_end(config: &Config, data: &FactorioGameDat
     build_with_lane_ends(config, data, true, None, true)
 }
 
-/// Check the front pickup against the stated belt configuration, before building its pickup stock.
-fn assert_front_end_pickups(config: &Config) -> Res<()> {
+/// Check the front pickup against the stated belt configuration, before building its pickup stock. The inserter's hand is
+/// checked with its items (`front_end_hand_refusal`). Without
+/// `admit_belt_pickups` (`build_of_any_belt_pickup`) every inserter, hand, belt and belt stack passes.
+fn assert_front_end_pickups(config: &Config, admit_belt_pickups: bool) -> Res<()> {
     for (index, inserter) in config.inserters.iter().enumerate() {
         let source = &inserter.source;
         if source.kind != "belt" {
@@ -1278,20 +1318,16 @@ fn assert_front_end_pickups(config: &Config) -> Res<()> {
         if source.pickup_length.is_some_and(|length| length != 1.0) {
             return Err(refusal("Pickup layout and exposed length disagree."));
         }
-        let belt = config.belts.iter().find(|belt| belt.id == source.id && belt.kind == "turbo-transport-belt")
+        let belt = config.belts.iter().find(|belt| belt.id == source.id && (!admit_belt_pickups || belt.kind == "turbo-transport-belt"))
             .ok_or_else(|| refusal("This front pickup requires a turbo belt."))?;
-        if belt.lanes.len() != 2 || belt.lanes.iter().any(|lane| lane.lane_end.as_ref().is_none_or(|end| end.kind != "dead_end")) {
-            return Err(refusal("Both lanes must declare a dead end."));
+        if belt.lanes.len() != 2 || judged_lane_ends(&belt.lanes).iter().any(|end| *end != Some(true)) {
+            return Err(refusal("Both lanes must have a dead end."));
+        }
+        if !admit_belt_pickups {
+            continue;
         }
         if belt.lanes.iter().any(|lane| lane.stack_size != 4.0) {
             return Err(refusal("This front pickup requires stacks of four on both belt lanes."));
-        }
-        if inserter.prototype.as_deref().unwrap_or("stack-inserter") != "stack-inserter"
-            || inserter.quality.as_deref().unwrap_or("legendary") != "legendary" {
-            return Err(refusal("This front pickup requires a legendary stack inserter."));
-        }
-        if inserter.stack_size.unwrap_or(16.0) != 16.0 {
-            return Err(refusal("This front pickup requires a hand of 16."));
         }
     }
     Ok(())
@@ -1317,9 +1353,22 @@ fn either_lane_rules(config: &Config) -> Res<()> {
     Ok(())
 }
 
+/// The end that its role gives a lane whose end is still open (defaultEndOf, lane-facts.ts): a dead end where an inserter
+/// takes its item, an empty lane by the other lane's item, and on a belt with a front pickup; else an infinite end
+fn ends_of_roles(config: &Config, inserters: &[Inserter], belts: &mut [(u64, Belt)]) {
+    for (id, belt) in belts {
+        let at_front = config.inserters.iter().any(|a| a.source.kind == "belt" && a.source.id == *id && a.source.pickup_layout.as_deref() == Some("front-straight-end"));
+        let taken: Vec<bool> = belt.lanes.iter().map(|l| l.item.as_ref().is_some_and(|item|
+            inserters.iter().any(|a| a.source.0 == "belt" && a.source.1 == *id && a.items.contains(item)))).collect();
+        for (k, lane) in belt.lanes.iter_mut().enumerate().filter(|(_, lane)| lane.dead_end.is_none()) {
+            lane.dead_end = Some(at_front || taken[if lane.item.is_none() { 1 - k } else { k }]);
+        }
+    }
+}
+
 fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>, admit_belt_pickups: bool) -> Res<Build> {
     crate::contracts::drill_belt::check(config)?;
-    assert_front_end_pickups(config)?;
+    assert_front_end_pickups(config, admit_belt_pickups)?;
     if config.setpoint.copies.is_some_and(|copies| copies > 1.0)
         && config.inserters.iter().any(|inserter| inserter.source.path_position.is_some())
     {
@@ -1424,24 +1473,25 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             return Err(format!("{}: {} into a rocket silo, an item without a weight in the game data", c.id, item_label_in_error(data, item)));
         }
     }
-    let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts)).collect::<Res<Vec<_>>>()?;
+    let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts, admit_belt_pickups)).collect::<Res<Vec<_>>>()?;
     if admit_belt_pickups {
         assert_steel_chest_blacklists(config, &listed, &belts, &chests, &machines, &drills)?;
     }
-    // the belt pickup lookup (belt_pickup_keys.rs), on the lane ends the config states
+    if !switch_stated {
+        ends_of_roles(config, &listed, &mut belts);
+    }
+    // the belt pickup lookup (belt_pickup_keys.rs), on the lane ends a pickup is judged by
     for a in listed.iter().filter(|a| admit_belt_pickups && a.belt_source.is_some()) {
         let (src, b) = (a.belt_source.as_ref().expect("a belt pickup"), &belts.iter().find(|(k, _)| *k == a.source.1).ok_or(format!("{}: no belt {}", a.id, a.source.1))?.1);
-        if src.physical_lines.is_some() {
-            continue;
-        }
         let pickup = belt_pickup_keys::BeltPickup {
             kind: &a.kind.0,
             quality: &a.kind.1,
             belt_speed: b.speed,
             layout: &src.layout,
             near_lane: src.near_lane,
-            lanes: b.lanes.iter().map(|l| (l.item.as_ref(), l.stack, l.stated_end)).collect(),
+            lanes: b.lanes.iter().map(|l| (l.item.as_ref(), l.stack, l.judged_end)).collect(),
             unknown: b.lanes.iter().map(|l| l.stated_unknown).collect(),
+            physical_lines: src.physical_lines.as_deref(),
             items: a.items.iter().zip(a.hands.iter().copied()).collect(),
         };
         if let Some(why) = belt_pickup_keys::refusal(&pickup) {
@@ -1576,6 +1626,7 @@ impl Build {
                     drop_ticks: self.drop_ticks_of(a),
                     always_by_config: a.control.as_ref().is_some_and(|c| c.mode == "ALWAYS"),
                     set_by_config: a.control.as_ref().is_some_and(|c| c.mode != "AUTO"),
+                    clocked_by_config: a.control.as_ref().is_some_and(|c| c.mode == "CLOCKED"),
                     waits_for_full_hand: a.waits_for_full_hand,
                 })
                 .collect(),
@@ -1614,6 +1665,8 @@ impl Build {
     }
 }
 
+#[cfg(test)]
+mod moving_start_tests;
 #[cfg(test)]
 mod tests {
     use crate::Quality;
@@ -1656,6 +1709,233 @@ mod tests {
         }
     }
 
+    /// The ordinary build runs a bend for every inserter with the hand of all the research, on a turbo belt with stacks of 4
+    #[test]
+    fn a_bend_runs_with_every_inserter_within_its_limits() {
+        let data = game_data();
+        let built = |(kind, quality, hand): (&str, &str, u32), layout: &str, lines: Option<Vec<u8>>, item: &str, end: &str, change: &dyn Fn(&mut Config)| {
+            let item = ItemRef::normal(item);
+            let mut config = quality_pickup_config(&[item.clone(), item.clone()], std::slice::from_ref(&item),
+                json!({"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "storage_size": 48, "item_filter": item}), (kind, quality, hand), layout, end);
+            config.inserters[0].source.pickup_lane_lines = lines;
+            change(&mut config);
+            build_of(&config, &data).err()
+        };
+        let as_is = |_: &mut Config| {};
+        let bends = ["bend-right-upstream", "bend-right-open-side", "bend-right-terminal", "bend-left-upstream", "bend-left-open-side", "bend-left-terminal"];
+        for layout in bends {
+            for (kind, hand) in [("inserter", 4), ("long-handed-inserter", 4), ("fast-inserter", 4), ("bulk-inserter", 12), ("stack-inserter", 16)] {
+                let at = |arm, item, change: &dyn Fn(&mut Config)| built(arm, layout, Some(vec![1, 2]), item, "dead_end", change);
+                assert_eq!(at((kind, "epic", hand), "iron-plate", &as_is), None, "{kind} {layout}");
+                for (why, refused) in [
+                    (at((kind, "epic", hand - 1), "iron-plate", &as_is), format!("inserter:7: This bend pickup requires a hand of {hand}.")),
+                    // an item that stacks to less than the hand cuts it
+                    (at((kind, "epic", hand), "nuclear-fuel", &as_is), format!("inserter:7: This bend pickup requires a hand of {hand}.")),
+                    (at((kind, "epic", hand), "iron-plate", &|config| config.belts[0].lanes[1].stack_size = 3.0), "inserter:7: This bend pickup requires belt stacks of four.".into()),
+                ] {
+                    assert_eq!(why.as_deref(), Some(refused.as_str()), "{kind} {layout}");
+                }
+                assert!(at((kind, "epic", hand), "iron-plate", &|config| config.belts[0].kind = "express-transport-belt".into()).is_some(), "{kind} {layout} on an express belt");
+            }
+            assert_eq!(built(("stack-inserter", "legendary", 16), layout, Some(vec![1, 2]), "nuclear-fuel", "dead_end", &as_is), None, "the legendary stack inserter takes it as before, {layout}");
+        }
+        let normal = ("inserter", "normal", 4);
+        for end in ["infinite", "dead_end"] {
+            assert_eq!(built(normal, "bend-left-open-side", Some(vec![1, 2]), "iron-plate", end, &as_is), None, "{end}");
+        }
+        for kind in [("fast-inserter", "legendary", 4), ("stack-inserter", "legendary", 16)] {
+            assert_eq!(built(kind, "bend-right-upstream", None, "iron-plate", "dead_end", &as_is).as_deref(),
+                Some("inserter:7: Choose a distinct physical line for each configured bend lane."));
+        }
+    }
+
+    /// The unmirrored legendary stack inserter opposite the way out of a right bend runs with any hand, belt stacks, items
+    /// and lane ends on a turbo belt. Mirrored, at another bend, or of another quality it keeps the limits of a bend.
+    #[test]
+    fn one_bend_pickup_runs_without_the_limits_of_a_bend() {
+        let data = game_data();
+        let (iron, cable) = (ItemRef::normal("iron-plate"), ItemRef::normal("copper-cable"));
+        let steel = json!({"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "storage_size": 48, "item_filter": iron});
+        let circuit_maker = config_of_value(json!({
+            "setpoint": {"item": {"name": "electronic-circuit", "quality": "normal"}, "items_per_second": 1, "copies": 1},
+            "machines": [{"id": 1, "recipe": {"name": "electronic-circuit", "quality": "normal"}, "crafting_speed": 10, "productivity": 0}],
+            "belts": [], "inserters": [],
+        })).expect("the machine parses").machines;
+        type Case<'a> = (&'a str, bool, u32, &'a dyn Fn(&mut Config));
+        let cases: [Case; 8] = [
+            ("two items", true, 16, &|_| {}),
+            ("a hand of 12", false, 12, &|_| {}),
+            ("a hand of 1", false, 1, &|_| {}),
+            ("belt stacks of 1", false, 16, &|config| config.belts[0].lanes.iter_mut().for_each(|lane| lane.stack_size = 1.0)),
+            ("belt stacks of 2 and 3", false, 16, &|config| (config.belts[0].lanes[0].stack_size, config.belts[0].lanes[1].stack_size) = (2.0, 3.0)),
+            ("one item with different lane ends", false, 16, &|config| config.belts[0].lanes[1].lane_end.as_mut().expect("an end").kind = "infinite".into()),
+            ("an item on line 2 only", false, 16, &|config| config.belts[0].lanes[0].ingredient = None),
+            ("two items with different lane ends", true, 16, &|config| config.belts[0].lanes[0].lane_end.as_mut().expect("an end").kind = "infinite".into()),
+        ];
+        for (name, two_items, hand, change) in cases {
+            let built = |layout: &str, quality: &str, mirrored: bool, belt: &str| {
+                let second = if two_items { &cable } else { &iron };
+                let mut config = quality_pickup_config(&[iron.clone(), second.clone()], &[], steel.clone(), ("stack-inserter", quality, hand), layout, "dead_end");
+                if two_items {
+                    config.machines = circuit_maker.clone();
+                    (config.inserters[0].sink.kind, config.inserters[0].sink.id) = ("machine".into(), 1);
+                }
+                let source = &mut config.inserters[0].source;
+                source.pickup_lane_lines = Some(vec![1, 2]);
+                let mut capture = json!({"status": "supported", "model": "belt", "model_version": 4, "entity_type": "transport-belt"});
+                if mirrored { capture["mirrored"] = json!(true) }
+                source.pickup_capture = Some(capture);
+                config.belts[0].kind = belt.into();
+                change(&mut config);
+                build_of(&config, &data).and_then(|build| world_of(&build, &data, &RadiusTable::builtin(), false).map(|_| ())).err()
+            };
+            let turbo = "turbo-transport-belt";
+            assert_eq!(built("bend-right-upstream", "legendary", false, turbo), None, "{name}");
+            assert_eq!(built("bend-right-upstream", "legendary", false, "express-transport-belt").as_deref(), Some("inserter:7: This bend pickup requires a turbo belt."), "{name}");
+            // a bend takes one item off line 2 from every inserter that was recorded there
+            if name == "an item on line 2 only" { continue }
+            for (layout, quality, mirrored) in [("bend-right-upstream", "legendary", true), ("bend-right-upstream", "epic", false), ("bend-left-upstream", "legendary", false), ("bend-right-open-side", "legendary", false)] {
+                assert!(built(layout, quality, mirrored, turbo).is_some(), "{name} {layout} {quality} {mirrored}");
+            }
+        }
+    }
+
+    /// The build for the replay of a recording runs a bend and the end of a straight belt with every inserter, belt and stack
+    #[test]
+    fn the_replays_build_refuses_no_bend_and_no_straight_belt_end() {
+        let data = game_data();
+        for (layout, near, refused) in [("bend-left-open-side", 1, "This bend pickup requires"), ("bend-right-open-side", 1, "This bend pickup requires"), ("front-straight-end", 2, "This front pickup requires")] {
+            for (kind, quality, hand, belt, stack) in [
+                ("long-handed-inserter", "normal", 1, "turbo-transport-belt", 4.0), ("stack-inserter", "legendary", 15, "turbo-transport-belt", 4.0),
+                ("stack-inserter", "legendary", 16, "fast-transport-belt", 4.0), ("stack-inserter", "legendary", 16, "turbo-transport-belt", 2.0),
+            ] {
+                let iron = ItemRef::normal("iron-plate");
+                let mut config = quality_pickup_config(&[iron.clone(), iron.clone()], &[iron],
+                    json!({"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "storage_size": 48, "item_filter": {"name": "iron-plate", "quality": "normal"}}),
+                    (kind, quality, hand), layout, "dead_end");
+                config.belts[0].kind = belt.into();
+                config.belts[0].lanes.iter_mut().for_each(|lane| lane.stack_size = stack);
+                let source = &mut config.inserters[0].source;
+                source.near_lane = Some(near);
+                if layout == "front-straight-end" { source.front_end_supply = Some("kept_fed".into()) } else { source.pickup_lane_lines = Some(vec![1, 2]) }
+                let ordinary = build_of(&config, &data).err().expect("the ordinary build refuses it");
+                assert!(ordinary.contains(refused), "{layout} {kind} {hand} {belt} {stack}: {ordinary}");
+                let build = build_of_any_belt_pickup(&config, &data).unwrap_or_else(|why| panic!("{layout} {kind} {hand} {belt} {stack}: {why}"));
+                world_of(&build, &data, &RadiusTable::builtin(), false).unwrap_or_else(|why| panic!("{layout} {kind}: {why}"));
+            }
+        }
+    }
+
+    /// At the end of a straight belt every inserter takes with the hand of all the research, off a turbo belt with stacks
+    /// of 4 whose two lanes have a dead end and are kept fed. An item that stacks to less cuts the hand
+    #[test]
+    fn the_end_of_a_straight_belt_takes_every_inserter_within_its_limits() {
+        let data = game_data();
+        let refused = |kind: &str, quality: &str, hand: u32, item: &str, change: &dyn Fn(&mut Config)| {
+            let item = ItemRef::normal(item);
+            let mut config = quality_pickup_config(&[item.clone(), item.clone()], &[item.clone()],
+                json!({"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "storage_size": 48, "item_filter": item}),
+                (kind, quality, hand), "front-straight-end", "dead_end");
+            let source = &mut config.inserters[0].source;
+            (source.near_lane, source.front_end_supply) = (Some(2), Some("kept_fed".into()));
+            change(&mut config);
+            build_of(&config, &data).and_then(|build| world_of(&build, &data, &RadiusTable::builtin(), false).map(|_| ())).err()
+        };
+        let at = |message: &str| Some(format!("Inserter 7, Belt 1. {message}"));
+        for (kind, hand) in [("inserter", 4), ("long-handed-inserter", 4), ("fast-inserter", 4), ("bulk-inserter", 12), ("stack-inserter", 16)] {
+            for quality in ["normal", "uncommon", "rare", "epic", "legendary"] {
+                assert_eq!(refused(kind, quality, hand, "iron-plate", &|_| {}), None, "{quality} {kind}");
+                assert_eq!(refused(kind, quality, hand - 1, "iron-plate", &|_| {}), at(&format!("This front pickup requires a hand of {hand}.")), "{quality} {kind}");
+            }
+        }
+        let bulk = |change: &dyn Fn(&mut Config)| refused("bulk-inserter", "legendary", 12, "iron-plate", change);
+        assert_eq!(bulk(&|config| config.belts[0].kind = "express-transport-belt".into()), at("This front pickup requires a turbo belt."));
+        assert_eq!(bulk(&|config| config.belts[0].lanes[1].stack_size = 3.0), at("This front pickup requires stacks of four on both belt lanes."));
+        assert_eq!(bulk(&|config| config.belts[0].lanes[1].lane_end.as_mut().expect("an end").kind = "infinite".into()), at("Both lanes must have a dead end."));
+        assert_eq!(bulk(&|config| config.inserters[0].source.front_end_supply = Some("moving".into())), at("A front pickup from an under-fed belt lane is unsupported."));
+        assert_eq!(refused("bulk-inserter", "legendary", 12, "water-barrel", &|_| {}), at("This front pickup requires a hand of 12."));
+        assert_eq!(refused("stack-inserter", "legendary", 16, "water-barrel", &|_| {}), None, "judged by its own hand");
+        assert!(refused("burner-inserter", "normal", 4, "iron-plate", &|_| {}).is_some());
+    }
+
+    /// Every inserter in front of a belt and at a bend brings its hands to a machine that nothing empties. Once the machine
+    /// takes no more, its updates change neither the hand nor the machine, however long it waits.
+    #[test]
+    fn an_inserter_in_front_of_a_belt_or_at_a_bend_waits_for_its_sink_without_a_change() {
+        let data = game_data();
+        let iron = ItemRef::normal("iron-plate");
+        for layout in LAYOUTS.iter().filter(|layout| !layout.starts_with("side-")) {
+            for (kind, hand) in [("inserter", 4), ("long-handed-inserter", 4), ("bulk-inserter", 12), ("stack-inserter", 16)] {
+                let mut source = json!({"type": "belt", "id": 1, "near_lane": 1, "pickup_layout": layout});
+                if layout.starts_with("bend-") { source["pickup_lane_lines"] = json!([1, 2]) }
+                if *layout == "front-straight-end" { source["front_end_supply"] = json!("kept_fed") }
+                let lane = json!({"ingredient": iron, "stack_size": 4, "lane_end": {"kind": "dead_end"}});
+                let config = config_of_value(json!({
+                    "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 1, "copies": 1},
+                    "machines": [{"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "crafting_speed": 100, "productivity": 0}],
+                    "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [lane.clone(), lane]}],
+                    "inserters": [{"id": 1, "source": source, "sink": {"type": "machine", "id": 1}, "prototype": kind, "quality": "normal", "stack_size": hand, "filters": [iron]}],
+                })).expect("the config parses");
+                let build = build_of_any_belt_pickup(&config, &data).unwrap_or_else(|why| panic!("{layout} {kind}: {why}"));
+                let mut world = world_of(&build, &data, &RadiusTable::builtin(), false).unwrap_or_else(|why| panic!("{layout} {kind}: {why}")).0;
+                assert!(world.inserters[0].turning.is_some(), "{layout} {kind}: an arm that turns and extends");
+                let run = |world: &mut World, ticks| (0..ticks).for_each(|_| world.run_tick().unwrap());
+                run(&mut world, 20_000);
+                assert!(world.inserters[0].items_dropped > 0.0, "{layout} {kind}");
+                let state = |world: &World| format!("{:?} {:?}", world.inserters[0], world.machines[0].inventory);
+                let waiting = state(&world);
+                for ticks in [1, 1, 5, 500] {
+                    run(&mut world, ticks);
+                    assert_eq!(state(&world), waiting, "{layout} {kind}");
+                }
+            }
+        }
+    }
+
+    /// The legendary stack inserter takes iron plates off lane 1 and copper cable off lane 2, for electronic circuits
+    fn circuit_pickup_world(layout: &str, near_lane: Option<u8>) -> World {
+        let data = game_data();
+        let lane = |item: &str| json!({"ingredient": {"name": item, "quality": "normal"}, "stack_size": 4, "lane_end": {"kind": "dead_end"}});
+        let filters = ["copper-cable", "iron-plate"].map(ItemRef::normal);
+        let mut source = json!({"type": "belt", "id": 1, "pickup_layout": layout});
+        if let Some(near) = near_lane { source["near_lane"] = json!(near) }
+        if layout == "front-straight-end" { source["front_end_supply"] = json!("kept_fed") }
+        let config = config_of_value(json!({
+            "setpoint": {"item": {"name": "electronic-circuit", "quality": "normal"}, "items_per_second": 1, "copies": 1},
+            "machines": [{"id": 1, "recipe": {"name": "electronic-circuit", "quality": "normal"}, "crafting_speed": 1, "productivity": 0}],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [lane("iron-plate"), lane("copper-cable")]}],
+            "inserters": [{"id": 1, "source": source, "sink": {"type": "machine", "id": 1}, "prototype": "stack-inserter", "quality": "legendary",
+                "stack_size": 16, "filters": filters}],
+        })).expect("the config parses");
+        let build = build_of(&config, &data).unwrap_or_else(|why| panic!("{layout}: {why}"));
+        world_of(&build, &data, &RadiusTable::builtin(), false).unwrap_or_else(|why| panic!("{layout}: {why}")).0
+    }
+
+    #[test]
+    fn the_legendary_stack_inserter_has_the_arm_of_every_other_inserter_where_its_recordings_need_it() {
+        for (layout, turns) in [("side-straight", false), ("side-entrance", false), ("side-exit", true), ("front-entrance", true),
+            ("front-exit", false), ("front-straight-end", true), ("over-hood-exit", false)] {
+            let world = circuit_pickup_world(layout, Some(1));
+            let inserter = &world.inserters[0];
+            assert_eq!((inserter.turning.is_some(), inserter.arm.is_some()), (turns, !turns), "{layout}");
+        }
+    }
+
+    /// Without a near lane the legendary stack inserter takes the first of its items first, on whichever lane it is
+    #[test]
+    fn a_pickup_without_a_near_lane_goes_for_its_items_in_their_own_order() {
+        for layout in ["side-straight", "side-exit", "front-entrance"] {
+            for (near, first) in [(None, "copper-cable"), (Some(1), "iron-plate"), (Some(2), "copper-cable")] {
+                let mut world = circuit_pickup_world(layout, near);
+                while world.inserters[0].held.is_none() {
+                    assert!(world.tick < 100, "{layout} {near:?}: nothing taken");
+                    world.run_tick().unwrap();
+                }
+                assert_eq!(world.items[world.inserters[0].held.unwrap().0], ItemRef::normal(first), "{layout} {near:?}");
+            }
+        }
+    }
+
     #[test]
     fn recorded_pickup_keeps_distinct_quality_keys() {
         let data = game_data();
@@ -1665,7 +1945,7 @@ mod tests {
         let prepared_items = |config: &Config| -> Res<Vec<ItemRef>> {
             let belt = belt_of(&config.belts[0], false)?;
             let chest = chest_of(&data, &config.chests.as_ref().unwrap()[0])?;
-            Ok(inserter_of(&data, 0, &config.inserters[0], &[], &[(3, chest)], &[(1, belt)])?.items)
+            Ok(inserter_of(&data, 0, &config.inserters[0], &[], &[(3, chest)], &[(1, belt)], true)?.items)
         };
         let recorded = ("long-handed-inserter", "normal", 4);
         let mixed = config(&[], recorded);
@@ -2387,6 +2667,26 @@ mod tests {
         sample["drills"] = json!({"configs": [{"id": 1, "type": "electric-mining-drill", "mined_item_name": {"name": "iron-ore", "quality": "normal"},
             "speed_bonus": 0, "productivity": 0, "target": {"type": "chest", "id": 1}}]});
         assert_eq!(build_of(&config_of_value(sample).unwrap(), &game_data()).err(), None);
+    }
+
+    #[test]
+    fn a_chest_filter_of_zero_passes_nothing_on_and_a_double_or_negative_one_is_refused() {
+        let gear = || ItemRef::normal("iron-gear-wheel");
+        let config = |rows: &[(ItemRef, i64)], filters: &[ItemRef]| config_of_value(json!({
+            "setpoint": {"item": gear(), "items_per_second": 1, "copies": 1}, "machines": [], "belts": [],
+            "chests": [{"id": 2, "type": "infinity-chest", "item_filter": rows.iter().map(|(item, count)| json!({"item_name": item, "request_count": count})).collect::<Vec<_>>()},
+                {"id": 3, "type": "car"}],
+            "inserters": [{"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "chest", "id": 3}, "filters": filters}],
+        })).expect("the config parses");
+        let plate = ItemRef::normal("iron-plate");
+        for filters in [vec![], vec![gear(), plate.clone()]] {
+            let made = config(&[(gear(), 0), (plate.clone(), 100)], &filters);
+            assert_eq!(items_put_into(&made, 3, &|_| vec![], &|_| None), [plate.clone()]);
+            assert_eq!(build_of(&made, &game_data()).err(), None);
+        }
+        let refusal = |rows: &[(ItemRef, i64)]| build_of(&config(rows, &[]), &game_data()).err().expect("a refusal");
+        assert_eq!(refusal(&[(gear(), 0), (gear(), 5)]), "chest:2: Item \"Iron gear wheel\" (normal quality) is listed twice in the infinity chest's filters");
+        assert_eq!(refusal(&[(gear(), -1)]), "chest:2: the count of Item \"Iron gear wheel\" (normal quality) in the infinity chest's filters is below 0");
     }
 
     #[test]
