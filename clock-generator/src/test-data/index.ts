@@ -12,7 +12,7 @@ function jsonFiles(pattern: string): Record<string, string> {
 export const configSampleFiles = () => jsonFiles('resources/config-samples/**/*.json');
 export const testConfigFiles = () => jsonFiles('tests/configs/*.json');
 export { automationRow, type AutomationRowOptions } from './automation-row';
-export { fluidRateHandConfig } from './fluid-rate-hand-config';
+export { fluidRateBeltConfig, fluidRateHandConfig } from './fluid-rate-hand-config';
 export {
     mergeable_automation_period,
     mergeable_automation_row,

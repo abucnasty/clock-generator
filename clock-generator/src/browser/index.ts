@@ -91,6 +91,7 @@ export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFul
 // the facts of each lane of a config, its end and its role among them, as the engine reads them
 export { laneFactsOfConfig } from '../entities/traits/build-traits';
 export { copyGapNeededNote } from '../config/drop-spacing';
+export { beltsReadForSharing } from '../config/drop-spacing-lines';
 export { dropRoomNote } from '../crafting/explain/drop-room-note';
 export { sideLoadedDrops, sideLoadedDropWarning } from '../config/side-loaded-drop';
 export type { UncalibratedBeltPickup } from '../config/pickup-calibration';

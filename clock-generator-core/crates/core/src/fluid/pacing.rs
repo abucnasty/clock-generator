@@ -180,9 +180,11 @@ impl Layout {
                 .iter()
                 .flat_map(|belt| &belt.lanes)
                 .any(|lane| {
-                    lane.sharing
-                        .as_ref()
-                        .is_none_or(|sharing| sharing.scalar() != "per_copy")
+                    lane.ingredient.is_some()
+                        && lane
+                            .sharing
+                            .as_ref()
+                            .is_none_or(|sharing| sharing.scalar() != "per_copy")
                 })
         {
             return Err(Issue::SharedLanes);
