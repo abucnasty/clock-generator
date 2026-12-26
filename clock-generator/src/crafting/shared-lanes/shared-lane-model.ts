@@ -191,7 +191,8 @@ function copyWidthTiles(config: Config): number {
  *
  * A taker of a shared lane that is not chosen stays out, and so does what depends on such takers alone (`leftOut`). So
  * a machine that two halves of a copy feed is held whole, and fed by one of them. A later stage that takes from a
- * shared lane itself, by takers that all stay out, could not work: the part copy ends before it (`starved`).
+ * shared lane itself, by takers that all stay out, could not work: the part copy ends before it (`starved`). It also ends
+ * before a later stage whose results go only to machines that are left out (`canLeave`): that one would fill up and stop.
  */
 function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: ReadonlySet<string>): Set<string> {
     const inserters = config.inserters.map((inserter, index) => ({ id: EntityId.forInserter(inserter.id ?? index + 1).id, inserter }));
@@ -230,7 +231,7 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         });
     };
 
-    const held = new Set<string>(chosen);
+    let held = new Set<string>(chosen);
     /** Holds a machine or chest with all that feeds it, but for what stays out */
     const reach = (id: string, left_out: ReadonlySet<string>) => {
         if (held.has(id)) return;
@@ -250,13 +251,30 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         for (const sink of sinks) if (chests.has(sink)) for (const move of moves) if (move.from === sink) sinks.add(move.to);
         return [...sinks];
     };
-    const fed = new Set<string>();
-    // a set gives the entities added while it is read, so this goes on through all stages
-    for (const id of held) {
-        if (!machines.has(id) || left_out.has(id)) continue;
-        for (const sink of sinksOf(id)) if (machines.has(sink) && !left_out.has(sink)) { fed.add(sink); reach(sink, left_out); }
-    }
-    for (const id of fed) for (const sink of sinksOf(id)) if (chests.has(sink)) held.add(sink);
+    const pipe_outputs = new Set((config.fluid_topology?.machines ?? []).filter(({ boxes }) => boxes.some(box => box.role === "output"))
+        .map(({ machine_id }) => EntityId.forMachine(machine_id).id));
+    const endless_chests = new Set((config.chests ?? []).filter(chest => chest.type === "infinity-chest").map(chest => EntityId.forChest(chest.id).id));
+    /** Whether a machine's results leave it: by a pipe, or to a belt, a held machine, or a chest that is never full or that nothing takes from */
+    const canLeave = (id: string) => {
+        const sinks = sinksOf(id);
+        return pipe_outputs.has(id) || sinks.length === 0 || sinks.some(sink => machines.has(sink) ? held.has(sink)
+            : !chests.has(sink) || endless_chests.has(sink) || !moves.some(move => move.from === sink));
+    };
+    const first_stage = held;
+    let stuck: string[];
+    // each round leaves out the later machines whose results cannot leave, and with them what only they need
+    do {
+        held = new Set(first_stage);
+        const fed = new Set<string>();
+        // a set gives the entities added while it is read, so this goes on through all stages
+        for (const id of held) {
+            if (!machines.has(id) || left_out.has(id)) continue;
+            for (const sink of sinksOf(id)) if (machines.has(sink) && !left_out.has(sink)) { fed.add(sink); reach(sink, left_out); }
+        }
+        for (const id of fed) for (const sink of sinksOf(id)) if (chests.has(sink)) held.add(sink);
+        stuck = [...held].filter(id => machines.has(id) && !first_stage.has(id) && !canLeave(id));
+        for (const id of stuck) left_out.add(id);
+    } while (stuck.length > 0);
     for (const { id, inserter } of inserters) {
         if (inserter.source.type !== "belt" && held.has(endId(inserter.source)) && (inserter.sink.type === "belt" || held.has(endId(inserter.sink)))) held.add(id);
         if (inserter.sink.type === "chest" && held.has(id)) held.add(endId(inserter.sink));
