@@ -92,6 +92,12 @@ describe("the part copy of a build of two stages", () => {
         expect(partOf(third)).toEqual({ machines: [1, 3, 5], inserters: [1, 3, 5, 7, 9, 10], chests: [1] });
     });
 
+    it("holds a second stage that nothing takes from", () => {
+        const unused = build([...gears, ...belts], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"),
+            arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4")]);
+        expect(partOf(unused)).toEqual({ machines: [1, 3], inserters: [1, 3, 5], chests: [1] });
+    });
+
     it("leaves out a machine upstream whose own taker stays out", () => {
         // both gear machines feed belt machine 3, which takes its plates from the lane too, by inserter 5: two of the three takers are chosen
         const upstream = build([...gears, belts[0]], [...takers, laneArm(5, "machine 3", 2.5), arm(3, "machine 1", "machine 3"),
@@ -126,11 +132,12 @@ describe("the part copy of a build of two stages", () => {
             expect(partOf(build([...gears, ...belts, ...splitters, ...last], [...arms, ...chain]))).toEqual({ machines: [1, 2], inserters: [1, 2], chests: [] });
         });
 
-        it("holds a stage whose results also go to a belt or to a chest that nothing takes from", () => {
+        it("holds a stage whose results also go to a belt, to a chest that nothing takes from, or to an infinity chest", () => {
             const to = (sink: End) => partOf(build([...gears, ...belts, ...last], [...arms, ...direct, arm(13, "machine 3", sink), arm(14, "machine 4", sink)], [buffer(2)]));
             const held = { machines: [1, 2, 3, 4], inserters: [1, 2, 3, 4, 5, 6, 13, 14] };
             expect(to("belt 2")).toEqual({ ...held, chests: [1] });
             expect(to("chest 2")).toEqual({ ...held, chests: [1, 2] });
+            expect(to("chest 1")).toEqual({ ...held, chests: [1] });
         });
     });
 });
