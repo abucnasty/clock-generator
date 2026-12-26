@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from 'clock-generator/light';
-import { screen, within, render } from '@testing-library/react';
+import { cleanup, screen, within, render } from '@testing-library/react';
+import { useEffect, useState } from 'react';
 import { expect, it, vi, describe } from 'vitest';
 import { belt, bufferChest, build, infinityChest, inserter, machine, show, names } from '@/test/fixtures';
 import { configurationActions, configured } from '@/test/configured';
@@ -12,6 +13,7 @@ import { InsertersForm } from './InsertersForm';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { EntityEditDialog } from '../EntityEditDialog';
 import { InserterStackSizeControl } from './InserterStackSizeControl';
+import { updateInserter } from './inserterEdits';
 
 const base = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });
 // two items on its lanes, so an inserter taking from it has a pickup type and a nearest lane
@@ -74,6 +76,107 @@ it('labels a blacklist once in the compact inserter row', () => {
         inserters={[value]} belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate', 'copper-plate']}
         getRecipeInfo={() => null} onChange={vi.fn()} />);
     expect(screen.getAllByText(/\bBlacklist\b/)).toHaveLength(1);
+});
+
+describe.each(['List', 'dialog'])('filter edits in the %s', view => {
+    const iron = fixtureItem('iron-plate'), copper = fixtureItem('copper-plate'), gear = fixtureItem('iron-gear-wheel');
+    /** Edits a real build: `done` saves the dialog's draft, and gives the inserter the build then has */
+    function edit(fields: Partial<InserterFormData>, chest = infinityChest()) {
+        const row = inserter(2, { source: { type: 'belt', id: 1 }, ...fields });
+        const updated = vi.fn();
+        const kept = vi.fn<(row: InserterFormData) => void>();
+        const saved = () => kept.mock.lastCall![0];
+        function Page() {
+            const [config, setConfig] = useState(() => build({ inserters: [row], belts: [mixed_belt], chests: [chest] }));
+            const [open, setOpen] = useState(true);
+            useEffect(() => kept(config.inserters[0]), [config]);
+            const actions = { ...configurationActions(), updateInserter: (index: number, updates: Partial<InserterFormData>) => {
+                updated();
+                setConfig(prev => updateInserter(prev, index, updates));
+            } };
+            const item_names = ['iron-plate', 'copper-plate', 'iron-gear-wheel'];
+            return configured(view === 'List' ? <InsertersForm {...config} drills={[]} item_names={item_names} getRecipeInfo={() => null} />
+                : <EntityEditDialog open={open} entity_type="inserter" entity_id={2} onClose={() => setOpen(false)} />,
+            { config, actions, state: { item_names_composite: item_names } });
+        }
+        const { user } = show(<Page />);
+        const slot = (name: RegExp) => slots().getByRole('button', { name });
+        const press = (name: string) => user.click(screen.getByRole('button', { name }));
+        return {
+            press, updated, saved,
+            remove: (name: RegExp) => user.pointer({ keys: '[MouseRight]', target: slot(name) }),
+            pick: async (name: RegExp, item: string) => {
+                await user.click(slot(name));
+                const picker = within(screen.getByRole('dialog', { name: 'Choose an inserter filter' }));
+                await user.type(picker.getByRole('textbox', { name: 'Search items' }), item);
+                await user.click(picker.getByRole('button', { name: item }));
+                await user.click(picker.getByRole('button', { name: 'Apply' }));
+            },
+            done: async () => {
+                if (view === 'dialog') await press('Save');
+                return saved();
+            },
+        };
+    }
+    type Editing = ReturnType<typeof edit>;
+    const emptied = [
+        ['Use automatic filters', ({ press }: Editing) => press('Use automatic filters')],
+        ['removing the last filter', ({ remove }: Editing) => remove(/^Filter 1/)],
+    ] as const;
+
+    it.each(emptied)('drops the blacklist after %s, and shows so before Save', async (_how, empty) => {
+        for (const [picked, item] of [['iron-plate', iron], ['copper-plate', copper]] as const) {
+            const editing = edit({ filters: [copper], filter_mode: 'blacklist' });
+            await empty(editing);
+            await editing.pick(/^(Filter|Add filter) 1/, picked);
+            // the belt's other item is inferred beside the first
+            await editing.remove(/^Filter 2/);
+            expect.soft(screen.queryByText('Blacklist')).toBeNull();
+            const saved = await editing.done();
+            expect(saved.filters).toEqual([item]);
+            expect(saved).not.toHaveProperty('filter_mode');
+            cleanup();
+        }
+    });
+
+    it('infers from the edited filters what a chest filled from a belt takes', async () => {
+        const editing = edit({ filters: [copper], filter_mode: 'blacklist' }, infinityChest(1, { remove_unfiltered_items: false }));
+        await editing.press('Use automatic filters');
+        await editing.pick(/filter 2/i, 'iron-gear-wheel');
+        expect((await editing.done()).filters).toEqual([gear]);
+    });
+
+    it('keeps a blacklist while a filter remains', async () => {
+        const editing = edit({ filters: [iron, copper], filter_mode: 'blacklist' });
+        await editing.pick(/^Filter 1/, 'iron-gear-wheel');
+        await editing.remove(/^Filter 2/);
+        await editing.pick(/^Add filter 2/, 'iron-plate');
+        expect(screen.getByText('Blacklist')).toBeDefined();
+        expect(await editing.done()).toMatchObject({ filters: [gear, iron], filter_mode: 'blacklist' });
+    });
+
+    it('edits filters without a blacklist', async () => {
+        const editing = edit({ filters: [copper] });
+        await editing.press('Use automatic filters');
+        await editing.pick(/^Filter 1/, 'iron-gear-wheel');
+        const saved = await editing.done();
+        expect(saved.filters).toEqual([gear, copper]);
+        expect(saved).not.toHaveProperty('filter_mode');
+    });
+
+    it.runIf(view === 'dialog')('changes nothing on Cancel, or without a change to save', async () => {
+        const editing = edit({ filters: [copper], filter_mode: 'blacklist' });
+        const before = editing.saved();
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+        await editing.pick(/^Add filter 2/, 'iron-plate');
+        await editing.remove(/^Filter 2/);
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+        await editing.press('Use automatic filters');
+        await editing.press('Cancel');
+        await editing.press('Discard');
+        expect(editing.updated).not.toHaveBeenCalled();
+        expect(editing.saved()).toBe(before);
+    });
 });
 
 it('keeps an imported drop destination read-only', () => {

@@ -3,10 +3,10 @@ import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
-import { PHYSICAL_LANES, compareText, intersect, laneKey, listOf, own, sortedOf } from './flows-helpers';
+import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, own, sortedOf } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
-import { classifyReadLines, findSectionSupplies, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
+import { classifyReadLines, findSectionSupplies, laneReadPieces, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 
 /**
  * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
@@ -23,8 +23,8 @@ export function solveFlows(
         world, geometry, data, reads, filters, protoOf, isItem, itemsOf, circuit_set,
         whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, drill_rules, recyclers,
-        requester_stock, requesterPickup, line_of_piece, laneReadPieces,
-        drop_basis, drop_lane_at_outlet, fuel_takers, walkLane, silo_takers, wired_reach,
+        requester_stock, requesterPickup, line_of_piece, outlet_of,
+        drop_basis, fuel_takers, walkLane, silo_takers, wired_reach,
         belt_chests, belt_chest_set,
     } = ctx;
     type Inserter = FlowInserter;
@@ -529,7 +529,7 @@ export function solveFlows(
         if (!read) for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) walkLane(next, l, unread_fed, () => {});
     }
 
-    const { fills, conflicts, lanes, unread, questions, mixed_lanes } = classifyReadLines(ctx, {
+    const { fills, conflicts, lanes, unread, questions, mixed_lanes, settled_lanes, settled_outlets } = classifyReadLines(ctx, {
         applied, rejected, lane, dropped, possible_drops, proven_feeds, known_feeds, tags,
         unread_fed, drill_reach, fit_ingredients, ingredients, sinkAccepts, handItems, waitsForDrill,
     });
@@ -544,7 +544,7 @@ export function solveFlows(
         const line = line_at.get(piece);
         if (line === undefined) return false;
         return ([1, 2] as const).some((l) => !applied.has(`lane-item:${line.first}:${l}`) && !filled.has(`lane-item:${line.first}:${l}`)
-            && (unread_fed.has(laneKey(piece, l)) || laneReadPieces(line).some((p) => wired_reach.has(laneKey(p, l)))));
+            && (unread_fed.has(laneKey(piece, l)) || laneReadPieces(line, outlet_of).some((p) => wired_reach.has(laneKey(p, l)))));
     };
     const open = [...latched.keys()].filter((n) => beltArmsInto(n).some((ins) => open_lines.has(line_at.get(ins.source!.entity_number)?.first ?? -1)
         || unreadAt(ins.source!.entity_number)));
@@ -609,6 +609,8 @@ export function solveFlows(
 
     questions.sort((a, b) => compareText(a.type, b.type) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
     unread.sort((a, b) => a.entity_number - b.entity_number || compareText(a.code, b.code) || (a.lane ?? 0) - (b.lane ?? 0));
+    const outlets = new Map([...outlet_of, ...settled_outlets]);
+    const drop_lane_at_outlet = dropLanesAtOutlets(world, geometry, line_of_piece, outlets);
     const flows: BuildFlows = {
         lanes: lanes.sort((a, b) => a.line - b.line || a.lane - b.lane),
         pieces,
@@ -634,6 +636,7 @@ export function solveFlows(
         return feeds.some(item => bases.has(item.name)) && !feeds.some(item => lets(ins, item));
     })?.n;
     const sectionSupplies = (): SectionSupplies => findSectionSupplies(ctx, drop_hands, ingredients);
-    const laneDrops = () => laneDropsOf(ctx, handItems, products);
-    return { flows, fills, conflicts, proven_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops };
+    const laneDrops = () => laneDropsOf({ ...ctx, outlet_of: outlets }, handItems, products);
+    return { flows, fills, conflicts, proven_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, settled_lanes,
+        settled_outlets: new Map([...settled_outlets].filter(([line]) => !open_lines.has(line) && !flows.lanes.some(row => row.line === line && (row.source === "answered" || row.unsettled)))) };
 }
