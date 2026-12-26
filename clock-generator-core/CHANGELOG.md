@@ -98,7 +98,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Fixed
 
 - build: accept an infinity chest filter of count 0, which removes the item
-- build: judge a pickup lane that states no end as a dead end, and give open lane ends the end of their role
+- build: judge a pickup lane that states no lane end as a dead end, and give each open lane the lane end of its role
 - planning: count a target that goes through a chest onto an export belt once, not again as an export of the belt
 - simulation: mining drills that feed a chest or a belt act after the inserters and the machines, as those that feed a machine do
 - simulation: of several mining drills at one full chest the one that has waited longest drops first, and at the start the last one in the config
