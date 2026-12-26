@@ -12,9 +12,8 @@ import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters } fro
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, recipeForItemTransfers } from "./output-transfer";
 import { filtersExclude } from "./inserter-filters";
-import { isUsedUp, targetDependsOn } from "./used-up";
 import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
-import type { BeltConfig, ChestConfig, Config } from "./schema";
+import type { BeltConfig, ChestConfig } from "./schema";
 import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities";
 import { itemsPutInto } from "../entities/chest/items-put-into";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
@@ -425,29 +424,6 @@ function bringsIngredients(config: BeltPickupSinkConfig, inserter: ScopedInserte
 }
 
 /**
- * Whether a rocket silo that a drill fills gets a cargo without end that the build does not use up (`isUsedUp`), and the
- * target depends on the silo. Such a cargo takes the room of the other by weight, a little at each hand, until the silo is full
- * of it: no clock of the build is stable, and a run long enough to show it would take hours of game time. It is read off
- * the build: that an inserter can take the item to its use does not say that it keeps up.
- */
-export function siloFillsWithUntakenCargo(config: Config): boolean {
-    const drills = config.drills?.configs ?? [];
-    return config.chests?.some(silo => {
-        const isSilo = (end: { type: string; id: number }) => end.type === "chest" && end.id === silo.id;
-        if (silo.type !== "rocket-silo" || !drills.some(drill => isSilo(drill.target))) return false;
-        // every item a source of the build gives without end
-        const supplied = new ItemSet([...drills.map(drill => itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality)),
-            ...config.belts.flatMap(belt => belt.lanes.flatMap(lane => lane.ingredient ?? [])),
-            ...config.machines.flatMap(machine => recipeForItemTransfers(machine.recipe).results.map(result => result.name)),
-            ...(config.chests ?? []).flatMap(chest => chest.type === "infinity-chest" ? filterRowsOf(chest).map(row => row.item_name) : [])]);
-        // an item that is too heavy for the rocket stays in the hand
-        const cargo = [...supplied].filter(item => feedsOf(config, item, true).chestIsFed(silo.id) && RocketSiloChest.fromConfig(silo).getCapacity(item) > 0);
-        // a single cargo takes no room from another
-        return cargo.length > 1 && cargo.some(item => !isUsedUp(config, item, silo.id)) && targetDependsOn(config, silo.id);
-    }) === true;
-}
-
-/**
  * Whether an inserter that takes from a belt and drops into a chest carries anything: an item on the belt that its
  * filters leave in and the chest takes. One that carries nothing never picks up, and has always been planned (as an
  * inserter without an edge of the graph), so it is not refused.
@@ -541,7 +517,7 @@ const hasChestFeed = (config: BeltPickupSinkConfig, chest: number, item: ItemRef
 const givesItem = (config: BeltPickupSinkConfig, inserter: ScopedInserter, item: ItemRef): boolean => feedsOf(config, item).armGives(inserter);
 
 /** The trace of one item back through the inserters and the chests they take from. With `goes_on`, what a chest holds at the start is no supply */
-function feedsOf(config: BeltPickupSinkConfig, item: ItemRef, goes_on = false) {
+export function feedsOf(config: BeltPickupSinkConfig, item: ItemRef, goes_on = false) {
     const drills = config.drills && ("configs" in config.drills ? config.drills.configs : config.drills);
     const machineGives = (machine: NonNullable<BeltPickupSinkConfig["machines"]>[number] | undefined) => {
         try {

@@ -10,9 +10,10 @@ import { validateConfig } from "../crafting/plan/validate-config";
 import { importBlueprint, type ImportInputs } from "../import";
 import { askCorePart } from "../../tests/core/core-part";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
-import { insertersScopeProblem, siloDropRefusals, siloFillsWithUntakenCargo } from "./inserter-scope";
+import { insertersScopeProblem, siloDropRefusals } from "./inserter-scope";
 import { pasteRefusals } from "./paste-refusals";
 import { ConfigSchema, type Config } from "./schema";
+import { siloFillsWithUntakenCargo } from "./used-up";
 
 const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const research = JSON.parse(readFileSync(path.join(__dirname, "../import/fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];

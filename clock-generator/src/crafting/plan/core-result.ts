@@ -20,7 +20,7 @@ import { TargetProductionRate } from '../generate/target-production-rate';
 import { EntityTransferCountMap, type EntityTransferCount } from '../sequence/cycle/swing-counts';
 import type { SwingDistributionMap } from '../sequence/cycle/swing-distribution';
 import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from '../sequence/cycle/output-cycle';
-import { siloFillsWithUntakenCargo } from '../../config/inserter-scope';
+import { siloFillsWithUntakenCargo } from '../../config/used-up';
 import { composedPeriod } from '../../config/setpoint-rate';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';

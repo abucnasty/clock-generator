@@ -1,7 +1,34 @@
-import { sameItem, type ItemRef } from "../data/item-ref";
+import { itemRef, ItemSet, sameItem, type ItemRef } from "../data/item-ref";
+import { FactorioDataService } from "../data/factorio-data-service";
+import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
+import { filterRowsOf } from "./belt-buffer";
+import { feedsOf } from "./inserter-scope";
 import { chestAsModelled } from "./modelled-chest";
 import { outputInserterAcceptsItem, recipeForItemTransfers } from "./output-transfer";
 import type { Config } from "./schema";
+
+/**
+ * Whether a rocket silo that a drill fills gets two cargoes or more without end, one of which `isUsedUp` cannot tell to be used up, and the
+ * target depends on the silo. A cargo that stays takes the room of the other by weight, a little at each hand, until the silo is full
+ * of it. No clock is then called stable: a run long enough to show it would take hours of game time. It is read off
+ * the build: that an inserter can take the item to its use does not say that it keeps up.
+ */
+export function siloFillsWithUntakenCargo(config: Config): boolean {
+    const drills = config.drills?.configs ?? [];
+    return config.chests?.some(silo => {
+        const isSilo = (end: { type: string; id: number }) => end.type === "chest" && end.id === silo.id;
+        if (silo.type !== "rocket-silo" || !drills.some(drill => isSilo(drill.target))) return false;
+        // every item a source of the build gives without end
+        const supplied = new ItemSet([...drills.map(drill => itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality)),
+            ...config.belts.flatMap(belt => belt.lanes.flatMap(lane => lane.ingredient ?? [])),
+            ...config.machines.flatMap(machine => recipeForItemTransfers(machine.recipe).results.map(result => result.name)),
+            ...(config.chests ?? []).flatMap(chest => chest.type === "infinity-chest" ? filterRowsOf(chest).map(row => row.item_name) : [])]);
+        // an item that is too heavy for the rocket stays in the hand
+        const cargo = [...supplied].filter(item => feedsOf(config, item, true).chestIsFed(silo.id) && RocketSiloChest.fromConfig(silo).getCapacity(item) > 0);
+        // a single cargo takes no room from another
+        return cargo.length > 1 && cargo.some(item => !isUsedUp(config, item, silo.id)) && targetDependsOn(config, silo.id);
+    }) === true;
+}
 
 /**
  * Whether an inserter puts the item straight from the chest to where it is used up: into an end that never fills
@@ -9,7 +36,7 @@ import type { Config } from "./schema";
  * inserters put its products straight into such an end. A longer way, over a belt or another container, does not count:
  * the build does not show whether the item gets stuck on it. So a clock that holds can be refused for such a way.
  */
-export function isUsedUp(config: Config, item: ItemRef, chest_id: number): boolean {
+function isUsedUp(config: Config, item: ItemRef, chest_id: number): boolean {
     const { reachesTarget } = waysOf(config);
     return config.inserters.some(inserter => {
         const { source, sink } = inserter;
@@ -75,7 +102,7 @@ function waysOf(config: Config) {
 }
 
 /** Whether the target machines get anything through the chest, or stop with a machine whose items end up in it */
-export function targetDependsOn(config: Config, chest: number): boolean {
+function targetDependsOn(config: Config, chest: number): boolean {
     const { reachesTarget, reachedFrom } = waysOf(config);
     const stops_with_it = config.machines.map(({ id }) => `machine:${id}`).filter(machine => reachedFrom(machine).has(`chest:${chest}`));
     return [`chest:${chest}`, ...stops_with_it].some(reachesTarget);

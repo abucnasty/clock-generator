@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
-import { siloFillsWithUntakenCargo } from '../../config/inserter-scope';
+import { siloFillsWithUntakenCargo } from '../../config/used-up';
 import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
