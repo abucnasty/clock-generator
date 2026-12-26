@@ -5,7 +5,7 @@ request number, then one line for each moved job (the job key as in the file nam
 lower, a lost hold, a lower rate, more wake-ups a minute; CONTRIBUTING.md, "The record of the blast jobs") must be named here, and says why it is accepted. Many jobs that move for one reason may share
 a line that names the reason and lists the jobs. A pull request that moves no record needs no entry.
 
-CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
+CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
 ## fix: explain clocks with their right items, kinds and window cycle
@@ -13,6 +13,26 @@ request adds to this file.
 The explanations of a clock name the right items, hands, recipe quality and units. No selection, window, clock hash, verdict, rate, hold or wakeup count moved.
 
 - Only the results hash in these 21 jobs, because it covers the changed sentences: config-AGRICULTURAL_SCIENCE_250, config-COPPER_CABLE_FAST, config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, config-ELECTRONIC_CIRCUIT_LONG_HANDED, config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-IRON_BACTERIA_380_CULTIVATION, config-IRON_GEAR_WHEEL_BULK, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-IRON_ORE_VOIDER_400_OVERBEACONED, config-LOGISTIC_SCIENCE_240_DIRECT_INSERT, config-MILITARY_SCIENCE_240, config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, config-STONE_BRICK_HALF_DRILL_BELT, config-UTILITY_SCIENCE_120, fluid-iron-sweep-110-standard-plate-arm, variants-COPPER_CABLE_FAST_PROOF_PHASES, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP, variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP, variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP.
+
+## fix: every electric inserter takes from belts as in the game
+
+No selected clock, verdict, rate, window cycle, wakeup count or window changed. Only results hashes of listed clocks and one config hash moved. In two jobs the selected clock is one of them.
+
+In front of an underground entrance the arm of the legendary stack inserter now turns and extends as every other inserter's does, and its
+recordings there match the game. Its pickups start up to 2 ticks later.
+
+- front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-different-items: the listed clock takt_batches_observed_swings_2; in the mirrored job also takt_batches_observed_swings_1.
+- front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items: the selected clock takt_batches_observed, with the same windows, rate and wakeups; in the mirrored job also takt_batches_observed_swings_1.
+- front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-moving-same-item: the listed clocks takt_batches_observed_swings_1, takt_batches_observed_swings_2 and takt_batches_observed_swings_4.
+
+The state that a run compares now holds the stack that the calibrated arm of the legendary stack inserter goes for, so some runs are found to repeat
+in an earlier window cycle, and their proofs moved.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP: the listed clocks round_robin_polling_swings_6, round_robin_polling_swings_6_per_hand and time_study_windows.
+
+The build of this job now names the physical lines of its bend, as at every other bend.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: only the config hash.
 
 ## feature: count the wakeups at containers
 

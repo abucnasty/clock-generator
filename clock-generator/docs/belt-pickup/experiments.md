@@ -47,8 +47,8 @@ Normal means the standard transport-belt speed.
 Offline expectations and classifier-only checks do not count as native timing coverage. The speed backfill uses
 16-item hands and four-item belt stacks, and so does every native clock control: belt pickup timing is calibrated
 there only. Historical smaller-hand/interrupted-window/staggered-lane controls are not an exhaustive cross-speed
-matrix. Pickup from the front or at a bend is **Not tested** from one- to three-item belt stacks and with hands other
-than 16. Side pickups were measured with them
+matrix. The legendary stack inserter's pickup at a bend or in front of a straight belt's last tile, from one- to three-item belt stacks or with hands other than 16, is **Not tested**.
+Side pickups were measured with them
 ([below](#belt-stack-sizes-and-hand-sizes)).
 
 ### Side pickups
@@ -80,6 +80,9 @@ These rows cover the measured front approaches and both mirroring states.
 | Front entrance, moving — same item on both lanes | Tested | Tested | Tested | Tested |
 | Front entrance, backed up — different and same items | Tested | Tested | Tested | Tested |
 
+In front of an entrance with a moving belt, and beside an exit, every recording of the legendary stack inserter matches the
+simulator, first grab included ([recordings](../../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md)).
+
 The downstream front-exit fixture places the inserter on the next belt tile, physically blocking continuation.
 The supplied over-the-hood exit is a separate approach: its inserter sits upstream and leaves the downstream route open.
 Production collection and exposed stock agree with all 258 first-hand controls. Sidecar now captures
@@ -98,19 +101,26 @@ These are 258 first-hand controls; independent lane alignment and repeated throu
 ### Belt stack sizes and hand sizes
 
 Every pickup row above is a legendary stack inserter with a 16-item hand on four-item belt stacks. Drops onto a belt
-([below](#generated-clocks-and-drops)) and side pickups by every electric inserter
-([recordings](../../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md)) were measured at stack sizes 1–4.
+([below](#generated-clocks-and-drops)) were measured at stack sizes 1–4. So were the pickups of every electric inserter
+beside a belt, in front of an underground belt and over the hood of an exit. At a bend and in front of a straight
+belt's last tile every electric inserter was measured with the hand of all the research on turbo belts with four-item stacks
+([recordings](../../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md)).
 
 | Scenario | Turbo | Express | Fast | Normal (transport) |
 | --- | --- | --- | --- | --- |
-| Pickup from 1-, 2- or 3-item belt stacks, from the front or at a bend | Not tested | Not tested | Not tested | Not tested |
-| Pickup with a hand other than 16 (an inserter `stack_size`, or an item that stacks to less), from the front or at a bend | Not tested | Not tested | Not tested | Not tested |
+| Pickup from 1-, 2- or 3-item belt stacks, at a bend or in front of a straight belt's last tile | Not tested | Not tested | Not tested | Not tested |
+| Pickup with a hand other than 16 (an inserter `stack_size`, or an item that stacks to less), at a bend or in front of a straight belt's last tile | Not tested | Not tested | Not tested | Not tested |
 
 The same-item probes' 8- and 12-item hands ([calibration](../simulator.md#picking-up-from-moving-belts-and-underground-endpoints))
 matched subsequent grabs when seeded with the observed first grab, on moving turbo and express belts of four-item
-stacks; they cover no other speed, no backed-up supply and no clock, so these rows stay Not tested. A config with
-such a pickup is generated, not refused: the log, the clocks' insights and the web form's Build check warn that
-its timing is not tested. They are not measured yet.
+stacks; they cover no other speed, no supply under backpressure and no clock, so these rows stay Not tested. The generator
+refuses such a pickup, with two exceptions. A legendary stack inserter with its hand set to 16 also takes an item that
+stacks to less, such as water barrels, which stack to 10. The unmirrored legendary stack inserter opposite the outflow of a
+right bend on a turbo belt also runs with a smaller hand or smaller belt stacks. A config with one of these pickups is
+generated, and the log, the clocks' insights and the web form's Build check warn that its timing is not tested. Beside a
+straight belt and beside, in front of or over an underground belt the same warning shows for one item with a hand that has
+no recording. With two items such a hand is refused, except for the legendary stack inserter
+([what is supported](../game-data-and-scope.md#pickups-from-a-belt)).
 
 ### Generated clocks and drops
 
@@ -465,7 +475,7 @@ one side stream onto the pickup tile (formerly the per-lane `source.pickup_suppl
 `side-outer`) and two side streams merging onto one receiving lane (formerly `source.pickup_merge`). The generator
 models a belt that runs straight onto the pickup tile (through supply), an underground endpoint, an
 over-the-hood pickup, a front pickup where a straight belt stops (`front-straight-end`), and upstream, open-side and
-terminal pickups at a right or left bend (turbo belts only). A config that names `pickup_supply` or `pickup_merge` is refused. Sidecar 0.11.0 marks a
+terminal pickups at a right or left bend (both on turbo belts only). A config that names `pickup_supply` or `pickup_merge` is refused. Sidecar 0.11.0 marks a
 pickup from a side-loaded tile unsupported with the reason `side-loaded`, and the generator refuses that capture
 instead of timing it as an ordinary belt. A manual config or a capture from an older Sidecar does not record
 side-loading. Neither model was released.

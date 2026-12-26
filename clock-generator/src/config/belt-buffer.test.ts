@@ -184,7 +184,8 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
     });
 
     it("is a sink whose belt pickup the calibration check reads", () => {
-        const config = beltBuffered(gears({ lanes: [lane("iron-plate", 2), lane("iron-plate", 2)] }));
+        // two lanes of different belt stacks: no recording holds them
+        const config = beltBuffered(gears({ lanes: [lane("iron-plate", 2), lane("iron-plate", 4)] }));
         expect(uncalibratedBeltPickups(config)).toContainEqual(expect.objectContaining({ inserter_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [2] }));
     });
 

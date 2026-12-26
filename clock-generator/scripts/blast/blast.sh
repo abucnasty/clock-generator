@@ -61,7 +61,8 @@
 #                                           judged where the results are made): a table of job, property, alternative and the values, exit 1 on any
 #                                           problem, and on a job with none of them (a run from before the module; --allow-unchecked lists such jobs and goes on); then the per-job checks (the job files'
 #                                           `checks`, tests/game/builds/record-job-checks.ts: what a test of the build used to check on the result and
-#                                           the record does not hold): a table of job, check and the expected and actual values, exit 1 on any failure, judged like the properties.
+#                                           the record does not hold): a table of job, check and the expected and actual values, exit 1 on any failure, judged like the properties;
+#                                           then the simulated ticks against ci/record-ticks.json, which only warns (ticks.py; `record.py ticks` writes the file).
 #                                           --builds: the jobs the run was told to generate; only a job it was told to leave out may be missing
 #
 # The worktree may be another checkout than this script's: blast.blastrun.ts, blast.digest.ts, blast.slot.mjs and the vitest config beside this
