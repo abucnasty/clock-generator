@@ -247,7 +247,7 @@ describe('the sharing of an empty lane', () => {
 
     it('is asked where an inserter from outside the build drops straight onto an input belt, and the belt is shared until it is per copy', async () => {
         const { user, unmount } = showBelts(configToFormData(suppliedBeltConfig()));
-        expect(screen.getByText('input belt · the 2 copies share it')).toBeDefined();
+        expect(screen.getByText('input belt · the 2 copies share lane 2, each copy has its own lane 1')).toBeDefined();
         await openLanes(user, 1);
         expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Shared, not stated');
         unmount();
