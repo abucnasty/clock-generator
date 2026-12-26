@@ -33,6 +33,7 @@ import { TargetProductionRate } from '../generate/target-production-rate';
 import { DisturbanceTrialAssessment } from '../trial/trial';
 import { isWakeLessLongRunPeriod } from '../trial/trial-long-run';
 import type { WakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
+import { unitOf } from '../explain/refused-clock';
 import { notTriedSentence } from '../explain/why-not-stable';
 import { isInternalError } from '../shared-lanes/copies-verdict';
 import { confirmationCutNote } from '../trial/confirmation-cut';
@@ -552,7 +553,7 @@ function alternativeDefinitionsFor(
 
 
 /** Sentences for an alternative's description about what the clock-only check found beyond the output count */
-export function asBuiltNotes(as_built: AsBuiltStabilityCheck | undefined, expected_output_items: number): string {
+export function asBuiltNotes(as_built: AsBuiltStabilityCheck | undefined, expected_output_items: number, product_kind?: "fluid"): string {
     if (as_built === undefined) {
         return "";
     }
@@ -560,7 +561,7 @@ export function asBuiltNotes(as_built: AsBuiltStabilityCheck | undefined, expect
     if (as_built.repeat_window_cycles !== undefined && as_built.repeat_output_items !== undefined) {
         const expected = expected_output_items * as_built.repeat_window_cycles;
         notes += ` In the clock-only check the build repeats every ${as_built.repeat_window_cycles} window cycles instead of every window cycle, `
-            + `moving ${as_built.repeat_output_items} of ${expected} items over them.`;
+            + `moving ${as_built.repeat_output_items} of ${expected} ${unitOf(product_kind)} over them.`;
     }
     notes += confirmationCutNote(as_built.confirmation_cut, as_built.start_phases_checked);
     return notes;

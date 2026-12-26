@@ -5,7 +5,7 @@ import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistr
 import { FactorioDataService } from "../../data/factorio-data-service";
 import { machineFactsOfEntity } from "../../entities/traits/machine-facts-of";
 import { capitalized, entityNameOf, NO_BUILD, theName, type EndToName } from "../names/entity-name";
-import { machineNameOf } from "../names/machine-name";
+import { machineNameOf, theMachine } from "../names/machine-name";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { targetMachinesOf } from "../sequence/cycle/target-ends";
 import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters } from "../sequence/unplanned-inserter-clock";
@@ -43,11 +43,11 @@ function refuse(reason: string): never {
 }
 
 /** The registry of this plan is one copy; its other machines and inserters decide which names need numbers. */
-function machineInRefusal(id: EntityId, machines: readonly Machine[]): string {
+function machineInRefusal(id: EntityId, machines: readonly Machine[], ends = false): string {
     const name = machineNameOf(id.number, machines.map(machine => ({
         id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.ref,
     })));
-    return name === undefined ? `machine ${id.number}` : `the ${name}`;
+    return name === undefined ? `machine ${id.number}` : theMachine(name, ends);
 }
 
 function inserterInRefusal(id: string, inserters: readonly Inserter[]): string {
@@ -265,7 +265,7 @@ export function batchedSwingsWindowsByArithmetic(input: ArithmeticWindowsInput):
             const expected = hand_owner.quota!.reduce((sum, it) => sum + it, 0);
             if (hands.length !== expected) {
                 refuse(`${capitalized(inserterInRefusal(hand_owner.id, inserters))} moves ${hands.length} hands each window cycle `
-                    + `in the stock walk of ${machineInRefusal(next.entity_id, machines)}, not ${expected}`);
+                    + `in the stock walk of ${machineInRefusal(next.entity_id, machines, true)}, not ${expected}`);
             }
             const by_cycle = new Map<number, { first: number; last: number }>();
             for (const hand of hands) {
