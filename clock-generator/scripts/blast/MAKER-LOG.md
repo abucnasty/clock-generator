@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-14`
+## Format `maker-log-15`
+
+`maker-log-15` adds `belt` to `input` and `output` of a `ledger` row, and counts the wakeups by a belt. The other events of `maker-log-14` are as they were.
 
 `maker-log-14` adds `exhaustive` to `staged_manifest`: the exhaustive coverage's waits and its comparison of picks. The other events of `maker-log-13` are as they were.
 
@@ -57,7 +59,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-14","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-15","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -161,13 +163,13 @@ a row for each inserter:
 
 | Field | Meaning |
 | --- | --- |
-| `input` | wakeups from the list of the machine it puts into: by the `machine` (a craft start, or a fuel item its burner took), by an `inserter` (a take from the machine's output) |
-| `output` | wakeups from the list of the machine it takes from: by the `machine` (a result), by an `inserter` (fuel put in) |
+| `input` | wakeups from the list of the machine it puts into: by the `machine` (a craft start, or a fuel item its burner took), by an `inserter` (a take from the machine's output). `belt` is always 0 |
+| `output` | wakeups from the list of the machine or the belt it takes from: by the `machine` (a result), by an `inserter` (fuel put in), by the `belt` (its first step) |
 | `ghost` | of those, by list, the ghost wakeups: the clock switched the inserter off while it was in sleep on the list |
 | `empty_hand_enabled_ticks` | ticks it was enabled with an empty hand and its arm not away: at its `pickup`, or at `rest` |
 
 ```json
-{"job":"config-AUTOMATION_SCIENCE_240","event":"ledger","id":"pitch_pickups","reason":null,"record":{"wake_ups":4,"ticks":287,"wake_ups_per_minute":50.174216027874564},"adds_up":true,"ledger":{"from_tick":1,"to_tick":288,"ticks":287,"wake_ups":4,"wake_ups_per_minute":50.174216027874564,"rows":[{"inserter_id":"inserter:1","input":{"machine":4,"inserter":0},"output":{"machine":0,"inserter":0},"ghost":{"input":3,"output":0},"empty_hand_enabled_ticks":{"pickup":0,"rest":7}}]}}
+{"job":"config-AUTOMATION_SCIENCE_240","event":"ledger","id":"pitch_pickups","reason":null,"record":{"wake_ups":4,"ticks":287,"wake_ups_per_minute":50.174216027874564},"adds_up":true,"ledger":{"from_tick":1,"to_tick":288,"ticks":287,"wake_ups":4,"wake_ups_per_minute":50.174216027874564,"rows":[{"inserter_id":"inserter:1","input":{"machine":4,"inserter":0,"belt":0},"output":{"machine":0,"inserter":0,"belt":0},"ghost":{"input":3,"output":0},"empty_hand_enabled_ticks":{"pickup":0,"rest":7}}]}}
 ```
 
 The example is shortened: one inserter.

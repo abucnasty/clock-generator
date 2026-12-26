@@ -343,7 +343,7 @@ export function planVersusClockInsight(result: BlueprintGenerationResult, nameOf
 const MOSTLY_ENABLED_SHARE = 0.8;
 
 
-/** How often the machines and containers wake the inserters under this clock (goal 2 of GOALS.md), and which inserters most */
+/** How often the machines, containers and belts wake the inserters under this clock (goal 2 of GOALS.md), and which inserters most */
 export function wakeUpsInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[],
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
     const wake_ups = result.stability_check.as_built?.wake_ups;
@@ -367,9 +367,9 @@ export function wakeUpsInsight(result: BlueprintGenerationResult, entities: Comp
             + `${percent(most.enabled_share)} of the time and is on and waiting for ${percent(most.waiting_share)} of it.`
             + (mostly_enabled.length === 0 ? "" : ` On ${percent(MOSTLY_ENABLED_SHARE)} of the time or more: `
                 + `${mostly_enabled.map(it => `${it.name} (${percent(it.enabled_share)})`).join(", ")}.`),
-        why: "An enabled inserter with nothing to move sleeps on the wakeup list of the machine or container it waits on. "
+        why: "An enabled inserter with nothing to move sleeps on the wakeup list of the machine, container or belt it waits on. "
             + "A machine wakes it when it starts or finishes a craft, a container when the items or the room it waits for "
-            + "come. The inserter looks for something to move, finds nothing or part of a hand, and sleeps again. An inserter that its clock switches off in sleep can still be woken. In game the debug "
+            + "come, a belt when it begins to move. The inserter looks for something to move, finds nothing or part of a hand, and sleeps again. An inserter that its clock switches off in sleep can still be woken. In game the debug "
             + "option show-wakeup-lists draws a line from a waiting inserter to what it waits on; a line that flickers is this.",
         explanation: "Each wakeup is a check that moves little or nothing, so among clocks that hold the target the one with the "
             + "fewest is the lightest on update time. An inserter that is enabled most of the time is usually woken more "

@@ -21,7 +21,7 @@ import type { ItemStockSeries } from './machine-stock';
  * serves a simulated run and a recording of the game.
  */
 
-/** The end of an inserter whose machine or container wakes it */
+/** The end of an inserter whose machine or container wakes it, or at the source its belt */
 export type WatchedEnd = "source" | "sink";
 
 
@@ -98,9 +98,9 @@ export interface WatchingInserter {
  */
     drop_room?: readonly boolean[];
     /**
-     * For an inserter that takes from the side of a straight belt: the belt lines it takes from, with the inserters whose
-     * takes move each (`BeltLineTakers`). Under the rule "kept-lists" an empty hand shown waiting for items that its
-     * machine refuses goes to sleep only while every one of them is still. Absent: as before, on a list nothing wakes.
+     * For an inserter that takes from a belt: the belt lines it takes from, with the inserters whose takes move each
+     * (`BeltLineTakers`). Under the rule "kept-lists" an inserter shown waiting for items there goes to sleep only while
+     * every one of them is still, and the first step of either wakes it. Absent: on a list nothing wakes.
      */
     belt_lines?: readonly BeltLineTakers[];
 }
@@ -119,8 +119,12 @@ export interface BeltLineTakers {
     speed: number;
     /** Items in a stack on the line */
     stack_size: number;
+    /** The item on the line: a take of another item is one from the other line of the belt. Null or absent: any take counts */
+    item?: ItemRef | null;
     /** The inserters that take from this line */
     takers: readonly string[];
+    /** Whether the line flows on without a stop: it is taken as moving in every tick, whatever is taken from it */
+    flows?: boolean;
 }
 
 
@@ -166,15 +170,15 @@ export type UncountedWake = "arm away";
 
 export interface InserterWakeUps {
     inserter_id: string;
-    /** Times a machine or a container it slept at woke it, a minute: `input_wake_ups_per_minute` and `output_wake_ups_per_minute` */
+    /** Times a machine, a container or a belt it slept at woke it, a minute: `input_wake_ups_per_minute` and `output_wake_ups_per_minute` */
     wake_ups_per_minute: number;
     /** The wake-ups from the list of the machine (it was woken as an input of that machine) or the container it puts into, a minute */
     input_wake_ups_per_minute: number;
-    /** The wake-ups from the list of the machine or the container it takes from, a minute */
+    /** The wake-ups from the list of the machine, the container or the belt it takes from, a minute */
     output_wake_ups_per_minute: number;
     /** Alarms in ticks it showed a waiting state that are not counted as wake-ups, a minute, by why (see UncountedWake) */
     uncounted_per_minute: Record<UncountedWake, number>;
-    /** Times the machines and containers at its ends woke their lists, a minute: the most it could be woken */
+    /** Times the machines and containers at its ends woke their lists and the belt it takes from began to move, a minute: the most it could be woken */
     alarms_per_minute: number;
     /** Share of the ticks the game shows it as enabled */
     enabled_share: number;
@@ -238,7 +242,7 @@ export const ON_SOURCE = 1;
 
 export const ON_SINK = 2;
 
-/** A list nothing here alarms: a belt's, or that of a container that never runs empty (the inserter is asleep) */
+/** A list nothing here alarms: that of a container that never runs empty, or of a belt whose lines are not known (the inserter is asleep) */
 export const ON_OTHER = 4;
 
 /**
@@ -248,6 +252,9 @@ export const ON_OTHER = 4;
 export const ON_SOURCE_CONTAINER = 8;
 
 export const ON_SINK_CONTAINER = 16;
+
+/** The lists of the lines of the belt it takes from, which the first step of either line alarms */
+export const ON_BELT = 32;
 
 
 /** What `WATCHED_END` names for a state, as a class: no list, the source's, the sink's, or another value it holds */
@@ -292,8 +299,17 @@ export interface PreparedInserter {
      * `armAwayOf` reads); null where its arm is never away (no hand or no turn back)
      */
     readonly emptied: Int32Array | null;
+    /** 1 where a belt line it takes from is moving after the belt's part of the tick; null where it takes from none that is known */
+    readonly belt_moving: Uint8Array | null;
     /** The most its hand holds of each item, as `hand_size_of` gave it */
     readonly hand_sizes: ItemMap<number>;
+}
+
+
+/** The hand of an inserter after each tick: how many items, and which */
+export interface TakerHand {
+    readonly held: readonly number[];
+    readonly held_item?: readonly (ItemRef | null)[];
 }
 
 
@@ -322,7 +338,7 @@ export interface KeptListsAlarms {
      */
     joined?: ReadonlyMap<string, Int32Array>;
     /** Every inserter's hand after each tick: the takes that move the belt lines (`BeltLineTakers`) */
-    readonly hands: ReadonlyMap<string, readonly number[]>;
+    readonly hands: ReadonlyMap<string, TakerHand>;
     /** Per belt line, whether it is moving in each tick after the belt's part of it (`lineMovingOf`), worked out once */
     readonly line_moving: Map<string, Uint8Array>;
     /** Per inserter, what the rule reads of it (`preparedOf`), worked out once */

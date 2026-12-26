@@ -17,7 +17,7 @@ export interface GhostWindow {
 /**
  * The windows of a clock with each enable window shaped so that its switch-off finds its inserter awake:
  * a switch-off sends no alarm, so an inserter that the clock switches off while it is asleep on a
- * machine's or a container's list stays on it, and the next alarm there gives it a ghost wakeup (`GhostWakeUp`). The window that
+ * machine's, a container's or a belt's list stays on it, and the next alarm there gives it a ghost wakeup (`GhostWakeUp`). The window that
  * closed last before each ghost wakeup of the run closes before the inserter went to sleep, or before it took the hand it
  * held then: its update in that tick then finds it disabled with its hand empty and its arm home, and it goes on no list.
  * Where that leaves the window nothing, it is dropped, but an inserter keeps its windows as they are where every one of
@@ -27,7 +27,8 @@ export interface GhostWindow {
  * update is in tick c (it shows disabled from c on) and went to sleep in tick s (or took its hand in tick q) needs its
  * last enabled update in tick s - 1 (q - 1), so its window closes c - s + 1 (c - q + 1) ticks earlier. Not for the
  * inserters in `fixed` (the windows with room for a hand of fuel, of a loop), for a hand taken before its window opened, or
- * where the run's switch-offs do not line up with the windows. Null where no window changes.
+ * where the run's switch-offs do not line up with the windows. Nor for a window that switches off an inserter waiting at a
+ * belt with a part of a hand: it takes that part off the belt for its next hand, which would miss it. A full hand is no part. Null where no window changes.
  */
 export function windowsWithoutGhostWakeUps(
     windows: ReadonlyMap<string, readonly OpenRange[]>,
@@ -79,12 +80,14 @@ export function windowsWithoutGhostWakeUps(
         }
         const offset = offsets[0];
         const shifts = new Map<number, { ticks: number; ghosts: number }>();
+        const with_part = new Set<number>();
         let usable = true;
         for (const ghost of own) {
             const index = ranges.findIndex(range => mod(range.end_inclusive) === mod(ghost.switched_off - 1 - offset));
             if (index < 0) { left?.(id, `no enable window ends before the switch-off at ${ghost.switched_off}`); usable = false; break; }
             const range = ranges[index];
             const c = ghost.switched_off;
+            if (ghost.at_belt && held[c] > 0) { with_part.add(index); continue; }
             // the tick it took the hand it held at the switch-off, or the tick it went to sleep with an empty hand
             let q = ghost.asleep_from;
             if (held[c] > 0) {
@@ -96,6 +99,8 @@ export function windowsWithoutGhostWakeUps(
             const before = shifts.get(index);
             shifts.set(index, { ticks: Math.max(before?.ticks ?? 0, c - q + 1), ghosts: (before?.ghosts ?? 0) + 1 });
         }
+        if (with_part.size > 0) left?.(id, "it holds a part of a hand from a belt");
+        for (const index of with_part) shifts.delete(index);
         if (!usable || shifts.size === 0) continue;
         const kept: OpenRange[] = [];
         const shaped_of: GhostWindow[] = [];

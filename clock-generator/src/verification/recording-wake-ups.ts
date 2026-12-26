@@ -43,7 +43,8 @@ export function wakeUpsOfRecording(
 ): RecordingWakeUps {
     const registry = match === undefined || config === undefined ? null : createEntityRegistryFromConfig(structuredClone(config));
     const configured = registry === null ? [] : registry.getAll().filter(Entity.isInserter);
-    // the belt lines each inserter at the side of a straight belt takes from, whose takes are read off the recorded hands
+    // the belt lines each inserter takes from, whose takes are read off the recorded hands of the inserters matched: a take by
+    // another inserter, or a drop that starts the belt, is not known here
     const belt_lines = registry === null ? new Map() : beltLinesOf(registry);
     const containers = new Map(configured.map(inserter => [inserter.entity_id.id, containersAtEnds(registry!, inserter)] as const));
     const return_ticks = new Map(configured.map(inserter => [inserter.entity_id.id, returnTicksOf(inserter.animation.rotation.ticks)] as const));
