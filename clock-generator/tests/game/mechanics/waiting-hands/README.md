@@ -66,7 +66,8 @@ Then `W` takes a plate in that tick only if it acts before `V`.
 
 ## At a belt, switched off before the belt moves
 
-**When the belt runs, the sleep of an inserter that is switched off ends too. After that its machine does not wake it any more.**
+**When the belt runs, the sleep of an inserter with an empty hand that is switched off ends too. After that its machine does not wake it
+any more.** With a part of a hand this was not recorded.
 
 `V` and `W` stand on two sides of the belt and wait for one plate, each for its own machine (`N` and `M`). A circuit switches `W` off in
 tick 440, and the belt runs from tick 451 to tick 474. Both machines start a craft in tick 490, and `W` is on again for tick 491.
@@ -75,12 +76,13 @@ tick 440, and the belt runs from tick 451 to tick 474. Both machines start a cra
 | --- | --- | --- |
 | `off-before-run`: the belt runs | **`W`** | `W` did not wait at its machine any more, so the switch-on put it in front |
 | `off-no-run`: the belt never moves | `V` | `W` still waited at its machine, whose craft woke it. The switch-on left it in its place |
-| `off-taken`: no run, but a circuit is taken out of `M` in tick 460 | `W` | The take has woken `W` while it was off, so it waited nowhere |
+| `off-taken`: no run, but a circuit is taken out of `M` in tick 460 | `W` | After the take `W` did not wait at its machine any more, so the switch-on put it in front |
 | `off-before-run-alone`: the belt runs, no `V` | `W` takes | `W` does act in the tick after its switch-on |
 
 - `V` is first in `off-no-run` since the inserters that `N` wakes stand in front of those that `M` wakes in the same tick. `P` and `Q`
   show this in every build: they are never switched, take for `M` and for `N` one tile further down, and `Q` gets the plate. It is the same
   in both build orders of the machines.
+- `off-taken` differs from `off-no-run` only in the take. That the take woke `W` fits this, but no row shows the wakeup itself.
 - The builds do not show in which tick the sleep ends.
 
 ## How often it was seen
