@@ -27,6 +27,7 @@ import { nameIdsInText } from '@/utils/gameNames';
 import { strategyNameOf } from '@/utils/strategyNames';
 import type { ClockTableRow } from '../table/clockTable';
 import { testPipelineOf } from '@/utils/testPipeline';
+import { sentenceStart } from '@/utils/entityLabel';
 import { MISSED_SWINGS_COPY, textPartsOf } from '@/utils/missedSwings';
 import { formatNumberText, secondsText } from '@/utils/numberText';
 import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
@@ -394,8 +395,11 @@ export function TimingResults(props: TimingResultsProps) {
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
     const oscillates = (clock: ClockAlternativeView) => statusOf(clock).kind === 'oscillates';
     // the note's first sentence, the average over a long run, reads as if an oscillating clock held its output
-    const unstableNote = (clock: ClockAlternativeView) => oscillates(clock) ? statusOf(clock).detail
-        : clock.insights.find(insight => insight.id === 'unstable')?.what;
+    const unstableNote = (clock: ClockAlternativeView) => {
+        if (!oscillates(clock)) return clock.insights.find(insight => insight.id === 'unstable')?.what;
+        const { detail } = statusOf(clock);
+        return detail === undefined ? undefined : sentenceStart(detail);
+    };
     const cause = A.checkedLanes?.cause as SharedLaneCause | undefined | null;
     const text_parts = show_text ? [
         ...(cause ? textPartsOf(cause) : []),

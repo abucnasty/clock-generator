@@ -135,7 +135,7 @@ describe('the reason a clock fails', () => {
         insights: [{ id: 'unstable', scope: 'clock', title: 'Not stable', what, why: 'The hands are late.' } as ClockAlternativeView['insights'][number]] });
     it('gives the numbers of the status for a clock that oscillates', () => {
         show(page([failing({ ...oscillatingOf(clockOf()), copies: 1 })]));
-        expect(text('[data-failing-test="one-copy"]')).toBe('Clock alone: Oscillates. makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles');
+        expect(text('[data-failing-test="one-copy"]')).toBe('Clock alone: Oscillates. Makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles');
         fireEvent.click(screen.getByRole('button', { name: 'Read this as text' }));
         expect(text('[data-text-panel]')).toContain('Not stable. It repeats. The hands are late.');
         expect(text('[data-text-panel]')).not.toContain('288 of 288');
