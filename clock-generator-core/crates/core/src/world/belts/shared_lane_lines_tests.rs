@@ -85,6 +85,7 @@ fn random_line_args(next: &mut impl FnMut() -> f64) -> SharedLaneArgs {
             .map(|at| FeederArgs {
                 spot_tiles: at as f64 * (0.5 + (next() * 4.0).floor() / 4.0),
                 hand_items: pick(next, &[1.0, 4.0, 12.0, 16.0]),
+                drop_items: 1.0 + at as f64,
                 rotation_ticks: pick(next, &[0.0, 3.0, 7.0, 13.0]),
                 pickup_ticks: pick(next, &[0.0, 1.0, 2.0]),
             })

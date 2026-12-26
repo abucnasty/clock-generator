@@ -950,7 +950,7 @@ mod drill_tests {
         });
         let mut lane = SharedLane::empty_from_producer(32.0, 4.0, 4096.0);
         assert!(lane.place_produced_stack(world.tick, 0.0, 4.0));
-        lane.feeders.push(Feeder { spot: 0.0, hand_items: 4.0, rotation_ticks: 4.0, away_ticks: 8.0, hand: 0.0, away: 0.0 });
+        lane.feeders.push(Feeder { spot: 0.0, hand_items: 4.0, drop_items: 4.0, rotation_ticks: 4.0, away_ticks: 8.0, hand: 0.0, away: 0.0 });
         world.belts.shared_lanes.push(lane);
         let project = |world: &mut World, read: fn(&mut World, &mut StateKey, &mut Vec<f64>) -> Result<(), String>| {
             let (mut key, mut raw) = (StateKey::default(), Vec::new());
@@ -1305,6 +1305,7 @@ mod proof_ledger_tests {
             plain_lane.feeders.push(Feeder {
                 spot: 0.0,
                 hand_items: 4.0,
+                drop_items: 4.0,
                 rotation_ticks: 4.0,
                 away_ticks: 8.0,
                 hand: 2.0,

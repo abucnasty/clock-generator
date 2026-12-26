@@ -20,6 +20,8 @@ pub struct Ratio {
 pub struct Feeder {
     pub spot: f64,
     pub hand_items: f64,
+    /// What it puts down at once: the rest of the hand where that is less
+    pub drop_items: f64,
     pub rotation_ticks: f64,
     pub away_ticks: f64,
     pub hand: f64,
@@ -31,6 +33,8 @@ pub struct Feeder {
 pub struct FeederArgs {
     pub spot_tiles: f64,
     pub hand_items: f64,
+    /// What it puts down at once: the rest of the hand where that is less
+    pub drop_items: f64,
     pub rotation_ticks: f64,
     pub pickup_ticks: f64,
 }
@@ -170,10 +174,11 @@ impl SharedLane {
             .feeders
             .iter()
             .map(|f| {
-                assert!(f.hand_items > 0.0 && f.rotation_ticks >= 0.0 && f.pickup_ticks >= 0.0, "A feeder carries a hand and turns forwards");
+                assert!(f.hand_items > 0.0 && f.drop_items > 0.0 && f.rotation_ticks >= 0.0 && f.pickup_ticks >= 0.0, "A feeder carries a hand and turns forwards");
                 Feeder {
                     spot: (f.spot_tiles * 256.0).round(),
                     hand_items: f.hand_items,
+                    drop_items: f.drop_items,
                     rotation_ticks: f.rotation_ticks,
                     away_ticks: 2.0 * f.rotation_ticks + f.pickup_ticks,
                     hand: f.hand_items,
@@ -579,7 +584,7 @@ impl SharedLane {
             while index > 0 && self.stacks[index - 1].0 < landing {
                 index -= 1;
             }
-            let count = libm::fminimum(self.stack_size, self.feeders[f].hand);
+            let count = libm::fminimum(self.feeders[f].drop_items, self.feeders[f].hand);
             self.stacks.insert(index, (landing, count));
             self.lower_settled(index);
             let feeder = &mut self.feeders[f];
@@ -889,8 +894,8 @@ mod tests {
 
     fn feeders() -> Vec<FeederArgs> {
         vec![
-            FeederArgs { spot_tiles: 0.0, hand_items: 16.0, rotation_ticks: 3.0, pickup_ticks: 1.0 },
-            FeederArgs { spot_tiles: 1.0, hand_items: 16.0, rotation_ticks: 3.0, pickup_ticks: 1.0 },
+            FeederArgs { spot_tiles: 0.0, hand_items: 16.0, drop_items: 4.0, rotation_ticks: 3.0, pickup_ticks: 1.0 },
+            FeederArgs { spot_tiles: 1.0, hand_items: 16.0, drop_items: 4.0, rotation_ticks: 3.0, pickup_ticks: 1.0 },
         ]
     }
 
@@ -1060,6 +1065,7 @@ mod tests {
                 .map(|at| FeederArgs {
                     spot_tiles: at as f64 * (0.5 + (next() * 4.0).floor() / 4.0),
                     hand_items: pick(next, &[1.0, 4.0, 12.0, 16.0]),
+                    drop_items: stack_size,
                     rotation_ticks: pick(next, &[0.0, 3.0, 7.0, 13.0]),
                     pickup_ticks: pick(next, &[0.0, 1.0, 2.0]),
                 })
