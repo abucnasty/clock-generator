@@ -169,7 +169,7 @@ export interface AsBuiltStabilityCheck {
     /** Output items of the reported run over its repeat_window_cycles window cycles; set when repeat_window_cycles is more than 1 */
     repeat_output_items?: number;
     /**
-     * The long run repeated a simulation state at a bin boundary (see runner/steady-state.ts), so its judged bins
+     * The long run repeated a simulation state at a bin boundary (see execution/repeat.rs of the core), so its judged bins
      * are what the build does forever: its verdict is a proof, not a sample of 120 window cycles. Absent when the check
      * made no long run; false when the long run ran its full length without a state coming up again.
      */
