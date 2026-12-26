@@ -33,6 +33,19 @@ describe('enabled inserter overview', () => {
         ]);
     });
 
+    it('repeats the windows of a clock of its own on that clock, beside one on the window cycle', () => {
+        expect(enableChanges(['inserter:1', 'inserter:2'], { 'inserter:1': [{ start: 0, end: 7 }] }, 8, { start: 0, end: 8 }, {
+            'inserter:2': { kind: 'own-windows', modulus: 5, own_clock: true, window: { start: 0, end: 0 }, windows: [{ start: 0, end: 0 }, { start: 3, end: 3 }] },
+        })).toEqual([
+            { tick: 0, on: ['inserter:1', 'inserter:2'], changed: true },
+            { tick: 1, on: ['inserter:1'], changed: true },
+            { tick: 3, on: ['inserter:1', 'inserter:2'], changed: true },
+            { tick: 4, on: ['inserter:1'], changed: true },
+            { tick: 5, on: ['inserter:1', 'inserter:2'], changed: true },
+            { tick: 6, on: ['inserter:1'], changed: true },
+        ]);
+    });
+
     it('includes both whole ticks touched by fractional output cycle boundaries', () => {
         expect(enableChanges(['inserter:1'], { 'inserter:1': [{ start: 3, end: 5 }] }, 12, { start: 3.4, end: 6.8 })).toEqual([
             { tick: 3, on: ['inserter:1'], changed: true },
