@@ -1,9 +1,10 @@
-import { formatNumberText } from '@/utils/numberText';
+import { formatNumberText, TICK_DECIMALS } from '@/utils/numberText';
 import { shortSwingCount, swingCountText } from '@/utils/swingCounts';
 import { tickAt } from '@/utils/wakeWindows';
 import { timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { useGrouping: Number.isInteger(value) });
+const ticks = (value: number) => formatNumberText(value, { max_decimals: TICK_DECIMALS });
 
 /** One copy's missed swings on one inserter, as the engine counts them */
 export interface MissedCopy { missed: number; swings: number; copy?: number }
@@ -82,16 +83,16 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
     if (windowsText(a) === windowsText(b) && period_a === period_b) return 'Same windows';
     if (b.windows_key === 'always') return `${B} leaves it always on`;
     const uncounted = a.uncounted || b.uncounted;
-    if (a.windows_key === 'always') return uncounted ? '' : `${B} opens ${b.window_count} ${b.window_count === 1 ? 'window' : 'windows'} per ${period_b} ticks; ${A} leaves it on`;
+    if (a.windows_key === 'always') return uncounted ? '' : `${B} opens ${b.window_count} ${b.window_count === 1 ? 'window' : 'windows'} per ${ticks(period_b)} ticks; ${A} leaves it on`;
     if (b.window_count === 0) return `${B} never switches it on`;
     if (uncounted) return '';
-    // cross-multiplied, so that equal rates and whole counts are found with whole numbers
-    const a_over_both = a.window_count * period_b, b_over_both = b.window_count * period_a;
+    // the windows of A in one period of B, whole but for the rounding of a fractional period
+    const exact = a.window_count * period_b / period_a, a_count = Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : exact;
     const plural = (count: number) => count === 1 ? 'window' : 'windows';
-    if (a_over_both !== b_over_both) {
-        if (period_a === period_b) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} opens ${a.window_count}`;
-        if (a_over_both % period_a === 0) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} opens ${n(a_over_both / period_a)} in the same span`;
-        return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} ${a.window_count} per ${period_a}`;
+    if (a_count !== b.window_count) {
+        if (period_a === period_b) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${ticks(period_b)} ticks; ${A} opens ${a.window_count}`;
+        if (Number.isInteger(a_count)) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${ticks(period_b)} ticks; ${A} opens ${n(a_count)} in the same span`;
+        return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${ticks(period_b)} ticks; ${A} ${a.window_count} per ${ticks(period_a)}`;
     }
     // the windows of one period: [window][segment] = [first tick, last tick]
     const windows = (row: TimingRow) => JSON.parse(windowsText(row)) as [number, number][][];

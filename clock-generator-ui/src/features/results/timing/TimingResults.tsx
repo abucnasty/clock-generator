@@ -370,7 +370,7 @@ export function TimingResults(props: TimingResultsProps) {
     }), [setOpen]);
     const seek = useCallback((value: number) => { setPlaying(false); setTick(value); }, [setTick, setPlaying]);
     const rank_a = rankOf(selected_index), rank_b = rankOf(compare_index);
-    const tags = useMemo<CompareTags | null>(() => B ? { a: `#${rank_a}`, b: `#${rank_b}`, period_a: WA, period_b: WB } : null, [B, rank_a, rank_b, WA, WB]);
+    const tags = useMemo<CompareTags | null>(() => A && B ? { a: `#${rank_a}`, b: `#${rank_b}`, period_a: windowCycleTicksOf(A), period_b: windowCycleTicksOf(B) } : null, [A, B, rank_a, rank_b]);
     const lanes = useMemo<LaneChip[]>(() => (A?.checkedLanes?.rows ?? []).map(row => ({
         belt: row.belt_id, lane: row.lane, label: stateLabelOf(row, A.copies === 1), tone: stateTone(row.state),
     })), [A]);
