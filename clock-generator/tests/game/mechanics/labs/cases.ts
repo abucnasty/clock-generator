@@ -425,7 +425,7 @@ const stuck = [
 
 /** The four kinds of packs of the 60 second research, in the order of the slots of a lab */
 export const FOUR_KINDS = ["automation-science-pack", SECOND, "chemical-science-pack", "production-science-pack"];
-const ALL_KINDS = [FOUR_KINDS[0], SECOND, "military-science-pack", "chemical-science-pack", "production-science-pack", "utility-science-pack",
+export const ALL_KINDS = [FOUR_KINDS[0], SECOND, "military-science-pack", "chemical-science-pack", "production-science-pack", "utility-science-pack",
     "space-science-pack", "metallurgic-science-pack", SPOILS, "electromagnetic-science-pack", "cryogenic-science-pack", "promethium-science-pack"];
 
 /**
