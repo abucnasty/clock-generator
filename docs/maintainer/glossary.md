@@ -344,7 +344,7 @@ The clock that a local choice ends at. The local choice begins from an initial c
 _Avoid_: end clock, end, improved clock
 
 **Enable Control Strategy override** (short form: **override**):
-The setting that overrides the Enable Control Strategy of one inserter or drill (the configuration's `overrides.enable_control`). Auto lets the generator choose the strategy. Always on, Clocked and Conditional decide the control instead: the router then gives no strategy.
+The setting that overrides the Enable Control Strategy of one inserter or drill (the configuration's `overrides.enable_control`). Auto lets the generator choose the strategy. Always on and Clocked decide the control instead: the router then gives no strategy.
 _Avoid_: enable rule, enable control
 
 **Tuning method**:
