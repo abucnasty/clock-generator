@@ -626,12 +626,13 @@ lasts 4 window cycles (the disposal chest is filled), and recovery is judged ove
 6 after the release left out. Do not compare these recordings window cycle for window cycle with the 2-window-cycle families.
 
 [container-clock-controls.json](container-clock-controls.json) holds the 6 native summaries, recorded on Factorio 2.1.24 from
-the backpressure start ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **All 6 recommended clocks are stable, meet their target over the baseline, fall in every
+the backpressure start ([car, tank and mixed wagon](#the-clocks-that-a-wait-at-a-container-moved), [the other three](#the-clocks-that-the-wakeups-at-containers-moved)). **All 6 recommended clocks are stable, meet their target over the baseline, fall in every
 disturbance and recover from each.** The summaries they replace are in [container-clock-history-controls.json](container-clock-history-controls.json). `container-clock-mechanics.test.ts` checks all 6 without
 generating: each container's slots and stock in the simulator, the cut lengths against the stock, the window cycles the game
 took to run dry under each cut, and the controls against the fixture configs. `clock-controls.test.ts` checks
 the selection and exported clock of the 2 cases in [container-clock-cases.ts](container-clock-cases.ts) (one a recipe: the
-clock depends on the recipe, and the 3 fixtures of each recipe record one clock hash) against the record's `containers-` jobs and each against its native summary.
+selection and the window cycle time depend on the recipe) against the record's `containers-` jobs and each against its native summary. The 3 fixtures
+of a recipe record one clock hash, but for the wagon with 10 slots for the plates: it fills up in the run, so the window of the inserter that fills it closes a tick earlier.
 
 ```bash
 BELT_SPEED_CAPTURE_DIR=.scratch/container-new BELT_CLOCK_CALIBRATE=1 \

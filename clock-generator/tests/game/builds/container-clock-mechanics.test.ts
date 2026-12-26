@@ -82,15 +82,17 @@ describe("the recorded clock controls of the container fixtures", () => {
         expect(runHolds(native), native.result).toBe(true);
     });
 
-    test("the clock depends on the recipe, not on the container: one hash and one selection a recipe", () => {
+    test("the selection and the window cycle time depend on the recipe, not on the container, and the clock too but for a wagon that fills up", () => {
+        const clocks = (recipe: string) => new Set(variants.filter(variant => variant.recipe === recipe).map(variant => controls[variant.name].generation!.clock_sha256));
         for (const recipe of ["iron-gear-wheel", "electronic-circuit"]) {
             const family = variants.filter(variant => variant.recipe === recipe).map(variant => controls[variant.name]);
-            expect(new Set(family.map(control => control.generation!.clock_sha256)).size, recipe).toBe(1);
-            expect(new Set(family.map(control => control.generation!.selection.id)).size, recipe).toBe(1);
+            expect(new Set(family.map(control => control.generation!.selection.id)), recipe).toEqual(new Set(["takt_batches_observed"]));
             expect(new Set(family.map(control => control.generation!.period)).size, recipe).toBe(1);
         }
-        expect(variants.filter(variant => variant.recipe === "iron-gear-wheel").map(variant => controls[variant.name].generation!.selection.id)[0]).toBe("time_division_windows");
-        expect(variants.filter(variant => variant.recipe === "electronic-circuit").map(variant => controls[variant.name].generation!.selection.id)[0]).toBe("takt_batches_observed");
+        expect(clocks("electronic-circuit").size).toBe(1);
+        // ten slots for the plates fill up in the run, and the window of the inserter that fills them closes a tick earlier
+        expect(clocks("iron-gear-wheel").size).toBe(2);
+        expect(controls["container-wagon-legendary"].generation!.clock_sha256).toBe(controls["container-wagon-normal"].generation!.clock_sha256);
     });
 
     test("the generated cases are fixtures of the family, one a recipe, and the path each takes is stated", () => {
