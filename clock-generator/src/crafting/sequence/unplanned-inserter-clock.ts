@@ -164,12 +164,13 @@ function severalWindowStarts(window_cycle_ticks: number, interval_ticks: number,
 const spreadStarts = (whole_ticks: number, count: number): number[] => Array.from({ length: count }, (_, index) => Math.ceil(index * whole_ticks / count));
 
 /**
- * Whether `listed` are several windows of a by-product clock spread over these whole ticks (`severalWindowStarts`), of which `clock`,
- * made for the whole ticks, has another number. Then the whole ticks have a divisor that fits, and the window cycle has none.
+ * Whether `listed` are several windows of a by-product clock spread over these whole ticks (`severalWindowStarts`), which stay when
+ * `clock` is made anew for the whole ticks. Windows an even step apart can be the repeats of a divisor: they stay only where the first is the same.
  */
-export function areOtherWindowsOver(listed: readonly OpenRange[], clock: InserterClock, whole_ticks: number): boolean {
+export function areSeveralWindowsOver(listed: readonly OpenRange[], clock: InserterClock, whole_ticks: number): boolean {
     const starts = spreadStarts(whole_ticks, listed.length), [first] = listed;
-    return listed.length > 1 && listed.length !== clockWindowsOverWindowCycle(clock, whole_ticks).length
+    return listed.length > 1
+        && (whole_ticks % listed.length !== 0 || (first.start_inclusive === clock.window.start_inclusive && first.end_inclusive === clock.window.end_inclusive))
         && listed.every((window, index) => window.start_inclusive === first.start_inclusive + starts[index]
             && window.end_inclusive === first.end_inclusive + starts[index]);
 }

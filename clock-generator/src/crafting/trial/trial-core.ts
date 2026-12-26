@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
-import { areOtherWindowsOver, InserterClock, ownWindowClocks, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
+import { areSeveralWindowsOver, InserterClock, ownWindowClocks, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
 import { EntityId } from '../../entities';
@@ -203,7 +203,7 @@ export function buildAsBuiltConfig(
     // a clock rounded down to whole ticks keeps the by-product windows it lists, which one made for the whole ticks may not have
     for (const [key, clock] of inserter_clocks) {
         const listed = decider_windows.get(key);
-        if (clock.kind === "by-product" && listed !== undefined && areOtherWindowsOver(listed, clock, window_cycle_ticks)) clocked.set(key, listed);
+        if (clock.kind === "by-product" && listed !== undefined && areSeveralWindowsOver(listed, clock, window_cycle_ticks)) clocked.set(key, listed);
     }
     const wired = wiring?.resolve(clocked, inserter_clocks);
     assert(Number.isFinite(main_clock_shift), "The main clock shift must be finite");
