@@ -21,13 +21,14 @@ import type { ItemStockSeries } from './machine-stock';
  * serves a simulated run and a recording of the game.
  */
 
-/** The end of an inserter whose machine wakes it */
+/** The end of an inserter whose machine or container wakes it */
 export type WatchedEnd = "source" | "sink";
 
 
 /**
  * The list an inserter sleeps on, by the state the game shows for it while it waits: on the machine it takes from
- * while it waits for items, on the machine it puts into while it waits for space. Any other state is on no list.
+ * while it waits for items, on the machine it puts into while it waits for space, and at a container in the same way. Any
+ * other state is on no list.
  *
  * The rule "kept-lists" (`countKeptLists`) also counts the input list of a machine an inserter waiting for items puts
  * into, which wakes it in the game (agricultural science).
@@ -51,8 +52,29 @@ export interface WatchingInserter {
      * target): its placings wake it while it waits there for items. Null or absent for any other source.
      */
     source_placer_id?: string | null;
-    /** Whether it takes from a container that can run empty (a chest, a vehicle, a wagon or a silo, no infinity chest) */
-    takes_from_container?: boolean;
+    /** The machine that places its results itself into the container it puts into: read where each drop there wakes all */
+    sink_placer_id?: string | null;
+    /**
+     * The container it takes from and the one it puts into, where that can run empty or full (a chest, a vehicle, a wagon
+     * or a silo, no infinity chest): the other inserters at a container wake it by their takes and drops there. Null or
+     * absent for any other end.
+     */
+    source_container_id?: string | null;
+    sink_container_id?: string | null;
+    /** Whether each take and each drop there wakes all that wait (`wakesAllThatWait`). Absent: a drop wakes those that wait for items, a take those that wait for room */
+    source_container_wakes_all?: boolean;
+    sink_container_wakes_all?: boolean;
+    /** The items that drills put so far into the container it takes from, after each tick. Absent where none does, or where it is not known */
+    drill_drops?: readonly number[];
+    /** The same of the container it puts into: read where each drop there wakes all */
+    sink_drill_drops?: readonly number[];
+    /**
+     * After each tick, whether its hand is empty and the container it puts into has no room for anything it carries. It waits
+     * there for room then, also where it is shown working on its way back or waiting for source items, as at a full car, wagon
+     * or rocket silo (tests/game/mechanics/waiting-loaders/README.md). Absent where its state shows the wait, where it takes
+     * from no container, and in a recording of the game: its state is read then
+     */
+    waits_for_room?: readonly boolean[];
     /** The state the game shows for it after each tick (`defines.entity_status`) */
     states: readonly string[];
     /**
@@ -144,15 +166,15 @@ export type UncountedWake = "arm away";
 
 export interface InserterWakeUps {
     inserter_id: string;
-    /** Times a machine it slept on woke it, a minute: `input_wake_ups_per_minute` and `output_wake_ups_per_minute` */
+    /** Times a machine or a container it slept at woke it, a minute: `input_wake_ups_per_minute` and `output_wake_ups_per_minute` */
     wake_ups_per_minute: number;
-    /** The wake-ups from the list of the machine it puts into (it was woken as an input of that machine), a minute */
+    /** The wake-ups from the list of the machine (it was woken as an input of that machine) or the container it puts into, a minute */
     input_wake_ups_per_minute: number;
-    /** The wake-ups from the list of the machine it takes from, or of the machine that places into the chest it takes from, a minute */
+    /** The wake-ups from the list of the machine or the container it takes from, a minute */
     output_wake_ups_per_minute: number;
     /** Alarms in ticks it showed a waiting state that are not counted as wake-ups, a minute, by why (see UncountedWake) */
     uncounted_per_minute: Record<UncountedWake, number>;
-    /** Times the machines at its ends woke their lists, a minute: the most it could be woken */
+    /** Times the machines and containers at its ends woke their lists, a minute: the most it could be woken */
     alarms_per_minute: number;
     /** Share of the ticks the game shows it as enabled */
     enabled_share: number;
@@ -216,8 +238,16 @@ export const ON_SOURCE = 1;
 
 export const ON_SINK = 2;
 
-/** A list nothing here alarms: a belt's or a chest's (the inserter is asleep, and no machine wakes it) */
+/** A list nothing here alarms: a belt's, or that of a container that never runs empty (the inserter is asleep) */
 export const ON_OTHER = 4;
+
+/**
+ * The lists of a container: of the one it takes from, which a drop there alarms, and of the one it puts into, which a take
+ * alarms. At a car and at a tank each take and each drop alarms both (`source_container_wakes_all`)
+ */
+export const ON_SOURCE_CONTAINER = 8;
+
+export const ON_SINK_CONTAINER = 16;
 
 
 /** What `WATCHED_END` names for a state, as a class: no list, the source's, the sink's, or another value it holds */
@@ -245,8 +275,18 @@ export interface PreparedInserter {
     readonly off: Uint8Array;
     /** The class of its state (`watchedClassOf`) */
     readonly watched: Uint8Array;
+    /** The end it waits at, as the rule reads it: `watched`, but the sink's class where it waits for room without showing it (`waits_for_room`) */
+    readonly waits: Uint8Array;
     /** 1 where another inserter that takes from the machine it puts into took (that one's hand rose) */
     readonly taken_by: Uint8Array;
+    /** 1 where another inserter took from the container it puts into, or put into it where that wakes all; null where it puts into none */
+    readonly sink_changed: Uint8Array | null;
+    /** 1 where another inserter put into the container it takes from, or took from it where that wakes all; null where it takes from none */
+    readonly source_changed: Uint8Array | null;
+    /** 1 where a drill put into the container it takes from; null where none does */
+    readonly drill_dropped: Uint8Array | null;
+    /** 1 where a drill put into the container it puts into, where that wakes all; null where none does */
+    readonly sink_drill_dropped: Uint8Array | null;
     /**
      * Each tick of its hand: the latest tick at or before it in which the hand fell to empty, -1 where none (what
      * `armAwayOf` reads); null where its arm is never away (no hand or no turn back)
@@ -271,6 +311,9 @@ export interface KeptListsAlarms {
     readonly fuel_put_in: ReadonlyMap<string, readonly boolean[]>;
     /** The inserters that put into each machine: a fall of a hand in a tick fuel was put in is the one that put it */
     readonly feeders: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
+    /** The inserters that take from each container, and those that put into it */
+    readonly container_takers: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[] }[]>;
+    readonly container_feeders: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[] }[]>;
     /** Items in each machine's output after each tick */
     readonly outputs: ReadonlyMap<string, readonly ItemStockSeries[]>;
     /**

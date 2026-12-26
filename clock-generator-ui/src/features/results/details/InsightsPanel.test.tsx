@@ -122,15 +122,15 @@ describe('an insight with a reason', () => {
 /** Each kind of note the engine makes for a clock and Overview shows, with its words as the engine writes them (insights.ts, drop-spacing.ts) */
 const NOTES = {
     wakeUps: {
-        id: 'wake-ups', scope: 'clock', title: 'Machines wake the inserters 192.1 times a minute',
-        what: 'In a long run of this clock the machines of one copy of the build woke its inserters 192.1 times a minute.',
+        id: 'wake-ups', scope: 'clock', title: 'The inserters are woken 192.1 times a minute',
+        what: 'In a long run of this clock the inserters of one copy of the build were woken 192.1 times a minute.',
         why: 'An enabled inserter with nothing to move sleeps on the wakeup list of the machine it waits on.',
         explanation: 'Each wakeup is a check that moves little or nothing.',
         table: { columns: ['Inserter', 'Between', 'Wakeups a minute', 'Most it could be woken a minute', 'On', 'On and waiting'],
             rows: [['Inserter 1', 'iron gear wheel belt to assembling machine 3', '158.7', '878', '39.4%', '15.3%']] },
     },
     wakeUpsFromStarts: {
-        id: 'wake-ups', scope: 'clock', title: 'Machines wake the inserters 40.2 times a minute on average',
+        id: 'wake-ups', scope: 'clock', title: 'The inserters are woken 40.2 times a minute on average',
         what: 'With a loop in the build, how often depends on where the clock is when the build starts: 30 to 50 times a minute from 4 start points, 40.2 on average.',
         why: 'An enabled inserter with nothing to move sleeps on the wakeup list of the machine it waits on.',
         explanation: 'A build with a loop can settle into more than one steady state.',

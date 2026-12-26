@@ -3,7 +3,7 @@ import { FactorioInserterState } from "../../state/factorio-state-names";
 import type { StockRecording } from "../wake-ups/machine-stock";
 import type { GhostWakeUp } from "../wake-ups/wake-ups";
 
-/** An enable window that left its inserter asleep on a machine's list at its switch-off, and what it becomes */
+/** An enable window that left its inserter asleep on a machine's or a container's list at its switch-off, and what it becomes */
 export interface GhostWindow {
     inserter_id: string;
     /** The window as it was */
@@ -17,7 +17,7 @@ export interface GhostWindow {
 /**
  * The windows of a clock with each enable window shaped so that its switch-off finds its inserter awake:
  * a switch-off sends no alarm, so an inserter that the clock switches off while it is asleep on a
- * machine's list stays on it, and the machine's next alarm gives it a ghost wakeup (`GhostWakeUp`). The window that
+ * machine's or a container's list stays on it, and the next alarm there gives it a ghost wakeup (`GhostWakeUp`). The window that
  * closed last before each ghost wakeup of the run closes before the inserter went to sleep, or before it took the hand it
  * held then: its update in that tick then finds it disabled with its hand empty and its arm home, and it goes on no list.
  * Where that leaves the window nothing, it is dropped, but an inserter keeps its windows as they are where every one of

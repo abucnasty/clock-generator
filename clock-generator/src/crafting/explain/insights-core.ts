@@ -343,7 +343,7 @@ export function planVersusClockInsight(result: BlueprintGenerationResult, nameOf
 const MOSTLY_ENABLED_SHARE = 0.8;
 
 
-/** How often the machines wake the inserters under this clock (goal 2 of GOALS.md), and which inserters most */
+/** How often the machines and containers wake the inserters under this clock (goal 2 of GOALS.md), and which inserters most */
 export function wakeUpsInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[],
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
     const wake_ups = result.stability_check.as_built?.wake_ups;
@@ -361,19 +361,19 @@ export function wakeUpsInsight(result: BlueprintGenerationResult, entities: Comp
     return {
         id: "wake-ups",
         scope: "clock",
-        title: `Machines wake the inserters ${round(wake_ups.wake_ups_per_minute)} times a minute`,
-        what: `In a long run of this clock the machines of one copy of the build woke its inserters ${round(wake_ups.wake_ups_per_minute)} `
+        title: `The inserters are woken ${round(wake_ups.wake_ups_per_minute)} times a minute`,
+        what: `In a long run of this clock the inserters of one copy of the build were woken ${round(wake_ups.wake_ups_per_minute)} `
             + `times a minute. ${capitalized(most.name)} is woken most, ${round(most.wake_ups_per_minute)} times a minute: it is on `
             + `${percent(most.enabled_share)} of the time and is on and waiting for ${percent(most.waiting_share)} of it.`
             + (mostly_enabled.length === 0 ? "" : ` On ${percent(MOSTLY_ENABLED_SHARE)} of the time or more: `
                 + `${mostly_enabled.map(it => `${it.name} (${percent(it.enabled_share)})`).join(", ")}.`),
-        why: "An enabled inserter with nothing to move sleeps on the wakeup list of the machine it waits on, and that machine "
-            + "wakes it every time it finishes a craft. The inserter looks for something to move, finds nothing or part of a "
-            + "hand, and sleeps again. An inserter its clock has disabled is on no list and is never woken. In game the debug "
-            + "option show-wakeup-lists draws a line from a waiting inserter to its machine; a line that flickers is this.",
+        why: "An enabled inserter with nothing to move sleeps on the wakeup list of the machine or container it waits on. "
+            + "A machine wakes it when it starts or finishes a craft, a container when the items or the room it waits for "
+            + "come. The inserter looks for something to move, finds nothing or part of a hand, and sleeps again. An inserter that its clock switches off in sleep can still be woken. In game the debug "
+            + "option show-wakeup-lists draws a line from a waiting inserter to what it waits on; a line that flickers is this.",
         explanation: "Each wakeup is a check that moves little or nothing, so among clocks that hold the target the one with the "
-            + "fewest is the lightest on update time. An inserter that is enabled most of the time is woken at most of the crafts "
-            + "of the machine it waits on, whether its enable windows are long, it is left always enabled in a loop of machines, or "
+            + "fewest is the lightest on update time. An inserter that is enabled most of the time is usually woken more "
+            + "often, whether its enable windows are long, it is left always enabled in a loop of machines, or "
             + "the configuration sets it to always enabled.",
         table: {
             columns: ["Inserter", "Between", "Wakeups a minute", "Most it could be woken a minute", "On", "On and waiting"],

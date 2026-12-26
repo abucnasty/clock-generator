@@ -63,6 +63,19 @@ export interface InserterHandSeries {
      * whether a part hand goes to sleep; true in every other tick. Absent where not recorded.
      */
     drop_room?: boolean[];
+    /**
+     * For an inserter that takes from a container drills drop into: the items they put in so far, per tick, whose rises wake
+     * it (wake-ups.ts). Absent for any other inserter, and where not recorded.
+     */
+    drill_drops?: number[];
+    /** The same for an inserter that puts into such a container */
+    sink_drill_drops?: number[];
+    /**
+     * For an inserter that takes from a container and puts into a car, a tank, a wagon or a rocket silo: per tick, whether its
+     * hand is empty and that one has no room for anything it carries, so that it waits there for room (wake-ups.ts). Absent
+     * for any other inserter, and where not recorded.
+     */
+    waits_for_room?: boolean[];
 }
 
 /**
@@ -74,7 +87,8 @@ export interface InserterHandSeries {
  *   of a long run read: the hands of every inserter, the state the game shows for it and whether it is at its pickup,
  *   the crafts and payouts of every machine, and for the wake-up rule "kept-lists" (wake-ups.ts) also the item in
  *   every inserter's hand and what every machine's output held;
- *   These three details also record belt drop room and fuel transfers.
+ *   These three details also record belt drop room, fuel transfers, what drills drop into a container and the waits for room
+ *   there that no state shows.
  * - "hands": what the verdict of a long run reads alone: the hands of every inserter;
  * - "hand-items": inserter hand counts and items, and no machines. Reading another series of an inserter is an error
  *   (`verifiedStockOf`); in the other details a series that is not recorded reads as empty;

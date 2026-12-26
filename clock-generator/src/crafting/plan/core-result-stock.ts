@@ -492,13 +492,16 @@ export function verifiedStockOf(value: unknown, through?: number): StockRecordin
             get status() { return statusSeries(row.status, `${inserter_id}.status`); },
             get factorio_state() { return statusSeries(row.factorio_state, `${inserter_id}.factorio_state`); },
         };
-        for (const key of ["at_pickup", "drop_room"] as const) {
+        for (const key of ["at_pickup", "drop_room", "waits_for_room"] as const) {
             if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(inserter, key, () => flagSeries(row[key], `${inserter_id}.${key}`));
+        }
+        for (const key of ["drill_drops", "sink_drill_drops"] as const) {
+            if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(inserter, key, () => numberSeries(row[key], `${inserter_id}.${key}`));
         }
         memoizeStockGetters(inserter, ["held", "held_item", "status", "factorio_state"], row);
         // Not left empty or undefined: a reader of a series this detail leaves out asked its run for too little, and must not
         // take that for a hand that never waited. The error is of the reader, not of the core's answer.
-        if (detail === "hand-items") for (const key of ["status", "factorio_state", "at_pickup", "drop_room"]) {
+        if (detail === "hand-items") for (const key of ["status", "factorio_state", "at_pickup", "drop_room", "drill_drops", "sink_drill_drops", "waits_for_room"]) {
             madeAtFirstRead(inserter, key, () => { throw new Error(`the core's stock: ${inserter_id}.${key} is not recorded in "hand-items" (ask for a wider stock_detail)`); }, false);
         }
         return inserter;

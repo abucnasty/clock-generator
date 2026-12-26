@@ -197,6 +197,84 @@
           },
           "clock_sha256": "36448b579789b6a01dc9184e5709b5370b1a31e006621bd7f214468e94db1987"
         }
+      },
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
+          "frozen_head": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+          "clock_sha256": "659169f8acc8e4dea27b02701ce6f218e1245a4f7fdae10ddd726bd77ef9342c",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 1080,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 6840,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4788,
+            "expected": 4800,
+            "min": 4722,
+            "max": 4878,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3240,
+              "items": 4320,
+              "expected": 4320,
+              "stock_start": 366,
+              "stock_end": 366,
+              "net": 4320
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut holmium-plate",
+              "start": 10440,
+              "drop": 10811,
+              "release": 10811,
+              "recovered": 14876
+            },
+            {
+              "kind": "block output",
+              "start": 14876,
+              "drop": 15741,
+              "release": 15741,
+              "recovered": 19397
+            },
+            {
+              "kind": "cut holmium-plate",
+              "start": 19397,
+              "drop": 20111,
+              "release": 20111,
+              "recovered": 24074
+            }
+          ],
+          "stock": {
+            "lowest": 66,
+            "end": 262,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 24074
+        },
+        "generation": {
+          "period": 1080,
+          "expected": 1440,
+          "verdict": "stable",
+          "selection": {
+            "id": "euclidean_swings",
+            "holds": true,
+            "rate": 80,
+            "supply": null
+          },
+          "clock_sha256": "659169f8acc8e4dea27b02701ce6f218e1245a4f7fdae10ddd726bd77ef9342c"
+        }
       }
     ]
   }

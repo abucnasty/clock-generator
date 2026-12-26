@@ -1,7 +1,7 @@
-import { ItemMap, type ItemRef } from '../../data/item-ref';
+import { ItemMap, sameItem, type ItemRef } from '../../data/item-ref';
 import { FactorioInserterState } from '../../state/factorio-state-names';
 import { stockSeriesOf, type StockRecording } from './machine-stock';
-import { ON_OTHER, ON_SINK, ON_SOURCE, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_SINK, WATCHED_SOURCE, watchedClassOf } from './wake-ups-types';
+import { ON_OTHER, ON_SINK, ON_SINK_CONTAINER, ON_SOURCE, ON_SOURCE_CONTAINER, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_SINK, WATCHED_SOURCE, watchedClassOf } from './wake-ups-types';
 import type { BeltLineTakers, KeptListsAlarms, PreparedInserter, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
 
 
@@ -26,15 +26,30 @@ function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): Prepar
         off[tick] = run_off;
         watched[tick] = run_watched;
     }
-    const sink = inserter.sink_machine_id;
-    const taken_by = new Uint8Array(length);
-    for (const it of sink === null ? [] : alarms.taken.get(sink) ?? []) {
-        if (it.inserter_id === inserter.inserter_id) continue;
-        const hand = it.held;
-        for (let tick = 1; tick < alarms.to_tick; tick++) {
-            if (hand[tick] > hand[tick - 1]) taken_by[tick] = 1;
+    const { waits_for_room } = inserter;
+    const waits = waits_for_room === undefined ? watched : watched.map((end, tick) => waits_for_room[tick] && off[tick] !== 1 ? WATCHED_SINK : end);
+    /** The ticks in which the hand of another inserter of the list grew (1) or fell (-1) */
+    const handsMoved = (hands: Hands | undefined, by: 1 | -1): Uint8Array => {
+        const moved = new Uint8Array(length);
+        for (const it of hands ?? []) {
+            if (it.inserter_id === inserter.inserter_id) continue;
+            const hand = it.held;
+            for (let tick = 1; tick < alarms.to_tick; tick++) {
+                if ((hand[tick] - hand[tick - 1]) * by > 0) moved[tick] = 1;
+            }
         }
-    }
+        return moved;
+    };
+    const { sink_machine_id: sink, source_container_id, sink_container_id, source_container_wakes_all, sink_container_wakes_all } = inserter;
+    const taken_by = handsMoved(sink === null ? undefined : alarms.taken.get(sink), 1);
+    const eitherOf = (one: Uint8Array, other: Uint8Array | null) => other === null ? one : one.map((moved, tick) => moved | other[tick]);
+    const takesAt = (container: string) => handsMoved(alarms.container_takers.get(container), 1), dropsAt = (container: string) => handsMoved(alarms.container_feeders.get(container), -1);
+    const sink_changed = sink_container_id ? eitherOf(takesAt(sink_container_id), sink_container_wakes_all ? dropsAt(sink_container_id) : null) : null;
+    const source_changed = source_container_id ? eitherOf(dropsAt(source_container_id), source_container_wakes_all ? takesAt(source_container_id) : null) : null;
+    const drillDropped = (drops: readonly number[] | undefined) => drops === undefined ? null
+        : Uint8Array.from({ length }, (_, tick) => tick > 0 && drops[tick] > drops[tick - 1] ? 1 : 0);
+    const drill_dropped = source_container_id ? drillDropped(inserter.drill_drops) : null;
+    const sink_drill_dropped = sink_container_id && sink_container_wakes_all ? drillDropped(inserter.sink_drill_drops) : null;
     const { held, return_ticks } = inserter;
     let emptied: Int32Array | null = null;
     if (!(held === undefined || held.length === 0 || return_ticks === undefined || return_ticks <= 0)) {
@@ -45,7 +60,7 @@ function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): Prepar
             emptied[tick] = last;
         }
     }
-    const prepared: PreparedInserter = { off, watched, taken_by, emptied, hand_sizes: new ItemMap() };
+    const prepared: PreparedInserter = { off, watched, waits, taken_by, sink_changed, source_changed, drill_dropped, sink_drill_dropped, emptied, hand_sizes: new ItemMap() };
     alarms.prepared.set(inserter, prepared);
     return prepared;
 }
@@ -77,6 +92,23 @@ function lineMovingOf(line: BeltLineTakers, hands: ReadonlyMap<string, readonly 
 }
 
 
+type Hands = readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[] }[];
+
+
+/** The inserters with a recorded hand by what stands at one of their ends */
+function handsAt(inserters: readonly WatchingInserter[], endOf: (inserter: WatchingInserter) => string | null | undefined): Map<string, Hands> {
+    const hands = new Map<string, Hands[number][]>();
+    for (const inserter of inserters) {
+        const end = endOf(inserter);
+        if (!end || inserter.held === undefined) continue;
+        const list = hands.get(end) ?? [];
+        list.push({ inserter_id: inserter.inserter_id, held: inserter.held, held_item: inserter.held_item });
+        hands.set(end, list);
+    }
+    return hands;
+}
+
+
 function keptListsAlarms(inserters: readonly WatchingInserter[], machines: readonly WatchedMachine[], to_tick: number): KeptListsAlarms {
     const input = new Map<string, Uint8Array>();
     const output = new Map<string, Uint8Array>();
@@ -102,34 +134,25 @@ function keptListsAlarms(inserters: readonly WatchingInserter[], machines: reado
             fuel_put_in.set(id, machine.fuel_put_in);
         }
     }
-    const taken = new Map<string, { inserter_id: string; held: readonly number[] }[]>();
-    for (const inserter of inserters) {
-        if (inserter.source_machine_id !== null && inserter.held !== undefined) {
-            const list = taken.get(inserter.source_machine_id) ?? [];
-            list.push({ inserter_id: inserter.inserter_id, held: inserter.held });
-            taken.set(inserter.source_machine_id, list);
-        }
-    }
-    const feeders = new Map<string, { inserter_id: string; held: readonly number[] }[]>();
-    for (const inserter of inserters) {
-        if (inserter.sink_machine_id !== null && inserter.held !== undefined) {
-            const list = feeders.get(inserter.sink_machine_id) ?? [];
-            list.push({ inserter_id: inserter.inserter_id, held: inserter.held });
-            feeders.set(inserter.sink_machine_id, list);
-        }
-    }
+    const taken = handsAt(inserters, it => it.source_machine_id), feeders = handsAt(inserters, it => it.sink_machine_id);
+    const container_takers = handsAt(inserters, it => it.source_container_id), container_feeders = handsAt(inserters, it => it.sink_container_id);
     const outputs = new Map(machines.flatMap(machine => machine.outputs === undefined ? [] : [[machine.machine_id, machine.outputs] as const]));
     const hands = new Map(inserters.flatMap(inserter => inserter.held === undefined ? [] : [[inserter.inserter_id, inserter.held] as const]));
-    return { to_tick, input, taken, output, fuel_put_in, feeders, outputs, hands, line_moving: new Map(), prepared: new Map() };
+    return { to_tick, input, taken, output, fuel_put_in, feeders, container_takers, container_feeders, outputs, hands, line_moving: new Map(), prepared: new Map() };
 }
 
 
-/** The part of a tick an inserter joins the update list in: by another inserter's alarm, a machine's, its clock's switch-on */
+/**
+ * The part of a tick an inserter joins the update list in: by another inserter's alarm, a machine's, a drill's drop into
+ * a container, which comes after the machines of the tick, its clock's switch-on
+ */
 const JOIN_INSERTERS = 0;
 
 const JOIN_MACHINES = 1;
 
-const JOIN_SWITCH_ON = 2;
+const JOIN_DRILLS = 2;
+
+const JOIN_SWITCH_ON = 3;
 
 /** When an inserter joined the update list, ordered: a later key is updated earlier in the next ticks */
 function joinKey(tick: number, part: number): number {
@@ -156,20 +179,28 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
  * sample agricultural science build; it gives the game's wake-ups by a machine tick for tick on the first two, and on
  * the third all of them and 7 more in ten window cycles, `wake-ups.test.ts`):
  * - **A sleep.** An inserter on the update list goes to sleep in its own update when it finds nothing to do: waiting
- * for room in a machine, on that machine's input list; waiting for items, on the list of the machine it takes from,
+ * for room in a machine or a container, on its input list; waiting for items, on the list of what it takes from,
  * and, into a machine, also on the input list of that one when its hand took part of a hand in that update from a
  * machine or a container, or, from a machine, is empty while there were items to take (the machine it puts into
  * refused them). What it waits for is read off the state
  * it shows after the tick before, where that was a wait and its hand has not changed, else after the tick (that is
- * read after the machines' part of the tick). A taker that shows working read off its hand (on the update list when
- * the tick began, its arm at home, its hand not fallen and not full, room at a belt it drops on: `drop_room`). An
- * arm still away from a drop, or a hand waiting for room on a belt or in a chest, stays on the update list.
+ * read after the machines' part of the tick). An empty hand from a container that finds a car, a wagon or a rocket silo
+ * full waits there for room, though it is shown waiting for items (`waits_for_room`). A taker that shows working is read
+ * off its hand (on the update list when the tick began, its arm at home, its hand not fallen and not full, room at a belt it
+ * drops on: `drop_room`). An
+ * arm still away from a drop stays on the update list. A hand waiting for room on a belt is taken as on it too. In the
+ * game a full hand over a packed lane that stands still sleeps, and a take from that lane wakes it (the waiting-inserters
+ * recordings). That sleep and its wakeup are not counted here.
  * - **What wakes a list.** A machine's input list: a craft start, its burner taking a fuel item, another inserter
  * taking from its output. Its output list: a result (a finish or a payout; a placing for a machine that places its
- * results itself), an inserter putting fuel in. The first alarm on any of its lists wakes it, also later in the tick
- * it went to sleep in: always by a machine, and by another inserter's take or fuel when that one is updated after it.
- * The game updates first the inserter that joined the update list last (`joinKey`): by an inserter's alarm, then by
- * a machine's, then by its clock's switch-on; of two switched on in one tick the other first, of two woken in one
+ * results itself), an inserter putting fuel in. At a container (read in the waiting-loaders recordings of the game): a
+ * take by another inserter wakes every one that waits there for room, a drop by another inserter or a drill every one
+ * that waits there for items, also those that then find none left. At a car and a tank each take and each
+ * drop, also of a machine that places its results there, wakes all that wait. What the crafts of a rocket silo take there is not
+ * known here and wakes nobody. The first alarm on any of its lists wakes it, also later in the tick
+ * it went to sleep in: always by a machine or a drill, and by another inserter's take or fuel when that one is updated after it.
+ * The game updates first the inserter that joined the update list last (`joinKey`). In a tick they join by an inserter's
+ * alarm, then by a machine's, then by a drill's drop, then by their clock's switch-on; of two switched on in one tick the other first, of two woken in one
  * part of a tick this one first (the 7 above are of this kind: the game updates its machines in an order a
  * recording does not hold).
  * - **A switch-off sends no alarm.** An inserter switched off while asleep keeps its lists, input or output side,
@@ -183,8 +214,9 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     trace?: (tick: number, lists: number, awake: boolean, last_join: number) => void):
     Omit<WokenInserter, "inserter_id"> {
     const { source_machine_id: source, sink_machine_id: sink } = inserter;
+    const from_container = Boolean(inserter.source_container_id);
     // its states as classes, the other takers' takes from its sink, its hand's emptyings: worked out once for both passes
-    const { off, watched, taken_by, emptied, hand_sizes } = preparedOf(inserter, alarms);
+    const { off, watched, waits, taken_by, sink_changed, source_changed, drill_dropped, sink_drill_dropped, emptied, hand_sizes } = preparedOf(inserter, alarms);
     const held = inserter.held ?? [];
     const held_item = inserter.held_item;
     const handSize = inserter.handSizeOf;
@@ -213,12 +245,20 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         ? (inserter.source_placer_id ? alarms.output.get(inserter.source_placer_id) : undefined)
         : alarms.output.get(source);
     const source_fuel = source === null ? undefined : alarms.fuel_put_in.get(source);
-    const sinkAlarmed = (tick: number) => sink_alarm !== undefined && (sink_alarm[tick] === 1 || taken_by[tick] === 1);
-    const sourceAlarmed = (tick: number) => source_alarm !== undefined && (source_alarm[tick] === 1 || source_fuel?.[tick] === true);
+    // at a car or a tank what a machine places there wakes those that wait for room too
+    const sink_placings = inserter.sink_container_id && inserter.sink_container_wakes_all && inserter.sink_placer_id ? alarms.output.get(inserter.sink_placer_id) : undefined;
+    const sinkAlarmed = (tick: number) => sink_alarm !== undefined && (sink_alarm[tick] === 1 || taken_by[tick] === 1)
+        || sink_changed?.[tick] === 1 || sink_drill_dropped?.[tick] === 1 || sink_placings?.[tick] === 1;
+    const sourceAlarmed = (tick: number) => source_alarm !== undefined && (source_alarm[tick] === 1 || source_fuel?.[tick] === true)
+        || source_changed?.[tick] === 1 || drill_dropped?.[tick] === 1;
     // after its own update in the tick: the machines' part of the tick, and a take by an inserter updated after it: the
     // game updates the inserter that joined the update list last first (`joinKey`); of two switched on in one tick, the
     // other first (agricultural science: 81 of 81), of two woken in one part of a tick, this one first (5 of 5)
+    // A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded. Each of them asks
+    // for itself and gets the same answer, so a wakeup can be counted that is none, or one can be missed
     const joined = alarms.joined;
+    const handsOfOthers = (hands: ReadonlyMap<string, Hands>, end: string | null | undefined, by: 1 | -1) => (end ? hands.get(end) ?? [] : [])
+        .filter(it => it.inserter_id !== inserter.inserter_id).map(it => ({ held: it.held, held_item: it.held_item, by, join: joined?.get(it.inserter_id) }));
     const taker_joins = sink_takers.map(it => joined?.get(it.inserter_id));
     let last_join = -1;
     const updatedAfter = (join: number) => join < last_join || join === last_join && last_join % 4 !== JOIN_SWITCH_ON;
@@ -228,9 +268,29 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const feeder_joins = source_feeders.map(it => joined?.get(it.inserter_id));
     const fuelPutInAfter = (tick: number) => source_fuel?.[tick] === true && source_feeders.some((it, index) => it.held[tick] < it.held[tick - 1]
         && (feeder_joins[index] === undefined || updatedAfter(feeder_joins[index]![tick - 1])));
-    /** A take of the tick from the machine it puts into, by an inserter updated before it: its own update finds room */
-    const takenFirst = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1]
-        && taker_joins[index] !== undefined && !updatedAfter(taker_joins[index]![tick - 1]));
+    // at a container: the takes (by 1) and the drops (by -1) that alarm its list there, by an inserter updated after it
+    const { source_container_id, sink_container_id } = inserter;
+    const room_makers = handsOfOthers(alarms.container_takers, sink_container_id, 1);
+    const item_bringers = handsOfOthers(alarms.container_feeders, source_container_id, -1);
+    const fellow_feeders = handsOfOthers(alarms.container_feeders, inserter.sink_container_wakes_all ? sink_container_id : null, -1);
+    const fellow_takers = handsOfOthers(alarms.container_takers, inserter.source_container_wakes_all ? source_container_id : null, 1);
+    const movedAfter = (hands: typeof room_makers, tick: number, counts: (hand: typeof room_makers[number]) => boolean = () => true) =>
+        hands.some(hand => (hand.held[tick] - hand.held[tick - 1]) * hand.by > 0 && (hand.join === undefined || updatedAfter(hand.join[tick - 1])) && counts(hand));
+    /**
+     * Whether another that moves items the same way moved another item than this hand waits with. One that moved the same item in
+     * the tick this hand goes to sleep was updated before it: coming after, it would have left that item, or that room, to
+     * this hand. An empty hand does not say what it waits for, and is taken to wait for the same item:
+     * a wakeup by another item is missed there
+     */
+    const anotherItem = (tick: number) => ({ held_item: items, by }: typeof room_makers[number]) => {
+        const own = held_item?.[tick], moved = items?.[by > 0 ? tick : tick - 1];
+        return own != null && moved != null && !sameItem(own, moved);
+    };
+    const sinkChangedAfter = (tick: number) => sink_changed?.[tick] === 1 && (movedAfter(room_makers, tick) || movedAfter(fellow_feeders, tick, anotherItem(tick)));
+    const sourceChangedAfter = (tick: number) => source_changed?.[tick] === 1 && (movedAfter(item_bringers, tick) || movedAfter(fellow_takers, tick, anotherItem(tick)));
+    /** A take of the tick, from the machine or the container it puts into, by an inserter updated before it: its own update finds room */
+    const roomCameBefore = (tick: number) => [...sink_takers.map((it, index) => ({ held: it.held, join: taker_joins[index] })), ...room_makers]
+        .some(({ held: hand, join }) => hand[tick] > hand[tick - 1] && join !== undefined && !updatedAfter(join[tick - 1]));
     // the other takers of its source, and what those updated before it took in the tick
     const source_takers = source === null ? [] : (alarms.taken.get(source) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
     const source_taker_joins = source_takers.map(it => joined?.get(it.inserter_id));
@@ -278,9 +338,10 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         const picked = held[tick] > held[tick - 1];
         let lists = source !== null || inserter.source_placer_id ? ON_SOURCE : 0;
+        if (from_container) lists |= ON_SOURCE_CONTAINER;
         // read with a machine at both ends (agricultural science), and with a part hand from a container (the ore voider);
         // from a belt or a container the rule cannot tell what is there for an empty hand
-        const at_both = source === null ? inserter.takes_from_container === true && picked : held[tick] === 0 ? sourceHadItems(tick) : picked;
+        const at_both = source === null ? from_container && picked : held[tick] === 0 ? sourceHadItems(tick) : picked;
         if (sink !== null && at_both) {
             lists |= ON_SINK;
         }
@@ -293,18 +354,18 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         // what it waits for when it is updated: its state after the tick before where that was a wait and its hand has not
         // changed since (the state after this tick is read after the machines', whose results change what it shows)
-        let end = off[tick] === 1 || watched[tick - 1] !== WATCHED_NONE && held[tick] === held[tick - 1]
-            ? watched[tick - 1] : watched[tick];
+        let end = off[tick] === 1 || waits[tick - 1] !== WATCHED_NONE && held[tick] === held[tick - 1]
+            ? waits[tick - 1] : waits[tick];
         // it takes from a container and no longer waits for room. Where another inserter took before its update, or nothing after
         // that made the room, it had room then: it found no items and waits at the container, whatever the machine starts later
-        if (end === WATCHED_SINK && sink !== null && inserter.takes_from_container === true && watched[tick] === WATCHED_SOURCE
-            && (takenFirst(tick) || alarmedAfter(ON_SINK, tick) === null)) {
+        if (end === WATCHED_SINK && from_container && waits[tick] === WATCHED_SOURCE
+            && (roomCameBefore(tick) || (sink !== null ? alarmedAfter(ON_SINK, tick) === null : !movedAfter(room_makers, tick)))) {
             end = WATCHED_SOURCE;
         }
         if (end === WATCHED_SINK) {
-            // waiting for room on a belt or in a chest: it stays on the update list (a hand that drops on a belt goes on
-            // dropping as the belt makes room; front-exit build)
-            return sink !== null ? ON_SINK : 0;
+            // waiting for room on a belt it is taken as on the update list: a hand that drops there goes on dropping as the
+            // belt makes room (front-exit build). Over a packed lane that stands still it sleeps in the game: not counted
+            return sink !== null ? ON_SINK : inserter.sink_container_id ? ON_SINK_CONTAINER : 0;
         }
         if (end === WATCHED_SOURCE) {
             // a hand that fell or is full is on its way to the drop
@@ -314,15 +375,21 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     };
     /** The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine or a container (or 0) */
     const takerSleep = (tick: number): number =>
-        source === null && !inserter.source_placer_id && !inserter.takes_from_container || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
+        source === null && !inserter.source_placer_id && !from_container || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
+    /** The list, of those it is on, that a drill's drop of the tick alarms */
+    const droppedByDrill = (on: number, tick: number): WatchedEnd | null => {
+        const end = (on & ON_SOURCE_CONTAINER) !== 0 && drill_dropped?.[tick] === 1 ? "source" : (on & ON_SINK_CONTAINER) !== 0 && sink_drill_dropped?.[tick] === 1 ? "sink" : null;
+        if (end !== null) woke_in = JOIN_DRILLS;
+        return end;
+    };
     /** The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick */
     let woke_in = JOIN_MACHINES;
     const alarmedAfter = (slept: number, tick: number): WatchedEnd | null => {
-        if ((slept & ON_SINK) !== 0 && takenAfter(tick)) {
+        if ((slept & ON_SINK) !== 0 && takenAfter(tick) || (slept & ON_SINK_CONTAINER) !== 0 && sinkChangedAfter(tick)) {
             woke_in = JOIN_INSERTERS;
             return "sink";
         }
-        if ((slept & ON_SOURCE) !== 0 && fuelPutInAfter(tick)) {
+        if ((slept & ON_SOURCE) !== 0 && fuelPutInAfter(tick) || (slept & ON_SOURCE_CONTAINER) !== 0 && sourceChangedAfter(tick)) {
             woke_in = JOIN_INSERTERS;
             return "source";
         }
@@ -330,52 +397,66 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         if ((slept & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm[tick] === 1 && placedAfter(tick)) {
             return "source";
         }
-        if ((slept & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1) {
+        if ((slept & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1 || (slept & ON_SINK_CONTAINER) !== 0 && sink_placings?.[tick] === 1) {
             return "sink";
         }
-        return null;
+        return droppedByDrill(slept, tick);
     };
 
     let lists = 0;
     let awake = off[0] !== 1;
+    // over a full container with the part that its last drop left: it waits there for room, switched off too
+    let left_part = false;
     let woken_at_sink = 0, woken_at_source = 0, away = 0, alarm_count = 0, enabled = 0, waiting = 0;
     for (let tick = 1; tick < to_tick; tick++) {
         const counting = tick >= first;
         const updated_off = off[tick - 1] === 1;
+        if (held[tick] !== held[tick - 1]) {
+            left_part = Boolean(inserter.sink_container_id) && held[tick] > 0 && held[tick] < held[tick - 1];
+        }
         let woke: WatchedEnd | null = null;
-        if (lists !== 0 && inserter.takes_from_container === true && held[tick] > held[tick - 1]) {
-            // it takes in this tick's update, so a drop into the container woke it in an earlier tick, which is not counted:
-            // an empty hand is shown waiting until then. This update can end in a sleep of its own
+        if (lists !== 0 && from_container && held[tick] > held[tick - 1]) {
+            // it takes in this tick's update, so a drop that is not known here woke it in an earlier tick (a drill's, in a
+            // recording of the game): an empty hand is shown waiting until then. This update can end in a sleep of its own
             lists = 0;
             awake = true;
         }
         if (lists !== 0) {
-            // asleep when the tick began: the first alarm on one of its lists wakes it, an inserter's before a machine's
+            // asleep when the tick began: the first alarm on one of its lists wakes it, an inserter's before a machine's before
+            // a drill's
             woke_in = JOIN_INSERTERS;
-            if ((lists & ON_SINK) !== 0 && taken_by[tick] === 1) {
+            if ((lists & ON_SINK) !== 0 && taken_by[tick] === 1 || (lists & ON_SINK_CONTAINER) !== 0 && sink_changed?.[tick] === 1) {
                 woke = "sink";
-            } else if ((lists & ON_SOURCE) !== 0 && source_fuel?.[tick] === true) {
+            } else if ((lists & ON_SOURCE) !== 0 && source_fuel?.[tick] === true || (lists & ON_SOURCE_CONTAINER) !== 0 && source_changed?.[tick] === 1) {
                 woke = "source";
             } else {
                 woke_in = JOIN_MACHINES;
-                if ((lists & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1) {
+                if ((lists & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1 || (lists & ON_SINK_CONTAINER) !== 0 && sink_placings?.[tick] === 1) {
                     woke = "sink";
                 } else if ((lists & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm[tick] === 1) {
                     woke = "source";
+                } else {
+                    woke = droppedByDrill(lists, tick);
                 }
             }
-            const woken_by_drop = inserter.takes_from_container === true && held[tick] > 0 && off[tick] !== 1 && watched[tick] === WATCHED_NONE;
+            const woken_by_drop = from_container && held[tick] > 0 && off[tick] !== 1 && waits[tick] === WATCHED_NONE;
             if (woke !== null || held[tick] !== held[tick - 1] || woken_by_drop) {
                 // woken, or its hand moved: on the update list again (a list nothing here reads, a belt's, woke it), or
-                // shown working with a part hand: a drop into the container it takes from woke it, which is not counted
+                // shown working with a part hand: a drop into the container it takes from woke it that is not known here
                 lists = 0;
                 awake = true;
             }
         } else if (awake) {
-            if (updated_off) {
+            if (left_part && (updated_off || off[tick] === 1)) {
+                woke = alarmedAfter(ON_SINK_CONTAINER, tick);
+                if (woke === null) {
+                    lists = ON_SINK_CONTAINER;
+                    awake = false;
+                }
+            } else if (updated_off) {
                 // an update that finds it disabled leaves it on no list, once a full hand is dropped and the arm is back
                 awake = armAway(tick) || full(tick);
-            } else if (watched[tick] !== WATCHED_NONE) {
+            } else if (waits[tick] !== WATCHED_NONE) {
                 // shown waiting after its update: asleep, unless its arm is still away, and woken again by an alarm later in
                 // the tick
                 const slept = sleepOf(tick);
@@ -432,12 +513,13 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
 
 /**
  * What alarmed the list of a wake-up: the machine (a craft start or a fuel item taken on its input list, a result on its
- * output list), or another inserter (a take from the machine's output on its input list, fuel put in on its output list)
+ * output list), also a drill that drops into the container, or another inserter (a take from the machine's output on its
+ * input list, fuel put in on its output list, a take or a drop at the container)
  */
 export type WakeCause = "machine" | "inserter";
 
 
-/** Called once for each wake-up counted, with the tick it happens in, the end whose machine woke the inserter, and what alarmed that list */
+/** Called once for each wake-up counted, with the tick it happens in, the end whose machine or container woke the inserter, and what alarmed that list */
 export type WakeListener = (inserter_id: string, tick: number, end: WatchedEnd, by: WakeCause) => void;
 
 
@@ -453,7 +535,8 @@ export type WakeListener = (inserter_id: string, tick: number, end: WatchedEnd, 
  * payouts. A machine that places its results itself wakes the inserters that take them when it places one, into its own
  * output or into its result target (a chest), and not when a craft gives none (rule 18; recorded on a recycler on scrap,
  * a stack inserter waiting with a part hand showed working in each of 1,708 ticks a result of another item came,
- * and in none of 1,198 in which a craft gave nothing). Any other belt and chest finishes no crafts and wakes no one here.
+ * and in none of 1,198 in which a craft gave nothing). At a container the takes and
+ * drops of the other inserters and the drops of drills wake those that wait there (`countKeptLists`); a belt wakes no one here.
  * An inserter whose arm is away, swinging back from a drop that emptied its hand, is on no list whatever state it shows
  * (where the hand and the turn are given): those alarms are kept apart (`uncounted_per_minute`).
  * The rule "kept-lists" (`countKeptLists`) works out the lists each inserter is on.
@@ -526,8 +609,14 @@ export interface InserterEnds {
     sink_machine_id: string | null;
     /** The machine whose result target the inserter takes from (see WatchingInserter) */
     source_placer_id?: string | null;
-    /** Whether it takes from a container that can run empty (see WatchingInserter) */
-    takes_from_container?: boolean;
+    /** The machine whose result target the inserter puts into (see WatchingInserter) */
+    sink_placer_id?: string | null;
+    /** The containers it takes from and puts into, where they can run empty or full (see WatchingInserter) */
+    source_container_id?: string | null;
+    sink_container_id?: string | null;
+    /** Whether each take and each drop there wakes all that wait, as at a car and a tank (see WatchingInserter) */
+    source_container_wakes_all?: boolean;
+    sink_container_wakes_all?: boolean;
     /** The ticks its arm is away after a drop that empties its hand (see WatchingInserter, returnTicksOf) */
     return_ticks?: number;
     /** The most its hand holds of an item (see WatchingInserter) */
@@ -556,6 +645,9 @@ function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): {
             ...end, states: series.factorio_state, held: series.held,
             ...(series.held_item.length > 0 && { held_item: series.held_item }),
             ...(series.drop_room !== undefined && { drop_room: series.drop_room }),
+            ...(series.drill_drops !== undefined && { drill_drops: series.drill_drops }),
+            ...(series.sink_drill_drops !== undefined && { sink_drill_drops: series.sink_drill_drops }),
+            ...(series.waits_for_room !== undefined && { waits_for_room: series.waits_for_room }),
         }];
     });
     const machines: WatchedMachine[] = stock.machines.map(machine => ({
@@ -573,14 +665,14 @@ function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): {
 
 /**
  * A ghost wakeup of a run: an alarm that woke an inserter the clock had switched off while it was asleep on a machine's
- * list (a switch-off sends no alarm, so it kept the list; see `countKeptLists`). The update the alarm brings finds the
+ * or a container's list (a switch-off sends no alarm, so it kept the list; see `countKeptLists`). The update the alarm brings finds the
  * inserter disabled and does nothing else.
  */
 export interface GhostWakeUp {
     inserter_id: string;
     /** The tick of the wakeup */
     tick: number;
-    /** The end whose machine woke it */
+    /** The end whose machine or container woke it */
     end: WatchedEnd;
     /** The first tick the inserter showed disabled, of the switch-off before the wakeup: its update in that tick was its last enabled one */
     switched_off: number;
