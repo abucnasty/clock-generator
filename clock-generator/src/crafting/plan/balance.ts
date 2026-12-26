@@ -115,14 +115,14 @@ interface MadeSeed extends SeedBase {
     readonly output_shares?: ReadonlyMap<string, Fraction>;
     /** The hand the output swings are counted in */
     readonly hand: number;
-    /** Ticks of the cycle, for what consumers outside the build take off export belts; absent: none is drawn */
-    readonly cycle_ticks?: number;
+    /** Ticks of the cycle, exact, for what consumers outside the build take off export belts; absent: none is drawn */
+    readonly cycle_ticks?: Fraction;
 }
 
 interface FluidSeed extends SeedBase {
     readonly counts: "fluid";
     readonly outputs: readonly { readonly machine: string; readonly amount: Fraction }[];
-    readonly cycle_ticks: number;
+    readonly cycle_ticks: Fraction;
 }
 
 /** What the target's edges move a cycle, for a target that counts an item destroyed */
@@ -399,8 +399,7 @@ function containerFillersOf(
         let total = fraction(0);
         for (const take of taken) {
             if (!carries(view, filler, take.item)) continue;
-            // the ratio of the hands as a number, as the plan has always counted it
-            const hands = take.hands.divide(sharing).multiply(downstreamHand(take.item) / handOf(view, filler, take.item));
+            const hands = take.hands.divide(sharing).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, hands });
             total = total.add(hands);
         }

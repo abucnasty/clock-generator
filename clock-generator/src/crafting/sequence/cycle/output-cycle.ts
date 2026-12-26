@@ -216,7 +216,7 @@ function createFluidPlan(target: TargetProductionRate, machines: readonly Machin
     return {
         total_duration,
         total_duration_ticks: ticks,
-        entity_transfer_map: transfersOfBalance(fluidTargetBalance(machines, registry, config, total_duration.ticks), registry),
+        entity_transfer_map: transfersOfBalance(fluidTargetBalance(machines, registry, config, ticks), registry),
         production_rate: target,
         fluid_per_cycle,
         fractional_swings_enabled: false,
@@ -331,7 +331,7 @@ function createMadePlan(
         config,
         swings_per_cycle,
         output_stack_size,
-        final_window_cycle_duration.ticks,
+        final_window_cycle_ticks,
         shares,
     );
     const transfers = (shares?: ReadonlyMap<string, Fraction>) => transfersOfBalance(balance(shares), entity_registry);

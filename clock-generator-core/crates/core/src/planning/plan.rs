@@ -717,9 +717,7 @@ impl View<'_> {
                 if !self.carries(&filler, item) {
                     continue;
                 }
-                // the ratio of the hands as a number, as the plan has always counted it
-                let ratio = self.hand_of(downstream, item)? / self.hand_of(&filler, item)?;
-                let hands = hands.div(&parse(sharing)?)?.mul(&parse(ratio)?)?;
+                let hands = hands.div(&parse(sharing)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(&filler, item)?)?)?;
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;
             }
@@ -993,8 +991,8 @@ struct MadeBalance {
     made: Asked,
 }
 
-/// balanceMade; `cycle_ticks` the seed's (`Duration.ofTicks` of the window cycle's decimal), for the export belts
-fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: f64,
+/// balanceMade; `cycle_ticks` the seed's, exact, for the export belts
+fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: &Fraction,
     shares: &std::collections::HashMap<&str, Fraction>) -> Res<MadeBalance> {
     let mut listing = Listing::default();
     let mut direct = Asked::new();
@@ -1016,7 +1014,7 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
     finish_made_balance(view, listing, direct, cycle_ticks)
 }
 
-fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: f64) -> Res<MadeBalance> {
+fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: &Fraction) -> Res<MadeBalance> {
     // export belts (balance.ts 601-614): what consumers outside the build take off them, one entry a listed lane with a
     // consumption, from the fillers other than the target's own, in hands of 1 downstream
     let output_machines: Vec<String> = direct.iter().map(|(machine, _)| machine.clone()).collect();
@@ -1025,7 +1023,7 @@ fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cyc
         let mut consumed: Vec<(ItemRef, Fraction)> = Vec::new();
         for (lane_item, consumption) in lanes {
             if let (Some(lane_item), Some(c)) = (lane_item, consumption.filter(|&c| c > 0.0)) {
-                consumed.push((lane_item.clone(), parse(c)?.mul(&parse(cycle_ticks)?)?.div(&parse(60.0)?)?));
+                consumed.push((lane_item.clone(), parse(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?));
             }
         }
         if !consumed.is_empty() {
@@ -1156,8 +1154,8 @@ pub fn plan_of(
         let mut fewest: Option<Fraction> = None;
         for (m, a) in targets.iter().zip(&output_inserters) {
             let index = b.machines.iter().position(|x| x.key == m.key).expect("a machine");
-            let crafted = crafts[index] as f64 * main_per_craft(m)?.to_decimal();
-            let swings = parse(crafted)?.div(&parse(a.hand_for(item))?)?;
+            let crafted = main_per_craft(m)?.mul(&parse(crafts[index] as f64)?)?;
+            let swings = crafted.div(&parse(a.hand_for(item))?)?;
             if fewest.is_none_or(|f| swings.to_decimal() < f.to_decimal()) {
                 fewest = Some(swings);
             }
@@ -1248,7 +1246,7 @@ pub fn plan_of(
     }
     let groups = output_shares::recipe_shares_of(b, &targets, stack)?;
     let balance = |shares: &std::collections::HashMap<&str, Fraction>| {
-        balance_made(&view, item, &seeds, &swings, stack, total_duration_ticks.to_decimal(), shares)
+        balance_made(&view, item, &seeds, &swings, stack, &total_duration_ticks, shares)
     };
     let all_output_inserters = all.iter().map(|a| a.key.clone()).collect::<Vec<_>>();
     let transfers = if o.equal_output_shares && !groups.is_empty() {
@@ -1347,7 +1345,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         }
         payout_cycles = exact_cycle_lcm(payout_cycles, total_duration_ticks.denominator(), s.exact.unwrap_or((s.items_per_second, 1.0)))?;
     }
-    let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, total_duration_ticks.to_decimal())?.transfers);
+    let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, &total_duration_ticks)?.transfers);
     for machine in targets {
         for item in &machine.outputs[1..] {
             let mut remaining = per_craft(item, machine.productivity)?;
