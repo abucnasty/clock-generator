@@ -372,7 +372,6 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
     let belt_lanes = &belts[*belt].lanes;
     // a hand on its way to a stack goes for that one while it stands in reach, also when another one comes into reach
     if let Some((arm, (index, before))) = ins.arm.as_mut().and_then(|arm| arm.went_for(tick - 1).map(|stack| (arm, stack))) {
-        arm.lock = None;
         let lane = &mut lanes[belt_lanes[index]];
         if ins.held.is_some() && lane.item == Some(item) {
             let stock = &mut all_stocks[stocks[index]];
@@ -1264,31 +1263,45 @@ mod tests {
 
     #[test]
     fn a_calibrated_arm_gives_its_stack_up_while_the_supply_is_withheld() {
-        let (mut w, k) = part_hand_over_empty_lanes("stack-inserter", "legendary", 4.0);
-        let Pickup::Belt { belt, ref stocks, .. } = w.inserters[k].pickup else { unreachable!() };
-        let (near, far) = (stocks[0], stocks[1]);
-        let iron = w.inserters[k].items[0];
-        let fed = |stacks: Vec<(f64, f64)>| Stock::Fed { stacks, speed: 8.0, length: 256.0, dead_end: false, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY };
-        w.belts.stocks[near] = fed(vec![(304.0, 4.0)]);
-        w.belts.stocks[far] = fed(vec![(240.0, 4.0), (304.0, 4.0)]);
-        let arm = w.inserters[k].arm.as_mut().expect("the calibrated arm");
-        (arm.radius, arm.last_move_tick) = (Some(100.0), 0.0);
-        w.run_tick().unwrap();
-        assert_eq!(w.inserters[k].arm.as_ref().unwrap().lock, Some((1, 232.0)), "it goes for the first stack of the far lane");
-        w.belts.belts[belt].withheld[iron] = true;
-        for _ in 2..=8 { w.run_tick().unwrap(); }
-        assert_eq!(w.inserters[k].held, Some((iron, 4.0)));
-        w.belts.belts[belt].withheld[iron] = false;
-        // now a stack of each lane is at 232, the far one the stack behind, and the arm is between the two
-        w.inserters[k].arm.as_mut().unwrap().radius = Some(275.0);
-        w.run_tick().unwrap();
-        assert_eq!(w.inserters[k].held, Some((iron, 8.0)));
-        let mut standing = |stock: usize| {
-            let mut stacks = Vec::new();
-            w.belts.stocks[stock].stacks_with(9, &mut [], &mut stacks);
-            stacks
-        };
-        assert_eq!((standing(near), standing(far)), (vec![], vec![(168.0, 4.0), (232.0, 4.0)]), "it takes the near lane's stack");
+        // the near lane's stacks at tick 0, and what stands on each lane after ticks 9 and 10: the arm takes from the near one
+        type Stacks = Vec<(f64, f64)>;
+        let cases: [(Stacks, [[Stacks; 2]; 2]); 2] = [
+            // at tick 9 a stack of each lane is at 232, the far one the stack behind the one the arm went for
+            (vec![(304.0, 4.0)], [[vec![], vec![(168.0, 4.0), (232.0, 4.0)]], [vec![], vec![(160.0, 4.0)]]]),
+            // at tick 9 the near stack is reached at once, at tick 10 the far stack behind is where the old one could have come to
+            (vec![(264.0, 4.0), (328.0, 4.0)], [[vec![], vec![(168.0, 4.0), (232.0, 4.0)]], [vec![], vec![(160.0, 4.0), (224.0, 4.0)]]]),
+        ];
+        for (near_stacks, after) in cases {
+            let (mut w, k) = part_hand_over_empty_lanes("stack-inserter", "legendary", 4.0);
+            let Pickup::Belt { belt, ref stocks, .. } = w.inserters[k].pickup else { unreachable!() };
+            let lanes = [stocks[0], stocks[1]];
+            let iron = w.inserters[k].items[0];
+            let fed = |stacks: Stacks| Stock::Fed { stacks, speed: 8.0, length: 256.0, dead_end: false, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY };
+            w.belts.stocks[lanes[0]] = fed(near_stacks);
+            w.belts.stocks[lanes[1]] = fed(vec![(240.0, 4.0), (304.0, 4.0)]);
+            let arm = w.inserters[k].arm.as_mut().expect("the calibrated arm");
+            // too far in for a stack of either lane
+            (arm.radius, arm.last_move_tick) = (Some(100.0), 0.0);
+            arm.lock = Some((1, 240.0));
+            w.run_tick().unwrap();
+            assert_eq!(w.inserters[k].arm.as_ref().unwrap().went_for(1), Some((1, 232.0)), "it goes on to the far lane's first stack");
+            w.belts.belts[belt].withheld[iron] = true;
+            for _ in 2..=8 { w.run_tick().unwrap(); }
+            assert_eq!(w.inserters[k].held, Some((iron, 4.0)));
+            w.belts.belts[belt].withheld[iron] = false;
+            // between the two lanes
+            w.inserters[k].arm.as_mut().unwrap().radius = Some(275.0);
+            for (tick, expected) in (9..).zip(after) {
+                w.run_tick().unwrap();
+                assert_eq!(w.inserters[k].arm.as_ref().unwrap().went_for(tick), None, "tick {tick}");
+                let standing = lanes.map(|stock| {
+                    let mut stacks = Vec::new();
+                    w.belts.stocks[stock].stacks_with(tick, &mut [], &mut stacks);
+                    stacks
+                });
+                assert_eq!(standing, expected, "tick {tick}");
+            }
+        }
     }
 
     #[test]

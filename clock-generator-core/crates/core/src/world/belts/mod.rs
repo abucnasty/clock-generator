@@ -605,7 +605,8 @@ pub struct Arm {
     pub extension: f64,
     pub radius: Option<f64>,
     pub last_move_tick: f64,
-    /// The stack a hand is still on its way to: (lane index, its position at `last_move_tick`)
+    /// The stack a hand is still on its way to: (lane index, its position at `last_move_tick`). Every move ends it
+    /// (`try_collect`), and who moved the arm sets it again; `went_for` reads it.
     pub lock: Option<(usize, f64)>,
 }
 
@@ -617,6 +618,7 @@ impl Arm {
     }
 
     pub fn try_collect(&mut self, tick: i64, target: f64, new_hand: bool) -> bool {
+        self.lock = None;
         let now = tick as f64;
         let Some(mut radius) = self.radius.filter(|_| !new_hand) else {
             self.radius = Some(target);
