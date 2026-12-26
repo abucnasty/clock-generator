@@ -212,7 +212,7 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
         expect(translations[1].y).toBe(translations[0].y);
         const bends = recording.inserters.filter((row: any) => row.source.pickup_layout === 'bend-right-upstream');
         expect(bends).toHaveLength(2);
-        expect(bends.every((row: any) => row.source.pickup_capture?.status === 'supported' && row.source.pickup_capture.model_version === 3)).toBe(true);
+        expect(bends.every((row: any) => row.source.pickup_capture?.status === 'supported' && row.source.pickup_capture.model_version === 4)).toBe(true);
         expect(new Set(bends.map((row: any) => wired.find(w => w.unit_number === row.unit_number)?.inserter)).size, 'both curved pickups are one id, one in each copy').toBe(1);
         // (a cold recording starts before the recyclers have chosen a recipe, so it cannot name their targets)
         if (!run.cold) {

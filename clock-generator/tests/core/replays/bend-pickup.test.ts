@@ -22,7 +22,7 @@ function config(item: string, inside: ItemRef | null = itemRef("superconductor")
         setpoint: { item: { name: "supercapacitor", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: { name: "supercapacitor", quality: 'normal' as const }, crafting_speed: 89.625, productivity: 175 }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
-            source: { type: "belt", id: 1, pickup_layout: "bend-right-upstream", near_lane: 1 },
+            source: { type: "belt", id: 1, pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2], near_lane: 1 },
             sink: { type: "machine", id: 1 }, filters: [itemRef(item)] }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [
             { ingredient: inside, stack_size: 4, lane_end: { kind: "infinite" } },
@@ -64,6 +64,19 @@ type Row69Clip = {
 };
 const row69 = readCommittedJson(path.join(BEND, "row69-first-grabs.json.zst")) as { version: string; trials: Row69Clip[] };
 
+/**
+ * The game works out which line an inserter searches first when the inserter finds its belt itself. In the row69 recordings a
+ * script gave the inserter its belt, so its first grab searched line 1, and only the later ones the bend's own first line.
+ * A simulated inserter always finds its belt itself. Where the bend's own first line is line 2, line 2 is therefore empty
+ * until the first grab. Where it is line 1, both ways give line 1, so both lines keep their stock and the first grab tests
+ * the choice.
+ */
+const line1Only = (clip: { case: string; stock: number[][][] }, line: number) =>
+    line === 1 || !clip.stock[0].length || firstLine(clip.case) === 1 ? clip.stock[line - 1] : [];
+
+/** The bend's own first line: the outer one, and the inner one where the belt ends. Line 1 is the outer line of a right bend. */
+const firstLine = (name: string) => name.startsWith("right-") === !name.includes("-south-") ? 1 : 2;
+
 test.each(row69.trials)("replays the first grab in $case", clip => {
     const positioned = clip.case.includes("positioned");
     // both lines are configured lanes; a line the trial leaves without stock is an empty lane
@@ -83,7 +96,7 @@ test.each(row69.trials)("replays the first grab in $case", clip => {
         chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } }],
     };
     const steps: PartStep[] = physical.map((line, lane) => ({
-        seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end: false },
+        seed_fed: { inserter: INSERTER, lane, stacks: line1Only(clip, line), dead_end: false },
     }));
     const parts = clip.grab.tick;
     const wanted = physical.indexOf(clip.grab.line);
@@ -127,7 +140,13 @@ type BendTrial = {
 };
 const full = readCommittedJson(path.join(BEND, "row69-grabs.json.zst")) as { version: string; ticks: number; trials: BendTrial[] };
 
-test.each(full.trials)("replays all grabs in $case", clip => {
+/** The inserter finds its belt itself: legendary stack inserters released on the stock of the moving-matched trials */
+const found = readCommittedJson(path.join(BEND, "found-target-grabs.json.zst")) as typeof full;
+
+/** How far a stack moves on a turbo belt in a tick, in 1/256 tile */
+const TURBO_STEP = 32;
+
+function replayGrabs(clip: BendTrial, ticks: number, script_gave_target: boolean) {
     const positioned = clip.case.includes("positioned");
     const dead_end = clip.case.includes("backed") || clip.case.includes("-south-");
     // both lines are configured lanes; a line the trial leaves without stock is an empty lane
@@ -146,13 +165,14 @@ test.each(full.trials)("replays all grabs in $case", clip => {
         }],
         chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } }],
     };
-    const seeds: PartStep[] = physical.map((line, lane) => ({
-        seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end },
-    }));
-    const steps = [...seeds];
+    const seedsOf = (stocks: number[][][]): PartStep[] => stocks.map((stacks, lane) => ({ seed_fed: { inserter: INSERTER, lane, stacks, dead_end } }));
+    const seeds = seedsOf(clip.stock);
+    const waits = script_gave_target && !positioned && firstLine(clip.case) === 2 && clip.stock.every(stacks => stacks.length > 0);
+    const first_grab = clip.grabs[0][0];
+    const steps = waits ? seedsOf([clip.stock[0], []]) : [...seeds];
     const reads: number[] = [];
     const lines = physical.map((_, lane) => ({ line: { inserter: INSERTER, lane } }));
-    for (let tick = 1; tick <= full.ticks; tick++) {
+    for (let tick = 1; tick <= ticks; tick++) {
         if (positioned && tick > 1) steps.push(...seeds);
         steps.push({ probe_tick: { tick, inserters: false } });
         for (const [line, position, count] of clip.feed[tick] ?? []) {
@@ -161,6 +181,10 @@ test.each(full.trials)("replays all grabs in $case", clip => {
         }
         reads.push(steps.length);
         steps.push(...lines, { update: { inserter: INSERTER } }, ...lines);
+        if (waits && tick === first_grab) {
+            const moved = clip.stock[1].map(([position, count]) => [position - TURBO_STEP * tick, count]);
+            steps.push({ seed_fed: { inserter: INSERTER, lane: 1, stacks: moved, dead_end } });
+        }
     }
     const { answers, build } = askCorePart(config, steps);
     expect(pickupOf(build).lengths).toEqual(physical.map(line => clip.lengths[line - 1]));
@@ -181,18 +205,23 @@ test.each(full.trials)("replays all grabs in $case", clip => {
         expect(observed.position, at).toBeLessThanOrEqual(high);
     }
     expect(grabs).toHaveLength(clip.grabs.length);
-});
+}
+
+test.each(full.trials)("replays all grabs in $case", clip => replayGrabs(clip, full.ticks, true));
+
+test.each(found.trials)("replays the first grabs of an inserter that finds its belt itself in $case", clip => replayGrabs(clip, found.ticks, false));
 
 test("the core's right-bend lane lengths and arm radius match the two recorded native arcs", () => {
     const { build } = askCorePart(config("superconductor"), []);
     const { lengths, radius } = pickupOf(build);
     expect(lengths.map(length => length / 256)).toEqual(native.line_lengths);
     expect(radius[0][0]).toBeCloseTo(Math.hypot(60, 384));
-    expect(radius[1][0]).toBeCloseTo(Math.hypot(-60, 384));
+    // the inner lane runs 67.84 units from the corner, cut off to 67
+    expect(radius[1][0]).toBeCloseTo(Math.hypot(-61, 384));
 });
 
 /** A clip's frames on the core after the seed steps: the hand each frame, checking the arm's radius where it grabbed */
-function replay(clip: Clip, seed: PartStep[], tolerance: number, label: string) {
+function replay(clip: Clip, seed: PartStep[], label: string) {
     const steps: PartStep[] = [...seed];
     for (const frame of clip.frames) {
         if (frame.tick > 0) {
@@ -209,9 +238,11 @@ function replay(clip: Clip, seed: PartStep[], tolerance: number, label: string) 
             const stack = (answers[k++] as PartStock).peek;
             hand = answers[k++] as PartHand;
             if (hand.quantity > before) {
-                const observed_radius = Math.hypot(frame.hand[0], frame.hand[1] + 256);
-                const modeled_radius = radius[clip.lane - 1][stack![0]];
-                expect(Math.abs(modeled_radius - observed_radius), `native hand radius at ${clip.game_tick}/${frame.tick}`).toBeLessThan(tolerance);
+                // the recording cuts the hand's place off to whole units on each axis: the hand is less than one unit further out
+                const [side, ahead] = [Math.abs(frame.hand[0]), frame.hand[1] + 256], rounding = 1e-3;
+                const modeled_radius = radius[clip.lane - 1][stack![0]], at = `native hand radius at ${clip.game_tick}/${frame.tick}`;
+                expect(modeled_radius, at).toBeGreaterThan(Math.hypot(side, ahead) - rounding);
+                expect(modeled_radius, at).toBeLessThan(Math.hypot(side + 1, ahead + 1) + rounding);
             }
         } else hand = answers[k++] as PartHand;
         expect(hand.quantity, `${label}${clip.item} at native ${clip.game_tick}, collection tick ${frame.tick}`).toBe(frame.held);
@@ -223,7 +254,7 @@ test("the core's curved pickup matches all 170 native hands from observed full s
     expect(native.clips).toHaveLength(170);
     const durations: Record<string, number[]> = {};
     for (const clip of native.clips) {
-        replay(clip, clip.stock.map((stock, lane) => ({ seed_stock: { inserter: INSERTER, lane, head_offset: stock[0][0] } })), 1, "");
+        replay(clip, clip.stock.map((stock, lane) => ({ seed_stock: { inserter: INSERTER, lane, head_offset: stock[0][0] } })), "");
         (durations[clip.item] ??= []).push(clip.frames.at(-1)!.tick);
     }
     expect(new Set(durations.superconductor)).toEqual(new Set([4]));
@@ -238,7 +269,7 @@ test("the core's curved pickup matches 1,039 full-moving native hands with their
     expect(Object.values(moving.motion).every(value => value.moving_stack_ticks > 0 && value.stationary_stack_ticks === 0)).toBe(true);
     const durations: Record<string, number[]> = {};
     for (const clip of moving.clips) {
-        replay(clip, clip.stock.map((stock, lane) => ({ seed_phase: { inserter: INSERTER, lane, phase: (stock[0][0] % 64) / 8 } })), 2, "moving ");
+        replay(clip, clip.stock.map((stock, lane) => ({ seed_phase: { inserter: INSERTER, lane, phase: (stock[0][0] % 64) / 8 } })), "moving ");
         (durations[clip.item] ??= []).push(clip.frames.at(-1)!.tick);
     }
     expect(new Set(durations.superconductor)).toEqual(new Set([4]));

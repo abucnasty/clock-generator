@@ -2,7 +2,7 @@ import { Entity } from "../entities";
 import {expect, test} from "vitest";
 import {ConfigSchema} from "./schema";
 import {withEveryLaneEnd} from "../entities/traits/lane-ends";
-import {BELT_PICKUP_LAYOUTS, pickupLengthForLayout, usesMappedBend} from "../common/belt-pickup-layout";
+import {BELT_PICKUP_LAYOUTS, isBendPickup, pickupLengthForLayout} from "../common/belt-pickup-layout";
 import {createEntityRegistryFromConfig} from "../crafting/sequence/config-registry";
 import { isDeadEnd } from "../entities/traits/lane-facts";
 
@@ -17,7 +17,7 @@ function config(source: object) {
 
 for (const layout of BELT_PICKUP_LAYOUTS.filter(layout => layout !== "front-straight-end")) test(`explicit ${layout} layout supplies reach independently of supply motion`, () => {
     for (const backed of layout.endsWith("-terminal") ? [true] : [false, true]) {
-        const parsed = withEveryLaneEnd(ConfigSchema.parse(config({pickup_layout: layout, near_lane: 1, ...(usesMappedBend(layout) && {pickup_lane_lines: [1, 2]})})), backed ? "dead_end" : "infinite");
+        const parsed = withEveryLaneEnd(ConfigSchema.parse(config({pickup_layout: layout, near_lane: 1, ...(isBendPickup(layout) && {pickup_lane_lines: [1, 2]})})), backed ? "dead_end" : "infinite");
         expect(parsed.inserters[0].source).toMatchObject({pickup_layout: layout, pickup_length: pickupLengthForLayout(layout)});
         const input = createEntityRegistryFromConfig(parsed).getAll().filter(Entity.isInserter)[0];
         expect(input.pickup_layout).toBe(layout);
@@ -52,9 +52,9 @@ test("capture model 2 needs explicit layout and consistent geometry", () => {
 });
 
 
-test("right-bend capture requires the measured approach, lane and new capture model", () => {
-    const capture = {status: "supported", model: "belt", model_version: 3, entity_type: "transport-belt"};
-    const source = {pickup_layout: "bend-right-upstream", near_lane: 1, pickup_capture: capture};
+test("a bend capture requires its layout, its physical lines and its own capture version", () => {
+    const capture = {status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt"};
+    const source = {pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2], near_lane: 1, pickup_capture: capture};
     expect(() => createEntityRegistryFromConfig(ConfigSchema.parse(config(source)))).not.toThrow();
     expect(ConfigSchema.safeParse(config({...source, near_lane: 2})).success).toBe(false);
     expect(ConfigSchema.safeParse(config({...source, pickup_capture: {...capture, model_version: 2}})).success).toBe(false);
@@ -64,9 +64,9 @@ test("right-bend capture requires the measured approach, lane and new capture mo
 
 
 test("a manual right-bend layout refuses belt tiers outside its measured timing", () => {
-    const parsed = ConfigSchema.parse(config({pickup_layout: "bend-right-upstream", near_lane: 1}));
+    const parsed = ConfigSchema.parse(config({pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2], near_lane: 1}));
     parsed.belts[0].type = "express-transport-belt";
-    expect(() => createEntityRegistryFromConfig(parsed)).toThrow("calibrated for turbo belts only");
+    expect(() => createEntityRegistryFromConfig(parsed)).toThrow("This bend pickup requires a turbo belt.");
 });
 
 const left_open = {

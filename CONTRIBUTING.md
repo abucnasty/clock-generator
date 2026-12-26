@@ -347,7 +347,10 @@ sample or fixture and every clock it weighed (verdict, holds, rate, window cycle
 generates the jobs, all but one on most pull requests into `master` (below), in two shards (`Rec 1/2` and `Rec 2/2`, dealt out by the seconds each job took on a runner,
 `clock-generator/ci/record-durations.json`), joins them and compares them with the committed files field by field; a difference fails with a table of job,
 field, before and after in the job summary. The check runs on every pull request to `master` or `prod` that changes more than documentation, and reports
-success on one that changes documentation only. Its name is stable so that it can be a required check. Its runtime is at least that of the slowest job.
+success on one that changes documentation only. Its name is stable so that it can be a required check.
+It also compares the ticks that the jobs and their checks simulate with those of the last release (`clock-generator/ci/record-ticks.json`) and only warns, above
++10 % in total or +25 % in a build that had at least 5 million: a tick that itself becomes slower is not seen, and a new check of the jobs raises the number without making Generate slower.
+Its runtime is at least that of the slowest job.
 After a change to the jobs or the engine, refresh the durations with
 `node scripts/ci/update-record-durations.js <dir of the downloaded record-jobs-* artifacts of a run>`. The record of a pull request takes two
 runners, the `shard` list of the `record-shards` job in `.github/workflows/test.yml`. `scripts/blast/shard.py plan <_jobs.json> ci/record-durations.json <count> --builds pull-request` prints the
@@ -590,11 +593,12 @@ release can start from any commit of it.
    the entry of its description into the dated section. Preview the branch, at an address that only a new start of this command changes:
    `gh workflow run preview-release.yml -f branch=release/<slug>`.
 7. Check that the branch still contains `prod` (`git fetch origin && git merge-base --is-ancestor origin/prod HEAD`); if not, merge
-   `prod` into it. Open a pull request into `prod` titled `release: x.y.z, ...`, with the `release.md` template.
+   `prod` into it. Open a pull request into `prod` titled `release: x.y.z, ...`, with the `release.md` template. From the job files of
+   its record run, make `clock-generator/ci/record-ticks.json` again ([Release a version](docs/maintainer/release-a-version.md), step 8).
 8. abucnasty merges it, with a merge commit. The merge releases.
 9. Return the version to `master`: make `chore/return-<version>` from `master` and run `git merge origin/prod`. Bring the
    changelog back as `prod` has it: `git checkout origin/prod -- CHANGELOG.md`. In any other file with a conflict keep what
-   `master` has. `git diff --stat origin/master` then shows the changelog and the version files only. Check that nothing unreleased
+   `master` has. `git diff --stat origin/master` then shows the changelog, the version files and `clock-generator/ci/record-ticks.json` only. Check that nothing unreleased
    gets lost: a line that `git diff origin/prod...origin/master -- CHANGELOG.md` adds under `[Unreleased]` was not released, so put
    it back there. `git diff origin/prod -- CHANGELOG.md` may then show only such lines. The `Closes #n` lines of the release go
    into this pull request, because GitHub closes an issue only from a pull request into `master`. Merge the

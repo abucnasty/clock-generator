@@ -9,7 +9,7 @@
 import fs from "fs";
 import path from "path";
 import { itemRef } from "../../../src/data/item-ref";
-import { pickupLengthForLayout, type BeltPickupLayout } from "../../../src/common/belt-pickup-layout";
+import { pickupLaneLength, pickupLengthForLayout, type BeltPickupLayout } from "../../../src/common/belt-pickup-layout";
 import { ConfigSchema } from "../../../src/config/schema";
 import type { Config } from "../../../src/config";
 import { game_fixture_paths } from "../../game/helpers/fixture-paths";
@@ -65,7 +65,7 @@ export interface TwoItems {
 export interface KindTrace extends Partial<TwoItems> {
     id: string;
     key: KindKey;
-    settings: { warmup: number; feed_every: number; window: [number, number] | null };
+    settings: { warmup: number; feed_every: number; window: [number, number] | null; /** The game mirrored its inserters */ mirrored?: true };
     near: 0 | 1;
     speed: number;
     own: [number, number];
@@ -147,6 +147,12 @@ export const RECORDED_TWO_ITEMS = { items: ["steel-plate", "iron-gear-wheel"], s
 /** The crafting speed of the machine that takes two items: the simulator's insertion limits rest on it */
 const TWO_ITEM_SINKS: Record<string, number> = { "assembling-machine-1": 0.5 };
 
+/** The belt source of a key's inserter. A bend names its physical lines, and the end of a straight belt that it is kept fed */
+function sourceOfKey({ layout }: KindKey, near: 0 | 1) {
+    return { type: "belt", id: 1, near_lane: near + 1, pickup_length: pickupLengthForLayout(layout), pickup_layout: layout,
+        ...(layout.startsWith("bend-") && { pickup_lane_lines: [1, 2] }), ...(layout === "front-straight-end" && { front_end_supply: "kept_fed" }) };
+}
+
 function configOfTwoItems(key: KindKey, near: 0 | 1, { items, sink }: { items: readonly [string, string]; sink: TwoItems["sink"] }): Config {
     const crafting_speed = TWO_ITEM_SINKS[sink.machine];
     if (crafting_speed === undefined) throw new Error(`no crafting speed for the sink ${sink.machine}`);
@@ -154,12 +160,12 @@ function configOfTwoItems(key: KindKey, near: 0 | 1, { items, sink }: { items: r
         setpoint: { item: itemRef(sink.recipe), items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: itemRef(sink.recipe), crafting_speed, productivity: 0 }],
         belts: [{ id: 1, type: key.belt, lanes: items.map(name => ({ ingredient: itemRef(name), stack_size: key.stack, lane_end: { kind: key.supply === "backed" ? "dead_end" : "infinite" } })) }],
-        inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: near + 1, pickup_length: pickupLengthForLayout(key.layout), pickup_layout: key.layout },
+        inserters: [{ id: 1, source: sourceOfKey(key, near),
             sink: { type: "machine", id: 1 }, prototype: key.kind, quality: key.quality, stack_size: key.hand }],
     }) as Config;
 }
 
-/** The config of a trace's key: one belt, the inserter beside it, a chest as the sink, or a machine for two items */
+/** The config of a trace's key: one belt, its inserter, a chest as the sink, or a machine for two items */
 export function configOfKey(key: KindKey, near: 0 | 1, two: { items: readonly [string, string]; sink: TwoItems["sink"] } = RECORDED_TWO_ITEMS): Config {
     if (key.lanes === "two-items") return configOfTwoItems(key, near, two);
     const fed = (lane: number) => key.lanes === "both" || (key.lanes === "near") === (lane === near);
@@ -168,7 +174,7 @@ export function configOfKey(key: KindKey, near: 0 | 1, two: { items: readonly [s
         setpoint: { item: IRON, items_per_second: 1, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: key.belt, lanes }],
-        inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: near + 1, pickup_length: pickupLengthForLayout(key.layout), pickup_layout: key.layout },
+        inserters: [{ id: 1, source: sourceOfKey(key, near),
             sink: { type: "chest", id: 1 }, prototype: key.kind, quality: key.quality, stack_size: key.hand, filters: [IRON] }],
         chests: [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: IRON, prototype: "steel-chest" }],
     }) as Config;
@@ -392,12 +398,16 @@ function handsOnProductLanes(trace: KindTrace, two: TwoItems, phases: [number, n
     return { held: [0, ...hands.map(hand => hand.quantity)], in_hand: [null, ...hands.map(({ item }) => item === null ? null : two.items.indexOf(item.name))] };
 }
 
-/** The stream phase of each lane at a moving trace's first sample: where its first stack stands in its 64/256 tile of spacing, in steps of 8; an empty lane has the other's */
+/**
+ * The stream phase of each lane at a moving trace's first sample: where its first stack stands in its 64/256 tile of spacing, in steps of 8; an empty lane has the other's.
+ * The stacks stand on whole steps upstream of a bend. Its arcs are 295 and 106 long, so on them each stack stands 7 or 2 past a step.
+ */
 function recordedPhases(trace: KindTrace): [number, number] {
+    const pastAStep = (lane: number) => trace.key.layout.startsWith("bend-") ? pickupLaneLength(trace.key.layout, lane + 1) * 256 % 8 : 0;
     const of = (line: number[]) => (line[0]! % 64) / 8;
     const nominal = of(trace.lines[0]!.find(line => line.length > 0)!);
     const phases = trace.lines[0]!.map(line => line.length === 0 ? nominal : of(line)) as [number, number];
-    if (!phases.every(Number.isInteger)) throw new Error(`${trace.id}: a first stack that is not on a step of the stream`);
+    if (!trace.lines[0]!.every((line, lane) => line.length === 0 || (line[0]! - pastAStep(lane)) % 8 === 0)) throw new Error(`${trace.id}: a first stack that is not on a step of the stream`);
     return phases;
 }
 
