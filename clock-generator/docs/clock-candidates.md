@@ -45,7 +45,8 @@ The trial transcripts and local benchmark tables behind this audit (#257) were n
 
 Coordinated Sources is the router that gives the inserters of each source the enable windows of another clock of the build
 (`src/crafting/candidates/coordinated-sources.ts`). A source is a machine, belt or chest that inserters take from. The generator makes
-it after every other clock, on the window cycle of the clock they recommend (and of a few others, below). It composes it from the stable clocks of the build, the
+it after the other clocks, on the window cycle of the clock they recommend (and of a few others, below). Only the clock for
+repeated groups and the clock of the output witness come after it. The generator composes it from the stable clocks of the build, the
 ways of the grouped hands construction, and the listed clocks that hold on one copy but are not stable. Each of these is a part. A
 part's windows are repeated where its window cycle divides the shared one. A part whose window cycle does not divide it gives no windows.
 

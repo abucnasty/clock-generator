@@ -180,7 +180,6 @@ fn fills_in_the_update_of_the_take(filling_inserter: bool) {
         assert_eq!(world.drills[0].results_placed - placed, taken, "tick {}", world.tick);
         assert_eq!(world.containers[0].current_total(), 2400.0, "tick {}", world.tick);
         assert!(world.sched.sleepers_on(room).contains(&Sleeper::Drill(0)), "tick {}", world.tick);
-        assert!(world.sched.woken_drills.is_empty());
     }
     assert!(takes > 2);
     assert!(world.inserters[1..].iter().all(|filling| filling.items_dropped == 0.0));

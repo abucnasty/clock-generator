@@ -91,10 +91,12 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - storage: made vehicle and silo slot counts and limits unsigned; refused fractional transfers [#961](https://github.com/abucnasty/clock-generator/pull/961)
 - core: shared typed request decoding, borrowed responses and typed repeat keys across both bindings [#960](https://github.com/abucnasty/clock-generator/pull/960)
 - simulation: Node and browser workers generate clocks, check builds and record timelines, refusing unsupported runs [#959](https://github.com/abucnasty/clock-generator/pull/959)
+- contracts: a feeder of a shared lane states `drop_items`, what it puts down at once; left out, it is the lane's stack size
 
 ### Fixed
 
 - simulation: mining drills that feed a chest or a belt act after the inserters and the machines, as those that feed a machine do
+- simulation: of several mining drills at one full chest the one that has waited longest drops first, and at the start the last one in the config
 - simulation: a full productivity bar gives a by-product of a fixed amount, and craft and bar ask room for that amount; before, its bonus was spread over the crafts
 - simulation: a recycler stops, and takes no more items, when its next results might not fit, and holds the craft it has begun; before, it stopped with a whole stack of a result
 - simulation: an inserter that waits at a container is in sleep, and a take or a drop there wakes it for the next tick
@@ -136,13 +138,14 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a caster with an unwired plate arm crafts from the connected fluid stock
 - simulation: align craft starts and refills for machines fed directly by drills
 - simulation: drill drops into machines use the configured stop margin and default to 64 items
+- planning: ratios of hands, export belt demand and output swings stay exact fractions up to the window cycle
 - planning: made targets share whole output hands by machine speed and report cycle limits
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
-- planning: ratios of hands, export belt demand and output swings stay exact fractions up to the window cycle
+- simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
 
 ### Removed
 
