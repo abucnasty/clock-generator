@@ -276,11 +276,12 @@ const steel_wagon: JobCheck[] = [
     },
 ];
 
-// The utility science 480 build (UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN): windows from the hands and the order of the chain hold in one cycle, so
-// the selected clock needs no search; targeted searches still run past it
+// The utility science 480 build (UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN) on 3.5 copies: the part copy holds the plastic plant with all four
+// foundries that it feeds, and is short of coal for them with every clock. No clock is stable, so no search is left out
 const utility480: JobCheck[] = [
-    { name: 'defers the two other searches and the repeated-group search', run: ({ generated }) => {
-        expect(generated.skipped_searches).toEqual(['Moved Output Swing', 'Pitch Pickups', REGION_LAYER_LABEL]);
+    { name: 'leaves out no search, as the part copy is short of coal with every clock', run: ({ generated }) => {
+        expect(generated.skipped_searches).toEqual([]);
+        expect(generated.why_not_stable?.cause).toBe('shared lane short');
     } },
 ];
 

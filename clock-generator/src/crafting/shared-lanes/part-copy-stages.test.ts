@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { Config, ConfigSchema } from "../../config/schema";
+import { OpenRange } from "../../data-types";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { sharedLaneLayoutOf } from "./shared-lane-model";
+import { copiesRunOf, outputEndsOf, outputItemsOf } from "./shared-lane-verdict-runs";
+
+/**
+ * Transport belts in two stages: inserters 1 and 2 take iron plates from the lane that the copies share, for gear machines
+ * 1 and 2, which feed belt machines 3 and 4 (inserters 3 and 4). The other plates come from infinity chest 1. A copy makes 4 a second.
+ */
+type End = `${"belt" | "machine" | "chest"} ${number}`;
+const n = (name: string) => ({ name, quality: "normal" });
+const at = (end: End) => ({ type: end.split(" ")[0], id: Number(end.split(" ")[1]) });
+const arm = (id: number, source: End, sink: End, more = {}) =>
+    ({ id, source: at(source), sink: at(sink), prototype: "stack-inserter", quality: "legendary", stack_size: 16, ...more });
+const laneArm = (id: number, sink: End, x: number) => arm(id, "belt 1", sink, { position: { x, y: 0.5 } });
+const machine = (id: number, name: string, more = {}) => ({ id, recipe: n(name), prototype: "assembling-machine-3", crafting_speed: 5, productivity: 0, ...more });
+const buffer = (id: number) => ({ id, type: "buffer-chest", storage_size: 48, item_filter: n("iron-gear-wheel") });
+const gears = [machine(1, "iron-gear-wheel"), machine(2, "iron-gear-wheel")];
+const belts = [machine(3, "transport-belt"), machine(4, "transport-belt")];
+const takers = [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 2", 4.5)];
+
+function build(machines: object[], inserters: object[], chests: object[] = [], copies = 1.5, lane_item = "iron-plate", stock_item = "iron-plate"): Config {
+    const lanes = (item: string) => [{ ingredient: n(item), stack_size: 4 }, { ingredient: null, stack_size: 4 }];
+    return ConfigSchema.parse({
+        format: 2, setpoint: { item: n("transport-belt"), items_per_second: 4 * copies, copies, copy_offset: { x: 9, y: 0 } }, machines, inserters,
+        belts: [{ id: 1, type: "turbo-transport-belt", flow_direction: 4, lanes: lanes(lane_item) }, { id: 2, type: "turbo-transport-belt", lanes: lanes("transport-belt") }],
+        chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: n(stock_item), request_count: 100 }] }, ...chests],
+    }) as Config;
+}
+/** The build of the two rows, each gear machine with a belt machine of its own */
+const rows = (copies: number) => build([...gears, ...belts], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"),
+    arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4"), arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2")], [], copies);
+
+const layoutOf = (config: Config) => sharedLaneLayoutOf(config, [{ belt_id: 1, lane: 1, flow: { x: 1, y: 0 }, shared: true }]);
+/** What the part copy holds besides the two belts, by kind */
+function partOf(config: Config) {
+    const ids = [...layoutOf(config).copies.later[0]];
+    const numbers = (kind: string) => ids.filter(id => id.startsWith(`${kind}:`)).map(id => Number(id.split(":")[1])).sort((a, b) => a - b);
+    expect(numbers("belt")).toEqual([1, 2]);
+    return { machines: numbers("machine"), inserters: numbers("inserter"), chests: numbers("chest") };
+}
+/** Transport belts a second of each copy, with a clock on which each output inserter puts down one hand of 16 in 480 ticks: 2 a second */
+function madeRates(config: Config): number[] {
+    const ends = outputEndsOf(config)!, layout = layoutOf(config);
+    const windows = new Map(config.inserters.map(({ id }) => [`inserter:${id}`, [OpenRange.from(0, ends.inserter_ids.has(id!) ? 3 : 480)]]));
+    const run = copiesRunOf(config, layout, windows, 480, 20, quiet, ends);
+    return [1, 2].map(copy => outputItemsOf(run, copy) * 60 / (run.to - run.from));
+}
+
+describe("the part copy of a build of two stages", () => {
+    it("holds the second stage that its own machine feeds", () => {
+        expect(partOf(rows(1.5))).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7], chests: [1] });
+    });
+
+    it("makes its half, so that 1.5 copies make 6 a second", () => {
+        expect(madeRates(rows(1.5))).toEqual([4, 2]);
+    });
+
+    it("leaves two whole copies as they are, at 8 a second", () => {
+        expect(layoutOf(rows(2)).copies.later).toEqual(["whole"]);
+        expect(madeRates(rows(2))).toEqual([4, 4]);
+    });
+
+    it("holds the one machine that both halves feed whole, fed by its own half alone", () => {
+        const joined = build([...gears, belts[0]], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 3"),
+            arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 3"), arm(7, "machine 3", "belt 2"), arm(8, "machine 3", "belt 2")]);
+        expect(partOf(joined)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 6, 7, 8], chests: [1] });
+    });
+
+    it("holds the second stage behind a chest, and the chest that its output goes into", () => {
+        const behind_chest = build([...gears, ...belts], [...takers, arm(3, "machine 1", "chest 2"), arm(4, "machine 2", "chest 3"),
+            arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4"), arm(7, "machine 3", "chest 4"), arm(8, "machine 4", "chest 5"),
+            arm(9, "chest 2", "machine 3"), arm(10, "chest 3", "machine 4"), arm(11, "chest 4", "belt 2"), arm(12, "chest 5", "belt 2")],
+        [2, 3, 4, 5].map(buffer));
+        expect(partOf(behind_chest)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9, 11], chests: [1, 2, 4] });
+    });
+
+    it("holds the second stage behind a machine that places its results into it", () => {
+        // recyclers make the plates out of gears from the lane, and the belt machines take their own gears from chest 1
+        const recycler = (id: number, sink: number) => machine(id, "iron-gear-wheel-recycling", { prototype: "recycler", crafting_speed: 0.5, result_target: at(`machine ${sink}`) });
+        const placed = build([recycler(1, 3), recycler(2, 4), ...belts], [...takers, arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4"),
+            arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2")], [], 1.5, "iron-gear-wheel", "iron-gear-wheel");
+        expect(partOf(placed)).toEqual({ machines: [1, 3], inserters: [1, 5, 7], chests: [1] });
+    });
+
+    it("goes on through a third stage, and leaves out the branch that depends on the other half alone", () => {
+        const third = build([...gears, ...belts, machine(5, "underground-belt")], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"),
+            arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4"), arm(7, "machine 3", "machine 5"), arm(8, "machine 4", "machine 5"),
+            arm(9, "chest 1", "machine 5"), arm(10, "machine 5", "belt 2")]);
+        expect(partOf(third)).toEqual({ machines: [1, 3, 5], inserters: [1, 3, 5, 7, 9, 10], chests: [1] });
+    });
+
+    it("leaves out a machine upstream whose own taker stays out", () => {
+        // both gear machines feed belt machine 3, which takes its plates from the lane too, by inserter 5: two of the three takers are chosen
+        const upstream = build([...gears, belts[0]], [...takers, laneArm(5, "machine 3", 2.5), arm(3, "machine 1", "machine 3"),
+            arm(4, "machine 2", "machine 3"), arm(7, "machine 3", "belt 2")]);
+        expect(partOf(upstream)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7], chests: [] });
+    });
+
+    it("ends before a second stage that takes from the shared lane itself by an inserter left out, as before", () => {
+        // the belt machines take their plates from the lane, downstream of the gear machines
+        const own_lane = build([...gears, ...belts], [...takers, laneArm(5, "machine 3", 5.5), laneArm(6, "machine 4", 6.5),
+            arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"), arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2")]);
+        expect(partOf(own_lane)).toEqual({ machines: [1, 2], inserters: [1, 2], chests: [] });
+    });
+});

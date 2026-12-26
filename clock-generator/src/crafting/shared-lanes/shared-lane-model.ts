@@ -183,31 +183,80 @@ function copyWidthTiles(config: Config): number {
 }
 
 /**
- * The entities of the config a part copy holds: its share of the takers of each shared lane, with the machines they
- * feed: the takers `chosen`, every machine, chest and drill that their sinks need, found upstream through what
- * feeds them (inserters, a machine that places its results itself, drills), and the inserters that take the results of
- * those machines to a belt, a chest or one of those machines. A taker of a shared lane that is not chosen stays out.
+ * The entities of the config a part copy holds: its share of the takers of each shared lane (`chosen`), with the machines
+ * behind them. First the machines, chests and drills that the takers' sinks need, found upstream through what feeds them.
+ * Then every machine that a held machine feeds, by an inserter, through chests, or because it places its results there,
+ * through all stages: whole, with its supplies, its output inserters and the chests they fill. The inserters that take the
+ * results of the held machines to a belt or a held machine or chest come with them.
+ *
+ * A taker of a shared lane that is not chosen stays out, and so does what depends on such takers alone (`leftOut`). So
+ * a machine that two halves of a copy feed is held whole, and fed by one of them. A later stage that takes from a
+ * shared lane itself, by takers that all stay out, could not work: the part copy ends before it (`starved`).
  */
 function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: ReadonlySet<string>): Set<string> {
     const inserters = config.inserters.map((inserter, index) => ({ id: EntityId.forInserter(inserter.id ?? index + 1).id, inserter }));
     const endId = (end: { type: string; id: number }) => end.type === "machine" ? EntityId.forMachine(end.id).id
         : end.type === "chest" ? EntityId.forChest(end.id).id : EntityId.forBelt(end.id).id;
+    const machines = new Set(config.machines.map(machine => EntityId.forMachine(machine.id).id));
+    const chests = new Set((config.chests ?? []).map(chest => EntityId.forChest(chest.id).id));
+    /** What moves items (`id`: an inserter, a machine that places its results, a drill), and between which entities */
+    const moves = [
+        ...inserters.map(({ id, inserter }) => ({ id, from: endId(inserter.source), to: endId(inserter.sink) })),
+        ...config.machines.flatMap(({ id, result_target }) => result_target === undefined ? []
+            : [{ id: EntityId.forMachine(id).id, from: EntityId.forMachine(id).id, to: endId(result_target) }]),
+        ...(config.drills?.configs ?? []).map(drill => ({ id: EntityId.forDrill(drill.id).id, from: EntityId.forDrill(drill.id).id, to: endId(drill.target) })),
+    ];
+    type Move = typeof moves[number];
+    const nodes = [...machines, ...chests].map(id => ({ id, into: moves.filter(move => move.to === id) }));
+    const staysOut = ({ id }: Move) => lane_takers.has(id) && !chosen.has(id);
+    /** The machines and chests that `joins` takes in, asked again until none is added */
+    const grown = (joins: (id: string, into: Move[], set: ReadonlySet<string>) => boolean) => {
+        const set = new Set<string>();
+        for (let size = -1; size < set.size;) {
+            size = set.size;
+            for (const { id, into } of nodes) if (joins(id, into, set)) set.add(id);
+        }
+        return set;
+    };
+    const unfilled = grown((id, into, set) => chests.has(id) && into.length > 0 && into.every(move => staysOut(move) || set.has(move.from)));
+    const starved = new Set(nodes.filter(({ id, into }) => machines.has(id) && !into.some(move => chosen.has(move.id))
+        && into.some(move => staysOut(move) || unfilled.has(move.from))).map(({ id }) => id));
+    /** What stays out with the takers not chosen: no chosen taker is upstream of it, looked for up to the machines `ends` */
+    const leftOut = (ends: ReadonlySet<string>) => {
+        const behind_chosen = grown((id, into, set) => !ends.has(id) && into.some(move => chosen.has(move.id) || set.has(move.from)));
+        return grown((id, into, set) => {
+            const out = (move: Move) => staysOut(move) || set.has(move.from);
+            return ends.has(id) || (!behind_chosen.has(id) && (chests.has(id) ? into.length > 0 && into.every(out) : into.some(out)));
+        });
+    };
+
     const held = new Set<string>(chosen);
-    const nodes: string[] = [];
-    const reach = (id: string) => { if (!held.has(id)) { held.add(id); nodes.push(id); } };
-    for (const { id, inserter } of inserters) if (chosen.has(id) && inserter.sink.type !== "belt") reach(endId(inserter.sink));
-    while (nodes.length > 0) {
-        const node = nodes.pop()!;
-        for (const { id, inserter } of inserters) {
-            if (endId(inserter.sink) !== node || (lane_takers.has(id) && !chosen.has(id))) continue;
-            held.add(id);
-            if (inserter.source.type !== "belt") reach(endId(inserter.source));
+    /** Holds a machine or chest with all that feeds it, but for what stays out */
+    const reach = (id: string, left_out: ReadonlySet<string>) => {
+        if (held.has(id)) return;
+        held.add(id);
+        for (const move of moves) {
+            if (move.to !== id || staysOut(move) || left_out.has(move.from)) continue;
+            if (machines.has(move.from) || chests.has(move.from)) reach(move.from, left_out);
+            held.add(move.id);
         }
-        for (const machine of config.machines) {
-            if (machine.result_target !== undefined && endId(machine.result_target) === node) reach(EntityId.forMachine(machine.id).id);
-        }
-        for (const drill of config.drills?.configs ?? []) if (endId(drill.target) === node) held.add(EntityId.forDrill(drill.id).id);
+    };
+    const without_takers = leftOut(new Set());
+    for (const { id, to } of moves) if (chosen.has(id) && !to.startsWith("belt")) reach(to, without_takers);
+    const left_out = leftOut(starved);
+    /** What a machine gives its results to, and through chests, on to the next machines */
+    const sinksOf = (id: string) => {
+        const sinks = new Set(moves.filter(move => move.from === id).map(move => move.to));
+        for (const sink of sinks) if (chests.has(sink)) for (const move of moves) if (move.from === sink) sinks.add(move.to);
+        return [...sinks];
+    };
+    const fed = new Set<string>();
+    // a set gives the entities added while it is read, so this goes on through all stages
+    for (const id of held) {
+        if (!machines.has(id) || left_out.has(id)) continue;
+        for (const sink of sinksOf(id)) if (machines.has(sink) && !left_out.has(sink)) { fed.add(sink); reach(sink, left_out); }
     }
+    for (const id of fed) for (const sink of sinksOf(id)) if (chests.has(sink)) held.add(sink);
     for (const { id, inserter } of inserters) {
         if (inserter.source.type !== "belt" && held.has(endId(inserter.source)) && (inserter.sink.type === "belt" || held.has(endId(inserter.sink)))) held.add(id);
         if (inserter.sink.type === "chest" && held.has(id)) held.add(endId(inserter.sink));
@@ -223,7 +272,7 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
  * The lanes `lanes` names laid out as rows, and the copies a run of them holds: copies stand in a row along every lane
  * they share, `copy_offset` apart, or end to end from the config's positions when it is unset, else one copy's width
  * apart; a part copy
- * holds that part of a copy's takers on each lane, rounded up for each taker, with the machines they feed.
+ * holds that part of a copy's takers on each lane, rounded up for each taker, with the machines behind them (`partCopyOf`).
  *
  * If every taker states a path position, its reach is centered there. Otherwise, a taker's place is its map position
  * along the flow: an inserter beside a straight belt reaches the middle of that tile.
