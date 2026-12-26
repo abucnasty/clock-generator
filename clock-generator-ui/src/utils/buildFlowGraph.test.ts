@@ -449,3 +449,33 @@ it('keeps every supplying branch highlighted when selecting a belt with two outp
     expect([...belt_focus.routes]).toEqual(['0', '1', '2', '3']);
     expect([...belt_focus.related].sort()).toEqual(nodes.map(node => node.id).sort());
 });
+
+describe('an infinity chest with a filter of count 0', () => {
+    const removing = (remove_unfiltered_items: boolean, rows: [string, number][]) => ({
+        ...form({ machines: 0 }, []),
+        chests: [infinityChest(1, { remove_unfiltered_items, item_filter: rows.map(([name, request_count]) => ({ item_name: fixtureItem(name), request_count })) })],
+    });
+
+    it('shows no icon and no held item for a chest whose only filter removes its item', () => {
+        const { nodes } = graph(removing(false, [['iron-gear-wheel', 0]]));
+        const node = nodes.find(candidate => candidate.id === 'chest-1');
+        expect(node?.data.filter_icons).toBeUndefined();
+        expect(node?.ariaLabel).not.toContain('iron-gear-wheel');
+        expect(node?.ariaLabel).not.toContain('holds');
+    });
+
+    it('keeps "Removes unfiltered items" for a removing chest whose only filter is 0', () => {
+        const { nodes } = graph(removing(true, [['iron-gear-wheel', 0]]));
+        const node = nodes.find(candidate => candidate.id === 'chest-1');
+        expect(node?.data.filter_icons).toBeUndefined();
+        expect(node?.data.sublabel).toBe('Removes unfiltered items');
+    });
+
+    it('shows only the item that a chest supplies when it also removes another item', () => {
+        const { nodes } = graph(removing(false, [['iron-gear-wheel', 0], ['iron-plate', 100]]));
+        const node = nodes.find(candidate => candidate.id === 'chest-1');
+        expect(node?.data.filter_icons).toEqual([fixtureItem('iron-plate')]);
+        expect(node?.ariaLabel).toContain('iron-plate');
+        expect(node?.ariaLabel).not.toContain('iron-gear-wheel');
+    });
+});

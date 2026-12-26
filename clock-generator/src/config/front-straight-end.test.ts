@@ -25,7 +25,7 @@ test.each([
 });
 
 test.each([
-    ["downstream end", (c: ReturnType<typeof sample>) => { c.belts[0].lanes[1].lane_end.kind = "infinite"; }, "Both lanes must declare a dead end."],
+    ["downstream end", (c: ReturnType<typeof sample>) => { c.belts[0].lanes[1].lane_end.kind = "infinite"; }, "Both lanes must have a dead end."],
     ["missing supply", c => { delete c.inserters[0].source.front_end_supply; }, "Choose kept-fed supply for this front pickup."],
     ["missing lane", c => { delete c.inserters[0].source.near_lane; }, "Choose lane 1 or 2 for a front pickup at a straight belt end."],
     ["invalid lane", c => { c.inserters[0].source.near_lane = 3; }, "Choose lane 1 or 2 for a front pickup at a straight belt end."],

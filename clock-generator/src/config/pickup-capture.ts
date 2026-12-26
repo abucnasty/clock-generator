@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BELT_PICKUP_LAYOUTS, BeltPickupLayout, isBendPickup, pickupLengthForLayout, pickupLayoutProblem, type PickupLaneLine } from "../common/belt-pickup-layout";
+import type { LaneEnd } from "../entities/traits/lane-facts";
 import { beltPickupCalibrationOf } from "../entities/inserter/metadata/inserter-spec";
 import { OUT_OF_SCOPE, sideLoadedPickupRefusal } from "./errors";
 
@@ -151,20 +152,40 @@ export function pickupScopeProblem(source: PickupSource): string | null {
     return null;
 }
 
+/** What the end of a lane is judged by */
+interface JudgedLane {
+    ingredient?: unknown;
+    lane_end?: { kind: LaneEnd["kind"] };
+    consumption_per_second?: number;
+}
+
 /**
- * Match the explicitly stated lane ends, before a backing-up run can change their effective motion. The hand of an
+ * The end of each lane of a belt as a pickup is judged: the stated one. Without one, a lane with a consumption has an
+ * infinite end, an empty lane beside a lane with an item has the end of that lane, and any other lane is a dead end.
+ */
+export function pickupLaneEnds(lanes: readonly JudgedLane[]): LaneEnd["kind"][] {
+    const own = (lane: JudgedLane) => lane.lane_end?.kind ?? (lane.consumption_per_second !== undefined ? "infinite" : "dead_end");
+    return lanes.map((lane, index) => {
+        const other = lanes[1 - index];
+        const inherits = !lane.ingredient && lane.lane_end === undefined && lane.consumption_per_second === undefined && other?.ingredient;
+        return own(inherits ? other : lane);
+    });
+}
+
+/**
+ * Match the lane ends of the config, before a backing-up run can change their effective motion. The hand of an
  * inserter other than the legendary stack inserter is judged by the lookup of its recordings (inserter-scope.ts, cellOfFacts).
  */
 export function frontEndPickupProblem(
     inserter: { source: PickupSource; prototype?: string; quality?: string; stack_size?: number },
-    belt: { type?: string; lanes: readonly { stack_size: number; lane_end?: { kind: string } }[] } | undefined,
+    belt: { type?: string; lanes: readonly (JudgedLane & { stack_size: number })[] } | undefined,
 ): string | null {
     const { source } = inserter;
     if (source.type !== "belt" || source.pickup_layout !== "front-straight-end") return null;
     const layout_problem = pickupLayoutProblem(source);
     if (layout_problem) return layout_problem;
     if (belt?.type !== "turbo-transport-belt") return "This front pickup requires a turbo belt.";
-    if (belt.lanes.length !== 2 || belt.lanes.some(lane => lane.lane_end?.kind !== "dead_end")) return "Both lanes must declare a dead end.";
+    if (belt.lanes.length !== 2 || pickupLaneEnds(belt.lanes).some(end => end !== "dead_end")) return "Both lanes must have a dead end.";
     if (belt.lanes.some(lane => lane.stack_size !== 4)) return "This front pickup requires stacks of four on both belt lanes.";
     const calibration = beltPickupCalibrationOf(inserter);
     if (calibration !== null && (inserter.stack_size ?? calibration.hand_size) !== calibration.hand_size) return frontEndHandProblem(calibration.hand_size);
