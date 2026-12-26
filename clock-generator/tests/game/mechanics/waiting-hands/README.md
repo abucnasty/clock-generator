@@ -83,7 +83,7 @@ tick 440, and the belt runs from tick 451 to tick 474. Both machines start a cra
   show this in every build: they are never switched, take for `M` and for `N` one tile further down, and `Q` gets the plate. It is the same
   in both build orders of the machines.
 - `off-taken` differs from `off-no-run` only in the take. That the take woke `W` fits this, but no row shows the wakeup itself.
-- The builds do not show in which tick the sleep ends.
+- The builds do not show the tick in which `W` stops waiting at its machine.
 
 ## How often it was seen
 
