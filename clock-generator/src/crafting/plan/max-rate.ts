@@ -8,6 +8,7 @@ import { describeFeasibilityIssue, terminalLaneLimitsText } from "../../config";
 import { siloDropRefusals } from "../../config/inserter-scope";
 import { sharedLaneSupplyIssues, sharedLaneSupplyOf, laneLoads, outputLinesLimitOf } from "../../config/lane-capacity-validator";
 import type { Config } from "../../config/schema";
+import type { SetpointRate } from "../../config/setpoint-rate";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { PlannerFacts } from "../../data-types/planner-facts";
 import { plannerGraphOf } from "../graph/build-graph";
@@ -88,18 +89,76 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
     }
 }
 
+/** How near the search brings a target that holds and one that does not, items a second */
+const NEAR = 1e-12;
+/** A rate below this counts as none: a decimal much smaller cannot be read as a fraction */
+const LEAST_RATE = 1e-5;
+/** The most halvings or doublings of that search */
+const MOST_ASKED = 100;
+
 /**
  * The largest target per copy at which the copies take no more from any set of lanes they share than the lanes get
- * (`sharedLaneSupplyIssues`): a lane's takes follow the target, so each set's bound is the configured target scaled by
- * its supply over the copies' takes. Null where no lane bounds it or the config's target is not above 0.
+ * (`sharedLaneSupplyIssues`), whatever the config's own target is; 0 where no target holds. A take can have a part that
+ * does not follow the target (what a fixed export needs), so each set's bound is read off the line through its takes at
+ * two targets. That rate is asked before it is named: where it does not hold, or a slightly higher one does, the takes
+ * follow no line, and halving between a target that holds and one that does not finds it. Null where no lane bounds it
+ * or the config's target is not above 0.
  */
 function sharedLaneMaxOf(config: Config, per_copy: Fraction): Fraction | null {
     if (!(per_copy.get_numerator > 0)) return null;
-    const copies = fraction(config.setpoint.copies);
+    const on_line = lineMaxOf(config);
+    if (on_line === null) return null;
+    let holding = fraction(0);
+    let refused: Fraction | null = null;
+    if (on_line.toDecimal() > LEAST_RATE) {
+        if (!sharedLanesHold(config, on_line)) refused = on_line;
+        else if (!sharedLanesHold(config, on_line.multiply(1 + 1e-9))) return on_line;
+        else holding = on_line;
+    }
+    const apart = () => refused === null || refused.subtract(holding).toDecimal() > (holding.get_numerator > 0 ? NEAR : LEAST_RATE);
+    for (let asked = 0; asked < MOST_ASKED && apart(); asked++) {
+        const next: Fraction = refused !== null ? holding.add(refused).divide(2) : holding.get_numerator > 0 ? holding.multiply(2) : fraction(1);
+        if (sharedLanesHold(config, next)) holding = next;
+        else refused = next;
+    }
+    return refused === null ? null : holding;
+}
+
+const withRate = (config: Config, items_per_second: SetpointRate): Config => ({ ...config, setpoint: { ...config.setpoint, items_per_second } });
+
+/** The least target per copy at which a set of shared lanes is used up, were each take a straight line through those at 1 and 2 a second */
+function lineMaxOf(config: Config): Fraction | null {
+    const copies = config.setpoint.copies;
+    const takesAt = (rate: number) => laneLoads(withRate(config, fraction(copies).multiply(rate).toDecimal())).filter(load => load.kind === "take");
+    const at_two = takesAt(2);
     let least: Fraction | null = null;
-    for (const load of laneLoads(config).filter(load => load.kind === "take" && load.items_per_second.get_numerator > 0)) {
-        const bound = per_copy.multiply(sharedLaneSupplyOf(config, load)).divide(load.items_per_second.multiply(copies));
+    for (const load of takesAt(1)) {
+        const second = at_two.find(it => it.belt_id === load.belt_id && it.lanes.join() === load.lanes.join());
+        const growth = (second ?? load).items_per_second.subtract(load.items_per_second);
+        const left = sharedLaneSupplyOf(config, load).divide(copies).subtract(load.items_per_second);
+        // a take that does not grow bounds the target only where it is too much by itself
+        if (!(growth.get_numerator > 0) && !(left.get_numerator < 0)) continue;
+        const bound = growth.get_numerator > 0 ? left.divide(growth).add(1) : fraction(0);
         if (least === null || above(least, bound)) least = bound;
     }
     return least;
+}
+
+/** Whether the check of the shared lanes accepts a target per copy, as a decimal and, where it can be planned exactly, as a pair */
+function sharedLanesHold(config: Config, per_copy: Fraction): boolean {
+    const total = per_copy.multiply(config.setpoint.copies);
+    if (sharedLaneSupplyIssues(withRate(config, decimalAtMost(total))).length > 0) return false;
+    try {
+        return sharedLaneSupplyIssues(withRate(config, ratioOf(total))).length === 0;
+    } catch {
+        // past the precision of an exact rate, which the check refuses to plan: only the decimal can be typed
+        return true;
+    }
+}
+
+/** An exact rate above 0 as a decimal that is not above it: the nearest double can be, and a shared lane has no room for that */
+export function decimalAtMost(rate: Fraction): number {
+    let decimal = rate.toDecimal();
+    while (above(fraction(decimal), rate)) decimal *= 1 - Number.EPSILON;
+    return decimal;
 }

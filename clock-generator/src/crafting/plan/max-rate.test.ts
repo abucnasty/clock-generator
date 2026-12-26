@@ -1,4 +1,6 @@
-import { rateDecimal } from "../../config/setpoint-rate";
+import * as O from "fp-ts/Option";
+import { rateDecimal, type SetpointRate } from "../../config/setpoint-rate";
+import { suggestedTargetOf } from "../../config/suggested-target";
 import { beforeAll, describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { FeasibilityError } from "../../config";
@@ -55,5 +57,68 @@ describe("the ore voider", () => {
     it("says what stops a target above it", () => {
         const max = targetRateMaxOf(withRate(config, 500))!;
         expect(max.limit).toContain("Inserters 3, 4, 5 and 6 can bring at most 480 a second of iron ore into the build");
+    });
+});
+
+describe("a lane the copies share, beside an export at a fixed rate", () => {
+    const n = (name: string) => ({ name, quality: "normal" });
+    const at = (end: string) => ({ type: end.split(" ")[0], id: Number(end.split(" ")[1]) });
+    const arm = (id: number, source: string, sink: string) => ({ id, source: at(source), sink: at(sink), prototype: "stack-inserter", quality: "legendary", stack_size: 16 });
+    const lane = (item: string, supply_rate: number) => ({ ingredient: n(item), stack_size: 4, supply_rate, sharing: "shared", lane_end: { kind: "dead_end" } });
+    const exportBelt = (item: string, rate: number) => ({ id: 2, type: "turbo-transport-belt", strategy: "export",
+        lanes: [{ ingredient: n(item), stack_size: 4, consumption_per_second: rate, sharing: "per_copy" }, { ingredient: null, stack_size: 4, sharing: "per_copy" }] });
+    const chests = [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }];
+    const maker = (id: number, name: string) => ({ id, recipe: n(name), prototype: "assembling-machine-3", crafting_speed: 30, productivity: 0 });
+    /** Transport belts, with gears exported: each copy takes 1.5 plates a belt, and 2 a gear */
+    const build = (rate: SetpointRate, { copies = 2, supply = 60, gears = 10 } = {}): Config => ConfigSchema.parse({ format: 2,
+        setpoint: { item: n("transport-belt"), items_per_second: rate, copies },
+        machines: [maker(1, "iron-gear-wheel"), maker(2, "transport-belt")], chests,
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-plate", supply), { ingredient: null, stack_size: 4 }] },
+            ...(gears > 0 ? [exportBelt("iron-gear-wheel", gears)] : [])],
+        inserters: [arm(1, "belt 1", "machine 1"), arm(2, "belt 1", "machine 2"), arm(3, "machine 1", "machine 2"), arm(5, "machine 2", "chest 1"),
+            ...(gears > 0 ? [arm(4, "machine 1", "belt 2")] : [])] });
+    const accepted = (config: Config) => sharedLaneSupplyIssues(config).length === 0;
+    const pair = (numerator: number, denominator: number) => ({ numerator, denominator });
+
+    it.each<SetpointRate>([40, 20, 13, 10, pair(40, 1), pair(40, 3), pair(1, 7)])("names the same rate at a target of %j", rate => {
+        expect(targetRateMaxOf(build(rate))).toMatchObject({ per_copy: pair(20, 3), cut: "shared lane" });
+        expect(targetRateMaxOf(build(rate, { copies: 1 }))!.per_copy).toEqual(pair(80, 3));
+        expect(targetRateMaxOf(build(rate, { gears: 0 }))!.per_copy).toEqual(pair(20, 1));
+    });
+
+    it("is the rate up to which the check accepts a target", () => {
+        expect([13.33, pair(40, 3), 13.34].map(rate => accepted(build(rate)))).toEqual([true, true, false]);
+    });
+
+    it.each([38, 40])("is 0 where the export alone uses a supply of %d, with the limit named", supply => {
+        for (const rate of [40, 0.1, pair(1, 10)]) {
+            expect(accepted(build(rate, { supply }))).toBe(false);
+            expect(targetRateMaxOf(build(rate, { supply }))).toMatchObject({ per_copy_per_second: 0, cut: "shared lane", limit: expect.stringContaining(`Its supply rate is ${supply} a second.`) });
+        }
+    });
+
+    it("finds the rate where a need does not grow in a straight line: fuel is rounded up to parts of a hand", () => {
+        const steel = (rate: number) => ConfigSchema.parse({ format: 2, setpoint: { item: n("steel-plate"), items_per_second: rate, copies: 2 }, chests,
+            machines: [{ id: 1, recipe: n("iron-plate"), prototype: "steel-furnace", crafting_speed: 200, productivity: 0, fuel: n("coal") },
+                { id: 2, recipe: n("steel-plate"), prototype: "electric-furnace", crafting_speed: 400, productivity: 0 }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-ore", 120), lane("coal", 16)] }, exportBelt("iron-plate", 10)],
+            inserters: [arm(1, "belt 1", "machine 1"), arm(2, "machine 1", "machine 2"), arm(3, "machine 1", "belt 2"), arm(4, "machine 2", "chest 1")] }) as Config;
+        for (const rate of [2, 7, 33]) {
+            // 120 of ore, less 2 x 10 for the plates taken out, at 5 a steel plate
+            const most = targetRateMaxOf(steel(rate))!.per_copy_per_second;
+            expect(most).toBeCloseTo(10, 9);
+            expect([most * 2, most * 2 + 0.001].map(total => accepted(steel(total)))).toEqual([true, false]);
+        }
+    });
+
+    it("suggests for a paste a rate that the check accepts, and never 0", () => {
+        const suggestedAt = (supply: number, whole_build = true) => {
+            const { machines, inserters, belts, chests, setpoint } = build(1, { copies: 1, supply });
+            const { target } = O.toNullable(suggestedTargetOf({ ...setpoint, items_per_second: 100 }, machines, { inserters, belts }, whole_build ? { chests: chests ?? [], drills: [] } : undefined))!;
+            return target.items_per_second;
+        };
+        expect(suggestedAt(60)).toBeCloseTo(80 / 3, 9);
+        for (const supply of [60, 70, 57.3]) expect(accepted(build(suggestedAt(supply), { copies: 1, supply }))).toBe(true);
+        for (const supply of [18, 20]) expect(suggestedAt(supply)).toBe(suggestedAt(supply, false));
     });
 });

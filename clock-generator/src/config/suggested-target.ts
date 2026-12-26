@@ -4,11 +4,12 @@ import { pipe } from "fp-ts/function";
 import * as O from "fp-ts/Option";
 import { RecipeMetadata } from "../entities/machine/recipe/recipe-metadata";
 import { computeMachineFacts } from "../entities/traits/machine-facts-of";
-import { targetRateMaxOf } from "../crafting/plan/max-rate";
+import { decimalAtMost, targetRateMaxOf } from "../crafting/plan/max-rate";
 import { dropLanesOf, lanesCapacityOf, outputLinesLimitOf, outputLinesLoads } from "./lane-capacity-validator";
 import { plannedOutputLinesOf, type PlannedOutputLines } from "./output-lines-plan";
 import type { OutputLines } from "./output-lines";
 import { fraction } from "../data-types/fraction";
+import { fractionOf } from "../entities/traits/ratio";
 import { terminalFluidProducts } from "./setpoint-check";
 import { setpointOutputOf } from "../data/setpoint-output";
 import { fluidSetpointProductOf } from "./setpoint-refusal";
@@ -298,10 +299,12 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
     const most = targetRateMaxOf(parsed.data as Config);
     // the most is for one copy; a suggestion is for copies 1, so it is the total
     if (most === null || !(most.per_copy_per_second < suggestion.target.items_per_second)) return suggestion;
+    // no target holds: there is no rate to suggest for the build
+    if (!(most.per_copy_per_second > 0)) return suggestion;
     const { belt_limit: _belt, ...rest_of } = suggestion;
     return {
         ...rest_of,
-        target: { ...suggestion.target, items_per_second: most.per_copy_per_second },
+        target: { ...suggestion.target, items_per_second: decimalAtMost(fractionOf(most.per_copy)) },
         build_limit: { machines_per_second: made, text: most.limit },
     };
 }
