@@ -200,7 +200,7 @@ An inserter is enabled while the signal of its own pack is above 0. A hand of 16
 clock is neither fast nor slow. Agricultural packs go round three times a hand, since they last for less time as they age.
 
 **The biolab as a sensor.** It gives every pack of the research with count 1, and nothing without a research. The signal is there in the first row that shows a research from the
-queue, and one row later when a circuit set the research. After the end of a level that a decider passes, it is empty for 3 rows.
+queue, and one row later when a circuit set the research. After a level is finished and a decider sets the next one, it is empty for 3 rows.
 
 **The windows** are 20 ticks long at 60 and at 120 seconds, the first one of a kind 19. When the research changes to one that does not use a kind, the signal of that kind ends 4 rows after the change and its
 inserter is off in the fifth, also in the middle of a window. A window that opened for 2 ticks after such a change left 8 packs in the hand until the next use.
@@ -220,10 +220,10 @@ Ten researches in a row, with four changes to 120 seconds, four back to 60 and o
 - With a position for each kind, the two 12s are the first use of kinds. The 4 and the 5s come within 270 ticks of a change to a research of 60 seconds, at kinds that were used before:
   their next hand came a few ticks after the lab had used up their last pack.
 - **There is almost no margin.** The lab often has less than a tenth of a pack left when the next hand goes in.
-- With one position for all kinds, kinds that a research did not use are out of step afterwards, and two of the four researches at 120 seconds ran short again and again to their end.
+- With one position for all kinds, kinds that a research did not use are out of step afterwards, and two of the four researches at 120 seconds ran short again and again until the research changed.
 - **A lab that held packs before it got the clock goes on running short.** That held in every research at 120 seconds and in some at 60. A hand starts only at 5 packs or fewer at 120 seconds. When a kind holds more in its window, no hand
   comes and the lab stands until the next window. The other positions move on meanwhile, so other kinds miss their windows next. In a calculation with the rules above, two windows a hand
-  for every kind end this after one gap of 44 ticks. That is not recorded.
+  for every kind stop this after one gap of 44 ticks. That is not recorded.
 
 ## Packs that spoil
 
