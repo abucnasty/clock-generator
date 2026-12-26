@@ -53,7 +53,6 @@ import { blueprintNoteOf, windowCycleLineOf, RULE_COPY, ruleSentenceOf } from '@
 import { entityKey, plannedWindowsOf } from '@/utils/ruleTiming';
 import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { RuleSetEditor } from '@/components/RuleSetEditor';
-import { createDefaultRuleSet } from '@/components/ruleSetUtils';
 import { FullscreenProvider } from '@/components/FullscreenContext';
 import { LatchConfigEditor } from '@/components/LatchConfigEditor';
 import { QuickTemplateSelect } from '@/components/QuickTemplateSelect';
@@ -85,7 +84,7 @@ interface EnableControlModalProps {
     stack_size?: number;
     /** The items the inserter moves, which a template's item picker starts on */
     moved_items?: ItemRef[];
-    /** Other entities with configured overrides that can be copied from */
+    /** Other entities with configured overrides; the form offers those whose mode it offers */
     copy_from_options?: CopyFromOption[];
 }
 
@@ -96,14 +95,13 @@ const MODE_DESCRIPTIONS: Record<EnableControlMode, string> = {
     [EnableControlMode.CONDITIONAL]: 'On only while your conditions are true.',
 };
 
-const MODES: EnableControlMode[] = [
+/** The modes a rule can be given. Check and Generate refuse a Conditional rule, so only a stored one is shown. */
+const OFFERED_MODES: EnableControlMode[] = [
     EnableControlMode.AUTO,
     EnableControlMode.ALWAYS,
     EnableControlMode.CLOCKED,
-    EnableControlMode.CONDITIONAL,
 ];
 
-const DRILL_NO_CONDITIONAL = "Not available for mining drills: conditions read an inserter's source, destination and hand.";
 const REPEAT_HELPER = 'Leave empty to repeat every window cycle of the clock.';
 /** `every`: the repeat of an entity on a counter of its own; none where it is the window cycle of the clock */
 const plannedCaption = (label: string, ranges: { start: number; end: number }[], every: number | null) =>
@@ -170,7 +168,7 @@ export function EnableControlFormContent({
     available_items = [],
     stack_size,
     moved_items = [],
-    copy_from_options = [],
+    copy_from_options: other_rules = [],
     reveal_problems = 0,
 }: EnableControlFormContentProps) {
     const id_prefix = useId();
@@ -318,10 +316,6 @@ export function EnableControlFormContent({
         if (copied.mode === EnableControlMode.CLOCKED) {
             setRanges(copied.ranges.length > 0 ? draftWindowsOf(copied.ranges) : [{ ...EMPTY_WINDOW }]);
             setWindowCycleDuration(copied.window_cycle_ticks?.toString() || '');
-        } else if (copied.mode === EnableControlMode.CONDITIONAL) {
-            setRuleSet(copied.rule_set || createDefaultRuleSet());
-            setLatchEnabled(!!copied.latch);
-            setReleaseCondition(copied.latch?.release);
         }
         announce(COPIED(option.label));
     };
@@ -341,9 +335,11 @@ export function EnableControlFormContent({
     };
 
     const has_override = current_override && current_override.mode !== EnableControlMode.AUTO;
-    // a drill can't run a Conditional rule (the engine needs an inserter for it); a stored one stays pickable, with its
-    // problem, so that the player sees what it is
-    const conditional_off = entity_type === 'drill' && current_override?.mode !== EnableControlMode.CONDITIONAL;
+    // a Conditional rule that is stored, or was when the form opened, stays pickable, so that the user sees what it is and
+    // can go back to it
+    const has_conditional = [initial.mode, mode, current_override?.mode].includes(EnableControlMode.CONDITIONAL);
+    const shown_modes = has_conditional ? [...OFFERED_MODES, EnableControlMode.CONDITIONAL] : OFFERED_MODES;
+    const copy_from_options = other_rules.filter(({ override: other }) => OFFERED_MODES.includes(other.mode));
     const mode_problems: Partial<Record<EnableControlMode, RuleProblem>> = { [EnableControlMode.CONDITIONAL]: shown_problems.get(mode_id) };
 
     const rule_window_cycle = mode === EnableControlMode.CLOCKED ? ruleWindowCycleOf(draft, timing) : null;
@@ -367,7 +363,7 @@ export function EnableControlFormContent({
                             start_adornment={<ContentCopy sx={{ mr: 1, color: 'action.active' }} fontSize="small" />} sx={{ minWidth: 250, maxWidth: '100%' }}
                             options={copy_from_options.map((_, index) => `${index}`)} onChange={index => handleCopyFrom(copy_from_options[Number(index)])}
                             renderOption={index => { const option = copy_from_options[Number(index)]; return <OptionWithNote label={option.label}
-                                note={<>{ENABLE_MODE_LABELS[option.override.mode]}{option.override.mode === EnableControlMode.CONDITIONAL && option.override.latch && ' (latched)'}</>} />; }} />
+                                note={ENABLE_MODE_LABELS[option.override.mode]} />; }} />
                         {copy_candidate && (
                             <Box
                                 role="group"
@@ -415,15 +411,13 @@ export function EnableControlFormContent({
                         value={mode}
                         onChange={(e) => setMode(e.target.value as EnableControlMode)}
                     >
-                        {MODES.map((m) => {
-                            const off = m === EnableControlMode.CONDITIONAL && conditional_off;
+                        {shown_modes.map((m) => {
                             const problem = mode_problems[m];
                             const caption_id = `${id_prefix}-mode-${m}-caption`;
                             return (
                                 <FormControlLabel
                                     key={m}
                                     value={m}
-                                    disabled={off}
                                     control={
                                         <Radio
                                             id={modeFieldId(id_prefix, m)}
@@ -439,7 +433,7 @@ export function EnableControlFormContent({
                                                 color={problem ? 'error' : 'textSecondary'}
                                                 sx={{ display: 'block' }}
                                             >
-                                                {problem ? problem.text : off ? DRILL_NO_CONDITIONAL : MODE_DESCRIPTIONS[m]}
+                                                {problem ? problem.text : MODE_DESCRIPTIONS[m]}
                                             </Typography>
                                         </Box>
                                     }

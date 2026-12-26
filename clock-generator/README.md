@@ -586,7 +586,7 @@ You can override the automatic enable control logic for individual inserters and
 | `AUTO` | Use automatic control logic (default behavior) |
 | `ALWAYS` | Entity is always enabled, and gets no combinator in the blueprint |
 | `CLOCKED` | Entity is enabled during specified tick ranges |
-| `CONDITIONAL` | Entity is enabled while a rule set (`rule_set`, with an optional `latch`) holds |
+| `CONDITIONAL` | Entity is enabled while a rule set (`rule_set`, with an optional `latch`) holds. Conditional rules are not supported. |
 
 #### Inserter Override Example
 
