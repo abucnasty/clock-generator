@@ -4,7 +4,7 @@ import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
 import { ChestFilterSlotSelector } from './fields/ChestFilterSlotSelector';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -198,6 +198,16 @@ describe('the fields of each type', () => {
         expect(screen.getByText(/^Some filters are outside this inventory/)).toBeDefined();
         await user.click(screen.getByRole('button', { name: 'Remove filter for slot 100' }));
         expect(onChange).toHaveBeenCalledExactlyOnceWith({ slot_filters: [] });
+    });
+
+    it.each([['Slot', 'car'], ['Count', 'car'], ['Count', 'silo']] as const)('takes whole numbers only for %s of the contents of a %s', (label, type) => {
+        const { onChange } = showFields(formChest(CONTAINERS[type]));
+        const field = screen.getAllByRole('spinbutton', { name: label })[0];
+        fireEvent.change(field, { target: { value: '1.5' } });
+        fireEvent.blur(field);
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.change(field, { target: { value: '7' } });
+        expect(onChange).toHaveBeenLastCalledWith({ contents: [expect.objectContaining({ [label.toLowerCase()]: 7 }), ...(formChest(CONTAINERS[type]) as { contents: unknown[] }).contents.slice(1)] });
     });
 
     it('says nothing of unfiltered slots when every slot is filtered or blocked', () => {

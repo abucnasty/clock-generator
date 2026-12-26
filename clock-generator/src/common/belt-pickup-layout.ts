@@ -38,13 +38,17 @@ export const BELT_PICKUP_LAYOUT_LABELS: Record<BeltPickupLayout, string> = {
     "bend-left-terminal": "Left bend end — front pickup",
 };
 
+/** Whether the physical lines are wrong by themselves, whatever the layout and the belt: none, more than two, or one twice */
+export function malformedPickupLines(lines: readonly PickupLaneLine[] | undefined): boolean {
+    return lines !== undefined && (lines.length === 0 || lines.length > 2 || lines.some(line => line !== 1 && line !== 2) || new Set(lines).size !== lines.length);
+}
+
 /** Geometry defaults are safe only for an ordinary straight belt. Underground layouts must be named. */
 export function pickupLayoutProblem(source: PickupGeometry, lane_count?: number): string | null {
     if (source.pickup_layout && !BELT_PICKUP_LAYOUTS.includes(source.pickup_layout)) return "Unknown pickup layout.";
     if (usesMappedBend(source.pickup_layout, source.pickup_lane_lines)) {
         const lines = source.pickup_lane_lines;
-        if (!lines?.length || lines.length > 2 || (lane_count !== undefined && lines.length !== lane_count)
-            || lines.some(line => line !== 1 && line !== 2) || new Set(lines).size !== lines.length) {
+        if (lines === undefined || malformedPickupLines(lines) || (lane_count !== undefined && lines.length !== lane_count)) {
             return "Choose a distinct physical line for each configured bend lane.";
         }
         const first = lines.indexOf(1);

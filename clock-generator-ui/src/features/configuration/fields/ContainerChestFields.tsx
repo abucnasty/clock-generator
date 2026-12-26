@@ -75,12 +75,12 @@ function SlotFields({ chest, item_names, onChange, name, field_sx }: {
             add_label="Add contents" onAdd={() => setContents([...contents, { slot: nextSlot(contents), item: null, count: 1 }])}>
             {contents.map((row, index) => <Row key={index} remove_label={`Remove contents ${index + 1}, ${name}`}
                 onRemove={() => setContents(contents.filter((_, i) => i !== index))}>
-                <NumberField label="Slot" value={row.slot} min={1} step={1} size="small" sx={{ width: 96, flexShrink: 0 }}
+                <NumberField label="Slot" value={row.slot} min={1} step={1} whole size="small" sx={{ width: 96, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, slot: value ?? 1 } : it))} />
                 <ItemPickerField value={row.item} options={item_names} label="Item" input_aria_label={`Item of contents ${index + 1}, ${name}`}
                     onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: value } : it))}
                     sx={{ flex: '1 1 180px', minWidth: 0 }} />
-                <NumberField label="Count" value={row.count} min={1} step={1} size="small" sx={{ width: 110, flexShrink: 0 }}
+                <NumberField label="Count" value={row.count} min={1} step={1} whole size="small" sx={{ width: 110, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, count: value ?? 1 } : it))} />
             </Row>)}
         </RowList>
@@ -114,7 +114,7 @@ function SiloFields({ chest, item_names, onChange, name, field_sx }: {
                 <ItemPickerField value={row.item} options={item_names} label="Item" input_aria_label={`Item of contents ${index + 1}, ${name}`}
                     onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: value } : it))}
                     sx={{ flex: '1 1 180px', minWidth: 0 }} />
-                <NumberField label="Count" value={row.count} min={1} step={1} size="small" sx={{ width: 110, flexShrink: 0 }}
+                <NumberField label="Count" value={row.count} min={1} step={1} whole size="small" sx={{ width: 110, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, count: value ?? 1 } : it))} />
             </Row>)}
         </RowList>
