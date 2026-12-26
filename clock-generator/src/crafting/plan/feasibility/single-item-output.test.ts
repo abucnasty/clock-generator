@@ -6,6 +6,8 @@ import { loadConfigFromFile } from "../../../config/loader";
 import { Config } from "../../../config/schema";
 import { generateQuietClockAlternatives } from "../../alternatives/alternatives";
 import { assertFeasible } from "./assert-feasible";
+import type { InserterEdge } from "../../../data-types/planner-facts";
+import { toPlannerFacts } from "../../facts/to-planner-facts";
 import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 const fast = { prototype: "fast-inserter", quality: "legendary", stack_size: 4 } as const;
@@ -94,6 +96,49 @@ describe("single-item output feasibility", () => {
         const { cut, issues } = feasibilityOfConfig(config);
         expect(cut("C4 inserter:3").need.toString()).toBe("9/10");
         expect(issues).toEqual([]);
+    });
+});
+
+describe("the limit of an inserter by what it puts down at once on a lane with a stated drop spot", () => {
+    const stack = { prototype: "stack-inserter", quality: "legendary", stack_size: 16 } as const;
+    // two input inserters bring 240 plates a second, for 120 gears, so that the output inserter alone sets the limit
+    const gearsOnto = (sink: Config["inserters"][number]["sink"], output: Partial<Config["inserters"][number]>, stack_size: number): Config => ({
+        ...gears,
+        belts: [belt(1, [lane("iron-gear-wheel", { stack_size }), lane("", { stack_size })])],
+        inserters: [
+            gears.inserters[0],
+            inserter(3, source, { type: "machine", id: 1 }),
+            inserter(2, { type: "machine", id: 1 }, sink, output),
+        ],
+    });
+    const highestRate = (config: Config) => feasibilityOfConfig(config).cut("C3 iron-gear-wheel").capacity?.toString();
+
+    it.each([
+        ["fast inserter, stacks of 4, drop spot", drop, fast, 4, "240/11"],
+        ["fast inserter, single items, drop spot", drop, fast, 1, "240/11"],
+        ["fast inserter, stacks of 4, no drop spot", belt_sink, fast, 4, "20"],
+        ["stack inserter, stacks of 4, drop spot", drop, stack, 4, "960/11"],
+        ["stack inserter, single items, drop spot", drop, stack, 1, "960/23"],
+    ])("%s", (_, sink, output, stack_size, rate) => {
+        expect(highestRate(gearsOnto(sink, output, stack_size))).toBe(rate);
+    });
+
+    it("accepts 21 a second onto stacks of 4 and refuses 22, above the 240/11 of a hand of 4 every 11 ticks", () => {
+        const config = gearsOnto(drop, fast, 4);
+        expect(() => assertFeasible(withTarget(config, 21))).not.toThrow();
+        expect(() => assertFeasible(withTarget(config, 22))).toThrow("Inserter 2 can take at most 21.82 a second of iron gear wheel out of the build "
+            + "(1 hand of 4 every 11 ticks), and the target is 22 a second.");
+    });
+
+    it("counts single items for each of the two items a bulk inserter carries onto a lane with stacks", () => {
+        const config = gearsOnto(drop, bulk, 4);
+        config.chests = [infinityChest(1, ["iron-plate", "iron-gear-wheel"])];
+        config.inserters[2] = inserter(2, source, drop, { ...bulk, filters: [itemRef("iron-gear-wheel"), itemRef("iron-plate")] });
+        const edges = toPlannerFacts(config).edges.filter((edge): edge is InserterEdge => edge.via === "inserter" && edge.entity === "inserter:2");
+        expect(edges.map(edge => [edge.item.name, edge.hand.by_item, edge.floor])).toEqual([
+            ["iron-gear-wheel", 12, { pickup: 1, drop: 12, cycle: 19 }],
+            ["iron-plate", 12, { pickup: 1, drop: 12, cycle: 19 }],
+        ]);
     });
 });
 
