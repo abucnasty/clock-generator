@@ -195,6 +195,32 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, chests: [...config.chests!, ore], inserters: [...inserters, ...more] }))).toBe(fills);
     });
 
+    it.each([
+        { name: "the target is the molten iron that the machine makes from the ore", fills: true, target: "molten-iron", system: null },
+        { name: "the target machine casts from that molten iron", fills: true, target: "iron-plate", system: "system-1" },
+        { name: "the target machine casts from other pipes", fills: false, target: "iron-plate", system: "system-2" },
+    ])("follows a fluid: copper plates fill the silo in the end: $fills, where $name", ({ fills, target, system }) => {
+        const config = built({ fillers: ["copper-plate"] });
+        const foundry = (id: number, recipe: string) => ({ ...config.machines[0], id, recipe: itemRef(recipe), prototype: "foundry" });
+        const pipes = (machine_id: number, role: string, of: string) => ({ machine_id, boxes: [{ role, system: of }] });
+        const fluid_topology = { machines: [pipes(1, "output", "system-1"), pipes(3, "input", system ?? "")] } as unknown as Config["fluid_topology"];
+        expect(siloFillsWithUntakenCargo({ ...config, setpoint: { ...config.setpoint, item: itemRef(target) },
+            machines: [foundry(1, "iron-ore-melting"), ...(system === null ? [] : [foundry(3, "casting-iron")])],
+            ...(system !== null && { fluid_topology }) })).toBe(fills);
+    });
+
+    it("asks each chest once for an ingredient, where two inserters lead from each car to the next", () => {
+        const cars = 14, base = built({});
+        let reads = 0;
+        const arms = Array.from({ length: cars }, (_, k) => [0, 1].map(twin => ({ id: 100 + 2 * k + twin, sink: end("chest", k === cars - 1 ? 1 : 51 + k), stack_size: 1,
+            get source() { if (k === 0) reads++; return end("chest", 50 + k); } }))).flat().slice(0, 2 * cars - 1);
+        const config = { ...base, chests: [...base.chests!, ...Array.from({ length: cars }, (_, k) => ({ id: 50 + k, type: "car" }))] as Config["chests"],
+            inserters: [...base.inserters, ...arms] as Config["inserters"] };
+        expect(siloDropRefusals(config)).toEqual([]);
+        // 122,880 when each way to a chest was followed again
+        expect(reads).toBeLessThan(200);
+    });
+
     it("does not throw on a build that the editor has half made", () => {
         const none = { name: "", quality: "normal" }, unknown = { name: "no-such-thing", quality: "normal" };
         const { drills, chests, machines, ...rest } = built({ fillers: ["iron-plate"] });

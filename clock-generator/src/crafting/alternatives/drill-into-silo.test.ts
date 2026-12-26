@@ -92,6 +92,18 @@ describe('two cargoes that share the weight of one silo', () => {
         }
     }, 60_000);
 
+    // in the simulator the plates fill the silo and the foundry stops within 50 minutes; without them it goes on
+    it.each([{ name: 'calls no clock of molten iron stable where nobody takes the plates out', fills: true }, { name: 'keeps the stable clock of molten iron without the plates', fills: false }])('$name', ({ fills }) => {
+        const only = (item: string) => ({ filters: [itemRef(item)] });
+        const { alternatives, selected } = clocksOf(ConfigSchema.parse({
+            setpoint: { item: itemRef('molten-iron'), items_per_second: 600, copies: 1 }, belts: [], drills: { configs: [drill(1, 'iron-ore')] },
+            machines: [{ id: 1, recipe: itemRef('iron-ore-melting'), crafting_speed: 40, productivity: 50, prototype: 'foundry' }],
+            chests: [silo, supply(2, 'calcite'), supply(3, 'copper-plate')],
+            inserters: [stack(chest(1), machine(1), only('iron-ore')), stack(chest(2), machine(1), only('calcite')), ...(fills ? [stack(chest(3), chest(1), only('copper-plate'))] : [])] }));
+        expect(selected.verdict).toBe(fills ? 'unstable' : 'stable');
+        expect(alternatives.some(clock => clock.assessment.holds)).toBe(!fills);
+    }, 60_000);
+
     it.each([
         { name: 'the plates are one plate in a car', more: { chests: [{ id: 2, type: 'car', contents: [{ slot: 1, item: itemRef('copper-plate'), count: 1 }] }], more: [PLATES_IN] } },
         { name: 'they go into another silo, which the target does not need', more: { chests: [plates, { id: 7, type: 'rocket-silo' }],

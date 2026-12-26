@@ -405,15 +405,17 @@ export function siloFillsWithUntakenCargo(config: Config): boolean {
 function targetDependsOn(config: Config, chest: number): boolean {
     const key = ({ type, id }: { type: string; id: number }) => `${type}:${id}`;
     const moves = [...config.inserters.map(({ source, sink }) => [key(source), key(sink)]),
-        ...config.machines.flatMap(({ id, result_target }) => result_target === undefined ? [] : [[`machine:${id}`, key(result_target)]])];
+        ...config.machines.flatMap(({ id, result_target }) => result_target === undefined ? [] : [[`machine:${id}`, key(result_target)]]),
+        ...(config.fluid_topology?.machines ?? []).flatMap(({ machine_id, boxes }) => boxes.map(({ role, system }) =>
+            role === "output" ? [`machine:${machine_id}`, `fluid:${system}`] : [`fluid:${system}`, `machine:${machine_id}`]))];
     const reachedFrom = (from: string): Set<string> => {
         const reached = new Set([from]);
         for (const at of reached) for (const [source, sink] of moves) if (source === at) reached.add(sink);
         return reached;
     };
     const targets = config.machines.filter(({ recipe }) => {
-        const { ingredients, results } = recipeForItemTransfers(recipe);
-        return (config.setpoint.counts === "destroyed" ? ingredients : results).some(row => sameItem(row.name, config.setpoint.item));
+        const { ingredients, results, fluid_results } = recipeForItemTransfers(recipe);
+        return (config.setpoint.counts === "destroyed" ? ingredients : [...results, ...fluid_results]).some(row => sameItem(row.name, config.setpoint.item));
     }).map(({ id }) => `machine:${id}`);
     const stops_with_it = config.machines.map(({ id }) => `machine:${id}`).filter(machine => reachedFrom(machine).has(`chest:${chest}`));
     return [`chest:${chest}`, ...stops_with_it].some(from => targets.some(target => reachedFrom(from).has(target)));
@@ -524,7 +526,8 @@ function feedsOf(config: BeltPickupSinkConfig, item: ItemRef, goes_on = false) {
             return false;
         }
     };
-    const armGives = (arm: ScopedInserter, upstream: ReadonlySet<number> = new Set()): boolean => {
+    // one set for a whole trace: a chest that was asked once gives the same answer on every other way to it
+    const armGives = (arm: ScopedInserter, visited = new Set<number>()): boolean => {
         if (arm.source.type === "belt") return beltPickupItemsOf(config, arm).some(entry => sameItem(entry, item));
         if (arm.filters?.length && (arm.filter_mode === "blacklist" || !arm.filters.some(filter => sameItem(filter, item)))) return false;
         if (arm.source.type === "machine") return machineGives(config.machines?.find(machine => machine.id === arm.source.id));
@@ -538,18 +541,18 @@ function feedsOf(config: BeltPickupSinkConfig, item: ItemRef, goes_on = false) {
         if (!chestAcceptsItem(source, item)) return false;
         if (!goes_on && source.type !== "buffer-chest" && source.type !== "rocket-silo"
             && source.contents?.some(content => sameItem(content.item, item) && content.count > 0)) return true;
-        return feeds(source.id, upstream);
+        return feeds(source.id, visited);
     };
-    const feeds = (id: number, visited: ReadonlySet<number>): boolean => {
+    const feeds = (id: number, visited: Set<number>): boolean => {
         if (visited.has(id)) return false;
-        const upstream = new Set(visited).add(id);
+        visited.add(id);
         return drills?.some(drill => {
             if (drill.target.type !== "chest" || drill.target.id !== id) return false;
             try { return sameItem(itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality), item); }
             catch { return false; }
         }) === true || config.machines?.some(machine => machine.result_target?.type === "chest"
             && machine.result_target.id === id && machineGives(machine)) === true
-            || config.inserters.some(arm => arm.sink.type === "chest" && arm.sink.id === id && armGives(arm, upstream));
+            || config.inserters.some(arm => arm.sink.type === "chest" && arm.sink.id === id && armGives(arm, visited));
     };
     return { armGives, chestIsFed: (chest: number) => feeds(chest, new Set()) };
 }
