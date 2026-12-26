@@ -1,5 +1,6 @@
 import { endpointEditProblem } from '@/utils/inserterMetadata';
 import type { ConfigFormData, InserterFormData } from '@/utils/configForm/formData';
+import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
 import { applyFields } from '../applyFields';
 
 /**
@@ -19,6 +20,9 @@ function applyInserterEdit(ins: InserterFormData, { overrides: rules, ...updates
         sink: ins.sink.drop !== undefined ? ins.sink : endpoint(ins.sink, updates.sink, 'sink') });
     if (rules) {
         const overrides = applyFields(ins.overrides ?? {}, rules);
+        // The row's own windows saved again keep the captured settings that the rule form has no field for.
+        const current = ins.overrides?.enable_control;
+        if (current?.mode === 'CLOCKED' && !enableControlOverrideChanged(overrides.enable_control, current)) overrides.enable_control = current;
         if (Object.values(overrides).some(value => value !== undefined)) next.overrides = overrides;
         else delete next.overrides;
     }

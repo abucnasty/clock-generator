@@ -9,6 +9,8 @@ import { effectiveInserterStackSize } from '../inserterMetadata';
 import {
     createDefaultConfig, type ConfigFormData, type DrillFormData, type EntityKind, type EnableControlOverride, type InfinityChestFormData, type InserterFormData,
 } from './formData';
+import { layoutOf } from '../layoutOf';
+import { tileSizeOf } from '../layoutSizes';
 import { filtersLabel, removeFilterSlot, setFilterSlot, usesAutomaticFilters, usesBlacklist } from '../inserterFilters';
 
 type End = InserterFormData['source'];
@@ -229,6 +231,22 @@ describe('chests', () => {
         expect(infinity).toMatchObject({ id: 7, _uuid: 'chest-7', type: ChestType.INFINITY_CHEST });
         expect(edits.switchedChest(infinity, ChestType.BUFFER_CHEST)).toEqual(edits.switchChestType(build({ chests: [infinity] }), 0, ChestType.BUFFER_CHEST).chests[0]);
     });
+
+    it.each(Object.values(ChestType).filter(type => type !== ChestType.BUFFER_CHEST))('gives a placed steel chest back after a switch to %s, and draws it at its place at each step', type => {
+        const chest = bufferChest(1, { item_filter: fixtureItem('iron-plate'), prototype: 'steel-chest', position: { x: 1.5, y: 2.5 }, entity_number: 7 });
+        const before = build({ chests: [chest] });
+        const drawn = ({ machines, inserters, belts, chests }: ConfigFormData) => layoutOf({ machines, drills: [], inserters, belts, chests }, tileSizeOf);
+        const away = edits.switchChestType(before, 0, type);
+        const back = edits.switchChestType(away, 0, ChestType.BUFFER_CHEST);
+        for (const step of [before, away, back]) {
+            const [width, height] = tileSizeOf(step.chests[0].type)!;
+            expect(drawn(step).boxes).toEqual([expect.objectContaining({ kind: 'chest', name: step.chests[0].type, x: 1.5, y: 2.5, width, height })]);
+            expect(drawn(step).left_out.filter(entity => entity.kind === 'chest')).toEqual([]);
+        }
+        expect(formDataToConfig(away).chests![0]).not.toHaveProperty('prototype');
+        expect(back.chests[0]).toEqual({ ...chest, _chest_settings: expect.anything() });
+        expect(formDataToConfig(back).chests).toStrictEqual(formDataToConfig(before).chests);
+    });
 });
 
 describe('renumbering', () => {
@@ -443,6 +461,13 @@ describe('updateInserters', () => {
         expect(after.inserters[0].overrides).toEqual({ animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } });
         expect(after.inserters[2].overrides).toEqual({ animation: { pickup_duration_ticks: 8 }, enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } });
         expect(before.inserters[0].overrides?.enable_control).toEqual({ mode: 'ALWAYS' });
+    });
+    it('keeps the decider order and latency of a row whose windows a bulk edit leaves as they are, and drops them with other windows', () => {
+        const rule = { mode: 'CLOCKED' as const, ranges: [{ start: 1, end: 10 }], window_cycle_ticks: 120 };
+        const captured = { ...rule, decider_build_order: 0, latency_ticks: 1 };
+        const before = form({ 0: { overrides: { enable_control: captured } }, 1: { overrides: { enable_control: { ...captured, ranges: [{ start: 2, end: 10 }] } } } });
+        const after = updateInserters(before, before.inserters.slice(0, 2).map(row => row._uuid), { overrides: { enable_control: rule } });
+        expect(after.inserters.slice(0, 2).map(row => row.overrides?.enable_control)).toStrictEqual([captured, rule]);
     });
     it('applies Auto to mixed rules of the selected rows only', () => {
         const before = form({ 0: { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'ALWAYS' } } },

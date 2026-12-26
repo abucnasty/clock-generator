@@ -3,11 +3,12 @@ import data from 'clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
 import { FactorioDataService, type FactorioData } from 'clock-generator/browser';
 import { describe, expect, it, vi } from 'vitest';
-import { build, drill, machine, show } from '@/test/fixtures';
+import { build, drill, infinityChest, inserter, machine, show } from '@/test/fixtures';
 import { configurationActions, configured } from '@/test/configured';
 import { minedItemNamesOf } from '@/utils/minedItems';
 import { DrillsForm } from './DrillsForm';
 import { EntityEditDialog } from '../editor/EntityEditDialog';
+import { InsertersForm } from '../editor/inserters/InsertersForm';
 
 const game = JSON.parse(data) as FactorioData;
 FactorioDataService.initialize(game);
@@ -104,4 +105,26 @@ it('steps both drill percentages by ten in the list (11)', async () => {
         await user.click(field.getByRole('button', { name: 'Increase' }));
         expect(onUpdate).toHaveBeenLastCalledWith(0, patch);
     }
+});
+
+it.each(['drill', 'inserter'] as const)('keeps the captured settings of the windows of a %s when they are saved unchanged, and drops them with other windows', async kind => {
+    const windows = { mode: 'CLOCKED' as const, ranges: [{ start: 1, end: 10 }], window_cycle_ticks: 120 };
+    const enable_control = { ...windows, decider_build_order: 0, latency_ticks: 1 };
+    const actions = configurationActions();
+    const form = build({ chests: [infinityChest()], inserters: [inserter(1, { overrides: { enable_control } })],
+        drills: { configs: [drill(1, { target: { type: 'chest', id: 1 }, overrides: { enable_control, extra_window_ticks: 3 } })] } });
+    const lists = { machines: form.machines, belts: [], chests: form.chests, inserters: form.inserters };
+    const { user } = show(configured(kind === 'drill' ? <DrillsForm drills={form.drills!.configs} mined_item_names={mined_item_names} {...lists} />
+        : <InsertersForm item_names={[]} getRecipeInfo={() => null} {...lists} />, { config: form, actions }), { names: game.names });
+    await user.click(screen.getByRole('button', { name: `Entity details for ${kind === 'drill' ? 'Drill' : 'Inserter'} 1` }));
+    if (kind === 'inserter') await user.click(screen.getByRole('tab', { name: 'Enable control override' }));
+    const update = kind === 'drill' ? actions.updateDrill : actions.updateInserter;
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(update).not.toHaveBeenCalled();
+    const start = screen.getByLabelText('Start tick, enable window 1');
+    await user.clear(start);
+    await user.type(start, '2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const other = { ...windows, ranges: [{ start: 2, end: 10 }] };
+    expect(update.mock.calls).toStrictEqual([[0, { overrides: { enable_control: other, ...(kind === 'drill' && { extra_window_ticks: 3 }) } }]]);
 });

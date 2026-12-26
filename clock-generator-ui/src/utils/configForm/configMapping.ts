@@ -19,6 +19,8 @@ function mapEnableControlOverride(ec: {
     mode: string;
     ranges?: { start: number; end: number }[];
     window_cycle_ticks?: number;
+    decider_build_order?: number;
+    latency_ticks?: number;
     rule_set?: RuleSet;
     latch?: LatchConfig;
 }): EnableControlOverride {
@@ -32,6 +34,9 @@ function mapEnableControlOverride(ec: {
                 mode: 'CLOCKED',
                 ranges: ec.ranges?.map(r => ({ start: r.start, end: r.end })) ?? [],
                 window_cycle_ticks: ec.window_cycle_ticks,
+                // these two have no field on the page: they stay with the windows they came with
+                ...(ec.decider_build_order !== undefined && { decider_build_order: ec.decider_build_order }),
+                ...(ec.latency_ticks !== undefined && { latency_ticks: ec.latency_ticks }),
             };
         case 'CONDITIONAL':
             return {
@@ -138,8 +143,9 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
                     speed_bonus: d.speed_bonus,
                     productivity: d.productivity,
                     target: d.target,
-                    overrides: d.overrides?.enable_control ? {
-                        enable_control: mapEnableControlOverride(d.overrides.enable_control),
+                    overrides: d.overrides?.enable_control || d.overrides?.extra_window_ticks !== undefined ? {
+                        ...(d.overrides.enable_control && { enable_control: mapEnableControlOverride(d.overrides.enable_control) }),
+                        ...(d.overrides.extra_window_ticks !== undefined && { extra_window_ticks: d.overrides.extra_window_ticks }),
                     } : undefined,
                     ...(d.position !== undefined && { position: d.position }),
                     ...(d.direction !== undefined && { direction: d.direction }),

@@ -10,11 +10,12 @@ import { readSavedConfig, serializeConfig } from '@/features/configuration/build
 import { encodeShareLink } from '@/test/shareLink';
 import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import frontEndSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json';
+import drillBeltSample from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json';
 import type { PastedEntities } from '@/worker/types';
 import { applyPaste } from '@/utils/pastePreview';
 import { checkKeyOf } from '@/utils/checkThenGenerate';
 import { configKeyOf, generatedForOf, isStale } from '@/utils/resultsStaleness';
-import { removeChest, removeMachine, reorderChests, reorderMachines } from './edits';
+import { removeChest, removeMachine, reorderChests, reorderMachines, updateDrill } from './edits';
 import { patchMachine, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import automation from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import data from 'clock-generator/resources/data-filtered.json?raw';
@@ -406,6 +407,45 @@ describe('what goes through the form and back as the config gave it', () => {
             if (in_form) expect(kept(form)).toEqual(expected);
             expect(kept(formDataToConfig(form))).toEqual(expected);
         }
+    });
+});
+
+describe('the window settings that have no field on the page', () => {
+    const windows = { mode: 'CLOCKED', ranges: [{ start: 1, end: 10 }], window_cycle_ticks: 120 };
+    const captured = { ...windows, decider_build_order: 0, latency_ticks: 1 };
+    const into_chest = { ...imported.drills!.configs[0], target: { type: 'chest', id: 1 } };
+    const fileWith = (enable_control: object, drills: object[]) => importedWith({
+        inserters: [{ ...imported.inserters[1], overrides: { enable_control } }], drills: { configs: drills } });
+    const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
+    const throughForm = (config: Config) => plain(formDataToConfig(configToFormData(config))) as Config;
+
+    it('stay from file to form to file, and are not added to a file without them', () => {
+        const drill = (id: number, overrides?: object) => ({ ...into_chest, id, overrides });
+        const files = [
+            fileWith(captured, [drill(1, { extra_window_ticks: 3 }), drill(2, { enable_control: captured, extra_window_ticks: 0 })]),
+            fileWith(windows, [drill(1), drill(2, { enable_control: windows })]),
+        ];
+        for (const file of files) {
+            const back = throughForm(file);
+            expect(back.inserters[0].overrides).toStrictEqual(file.inserters[0].overrides);
+            expect(back.drills!.configs.map(row => row.overrides)).toStrictEqual(file.drills!.configs.map(row => row.overrides));
+        }
+    });
+
+    it('keep the extra ticks of a drill through other edits and a move to a machine and back', () => {
+        const form = configToFormData(fileWith(windows, [{ ...into_chest, overrides: { extra_window_ticks: 3 } }]));
+        const moved = updateDrill(updateDrill(form, 0, { productivity: 20 }), 0, { target: { type: 'machine', id: 1 } });
+        const back = updateDrill(moved, 0, { target: { type: 'chest', id: 1 } });
+        expect(formDataToConfig(back).drills!.configs[0]).toMatchObject({ productivity: 20, target: { type: 'chest', id: 1 }, overrides: { extra_window_ticks: 3 } });
+    });
+
+    it('stay on a drill into a belt, which Check refuses', () => {
+        const file = structuredClone(drillBeltSample) as unknown as Config;
+        expect(ConfigSchema.safeParse(throughForm(file)).success).toBe(true);
+        file.drills!.configs[0].overrides = { extra_window_ticks: 3 };
+        const back = throughForm(file);
+        expect(back.drills!.configs[0].overrides).toStrictEqual({ extra_window_ticks: 3 });
+        expect(ConfigSchema.safeParse(back).error?.issues.map(issue => issue.message)).toEqual(['A drill that feeds a belt can only use ALWAYS control.']);
     });
 });
 

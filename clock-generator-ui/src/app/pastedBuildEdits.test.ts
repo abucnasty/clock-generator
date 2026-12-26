@@ -152,7 +152,10 @@ const EDITS = {
             'slot filters': hook => hook.updateChest(2, { slot_filters: [{ slot: 1, blocked: true }] } as object),
         },
     },
-    switchChestType: { marked: { type: hook => hook.switchChestType(0, ChestType.INFINITY_CHEST) } },
+    switchChestType: { marked: {
+        type: hook => hook.switchChestType(0, ChestType.INFINITY_CHEST),
+        'type and back': hook => { hook.switchChestType(0, ChestType.INFINITY_CHEST); hook.switchChestType(0, ChestType.BUFFER_CHEST); },
+    } },
     addMachine: { marked: { machine: hook => hook.addMachine() } },
     addInserter: { marked: { inserter: hook => hook.addInserter() } },
     addBelt: { marked: { belt: hook => hook.addBelt() } },

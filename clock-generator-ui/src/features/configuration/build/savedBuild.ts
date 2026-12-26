@@ -23,6 +23,8 @@ function chestRow(value: unknown): unknown {
     if (row.type === ChestType.INFINITY_CHEST && row.item_filter === undefined) return { ...row, item_filter: [] };
     if (row.type !== ChestType.BUFFER_CHEST) return row;
     const { id, _uuid, prototype, position, entity_number } = row;
+    // one that cannot be read must not keep the build from opening
+    const memory = recordOf(withFormItemQualities(row._chest_settings));
     return {
         type: ChestType.BUFFER_CHEST, id, _uuid,
         storage_size: row.storage_size ?? 1,
@@ -30,6 +32,7 @@ function chestRow(value: unknown): unknown {
         ...(prototype !== undefined && { prototype }),
         ...(position !== undefined && { position }),
         ...(entity_number !== undefined && { entity_number }),
+        ...(memory && hasFormItemRefs(memory) && { _chest_settings: memory }),
     };
 }
 

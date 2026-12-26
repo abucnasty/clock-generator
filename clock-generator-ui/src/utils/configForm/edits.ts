@@ -282,11 +282,20 @@ function containerFromMemory(type: ContainerChestFormData['type'], id: number, u
     return { type, id, _uuid: uuid, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) };
 }
 
-/** The same chest conversion for a dialog draft and the committed form. The row still stands for the same entity. */
+/**
+ * The same chest conversion for a dialog draft and the committed form. The row still stands for the same entity at the
+ * same place. Only a buffer chest has a prototype: another type remembers it for the switch back.
+ */
 export function switchedChest(chest: ChestFormData, new_type: ChestType, disposal = false): ChestFormData {
     if (chest.type === new_type) return chest;
     const switched = chestOfType(chest, new_type, disposal);
-    return chest.entity_number === undefined ? switched : { ...switched, entity_number: chest.entity_number };
+    const prototype = new_type === ChestType.BUFFER_CHEST ? switched._chest_settings?.prototype : undefined;
+    return {
+        ...switched,
+        ...(prototype !== undefined && { prototype }),
+        ...(chest.position !== undefined && { position: chest.position }),
+        ...(chest.entity_number !== undefined && { entity_number: chest.entity_number }),
+    };
 }
 
 function chestOfType(chest: ChestFormData, new_type: ChestType, disposal: boolean): ChestFormData {
@@ -308,7 +317,7 @@ function chestOfType(chest: ChestFormData, new_type: ChestType, disposal: boolea
         // a buffer or an infinity chest becomes a container: its own settings are kept for a switch back
         const settings = chest.type === ChestType.INFINITY_CHEST
             ? { ...chest._chest_settings, infinity_filters: chest.item_filter.map(filter => ({ ...filter })), remove_unfiltered_items: chest.remove_unfiltered_items }
-            : { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size };
+            : { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size, prototype: chest.prototype };
         return { ...containerFromMemory(new_type, chest.id, chest._uuid, settings.container ?? {}), _chest_settings: settings } as ContainerChestFormData;
     }
     if (chest.type === ChestType.INFINITY_CHEST) {
@@ -327,7 +336,7 @@ function chestOfType(chest: ChestFormData, new_type: ChestType, disposal: boolea
         type: ChestType.INFINITY_CHEST, id: chest.id, _uuid: chest._uuid,
         item_filter: disposal || restore_empty ? [] : [first, ...previous.slice(1).map(filter => ({ ...filter }))],
         ...(disposal ? { remove_unfiltered_items: true } : chest._chest_settings?.remove_unfiltered_items !== undefined ? { remove_unfiltered_items: chest._chest_settings.remove_unfiltered_items } : {}),
-        _chest_settings: { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size },
+        _chest_settings: { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size, prototype: chest.prototype },
     };
 }
 
