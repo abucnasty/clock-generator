@@ -21,6 +21,8 @@ export interface LabForce {
     unresearched?: string[];
     /** The bonus of the force for lab speed; 2.5 (+250%) without it, all bonuses of the game */
     speed?: number;
+    /** The bonus of the force for lab productivity, as research productivity gives it; without it what `levels` gives */
+    productivity?: number;
     events?: ForceEvent[];
     /**
      * The first biolab of the force sets this research by circuit: on a signal that is always there, or on one made from the level it
@@ -127,6 +129,21 @@ export interface LabRow {
     bars?: number;
 }
 
+/** One legendary biolab with 16 beacons that gets all 12 kinds, each from a belt and an inserter of its own (probe.lua) */
+export interface FullLab {
+    name: string;
+    force: string;
+    /**
+     * kinds: the clock has a position for each kind of pack, which moves only while the lab reports that the research uses that kind;
+     * shared: one position for all kinds. Without it the inserters are always enabled
+     */
+    clock?: "kinds" | "shared";
+    /** The packs in the lab at the start, empty without it */
+    count?: Record<string, number>;
+    /** The last tick of the log */
+    until?: number;
+}
+
 export interface LabClock {
     cycle: [number, number];
     window: number;
@@ -167,6 +184,9 @@ export interface LabRun {
     forces: LabForce[];
     cells: LabCell[];
     rows?: LabRow[];
+    full?: FullLab[];
+    /** The clock of the labs in `full`: a position goes from 0 to cycle, by the step of its pack in a tick at 120 seconds and by twice that at 60 */
+    positions?: {cycle: number; window: number; steps: Record<string, number>};
 }
 
 /** An infinite research of 60 seconds a unit with 4 kinds of packs: 1,000 units more a level, 1,000 at level 3 */
@@ -405,7 +425,7 @@ const stuck = [
 
 /** The four kinds of packs of the 60 second research, in the order of the slots of a lab */
 export const FOUR_KINDS = ["automation-science-pack", SECOND, "chemical-science-pack", "production-science-pack"];
-const ALL_KINDS = [FOUR_KINDS[0], SECOND, "military-science-pack", "chemical-science-pack", "production-science-pack", "utility-science-pack",
+export const ALL_KINDS = [FOUR_KINDS[0], SECOND, "military-science-pack", "chemical-science-pack", "production-science-pack", "utility-science-pack",
     "space-science-pack", "metallurgic-science-pack", SPOILS, "electromagnetic-science-pack", "cryogenic-science-pack", "promethium-science-pack"];
 
 /**
@@ -523,6 +543,63 @@ const kind_rows: LabRow[] = [
     // every kind of the research is there, and the belt brings red science and the unused kind
     ...[16, 1].map(hand => kindsRow("unused-lab", hand, {kinds: [COMING[0], UNUSED], others: OTHERS})),
 ];
+
+/** Researches of 60 seconds with 4 to 8 kinds, none of which takes promethium packs */
+export const WITH_KINDS = {4: "steel-plate-productivity", 5: "processing-unit-productivity", 6: "health", 7: SIXTY_SPOILS, 8: "railgun-damage-1"} as const;
+const OTHER_FIVE = "rocket-part-productivity", OTHER_SEVEN = "worker-robots-speed-7";
+/** Levels so high that none ends in the run unless the probe ends it */
+const HIGH = {[WITH_KINDS[4]]: 20, [WITH_KINDS[5]]: 20, [WITH_KINDS[6]]: 16, [WITH_KINDS[7]]: 20, [WITH_KINDS[8]]: 12, [OTHER_FIVE]: 20, [OTHER_SEVEN]: 17,
+    [HUNDRED_TWENTY]: 40};
+/** The same with a low level for the 60 seconds that end 12 times: at level 26 and above a tick adds so little that a level ended some ticks early */
+const LOW = {...HIGH, [WITH_KINDS[7]]: 3};
+/** The researches of the force `shift`, each from this tick on. At 6,859 and 25,655 a window of kinds
+ *  that the next one does not use is open; at 14,668 one opens 2 ticks after the change, because the signals need some ticks to follow it */
+export const PHASES: [number, string][] = [[50, WITH_KINDS[4]], [3217, HUNDRED_TWENTY], [6859, OTHER_SEVEN], [10533, HUNDRED_TWENTY], [14668, WITH_KINDS[8]],
+    [18390, HUNDRED_TWENTY], [22300, WITH_KINDS[6]], [25655, OTHER_FIVE], [29001, HUNDRED_TWENTY], [33010, WITH_KINDS[4]]];
+export const NOTHING_FROM = 35_500;
+/** Ends of levels, some of them in a window of the force `loop60`, and one in a window of every kind of `loop120` */
+const LEVEL_ENDS = [960, 1920, 2871, 3840, 4800, 5722, 6720, 7680, 8585, 9600, 10679, 11520];
+/** Packs in a lab that ran before it got the clock: chosen between 5 and 25, so that the kinds are out of step with their positions */
+const HELD = Object.fromEntries(ALL_KINDS.map((name, index) => [name, [12, 19, 8, 23, 15, 10, 21, 7, 17, 13, 24, 9][index]]));
+
+/**
+ * The clock with a position for each kind of pack. A hand of 16 normal packs lasts 230400 / 889 ticks at 60 seconds and speed 444.5, and
+ * a position makes 1778 of 460800 in a tick then, 889 at 120 seconds. Agricultural packs get three windows a hand
+ */
+export const FULL_RUN: LabRun = {
+    name: "clock-by-pack",
+    ticks: 36_000,
+    columns: 1,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    ends: LEVEL_ENDS,
+    brief: true,
+    technologies: [...Object.values(WITH_KINDS), OTHER_FIVE, OTHER_SEVEN, HUNDRED_TWENTY],
+    positions: {cycle: 460_800, window: 20, steps: {...Object.fromEntries(ALL_KINDS.map(name => [name, name === SPOILS ? 3 * 889 : 889])), shared: 889}},
+    forces: [
+        ...Object.entries(WITH_KINDS).map(([kinds, name]): LabForce => ({name: `s60-${kinds}`, levels: HIGH, events: [{t: 50, op: "queue", technologies: [name]}]})),
+        {name: "s120", levels: HIGH, productivity: 0, events: [{t: 50, op: "queue", technologies: [HUNDRED_TWENTY]}]},
+        {name: "s120-bonus", levels: HIGH, productivity: 1, events: [{t: 50, op: "queue", technologies: [HUNDRED_TWENTY]}]},
+        {name: "shift", levels: HIGH, events: [...PHASES.map(([t, name]): ForceEvent => ({t, op: "queue", technologies: [name]})), {t: NOTHING_FROM, op: "clear"}]},
+        {name: "queued60", levels: LOW, events: [{t: 50, op: "queue", technologies: [WITH_KINDS[7]]}], ends: {kind: "level", next: "same", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
+        {name: "queued120", levels: HIGH, events: [{t: 50, op: "queue", technologies: [HUNDRED_TWENTY]}], ends: {kind: "level", next: "same", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
+        {name: "loop60", levels: LOW, circuit: {technology: WITH_KINDS[7], wiring: "loop"}, ends: {kind: "level", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
+        {name: "loop120", levels: HIGH, circuit: {technology: HUNDRED_TWENTY, wiring: "loop"}, ends: {kind: "level", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
+    ],
+    cells: [],
+    full: [
+        ...Object.keys(WITH_KINDS).map((kinds): FullLab => ({name: `s60-${kinds}`, force: `s60-${kinds}`, clock: "kinds", until: 6000})),
+        {name: "s120", force: "s120", clock: "kinds", until: 8000},
+        {name: "s120-bonus", force: "s120-bonus", clock: "kinds", until: 8000},
+        {name: "shift-kinds", force: "shift", clock: "kinds"},
+        {name: "shift-shared", force: "shift", clock: "shared"},
+        {name: "shift-always", force: "shift"},
+        {name: "shift-held", force: "shift", clock: "kinds", count: HELD},
+        ...["queued60", "queued120", "loop60", "loop120"].map((force): FullLab => ({name: force, force, clock: "kinds", until: 12_000})),
+    ],
+};
 
 export const LAB_RUNS: LabRun[] = [{
     name: "limit-and-pack",

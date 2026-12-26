@@ -5,6 +5,7 @@
 -- options.forces: {name, research = {technology, ...}, levels = {technology = level}, unresearched = {technology, ...}, speed, events}
 --   research      the queue the force starts with; a force without it never researches anything
 --   speed         laboratory_speed_modifier (2.5 is every bonus the game has)
+--   productivity  laboratory_productivity_bonus, 0 without it unless `levels` gives one
 --   events        {t, op, ...}: queue (technologies: the whole queue), add (technology), cancel, clear, progress (value).
 --                   The log has what was researched before each, and what came of it. The probe never restarts a research
 --   circuit       {technology, level, wiring}: the first biolab of the force sets this research by circuit. wiring:
@@ -70,6 +71,13 @@
 --   fills         {{pack = count, ...}, ...}: the packs of each lab at the start; bar: what is left of its started packs under test
 --   others        legendary packs of every other kind in each lab, put in once
 --   until         the last tick of the log of this row; bars: the log has the started pack b<n>:<pack> up to this tick
+-- options.full: {name, force, clock, count, until}: a legendary biolab with 16 beacons and four legendary productivity modules 3 that gets all
+--   12 kinds, each from a full belt of its own by a legendary stack inserter of its own with a hand of 16
+--   clock         kinds: a position for each kind of pack, which moves only while the lab reports that the research uses that kind
+--                   shared: the same circuit with one position for all kinds; without it the inserters are always enabled
+--   count         {pack = count}: the packs in the lab at the start; without it the lab is empty
+-- options.positions: {cycle, window, steps = {pack = step, shared = step}}: a position goes from 0 to cycle, by the step of its pack in a tick at
+--   120 seconds and by twice that at 60; an inserter is enabled while the position is below the step of that tick x window
 local entities, surface = ...
 local PACK = options.pack
 local LEGENDARY = "legendary"
@@ -130,6 +138,7 @@ for _, spec in ipairs(options.forces) do
     force.inserter_stack_size_bonus = 3
     force.bulk_inserter_capacity_bonus = 11
     for name, level in pairs(spec.levels or {}) do force.technologies[name].level = level end
+    if spec.productivity then force.laboratory_productivity_bonus = spec.productivity end
     for _, name in ipairs(spec.unresearched or {}) do force.technologies[name].researched = false end
     force.research_queue = {}
     if spec.research then force.research_queue = spec.research end
@@ -217,28 +226,30 @@ local function connect(from, output, to, input)
 end
 
 -- what the biolab reads goes to the combinator on red, the signal that sets the research comes back on green
-local function wire_circuit(cell, circuit, ox, oy)
+-- the first combinator stands at (cx, cy) from the middle of the lab
+local function wire_circuit(cell, circuit, ox, oy, cx, cy)
     local lab, force = cell.lab, cell.force
     local control = lab.get_or_create_control_behavior()
     local more = {force = force, direction = defines.direction.north}
+    cx, cy = cx or -2, cy or -3.5
     if not circuit.wiring then
-        local constant = place("constant-combinator", ox - 3, oy - 4, {force = force})
+        local constant = place("constant-combinator", ox + cx - 1, oy + cy - 0.5, {force = force})
         constant.get_or_create_control_behavior().get_section(1).set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
         connect(constant, WIRE.circuit_red, lab, WIRE.circuit_red)
     else
         local first
         if circuit.wiring == "relay" then
-            first = place("arithmetic-combinator", ox - 2, oy - 3.5, more)
+            first = place("arithmetic-combinator", ox + cx, oy + cy, more)
             first.get_or_create_control_behavior().parameters = {first_signal = LEVEL, operation = "*", second_constant = 1, output_signal = SIGNAL}
         else
-            first = place("decider-combinator", ox - 2, oy - 3.5, more)
+            first = place("decider-combinator", ox + cx, oy + cy, more)
             first.get_or_create_control_behavior().parameters = {conditions = {{first_signal = LEVEL, comparator = "=", constant = 0}},
                 outputs = {{signal = SIGNAL, copy_count_from_input = false, constant = 1}}, else_outputs = {}}
         end
         connect(lab, WIRE.circuit_red, first, WIRE.combinator_input_red)
         local last = first
         if circuit.wiring == "loop2" then
-            last = place("arithmetic-combinator", ox - 1, oy - 3.5, more)
+            last = place("arithmetic-combinator", ox + cx + 1, oy + cy, more)
             last.get_or_create_control_behavior().parameters = {first_signal = SIGNAL, operation = "*", second_constant = 1, output_signal = SIGNAL}
             connect(first, WIRE.combinator_output_green, last, WIRE.combinator_input_green)
         end
@@ -637,6 +648,222 @@ local function feed_row(row)
     end
 end
 
+---------------------------------------------------------------- the labs that get all 12 kinds
+local labs = {}
+local FULL_ACROSS = 6
+local EACH, RED_ONLY, GREEN_ONLY = signal("each"), {red = true, green = false}, {red = false, green = true}
+local LAST_PACK = "promethium-science-pack"
+
+-- a wire a player can pull; one that is too long is pulled as well, and counted in the log
+local function pull(facts, from, output, to, input)
+    local a, b = from.get_wire_connector(output, true), to.get_wire_connector(input, true)
+    if not a.connect_to(b, true, defines.wire_origin.player) then
+        facts.too_long = facts.too_long + 1
+        assert(a.connect_to(b, false, defines.wire_origin.player), "no wire")
+    end
+end
+
+-- The clock, five combinators and one constant combinator:
+--   steps     constant: the step of each kind in a tick at 120 seconds
+--   always    decider: each kind of the lab's signal passes its step on
+--   again     decider: the same once more while the signal has no promethium, so at 60 seconds
+--   position  arithmetic: (its own output + the steps) % cycle, for each kind; without a step it stands still
+--   depth     arithmetic: each step x -window
+--   gate      decider: 1 for each kind whose position + depth is below 0. A kind without a step has no depth, so it never gets a signal
+-- With one position for all kinds the steps are one signal, X, and both deciders ask for anything instead of each kind
+local function wire_positions(lab, ox, oy)
+    local P, facts, shared = options.positions, lab.facts, lab.spec.clock == "shared"
+    local more = {force = lab.force, direction = defines.direction.north}
+    facts.too_long = 0
+    local clock = {}
+    clock.steps = place("constant-combinator", ox - 3, oy + 8, {force = lab.force})
+    local section = clock.steps.get_or_create_control_behavior().get_section(1)
+    if shared then section.set_slot(1, {value = {type = "virtual", name = "signal-X", quality = "normal"}, min = P.steps.shared})
+    else for slot, name in ipairs(info.packs) do section.set_slot(slot, {value = {type = "item", name = name, quality = "normal"}, min = P.steps[name]}) end end
+    local asked, passed = shared and signal("anything") or EACH, shared and signal("X") or EACH
+    local function step(dx, only_without)
+        local entity = place("decider-combinator", ox + dx, oy + 8.5, more)
+        local conditions = {{first_signal = asked, first_signal_networks = RED_ONLY, comparator = ">", constant = 0}}
+        if only_without then
+            conditions[2] = {first_signal = {type = "item", name = LAST_PACK}, first_signal_networks = RED_ONLY, comparator = "=", constant = 0, compare_type = "and"}
+        end
+        entity.get_or_create_control_behavior().parameters = {conditions = conditions,
+            outputs = {{signal = passed, copy_count_from_input = true, networks = GREEN_ONLY}}, else_outputs = {}}
+        return entity
+    end
+    clock.always, clock.again = step(-2, false), step(-1, true)
+    local function each(dx, operation, second)
+        local entity = place("arithmetic-combinator", ox + dx, oy + 8.5, more)
+        entity.get_or_create_control_behavior().parameters = {first_signal = EACH, operation = operation, second_constant = second, output_signal = EACH}
+        return entity
+    end
+    clock.position, clock.depth = each(0, "%", P.cycle), each(1, "*", -P.window)
+    clock.gate = place("decider-combinator", ox + 2, oy + 8.5, more)
+    clock.gate.get_or_create_control_behavior().parameters = {conditions = {{first_signal = EACH, comparator = "<", constant = 0}},
+        outputs = {{signal = EACH, copy_count_from_input = false, constant = 1}}, else_outputs = {}}
+
+    local control = lab.entity.get_or_create_control_behavior()
+    control.read_contents = false
+    control.read_research_cost = true
+    facts.reads = {cost = control.read_research_cost, contents = control.read_contents, level = control.read_technology_level}
+    pull(facts, lab.entity, WIRE.circuit_red, clock.always, WIRE.combinator_input_red)
+    pull(facts, clock.always, WIRE.combinator_input_red, clock.again, WIRE.combinator_input_red)
+    pull(facts, clock.steps, WIRE.circuit_green, clock.always, WIRE.combinator_input_green)
+    pull(facts, clock.always, WIRE.combinator_input_green, clock.again, WIRE.combinator_input_green)
+    pull(facts, clock.always, WIRE.combinator_output_green, clock.again, WIRE.combinator_output_green)
+    pull(facts, clock.again, WIRE.combinator_output_green, clock.position, WIRE.combinator_input_green)
+    pull(facts, clock.position, WIRE.combinator_input_green, clock.depth, WIRE.combinator_input_green)
+    pull(facts, clock.position, WIRE.combinator_output_red, clock.position, WIRE.combinator_input_red)
+    pull(facts, clock.position, WIRE.combinator_output_red, clock.gate, WIRE.combinator_input_red)
+    pull(facts, clock.depth, WIRE.combinator_output_green, clock.gate, WIRE.combinator_input_green)
+    -- from the gate to the nearest inserter and around the lab
+    local from, output = clock.gate, WIRE.combinator_output_red
+    for _, arm in ipairs(lab.around) do
+        pull(facts, from, output, arm.entity, WIRE.circuit_red)
+        from, output = arm.entity, WIRE.circuit_red
+        arm.control = arm.entity.get_or_create_control_behavior()
+        arm.control.circuit_enable_disable = true
+        arm.signal = shared and signal("X") or {type = "item", name = arm.name}
+        arm.control.circuit_condition = {first_signal = arm.signal, comparator = ">", constant = 0}
+    end
+    facts.parameters = {always = clock.always.get_control_behavior().parameters, again = clock.again.get_control_behavior().parameters,
+        position = clock.position.get_control_behavior().parameters, depth = clock.depth.get_control_behavior().parameters,
+        gate = clock.gate.get_control_behavior().parameters}
+    clock.watched = shared and {{key = "shared", signal = signal("X")}} or {}
+    if not shared then for _, name in ipairs(info.packs) do clock.watched[#clock.watched + 1] = {key = name, signal = {type = "item", name = name}} end end
+    facts.positions, facts.wrong, facts.largest = {}, {}, 0
+    lab.clock = clock
+end
+
+-- three inserters on each side, two tiles apart, from the south side round to the west: {dx, dy, direction, along}
+local SIDES = {{0, 1, "south", "west"}, {1, 0, "east", "south"}, {0, -1, "north", "east"}, {-1, 0, "west", "north"}}
+local function build_full(spec, index)
+    local ox = base.x + ((index - 1) % FULL_ACROSS) * 18 + 0.5
+    local oy = base.y + math.floor((index - 1) / FULL_ACROSS) * 22 + 0.5
+    local force = forces[spec.force].force
+    local facts = {force = spec.force, x = ox, y = oy, hands = {}}
+    info.full[spec.name] = facts
+    local lab = {spec = spec, force = force, facts = facts, arms = {}, around = {}}
+    lab.entity = place("biolab", ox, oy, {force = force, quality = LEGENDARY})
+    lab.entity.get_module_inventory().insert({name = "productivity-module-3", count = 4, quality = LEGENDARY})
+    for _, at in ipairs(ring_of(2.5)) do
+        local beacon = place("beacon", ox + at[1], oy + at[2], {force = force, quality = LEGENDARY})
+        beacon.get_module_inventory().insert({name = "speed-module-3", count = 2, quality = LEGENDARY})
+    end
+    local power = place("electric-energy-interface", ox + 3.5, oy + 3.5, {force = force})
+    power.electric_buffer_size = 1e10
+    power.power_production = 1e8
+    power.energy = 1e10
+    place("substation", ox + 3.5, oy - 3.5, {force = force, quality = LEGENDARY})
+    lab.inventory = lab.entity.get_inventory(defines.inventory.lab_input)
+    for slot, name in ipairs(info.packs) do
+        local side, along = SIDES[math.floor((slot - 1) / 3) + 1], ((slot - 1) % 3 - 1) * 2
+        local dx, dy = side[1], side[2]
+        local belt = place("turbo-transport-belt", ox + 4 * dx + along * dy, oy + 4 * dy + along * dx, {force = force, direction = defines.direction[side[4]]})
+        local entity = place("stack-inserter", ox + 3 * dx + along * dy, oy + 3 * dy + along * dx, {force = force, quality = LEGENDARY, direction = defines.direction[side[3]]})
+        entity.inserter_stack_size_override = 16
+        lab.arms[slot] = {name = name, entity = entity, belt = belt, slot = lab.inventory[slot]}
+        facts.hands[name] = {}
+        if spec.count then assert(lab.inventory[slot].set_stack({name = name, count = spec.count[name]}), "no place for " .. name) end
+    end
+    for _, slot in ipairs({2, 1, 3, 6, 5, 4, 7, 8, 9, 12, 11, 10}) do lab.around[#lab.around + 1] = lab.arms[slot] end
+    if spec.clock then wire_positions(lab, ox, oy) end
+    local circuit = forces[spec.force].spec.circuit
+    if circuit and not forces[spec.force].wired then forces[spec.force].wired = wire_circuit({lab = lab.entity, force = force, spec = spec}, circuit, ox, oy, 3, 8.5) end
+
+    local names = {"t", "status"}
+    for _, name in ipairs(info.packs) do names[#names + 1] = "count:" .. name; names[#names + 1] = "hand:" .. name end
+    if spec.clock then
+        names[#names + 1] = "sensor"
+        for _, watched in ipairs(lab.clock.watched) do names[#names + 1] = "signal:" .. watched.key end
+        for _, name in ipairs(info.packs) do names[#names + 1] = "disabled:" .. name end
+    end
+    lab.log = new_log(names)
+    return lab
+end
+
+-- every signal on a wire of the lab, as type/name/quality:count
+local function sensed(entity)
+    local names = {}
+    for _, read in pairs(entity.get_signals(WIRE.circuit_red) or {}) do
+        local id, quality = read.signal, read.signal.quality
+        if type(quality) == "userdata" then quality = quality.name end
+        names[#names + 1] = (id.type or "item") .. "/" .. id.name .. "/" .. (quality or "normal") .. ":" .. read.count
+    end
+    table.sort(names)
+    return #names > 0 and table.concat(names, "+") or "-"
+end
+
+-- each position must be that of the tick before plus the step the combinator read then, in its cycle
+local function check_positions(lab, t)
+    local clock, facts, cycle = lab.clock, lab.facts, options.positions.cycle
+    local sample = t % 500 == 0 and {t = t} or nil
+    for _, watched in ipairs(clock.watched) do
+        local position = clock.gate.get_signal(watched.signal, WIRE.combinator_input_red)
+        local step = clock.position.get_signal(watched.signal, WIRE.combinator_input_green)
+        local depth = clock.gate.get_signal(watched.signal, WIRE.combinator_input_green)
+        if watched.position and (watched.position + watched.step) % cycle ~= position and #facts.wrong < 20 then
+            facts.wrong[#facts.wrong + 1] = {t = t, key = watched.key, was = watched.position, step = watched.step, is = position}
+        end
+        facts.largest = math.max(facts.largest, math.abs(position), math.abs(position + step), math.abs(depth), math.abs(position + depth))
+        watched.position, watched.step = position, step
+        if sample then sample[watched.key] = position end
+    end
+    if sample then facts.positions[#facts.positions + 1] = sample end
+end
+
+local function read_full(lab, t)
+    local entity = lab.entity
+    local row = {t, entity.status or -1}
+    for _, arm in ipairs(lab.arms) do
+        local held = arm.entity.held_stack
+        local count, hand = arm.slot.valid_for_read and arm.slot.count or 0, held.valid_for_read and held.count or 0
+        -- what the lab had left, the started pack included, in the row before a hand went in
+        if hand == 0 and (arm.hand or 0) > 0 then
+            local hands = lab.facts.hands[arm.name]
+            hands[#hands + 1] = {t = t, size = arm.hand, left = arm.left}
+        end
+        arm.hand = hand
+        if hand > 0 then arm.left = string.format("%.3f", count + entity.get_stored_durability(arm.name).durability) end
+        row[#row + 1] = count
+        row[#row + 1] = hand
+    end
+    if lab.clock then
+        row[#row + 1] = sensed(entity)
+        for _, watched in ipairs(lab.clock.watched) do row[#row + 1] = lab.around[1].entity.get_signal(watched.signal, WIRE.circuit_red) end
+        for _, arm in ipairs(lab.arms) do row[#row + 1] = arm.control.disabled and 1 or 0 end
+        check_positions(lab, t)
+    end
+    add_row(lab.log, row)
+end
+
+local function describe_full(lab, t)
+    local entity = lab.entity
+    local arms = {}
+    for index, arm in ipairs(lab.arms) do
+        arms[index] = {name = arm.name, hand = arm.entity.inserter_target_pickup_count, pickup = arm.entity.pickup_target and arm.entity.pickup_target.name or "none",
+            drop = arm.entity.drop_target == entity, fed = arm.entity.pickup_target == arm.belt}
+    end
+    lab.facts[t == 5 and "at_start" or "at_end"] = {t = t, speed_bonus = entity.speed_bonus, productivity_bonus = entity.productivity_bonus, beacons = entity.beacons_count,
+        base_speed = entity.prototype.get_researching_speed(LEGENDARY), drain = entity.prototype.science_pack_drain_rate_percent,
+        force_productivity = lab.force.laboratory_productivity_bonus, arms = arms}
+end
+
+local function feed_full(lab)
+    for _, arm in ipairs(lab.arms) do
+        for line = 1, 2 do arm.belt.get_transport_line(line).insert_at_back({name = arm.name, count = 4}, 4) end
+    end
+end
+
+local full_problem
+if options.full then
+    info.full = {}
+    clear_area({{base.x - 12, base.y - 12}, {base.x + FULL_ACROSS * 18, base.y + math.ceil(#options.full / FULL_ACROSS) * 22}})
+    -- an error while building keeps what is known up to then
+    local fine, problem = pcall(function() for index, spec in ipairs(options.full) do labs[index] = build_full(spec, index) end end)
+    if not fine then full_problem = tostring(problem) end
+end
+
 ---------------------------------------------------------------- reading a cell
 local function read_cell(cell, t)
     local lab, inserter, spec = cell.lab, cell.inserter, cell.spec
@@ -824,6 +1051,10 @@ local function write_log(t, problem)
         out.rows = {}
         for _, row in ipairs(rows) do out.rows[row.spec.name] = finish_log(row.log) end
     end
+    if options.full then
+        out.full = {}
+        for _, lab in ipairs(labs) do out.full[lab.spec.name] = finish_log(lab.log) end
+    end
     for name, run in pairs(forces) do out.forces[name] = finish_log(run.log) end
     for _, cell in ipairs(cells) do
         out.cells[cell.spec.name] = finish_log(cell.log)
@@ -935,8 +1166,11 @@ local function run_tick(t)
     end
     for _, cell in ipairs(cells) do if not cell.spec["until"] or t <= cell.spec["until"] then read_cell(cell, t) end end
     for _, row in ipairs(rows) do if not row.spec["until"] or t <= row.spec["until"] then read_row(row, t) end end
+    if full_problem then error(full_problem) end
+    for _, lab in ipairs(labs) do if not lab.spec["until"] or t <= lab.spec["until"] then read_full(lab, t) end end
     if t == 5 or t == options.ticks then
         for _, row in ipairs(rows) do describe_row(row, t) end
+        for _, lab in ipairs(labs) do describe_full(lab, t) end
         for _, cell in ipairs(cells) do
             local lab, facts = cell.lab, info.cells[cell.spec.name]
             local effects = lab.effects or {}
@@ -978,6 +1212,7 @@ local function run_tick(t)
         run_trials(cell, t)
     end
     for _, row in ipairs(rows) do feed_row(row) end
+    for _, lab in ipairs(labs) do feed_full(lab) end
     if t >= options.ticks then write_log(t) end
 end
 
