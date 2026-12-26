@@ -447,8 +447,8 @@ export interface LossOutcome {
 /**
  * The losses a build can have: one for each item an inserter takes off a belt or out of an infinity chest, and one
  * for each item an inserter puts onto a belt or into a chest nothing takes from. The product the build is for comes
- * first among the last kind. A mining drill is no supply that stops: the ore is in the ground. Fluids are left out,
- * as the simulator leaves them out: a loss of a fluid is not tried.
+ * first among the last kind. A mining drill is no supply that stops: the ore is in the ground. Fluids are left out:
+ * the simulator can model them (`fluid_topology`), but a loss of a fluid is not tried.
  */
 export function disturbanceTrialsOf(entity_registry: Pick<ReadableEntityRegistry, "getAll" | "getEntityById">, target_item?: ItemName): DisturbanceTrial[] {
     const inserters = entity_registry.getAll().filter(Entity.isInserter);

@@ -43,6 +43,8 @@ The "Docs checks" job of CI runs these, from `clock-generator/`:
   line, put the fence outside the quote, and close each fence.
 - `npm run docs:fields`: [Configuration file fields](maintainer/configuration-file-fields.md) is generated from the engine's
   `ConfigSchema`.
+- `npm run docs:avoid-words -- --base <commit>`, on a pull request only: no added Markdown line has an "Avoid" word of the
+  [glossary](maintainer/glossary.md). [`avoid-words-allow.tsv`](avoid-words-allow.tsv) lists the phrases in which a word is right.
 
 Do not edit a generated file. Change its source, run its command and commit the result; with `-- --check`, the command
 shows the difference instead.

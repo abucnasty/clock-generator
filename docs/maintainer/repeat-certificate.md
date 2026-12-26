@@ -1,3 +1,8 @@
+---
+$schema: urn:oasis:names:tc:dita:xsd:concept.xsd
+id: repeat-certificate
+---
+
 # Repeat certificate
 
 The repeat certificate is evidence that the repeat of a simulated clock is safe. It limits drift at a simulator threshold. The clock must be safe for at least 10 hours at 60 UPS (2,160,000 ticks).

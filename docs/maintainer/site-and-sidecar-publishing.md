@@ -130,7 +130,7 @@ of each path at the old address to the same path at the new address, and a manua
 [Move the site to Cloudflare](move-the-site-to-cloudflare.md)). A browser keeps the hash of the address through a
 redirect, thus an old shared link opens its build at the new address.
 
-The browser keeps **Your builds** and the settings for each address. The builds that a user saved at the old address do
+The browser keeps **Your configurations** and the settings for each address. The builds that a user saved at the old address do
 not move to the new address.
 
 ## No rollback

@@ -47,7 +47,8 @@ Normal means the standard transport-belt speed.
 Offline expectations and classifier-only checks do not count as native timing coverage. The speed backfill uses
 16-item hands and four-item belt stacks, and so does every native clock control: belt pickup timing is calibrated
 there only. Historical smaller-hand/interrupted-window/staggered-lane controls are not an exhaustive cross-speed
-matrix. Pickup from one- to three-item belt stacks and with hands other than 16 is **Not tested**
+matrix. Pickup from the front or at a bend is **Not tested** from one- to three-item belt stacks and with hands other
+than 16. Side pickups were measured with them
 ([below](#belt-stack-sizes-and-hand-sizes)).
 
 ### Side pickups
@@ -463,7 +464,8 @@ Picking up from a belt tile that another belt side-loads onto is **out of scope*
 one side stream onto the pickup tile (formerly the per-lane `source.pickup_supply` profiles `side-inner` and
 `side-outer`) and two side streams merging onto one receiving lane (formerly `source.pickup_merge`). The generator
 models a belt that runs straight onto the pickup tile (through supply), an underground endpoint, an
-over-the-hood pickup and the upstream side of a right bend (`bend-right-upstream`, measured on turbo belts only). A config that names `pickup_supply` or `pickup_merge` is refused. Sidecar 0.11.0 marks a
+over-the-hood pickup, a front pickup where a straight belt stops (`front-straight-end`), and upstream, open-side and
+terminal pickups at a right or left bend (turbo belts only). A config that names `pickup_supply` or `pickup_merge` is refused. Sidecar 0.11.0 marks a
 pickup from a side-loaded tile unsupported with the reason `side-loaded`, and the generator refuses that capture
 instead of timing it as an ordinary belt. A manual config or a capture from an older Sidecar does not record
 side-loading. Neither model was released.
