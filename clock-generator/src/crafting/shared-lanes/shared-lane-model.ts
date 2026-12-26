@@ -204,9 +204,9 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         : end.type === "chest" ? EntityId.forChest(end.id).id : EntityId.forBelt(end.id).id;
     const machines = new Set(config.machines.map(machine => EntityId.forMachine(machine.id).id));
     const chests = new Set((config.chests ?? []).map(chest => EntityId.forChest(chest.id).id));
-    /** The infinity chests that supply items of their own: what is put into one leads nowhere */
+    /** The infinity chests that hold only what their rows say, or remove the rest: what is put into one leads nowhere */
     const stocks = new Set((config.chests ?? []).filter(chest => chest.type === "infinity-chest"
-        && (chest.remove_unfiltered_items === true || filterRowsOf(chest).some(row => row.request_count > 0))).map(chest => EntityId.forChest(chest.id).id));
+        && (chest.remove_unfiltered_items === true || filterRowsOf(chest).length > 0)).map(chest => EntityId.forChest(chest.id).id));
     const traits = traitsOf(config), carried = carriedItemsOf(config);
     const madeBy = (id: string) => {
         const node = traits[id];

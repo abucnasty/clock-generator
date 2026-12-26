@@ -293,6 +293,18 @@ describe("the part copy of a build of two stages", () => {
         expect(madeRates(config)).toEqual([4, 4]);
     });
 
+    it("passes nothing on through an infinity chest that only removes an item", () => {
+        // chest 2 has a row for gears at count 0, so it takes only gears, and nothing put into it goes on to machine 4
+        const gearRow = (count: number) => [{ item_name: n("iron-gear-wheel"), request_count: count }];
+        const stocked = (more: object[]) => build([...gears, ...belts], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 3"),
+            arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4"), arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2"),
+            arm(11, "chest 3", "machine 4"), arm(12, "machine 1", "chest 2", { prototype: "inserter", quality: "normal", stack_size: 1 }), ...more],
+        [{ id: 2, type: "infinity-chest", item_filter: gearRow(0) }, { id: 3, type: "infinity-chest", item_filter: gearRow(100) }]);
+        const without = stocked([]), with_pass = stocked([arm(10, "chest 2", "machine 4", { filters: [n("iron-gear-wheel")] })]);
+        expect(partOf(with_pass)).toEqual(partOf(without));
+        expect(madeRates(with_pass)).toEqual([4, 2]);
+    });
+
     it("holds a stage whose results stay in the car that holds the plates", () => {
         const plates = { filters: [n("iron-plate")] };
         const slot_filters = Array.from({ length: 16 }, (_, i) => ({ slot: i + 1, item: n("transport-belt") }));
