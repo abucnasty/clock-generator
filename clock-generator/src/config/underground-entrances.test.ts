@@ -3,7 +3,7 @@ import { ConfigSchema } from "./schema";
 
 /**
  * A lane's underground entrances: where the game cuts the lane into lines, in tiles along the lane from the middle of copy
- * 1's pickup tile (upstream negative), which the run of the copies reads (state/shared-lane.ts `SharedLaneLines`)
+ * 1's pickup tile (upstream negative), which the run of the copies reads (world/belts/shared_lane.rs of the core)
  */
 describe("the underground entrances of a lane", () => {
     const configWith = (lane: Record<string, unknown>, more: { strategy?: "export"; overrides?: Record<string, unknown>; consumption?: number } = {}) => ({

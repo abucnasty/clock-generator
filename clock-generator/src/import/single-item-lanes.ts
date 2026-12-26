@@ -4,7 +4,7 @@ import type { ResearchBase } from '../config/research-block';
 import { laneStack } from '../config/research-values';
 import type { FactorioData } from '../data/factorio-data-types';
 import type { BlueprintEntityRead } from './blueprint-entities';
-import { CARDINAL, PHYSICAL_LANES, compareText, laneKey, loaderDropLanes, loaderEndsOf, mergedOutlet, nextLanes, own, resultDropOf, stepFrom, walkBeltLane } from './flows-helpers';
+import { CARDINAL, PHYSICAL_LANES, comesFromOutsideOf, compareText, laneKey, loaderDropLanes, loaderEndsOf, mergedOutlet, nearUnknownFeeder, nextLanes, own, resultDropOf, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildGeometry } from './geometry-paths';
 import type { BeltId } from './ids';
 import type { ImportInputs, SingleItemLane } from './outcome';
@@ -15,9 +15,6 @@ import { tileOf, type BeltPiece, type BuildWorld, type Tile } from './world';
  * items. Null where one can lay stacks, where a feeder may be missing from the blueprint, and where it shows none.
  */
 export type SingleItemFeeders = (line: number, lane: 1 | 2) => readonly string[] | null;
-
-/** An entity without game data may put stacks onto a belt this near: from the centre of a five-tile drill to the tile it drops on */
-const UNKNOWN_FEEDER_REACH = 3;
 
 interface Feeds { names: Set<string>; uncertain: boolean }
 
@@ -67,22 +64,10 @@ export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, 
         if (front) feed(front, loaderDropLanes(front, direction), (own(data.loader, name)?.max_belt_stack_size ?? 1) <= 1 ? name : null);
     }
 
-    const tiles = world.entities.flatMap(entity => entity.placed ? entity.tiles : [tileOf(entity.position)]);
-    const [left, right, top, bottom] = tiles.reduce(([x0, x1, y0, y1], { x, y }) => [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)],
-        [Infinity, -Infinity, Infinity, -Infinity]);
-    /** A belt can go on past the area that the blueprint's entities stand in. Inside it, a belt with nothing behind it starts there. */
-    const comesFromOutside = (piece: BeltPiece): boolean => {
-        if (piece.kind === 'underground' && piece.end === 'output') return piece.partner === null;
-        if (piece.kind === 'loader' || (piece.kind === 'belt' && piece.shape !== 'straight')) return false;
-        return world.entity(piece.entity_number)!.tiles.some(tile => {
-            const { x, y } = stepFrom(tile, piece.direction, -1);
-            return x < left || x > right || y < top || y > bottom;
-        });
-    };
+    const comesFromOutside = comesFromOutsideOf(world);
     const before = new Map<string, [BeltPiece, number][]>();
     for (const piece of world.pieces) {
-        const { x, y } = world.entity(piece.entity_number)!.tiles[0];
-        if (comesFromOutside(piece) || unknown.some(at => Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) <= UNKNOWN_FEEDER_REACH)) feed(piece, PHYSICAL_LANES, null);
+        if (comesFromOutside(piece) || nearUnknownFeeder(world, piece, unknown)) feed(piece, PHYSICAL_LANES, null);
         for (const lane of PHYSICAL_LANES) for (const [next, next_lane] of nextLanes(world, piece, lane)) {
             const key = laneKey(next.entity_number, next_lane);
             before.set(key, [...before.get(key) ?? [], [piece, lane]]);

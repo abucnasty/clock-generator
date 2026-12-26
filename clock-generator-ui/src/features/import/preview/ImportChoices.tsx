@@ -21,7 +21,7 @@ import { copiesProblem } from '@/utils/copiesProblem';
 import { toWholeRow } from '@/utils/selectionIds';
 import { PLEASE_CHECK, productivityText, speedText } from '@/utils/blueprintPaste';
 import type { PastedBlueprint } from '@/worker/types';
-import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, TARGET_REPLACES_ID, crossingText, machineNumbersOf, type BlueprintChange } from './pendingImport';
+import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, TARGET_REPLACES_ID, crossingText, machineNumbersOf, typedOverMachine, type BlueprintChange } from './pendingImport';
 import { LinkedText, PictureLink } from '../questions/PictureLink';
 import type { ImportPreviewState } from './useImportPreviewState';
 
@@ -42,7 +42,7 @@ interface ImportChoicesProps {
 export function ImportChoices({ state, current_form, current_target, names, itemLabel, changeBlueprint, toggleBlueprintTarget }: ImportChoicesProps) {
     const {
         pending_import, import_selections, setSetpointDraft, setPlanned, setAcknowledged, toggleSelection, acknowledged_current, product_mode, current_product,
-        blueprint_ask_out, section_copies, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
+        blueprint_ask_out, section_copies, awaited, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
         requester_notes, crossingNames, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
         modeled_fluid, selected_inserters, selected_machines,
     } = state;
@@ -135,8 +135,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                                             return { source: pending_import, plan: selected_plan, overrides: { ...overrides, [number]: { ...overrides[number], [field]: value } } };
                                         })} />
                                     : <BlueprintMachineValues pasted={pending_import.blueprint.pasted} machines={pending_import.machines}
-                                        onOverride={(number, field, value) => changeBlueprint({ overrides: { ...pending_import.blueprint!.overrides,
-                                            [number]: { ...pending_import.blueprint!.overrides[number], [field]: value } } })} />}</>}
+                                        onOverride={(number, field, value) => changeBlueprint(typedOverMachine(pending_import.blueprint!, number, { [field]: value }, awaited))} />}</>}
                     </Box>
                 );
             })}
