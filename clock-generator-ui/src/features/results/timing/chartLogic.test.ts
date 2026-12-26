@@ -70,7 +70,7 @@ describe('enable window compare notes', () => {
         tiledRows([side(window_cycle, windows, own_cycle).row], window_cycle, { start: 0, end: ticks })[0].bars;
 
     it('compares no count of windows that do not open once in every fractional cycle', () => {
-        for (const windows of [[[0, 0]], [[0, 0], [1, 1]]] satisfies Windows[]) {
+        for (const windows of [[[0, 0]], [[0, 0], [1, 1]], [[0, 0], [76, 76]]] satisfies Windows[]) {
             expect(note(side(76.8, windows), side(153.6, windows))).toBe('');
             expect(note(side(76.8, 'always'), side(153.6, windows))).toBe('');
             expect(note(side(76.8, windows), side(76.8, windows))).toBe('Same windows');
