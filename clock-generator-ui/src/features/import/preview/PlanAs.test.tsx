@@ -489,6 +489,99 @@ describe('values typed in the import dialog', () => {
         expect(await importedValues(user, 'Speed')).toEqual([6]);
     });
 
+    /** Picks a section whose copies may be refused: the dialog waits for the check, then shows what it says */
+    async function choose(user: User, name: RegExp) {
+        const change = screen.queryByRole('button', { name: 'Change the section to clock' });
+        if (screen.queryByRole('radio', { name }) === null && change !== null) await user.click(change);
+        await user.click(screen.getByRole('radio', { name }));
+        settings();
+    }
+    const REFUSED = /^The copies split did not pass Check\./;
+    const setRate = async (rate: string) => { type('Items per Second', rate, 'textbox'); await ready(); };
+
+    it('keep speeds typed for single machines when the copies come back and are refused again', async () => {
+        refused_rate = 4;
+        const user = await open(fast);
+        await choose(user, /^Section 1/);
+        await setRate('4');
+        await screen.findByText(REFUSED);
+        type('Speed, Machine 1', '2');
+        type('Speed, Machine 2', '0.8');
+        await setRate('1.5');
+        await setRate('4');
+        await screen.findByText(REFUSED);
+        await ready();
+        expect(values('Speed')).toEqual([2, 0.8]);
+        expect(await importedValues(user, 'Speed')).toEqual([2, 0.8]);
+    });
+
+    it('keep speeds typed for single machines when Whole build is chosen after the copies come back', async () => {
+        refused_rate = 4;
+        const user = await open(fast);
+        await choose(user, /^Section 1/);
+        await setRate('4');
+        await screen.findByText(REFUSED);
+        type('Speed, Machine 1', '2');
+        type('Speed, Machine 2', '0.8');
+        await setRate('1.5');
+        await user.click(screen.getByRole('radio', { name: /^Whole build/ }));
+        await ready();
+        expect(values('Speed')).toEqual([2, 0.8]);
+        expect(await importedValues(user, 'Speed')).toEqual([2, 0.8]);
+    });
+
+    it('keep only the machine typed for single machines when the copies come back and Whole build is chosen', async () => {
+        refused_rate = 4;
+        const user = await open(fast);
+        await choose(user, /^Section 1/);
+        await setRate('4');
+        await screen.findByText(REFUSED);
+        type('Speed, Machine 1', '2');
+        await setRate('1.5');
+        await user.click(screen.getByRole('radio', { name: /^Whole build/ }));
+        await ready();
+        expect(values('Speed')).toEqual([2, 0.75]);
+        expect(await importedValues(user, 'Speed')).toEqual([2, 0.75]);
+    });
+
+    it('keep a speed typed for a single machine while the copies are awaited again', async () => {
+        refused_rate = 4;
+        const user = await open(fast);
+        await choose(user, /^Section 1/);
+        await setRate('4');
+        await screen.findByText(REFUSED);
+        type('Speed, Machine 1', '2');
+        const release = holdCheck();
+        type('Items per Second', '1.5', 'textbox');
+        type('Speed, Machine 2', '0.8');
+        release();
+        await setRate('4');
+        await screen.findByText(REFUSED);
+        await ready();
+        expect(values('Speed')).toEqual([2, 0.8]);
+        expect(await importedValues(user, 'Speed')).toEqual([2, 0.8]);
+    });
+
+    it('carry speeds typed under a split to every copy when the copies are awaited again', async () => {
+        refused_rate = 4;
+        const user = await open(fast);
+        await pick(user, /^Section 1/);
+        type('Speed, Machine 1', '5');
+        await setRate('4');
+        await screen.findByText(REFUSED);
+        await ready();
+        expect(values('Speed')).toEqual([5, 5]);
+        const release = holdCheck();
+        type('Items per Second', '1.5', 'textbox');
+        type('Speed, Machine 1', '6');
+        release();
+        await ready();
+        settings();
+        expect(values('Speed')).toEqual([6]);
+        await user.click(screen.getByRole('radio', { name: /^Whole build/ }));
+        await waitFor(() => expect(values('Speed')).toEqual([6, 6]));
+    });
+
     it('go when the dialog is closed', async () => {
         const user = await open(fed);
         await pick(user, /^Section 1/);

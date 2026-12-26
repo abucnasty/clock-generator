@@ -21,6 +21,9 @@ import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pas
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { freshImportSelections, hasCurrentProduct, hasTypedValues, heldSetpoint, machineNumbersOf, mergedOverrides, overridesInEveryCopy, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
 
+/** Nothing typed: one value for the memo of a session without typed values, so that its identity holds */
+const NOTHING_TYPED: MachineOverrides = {};
+
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;
     current_target: ConfigFormData['setpoint'];
@@ -145,11 +148,14 @@ export function useImportPreviewState({ current_form, current_target, item_names
         && choice.plan.sourceConfigKey === simplification_key && (manual_plan ? choice.plan === manual_plan.plan
             : default_copy_plan && choice.split === section_copies)) : undefined;
     const selected_plan = chosen_split?.kind === 'available' ? chosen_split.plan : null;
+    // what was typed since the copies of this section are awaited; null where they are refused or not wanted, so a value is its machine's own
+    const awaits_copies = default_copy_plan && selected_plan === null && (checking_plan || blueprint_ask_out);
+    const typed_since = blueprint?.typed_before_split === undefined ? NOTHING_TYPED : blueprint.typed_before_split;
+    const awaited = selected_plan !== null || awaits_copies ? typed_since : null;
     // what was typed for a machine of the chosen split, before the split stood or under it, for that machine and its copies in the paste
-    const typed_before_split = blueprint?.typed_before_split;
     const plan_overrides = useMemo(() => selected_plan && pasted
-        ? overridesInEveryCopy(selected_plan, mergedOverrides(typed_before_split ?? {}, manual_plan?.overrides ?? {}), machineNumbersOf(pasted)) : {},
-    [selected_plan, pasted, manual_plan, typed_before_split]);
+        ? overridesInEveryCopy(selected_plan, mergedOverrides(typed_since ?? {}, manual_plan?.overrides ?? {}), machineNumbersOf(pasted)) : {},
+    [selected_plan, pasted, manual_plan, typed_since]);
     const copy_fallback_reason = simplification_config ? 'The copies split did not pass Check.'
         : pending_import?.fill ? 'Select the Setpoint box to check the copies split.' : 'Set a setpoint to check the copies split.';
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
@@ -326,7 +332,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         blueprint_asked,
         complete_preview, section_copies,
         simplification_config, simplification_key, structure, plan_as, checking_plan, plan_preview, setpoint_prompt,
-        default_copy_plan, selected_plan, copy_fallback_reason, kept_of, candidate,
+        default_copy_plan, selected_plan, awaited, copy_fallback_reason, kept_of, candidate,
         selected_incoming, selected_selections, selected_preview,
         import_causes, can_import, importedForm, pasteToStore,
         notes_shown_as_causes, ground_inserters, connectedEntity, crossingNames, requester_notes, clock_causes,

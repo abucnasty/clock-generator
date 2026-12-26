@@ -42,7 +42,7 @@ interface ImportChoicesProps {
 export function ImportChoices({ state, current_form, current_target, names, itemLabel, changeBlueprint, toggleBlueprintTarget }: ImportChoicesProps) {
     const {
         pending_import, import_selections, setSetpointDraft, setPlanned, setAcknowledged, toggleSelection, acknowledged_current, product_mode, current_product,
-        blueprint_ask_out, section_copies, default_copy_plan, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
+        blueprint_ask_out, section_copies, awaited, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
         requester_notes, crossingNames, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
         modeled_fluid, selected_inserters, selected_machines,
     } = state;
@@ -135,7 +135,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                                             return { source: pending_import, plan: selected_plan, overrides: { ...overrides, [number]: { ...overrides[number], [field]: value } } };
                                         })} />
                                     : <BlueprintMachineValues pasted={pending_import.blueprint.pasted} machines={pending_import.machines}
-                                        onOverride={(number, field, value) => changeBlueprint(typedOverMachine(pending_import.blueprint!, number, { [field]: value }, default_copy_plan))} />}</>}
+                                        onOverride={(number, field, value) => changeBlueprint(typedOverMachine(pending_import.blueprint!, number, { [field]: value }, awaited))} />}</>}
                     </Box>
                 );
             })}

@@ -78,7 +78,7 @@ export function ConfigImportExport({
 
     const preview_state = useImportPreviewState({ current_form, current_target, item_names, itemLabel });
     const {
-        pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection, plan_overrides,
+        pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection, plan_overrides, awaited,
         blueprint_ask_out, setBlueprintAskOut, live_blueprint_ref, selected_incoming, selected_selections, selected_preview,
         can_import, importedForm, pasteToStore,
     } = preview_state;
@@ -344,7 +344,7 @@ export function ConfigImportExport({
             && fluids.some(entry => sameItem(entry, current.setpoint.item) || sameItem(entry, changed_target.item));
         // values typed under a split stay with their machines, as those typed under Whole build do, also where the split goes
         // a setpoint the user typed is theirs: it no longer follows the suggestion, and the row is ticked for it
-        const next: BlueprintSession = { ...withPlanOverrides(current, plan_overrides), ...change, ...(change.setpoint && { suggested: follows }),
+        const next: BlueprintSession = { ...withPlanOverrides(current, plan_overrides, awaited), ...change, ...(change.setpoint && { suggested: follows }),
             ...(change.prefer_whole_section && { typed_before_split: undefined }),
             ...(change.selection !== undefined && { prefer_whole_section: false }),
             ...((change.product !== undefined || (change.selection !== undefined && current.product !== undefined)) && {
@@ -361,7 +361,7 @@ export function ConfigImportExport({
             || (!awaits_item && !sameHeld(held(next, ticked), held(current, import_selections.target)));
         setPendingImport(pendingBlueprintImport(next));
         if (asks) askAgain(next, ticked);
-    }, [pending_import, blueprint_ask_out, askAgain, held, import_selections.target, setImportSelections, setPendingImport, plan_overrides]);
+    }, [pending_import, blueprint_ask_out, askAgain, held, import_selections.target, setImportSelections, setPendingImport, plan_overrides, awaited]);
 
     /** Retry after a failed ask: the import is asked again with the values that ask tried */
     const retryBlueprint = useCallback(() => {

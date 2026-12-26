@@ -42,8 +42,11 @@ export interface BlueprintSession {
     profile_id: string;
     setpoint: TargetValues;
     overrides: MachineOverrides;
-    /** The values among `overrides` typed while a section was to come as copies and no split stood: a split gives them to every copy */
-    typed_before_split?: MachineOverrides;
+    /**
+     * The values among `overrides` typed while the check of a section's copies was awaited: a split gives them to every copy.
+     * Null once a value was typed with the copies refused, or on Whole build: from then on each value is its machine's own.
+     */
+    typed_before_split?: MachineOverrides | null;
     /** The manual scope, before any product narrows it; none is the whole paste. */
     selection: readonly number[];
     /** Undefined for ordinary selection, null while waiting for a terminal product. */
@@ -164,19 +167,19 @@ export function mergedOverrides(earlier: MachineOverrides, later: MachineOverrid
 const withoutMachines = (overrides: MachineOverrides, numbers: ReadonlySet<number>): MachineOverrides =>
     Object.fromEntries(Object.entries(overrides).filter(([number]) => !numbers.has(Number(number))));
 
-/** A value typed over a machine of the pasted lists; `as_copies`: a section is set to come as copies */
-export function typedOverMachine({ overrides, typed_before_split = {} }: BlueprintSession, number: number, values: MachineOverrides[number], as_copies: boolean): BlueprintChange {
+/** A value typed over a machine of the pasted lists; `awaited`: what was typed since the copies are awaited, null where they are not */
+export function typedOverMachine({ overrides }: BlueprintSession, number: number, values: MachineOverrides[number], awaited: MachineOverrides | null): BlueprintChange {
     return {
         overrides: mergedOverrides(overrides, { [number]: values }),
-        typed_before_split: as_copies ? mergedOverrides(typed_before_split, { [number]: values }) : withoutMachines(typed_before_split, new Set([number])),
+        typed_before_split: awaited && mergedOverrides(awaited, { [number]: values }),
     };
 }
 
-/** The session with what was typed under a split in its own values, where it no longer waits for a split */
-export function withPlanOverrides(session: BlueprintSession, plan_overrides: MachineOverrides): BlueprintSession {
+/** The session at a change: what was typed under a split joins its own values, and what still waits for a split stays apart */
+export function withPlanOverrides(session: BlueprintSession, plan_overrides: MachineOverrides, awaited: MachineOverrides | null): BlueprintSession {
     return {
         ...session, overrides: mergedOverrides(session.overrides, plan_overrides),
-        typed_before_split: withoutMachines(session.typed_before_split ?? {}, new Set(Object.keys(plan_overrides).map(Number))),
+        typed_before_split: withoutMachines(awaited ?? {}, new Set(Object.keys(plan_overrides).map(Number))),
     };
 }
 
