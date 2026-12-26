@@ -110,8 +110,8 @@ export interface WatchingInserter {
  * A belt line an inserter takes from, and the inserters whose takes move it. A take that empties a stack leaves a gap of
  * one stack (64 units of 1/256 tile) that the line closes at its speed: the line is moving from the take on, and stops in
  * the first tick after the gap is closed (simulation `BeltLineMotion`; 9,658 of 9,658 ticks of line movement on a
- * backed-up turbo belt in Factorio). Worked out from the takers' recorded hands: a rise of the hand by a whole
- * stack or more in a tick is that many stacks emptied (a rise of less than a stack is taken as none).
+ * backed-up turbo belt in Factorio). Worked out from the takers' recorded hands: a rise of the hand empties its whole
+ * stacks, and a part of a stack leaves the rest standing until a later take of that rest empties it.
  */
 export interface BeltLineTakers {
     line_id: string;
