@@ -1,4 +1,5 @@
 import { BELT_PICKUP_LAYOUTS } from '../common/belt-pickup-layout';
+import { BETWEEN_FIELDS } from './between-fields';
 import { BeltPickupCaptureSchema, FrontEndSupplySchema } from './pickup-capture';
 import { sideLoadedPickupRefusal } from './errors';
 import { exceedsRatePrecision, isRatePair, RATE_PRECISION_ERROR } from './setpoint-rate';
@@ -166,7 +167,7 @@ export const TargetProductionRateConfigSchema = z.object({
     counts: z.enum(TARGET_COUNTS).optional().describe("What the rate counts: \"made\" (default) for items that the build makes, or \"destroyed\" for items that it destroys."),
 }).superRefine(({ items_per_second, copies }, ctx) => {
     if (isRatePair(items_per_second) && exceedsRatePrecision(items_per_second, copies)) {
-        ctx.addIssue({ code: "custom", path: ["items_per_second"], message: RATE_PRECISION_ERROR, params: { rate_precision: true } });
+        ctx.addIssue({ code: "custom", path: ["items_per_second"], message: RATE_PRECISION_ERROR, params: { ...BETWEEN_FIELDS.params, rate_precision: true } });
     }
 });
 
@@ -182,7 +183,7 @@ export const EnableControlRangeSchema = z.object({
     end: z.number().int().min(0).describe("Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window.")
 }).refine(({ start, end }) => end !== 0 || start === 0, {
     // Keep previously accepted positive ends unchanged, including reversed pairs.
-    path: ["end"], message: "A window ending at tick 0 must start at tick 0.",
+    ...BETWEEN_FIELDS, path: ["end"], message: "A window ending at tick 0 must start at tick 0.",
 });
 
 
