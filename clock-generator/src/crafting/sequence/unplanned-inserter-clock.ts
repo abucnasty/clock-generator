@@ -158,21 +158,7 @@ export function largestDivisorAtMost(window_cycle_ticks: number, limit: number, 
 function severalWindowStarts(window_cycle_ticks: number, interval_ticks: number, swing_ticks: number): number[] | null {
     const whole_ticks = Math.floor(window_cycle_ticks);
     const count = Math.ceil(window_cycle_ticks / interval_ticks);
-    return count * swing_ticks <= whole_ticks ? spreadStarts(whole_ticks, count) : null;
-}
-
-const spreadStarts = (whole_ticks: number, count: number): number[] => Array.from({ length: count }, (_, index) => Math.ceil(index * whole_ticks / count));
-
-/**
- * Whether `listed` are several windows of a by-product clock spread over these whole ticks (`severalWindowStarts`), which stay when
- * `clock` is made anew for the whole ticks. Windows an even step apart can be the repeats of a divisor: they stay only where the first is the same.
- */
-export function areSeveralWindowsOver(listed: readonly OpenRange[], clock: InserterClock, whole_ticks: number): boolean {
-    const starts = spreadStarts(whole_ticks, listed.length), [first] = listed;
-    return listed.length > 1
-        && (whole_ticks % listed.length !== 0 || (first.start_inclusive === clock.window.start_inclusive && first.end_inclusive === clock.window.end_inclusive))
-        && listed.every((window, index) => window.start_inclusive === first.start_inclusive + starts[index]
-            && window.end_inclusive === first.end_inclusive + starts[index]);
+    return count * swing_ticks <= whole_ticks ? Array.from({ length: count }, (_, index) => Math.ceil(index * whole_ticks / count)) : null;
 }
 
 /** Ticks it takes to fill a hand at the pickup: a belt gives a lane stack a tick, a machine or a chest is the pickup animation */
@@ -467,6 +453,20 @@ export function unplannedInserterClocks(
         }
     }
     return clocks;
+}
+
+/**
+ * The several windows of the by-product clocks of a window cycle that is not whole and is rounded down to `whole_ticks`, by
+ * inserter id. The intervals are whole ticks, so every such window cycle has the same windows: they are made for half a tick more.
+ */
+export function roundedByProductWindows(entity_registry: ReadableEntityRegistry, whole_ticks: number, always_enabled_ids?: ReadonlySet<string>): Map<string, readonly OpenRange[]> {
+    try {
+        const clocks = unplannedInserterClocks(entity_registry, whole_ticks + 0.5, undefined, undefined, always_enabled_ids);
+        return new Map(Array.from(clocks).flatMap(([id, { kind, windows }]) => kind === "by-product" && windows !== undefined ? [[id, windows] as const] : []));
+    } catch {
+        // an inserter that cannot keep up on such a window cycle: no clock of one can be rounded down to these ticks
+        return new Map();
+    }
 }
 
 /** The windows of a clock repeated over a window cycle, for a clock whose modulus divides it or is all of it */

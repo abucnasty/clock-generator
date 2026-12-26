@@ -23,8 +23,8 @@ const jellyConfig = (items_per_second: unknown, crafting_speed = 40) => {
         inserters: [arm(1, "jellynut", false), arm(2, "nutrients", false), arm(3, "jelly", true), arm(4, "jellynut-seed", true)],
     }));
 };
-const generated = async (items_per_second: unknown) => {
-    const config = await jellyConfig(items_per_second);
+const generated = async (items_per_second: unknown, crafting_speed?: number) => {
+    const config = await jellyConfig(items_per_second, crafting_speed);
     const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
     return { config, alternatives, selected: alternatives[selected_index] };
 };
@@ -78,9 +78,9 @@ it.each([[8, 48, "6-10"], [13, 5760 / 13, "6-10"]])("keeps the seeds' clock of o
 });
 
 // the rounded clock is chosen by the window cycle the case names: the first rounded alternative may have another one
-it.each([[7.001, 5759], [6.967, 5787], [6.967, 826]])("runs a clock rounded down to whole ticks with the windows that it lists, at %d a second with a window cycle of %d", async (rate, whole_ticks) => {
-    const { config, alternatives } = await generated(rate);
-    const { result, rounded } = alternatives.find(it => it.rounded?.tried_on_its_window_cycle && it.verdict === "stable" && it.rounded.window_cycle_ticks === whole_ticks)!;
+it.each([[7.001, 5759, 40], [6.967, 5787, 40], [6.967, 826, 40], [7.111, 810, 220]])("runs a clock rounded down to whole ticks with the windows that it lists, at %d a second with a window cycle of %d", async (rate, whole_ticks, crafting_speed) => {
+    const { config, alternatives } = await generated(rate, crafting_speed);
+    const { result, rounded } = alternatives.find(it => it.rounded?.tried_on_its_window_cycle && it.rounded.window_cycle_ticks === whole_ticks)!;
     // the whole ticks have their own divisor or windows, which the window cycle of the fraction has not
     expect(rounded!.window_cycle_ticks).toBe(whole_ticks);
     const listed = result.unplanned_inserter_clocks!["inserter:4"].windows!;

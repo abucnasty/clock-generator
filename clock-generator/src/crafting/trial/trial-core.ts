@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
-import { areSeveralWindowsOver, InserterClock, ownWindowClocks, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
 import { EntityId } from '../../entities';
@@ -201,9 +201,15 @@ export function buildAsBuiltConfig(
         ...ownWindowClocks(config, window_cycle_ticks)]);
     const clocked = withInserterClocks(decider_windows, inserter_clocks, window_cycle_ticks);
     // a clock rounded down to whole ticks keeps the by-product windows it lists, which one made for the whole ticks may not have
-    for (const [key, clock] of inserter_clocks) {
+    const isListed = (key: string, windows: readonly OpenRange[] = []) => {
         const listed = decider_windows.get(key);
-        if (clock.kind === "by-product" && listed !== undefined && areSeveralWindowsOver(listed, clock, window_cycle_ticks)) clocked.set(key, listed);
+        return listed?.length === windows.length && listed.every((range, index) => range.start_inclusive === windows[index].start_inclusive
+            && range.end_inclusive === windows[index].end_inclusive);
+    };
+    if (Number.isInteger(window_cycle_ticks) && Array.from(inserter_clocks).some(([key, { kind }]) => kind === "by-product" && decider_windows.has(key) && !isListed(key, clocked.get(key)))) {
+        for (const [key, windows] of roundedByProductWindows(entity_registry, window_cycle_ticks, alwaysEnabledByConfig(config))) {
+            if (isListed(key, windows)) clocked.set(key, [...windows]);
+        }
     }
     const wired = wiring?.resolve(clocked, inserter_clocks);
     assert(Number.isFinite(main_clock_shift), "The main clock shift must be finite");
