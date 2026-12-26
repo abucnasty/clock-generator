@@ -68,7 +68,11 @@ export function sourceItemsOf(
                 for (const incoming of inserters) {
                     if (incoming.sink.type !== 'chest' || incoming.sink.id !== c.id) continue;
                     if (incoming.filters?.length) {
-                        if (incoming.filter_mode !== 'blacklist') incoming.filters.filter(isItemRef).forEach(item => items.add(item));
+                        if (incoming.filter_mode !== 'blacklist') {
+                            // an infinity chest that lists an item with 0 removes it, so this inserter takes none of it (items-put-into.ts)
+                            const removed = removedBy(incoming.source, chests);
+                            incoming.filters.filter(isItemRef).filter(item => !removed.some(gone => sameItem(gone, item))).forEach(item => items.add(item));
+                        }
                         else if (incoming.source.type === 'belt') {
                             sourceItemsOf(incoming.source, machines, belts, chests)
                                 .filter(item => !incoming.filters?.some(entry => sameItem(entry, item))).forEach(item => items.add(item));
@@ -91,6 +95,13 @@ export function sourceItemsOf(
         }
     }
     return [];
+}
+
+/** The items that an infinity chest lists with a count of 0: it removes them, and no inserter from it takes them */
+function removedBy(source: EntityRef, chests: ChestFormData[]): ItemRef[] {
+    const chest = source.type === 'chest' ? chests.find(it => it.id === source.id) : undefined;
+    if (chest === undefined || !isInfinityChest(chest)) return [];
+    return chest.item_filter.filter(filter => filter.request_count <= 0).map(filter => filter.item_name).filter(isItemRef);
 }
 
 /** Whether an inserter's filters let the item through; no filters take every item */
