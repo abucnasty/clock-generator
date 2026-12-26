@@ -522,6 +522,12 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         (member.container_source, member.container_sink) = (container_source, container_sink);
         members.push(member);
     }
+    // A drill waits for room in a container's list too, also where no inserter fills the container
+    for d in &build.drills {
+        if let Some(chest) = chest_at(&d.target).filter(|c| keeps_sleepers(c)) {
+            channel(chest.room_channel());
+        }
+    }
     let subscribers = |name: String| -> Vec<usize> { channels.iter().position(|c| *c == name).into_iter().collect() };
 
     // SlotStorage.forChest: every slot empty with its filter, each item it gives at 0 (getItemFilters' order); the stack

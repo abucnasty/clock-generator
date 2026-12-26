@@ -416,6 +416,8 @@ fn project_advanced(
                 .enumerate()
                 .filter(|(_, channel)| channel.size > 0)
                 .map(|(i, _)| (i, s.waiters(i)))
+                // a list that holds only drills: their state stands with each drill, and their place changes nothing
+                .filter(|(_, waiters)| !waiters.is_empty())
                 .collect(),
             leaving: s.members.iter().enumerate().filter_map(|(i, m)| m.leaving.then_some(i)).collect(),
             updating: s.updating.map(|i| {
