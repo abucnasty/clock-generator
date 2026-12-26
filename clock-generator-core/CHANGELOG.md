@@ -95,6 +95,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Fixed
 
 - simulation: mining drills that feed a chest or a belt act after the inserters and the machines, as those that feed a machine do
+- simulation: of several mining drills at one full chest the one that has waited longest drops first, and at the start the last one in the config
 - simulation: a full productivity bar gives a by-product of a fixed amount, and craft and bar ask room for that amount; before, its bonus was spread over the crafts
 - simulation: a recycler stops, and takes no more items, when its next results might not fit, and holds the craft it has begun; before, it stopped with a whole stack of a result
 - simulation: an inserter that waits at a container is in sleep, and a take or a drop there wakes it for the next tick
