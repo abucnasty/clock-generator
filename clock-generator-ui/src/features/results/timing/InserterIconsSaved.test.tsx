@@ -82,6 +82,29 @@ describe("a run's saved inserters", () => {
         expect(new Set(texts)).toEqual(new Set(['Inserters 9', 'Inserters 2, 9']));
     });
 
+    it('repeats a clock of its own of the compared clock past the end of its shorter window cycle', async () => {
+        const base = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
+        const made = (id: string, ticks: number, inserter_clocks: ClockAlternativeView['inserterClocks']): ClockAlternativeView => ({
+            ...base, id, simulationDurationTicks: ticks, clockWindows: { 'inserter:2': [{ start: 0, end: 9 }], 'inserter:9': [{ start: 0, end: 0 }] },
+            stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: ticks }, transferHistory: { entities: [], total_duration_ticks: ticks }, inserterClocks: inserter_clocks,
+        });
+        const { user } = show(<TimingResults active config={config} selected_index={0} onSelect={() => {}} recommended_index={0} running={false} details={null}
+            search={null} pending={[]} alternatives={[made(base.id, 144, undefined),
+                made('other', 72, { 'inserter:2': { kind: 'own-windows', modulus: 120, own_clock: true, window: { start: 0, end: 9 } } })]} />);
+        await user.click(document.querySelector('[data-compare-button]')!);
+        await user.click(screen.getAllByRole('menuitem')[0]);
+        const on: string[] = [];
+        for (let tick = 0; tick < 144; tick++) {
+            on.push(document.querySelector('[data-on-now]')!.textContent!.split(' · ')[1]);
+            await user.keyboard('{ArrowRight}');
+        }
+        const ticksWith = (inserter: string) => on.flatMap((text, tick) => new RegExp(`Inserters .*\\b${inserter}\\b`).test(text) ? [tick] : []);
+        const ten = (start: number) => Array.from({ length: 10 }, (_, at) => start + at);
+        expect(ticksWith('2')).toEqual([...ten(0), ...ten(120)]);
+        // one on the clock's own counter starts again with it
+        expect(ticksWith('9')).toEqual([0, 72]);
+    });
+
     it('shows transferred items for a blacklisted belt pickup absent from the saved state history', () => {
         const saved: Config = { ...config, inserters: config.inserters.map((arm, index) => index === 0 ? arm : {
             ...arm, source: { type: 'belt', id: 1 }, filter_mode: 'blacklist', filters: [{ name: "copper-plate", quality: "normal" }],

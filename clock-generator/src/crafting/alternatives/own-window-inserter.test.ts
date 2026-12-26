@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { capturePreflightRefusal } from "../../../tests/crafting/plan/preflight-test-helpers";
+import { runBuild } from "../plan/unclocked-run-build";
 import { validateConfig } from "../plan/validate-config";
-import { generateClockForConfig, generateClockWithSwingBackoff } from "../../browser";
+import { blueprintFileFor, generateClockForConfig, generateClockWithSwingBackoff } from "../../browser";
 import { generateClockAlternatives } from "./alternatives";
 import { runCheckSelectedTask } from "./selected-check-task";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
@@ -182,6 +184,18 @@ describe("an inserter with enable windows of its own, from a container that noth
             expect(refusals(controlled(inserter, clocked([{ start: 120, end: 130 }, { start: 50, end: 10 }], 120)))).toEqual([refusal, refusal]);
         });
 
+        it.each([1, 2, 3])("is refused before anything is simulated: inserter %i", inserter => {
+            const config = controlled(inserter, clocked([{ start: 200, end: 210 }], 120));
+            const makers: ((build: Config) => unknown)[] = [build => validateConfig(build), generated, build => generateClockForConfig(build, { logger: quiet }),
+                build => generateClockWithSwingBackoff(build, { logger: quiet }), build => runBuild(build, { logger: quiet })];
+            for (const make of makers) {
+                const { error, asked } = capturePreflightRefusal(() => make(structuredClone(config)));
+                expect([(error as Error).message, asked.length]).toEqual([closed(inserter, "120", 119), 0]);
+            }
+            // the same build with windows that open does reach the simulator, which this helper lets answer nothing
+            expect(capturePreflightRefusal(() => runBuild(controlled(inserter, WINDOWS), { logger: quiet })).asked.length).toBeGreaterThan(0);
+        });
+
         it("is accepted with a window on the last tick, and with one window that opens beside one that does not", () => {
             for (const ranges of [[{ start: 119, end: 130 }], [{ start: 200, end: 210 }, { start: 119, end: 119 }]]) {
                 const config = controlled(1, clocked(ranges, 120));
@@ -228,6 +242,21 @@ describe("an inserter with enable windows of its own, from a container that noth
                 const cycle = Number(/window cycle of (\d+) ticks/.exec(message ?? "")?.[1]);
                 expect(message).toBe(closed(inserter, String(cycle), cycle - 1));
             }
+        });
+
+        it.each([
+            ["generateClockForConfig", generateClockForConfig],
+            ["generateClockWithSwingBackoff", generateClockWithSwingBackoff],
+        ])("%s judges a fractional window cycle as the blueprint it gives first counts it, though a subtick clock exists", (_, generate) => {
+            // 153.6 ticks: the clock signal of the plain blueprint goes from 1 to 153, and a window on tick 153 needs 154
+            const once = (tick: number) => generate(controlled(1, clocked([{ start: tick, end: tick }]), { items_per_second: 25 }), { logger: quiet });
+            const kept = once(152);
+            expect(kept.simulation_duration.ticks).toBeCloseTo(153.6, 9);
+            expect(kept.subtick).toBeDefined();
+            const { blueprint } = blueprintFileFor(kept);
+            const { entity_number } = kept.schedule.inserter_combinators.find(it => it.inserter_ids.includes(1))!;
+            expect(JSON.stringify(blueprint!.entities.find(it => it.entity_number === entity_number))).toContain('"constant":153');
+            expect(messageOf(() => once(153))).toBe(closed(1, "153", 152));
         });
 
         it("counts a clock that is rounded down to whole ticks as its blueprint does", () => {

@@ -345,7 +345,7 @@ export function TimingResults(props: TimingResultsProps) {
     }, [active, compare_id, end]);
 
     const changes = useMemo(() => A ? changesFor(rows_a, A, domain) : [], [A, domain, rows_a]);
-    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, { start: 0, end: WB }) : [], [B, WB, rows_b]);
+    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain) : [], [B, domain, rows_b]);
     const pin = useCallback((entity: typeof pinned) => { setPinned(entity); setHover(null); }, [setPinned, setHover]);
     // stable across renders, so the memoized rail keeps its cards while the playhead moves
     const selectClock = useEventCallback((index: number) => {
@@ -382,7 +382,7 @@ export function TimingResults(props: TimingResultsProps) {
     const overview = { changes, current, tag: tags?.a };
     const on_now = current?.on ?? NONE_ON;
     const always_on = on_now.filter(number => A.clockWindows[`inserter:${number}`] === undefined && !A.inserterClocks?.[`inserter:${number}`]?.own_clock);
-    const on_now_b = currentAt(changes_b, tick % WB)?.on ?? NONE_ON;
+    const on_now_b = currentAt(changes_b, tick)?.on ?? NONE_ON;
     const failing = tests.filter(box => box.state === 'failed' || box.state === 'error');
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
     const unstableNote = (clock: ClockAlternativeView) => clock.insights.find(insight => insight.id === 'unstable')?.what;

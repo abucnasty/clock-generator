@@ -35,10 +35,14 @@ export function subtickClockForWindowCycle(window_cycle_ticks: number, exact?: R
     return null;
 }
 
+/** The window cycle that a blueprint with no subtick clock counts: rounded down to whole ticks */
+export function roundedDownWindowCycleTicks(window_cycle_ticks: number, exact?: Ratio): number {
+    return exact ? Number(BigInt(exact.numerator) / BigInt(exact.denominator)) : Math.floor(window_cycle_ticks);
+}
+
 /** The window cycle that the blueprint of a clock counts: the clock's own, or, of a fractional one with no subtick clock, that rounded down */
 export function countedWindowCycleTicks(window_cycle_ticks: number, exact?: Ratio): number {
-    if (subtickClockForWindowCycle(window_cycle_ticks, exact) !== null) return window_cycle_ticks;
-    return exact ? Number(BigInt(exact.numerator) / BigInt(exact.denominator)) : Math.floor(window_cycle_ticks);
+    return subtickClockForWindowCycle(window_cycle_ticks, exact) !== null ? window_cycle_ticks : roundedDownWindowCycleTicks(window_cycle_ticks, exact);
 }
 
 /**
