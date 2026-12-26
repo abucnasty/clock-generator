@@ -69,6 +69,11 @@ describe('enable window compare notes', () => {
     const bars = (window_cycle: number, windows: Windows, ticks: number, own_cycle?: number) =>
         tiledRows([side(window_cycle, windows, own_cycle).row], window_cycle, { start: 0, end: ticks })[0].bars;
 
+    it('writes a whole window cycle of 1000 ticks or more without a separator', () => {
+        expect(note(side(1200, [[0, 7]]), side(2400, [[0, 7]]))).toBe('#2 opens 1 window per 2400 ticks; #1 opens 2 in the same span');
+        expect(note(side(1200, 'always'), side(1200, [[0, 7]]))).toBe('#2 opens 1 window per 1200 ticks; #1 leaves it on');
+    });
+
     it('compares no count of windows that do not open once in every fractional cycle', () => {
         for (const windows of [[[0, 0]], [[0, 0], [1, 1]], [[0, 0], [76, 76]]] satisfies Windows[]) {
             expect(note(side(76.8, windows), side(153.6, windows))).toBe('');
