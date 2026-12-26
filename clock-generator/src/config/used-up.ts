@@ -1,60 +1,82 @@
 import { sameItem, type ItemRef } from "../data/item-ref";
 import { chestAsModelled } from "./modelled-chest";
-import { FactorioDataService } from "../data/factorio-data-service";
-import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
-import { outputInserterAcceptsItem } from "./output-transfer";
-import type { BeltConfig, ChestConfig, Config } from "./schema";
+import { outputInserterAcceptsItem, recipeForItemTransfers } from "./output-transfer";
+import type { Config } from "./schema";
 
 /**
- * Whether the item, taken out of the chest, can get to a machine that uses or burns it, or to an end that never fills: an
- * infinity chest, or a lane that goes on. Any other container fills up unless an inserter takes the item on from there
- * (`letsThrough`), and so does a lane that is a dead end. A lane that states no end is one where an inserter takes the item, as `lane_end`
- * has it. One that states an unknown end counts as going on. `endless` gives the items that a container gets without end.
+ * Whether an inserter puts the item straight from the chest to where it is used up: into an end that never fills
+ * (`neverFills`), or into a machine that uses or burns it and does not stop, since the target needs the machine or since
+ * inserters put its products straight into such an end. A longer way, over a belt or another container, does not count:
+ * the build does not show whether the item gets stuck on it. So a clock that holds can be refused for such a way.
  */
-export function isUsedUp(config: Config, item: ItemRef, chest_id: number, endless: (chest_id: number) => ItemRef[]): boolean {
-    const reached = new Set([`chest:${chest_id}`]);
-    /** Whether the item never fills the end it is put into; one that fills is followed from there */
-    const goesOn = ({ type, id }: { type: string; id: number }, drop_lane?: 1 | 2): boolean => {
-        if (type === "machine") return true;
-        const chest = type === "chest" && config.chests?.find(it => it.id === id), belt = type === "belt" && config.belts.find(it => it.id === id);
-        if (chest && chestAsModelled(config, chest).type === "infinity-chest") return true;
-        if (!chest || letsThrough(config, chest, item, endless)) reached.add(`${type}:${id}`);
-        return belt ? laneGoesOn(config, belt, item, drop_lane) : false;
-    };
-    for (const at of reached) for (const inserter of config.inserters) {
+export function isUsedUp(config: Config, item: ItemRef, chest_id: number): boolean {
+    const { reachesTarget } = waysOf(config);
+    return config.inserters.some(inserter => {
         const { source, sink } = inserter;
-        if (`${source.type}:${source.id}` === at && outputInserterAcceptsItem(inserter, item, config) !== false && goesOn(sink, sink.type === "belt" ? sink.drop?.lane : undefined)) return true;
-        // an inserter behind a splitter takes from another belt than the one the item was put on
-        if (splitterFeeds(inserter, at, item) && goesOn(source)) return true;
-    }
-    return false;
-}
-
-/**
- * Whether the item can get into the container and out again for good: not where other items that no inserter takes out of
- * it hold each slot from the start, or come without end, and not in the input slots of a silo.
- */
-function letsThrough(config: Config, chest: ChestConfig, item: ItemRef, endless: (chest_id: number) => ItemRef[]): boolean {
-    if (chest.type === "buffer-chest" || chest.type === "infinity-chest") return true;
-    const stays = (other: ItemRef) => !sameItem(other, item) && !config.inserters.some(inserter =>
-        inserter.source.type === "chest" && inserter.source.id === chest.id && outputInserterAcceptsItem(inserter, other, config) !== false);
-    const fills = endless(chest.id).some(stays);
-    if (chest.type === "rocket-silo") return !fills && !RocketSiloChest.fromConfig(chest).toInput(item);
-    const slots = FactorioDataService.containerSlots(chest.type, ("quality" in chest ? chest.quality : undefined) ?? "normal");
-    return Array.from({ length: slots }, (_, index) => index + 1).some(slot => {
-        const filter = chest.slot_filters?.find(row => row.slot === slot);
-        return (filter ? sameItem(filter.item, item) : !fills) && !chest.contents?.some(row => row.slot === slot && row.count > 0 && stays(row.item));
+        if (source.type !== "chest" || source.id !== chest_id || outputInserterAcceptsItem(inserter, item, config) === false) return false;
+        if (sink.type !== "machine") return neverFills(config, sink, item);
+        const machine = config.machines.find(({ id }) => id === sink.id);
+        if (machine === undefined || reachesTarget(`machine:${sink.id}`)) return true;
+        const { results, fluid_results } = recipeForItemTransfers(machine.recipe);
+        return fluid_results.length === 0 && results.every(({ name }) => config.inserters.some(taker => taker.source.type === "machine"
+            && taker.source.id === sink.id && outputInserterAcceptsItem(taker, name, config) !== false && neverFills(config, taker.sink, name)));
     });
 }
 
-/** Whether a splitter brings the item from the belt (its key) to the belt the inserter takes from */
-const splitterFeeds = ({ source }: Config["inserters"][number], from: string, item: ItemRef): boolean =>
-    source.type === "belt" && source.splitter_feeds?.some(feed => `belt:${feed.belt}` === from && sameItem(feed.item, item)) === true;
+/**
+ * Whether what an inserter puts there goes on for good: into an infinity chest, or onto a belt where each lane that the item
+ * can land on goes on. A lane that states no end is a dead end where an inserter takes from the belt (`lane_end`).
+ */
+function neverFills(config: Config, sink: Config["inserters"][number]["sink"], item: ItemRef): boolean {
+    if (sink.type === "chest") return config.chests?.some(chest => chest.id === sink.id && chestAsModelled(config, chest).type === "infinity-chest") === true;
+    const belt = sink.type === "belt" && config.belts.find(({ id }) => id === sink.id);
+    if (!belt) return false;
+    const lane_of_drop = sink.type === "belt" ? sink.drop?.lane : undefined;
+    const listed = belt.lanes.filter((lane, index) => lane_of_drop === undefined ? sameItem(lane.ingredient, item) : index + 1 === lane_of_drop);
+    const taken = config.inserters.some(({ source }) => source.type === "belt" && (source.id === belt.id || source.splitter_feeds?.some(feed => feed.belt === belt.id)));
+    return (listed.length > 0 ? listed : belt.lanes).every(lane => lane.lane_end ? lane.lane_end.kind !== "dead_end"
+        : ("consumption_per_second" in lane && lane.consumption_per_second !== undefined) || !taken);
+}
 
-/** Whether a lane of the belt that the item can land on takes it away: the lane of the drop, else each that lists the item, else both */
-function laneGoesOn(config: Config, belt: BeltConfig, item: ItemRef, drop_lane?: 1 | 2): boolean {
-    const listed = belt.lanes.filter((lane, index) => drop_lane === undefined ? sameItem(lane.ingredient, item) : index + 1 === drop_lane);
-    const taken = config.inserters.some(inserter => splitterFeeds(inserter, `belt:${belt.id}`, item) || (inserter.source.type === "belt" && inserter.source.id === belt.id
-        && outputInserterAcceptsItem(inserter, item, config) !== false));
-    return (listed.length > 0 ? listed : belt.lanes).some(lane => lane.lane_end ? lane.lane_end.kind !== "dead_end" : ("consumption_per_second" in lane && lane.consumption_per_second !== undefined) || !taken);
+/**
+ * The pairs of machines, by id, of which the first makes a fluid that the second uses. The pipes tell whether they are
+ * joined where the import read them for both; any other pair counts as joined, since nothing shows that it is not.
+ */
+function pipesOf({ machines, fluid_topology }: Config): [maker: number, user: number][] {
+    const rows = machines.map(({ id, recipe }) => {
+        const { fluid_ingredients, fluid_results } = recipeForItemTransfers(recipe);
+        // a row for another recipe is older than the machine's recipe of now
+        const boxes = fluid_topology?.machines.find(row => row.machine_id === id && row.recipe === recipe.name)?.boxes;
+        return { id, uses: new Set(fluid_ingredients.map(row => row.name.name)), makes: fluid_results.map(row => row.name.name), boxes };
+    });
+    return rows.flatMap(maker => rows.filter(user => maker.makes.some(fluid => user.uses.has(fluid)) && (!maker.boxes || !user.boxes
+        || maker.boxes.some(out => out.role === "output" && user.boxes!.some(into => into.role === "input" && into.system === out.system))))
+        .map((user): [number, number] => [maker.id, user.id]));
+}
+
+/** What anything at a chest or a machine gets to through the build, and the machines that make the target */
+function waysOf(config: Config) {
+    const key = ({ type, id }: { type: string; id: number }) => `${type}:${id}`;
+    const moves = [...config.inserters.map(({ source, sink }) => [key(source), key(sink)]),
+        ...config.machines.flatMap(({ id, result_target }) => result_target === undefined ? [] : [[`machine:${id}`, key(result_target)]]),
+        // the clock counts items that go from one belt to another through a splitter
+        ...config.inserters.flatMap(({ source }) => source.type !== "belt" ? [] : (source.splitter_feeds ?? []).map(({ belt }) => [`belt:${belt}`, key(source)])),
+        ...pipesOf(config).map(([maker, user]) => [`machine:${maker}`, `machine:${user}`])];
+    const reachedFrom = (from: string): Set<string> => {
+        const reached = new Set([from]);
+        for (const at of reached) for (const [source, sink] of moves) if (source === at) reached.add(sink);
+        return reached;
+    };
+    const targets = config.machines.filter(({ recipe }) => {
+        const { ingredients, results, fluid_results } = recipeForItemTransfers(recipe);
+        return (config.setpoint.counts === "destroyed" ? ingredients : [...results, ...fluid_results]).some(row => sameItem(row.name, config.setpoint.item));
+    }).map(({ id }) => `machine:${id}`);
+    return { reachesTarget: (from: string) => targets.some(target => reachedFrom(from).has(target)), reachedFrom };
+}
+
+/** Whether the target machines get anything through the chest, or stop with a machine whose items end up in it */
+export function targetDependsOn(config: Config, chest: number): boolean {
+    const { reachesTarget, reachedFrom } = waysOf(config);
+    const stops_with_it = config.machines.map(({ id }) => `machine:${id}`).filter(machine => reachedFrom(machine).has(`chest:${chest}`));
+    return [`chest:${chest}`, ...stops_with_it].some(reachesTarget);
 }

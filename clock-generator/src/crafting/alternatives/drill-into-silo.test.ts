@@ -72,7 +72,9 @@ describe('two cargoes that share the weight of one silo', () => {
     const PLATES_THROUGH = [stack(chest(2), chest(1), always), stack(chest(1), chest(4), always)];
     const PLATES_ROUND = [stack(chest(2), chest(3), always), stack(chest(3), chest(1), always), stack(chest(1), chest(3), always)];
     const endless = { id: 5, type: 'infinity-chest', remove_unfiltered_items: true, item_filter: [] };
-    const steel = (storage_size: number) => ({ id: 4, type: 'buffer-chest', storage_size, item_filter: itemRef('copper-plate') });
+    const steel = (storage_size: number, item = 'copper-plate') => ({ id: 4, type: 'buffer-chest', storage_size, item_filter: itemRef(item) });
+    const any = { overrides: always.overrides }, cable = { id: 3, recipe: itemRef('copper-cable'), crafting_speed: 2, productivity: 0, prototype: 'assembling-machine-3' };
+    const COPPER_ORE = { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 6000)] }, only_copper_ore = { filters: [itemRef('copper-ore')] };
     // in the simulator the plates fill the silo, and the furnaces stop: at 40 a second after 57 minutes, at 20 after 113
     it.each([
         { name: 'copper plates by an inserter, 40 a second', config: build(40, { chests: [plates], more: [PLATES_IN] }) },
@@ -83,9 +85,12 @@ describe('two cargoes that share the weight of one silo', () => {
         { name: 'copper plates that an inserter carries back into the silo', config: build(40, { chests: [plates, { id: 3, type: 'car' }], more: PLATES_ROUND }) },
         { name: 'copper plates that go into a chest of 12 slots', config: build(40, { chests: [plates, steel(12)], more: PLATES_THROUGH }) },
         { name: 'copper plates that go into a chest of 48 slots', config: build(40, { chests: [plates, steel(48)], more: PLATES_THROUGH }) },
-        // stops after 113 minutes: the ore that nobody takes out of the wagon keeps the plates from the infinity chest
-        { name: 'copper plates that a full wagon keeps from an infinity chest', config: build(40, { chests: [plates, { id: 3, type: 'car' }, endless, { id: 6, type: 'cargo-wagon',
-            contents: Array.from({ length: 40 }, (_, slot) => ({ slot: slot + 1, item: itemRef('iron-ore'), count: 50 })) }], more: [...PLATES_ROUND, stack(chest(3), chest(6), always), stack(chest(6), chest(5), always)] }) },
+        // stops after 113 minutes: with no filter behind the car, ore fills the wagon and keeps the plates from the infinity chest
+        { name: 'copper plates that ore blocks in a wagon', config: build(40, { chests: [plates, { id: 3, type: 'car' }, endless, { id: 6, type: 'cargo-wagon' }],
+            more: [...PLATES_ROUND, stack(chest(3), chest(6), any), stack(chest(6), chest(5), any)] }) },
+        // stops after 129 minutes, when the chest is full of cable
+        { name: 'copper plates for a machine whose cable fills a chest', config: build(40, { chests: [plates, steel(12, 'copper-cable')], machines: [furnace(1), furnace(2), cable],
+            more: [PLATES_THROUGH[0], stack(chest(1), machine(3), always), stack(machine(3), chest(4), any)] }) },
         { name: 'copper ore by a second drill', config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
     ])('calls no clock stable where nobody takes one of them out: $name', ({ config }) => {
         const { alternatives, selected, why_not_stable } = clocksOf(config);
@@ -121,12 +126,22 @@ describe('two cargoes that share the weight of one silo', () => {
         { name: 'they go into another silo, which the target does not need', more: { chests: [plates, { id: 7, type: 'rocket-silo' }],
             drills: [drill(1, 'iron-ore'), drill(2, 'iron-ore', 80000, 7)], more: [stack(chest(2), chest(7))] } },
         { name: 'an infinity chest removes the plates', more: { chests: [plates, endless], more: [PLATES_THROUGH[0], stack(chest(1), chest(5), always)] } },
-        { name: 'the plates go through a car into an infinity chest', more: { chests: [plates, { id: 3, type: 'car' }, endless], more: [...PLATES_ROUND, stack(chest(3), chest(5), always)] } },
+        { name: 'the plates go into a machine whose cable an infinity chest removes', more: { chests: [plates, endless], machines: [furnace(1), furnace(2), cable],
+            more: [PLATES_THROUGH[0], stack(chest(1), machine(3), always), stack(machine(3), chest(5), any)] } },
         { name: 'the silo cannot lift the second cargo', more: { chests: [supply(2, 'rocket-silo')], more: [PLATES_IN] } },
-        { name: 'an inserter takes the second ore out', more: { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 6000)], belts: [lanes(2, 'copper-ore', 1)],
-            more: [stack(chest(1), belt(2), { filters: [itemRef('copper-ore')] })] } },
+        { name: 'an inserter takes the second ore out', more: { ...COPPER_ORE, belts: [lanes(2, 'copper-ore', 1)], more: [stack(chest(1), belt(2), only_copper_ore)] } },
     ])('keeps the stable clock where $name', ({ more }) => {
         expect(clocksOf(build(40, more)).selected).toMatchObject({ verdict: 'stable', assessment: { holds: true } });
+    }, 60_000);
+
+    // the simulator keeps these going for 139 minutes: the rule does not follow the second cargo over a car or a belt
+    it.each([
+        { name: 'the plates go through a car into an infinity chest', more: { chests: [plates, { id: 3, type: 'car' }, endless], more: [...PLATES_ROUND, stack(chest(3), chest(5), always)] } },
+        { name: 'the second ore goes over a belt to a furnace', more: { ...COPPER_ORE, machines: [furnace(1), furnace(2), { ...furnace(3, 'copper-plate'), crafting_speed: 4, productivity: 0 }],
+            belts: [lanes(2, 'copper-ore'), lanes(3, 'copper-plate', 0.5)], more: [stack(chest(1), belt(2), only_copper_ore), stack(belt(2), machine(3)), stack(machine(3), belt(3))] } },
+    ])('calls no clock stable where $name, though the build holds', ({ more }) => {
+        const { alternatives } = clocksOf(build(40, more));
+        expect(alternatives.map(clock => clock.verdict)).toEqual(alternatives.map(() => 'unstable'));
     }, 60_000);
 
     it('gives another reason, and not this one, where an inserter takes the plates out and does not get enough', () => {
@@ -135,7 +150,7 @@ describe('two cargoes that share the weight of one silo', () => {
         expect(why_not_stable).toMatchObject({ cause: 'export belt short', message: expect.not.stringContaining(START_DECIDES) });
     }, 60_000);
 
-    // the warm-up waits for a machine whose cargo finds no room in the silo (prepare_ticks), and ends with this error
+    // where a fast machine takes the second cargo, the warm-up waits for a machine whose cargo finds no room in the silo (prepare_ticks), and ends with this error
     it.each([
         { name: 'two ores', config: { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore')], machines: [furnace(1), furnace(2, 'copper-plate')] } },
         { name: 'ore and plates', config: { chests: [plates], more: [PLATES_IN], machines: [furnace(1), { ...furnace(2, 'copper-cable'), prototype: 'assembling-machine-3' }] } },

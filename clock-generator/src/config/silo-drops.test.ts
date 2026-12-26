@@ -195,34 +195,41 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, chests: [...config.chests!, ore], inserters: [...inserters, ...more] }))).toBe(fills);
     });
 
-    const held = (slots: number) => Array.from({ length: slots }, (_, slot) => ({ slot: slot + 1, item: itemRef("iron-ore"), count: 50 }));
-    // the plates go from silo 1 into chest or belt 50, and from there with `on` further
+    // the plates go from silo 1 into machine 2 (copper cable), chest 50 or belt 50, and from there with `on` further
     it.each([
-        { name: "a car that nothing empties", fills: true },
-        { name: "a car that an inserter empties back into the silo", fills: true, on: end("chest", 1) },
-        { name: "a car on the way to a machine that uses them", fills: false, on: end("machine", 2) },
-        { name: "a car on the way to a machine that does not use them", fills: true, on: end("machine", 1) },
-        { name: "a wagon that is full of ore, on the way to that machine", fills: true, into: { type: "cargo-wagon", contents: held(40) }, on: end("machine", 2) },
-        { name: "a tank with one slot free, on the way to that machine", fills: false, into: { type: "tank", contents: held(79) }, on: end("machine", 2) },
-        { name: "a wagon that keeps its last slot for ore, on the way to that machine", fills: true, into: { type: "cargo-wagon", contents: held(39), slot_filters: [{ slot: 40, item: itemRef("iron-ore") }] }, on: end("machine", 2) },
-        { name: "a car that ore fills too, on the way to that machine", fills: true, on: end("machine", 2), ore: true },
-        { name: "a car with a slot kept for them that ore fills too, on the way to that machine", fills: false, into: { type: "car", slot_filters: [{ slot: 1, item: itemRef("copper-plate") }] }, on: end("machine", 2), ore: true },
         { name: "an infinity chest", fills: false, into: { type: "infinity-chest", remove_unfiltered_items: true, item_filter: [] } },
         { name: "a belt that goes on", fills: false, into: {} },
+        { name: "a belt whose lanes go on, also where an inserter takes some of them back into the silo", fills: false, into: { lane_end: { kind: "infinite" } }, on: end("chest", 1) },
         { name: "a belt that is a dead end", fills: true, into: { lane_end: { kind: "dead_end" } } },
-        { name: "a belt on the way to a machine that uses them", fills: false, into: {}, on: end("machine", 2) },
-        { name: "a belt from which an inserter takes them back into the silo", fills: true, into: {}, on: end("chest", 1) },
-        { name: "such a belt whose lanes go on", fills: false, into: { lane_end: { kind: "infinite" } }, on: end("chest", 1) },
-        { name: "a belt with a splitter to a machine that uses them", fills: false, into: { lane_end: { kind: "dead_end" } }, on: end("machine", 2), splitter: true },
-    ])("says that copper plates fill the silo in the end: $fills, where an inserter puts them into $name", ({ fills, into = { type: "car" }, on, splitter = false, ore = false }) => {
+        { name: "a car that nothing empties", fills: true, into: { type: "car" } },
+        { name: "a car that an inserter empties back into the silo", fills: true, into: { type: "car" }, on: end("chest", 1) },
+        // a longer way counts as filling the silo, though these builds can hold
+        { name: "a car on the way to a machine that uses them", fills: true, into: { type: "car" }, on: end("machine", 2) },
+        { name: "a car on the way to an infinity chest", fills: true, into: { type: "car" }, on: end("chest", 60) },
+        { name: "a belt on the way to a machine that uses them", fills: true, into: {}, on: end("machine", 2) },
+        { name: "a belt with a splitter to a machine that uses them", fills: true, into: {}, on: end("machine", 2), splitter: true },
+        { name: "a machine that uses them, whose products an infinity chest removes", fills: false, products: end("chest", 60) },
+        { name: "a machine that uses them, whose products go into a car", fills: true, products: end("chest", 61) },
+        { name: "a machine that uses them, whose products nothing takes", fills: true },
+        { name: "a machine that uses them, whose products the target machine gets", fills: false, products: end("machine", 1) },
+    ])("says that copper plates fill the silo in the end: $fills, where an inserter puts them into $name", ({ fills, into, on, products, splitter = false }) => {
         const config = built({ fillers: ["copper-plate"] }), only = { filters: [itemRef("copper-plate")], stack_size: 1 };
-        const type = "type" in into ? "chest" : "belt", from = end(type, splitter ? 51 : 50);
+        const type = into === undefined ? "machine" : "type" in into ? "chest" : "belt", from = end(type, splitter ? 51 : 50);
         const belts = [50, 51].map(id => ({ id, type: "turbo-transport-belt", lanes: lanes("copper-plate").map(lane => ({ ...lane, ...into })) }));
         expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config,
-            chests: [...config.chests!, ...(type === "chest" ? [{ id: 50, ...into }] : [])], belts: [...config.belts, ...(type === "belt" ? belts : [])],
+            chests: [...config.chests!, { id: 60, type: "infinity-chest", remove_unfiltered_items: true, item_filter: [] }, { id: 61, type: "car" }, ...(type === "chest" ? [{ id: 50, ...into }] : [])],
+            belts: [...config.belts, ...(type === "belt" ? belts : [])],
             machines: [...config.machines, { ...config.machines[0], id: 2, recipe: itemRef("copper-cable"), prototype: "assembling-machine-3" }],
-            inserters: [...config.inserters, { id: 30, source: end("chest", 1), sink: end(type, 50), ...only }, ...(ore ? [{ id: 32, source: end("chest", 1), sink: end("chest", 50), filters: [itemRef("iron-ore")], stack_size: 1 }] : []),
-                ...(on ? [{ id: 31, source: { ...from, ...(splitter && { splitter_feeds: [{ inserter: 30, belt: 50, lane: 1, item: itemRef("copper-plate") }] }) }, sink: on, ...only }] : [])] }))).toBe(fills);
+            inserters: [...config.inserters, { id: 30, source: end("chest", 1), sink: into === undefined ? end("machine", 2) : end(type, 50), ...only },
+                ...(on ? [{ id: 31, source: { ...from, ...(splitter && { splitter_feeds: [{ inserter: 30, belt: 50, lane: 1, item: itemRef("copper-plate") }] }) }, sink: on, ...only }] : []),
+                ...(products ? [{ id: 32, source: end("machine", 2), sink: products, stack_size: 1 }] : [])] }))).toBe(fills);
+    });
+
+    it.each([{ type: "car" }, { type: "belt" }])("does not ask where a single cargo goes: one ore over a $type to the target machine", ({ type }) => {
+        const config = built({}), way = end(type === "car" ? "chest" : "belt", 50);
+        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config,
+            chests: [...config.chests!, ...(type === "car" ? [{ id: 50, type }] : [])], belts: [...config.belts, ...(type === "belt" ? [{ ...config.belts[0], id: 50, lanes: lanes("iron-ore") }] : [])],
+            inserters: [...config.inserters.filter(({ id }) => id !== 1), { id: 1, source: end("chest", 1), sink: way, stack_size: 1 }, { id: 2, source: way, sink: end("machine", 1), stack_size: 1 }] }))).toBe(false);
     });
 
     it.each([
