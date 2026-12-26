@@ -73,7 +73,7 @@ describe("wakeUps", () => {
         expect(result.inserters[0].alarms_per_minute).toBe(4 * 3600 / 3);
     });
 
-    it("counts nothing for a wait on a belt or a chest", () => {
+    it("counts nothing for a wait on a belt, or on a chest nothing else takes from or puts into", () => {
         const states = [SOURCE, SOURCE, SOURCE];
         const ends = { source_machine_id: null, sink_machine_id: "machine:2" };
         const result = wakeUps([inserter(states, ends)], [machine("machine:2", 3, [1, 2])], 0, 3);
@@ -382,7 +382,7 @@ describe("the rule \"kept-lists\"", () => {
     });
 
     it("counts one that took a part from a container and was woken by a craft start of the machine it puts into", () => {
-        const from_container = { source_machine_id: null, takes_from_container: true, sink_machine_id: "machine:2" };
+        const from_container = { source_machine_id: null, source_container_id: "chest:1", sink_machine_id: "machine:2" };
         const wakes = (taker: WatchingInserter, crafts: number[], rest: WatchingInserter[] = [], more: Partial<WatchedMachine> = {}) =>
             wakeUps([taker, ...rest], [{ ...machine("machine:2", 6, crafts), ...more }], 0, 6).inserters[0].input_wake_ups_per_minute / (3600 / 5);
         const taker = (states: string[], held: number[], ends: Partial<WatchingInserter> = {}) => withHand(states, held, { ...from_container, handSizeOf: () => 16, ...ends });
@@ -398,7 +398,7 @@ describe("the rule \"kept-lists\"", () => {
         expect(wakes(taker(waiting, part), [], [other])).toBe(1);
         // woken by a drop it took nothing of (shown working), it waits for items alone from its next update on
         expect(wakes(taker([WORKING, WORKING, MORE, WORKING, MORE, MORE], part), [5])).toBe(0);
-        // asleep there with an empty hand and woken by a drop, which is not counted: it takes a part a tick later and goes to
+        // asleep there with an empty hand and woken by a drop that is not known (no hand here made it): it takes a part a tick later and goes to
         // sleep in that update, whatever it is shown as while its hand is empty and in the tick of the take
         for (const woken of [SOURCE, WORKING]) for (const took of [MORE, WORKING]) {
             const late = taker([WORKING, SOURCE, woken, took, MORE, MORE], [0, 0, 0, 5, 5, 5]);
@@ -410,13 +410,13 @@ describe("the rule \"kept-lists\"", () => {
         // not where it took nothing in that update, with a full hand, or from a chest that never runs out or a belt
         expect(wakes(taker(waiting, [5, 5, 5, 5, 5, 5]), [4])).toBe(0);
         expect(wakes(taker([WORKING, WORKING, WORKING, WORKING, WORKING, WORKING], [0, 0, 16, 16, 16, 16]), [4])).toBe(0);
-        expect(wakes(taker(waiting, part, { takes_from_container: undefined }), [4])).toBe(0);
+        expect(wakes(taker(waiting, part, { source_container_id: undefined }), [4])).toBe(0);
     });
 
     it("leaves one at the container it takes from when another inserter made room in the machine before its update", () => {
         // both are switched on in tick 1, where the machine is full; the other takes from it in tick 2 and is updated first
         const waits = withHand([OFF, SPACE, SOURCE, SOURCE, SOURCE, SOURCE], [0, 0, 0, 0, 0, 0],
-            { source_machine_id: null, takes_from_container: true, sink_machine_id: "machine:1", handSizeOf: () => 16 });
+            { source_machine_id: null, source_container_id: "chest:1", sink_machine_id: "machine:1", handSizeOf: () => 16 });
         const takes = withHand([OFF, WORKING, WORKING, WORKING, WORKING, WORKING], [0, 0, 16, 16, 16, 16], { inserter_id: "inserter:2", source_machine_id: "machine:1", sink_machine_id: null });
         const woken = (taker: Partial<WatchingInserter>, crafts: number[], rest: WatchingInserter[] = [takes], placed: WatchedMachine[] = []) => {
             const ticks: [number, string][] = [];
@@ -449,6 +449,183 @@ describe("the rule \"kept-lists\"", () => {
         expect(ghosts).toEqual([{ inserter_id: "inserter:1", tick: 4, end: "source", switched_off: 2, asleep_from: 1 }]);
         // a wakeup while enabled is none
         expect(ghostWakeUps([inserter([WORKING, SOURCE, SOURCE, SOURCE, SOURCE, SOURCE, SOURCE])], [plant], 0, 7)).toEqual([]);
+    });
+});
+
+describe("the rule \"kept-lists\" at a container", () => {
+    const CHEST = "chest:1", TICKS = 8;
+    const still = (held: number): number[] => new Array<number>(TICKS).fill(held);
+    const states = (state: string, but: Record<number, string> = {}) => Array.from({ length: TICKS }, (_, tick) => but[tick] ?? state);
+    /** An inserter at the container and nothing else, its hand not away after a drop */
+    const arm = (id: number, end: "source_container_id" | "sink_container_id", shown: string[], held: number[], more: Partial<WatchingInserter> = {}) =>
+        withHand(shown, held, { inserter_id: `inserter:${id}`, source_machine_id: null, handSizeOf: () => 16, [end]: CHEST, ...more });
+    const loader = (id: number, shown = states(SPACE), held = still(16), more: Partial<WatchingInserter> = {}) => arm(id, "sink_container_id", shown, held, more);
+    const taker = (id: number, shown = states(SOURCE), held = still(0), more: Partial<WatchingInserter> = {}) => arm(id, "source_container_id", shown, held, more);
+    /** A hand that takes 16 items in each of `ticks`, or puts them in: at work throughout */
+    const takesAt = (...ticks: number[]) => Array.from({ length: TICKS }, (_, tick) => ticks.includes(tick) ? 16 : 0);
+    const dropsAt = (...ticks: number[]) => Array.from({ length: TICKS }, (_, tick) => ticks.includes(tick) ? 0 : 16);
+    /** The ticks each inserter is woken in, by its number */
+    const woken = (arms: WatchingInserter[], machines: WatchedMachine[] = []) => {
+        const ticks: Record<string, [number, string][]> = Object.fromEntries(arms.map(it => [it.inserter_id.slice(9), []]));
+        wakeUps(arms, machines, 0, TICKS, (id, tick, end) => ticks[id.slice(9)].push([tick, end]));
+        return ticks;
+    };
+
+    it("counts a take for every inserter that waits there for room, and for no other", () => {
+        const at_work = taker(1, states(WORKING), takesAt(3, 6));
+        const elsewhere = loader(4, undefined, undefined, { sink_container_id: "chest:2" });
+        expect(woken([at_work, loader(2), loader(3), elsewhere, taker(5)]))
+            .toEqual({ 1: [], 2: [[3, "sink"], [6, "sink"]], 3: [[3, "sink"], [6, "sink"]], 4: [], 5: [] });
+    });
+
+    it("counts a drop for every inserter that waits there for items, with an empty hand or a part of one, and for no other", () => {
+        const at_work = loader(1, states(WORKING), dropsAt(3, 6));
+        const elsewhere = taker(4, undefined, undefined, { source_container_id: "chest:2" });
+        expect(woken([at_work, taker(2), taker(3, states(MORE), still(5)), elsewhere, loader(5)]))
+            .toEqual({ 1: [], 2: [[3, "source"], [6, "source"]], 3: [[3, "source"], [6, "source"]], 4: [], 5: [] });
+    });
+
+    it("counts what a drill drops into the container for the inserters that wait there for items", () => {
+        const drill_drops = [0, 0, 1, 1, 1, 3, 3, 3];
+        expect(woken([taker(1, undefined, undefined, { drill_drops }), taker(2, states(WORKING), still(16), { drill_drops })]))
+            .toEqual({ 1: [[2, "source"], [5, "source"]], 2: [] });
+    });
+
+    it("counts one waking a tick, whatever comes and goes in it, and none by its own hand", () => {
+        const drill_drops = [0, 0, 0, 1, 1, 1, 1, 1];
+        const two = [loader(1, states(WORKING), dropsAt(3)), loader(2, states(WORKING), dropsAt(3))];
+        expect(woken([...two, taker(3, undefined, undefined, { drill_drops })])[3]).toEqual([[3, "source"]]);
+        // it takes a part and waits on: the rise of its own hand is no drop, nor is the fall of a part it puts in a take
+        expect(woken([taker(1, states(MORE), [2, 2, 2, 5, 5, 5, 5, 5])])[1]).toEqual([]);
+        expect(woken([loader(1, states(SPACE), [16, 16, 16, 9, 9, 9, 9, 9])])[1]).toEqual([]);
+    });
+
+    it("counts none for an inserter at work, but one for an inserter that falls asleep before the change of the same tick", () => {
+        const at_work = states(WORKING);
+        expect(woken([taker(1, at_work, takesAt(3)), loader(2, at_work)])[2]).toEqual([]);
+        // it comes to rest over the full container in tick 3, the tick of the take. The one switched on last is updated first
+        const comes = states(SPACE, { 0: WORKING, 1: WORKING, 2: WORKING }), offUntil = (tick: number) => states(WORKING, Object.fromEntries(Array.from({ length: tick }, (_, t) => [t, OFF])));
+        const onAfter = (tick: number) => states(SPACE, { ...Object.fromEntries(Array.from({ length: tick }, (_, t) => [t, OFF])), [tick]: WORKING, 2: WORKING });
+        expect(woken([taker(1, offUntil(2), takesAt(3)), loader(2, comes)])[2]).toEqual([]);
+        expect(woken([taker(1, at_work, takesAt(3)), loader(2, onAfter(2))])[2]).toEqual([[3, "sink"]]);
+        // a drill drops after every inserter is updated, so its drop finds the one that fell asleep in the tick
+        const waits = states(SOURCE, { 0: WORKING, 1: WORKING, 2: WORKING });
+        expect(woken([taker(1, waits, still(0), { drill_drops: [0, 0, 0, 1, 1, 1, 1, 1] })])[1]).toEqual([[3, "source"]]);
+    });
+
+    it("updates an inserter that a drill's drop woke before one that a take woke earlier in that tick", () => {
+        // in tick 2 a take wakes the loader, then a drop the other taker, whose own take of tick 3 comes before the loader sleeps again
+        const drill_drops = [0, 0, 1, 1, 1, 1, 1, 1], dropped_for = taker(3, states(WORKING, { 0: SOURCE, 1: SOURCE, 2: SOURCE }), [0, 0, 0, 16, 16, 16, 16, 16], { drill_drops });
+        expect(woken([taker(1, states(WORKING), takesAt(2)), loader(2), dropped_for])).toEqual({ 1: [], 2: [[2, "sink"]], 3: [[2, "source"]] });
+    });
+
+    it("takes an empty hand that found no room there as one that waits for it, whatever state it shows", () => {
+        const waits_for_room = new Array<boolean>(TICKS).fill(true), fills = loader(3, states(WORKING), dropsAt(5), { sink_container_id: "chest:2" });
+        const between = (shown: string[], more: Partial<WatchingInserter> = {}) => loader(1, shown, still(0), { source_container_id: "chest:2", waits_for_room, ...more });
+        const by = (it: WatchingInserter) => woken([it, taker(2, states(WORKING), takesAt(3, 6)), fills])[1];
+        expect(by(between(states(SOURCE)))).toEqual([[3, "sink"], [6, "sink"]]);
+        // without the record it waits for items where it takes from
+        expect(by(between(states(SOURCE), { waits_for_room: undefined }))).toEqual([[5, "source"]]);
+        // it finds room from tick 4 on, and then waits for items
+        expect(by(between(states(SOURCE), { waits_for_room: waits_for_room.map((_, tick) => tick < 4) }))).toEqual([[3, "sink"], [5, "source"]]);
+        // switched off in the tick its arm comes back: it was shown working until then
+        const back = [16, 0, 0, 0, 0, 0, 0, 0], off = states(OFF, { 0: WORKING, 1: WORKING, 2: WORKING, 3: WORKING });
+        expect(by({ ...between(off, { return_ticks: 3 }), held: back, held_item: back.map(held => held > 0 ? itemRef("iron-plate") : null) })).toEqual([[6, "sink"]]);
+    });
+
+    it("puts an inserter on the container's list when what it puts into made room before its update", () => {
+        // both are switched on in tick 1, where the machine is full; the other takes from it in tick 2 and is updated first
+        const on = (state: string, first = state) => states(state, { 0: OFF, 1: first });
+        const waits = taker(1, on(SOURCE, SPACE), still(0), { sink_machine_id: "machine:1" });
+        const empties = taker(2, on(WORKING), takesAt(2), { source_machine_id: "machine:1", source_container_id: null });
+        const fills = loader(3, states(WORKING), dropsAt(5));
+        expect(woken([waits, empties, fills], [machine("machine:1", TICKS, [])])[1]).toEqual([[5, "source"]]);
+        // also where the machine starts a craft later in that tick, or in a later one
+        expect(woken([waits, empties, fills], [machine("machine:1", TICKS, [2, 4])])[1]).toEqual([[5, "source"]]);
+        // room that the machine alone makes later in the tick finds it on the machine's list
+        expect(woken([waits, fills], [machine("machine:1", TICKS, [2])])[1]).toEqual([[2, "sink"], [5, "source"]]);
+    });
+
+    it("puts one that is switched off with a part left by its drop on the container's list, each time it finds no room", () => {
+        // its drop of tick 2 leaves 9 in its hand; another inserter puts in what the take of tick 4 makes room for
+        const left = (off_from: number) => loader(2, states(WORKING, Object.fromEntries(Array.from({ length: TICKS - off_from }, (_, k) => [off_from + k, OFF]))), [16, 16, 9, 9, 9, 9, 9, 9]);
+        for (const off_from of [1, 2, 3]) {
+            expect(woken([taker(1, states(WORKING), takesAt(4, 6)), left(off_from)])[2]).toEqual([[4, "sink"], [6, "sink"]]);
+        }
+        // a part that it took waits over its source: no take from the container it puts into wakes it
+        const took = loader(2, states(OFF, { 0: WORKING, 1: WORKING }), [0, 0, 9, 9, 9, 9, 9, 9]);
+        expect(woken([taker(1, states(WORKING), takesAt(4, 6)), took])[2]).toEqual([]);
+    });
+
+    it("keeps an inserter switched off asleep on the container's list until the next change", () => {
+        const off = states(OFF, { 0: SPACE, 1: SPACE });
+        expect(woken([taker(1, states(WORKING), takesAt(3, 6)), loader(2, off)])[2]).toEqual([[3, "sink"]]);
+    });
+
+    describe("where each take and each drop wakes all that wait, as at a car or a tank", () => {
+        const CAR = { source_container_id: "car:1", source_container_wakes_all: true }, INTO_CAR = { sink_container_id: "car:1", sink_container_wakes_all: true };
+        const at_work = states(WORKING), takes = takesAt(3), drops = dropsAt(5);
+
+        it("counts a take for the inserters that wait there for items too", () => {
+            expect(woken([taker(1, at_work, takes, CAR), taker(2, undefined, undefined, CAR), taker(3, states(MORE), still(5), CAR)]))
+                .toEqual({ 1: [], 2: [[3, "source"]], 3: [[3, "source"]] });
+            expect(woken([taker(1, at_work, takes), taker(2)])[2]).toEqual([]);
+        });
+
+        it("counts a drop for the inserters that wait there for room too", () => {
+            expect(woken([loader(1, at_work, drops, INTO_CAR), loader(2, undefined, undefined, INTO_CAR)])).toEqual({ 1: [], 2: [[5, "sink"]] });
+            expect(woken([loader(1, at_work, drops), loader(2)])[2]).toEqual([]);
+        });
+
+        it("counts what a drill drops and what a machine places there for the inserters that wait for room too", () => {
+            // no inserter that takes from it is needed
+            const sink_drill_drops = [0, 0, 1, 1, 1, 3, 3, 3];
+            expect(woken([loader(1, undefined, undefined, { ...INTO_CAR, sink_drill_drops })])[1]).toEqual([[2, "sink"], [5, "sink"]]);
+            expect(woken([loader(1, undefined, undefined, { sink_drill_drops })])[1]).toEqual([]);
+            // also one that came to rest over it in the tick of the drop
+            const comes = states(SPACE, { 0: WORKING, 1: WORKING });
+            expect(woken([loader(1, comes, undefined, { ...INTO_CAR, sink_drill_drops })])[1]).toEqual([[2, "sink"], [5, "sink"]]);
+            const places = { ...machine("machine:3", TICKS, []), results_placed: [0, 0, 0, 0, 1, 1, 1, 1] };
+            expect(woken([loader(1, undefined, undefined, { ...INTO_CAR, sink_placer_id: "machine:3" })], [places])[1]).toEqual([[4, "sink"]]);
+            expect(woken([loader(1, undefined, undefined, { sink_placer_id: "machine:3" })], [places])[1]).toEqual([]);
+        });
+
+        it("counts one waking a tick, and none by its own hand", () => {
+            expect(woken([taker(1, at_work, takesAt(3), CAR), loader(2, at_work, dropsAt(3), INTO_CAR), taker(3, undefined, undefined, CAR)])[3]).toEqual([[3, "source"]]);
+            expect(woken([taker(1, states(MORE), [2, 2, 2, 5, 5, 5, 5, 5], CAR)])[1]).toEqual([]);
+            expect(woken([loader(1, states(SPACE), [16, 16, 16, 9, 9, 9, 9, 9], INTO_CAR)])[1]).toEqual([]);
+        });
+
+        it("takes no drop for room: an inserter that no longer waits for it had it at its update", () => {
+            // switched on in tick 1 and updated first; in tick 2 it no longer waits for room, and another inserter drops later in that tick
+            const passes = taker(1, states(SOURCE, { 0: OFF, 1: SPACE }), still(0), INTO_CAR);
+            expect(woken([passes, loader(2, at_work, [16, 16, 0, 0, 0, 0, 0, 0], INTO_CAR), loader(3, at_work, dropsAt(5))])[1]).toEqual([[5, "source"]]);
+        });
+
+        it("takes a move of the same item in the tick it goes to sleep as made before it", () => {
+            // had the other come after it, the hand would have taken that item, or dropped into that room, itself
+            const of = (name: string, held: readonly number[]) => ({ held_item: held.map(count => count > 0 ? itemRef(name) : null) });
+            const part = takesAt(3).map(count => count > 0 ? 5 : 0), waits = states(MORE, { 0: WORKING, 1: WORKING, 2: WORKING });
+            const beside = (name: string) => woken([taker(1, at_work, takes, { ...CAR, ...of(name, takes) }), taker(2, waits, part, { ...CAR, ...of("iron-plate", part) })])[2];
+            expect(beside("iron-plate")).toEqual([]);
+            expect(beside("copper-plate")).toEqual([[3, "source"]]);
+            const left = drops.map(count => count > 0 ? 16 : 5), full = states(SPACE, { 0: WORKING, 1: WORKING, 2: WORKING, 3: WORKING, 4: WORKING });
+            const into = (name: string) => woken([loader(1, at_work, drops, { ...INTO_CAR, ...of(name, drops) }), loader(2, full, left, { ...INTO_CAR, ...of("iron-plate", left) })])[2];
+            expect(into("iron-plate")).toEqual([]);
+            expect(into("copper-plate")).toEqual([[5, "sink"]]);
+        });
+
+        it("gives the takes and the drops there as the most it could be woken", () => {
+            const alarms = wakeUps([taker(1, at_work, takes, CAR), loader(2, at_work, drops, INTO_CAR), taker(3, undefined, undefined, CAR), loader(4, undefined, undefined, INTO_CAR)], [], 0, TICKS)
+                .inserters.map(it => it.alarms_per_minute / (3600 / 7));
+            expect(alarms).toEqual([1, 1, 2, 2].map(count => expect.closeTo(count)));
+        });
+    });
+
+    it("gives the changes there as the most it could be woken, also while it is not asleep", () => {
+        const at_work = states(WORKING), by = (arms: WatchingInserter[]) => wakeUps(arms, [], 0, TICKS).inserters.map(it => it.alarms_per_minute / (3600 / 7));
+        expect(by([taker(1, at_work, takesAt(3, 6)), loader(2)])).toEqual([expect.closeTo(0), expect.closeTo(2)]);
+        expect(by([loader(1, at_work, dropsAt(3, 6)), taker(2, at_work, still(0), { drill_drops: [0, 0, 0, 1, 2, 2, 2, 2] })])).toEqual([expect.closeTo(0), expect.closeTo(3)]);
     });
 });
 

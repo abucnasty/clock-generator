@@ -50,7 +50,7 @@ it("refuses to read a series that a recording of the hands alone leaves out", ()
     const hand = recorded("hand-items");
     expect(hand.held).toEqual([1, 1]);
     expect(hand.held_item).toEqual([null, null]);
-    for (const key of ["status", "factorio_state", "at_pickup", "drop_room"] as const) {
+    for (const key of ["status", "factorio_state", "at_pickup", "drop_room", "drill_drops", "sink_drill_drops", "waits_for_room"] as const) {
         expect(() => hand[key]).toThrow(`inserter:1.${key} is not recorded in "hand-items"`);
     }
     // the other details keep an unrecorded series empty or absent

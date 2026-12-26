@@ -25,7 +25,6 @@ import { isNotChecked } from '../../../../src/crafting/assessment';
 import { runOnSharedLanes } from '../../../../src/crafting/shared-lanes/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
-import type { ProofLedgerRow } from '../../../../src/crafting/assessment';
 import { agricultural_backed_up } from './variants';
 import { assertWitnesses } from './return-witnesses';
 import { EGG_LOOP_WINDOWS } from '../../../crafting/egg-loop-windows';
@@ -52,10 +51,10 @@ const deciderDescriptions = (alternative: ClockAlternative) => alternative.resul
 const productivity_chain: JobCheck[] = [
     { name: 'runs no search: some are skipped', run: ({ generated }) => { expect(generated.skipped_searches.length).toBeGreaterThan(0); } },
     {
-        // the check of the selected clock refuses the tightened one (11 deciders, 700 signals, 308.75 wake-ups), which loses a hand every
-        // hundred window cycles
-        name: 'the selected clock is the one from before its windows were tightened: 620 wake-ups and 750 signals a minute',
-        run: ({ generated }) => { expect(selectedOf(generated).assessment).toMatchObject({ wake_ups_per_minute: 620, signals_per_minute: 750 }); },
+        // the check of the selected clock refuses the tightened one, which loses a hand every hundred window cycles. Of the 790 wake-ups 164.375
+        // are at the chests between the machines
+        name: 'the selected clock is the one from before its windows were tightened: 790 wake-ups and 750 signals a minute',
+        run: ({ generated }) => { expect(selectedOf(generated).assessment).toMatchObject({ wake_ups_per_minute: 790, signals_per_minute: 750 }); },
     },
     {
         name: 'the selected clock has 12 deciders, and a decider of inserters that carry different items outputs them all',
@@ -93,7 +92,7 @@ const productivity_chain: JobCheck[] = [
             ]);
             expect(descriptions('planned-belt-slack-shared')).toContainEqual([
                 '3 inserters [item=copper-cable] [item=plastic-bar] [item=electronic-circuit] (5, 6, 9) (D)',
-                '2.424 to 4.848 swings (inserters 6, 9: 2.424; inserter 5: 4.848) in 2 enable windows per 72-tick window cycle: open 1–4, 35–72',
+                '2.424 to 4.848 swings (inserters 6, 9: 2.424; inserter 5: 4.848) in 1 enable window per 72-tick window cycle: open 5–46',
             ]);
         },
     },
@@ -707,26 +706,14 @@ const chemical240: JobCheck[] = [
     reasonsOfClocks({}),
 ];
 
-// takt_batches_observed and time_study_windows are the same clock on this build, so they share its cached recoveries
 const lds240: JobCheck[] = [
     {
-        // from return-witness.generation.test.ts
-        name: "clocks that share a cached recovery each publish its witness in a list of their own, under their own id",
+        // from return-witness.generation.test.ts. Each clock is a clock of its own here: the ghost wakeups at the chest give the primary clock
+        // (takt_batches_observed) two shorter windows, which time_study_windows does not get. One recovery under two clocks is checked in that test
+        name: "each clock publishes the witnesses of its proved rows under its own id",
         run: ({ config, generated }) => {
-            const owners = new Map<ProofLedgerRow, ClockAlternative[]>();
-            for (const clock of generated.alternatives) {
-                assertWitnesses(clock, config);
-                for (const row of clock.assessment.proof_ledger ?? []) {
-                    if (row.status === "proved" && row.part === "recovery") owners.set(row, [...owners.get(row) ?? [], clock]);
-                }
-            }
-            const [shared_row, [first, second]] = [...owners].find(([, clocks]) => new Set(clocks).size > 1) ?? [undefined, []];
-            expect(shared_row, "a proved recovery that two clocks share").toBeDefined();
-            expect(first.return_witnesses).not.toBe(second.return_witnesses);
-            for (const clock of [first, second]) {
-                const index = clock.assessment.proof_ledger!.indexOf(shared_row!);
-                expect(clock.return_witnesses!.find(witness => witness.ledger_index === index)?.clock).toBe(clock.id);
-            }
+            for (const clock of generated.alternatives) assertWitnesses(clock, config);
+            expect(byId(generated, "takt_batches_observed").result.clock_windows).not.toEqual(byId(generated, "time_study_windows").result.clock_windows);
         },
     },
 ];

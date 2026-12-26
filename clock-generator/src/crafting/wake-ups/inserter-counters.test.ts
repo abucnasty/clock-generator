@@ -2,6 +2,7 @@ import { ItemMap, itemRef } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import path from "path";
 import { loadConfigFromFile } from "../../config/loader";
+import { ConfigSchema } from "../../config/schema";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { game_fixture_paths } from "../../../tests/game/helpers/fixture-paths";
 import { CountedInserter, countedInserters, countersOfStock, withNetwork } from "./inserter-counters";
@@ -182,7 +183,38 @@ describe("inserter counters", () => {
 });
 
 describe("countedInserters", () => {
-    it("asks the lanes of a belt pickup whether they have backpressure, and leaves other pickups out", async () => {
+    it("names the machine that places its results into the chest an inserter takes from, or puts into", () => {
+        const at = (id: number) => ({ type: "chest", id }), plate = itemRef("iron-plate");
+        const placers = countedInserters(ConfigSchema.parse({
+            setpoint: { item: plate, items_per_second: 1, copies: 1 }, belts: [],
+            machines: [{ id: 1, recipe: itemRef("iron-gear-wheel-recycling"), prototype: "recycler", quality: "normal", crafting_speed: 1, productivity: 0, result_target: at(1) }],
+            chests: [{ type: "car", id: 1 }, { type: "infinity-chest", id: 2, item_filter: [{ item_name: plate, request_count: 100 }] }],
+            inserters: [{ source: at(2), sink: at(1), stack_size: 16, filters: [plate] }, { source: at(1), sink: at(2), stack_size: 16, filters: [plate] }],
+        })).map(({ source_placer_id, sink_placer_id }) => ({ source_placer_id, sink_placer_id }));
+        expect(placers).toEqual([{ sink_placer_id: "machine:1" }, { source_placer_id: "machine:1" }]);
+    });
+
+    it("names the containers an inserter waits at, and that at a car and a tank each take and each drop wakes all that wait", () => {
+        const ends = (type: string, of: "source" | "sink") => {
+            const { source_container_id, sink_container_id, source_container_wakes_all, sink_container_wakes_all } = countedInserters(ConfigSchema.parse({
+                setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 1, copies: 1 }, machines: [], belts: [],
+                chests: [{ type, id: 1 }, { type: "infinity-chest", id: 2, item_filter: [{ item_name: itemRef("iron-plate"), request_count: 100 }] }],
+                inserters: [{ source: { type: "chest", id: 1 }, sink: { type: "chest", id: 2 }, stack_size: 16, filters: [itemRef("iron-plate")] },
+                    { source: { type: "chest", id: 2 }, sink: { type: "chest", id: 1 }, stack_size: 16, filters: [itemRef("iron-plate")] }],
+            }))[of === "source" ? 0 : 1];
+            return { source_container_id, sink_container_id, source_container_wakes_all, sink_container_wakes_all };
+        };
+        for (const type of ["car", "tank"]) {
+            expect(ends(type, "source")).toStrictEqual({ source_container_id: "chest:1", sink_container_id: undefined, source_container_wakes_all: true, sink_container_wakes_all: undefined });
+            expect(ends(type, "sink")).toStrictEqual({ source_container_id: undefined, sink_container_id: "chest:1", source_container_wakes_all: undefined, sink_container_wakes_all: true });
+        }
+        for (const type of ["cargo-wagon", "rocket-silo"]) {
+            expect(ends(type, "source")).toEqual({ source_container_id: "chest:1" });
+            expect(ends(type, "sink")).toEqual({ sink_container_id: "chest:1" });
+        }
+    });
+
+it("asks the lanes of a belt pickup whether they have backpressure, and leaves other pickups out", async () => {
         const config = await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "config.json"));
         const pickups = (backed: boolean) => countedInserters(withEveryLaneEnd(config, backed ? "dead_end" : "infinite"))
             .map(inserter => [inserter.pickup_kind, inserter.pickup_has_backpressure] as const);

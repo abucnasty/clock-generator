@@ -76,10 +76,12 @@ export type GlossaryId =
  * switched-off inserter is provisional; edit it here, and only here.
  */
 const WAKEUP_DEFINITION: string = 'One time the game checks an inserter that is waiting. This happens because a machine it waits on started a '
-    + 'craft (inputs), or finished a craft or paid out productivity (outputs). Each is a small check that moves little or nothing. '
+    + 'craft (inputs), or finished a craft or paid out productivity (outputs), or because items or room came at the container it waits on. Each is a small check that moves little or nothing. '
     + 'Fewer wakeups cost less UPS. It counts also when the clock has switched the inserter off. The clock switching an '
-    + 'inserter on is not a wakeup. Only the switched-off case is provisional: seen on three builds in Factorio 2.1.24, its '
-    + 'cost not measured.';
+    + 'inserter on is not a wakeup: it is counted apart, as a signal. Not counted yet: what wakes an inserter that waits at a '
+    + 'belt, and the crafts and launches of a rocket silo. The switched-off case is provisional: seen at machines on three '
+    + 'builds in Factorio 2.1.24, at a container only in part. Not measured: the cost of that case, and of a wakeup at a '
+    + 'container.';
 
 /**
  * The signals a clock sends, in the user's words. A signal here is the game's: the output a decider combinator sends. It is

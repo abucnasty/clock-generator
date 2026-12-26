@@ -115,6 +115,10 @@ function M.run(spec)
     local baseline_ticks = spec.baseline or 3600
     assert(baseline_ticks >= 1 and baseline_ticks <= 36000, "a baseline is 1 to 36,000 ticks")
     local cap = spec.cap or 54000
+    -- the whole game ends below 54,000 ticks: less what came before the run (900 ticks before the first stage) and what can follow it (the
+    -- recorded minute, or the tail of a test that asks for one with `done`)
+    local staged = storage and storage.harness and storage.harness.staged
+    if staged and staged.started_tick then cap = math.min(cap, 54000 - (game.tick - staged.started_tick + 900) - (spec.done and 7300 or 3700)) end
     local steady_bound, recover_bound = spec.steady_bound or 36000, spec.recover_bound or 36000
     local drop_bound = spec.drop_bound or 36000
     local disturbances = spec.disturbances or {}
