@@ -114,11 +114,13 @@ belt's last tile every electric inserter was measured with the hand of all the r
 The same-item probes' 8- and 12-item hands ([calibration](../simulator.md#picking-up-from-moving-belts-and-underground-endpoints))
 matched subsequent grabs when seeded with the observed first grab, on moving turbo and express belts of four-item
 stacks; they cover no other speed, no supply under backpressure and no clock, so these rows stay Not tested. The generator
-refuses such a pickup, with one exception: the unmirrored legendary stack inserter opposite the outflow of a right bend
-on a turbo belt. A config with that pickup is generated, and the log, the clocks' insights and the web form's Build check
-warn that its timing is not tested. Beside a straight belt and beside, in front of or over an underground
-belt the same warning shows for one item with a hand that has no recording. With two items such a hand is refused, except for
-the legendary stack inserter ([what is supported](../game-data-and-scope.md#pickups-from-a-belt)).
+refuses such a pickup, with two exceptions. A legendary stack inserter with its hand set to 16 also takes an item that
+stacks to less, such as water barrels, which stack to 10. The unmirrored legendary stack inserter opposite the outflow of a
+right bend on a turbo belt also runs with a smaller hand or smaller belt stacks. A config with one of these pickups is
+generated, and the log, the clocks' insights and the web form's Build check warn that its timing is not tested. Beside a
+straight belt and beside, in front of or over an underground belt the same warning shows for one item with a hand that has
+no recording. With two items such a hand is refused, except for the legendary stack inserter
+([what is supported](../game-data-and-scope.md#pickups-from-a-belt)).
 
 ### Generated clocks and drops
 
