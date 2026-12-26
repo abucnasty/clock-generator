@@ -4,12 +4,14 @@ import zlib from "zlib";
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
+import { ChestConfigSchema, ConfigSchema } from "../../config/schema";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { itemRef } from "../../data/item-ref";
 import { ChestType } from "../../common/entity-types";
 import { OpenRange } from "../../data-types";
+import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { quiet } from "../generate-blueprint-test-helpers";
-import type { ClockTrialOptions } from "./trial-core";
+import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
 import { longRunOfFreeRunningBuild } from "./trial-long-run";
 import { checkFinishedClock, checkSelectedClock, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock } from "./selected-clock-check";
 
@@ -150,6 +152,95 @@ describe("the check of a clock whose output goes into a container that nothing e
 
     it.each(names)("refuses a clock that falls short before the %s is full", async container => {
         expect(checkSelectedClock(await gearClock(container, 2), quiet)).toMatchObject({ answer: "falls_short", loss: { start: "judged", output_items_per_window_cycle: 1 } });
+    });
+});
+
+describe("the check of a clock whose output container chooses its items", () => {
+    // a recycler fed 8 circuits a window cycle makes 6 cables and 2 plates. The inserter into the container has no filter, so it moves
+    // the plates too where the container takes them, before the inserter that is there for the plates does
+    const circuit = itemRef("electronic-circuit"), cable = itemRef("copper-cable"), plate = itemRef("iron-plate");
+    const slots = (count: number, content: (slot: number) => object, from = 1) =>
+        Array.from({ length: count }, (_, index) => ({ slot: from + index, ...content(from + index) }));
+    const cables = () => ({ item: cable }), blocked = () => ({ blocked: true });
+    const twoQualities = (slot: number) => ({ item: itemRef("copper-cable", slot % 2 === 0 ? "rare" : "normal") });
+    const one_slot_of_cable = { type: "car", slot_filters: [{ slot: 1, item: cable }, ...slots(79, blocked, 2)] };
+    async function check(container: object, expected_output_items: number, asWritten: (chest: object) => object = chest => ChestConfigSchema.parse(chest)) {
+        const config = await parseConfig(JSON.stringify({
+            format: 2,
+            setpoint: { item: cable, items_per_second: expected_output_items, copies: 1 },
+            machines: [{ id: 1, recipe: { name: "electronic-circuit-recycling", quality: "normal" }, prototype: "recycler", crafting_speed: 1, productivity: 0 }],
+            belts: [],
+            chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: circuit, request_count: 200 }] },
+                ...[2, 3].map(id => ({ type: "infinity-chest", id, item_filter: [], remove_unfiltered_items: true }))],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 8, filters: [circuit] },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 4 },
+                { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, prototype: "fast-inserter", stack_size: 8, filters: [plate] },
+            ],
+        }));
+        const chests = config.chests!.map(chest => chest.id === 2 ? asWritten({ ...container, id: 2 }) as typeof chest : chest);
+        return checkFinishedClock({ ...config, chests }, {
+            clock_windows: { "inserter:1": [{ start: 1, end: 4 }], "inserter:2": [{ start: 1, end: 57 }] },
+            window_cycle_ticks: 60, expected_output_items, counter: { ticks: 60, scale: 1 }, swings: {}, wired_inserters: [1, 2, 3], planned: { terminal_swing_count: 1 },
+        }, quiet);
+    }
+
+    it.each([
+        ["a car with the item in every slot", { type: "car", slot_filters: slots(80, cables) }],
+        ["a car with one slot of the item and the others blocked", one_slot_of_cable],
+        ["a tank with the item in two qualities", { type: "tank", slot_filters: slots(80, twoQualities) }],
+        ["a car with filters without a quality", { type: "car", slot_filters: slots(80, () => ({ item: { name: "copper-cable" } })) }],
+        ["a cargo wagon of the usual quality", { type: "cargo-wagon", slot_filters: slots(40, cables) }],
+        ["a legendary cargo wagon", { type: "cargo-wagon", quality: "legendary", slot_filters: slots(100, cables) }],
+        ["a buffer chest", { type: "buffer-chest", storage_size: 48, item_filter: cable }],
+    ])("counts no item that the container does not take: %s", async (_, container) => {
+        expect(await check(container, 8)).toMatchObject({ answer: "falls_short", loss: { start: "judged", output_items_per_window_cycle: 6 } });
+    });
+
+    it("reads a filter without a quality as the normal one in a config that was not parsed", async () => {
+        const container = { type: "car", slot_filters: slots(80, slot => ({ item: slot === 1 ? cable : { name: "copper-cable" } })) };
+        expect(await check(container, 8, chest => chest)).toMatchObject({ answer: "falls_short", loss: { output_items_per_window_cycle: 6 } });
+    });
+
+    it.each([
+        ["a car with a free slot", { type: "car", slot_filters: slots(79, cables) }],
+        ["a legendary cargo wagon with a free slot", { type: "cargo-wagon", quality: "legendary", slot_filters: slots(99, cables) }],
+        ["a car that names one slot 80 times", { type: "car", slot_filters: slots(80, cables).map(filter => ({ ...filter, slot: 1 })) }],
+        ["a car with all slots blocked", { type: "car", slot_filters: slots(80, blocked) }],
+        ["a tank without filters", { type: "tank" }],
+        ["a rocket silo", { type: "rocket-silo" }],
+    ])("still lets the container take everything: %s", async (_, container) => {
+        expect(await check(container, 8)).toEqual({ answer: "holds" });
+    });
+
+    it("has endless room for the chosen item", async () => {
+        // one slot holds 200 cables, and the longer run from a full build makes 10,800
+        expect(await check(one_slot_of_cable, 6)).toEqual({ answer: "holds" });
+    });
+});
+
+describe("the rounding of a fluid's output", () => {
+    // 22,500 of the fluid in the 3 window cycles that are counted again, and 45,000 in twice as many: nothing is lost
+    const window_cycle_ticks = 18_000, made = 7500;
+    const config = ConfigSchema.parse(fluidRateHandConfig("iron"));
+    const windows = new Map([1, 2, 3].map(id => [`inserter:${id}`, [OpenRange.from(0, window_cycle_ticks - 1)]]));
+    const lossOver = (error: number) => lossFrom({ config, windows, window_cycle_ticks, expected_output_items: made + error / 3,
+        counter: { ticks: window_cycle_ticks, scale: 1 }, swings: {} }, { build: "judged", place: 0 }, quiet);
+
+    it("is on a run that does not repeat, whose output is off by the error alone", () => {
+        expect(longRunOfFreeRunningBuild(config, windows, window_cycle_ticks, made, quiet, 36_001, {}, "hands")).toMatchObject({ proven: false, keeps_up: false });
+        for (const cycles of [3, 6]) {
+            expect(runClockOnBuild(config, windows, window_cycle_ticks, quiet, { warmup_window_cycles: 3, simulate_window_cycles: cycles, factorio_states: false,
+                record_histories: false }).stability_check.actual_output_items).toBe(made * cycles);
+        }
+    });
+
+    it.each([3e-9, 9e-7])("keeps a clock that is %d short over the whole sum", error => {
+        expect(lossOver(error)).toBeNull();
+    });
+
+    it("refuses a clock with a loss above it that goes on, however many window cycles the sum is over", () => {
+        expect(lossOver(1.2e-6)).toMatchObject({ start: "judged", expected_output_items: made + 4e-7 });
     });
 });
 
