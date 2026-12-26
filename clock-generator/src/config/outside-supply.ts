@@ -1,5 +1,7 @@
 import { EnableControlMode } from '../common/enable-control-types';
 import { chestName } from '../common/entity-types';
+import { countedWindowCycleTicks } from '../common/subtick-window-cycle';
+import type { Duration } from '../data-types';
 import { filterRowsOf } from './belt-buffer';
 import { formatRate } from './feasibility-errors';
 import { withByProductLanes, withDemandsKept } from './by-product-lanes';
@@ -118,12 +120,13 @@ export function assertOwnWindowsOpen(config: Pick<Config, 'inserters'>): void {
 }
 
 /**
- * Why a clock of this window cycle does not keep a build's own enable windows, or null where it does: an inserter that brings
- * items onto a belt (`ownWindowFeeders`) counts the clock's window cycle where the user gives none, and no window opens in it.
+ * Why a clock does not keep a build's own enable windows, with the window cycle that its blueprint counts, or null where it
+ * does: an inserter counts that cycle where the user gives none with its windows, and none of them opens in it.
  */
-export function closedWindowsOfClock(config: SupplyConfig, window_cycle_ticks: number): string | null {
-    const index = ownWindowFeeders(config).find(at => windowsNeverOpen(config.inserters[at].overrides?.enable_control, window_cycle_ticks));
-    return index === undefined ? null : closedWindowsText(config.inserters[index].id ?? index + 1, window_cycle_ticks);
+export function closedWindowsOfClock(config: Pick<Config, 'inserters'>, { ticks, exact_ticks }: Pick<Duration, 'ticks' | 'exact_ticks'>): { reason: string; window_cycle_ticks: number } | null {
+    const window_cycle_ticks = countedWindowCycleTicks(ticks, exact_ticks);
+    const index = config.inserters.findIndex(({ overrides }) => windowsNeverOpen(overrides?.enable_control, window_cycle_ticks));
+    return index === -1 ? null : { reason: closedWindowsText(config.inserters[index].id ?? index + 1, window_cycle_ticks), window_cycle_ticks };
 }
 
 /**

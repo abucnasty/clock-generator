@@ -74,10 +74,10 @@ function planningRunMovedNothingError(result: BlueprintGenerationResult): CodedE
 
 /** Why a clock that was made is not listed, with what its entry in the clocks not made says besides the reason; null for one that is */
 export function refusedClockOf(config: Config, result: BlueprintGenerationResult): { error: CodedError; entry: Partial<NotMadeClock> } | null {
-    const window_cycle_ticks = result.simulation_duration.ticks;
-    const closed = closedWindowsOfClock(config, window_cycle_ticks);
+    const closed = closedWindowsOfClock(config, result.simulation_duration);
     if (closed !== null) {
-        return { error: new CodedError(closed, reasonOf("own_windows_closed", { window_cycle_ticks })), entry: { closed_window_cycle_ticks: window_cycle_ticks } };
+        const { reason, window_cycle_ticks } = closed;
+        return { error: new CodedError(reason, reasonOf("own_windows_closed", { window_cycle_ticks })), entry: { closed_window_cycle_ticks: window_cycle_ticks } };
     }
     return planningRunMovedNothing(result) ? { error: planningRunMovedNothingError(result), entry: { only_where_nothing_holds: true } } : null;
 }

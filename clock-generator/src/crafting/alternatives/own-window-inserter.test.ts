@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateConfig } from "../plan/validate-config";
+import { generateClockForConfig, generateClockWithSwingBackoff } from "../../browser";
 import { generateClockAlternatives } from "./alternatives";
 import { runCheckSelectedTask } from "./selected-check-task";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
@@ -209,6 +210,42 @@ describe("an inserter with enable windows of its own, from a container that noth
             // Check knows only the cycle of its first plan, so it accepts what no clock of the generation can open
             const config = controlled(1, clocked([{ start: past, end: past + 8 }]), { items_per_second });
             expect(refusals(config)).toEqual([null, closed(1, longest, past - 1)]);
+        });
+
+        it.each([2, 3])("without a window cycle, holds for an inserter that the plan enables as well: inserter %i", inserter => {
+            const { alternatives, not_made } = generated(controlled(inserter, clocked([{ start: 200, end: 210 }])));
+            expect(alternatives.length).toBeGreaterThan(0);
+            expect(new Set(alternatives.map(it => it.result.simulation_duration.ticks))).toEqual(new Set([216]));
+            expect(not_made!.some(it => it.closed_window_cycle_ticks === 72 && it.reason === closed(inserter, "72", 71))).toBe(true);
+            expect(refusals(controlled(inserter, clocked([{ start: 10000, end: 10010 }])))).toEqual([null, closed(inserter, "216", 215)]);
+        });
+
+        it.each([1, 2, 3])("without a window cycle, is refused where one clock alone is made: inserter %i", inserter => {
+            const once = (start: number) => [generateClockForConfig, generateClockWithSwingBackoff].map(generate =>
+                messageOf(() => generate(controlled(inserter, clocked([{ start, end: start + 9 }])), { logger: quiet })));
+            expect(once(0)).toEqual([null, null]);
+            for (const message of once(10000)) {
+                const cycle = Number(/window cycle of (\d+) ticks/.exec(message ?? "")?.[1]);
+                expect(message).toBe(closed(inserter, String(cycle), cycle - 1));
+            }
+        });
+
+        it("counts a clock that is rounded down to whole ticks as its blueprint does", () => {
+            // 76.77 ticks with no subtick clock: the clock signal goes from 1 to 76, and a window on tick 76 needs 77
+            const rounded = (tick: number) => {
+                const { alternatives, not_made } = generated(controlled(1, clocked([{ start: tick, end: tick }]), { items_per_second: 25.01 }));
+                return { not_made, opens_at: alternatives.filter(it => it.rounded !== undefined).map(({ rounded, result }) => {
+                    const { entity_number } = result.schedule.inserter_combinators.find(it => it.inserter_ids.includes(1))!;
+                    const { control_behavior } = result.blueprint.entities.find(it => it.entity_number === entity_number) as unknown as
+                        { control_behavior: { decider_conditions: { conditions: { constant: number }[] } } };
+                    return [rounded!.window_cycle_ticks, ...control_behavior.decider_conditions.conditions.map(it => it.constant)];
+                }) };
+            };
+            const last = rounded(75), past = rounded(76);
+            expect(last.opens_at.length).toBeGreaterThan(0);
+            expect(new Set(last.opens_at.map(String))).toEqual(new Set(["76,76"]));
+            expect(past.opens_at).toEqual([]);
+            expect(new Set(past.not_made!.filter(it => it.closed_window_cycle_ticks !== undefined).map(it => it.reason))).toEqual(new Set([closed(1, "76", 75)]));
         });
     });
 
