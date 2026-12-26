@@ -121,6 +121,26 @@ it.each([["iron", 1, 30], ["copper", 1, 45], ["iron", 2, 30]] as const)(
     },
 );
 
+it.each([1, 2])("tries every loss of a molten target whose stone goes on an export belt by %i inserters", exporters => {
+    const stack = { prototype: "stack-inserter", quality: "legendary", stack_size: 16 };
+    const machine = { type: "machine", id: 1 };
+    const plan = planClockAlternatives(ConfigSchema.parse({
+        setpoint: { ...molten, items_per_second: 50 },
+        machines: [{ id: 1, recipe: itemRef("molten-iron-from-lava"), prototype: "foundry", crafting_speed: 4, productivity: 50 }],
+        belts: [{ id: 1, type: "turbo-transport-belt", strategy: "export", lanes: [
+            { ingredient: itemRef("stone"), stack_size: 4, consumption_per_second: 1 }, { ingredient: null, stack_size: 4 },
+        ] }],
+        chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: itemRef("calcite"), request_count: 100 }] }],
+        inserters: [
+            { id: 1, source: { type: "chest", id: 1 }, sink: machine, ...stack },
+            ...Array.from({ length: exporters }, (_, i) => ({ id: 2 + i, source: machine, sink: { type: "belt", id: 1 }, ...stack })),
+        ],
+    }), { logger: quiet });
+    const clock = plan.primary?.alternatives[0];
+    expect(clock?.assessment.disturbance_trial_not_tried).toBeUndefined();
+    expect(clock).toMatchObject({ verdict: "stable", assessment: { holds: true, disturbance_trial: { survives: true, broken_by: [] } } });
+});
+
 it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
     const finite = ConfigSchema.parse(paste("iron", molten, { steel_sink: true }));
     expect(finite.chests).toContainEqual(expect.objectContaining({ type: "buffer-chest", item_filter: { name: "stone", quality: "normal" }, storage_size: 48 }));
