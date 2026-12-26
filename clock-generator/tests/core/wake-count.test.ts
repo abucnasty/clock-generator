@@ -19,6 +19,7 @@ import { longRunCounts, wakeCountOf, wakeCountOver, wakeCountRequestOf } from '.
 import { loadCore, openCoreJob } from '../../src/node';
 import { automationRow } from '../../src/test-data/automation-row';
 import { recordedClockOf } from '../configs/recorded-clock';
+import { twoRecyclers, type Recycler } from '../configs/two-recyclers';
 import { coreAddonFile } from './core-backend';
 
 type Request = { config: string; options: string; copies?: string; members: Record<string, boolean> };
@@ -70,7 +71,7 @@ function wokenAtContainer(config: Config, counts: ReturnType<typeof longRunCount
     const ends_of = new Map(countedInserters(config).map(it => [it.inserter_id, it]));
     return counts.wake_ups.inserters.some(it => {
         const ends = ends_of.get(it.inserter_id)!;
-        return it.output_wake_ups_per_minute > 0 && ends.source_container_id != null && ends.source_placer_id == null
+        return it.output_wake_ups_per_minute > 0 && ends.source_container_id != null && !ends.source_placer_ids?.length
             || it.input_wake_ups_per_minute > 0 && ends.sink_container_id != null;
     });
 }
@@ -183,6 +184,24 @@ test('an inserter that takes from a machine and comes back from a full wagon wai
     const inserter = counts.counters.inserters.find(it => it.inserter_id === 'inserter:2')!;
     expect(inserter.waiting_for_space.ticks_per_minute).toBe(0);
     expect(inserter.output_wake_ups_per_minute).toBe(96);
+});
+
+test('two recyclers that place into one car wake the inserter there alike in either order, and are counted alike', () => {
+    // the windows of the build's Takt clock
+    const thrice = (start: number, end: number) => [0, 640, 1280].map(turn => ({ start: turn + start, end: turn + end }));
+    const windows = windowMap({ 'inserter:1': thrice(1, 6), 'inserter:2': thrice(1, 6), 'inserter:3': thrice(9, 81) });
+    const wakeupsOf = (recyclers: Recycler[]) => {
+        const config = twoRecyclers(recyclers, 3), long_run = longRunOf({ config, windows, period: 1920 }, 'wake-ups');
+        const span = long_run.rateObservation(), counts = longRunCounts(span, config, long_run.wake_count);
+        expect(wakeCountOver(long_run.wake_count?.count, span)).toBeDefined();
+        expect(counts).toStrictEqual(longRunCounts(span, config, undefined));
+        return counts.wake_ups.inserters.find(it => it.inserter_id === 'inserter:3')!.wake_ups_per_minute;
+    };
+    const fast_first = wakeupsOf([{ id: 1, crafting_speed: 1 }, { id: 2, crafting_speed: 0.6 }]);
+    expect(wakeupsOf([{ id: 2, crafting_speed: 0.6 }, { id: 1, crafting_speed: 1 }])).toBe(fast_first);
+    expect(wakeupsOf([{ id: 1, crafting_speed: 0.6 }, { id: 2, crafting_speed: 1 }])).toBe(fast_first);
+    // more than each of them alone wakes it, 33.75 and 50.625
+    expect(fast_first).toBeGreaterThan(50.625);
 });
 
 const blockedAfterFirst = (slots: number) => ({ slot_filters: Array.from({ length: slots - 1 }, (_, slot) => ({ slot: slot + 2, blocked: true })) });

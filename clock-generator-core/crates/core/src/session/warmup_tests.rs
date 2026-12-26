@@ -336,7 +336,7 @@ fn a_count_of_the_wake_ups_changes_no_warm_up_and_no_kept_answer() {
     let plain = json!({"cold_start": true, "fill_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 2, "simulate_window_cycles": 9,
         "machine_stock": true, "stock_detail": "wake-ups", "detect_repeat": true, "record_next_repeat": true, "record_histories": false});
     let inserter = |id: u32, source: Value, sink: Value| json!({"inserter_id": format!("inserter:{id}"), "source_machine_id": source, "sink_machine_id": sink,
-        "source_placer_id": null, "return_ticks": 5, "hand_size": 2, "stack_size": 2, "hand_sizes": [], "belt_lines": []});
+        "source_placer_ids": [], "return_ticks": 5, "hand_size": 2, "stack_size": 2, "hand_sizes": [], "belt_lines": []});
     let counted = with(&plain, json!({"wake_count": {"inserters": [inserter(1, Value::Null, json!("machine:1")), inserter(2, json!("machine:1"), Value::Null)]}}));
     for log in [json!({}), json!({"record_timetable": true, "log_timetable": true})] {
         let ask = |options: &Value| Asked { config: gears().to_string(), options: with(options, log.clone()).to_string(), copies: None, members: Members { stock: true, ..Default::default() } };
