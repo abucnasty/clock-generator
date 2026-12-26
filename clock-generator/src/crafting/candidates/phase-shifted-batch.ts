@@ -13,7 +13,7 @@ import { Confirmed, QuickTrial, SearchRangeEdge, SearchReport, confirm, quickTri
 import { cycleOfWindow, withCycleShifted } from "./transforms";
 import { positionStep, withWindowsKeepingLength } from "../clock/clock";
 import { transitionsOf } from "../sequence/compact-history";
-import { machineNameOf, type MachineToName } from "../names/machine-name";
+import { machineNameOf, theMachine, type MachineToName } from "../names/machine-name";
 import { buildToNameOf } from "../names/build-names";
 import { capitalized, entityNameOf, NO_BUILD, textWords, theName, type BuildToName } from "../names/entity-name";
 
@@ -137,7 +137,9 @@ function shiftEdgeNotes(
     // a machine by its kind and recipe among the config's machines (machine-name.ts), an inserter by what it takes or drops
     // (entity-name.ts), in a sentence; anything else by its label
     const named = (end: { entity_id: string; label: string }) => {
-        const name = machineNameOf(end.entity_id, machines) ?? entityNameOf(end.entity_id, build);
+        const machine = machineNameOf(end.entity_id, machines);
+        if (machine !== undefined) return theMachine(machine);
+        const name = entityNameOf(end.entity_id, build);
         return name === undefined || /^(belt|inserter|chest|drill) \d/.test(name) ? end.label : theName(name);
     };
     const segmentsOf = (entity_id: string) => {
