@@ -372,6 +372,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'pickup:side-loaded': 'another belt side-loads onto its pickup tile, which the clock generator does not take.',
     'filter-no-item:filters': 'a filter with no item is left out.',
     'filter-no-item:inventory': 'a slot filter with no item is left out.',
+    'filter-inexact-quality:inventory': 'a slot filter without an exact quality is left out.',
     'filter-no-item:splitter': 'a filter with no item is left out.',
     'chest:no-slots': 'left out, with the inserters at it: its limit leaves it no slot.',
     'chest:throttle': 'left out: it removes every item, and only inserters the site leaves out drop into it.',

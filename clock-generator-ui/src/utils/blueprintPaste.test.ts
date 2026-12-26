@@ -42,6 +42,10 @@ describe('the blueprint paste\'s words', () => {
         expect(noteText({ code: 'drop:side-loaded', value: 3 })).toMatch(/3 tile belt buffer/);
     });
 
+    it('says that a slot filter without an exact quality is left out', () => {
+        expect(noteText({ code: 'filter-inexact-quality:inventory' })).toBe('a slot filter without an exact quality is left out.');
+    });
+
     it('states imported flow directions, including north', () => {
         const row = { list: 'belts', id: 2 } as const;
         for (const [direction, word] of [[0, 'north'], [4, 'east'], [8, 'south'], [12, 'west']] as const) {
