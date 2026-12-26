@@ -97,6 +97,7 @@ mod machine_visit_tests;
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    mod part_hand;
     mod physical_slots;
 
     pub(super) fn game_clock(window_cycle_ticks: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64) -> Control {
