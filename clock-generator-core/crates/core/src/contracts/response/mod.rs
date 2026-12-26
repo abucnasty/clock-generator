@@ -286,10 +286,12 @@ fn repeat_as_codec(r: &run::StateRepeat) -> Value {
 pub fn fields_as_codec(f: &Fields) -> Value {
     let mut clocks = serde_json::Map::new();
     for c in &f.inserter_clocks {
-        clocks.insert(
-            c.inserter.clone(),
-            json!({"kind": c.kind, "modulus": number(c.modulus), "own_clock": c.own_clock, "window": {"start": number(c.start), "end": number(c.end)}}),
-        );
+        let windows: Vec<Value> = c.windows.iter().map(|&(start, end)| json!({"start": number(start), "end": number(end)})).collect();
+        let mut clock = json!({"kind": c.kind, "modulus": number(c.modulus), "own_clock": c.own_clock, "window": windows[0]});
+        if windows.len() > 1 {
+            clock["windows"] = json!(windows);
+        }
+        clocks.insert(c.inserter.clone(), clock);
     }
     let mut value = json!({
         "stability_check": stability_as_codec(&f.stability_check),

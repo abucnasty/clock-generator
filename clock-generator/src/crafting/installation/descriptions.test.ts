@@ -347,6 +347,10 @@ describe("the description of an enabling combinator", () => {
             "Inserter 2: machine 1 [recipe=rocket-fuel-from-jelly] → [item=jellynut-seed] → [entity=turbo-transport-belt]",
             "Clears it: open [virtual-signal=signal-clock] 7–11 of every 32 ticks; outside the main plan",
         ]);
+        const several = { ...by_product, modulus: 97, windows: [OpenRange.from(6, 10), OpenRange.from(39, 43), OpenRange.from(71, 71)] };
+        const shown = values(several.windows);
+        expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, itemsOf("jellynut-seed"), several, shown, SignalId.clock)[2])
+            .toBe("Clears it: open [virtual-signal=signal-clock] 7–11, 40–44, 72 of every 97 ticks; outside the main plan");
     });
 });
 

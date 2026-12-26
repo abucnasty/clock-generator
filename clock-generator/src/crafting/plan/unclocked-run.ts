@@ -365,8 +365,8 @@ export function exportClock(
                 return arithmetic?.operation === "%" && arithmetic.second_constant !== undefined ? [arithmetic.second_constant] : [];
             }));
             const fixed_moduli = moduli.size;
-            for (const windows of transfers.values()) {
-                const split = splitClockWindows(windows.map(transfer => transfer.tick_range), duration.ticks);
+            for (const [id, windows] of transfers) {
+                const split = splitClockWindows(windows.map(transfer => transfer.tick_range), duration.ticks, inserter_clocks.get(id.id));
                 if (split !== null) moduli.add(split.modulus);
             }
             return plain_count + moduli.size - fixed_moduli;

@@ -87,13 +87,14 @@ function compareClocked(
     options: CompareOptions,
 ): ClockedInserterComparison {
     const { modulus, window } = clock_of_inserter;
-    // from the first window to the end of the last, where there are several
-    const length = (clock_of_inserter.windows?.at(-1) ?? window).end - window.start;
+    const windows = clock_of_inserter.windows ?? [window];
     const outside: ClockedInserterComparison["outside"] = [];
     if (clock_of_inserter.own_clock) {
         // The clock of a fuel inserter is not recorded and runs free of the clock of the window cycle, so only how the
         // swings sit to each other can be checked: all of them start within one window's length of the same tick of
         // the fuel clock, counted in recorded ticks.
+        // from the first window to the end of the last, where there are several
+        const length = windows[windows.length - 1].end - window.start;
         const offsets = game.map(swing => wrapOffset(swing.pickup_index - (game[0]?.pickup_index ?? 0), modulus));
         const earliest = Math.min(0, ...offsets);
         game.forEach((swing, index) => {
@@ -104,8 +105,11 @@ function compareClocked(
     } else {
         for (const swing of game) {
             // the inserter picks up after its window opens, a few ticks behind the clock like any other inserter
-            const offset = wrapOffset(swing.start_clock - window.start, modulus);
-            if (offset < -options.tolerance_ticks || offset > length + options.match_window_ticks) {
+            const in_a_window = windows.some(({ start, end }) => {
+                const offset = wrapOffset(swing.start_clock - start, modulus);
+                return offset >= -options.tolerance_ticks && offset <= end - start + options.match_window_ticks;
+            });
+            if (!in_a_window) {
                 outside.push({ item_name: swing.item_name, clock: swing.start_clock });
             }
         }

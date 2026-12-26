@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
-import { InserterClock, ownWindowClocks, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
+import { areSeveralWindowsOver, InserterClock, ownWindowClocks, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
 import { EntityId } from '../../entities';
@@ -200,6 +200,11 @@ export function buildAsBuiltConfig(
     const inserter_clocks = new Map([...unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, alwaysEnabledByConfig(config)),
         ...ownWindowClocks(config, window_cycle_ticks)]);
     const clocked = withInserterClocks(decider_windows, inserter_clocks, window_cycle_ticks);
+    // a clock rounded down to whole ticks keeps the by-product windows it lists, which one made for the whole ticks may not have
+    for (const [key, { kind, window }] of inserter_clocks) {
+        const listed = decider_windows.get(key);
+        if (kind === "by-product" && listed !== undefined && areSeveralWindowsOver(listed, window, window_cycle_ticks)) clocked.set(key, listed);
+    }
     const wired = wiring?.resolve(clocked, inserter_clocks);
     assert(Number.isFinite(main_clock_shift), "The main clock shift must be finite");
     // a shift inside the window cycle is used as it is: adding and taking the window cycle again makes float noise on a fractional window cycle

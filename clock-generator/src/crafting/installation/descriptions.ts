@@ -497,14 +497,14 @@ export function unplannedDescriptionLines(
     registry: ReadableEntityRegistry,
     item_names: Iterable<ItemRef>,
     inserter_clock: InserterClock,
-    /** The window as the condition reads it (the 0-based window plus the clock's first value) */
-    window: OpenRange,
+    /** The window, or each of several, as the condition reads it (the 0-based window plus the clock's first value) */
+    window: OpenRange | readonly OpenRange[],
     signal: SignalId | null,
     turn_line?: string,
     letter?: string,
 ): string[] {
     const items = itemIcons(item_names);
-    const open = `${signal === null ? CLOCK_ICON : SignalId.toDescriptionString(signal)} ${rangeText(window)}`;
+    const open = `${signal === null ? CLOCK_ICON : SignalId.toDescriptionString(signal)} ${[window].flat().map(rangeText).join(", ")}`;
     if (inserter_clock.kind === "fuel") {
         return enablingDescription(inserter_ids, registry, items, {
             timing: `Open ${open}${signal === null ? " of the fuel clock" : ""}, once every ${inserter_clock.modulus} ticks; does not swing while the fuel slot is full`,

@@ -544,9 +544,9 @@ fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64)
     Ok(Some(Node::SpanBudget { items: t.total.numerator() * t.stack, span_ticks, exact_span: None, slack: 0.0, span: None, allowed: 0.0, start: relative_start }))
 }
 
-/// A game clock with its own indexed window. Its duration has no trial exact pair.
+/// A game clock with its own indexed windows. Its duration has no trial exact pair.
 pub(crate) fn unplanned_clock(c: &crate::plan::InserterClock) -> Res<Control> {
-    let kind = config::clock_kind(c.modulus, &[(c.start, c.end)], None, 0).map_err(|e| format!("{}: {e}", c.inserter))?;
+    let kind = config::clock_kind(c.modulus, &c.windows, None, 0).map_err(|e| format!("{}: {e}", c.inserter))?;
     Ok(Control { is_game_clock: true, looks_ahead: true, decider_build_order: None, kind })
 }
 
