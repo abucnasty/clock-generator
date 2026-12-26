@@ -19,7 +19,7 @@ export function ConfigurationProvider({ state, actions, children }: { state: Con
         dismissLoadNotice: () => current().dismissLoadNotice(), handleBuildByHand: () => current().handleBuildByHand(),
         dismissIntro: () => current().dismissIntro(), reviewPickup: id => current().reviewPickup(id),
         editOutputInserter: id => current().editOutputInserter(id),
-        applyResearchProfile: (next, message) => current().applyResearchProfile(next, message),
+        applyResearchProfile: (...args) => current().applyResearchProfile(...args),
         setConfigView: view => current().setConfigView(view), chooseSection: next => current().chooseSection(next),
         setAdvancedOpen: open => current().setAdvancedOpen(open),
         handleInserterFix: (issue, fix) => current().handleInserterFix(issue, fix), goToTarget: target => current().goToTarget(target),

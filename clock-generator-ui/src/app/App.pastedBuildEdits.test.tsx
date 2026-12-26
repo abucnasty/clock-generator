@@ -14,9 +14,12 @@ import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types'
 vi.setConfig({ testTimeout: 20_000 });
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+/** What a kind of question waits for before the worker answers it */
+const held = new Map<EngineQuery['kind'], Promise<void>>();
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
+        await held.get(query.kind);
         const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
         if (response.type !== 'answer') throw new Error((response as { message: string }).message);
         return response.answer;
@@ -54,6 +57,7 @@ beforeEach(() => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     localStorage.clear();
     sessionStorage.clear();
+    held.clear();
 });
 afterEach(() => {
     cleanup();
@@ -97,11 +101,14 @@ async function openPage() {
     render(<MessageProvider><App /></MessageProvider>);
     await act(async () => {});
 }
-async function openCircuits() {
-    await openPage();
+async function importFile(build: Config) {
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format: 2, ...circuits() })], 'build.json')] } }); });
+    await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format: 2, ...build })], 'build.json')] } }); });
     return storedOnce(build => expect(build.pasted_build).toEqual(pasted_build));
+}
+async function openCircuits(build = circuits()) {
+    await openPage();
+    return importFile(build);
 }
 const undo = async () => click(await screen.findByRole('button', { name: 'Undo' }, { timeout: 5000 }));
 /** Picks one of the repairs that Build check offers for the missing copper cable */
@@ -144,13 +151,82 @@ it('keeps the mark of an edit through a reload and a configuration file, and Und
     expect((JSON.parse(await blobs[0].text()) as Config).pasted_build).toEqual(changed_build);
 });
 
-it('leaves the build as pasted when another research profile gives its values', async () => {
-    await openCircuits();
+async function chooseAllResearch() {
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Research profile' }));
     await click(await screen.findByRole('option', { name: /^All research/ }));
+}
+
+it('leaves the build as pasted when another research profile gives its values, and Undo takes them back', async () => {
+    const before = await openCircuits();
+    await chooseAllResearch();
     await click(await screen.findByRole('button', { name: "Use the profile's" }, { timeout: 5000 }));
     const researched = await storedOnce(build => expect(build.research?.profile).toBe('All research'));
     expect(researched.belts[0].lanes[0].stack_size).toBe(4);
     expect(researched.inserters[0].stack_size).toBeGreaterThan(1);
     expect(researched.pasted_build).toEqual(pasted_build);
+    await undo();
+    expect(stored()).toEqual(before);
+});
+
+/** The circuits with the numbers of their profile: none is changed by hand */
+const unedited = (): Config => {
+    const build = circuits();
+    return { ...build, inserters: build.inserters.map(row => ({ ...row, stack_size: 5 })) };
+};
+/** Holds the worker's answers to a kind of question until the function that it gives is called */
+function hold(kind: EngineQuery['kind']) {
+    let letGo!: () => void;
+    held.set(kind, new Promise(resolve => { letGo = resolve; }));
+    return letGo;
+}
+/** Lets held answers go in this order; the page has all of them before it shows what they change */
+const release = (...answers: (() => void)[]) => act(async () => {
+    held.clear();
+    for (const letGo of answers) letGo();
+    // the worker answers in order: once it has answered this, the held answers have reached the page
+    await Promise.resolve();
+    await worker({ type: 'query', requestId: 1, query: { kind: 'lookups' } });
+});
+
+it('puts another research profile on in one step, which Undo takes back', async () => {
+    const before = await openCircuits(unedited());
+    await chooseAllResearch();
+    await storedOnce(build => expect(build.research?.profile).toBe('All research'));
+    expect(screen.getByText('Research profile set to "All research".')).toBeDefined();
+    await undo();
+    expect(stored()).toEqual(before);
+});
+
+it('keeps a rate typed before the answer to a research profile comes, and Undo takes back the rate alone', async () => {
+    const before = await openCircuits(unedited());
+    const research = hold('apply-research');
+    await chooseAllResearch();
+    const rate = screen.getByLabelText(/^Items per Second/);
+    await act(async () => { fireEvent.change(rate, { target: { value: '0.5' } }); fireEvent.blur(rate); });
+    await release(research);
+    expect(stored()).toEqual({ ...before, setpoint: { ...before.setpoint, items_per_second: 0.5 } });
+    expect(screen.getByRole('combobox', { name: 'Research profile' }).textContent).toBe('No research');
+    await undo();
+    expect(stored()).toEqual(before);
+});
+
+it.each(['shown', 'opened but not shown yet'])('writes no late research profile into another build that is %s, also after a reload', async state => {
+    const other = await openCircuits(unedited());
+    const other_key = activeKey();
+    await choose(/^Build: /, 'New build');
+    const left = await importFile({ ...unedited(), setpoint: { ...circuits().setpoint, copies: 3 } });
+    const left_key = activeKey();
+    const opening = hold('saved-config'), research = hold('apply-research');
+    await chooseAllResearch();
+    await click(header().getByLabelText(/^Build: /));
+    await click(screen.getByRole('menuitemradio', { checked: false }));
+    if (state === 'shown') await release(opening);
+    await release(opening, research);
+    expect(activeKey()).toBe(other_key);
+    expect(stored()).toEqual(other);
+    expect(JSON.parse(localStorage.getItem(left_key)!)).toEqual(left);
+    cleanup();
+    await openPage();
+    await waitFor(() => expect(document.body.textContent).toContain('Inserters (2)'), { timeout: 5000 });
+    expect(stored()).toEqual(other);
 });
