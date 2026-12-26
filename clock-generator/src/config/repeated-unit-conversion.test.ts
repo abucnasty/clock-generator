@@ -95,6 +95,19 @@ describe('repeated-unit conversion with whole-build output belts', () => {
         });
     });
 
+    it('keeps the research base of the kept rows, by their new numbers', () => {
+        const source = gearCopies();
+        source.inserters.forEach((inserter, index) => { inserter.id = index + 2; });
+        const bonuses = { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} };
+        source.research = { profile: 'No research', template: 'no-research', bonuses, base: {
+            machines: [1, 2].map(id => ({ id, recipe: 'iron-gear-wheel', productivity: id })), drills: [], silos: [],
+            inserters: [2, 3, 4, 5].map(id => ({ id, stack_size: id })), belts: [{ id: 1 }, { id: 2 }],
+        } };
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'available', candidate: { research: { bonuses, base: {
+            machines: [{ id: 1, productivity: 1 }], inserters: [{ id: 1, stack_size: 2 }, { id: 2, stack_size: 3 }], belts: [{ id: 1 }, { id: 2 }],
+        } } } });
+    });
+
     it('keeps the whole build when its output graph keeps the same inserter and belt IDs', () => {
         const source = gearCopies();
         source.output_lines = graph(source);
