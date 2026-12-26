@@ -8,6 +8,12 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: explain clocks with their right items, kinds and window cycle
+
+The explanations of a clock name the right items, hands, recipe quality and units. No selection, window, clock hash, verdict, rate, hold or wakeup count moved.
+
+- Only the results hash in these 21 jobs, because it covers the changed sentences: config-AGRICULTURAL_SCIENCE_250, config-COPPER_CABLE_FAST, config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, config-ELECTRONIC_CIRCUIT_LONG_HANDED, config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-IRON_BACTERIA_380_CULTIVATION, config-IRON_GEAR_WHEEL_BULK, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-IRON_ORE_VOIDER_400_OVERBEACONED, config-LOGISTIC_SCIENCE_240_DIRECT_INSERT, config-MILITARY_SCIENCE_240, config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, config-STONE_BRICK_HALF_DRILL_BELT, config-UTILITY_SCIENCE_120, fluid-iron-sweep-110-standard-plate-arm, variants-COPPER_CABLE_FAST_PROOF_PHASES, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP, variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP, variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP.
+
 ## fix: every electric inserter takes from belts as in the game
 
 No selected clock, verdict, rate, window cycle, wakeup count or window changed. Only results hashes of listed clocks and one config hash moved. In two jobs the selected clock is one of them.
