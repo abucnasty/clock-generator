@@ -11,7 +11,7 @@ import { Entity, handSizeFor, Inserter, ReadableEntityRegistry } from "../../ent
 import { graphOf } from "../plan";
 import { Logger } from "../../common/logger";
 import { StockRecording } from "../wake-ups/machine-stock";
-import { alwaysEnabledByConfig } from "../plan/unclocked-run-helpers";
+import { alwaysEnabledByConfig, clockedByConfig } from "../plan/unclocked-run-helpers";
 
 /**
  * Whether any of a sink's feeders can carry the sink's fuel. Every inserter has filtered items, derived from its
@@ -159,11 +159,11 @@ export function loopInserterWindows(
         return result;
     }
     const registry = createEntityRegistryFromConfig(config);
-    const always_enabled_by_config = alwaysEnabledByConfig(config);
+    const set_by_config = new Set([...alwaysEnabledByConfig(config), ...clockedByConfig(config)]);
     // the out edges of the loops' composite nodes into a machine, in the registry's order
     const takers_out = new Set(loopsWithInserters(config, registry).flatMap(loop => loop.out.map(it => it.entity_id.id)));
     const inserters = registry.getAll().filter(Entity.isInserter)
-        .filter(it => takers_out.has(it.entity_id.id) && !always_enabled_by_config.has(it.entity_id.id));
+        .filter(it => takers_out.has(it.entity_id.id) && !set_by_config.has(it.entity_id.id));
     const all_inserters = registry.getAll().filter(Entity.isInserter);
     for (const sink_id of new Set(inserters.map(it => it.sink.entity_id.id))) {
         const sink = registry.getEntityByIdOrThrow(inserters.find(it => it.sink.entity_id.id === sink_id)!.sink.entity_id);
@@ -295,7 +295,7 @@ export function inLoopInserterWindows(
 ): Map<string, { windows: OpenRange[]; items: ItemRef[]; rule: InLoopRule }> {
     const result = new Map<string, { windows: OpenRange[]; items: ItemRef[]; rule: InLoopRule }>();
     const registry = createEntityRegistryFromConfig(config);
-    const always_enabled_by_config = alwaysEnabledByConfig(config);
+    const set_by_config = new Set([...alwaysEnabledByConfig(config), ...clockedByConfig(config)]);
     // the loops: the composite nodes of the planner graph, each with its own inserters in the order of the build
     const loops = loopsWithInserters(config, registry).map(loop => loop.own);
     const loop_ids = new Set(loops.flat().map(it => it.entity_id.id));
@@ -307,7 +307,7 @@ export function inLoopInserterWindows(
     const span = positionsOf(window_cycle_ticks);
     for (const inserter of in_a_loop) {
         const id = inserter.entity_id.id;
-        if (always_enabled_by_config.has(id)) {
+        if (set_by_config.has(id)) {
             continue;
         }
         const sink = registry.getEntityByIdOrThrow(inserter.sink.entity_id);

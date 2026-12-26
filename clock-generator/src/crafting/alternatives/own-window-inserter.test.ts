@@ -122,8 +122,8 @@ describe("an inserter with enable windows of its own, from a container that noth
             controls.forEach((control, run) => {
                 if (control?.mode !== "CLOCKED") throw Error(`Run ${run} leaves inserter 1 without its windows`);
                 expect(control.window_cycle_ticks).toBe(own_counter ? modulus : cycle);
-                // windows on the clock's counter start where the clock does, and the circuit network brings them two ticks later
-                const moved = own_counter ? 0 : modulus + 2 - places[run] % modulus;
+                // the windows start where the clock does, and the circuit network brings them two ticks later
+                const moved = modulus + 2 - places[run] % modulus;
                 const users = (own_counter ? [0] : [0, modulus]).map(start => ({ start, end: start + 9 }));
                 expect(enabledTicks(control.ranges, control.window_cycle_ticks!)).toEqual(
                     enabledTicks(users, control.window_cycle_ticks!).map(tick => (tick + moved) % control.window_cycle_ticks!).sort((a, b) => a - b));
@@ -217,7 +217,7 @@ describe("an inserter with enable windows of its own, from a container that noth
                 expect([...new Set(alternatives.map(it => it.result.simulation_duration.ticks))].sort((a, b) => a - b), `start ${start}`).toEqual(cycles);
                 for (const { result } of alternatives) {
                     const cycle = result.simulation_duration.ticks;
-                    expect(result.unplanned_inserter_clocks?.["inserter:1"]?.window).toEqual({ start, end: Math.min(start + 8, Math.ceil(cycle) - 1) });
+                    expect(result.unplanned_inserter_clocks?.["inserter:1"]?.window).toEqual({ start, end: Math.min(start + 8, cycle % 1 === 0 ? cycle - 1 : cycle - 1e-4) });
                 }
                 expect(not_made!.some(it => it.closed_window_cycle_ticks !== undefined)).toBe(start !== starts[0][0]);
             }

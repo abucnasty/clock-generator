@@ -65,7 +65,8 @@ function Track({ label, spans, window_cycle_ticks, outlined }: { label: string; 
  * sentence and the caption above say the same in words.
  */
 export function RuleWindowCycleStrip({ window_cycle_ticks, windows, reference }: RuleWindowCycleStripProps) {
-    const inWindowCycle = (spans: Span[]) => spans.filter((span) => span.start <= span.end && span.end < window_cycle_ticks);
+    const inWindowCycle = (spans: Span[]) => spans.filter((span) => span.start <= span.end && span.start < window_cycle_ticks)
+        .map(({ start, end }) => ({ start, end: Math.min(end, window_cycle_ticks - 1) }));
     return (
         <Box aria-hidden data-rule-strip="" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 2, maxWidth: 560 }}>
             <Track label="Your enable windows" spans={inWindowCycle(windows)} window_cycle_ticks={window_cycle_ticks} outlined={false} />

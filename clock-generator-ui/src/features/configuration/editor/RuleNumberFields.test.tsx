@@ -4,9 +4,11 @@ import { EnableControlMode, itemRef, TargetType, ValueReferenceType } from 'cloc
 import { useState, type ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { show } from '@/test/fixtures';
-import { SELECT_NAMES, windowFieldName } from '@/utils/a11yLabels';
+import { BUTTON_NAMES, SELECT_NAMES, windowFieldName } from '@/utils/a11yLabels';
 import { wholeTicksOf } from '@/utils/enableControlDraft';
 import { REPEAT_LABEL } from '@/utils/ruleProblems';
+import { RuleTimingContext } from '@/components/RuleTimingContext';
+import { ruleTimingOf } from '@/utils/ruleTiming';
 import { EnableControlFormContent } from './EnableControlModal';
 import { QuickTemplateSelect } from '@/components/QuickTemplateSelect';
 import { ValueReferenceSelector } from '@/components/ValueReferenceSelector';
@@ -27,6 +29,28 @@ it('steps each rule tick and keeps whole-tick validation on a fractional draft (
     await user.tab();
     expect(input.value).toBe('2.5');
     expect(input.getAttribute('aria-invalid')).toBe('true');
+});
+
+it.each(['inserter', 'drill'] as const)('says what a Clocked rule of an %s does in every clock, with and without a repeat', async entity_type => {
+    const key = `${entity_type}:1`, noun = entity_type === 'drill' ? 'mining drill' : 'inserter';
+    const own = { kind: 'own-windows' as const, modulus: 100, own_clock: true, window: { start: 0, end: 5 } };
+    const timing = ruleTimingOf({ results: { cycle_ticks: 132, window_cycle_ticks: 264, windows: {}, inserter_clocks: { [key]: own } }, check: null });
+    const { user } = show(<RuleTimingContext value={timing}><EnableControlFormContent entity_type={entity_type} entity_id={1}
+        current_override={{ mode: EnableControlMode.CLOCKED, ranges: [{ start: 140, end: 150 }, { start: 260, end: 270 }] }}
+        onSave={vi.fn()} onCancel={vi.fn()} /></RuleTimingContext>);
+    const textOf = (selector: string) => document.querySelector(selector)?.textContent;
+    const bars = () => document.querySelectorAll('[data-rule-strip-bar="rule"]').length;
+    expect(textOf('[data-rule-sentence]')).toBe('On at ticks 140–150 and 260–270 of every window cycle.');
+    expect(screen.getByText('Leave empty to repeat every window cycle of the clock.')).toBeTruthy();
+    expect(textOf('[data-rule-blueprint]')).toBe(`The blueprint switches this ${noun} on in exactly these enable windows. The generator does not change them.`);
+    // the second window is drawn as far as the cycle of the clock goes
+    expect(bars()).toBe(2);
+    expect(textOf('[data-rule-planned]')).toMatch(/ is on at ticks 0–5 of every 100 ticks\.$/);
+    await user.click(screen.getByRole('button', { name: BUTTON_NAMES.useClockWindows }));
+    expect(screen.getByLabelText<HTMLInputElement>(REPEAT_LABEL).value).toBe('100');
+    expect(textOf('[data-rule-sentence]')).toBe('On at ticks 0–5 of every 100 ticks.');
+    expect(document.querySelector('[data-rule-warning]')).toBeNull();
+    expect(document.querySelectorAll('[data-rule-strip-bar="clock"]')).toHaveLength(1);
 });
 
 it('steps a signed decimal rule constant without truncating it (18)', async () => {
