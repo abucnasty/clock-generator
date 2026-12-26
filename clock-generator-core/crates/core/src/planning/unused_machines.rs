@@ -108,7 +108,8 @@ pub(super) fn unused_machines(b: &PlanBuild, targets: &[&PlanMachine], made: &Ma
                 (a.source.starts_with("belt:") || b.finite_chests.contains(&a.source)) && (
                     b.machines.iter().any(|m| m.target.as_ref() == Some(&a.source) && !is_unused(&m.key) && m.outputs.iter().any(|o| o.item == *item))
                     || b.inserters.iter().any(|f| f.sink == a.source && f.carries(item) && !serves(&f.key))
-                    || b.drills.iter().any(|d| d.target == a.source && d.item == *item))
+                    // a drill fills a container that its other takers may empty, but nothing in use depends on one that fills only what serves unused machines
+                    || (b.drills.iter().any(|d| d.target == a.source && d.item == *item) && b.inserters.iter().any(|t| t.source == a.source && !serves(&t.key))))
             };
             supplied && !b.inserters.iter().any(|t| t.source == a.source && t.carries(item) && !serves(&t.key))
         })

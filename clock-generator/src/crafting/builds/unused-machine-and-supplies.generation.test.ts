@@ -277,3 +277,44 @@ describe("a by-product that its own machine takes in", () => {
         expect(await controlOf(buffered)).toBe("ALWAYS");
     });
 });
+
+describe("a drill that fills only what serves a machine that is not needed", () => {
+    const furnaces = (rules: Record<number, object> = {}, extra: { inserters?: object[]; chests?: object[]; machines?: object[] } = {}) => ({
+        ...make("copper-plate", 0.55,
+            [maker(1, "copper-plate", "electric-furnace", 2), maker(2, "copper-plate", "electric-furnace", 0.5), ...(extra.machines ?? [])],
+            [stock(1, "copper-ore"), car(3), trash(2), ...(extra.chests ?? [])],
+            [arm(1, "chest 1", "machine 1"), arm(2, "chest 3", "machine 2"), arm(3, "machine 1", "chest 2"), arm(4, "machine 2", "chest 2")]
+                .map(it => it.id in rules ? { ...it, overrides: { enable_control: rules[it.id] } } : it).concat(extra.inserters ?? [])),
+        drills: { mining_productivity_level: 0, configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: itemRef("copper-ore"),
+            speed_bonus: 0, productivity: 0, target: { type: "chest", id: 3 } }] },
+    });
+    const FURNACE = "Machine 2 \\(.*\\) is not needed for this setpoint";
+
+    it("keeps off the inserters of the slow furnace, when the drill fills only its car", async () => {
+        // one output swing: the plan otherwise shares the work 6 to 2 and furnace 2 is in use
+        const { selected } = await generated({ ...furnaces(), overrides: { terminal_swing_count: 1 } });
+        expect(unusedNotes(selected)).toEqual([expect.stringMatching(new RegExp(`^${FURNACE}, so the clock keeps its inserters off\\.$`))]);
+        const clocks = selected.result.unplanned_inserter_clocks ?? {};
+        expect(Object.keys(clocks).filter(id => clocks[id].kind === "off").sort()).toEqual(["inserter:2", "inserter:4"]);
+    });
+
+    it("generates the drill's furnaces without a pinned swing count, and says nothing when the plan uses both", async () => {
+        const { selected } = await generated(furnaces());
+        expect(unusedNotes(selected)).toEqual([]);
+    });
+
+    it("keeps an inserter with a rule of the user on, and says so in the second form", async () => {
+        const { selected } = await generated(furnaces({ 2: { mode: "ALWAYS" } }));
+        expect(unusedNotes(selected)).toEqual([expect.stringMatching(new RegExp(`^${FURNACE}\\. Inserter 2 keeps the enable rule that you set; the clock keeps its other inserters off\\.$`))]);
+        const clocks = selected.result.unplanned_inserter_clocks ?? {};
+        expect(Object.keys(clocks).filter(id => clocks[id].kind === "off")).toEqual(["inserter:4"]);
+    });
+
+    it("keeps today's refusal when the car also feeds a machine in use, and the drill's item has no other taker", async () => {
+        // the car also feeds machine 3, which makes gears and is in use, from which it takes the iron plate
+        const build = furnaces({}, { chests: [stock(4, "iron-plate")], machines: [maker(3, "iron-gear-wheel", "assembling-machine-3", 2)],
+            inserters: [arm(5, "chest 4", "chest 3"), arm(6, "chest 3", "machine 3", { filters: [itemRef("iron-plate")] }), arm(7, "machine 3", "chest 2")] });
+        await expect(generated(build)).rejects.toThrow("is missing from the transfer plan");
+    });
+});
+
