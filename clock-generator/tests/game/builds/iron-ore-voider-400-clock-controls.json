@@ -208,10 +208,6 @@
           "supply": null
         },
         "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb"
-      },
-      "previous": {
-        "id": "takt_batches_observed",
-        "clock_sha256": "7e7753744a9862140a9fe6b0b3866e2e37bbff2bdfa40e9156fd2c890984f787"
       }
     }
   }

@@ -13,6 +13,8 @@
 // The splitter__ jobs run all copies of a build with a splitter (`copies`: the copies record). They were frozen after the core got the
 // recorded rule for a front stack that waits for its full priority output, and a core without that rule gives other answers.
 // Landing a side load at an underground entrance after a run of belts moves three answers of splitter__config-LOGISTIC_SCIENCE_240.
+// Waking an inserter that sleeps on a told output list and a told input list with the outputs moves thirteen answers of the recycler-fed
+// electromagnetic build, IRON_ORE_VOIDER_400_EXACT_SPEED, the circuit export builds and UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN.
 // Taking a by-product before more than one hand of it builds up moves eleven answers of config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED.
 // The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
