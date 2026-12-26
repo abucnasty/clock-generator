@@ -1,4 +1,4 @@
-import { ItemSet, prototypeTraitsOf, type ItemRef, entityLabel } from 'clock-generator/light';
+import { ItemSet, type ItemRef, entityLabel } from 'clock-generator/light';
 import {
     Box,
     Button,
@@ -14,13 +14,12 @@ import { memo, useMemo, useState } from 'react';
 import type { Config, MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import type { RecipeLookup } from '@/worker/types';
-import { useMachineFacts } from '@/hooks/useMachineFacts';
-import { machineOutputRoutes, useMachineRowFuels, useMachineTargetRates } from './machineDetails';
+import { hasAutomaticFuel, machineOutputRoutes, useFuelledMachineFacts, useMachineRowFuels, useMachineTargetRates } from './machineDetails';
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { MachineIcon } from '@/components/MachineIcon';
 import { MachineIconPicker, MachineRecipeField, MachineSettingsFields, RecipeNotMadeNote } from './MachineFields';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
-import { burnsFuel, craftingMachineOf, isUnknownRecipe, machineIconText, placesResults } from '@/utils/machinePrototype';
+import { burnsFuel, craftingMachineOf, fuelsOf, isUnknownRecipe, machineIconText, placesResults } from '@/utils/machinePrototype';
 import { ResultTargetField } from '@/components/ResultTargetField';
 import type { ResultTargetBuild } from '@/utils/resultTarget';
 import { HelpCommand } from '@/controls/HelpButton';
@@ -75,11 +74,7 @@ function MachinesFormComponent({
         fixOutputRoute, editOutputInserter,
     } = useConfigurationActions();
     const crafting_machines = useCraftingMachines();
-    const needs_fuel = useMemo(() => new Set(machines.filter(machine => {
-        if (!machine.recipe || machine.fuel !== undefined || machine.prototype === undefined) return false;
-        const prototype = craftingMachineOf(crafting_machines, machine.prototype);
-        return prototype === undefined || prototypeTraitsOf(prototype).fuel_modelled;
-    }).map(machine => machine.id)), [machines, crafting_machines]);
+    const needs_fuel = useMemo(() => new Set(machines.filter(machine => hasAutomaticFuel(machine, crafting_machines)).map(machine => machine.id)), [machines, crafting_machines]);
     const row_fuels = useMachineRowFuels(engine_config, needs_fuel.size > 0);
     const [rate_view, setRateView] = useState<'max' | 'target'>('max');
     const target_rates = useMachineTargetRates(engine_config, rate_view === 'target');
@@ -187,14 +182,14 @@ interface MachineRowProps {
 function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeInfo, at_target, target_rate, target_updating, all_generation_issues, output_transfers_loading, all_output_transfers, onFixOutput, onEditInserter, count, onUpdate, onPatch, onRemove, onDuplicate, onReorder }: MachineRowProps) {
     const { itemLabel, recipeLabel } = useGameNames();
     const crafting_machines = useCraftingMachines();
-    const fuel = machine.fuel ?? row_fuels?.fuels[machine.id];
-    const { facts, error: facts_error, updating: facts_updating } = useMachineFacts({ ...machine, fuel },
-        row_fuels !== null && !row_fuels?.error);
-    const updating = row_fuels === null || facts_updating;
-    const error = row_fuels?.error ?? facts_error;
+    const { fuel, facts, error, updating } = useFuelledMachineFacts(machine, row_fuels);
+    // before the game data names the machine, anything may be its fuel
+    const mayBeFuel = (item: ItemRef) => (row_fuels === null || Boolean(row_fuels?.error))
+        && (craftingMachineOf(crafting_machines, machine.prototype) === undefined || fuelsOf(machine, crafting_machines).includes(item.name));
     const recipe = machine.recipe ? getRecipeInfo?.(machine.recipe) : null;
-    const inputs = [...new ItemSet(!updating && facts ? facts.inputs.map(input => input.item_name)
-        : [...(recipe?.ingredients ?? []), ...(machine.fuel ? [machine.fuel] : [])])];
+    const burned = !updating && facts ? facts.fuel?.item_name : fuel;
+    const inputs = [...new ItemSet([...(!updating && facts ? facts.inputs.map(input => input.item_name) : recipe?.ingredients ?? []),
+        ...(burned ? [burned] : [])])];
     const { transfer: output_transfer, issues: output_generation_issues } = machineOutputRoutes(all_output_transfers, all_generation_issues, machine.id);
     const missing_outputs = output_transfer?.results.filter(result => result.coverage === 'missing').length ?? 0;
 
@@ -236,7 +231,7 @@ function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeI
             {placesResults(machine, crafting_machines) && <ResultTargetField machine={machine} machine_label={label} build={build}
                 getRecipeInfo={getRecipeInfo} onChange={result_target => onPatch(index, { result_target })} />}
             <EntitySettings action_container_id={settingsSlotId('machine', machine.id)} label={label} tabs={[
-                { label: 'Input Routes', content: <InputRoutesPanel machine_id={machine.id} build={build} getRecipeInfo={getRecipeInfo} inputs={inputs}
+                { label: 'Input Routes', content: <InputRoutesPanel machine_id={machine.id} build={build} getRecipeInfo={getRecipeInfo} inputs={inputs} fuel={burned} mayBeFuel={mayBeFuel}
                     transfers={all_output_transfers} loading={output_transfers_loading || updating} onEditInserter={onEditInserter} /> },
                 { label: 'Output Routes', content: <OutputTransferPanel summary={output_transfer} chests={build.chests} inserters={build.inserters} belts={build.belts} facts={updating ? null : facts}
                     fallback_items={recipe?.results ?? []} target_rate={at_target ? target_rate : undefined} at_target={at_target}
