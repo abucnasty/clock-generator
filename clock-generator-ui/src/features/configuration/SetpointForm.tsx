@@ -13,7 +13,7 @@ import { SelectField } from '@/controls/SelectField';
 import { SetpointRateField } from '@/controls/SetpointRateField';
 import { useGameNames } from '@/hooks/useGameNames';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
-import { asksCopyOffset, COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES } from '@/utils/copyOffset';
+import { asksCopyOffset, COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, copyOffsetText, SIDES } from '@/utils/copyOffset';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { isFluidSetpoint } from '@/utils/fluids';
 import { SETPOINT_HEADING_ID } from '@/utils/introCard';
@@ -107,7 +107,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                     <Box sx={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, rowGap: 0.5 }}>
                         <Typography variant="caption" color="textSecondary" component="span">Next copy stands</Typography>
                         {shown === 'diagonal' ? (
-                            <Typography variant="caption" component="span" sx={{ fontWeight: 600 }}>{`${Math.abs(copy_offset!.x)} tiles ${copy_offset!.x < 0 ? 'west' : 'east'} and ${Math.abs(copy_offset!.y)} tiles ${copy_offset!.y < 0 ? 'north' : 'south'}`}</Typography>
+                            <Typography variant="caption" component="span" sx={{ fontWeight: 600 }}>{copyOffsetText(copy_offset!)}</Typography>
                         ) : (
                             <NumberField
                                 id={ELEMENT_IDS.targetCopyOffset}

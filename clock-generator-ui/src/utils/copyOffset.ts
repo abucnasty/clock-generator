@@ -16,6 +16,14 @@ export function copyOffsetShown(offset: CopyOffset | undefined): { tiles: number
     return 'diagonal';
 }
 
+/** An offset in the form's words: "3 tiles south", "2 tiles west and 5 tiles south" off the four sides */
+export function copyOffsetText(offset: CopyOffset): string {
+    const shown = copyOffsetShown(offset);
+    return shown === 'diagonal'
+        ? `${Math.abs(offset.x)} tiles ${offset.x < 0 ? 'west' : 'east'} and ${Math.abs(offset.y)} tiles ${offset.y < 0 ? 'north' : 'south'}`
+        : `${shown.tiles} ${shown.tiles === 1 ? 'tile' : 'tiles'} ${shown.side}`;
+}
+
 /** The offset that tiles and a side make; undefined when there are no tiles */
 export function copyOffsetOf(tiles: number | null, side: Side): CopyOffset | undefined {
     if (tiles === null || !(tiles > 0)) return undefined;
