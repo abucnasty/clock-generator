@@ -66,6 +66,18 @@ describe('the model texts', () => {
             .toEqual([`Belt 2: the drop positions in your build are used, and ${dropping} drop onto it together.`]);
     });
 
+    it.each([
+        [{ mode: 'partly-checked-belt', alone: [{ inserterId: 1 }] }, ['Belt 2: the drop positions in your build are used, except for Inserter 1, treated as dropping onto its own '
+            + "stretch of empty belt; two that share a belt in the game could get in each other's way."]],
+        [{ mode: 'partly-checked-belt', alone: [{ inserterId: 1, copies: [2] }, { inserterId: 3 }] }, ['Belt 2: the drop positions in your build are used, except for Inserter 1 of copy 2, '
+            + "Inserter 3, treated as dropping onto their own stretches of empty belt; two that share a belt in the game could get in each other's way."]],
+        [{ mode: 'alone-belt' }, ["Belt 2: each output inserter is treated as dropping onto its own stretch of empty belt; two that share a belt in the game could get in each other's way."]],
+        [{ mode: 'unchecked-belt' }, []],
+    ])('says of a belt only what the check ran: %j', (drops, texts) => {
+        const assumptions = { kickStarts: [], outputDrops: [{ beltId: 2, inserterIds: [1, 3], ...drops }], overrides: undefined, machineFuel: [] };
+        expect(modeledDetails({ copies: 2, assumptions } as unknown as ClockAlternativeView)).toEqual(texts);
+    });
+
     it('says the run overrides only where there are some: an empty set says nothing', () => {
         const assumptions = { kickStarts: [], outputDrops: [], machineFuel: [] };
         expect(modeledDetails({ assumptions: { ...assumptions, overrides: {} } } as unknown as ClockAlternativeView)).toEqual([]);

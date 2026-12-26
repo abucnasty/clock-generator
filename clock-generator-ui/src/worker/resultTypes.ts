@@ -192,6 +192,19 @@ export interface ClockAlternativeView {
     replayReadsConfig?: true;
 }
 
+/**
+ * The drops onto one belt: every drop stated on its inserter ('shared-lanes'); all, some or none of them run together where the
+ * build's output belt or output lines put them ('checked-belt', 'partly-checked-belt', 'alone-belt'), the others each on a belt
+ * of its own; put on the belt by the build but not run there ('unchecked-belt'); or not given at all ('free-lane')
+ */
+export interface OutputDrops {
+    beltId: number;
+    inserterIds: number[];
+    mode: 'shared-lanes' | 'checked-belt' | 'partly-checked-belt' | 'alone-belt' | 'unchecked-belt' | 'free-lane';
+    /** Of 'partly-checked-belt': the inserters whose drops ran on a belt of their own, with the copies where not in every copy */
+    alone?: { inserterId: number; copies?: number[] }[];
+}
+
 
 export interface ClockModelAssumptions {
     /** The machines of the build, which the texts name by their kind and recipe; missing from views kept before they were carried */
@@ -229,11 +242,8 @@ export interface ClockModelAssumptions {
      */
     laneTakers?: LaneTakers[];
     kickStarts: { machineId: string; item: ItemRef; items: number }[];
-    /**
-     * The belts inserters drop onto: with every drop stated on its inserter ('shared-lanes'), with the drops of the build's output
-     * belt or output lines, which the check of the shared lanes ran ('checked-belt'), or with neither ('free-lane')
-     */
-    outputDrops: { beltId: number; inserterIds: number[]; mode: 'shared-lanes' | 'checked-belt' | 'free-lane' }[];
+    /** The belts inserters drop onto, each with how the drops onto it were run */
+    outputDrops: OutputDrops[];
     overrides: Config['overrides'];
     machineFuel: { machineId: number; fuel: ItemRef }[];
 }

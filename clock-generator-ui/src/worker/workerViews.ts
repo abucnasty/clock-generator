@@ -8,7 +8,7 @@ import { withBurnerFuels } from './burnerFuels';
 import { installFactsOf } from './installFacts';
 import { proofIdentityKey } from './types';
 import type { FactorioLookups, ProofIdentity, RecipeInfo } from './types';
-import type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, ShiftRangeEdge } from './resultTypes';
+import type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, FuelViewData, OutputDrops, ShiftOptionsView, ShiftRangeEdge } from './resultTypes';
 
 export type WorkerClockGenerator = typeof import('clock-generator/worker-engine');
 
@@ -91,16 +91,29 @@ function localFeedsOf(clock_generator: WorkerClockGenerator, config: Config): Lo
 }
 
 /**
- * Whether the check of the lanes the copies share ran every drop onto a belt where the build states it: in `output_belt`, or
- * in `output_lines`, whose drops can each fall back to a belt of their own (every status but `graph`)
+ * How the drops onto a belt were run, where not every inserter states its own drop spot. A build with no `output_belt` and no
+ * `output_lines` is 'free-lane'. Where the check of the shared lanes ran them, those of `output_belt` are together where the build
+ * puts them; a drop of `output_lines` can fall back to a belt of its own (every status but `graph`), so that all, some or none
+ * are. Where the check was not run ('unchecked-belt'), the drops that the build puts on the belt were not run there.
  */
-function ranDropsOnBelt(checked: CheckedLanes | null | undefined, config: Config, inserter_ids: number[], output_inserter_ids: string[]): boolean {
-    if (!checked?.line.run_with_copies) return false;
-    if (config.output_belt !== undefined) {
-        return checked.line.output_belt !== null && inserter_ids.every(id => output_inserter_ids.includes(`inserter:${id}`));
+function outputDropsRun(checked: CheckedLanes | null | undefined, config: Config, inserter_ids: number[], output_inserter_ids: string[]): Pick<OutputDrops, 'mode' | 'alone'> {
+    const { output_belt, output_lines } = config;
+    if (output_belt === undefined && output_lines === undefined) return { mode: 'free-lane' };
+    const ran = checked?.line.run_with_copies === true;
+    if (output_lines === undefined) {
+        return { mode: ran && checked.line.output_belt !== null && inserter_ids.every(id => output_inserter_ids.includes(`inserter:${id}`)) ? 'checked-belt' : 'unchecked-belt' };
     }
+    const stated = 'drops' in output_lines && output_lines.drops.some(drop => inserter_ids.includes(drop.inserter));
+    if (!stated) return { mode: 'alone-belt' };
+    if (!ran) return { mode: 'unchecked-belt' };
     const on_lines = new Set(checked.output_lines_statuses?.filter(it => it.status === 'graph').map(it => `${it.inserter}/${it.copy}`));
-    return inserter_ids.every(id => Array.from({ length: Math.ceil(config.setpoint.copies) }, (_, copy) => `${id}/${copy + 1}`).every(key => on_lines.has(key)));
+    const copies = Array.from({ length: Math.ceil(config.setpoint.copies) }, (_, copy) => copy + 1);
+    const alone = inserter_ids.flatMap(id => {
+        const off = copies.filter(copy => !on_lines.has(`${id}/${copy}`));
+        return off.length === 0 ? [] : [{ inserterId: id, ...(off.length < copies.length && { copies: off }) }];
+    });
+    if (alone.length === 0) return { mode: 'checked-belt' };
+    return alone.length === inserter_ids.length && alone.every(it => it.copies === undefined) ? { mode: 'alone-belt' } : { mode: 'partly-checked-belt', alone };
 }
 
 export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config, keep_proof_replay = false): ClockAlternativeRunView | null {
@@ -165,8 +178,8 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
                         const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === belt_id);
                         const inserter_ids = inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1);
                         return { beltId: belt_id, inserterIds: inserter_ids,
-                            mode: inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? 'shared-lanes' as const
-                                : ranDropsOnBelt(alternative.checked_lanes, config, inserter_ids, output_inserter_ids) ? 'checked-belt' as const : 'free-lane' as const };
+                            ...(inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? { mode: 'shared-lanes' as const }
+                                : outputDropsRun(alternative.checked_lanes, config, inserter_ids, output_inserter_ids)) };
                     }),
                 overrides: config.overrides,
                 machineFuel: config.machines.flatMap(machine => machine.fuel === undefined ? [] : [{ machineId: machine.id, fuel: machine.fuel }]),

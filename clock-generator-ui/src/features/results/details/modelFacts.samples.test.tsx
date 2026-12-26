@@ -33,14 +33,15 @@ describe('what the model checks say of a generated clock', () => {
 
     const ON_BELT = 'the drop positions in your build are used, and all';
     const NOT_GIVEN = 'was not given, so each is treated as';
-    it('says of output lines that the drops ran on the belt, and not of a belt with a drop that fell back', async () => {
+    it('says of output lines that the drops ran on the belt, and names the one drop that fell back', async () => {
         const text = await detailsOf(electromagnetic, config => {
             const { drops, ...lines } = config.output_lines as { drops: { inserter: number; copy: number }[]; fallbacks: object[] };
             const [first, ...others] = drops;
             return { ...config, output_lines: { ...lines, drops: others, fallbacks: [{ inserter: first.inserter, copy: first.copy, entity: null, rule: 'drop-no-rule', reason: 'r' }] } } as Config;
         });
         expect(text.split(`${ON_BELT} its inserters drop onto it together.`)).toHaveLength(2);
-        expect(text.split(NOT_GIVEN)).toHaveLength(2);
+        expect(text).not.toContain(NOT_GIVEN);
+        expect(text).toMatch(/: the drop positions in your build are used, except for the [^,;]*inserter 11\)[^,;]*, treated as dropping onto its own stretch of empty belt; two that share/);
     }, 60_000);
 
     it('says of a stated output belt that all copies drop onto it, and of the same build without one what it says today', async () => {
@@ -48,6 +49,25 @@ describe('what the model checks say of a generated clock', () => {
         const without = await detailsOf(automation, config => ({ ...config, output_belt: undefined }));
         expect(without).toContain(NOT_GIVEN);
         expect(without).not.toContain(ON_BELT);
+    }, 60_000);
+
+    it('says nothing of the drops of a stated output belt whose check with the copies was not run', async () => {
+        // a window of one swing in a long window cycle: the input inserter cannot keep the machine at its rate
+        const clock = await generatedClock(automation, config => ({ ...config, inserters: config.inserters.map((inserter, index) => index > 0 ? inserter
+            : { ...inserter, overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 5 }], window_cycle_ticks: 240 } } }) }) as Config);
+        expect(clock.checkedLanes?.line.run_with_copies).toBe(false);
+        expect(clock.assumptions!.outputDrops.map(({ beltId, mode }) => [beltId, mode])).toContainEqual([2, 'unchecked-belt']);
+        expect(modeledDetails(clock).join('\n')).not.toMatch(/positions in your build|empty belt/);
+    }, 60_000);
+
+    it('says of a belt whose every drop fell back that each is treated alone', async () => {
+        const text = await detailsOf(electromagnetic, config => {
+            const { drops, fallbacks } = config.output_lines as { drops: { inserter: number; copy: number }[]; fallbacks: object[] };
+            return { ...config, output_lines: { fallbacks: [...fallbacks, ...drops.map(({ inserter, copy }) => ({ inserter, copy, entity: null, rule: 'drop-no-rule', reason: 'r' }))] } } as Config;
+        });
+        expect(text).toContain('each output inserter is treated as dropping onto its own stretch of empty belt');
+        expect(text).not.toContain(NOT_GIVEN);
+        expect(text).not.toContain(ON_BELT);
     }, 60_000);
 
     it('keeps the sentence of drops stated on the inserters', async () => {
