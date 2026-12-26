@@ -171,6 +171,8 @@ const MODEL_ISSUES = [
     "ConflictingVolume", "UnsupportedPath", "UnsupportedRecipe", "InfeasibleQuota", "SharedLanes", "Precision", "Unsolved",
 ] as const;
 
+const SHARED_LANES_REFUSAL = "Give each copy its own belt lanes and set Sharing to Per copy on them: a fluid setpoint cannot use lanes that copies share.";
+
 export class FluidModelError extends Error {
     static fromRefusal(message: string): FluidModelError | undefined {
         const code = MODEL_ISSUES.find(issue => message === `fluid_topology: ${issue}`);
@@ -178,7 +180,7 @@ export class FluidModelError extends Error {
     }
 
     constructor(readonly code: typeof MODEL_ISSUES[number]) {
-        super(`fluid_topology: ${code}`);
+        super(code === "SharedLanes" ? SHARED_LANES_REFUSAL : `fluid_topology: ${code}`);
         this.name = "FluidModelError";
     }
 }

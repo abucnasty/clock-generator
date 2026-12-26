@@ -63,7 +63,9 @@ function BeltsFormComponent({
     const context = useContext(ConfigurationFocusContext);
     const focus = context?.target;
     const input_ends = inputLaneEnds(lane_facts);
-    const roleLine = (belt: BeltFormData) => beltRoleLine(belt.lanes.map((_, index) => lane_facts?.of(belt.id, index + 1 as 1 | 2)), copies);
+    // an empty lane has the role of the other lane and is nobody's, so the lanes with an item say who shares the belt
+    const roleLine = (belt: BeltFormData) => beltRoleLine(belt.lanes.flatMap((lane, index) =>
+        lane.ingredient === null ? [] : [lane_facts?.of(belt.id, index + 1 as 1 | 2)]), copies);
     const { itemLabel } = useGameNames();
     const lanes = belts.flatMap(belt => belt.lanes);
     const common = belts.length === 0 ? [] : [
@@ -225,8 +227,10 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
             // an inserter takes from it, or it states an end; never beside a consumption rate, which makes the end infinite
             const end_shown = lane.consumption_per_second === undefined && (isTakenLane(fact) || lane.lane_end !== undefined);
             const supply_shown = isTakenLane(fact) || lane.supply_rate !== undefined;
+            // an empty lane is nobody's, except where the build drops onto its belt: the drop spacing reads the sharing of both lanes
+            const sharing_asked = lane.ingredient !== null || engine?.role === 'output' || engine?.role === 'buffer';
             // never an empty field: where the engine cannot give the lane's facts, only a stated sharing shows
-            const sharing_shown = (copies > 1 && engine !== undefined) || lane.sharing !== undefined;
+            const sharing_shown = (copies > 1 && engine !== undefined && sharing_asked) || lane.sharing !== undefined;
             const by_product = belt.strategy === 'export' && fact?.by_product ? lane.ingredient : null;
             const rate = belt.strategy === 'export' && <Box sx={{ flexShrink: 0 }}>
                 <LaneRateField label="Consumed /s" value={lane.consumption_per_second} described_by={by_product === null ? undefined : `${note_id}-${index}`}

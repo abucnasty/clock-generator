@@ -215,7 +215,8 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
         ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }) };
 }
 
-export const FLUID_MODEL_MESSAGE: Record<FluidModelError['code'], string> = {
+/** The refusals of a fluid build in words for the user; the engine's own error of shared lanes is in such words already */
+export const FLUID_MODEL_MESSAGE: Record<Exclude<FluidModelError['code'], 'SharedLanes'>, string> = {
     InvalidPeriod: 'The fluid rate needs a different window cycle.',
     InvalidOpening: 'The starting fluid stock is outside the storage limits.',
     InvalidPort: 'Connect the foundry ports for the selected fluid.',
@@ -226,7 +227,6 @@ export const FLUID_MODEL_MESSAGE: Record<FluidModelError['code'], string> = {
     UnsupportedPath: 'This fluid path is unsupported.',
     UnsupportedRecipe: 'This fluid path uses an unsupported recipe.',
     InfeasibleQuota: 'The foundries and inserters cannot sustain this fluid rate.',
-    SharedLanes: 'Give each copy its own belt lanes for this fluid setpoint.',
     Precision: 'Use a fluid rate with fewer decimal places.',
     Unsolved: 'Check could not balance fluid stock over the window cycle.',
 };

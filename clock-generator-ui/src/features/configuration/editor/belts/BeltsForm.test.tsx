@@ -4,6 +4,7 @@ import data from 'clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { beltPickupSinkRefusal, ConfigSchema, FactorioDataService, byProductRuleOf, laneFactsOfConfig } from 'clock-generator/browser';
+import { fluidRateBeltConfig } from 'clock-generator/test-data';
 import automation from 'clock-generator/resources/config-samples/science/automation/automation-240.json';
 import metallurgic from 'clock-generator/resources/config-samples/science/metallurgic/metallurgic-45.json';
 import military from 'clock-generator/resources/config-samples/science/military/military-240.json';
@@ -215,6 +216,32 @@ describe('the Supply rate and Sharing fields', () => {
         await user.click(combo('Sharing, Belt 1, lane 2')!);
         await user.click(screen.getByRole('option', { name: 'Per copy' }));
         expect(onUpdate.mock.lastCall![1].lanes[1]).toEqual({ ...form.belts[0].lanes[1], sharing: 'per_copy' });
+    });
+});
+
+describe('the sharing of an empty lane', () => {
+    const fluidForm = (empty_sharing?: 'shared') => exampleForm(fluidRateBeltConfig([{ ore: true, sharing: 'per_copy' }, { ore: false, sharing: empty_sharing }]));
+
+    it('is not asked, and the belt is each copy\'s own by its ore lane', async () => {
+        const { user } = showBelts(fluidForm());
+        await openLanes(user, 1);
+        expect(combo('Sharing, Belt 1, lane 1')!.textContent).toBe('Per copy');
+        expect(combo('Sharing, Belt 1, lane 2')).toBeNull();
+        expect(screen.getByText('input belt · each copy has its own')).toBeDefined();
+    });
+
+    it('shows where the lane states it', async () => {
+        const { user } = showBelts(fluidForm('shared'));
+        await openLanes(user, 1);
+        expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Shared');
+    });
+
+    it('is asked where the build drops onto the belt, whose drop spacing reads it', async () => {
+        const form = exampleForm(AUTOMATION);
+        form.belts[1].lanes[1] = { ...form.belts[1].lanes[1]!, ingredient: null };
+        const { user } = showBelts(form);
+        await openLanes(user, 2);
+        expect(combo('Sharing, Belt 2, lane 2')).not.toBeNull();
     });
 });
 

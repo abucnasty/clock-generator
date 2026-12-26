@@ -1856,7 +1856,7 @@ if (part === 'main') describe('fluid refusal wording', () => {
             ['UnsupportedPath', 'This fluid path is unsupported.'],
             ['UnsupportedRecipe', 'This fluid path uses an unsupported recipe.'],
             ['InfeasibleQuota', 'The foundries and inserters cannot sustain this fluid rate.'],
-            ['SharedLanes', 'Give each copy its own belt lanes for this fluid setpoint.'],
+            ['SharedLanes', 'Give each copy its own belt lanes and set Sharing to Per copy on them: a fluid setpoint cannot use lanes that copies share.'],
             ['Precision', 'Use a fluid rate with fewer decimal places.'],
             ['Unsolved', 'Check could not balance fluid stock over the window cycle.'],
         ] as const;

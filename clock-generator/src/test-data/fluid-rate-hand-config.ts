@@ -83,3 +83,17 @@ export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
         fluid_topology,
     };
 }
+
+type OreLane = { ore: boolean; sharing?: "shared" | "per_copy" };
+
+/** The iron build in 2 copies with its ore on a belt instead of in chest 1 */
+export function fluidRateBeltConfig(lanes: readonly [OreLane, OreLane]) {
+    const config = fluidRateHandConfig("iron", 2);
+    return {
+        ...config,
+        chests: config.chests.filter(chest => chest.id !== 1),
+        inserters: config.inserters.map(arm => arm.id === 1 ? { ...arm, source: { type: "belt", id: 1 } } : arm),
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: lanes.map(({ ore, sharing }) =>
+            ({ ingredient: ore ? fixtureItem("iron-ore") : null, stack_size: 4, ...(sharing && { sharing }) })) }],
+    };
+}

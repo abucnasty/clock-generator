@@ -4,7 +4,7 @@ import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
-import { fluidRateHandConfig } from 'clock-generator/test-data';
+import { fluidRateBeltConfig, fluidRateHandConfig } from 'clock-generator/test-data';
 import { core_assets } from '../test/coreWasm';
 import type { WorkerRequest, WorkerResponse } from './types';
 
@@ -65,4 +65,29 @@ describe('molten metal generation through the WebAssembly worker', () => {
             expect(await send({ type: 'plan', runId: 108, config, streamLogs: false })).toMatchObject(pooledVerdict(25 * copies));
         }, 60_000,
     );
+
+    const oreBelt = (...lanes: Parameters<typeof fluidRateBeltConfig>[0]) =>
+        parseConfigFromJson(JSON.stringify(withConfigFormat(fluidRateBeltConfig(lanes))));
+
+    it('gives copies with an empty belt lane the clock of the build that states the lane per copy', async () => {
+        const send = await answerWithRealWorker();
+        const windowsOf = async (config: ReturnType<typeof oreBelt>) => {
+            expect(await send({ type: 'validate', requestId: 109, config })).toMatchObject({ type: 'validated', validation: { fluid_balance: { verdict: 'Steady' } } });
+            const planned = await send({ type: 'plan', runId: 110, config, streamLogs: false });
+            expect(planned).toMatchObject(pooledVerdict(50));
+            return planned.type === 'primary-completed' && planned.primary?.alternatives.map(clock => clock.clockWindows);
+        };
+        const control = await windowsOf(oreBelt({ ore: true, sharing: 'per_copy' }, { ore: false, sharing: 'per_copy' }));
+        expect(await windowsOf(oreBelt({ ore: true, sharing: 'per_copy' }, { ore: false }))).toEqual(control);
+    }, 60_000);
+
+    it('refuses an ore lane that the copies share, in Check and in Generate', async () => {
+        const send = await answerWithRealWorker();
+        const config = oreBelt({ ore: true, sharing: 'shared' }, { ore: false });
+        const message = 'Give each copy its own belt lanes and set Sharing to Per copy on them: a fluid setpoint cannot use lanes that copies share.';
+        expect(await send({ type: 'validate', requestId: 111, config })).toMatchObject({
+            type: 'validation-failed', message, diagnostics: [{ kind: 'field', path: ['fluid_topology'], message }],
+        });
+        expect(await send({ type: 'plan', runId: 112, config, streamLogs: false })).toMatchObject({ type: 'error', message });
+    });
 });
