@@ -221,7 +221,7 @@ export const TRAIT_BASIS: Readonly<Record<TraitFieldPath, Basis>> = {
         note: "kept quirk: the lane of the item that its hand is rounded to (inserterHands), not the lane of the config's drop spot (`sink.drop.lane`); the planner facts take an edge's lane from the drop spot" },
     "timing.by_item.floor.pickup": { standing: "measured", doc: "mechanics/inserters.md section 7; mechanics/belts.md B8, B23",
         note: "1 from a machine or chest; ceil(hand / lane stack) from a belt, null for a kind not calibrated on belts" },
-    "timing.by_item.floor.drop": { standing: "measured", doc: "mechanics/belts.md B10", note: "1 into a machine or chest; ceil(hand / lane stack) onto a belt" },
+    "timing.by_item.floor.drop": { standing: "measured", doc: "mechanics/belts.md B10", note: "1 into a machine or chest; ceil(hand / what it puts down at once) onto a belt (beltDropSize)" },
     "timing.by_item.floor.cycle": { standing: "measured", audit: "A22", doc: "mechanics/inserters.md section 1",
         note: "pickup + 2 x rotation + drop, the swing rule: 8 for a legendary stack inserter from machine to machine" },
     "timing.belt_pickup_calibrated": { standing: "measured", audit: "A21", doc: "docs/belt-pickup/experiments.md", note: "one evidence row" },

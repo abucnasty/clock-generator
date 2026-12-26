@@ -26,7 +26,7 @@ import Fraction, { fraction } from "../../../data-types/fraction";
 import type { LaneNode, OutputLane } from "../../../data-types/planner-facts";
 import type { GraphEdge } from "../../../data-types/planner-graph";
 import { laneItemsPerSecond } from "../../../entities/belt/belt-speed";
-import { above, BuildView, capacityOfMembers, ceilingOf, Demand, DemandResult, exact, laneBrings, less, lowest, MachineCapacity, nodeKeyOf, ProducerGroup, spoilsInto, sumOf, ZERO } from "./demand";
+import { above, BuildView, capacityOfMembers, ceilingOf, Demand, DemandResult, destroyedPerSecondOf, exact, laneBrings, less, lowest, MachineCapacity, nodeKeyOf, ProducerGroup, spoilsInto, sumOf, ZERO } from "./demand";
 import { numberOf, trappedResultIssue, trappedResultsOf } from "./traps";
 import { textWords } from "../../names/entity-name";
 
@@ -415,7 +415,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
         // what a craft uses and gives back, for the text, only where every destroyer's craft is alike
         const same = (a: Fraction, b: Fraction) => a.subtract(b).get_numerator === 0;
         const alike = demand.destroyers.every(it => same(it.uses, first.uses) && same(it.gives_back, first.gives_back));
-        const machines = demand.destroyers.reduce((sum, it) => sum.add(exact(it.member.production.crafts_per_second).multiply(it.uses.subtract(it.gives_back))), ZERO);
+        const machines = destroyedPerSecondOf(demand.destroyers);
         const groups = unique(demand.destroyers.map(it => view.group_of.get(it.member.key)!.key));
         cuts.push({
             rule: "C7", name: "C7 machines", group: groups.length === 1 ? groups[0] : null, need, capacity: machines,

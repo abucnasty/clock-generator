@@ -8,7 +8,8 @@ import { loadConfigFromFile } from "../../config/loader";
 import { SharedLaneLayout, lineEndsOf, sharedLaneLayoutOf } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { runAlone } from "./shared-lane-verdict-runs";
-import { laneEndOf } from "../../../tests/core/copies-trace";
+import { laneEndOf, recordedCopies } from "../../../tests/core/copies-trace";
+import { automationRow } from "../../test-data/automation-row";
 
 /** One copy: two takers of one belt lane, 12 tiles apart, and a machine for each */
 function rowConfig(setpoint: Partial<Config["setpoint"]>, lane: Record<string, unknown> = {}): Config {
@@ -261,5 +262,28 @@ describe("a lane with belt path positions", () => {
         expect(parse({ ...one.sink, path_position: { 1: 1 } }).success).toBe(false);
         expect(parse(one.source, { ...one.sink, path_position: { 1: 1 } }).success).toBe(false);
         expect(parse(one.sink, { ...one.source, path_position: { 1: 1 } }).success).toBe(false);
+    });
+});
+
+describe("the feeders of a lane with a belt stack size of 3", () => {
+    it.each([
+        ["stack-inserter", 16, [15, 12, 9, 6, 3, 0]],
+        ["stack-inserter", 2, [2, 0]],
+        ["inserter", 4, [4, 3, 2, 1, 0]],
+    ])("put down a hand as their kind does (%s with a hand of %i)", (prototype, stack_size, falls) => {
+        const row = automationRow({ machines: 1, pitch: 9, feeders: true, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second: 20 });
+        const config = ConfigSchema.parse({ ...row,
+            belts: row.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ...lane, stack_size: 3 })) })),
+            inserters: row.inserters.map((inserter, k) => k >= 4 ? inserter
+                : { ...inserter, prototype, stack_size, sink: { ...inserter.sink, drop: { lane: k < 2 ? 1 : 2, position: k % 2 } } }),
+        }) as Config;
+        const [{ under, layouts }] = sharedLaneRunsOf(config).readings;
+        const windows = new Map([["inserter:5", [OpenRange.from(0, 71)]], ["inserter:6", [OpenRange.from(0, 71)]]]);
+        const { rows } = recordedCopies(under, windows, 72, layouts[0], quiet, { start: { phase: "after_inserters", first_tick: 1 }, rows: 600,
+            lane: { index: 0, first_row: 0, last_row: 599 } }, []);
+        // the hand of the most upstream feeder, each count once in turn: from its first full hand after an empty one, to the next empty one
+        const counts = rows.map(([, lane]) => lane!.feeders[0]).filter((hand, tick, hands) => hand !== hands[tick - 1]);
+        const full = counts.indexOf(0) + 1;
+        expect(counts.slice(full, counts.indexOf(0, full) + 1)).toEqual(falls);
     });
 });

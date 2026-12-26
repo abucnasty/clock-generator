@@ -5,8 +5,10 @@
 export interface SharedLaneFeeder {
     /** Its drop spot, the middle of its belt tile, in tiles from the lane's entry along the flow */
     readonly spot_tiles: number;
-    /** Items in a full hand; it puts them down a stack of the lane's stack size at a time, the last one what is left */
+    /** Items in a full hand (`effectiveHandSize`) */
     readonly hand_items: number;
+    /** Items it puts down at once on the lane (`beltDropSize`), or what is left in its hand where that is less */
+    readonly drop_items: number;
     /** Ticks the arm turns each way between the chest and the belt */
     readonly rotation_ticks: number;
     /** Ticks it takes to pick a hand up from the chest */
