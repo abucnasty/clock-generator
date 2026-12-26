@@ -300,7 +300,7 @@ export const RocketSiloConfigSchema = z.object({
     /** Its productivity; no craft is run, so it changes nothing yet */
     productivity: z.number().min(0).optional().describe("The productivity bonus of the rocket silo, which changes nothing at this time."),
     /** What it holds when the build starts, placed as an inserter would place it */
-    contents: z.array(ItemCountConfigSchema).optional().describe("The items that the rocket silo holds when the build starts."),
+    contents: z.array(ItemCountConfigSchema).optional().describe("The items that the rocket silo holds when the build starts. The simulator does not support it yet and refuses it."),
     storage_size: storage_size_refused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
     /** Where it stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the rocket silo is in the game, in tiles, from the blueprint."),
@@ -364,15 +364,15 @@ export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSe
      */
     terminal_swing_count: z.number().int().positive().optional().describe("The number of output swings in each output cycle; without it, the generator chooses the number."),
     /**
-     * Run the four searches for every build: observed windows, uneven output swings, shifted swings and full-hand
-     * output swings. They take most of the time of a generation.
+     * Run every search that applies for every build: Time-Study Windows, Moved Output Swing, Phase-Shifted Batch, Pitch
+     * Pickups and the search for repeated groups. They take most of the time of a generation.
      *
      * By default they only run when no clock made without a search can be selected as stable. Where one can, a
      * search may still find a stable clock with fewer wake-ups; when enabled, the searches run for that too.
      *
      * @default false
      */
-    search_for_fewer_wake_ups: z.boolean().optional().describe("Whether the generator always does the four searches, to find a clock with fewer wakeups."),
+    search_for_fewer_wake_ups: z.boolean().optional().describe("Whether the generator always tries all searches that apply, the search for repeated groups included, to find a clock with fewer wakeups."),
     /**
      * Try every clock from other starts than the plain cold start of the staged scaffold too: with the clock standing 30,
      * 300, 700 and 1000 ticks into its window cycle at the first tick, and with the inserters that compete for one machine's

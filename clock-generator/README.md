@@ -470,7 +470,9 @@ Reference chests in inserter source/sink configurations:
 An inserter that takes two items off one belt takes from the lane nearest to it first, whenever its machine takes
 both. Which item that is can decide whether a clock holds: on the utility science sample it sets how the low density
 structures are split between the two inserters that bring them. Name the lane with `near_lane` on the inserter's
-source, 1 or 2 by its place in the belt's `lanes`:
+source, 1 or 2 by its place in the belt's `lanes`. Without it, the inserter tries lane 1 first. A legendary stack
+inserter tries the items it accepts in order: the order of its filters, if they allow items, else that of the machine's
+ingredients. A blacklist gives no order.
 
 ```json
 {
@@ -636,14 +638,15 @@ Both overrides are optional; `window_cycle_ticks` defaults to the output cycle d
 
 For a moving belt input, set `pickup_length` on the inserter's `source`: `1` for the exposed line on a straight
 belt or `0.5` at either underground endpoint. Sidecar exports this automatically for inserters beside those
-pieces. Omitted `pickup_length` defaults to `1`, including in older configs. Moving supply uses reachable-stack
+pieces. Omitted `pickup_length` defaults to `1`, including in older configs. An underground
+endpoint also needs `pickup_layout`: without it, the configuration is refused. Moving supply uses reachable-stack
 timing; a dead end on each input lane (`lane_end`) selects supply with backpressure independently of the physical geometry. See [pickup timing](docs/simulator.md#picking-up-from-moving-belts-and-underground-endpoints).
 
 ### Configuration Overrides
 
 - `terminal_swing_count`: force the output swings per cycle, instead of the count the plan works out
 - `search_for_fewer_wake_ups`: run the four searches for every build (default false)
-- `check_start_dependence`: try every clock from other starts than the cold start too, and name the clocks that reach their target from some starts only (default false; see [docs/stability.md](docs/stability.md), "Start dependence")
+- `check_start_dependence`: try every clock from other starts than the judged start too, and name the clocks that reach their target from some starts only (default false; see [docs/stability.md](docs/stability.md), "Start dependence")
 - `judged_start`: the start every clock is judged from, `"backpressure"` (the part of the build that no clock controls is filled until it settles, then the clock starts) or `"cold"` (machines, buffers and hands empty); default `"backpressure"` (see [docs/stability.md](docs/stability.md), "How a clock is started")
 - `kick_start_items`: items a machine that makes its own ingredient (pentapod eggs) is given once when a clock starts (default 200, the same kick start as the harness gives)
 
@@ -671,11 +674,11 @@ The belt a clock is made for does not change how it ranks. An input lane that st
 
 #### Searching for fewer wakeups
 
-Four of the clocks are found by a search, which tries many clocks in the simulator: observed windows, uneven output swings, shifted swings and full-hand output swings. Together they take most of the time of a generation. The other clocks are made straight from the plan: batched swings, fractional swings and the other output swing counts.
+Four of the clocks are found by a search, which tries many clocks in the simulator: Time-Study Windows, Moved Output Swing, Phase-Shifted Batch and Pitch Pickups. Together they take most of the time of a generation. The other clocks are made without a search, such as Takt Batches, Euclidean Swings, Time-Division Windows and the other output swing counts.
 
-By default the searches only run when none of the clocks made without one can be selected as stable: one that holds the setpoint, goes back to it after a disturbance and is made for the belt the config asks for. Then a search is the only way left to a stable clock, and all four run. Where a clock made without a search is stable, two of them (observed windows and shifted swings) still run when that clock has wakeups and the primary clock's window cycle time is at most 480 ticks; the others are left out, and the generator says which. Uneven output swings and full-hand output found no clock with fewer wakeups past a stable one on any sample, with every search run on every sample as built and backed up (0.26.0).
+By default the searches only run when none of the clocks made without one can be selected as stable: one that holds the setpoint and goes back to it after a disturbance. Then a search is the only way left to a stable clock, and all four run. Where a clock made without a search is stable, two of them (Time-Study Windows and Phase-Shifted Batch) still run when that clock has wakeups and the primary clock's window cycle time is at most 480 ticks; the others are left out, and the generator says which. Moved Output Swing and Pitch Pickups found no clock with fewer wakeups past a stable one on any sample, with every search run on every sample as built and with backpressure (0.26.0).
 
-A search can still find a stable clock with fewer wakeups than the one selected. Set `search_for_fewer_wake_ups: true` ("Search for fewer wake-ups" in the UI) to run the searches for every build and have the clock with the fewest wakeups selected among all of them.
+A search can still find a stable clock with fewer wakeups than the one selected. Set `search_for_fewer_wake_ups: true` ("Search for fewer wakeups" in the UI) to run the searches for every build and have the clock with the fewest wakeups selected among all of them. It also tries the clock of one group of machines on every repeated group, where the build has repeated groups.
 
 ## Troubleshooting
 
@@ -833,14 +836,34 @@ try {
 
 ### Browser Compatibility
 
-The browser entry works without Node built-ins. It does not read the game data itself, so initialize it first:
+The browser entry works without Node built-ins. It does not read the game data itself and has no simulator of its own.
+Initialize the data and install a simulator session before you generate.
+
+The package has no function that opens a session in a browser. Bring your own: its method
+`run(request: string): string` sends the text to the WebAssembly module and returns its answer. The example uses the
+site's `openCoreJob` ([coreSession.ts](../clock-generator-ui/src/worker/coreSession.ts)), which is not in the package.
+`npm run build:core` in `clock-generator-ui/` makes the module, `src/worker/core/engine_wasm_session.wasm`.
+For a configuration with `output_lines`, also call `registerOutputLinesPreflight` with the module's preflight (`preflightOf`
+in the same file). Without it, planning does not read the lines.
 
 ```typescript
-import { FactorioDataService, parseConfigFromJson, generateClockForConfig } from 'clock-generator/browser';
+import { FactorioDataService, generateClockForConfig, installRunBackend, parseConfigFromJson } from 'clock-generator/browser';
+import { openCoreJob } from './coreSession';
 
-FactorioDataService.initialize(await (await fetch('/data-filtered.json')).json());
+const game_data = await (await fetch('/data-filtered.json')).text();
+FactorioDataService.initialize(JSON.parse(game_data));
 const config = parseConfigFromJson(await (await fetch('/my-config.json')).text());
-const result = generateClockForConfig(config);
+const module = await WebAssembly.compile(await (await fetch('/engine_wasm_session.wasm')).arrayBuffer());
+
+const job = openCoreJob(module, game_data);
+installRunBackend({ core: job, periodic_stock: true });
+try {
+    const result = generateClockForConfig(config);
+    console.log(result.blueprint.label);
+} finally {
+    installRunBackend(undefined);
+    job.close();
+}
 ```
 
 
