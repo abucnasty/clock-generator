@@ -110,8 +110,7 @@ fn configured_controls_keep_the_own_clock_window_across_a_fractional_period() {
         kind: "by-product",
         modulus: 1280.0 / 9.0,
         own_clock: false,
-        start: 6.0,
-        end: 10.0,
+        windows: vec![(6.0, 10.0)],
     };
     let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
     world.inserters[0].control = planning::unplanned_clock(&clock).unwrap();

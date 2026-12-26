@@ -30,6 +30,7 @@ describe("a build of copies with inserters that carry only fuel", () => {
         const lanes = checkedLanesOf({ config, holds: true, judged: sharedLaneCheckRead(verdict.lane_check), window_cycle_ticks,
             copies_trial: verdict.copies_trial, judged_config: verdict.judgedConfig(), logger: quiet });
         expect(lanes?.rows.filter(row => row.belt_id === 1).map(row => row.state.kind)).toEqual([state, state]);
-        if (open) expect(verdict.copies_trial).toMatchObject({ survives: true, lanes: ["1/1", "1/2"], recovered_after_window_cycles: 10 });
+        // The expected 12 is the number of the same build with a filter on each of the three inserters, because each of them now takes one item only.
+        if (open) expect(verdict.copies_trial).toMatchObject({ survives: true, lanes: ["1/1", "1/2"], recovered_after_window_cycles: 12 });
     });
 });

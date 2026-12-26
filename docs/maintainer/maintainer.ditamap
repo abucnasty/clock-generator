@@ -9,5 +9,6 @@
   <topicref href="redeploy-the-site-by-hand.md" format="mdita" type="task"/>
   <topicref href="move-the-site-to-cloudflare.md" format="mdita" type="task"/>
   <topicref href="workflow-variables-and-secrets.md" format="mdita" type="reference"/>
+  <topicref href="repeat-certificate.md" format="mdita" type="concept"/>
   <topicref href="configuration-file-fields.md" format="mdita" type="reference"/>
 </map>

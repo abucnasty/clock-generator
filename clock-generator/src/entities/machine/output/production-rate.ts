@@ -1,6 +1,6 @@
 import { type ItemRef } from "../../../data/item-ref";
-import Fraction, { fraction } from "../../../data-types/fraction";
-import { TICKS_PER_SECOND, Percentage } from "../../../data-types";
+import Fraction from "../../../data-types/fraction";
+import { TICKS_PER_SECOND } from "../../../data-types";
 import { CraftingRate } from "../traits";
 import { ItemName } from "../../../data";
 
@@ -38,14 +38,9 @@ function fromItemsPerTick(item: ItemName, rate_per_tick: Fraction): ProductionRa
     };
 }
 
-function fromCraftingRate(item: ItemName, crafting_rate: CraftingRate, productivity: Percentage) {
-    const rate_per_second = fraction(crafting_rate.amount_per_second)
-        .multiply(
-            fraction(1).add(
-                fraction(productivity.value).divide(100)
-            )
-        );
-    return fromItemsPerSecond(item, rate_per_second);
+/** The rate of a product that a craft makes `amount_per_craft` of, its productivity included */
+function fromCraftingRate(item: ItemName, crafting_rate: CraftingRate, amount_per_craft: Fraction): ProductionRate {
+    return fromItemsPerSecond(item, CraftingRate.perSecondOf(crafting_rate, amount_per_craft));
 }
 
 export const ProductionRate = {

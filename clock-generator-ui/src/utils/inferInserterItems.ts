@@ -100,6 +100,23 @@ function filtersTake(inserter: InserterFormData, item: ItemRef): boolean {
 }
 
 /**
+ * Whether an inserter whose filter names the fuel can take it from a container that other chests supply: the engine follows
+ * a fuel back through any number of them, while `sourceItemsOf` lists only the starting contents of the last one
+ */
+export function takesFuelThroughChests(inserter: InserterFormData, fuel: ItemRef, itemsFrom: (source: EntityRef) => ItemRef[],
+    inserters: readonly InserterFormData[]): boolean {
+    const named = inserter.filter_mode !== 'blacklist' && inserter.filters?.some(entry => sameItem(entry, fuel));
+    const visited = new Set<number>();
+    const holds = (source: EntityRef): boolean => {
+        if (itemsFrom(source).some(item => sameItem(item, fuel))) return true;
+        if (source.type !== 'chest' || visited.has(source.id)) return false;
+        visited.add(source.id);
+        return inserters.some(it => it.sink.type === 'chest' && it.sink.id === source.id && filtersTake(it, fuel) && holds(it.source));
+    };
+    return Boolean(named) && holds(inserter.source);
+}
+
+/**
  * The fuel a burner machine takes, as the engine's `machineFuelOf` picks it: the one it names, else the first of its
  * burner's fuels that an inserter brings to it, else the first of them
  */

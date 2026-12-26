@@ -216,6 +216,14 @@ describe('the gap between copies', () => {
             expect(screen.queryByRole('status')?.textContent ?? null).toBe(says);
         });
 
+    it.each([
+        ['on a diagonal, as text', { x: 4, y: 6 }, 'Next copy stands4 tiles east and 6 tiles southof this one'],
+        ['in one direction, as fields', { x: 12, y: 0 }, 'Next copy standstileseastof this one'],
+    ])('says "tiles" once for a next copy %s', (_where, copy_offset, says) => {
+        form({ setpoint: { copies: 7, copy_offset } });
+        expect(screen.getByText('Next copy stands').parentElement!.textContent.replace(/\u200b/g, '')).toBe(says);
+    });
+
     const tilesField = () => document.getElementById(ELEMENT_IDS.targetCopyOffset);
 
     it('reports the side picked in the field named for it', async () => {

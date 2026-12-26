@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, Option } from "clock-generator/light";
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
@@ -15,6 +15,7 @@ import { encodeShareLink } from '@/test/shareLink';
 import { decodeShareLink, readShareHash } from '../utils/shareLink';
 import type { EngineQuery } from '../worker/types';
 import { RESEARCH_LINE } from '../utils/researchLine';
+import { openProfileStore } from '../utils/researchProfiles';
 import { BuildResearchLine } from './BuildResearchLine';
 
 const data = JSON.parse(factorioData) as FactorioData;
@@ -257,6 +258,63 @@ describe('the research line of an open build', () => {
         await user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
         await user.click(await screen.findByRole('option', { name: /All research/ }));
         expect(await screen.findByRole('dialog', { name: RESEARCH_LINE.questionTitle })).toBeDefined();
+        expect(onApply).not.toHaveBeenCalled();
+    });
+
+    /** Picks a profile whose answer is held back until the function that it gives is called */
+    const pickHeld = async (user: ReturnType<typeof show>['user'], name: RegExp) => {
+        let release!: () => void;
+        slow.next = new Promise(resolve => { release = resolve; });
+        await user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
+        await user.click(await screen.findByRole('option', { name }));
+        return async () => { release(); await settled(); };
+    };
+
+    it('drops the answer for a build that was edited after the choice', async () => {
+        const form = pastedIron(), { storage } = memory();
+        const view = show(<BuildResearchLine form={form} onApply={onApply} storage={storage} />);
+        await settled();
+        const release = await pickHeld(view.user, /^All research/);
+        view.rerender(<BuildResearchLine form={{ ...form, setpoint: { ...form.setpoint, copies: 2 } }} onApply={onApply} storage={storage} />);
+        await release();
+        expect(onApply).not.toHaveBeenCalled();
+        expect(screen.getByRole('combobox', { name: RESEARCH_LINE.label }).textContent).toBe('No research');
+    });
+
+    it.each(['first', 'last'])('uses the last of two choices when its answer comes %s', async order => {
+        const form = pastedIron({ profile: 'My base', template: null, bonuses: none });
+        const { user } = show(<BuildResearchLine form={form} onApply={onApply} storage={memory().storage} />);
+        await settled();
+        const releases = [await pickHeld(user, /^All research/), await pickHeld(user, /^No research/)];
+        for (const release of order === 'first' ? releases.reverse() : releases) await release();
+        expect(onApply.mock.calls.map(([next]) => next.research!.profile)).toEqual(['No research']);
+    });
+
+    it('counts the profile that the build has as the last choice when it is picked again before the answer', async () => {
+        const { storage } = memory();
+        const { user } = show(<BuildResearchLine form={pastedIron()} onApply={onApply} storage={storage} />);
+        await settled();
+        const release = await pickHeld(user, /^All research/);
+        await user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
+        await user.click(await screen.findByRole('option', { name: /^No research/ }));
+        await release();
+        expect(onApply).not.toHaveBeenCalled();
+        const profiles = openProfileStore(storage);
+        expect(profiles.find(profiles.startingId())!.name).toBe('No research');
+    });
+
+    it('closes the question when the build under it changes, and does not ask again when the build is as before', async () => {
+        const form = pastedIron(), { storage } = memory();
+        form.drills = { configs: form.drills!.configs.map(drill => ({ ...drill, productivity: drill.productivity + 5 })) };
+        const view = show(<BuildResearchLine form={form} onApply={onApply} storage={storage} />);
+        await view.user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
+        await view.user.click(await screen.findByRole('option', { name: /^All research/ }));
+        await screen.findByRole('dialog', { name: RESEARCH_LINE.questionTitle });
+        view.rerender(<BuildResearchLine form={{ ...form }} onApply={onApply} storage={storage} />);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        view.rerender(<BuildResearchLine form={form} onApply={onApply} storage={storage} />);
+        await settled();
+        expect(screen.queryByRole('dialog')).toBeNull();
         expect(onApply).not.toHaveBeenCalled();
     });
 

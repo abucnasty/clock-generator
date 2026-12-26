@@ -16,7 +16,6 @@ import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, Paste
 import { DENSE_ALERT } from './preview/denseAlert';
 import { ImportChoices } from './preview/ImportChoices';
 import { PlanAs } from './preview/PlanAs';
-import { machineNumbersOf, overridesInEveryCopy } from './preview/pendingImport';
 
 /** A window this narrow takes the whole screen for the dialog */
 const NARROW = '(max-width: 699.95px)';
@@ -55,7 +54,7 @@ export function BlueprintConfirmDialog({
 }: ConfigImportConfirmDialogProps) {
     const {
         pending_import, setPlanned, blueprint, product_mode, section_product_mode, blueprint_ask_out, section_copies,
-        structure, plan_as, plan_preview, setpoint_prompt, manual_plan, selected_plan,
+        structure, plan_as, plan_preview, setpoint_prompt, plan_overrides, selected_plan,
         notes_shown_as_causes, ground_inserters, imported_copies, asked_copies, paste_item_names, unit_outline, setLaneRateDrafts,
     } = state;
     const narrow = useMediaQuery(NARROW);
@@ -121,16 +120,9 @@ export function BlueprintConfirmDialog({
                     {pending_import?.blueprint && plan_preview && (plan_as || structure) && <PlanAs config={plan_preview} checked={plan_as}
                         structure={structure} setpoint_prompt={setpoint_prompt} selected={selected_plan}
                         onSelect={plan => {
-                            // back to Whole build, a value typed under the plan goes to that machine in every copy; any other change of the plan drops it
-                            if (plan === null && pending_import.blueprint) {
-                                const { overrides: current, pasted } = pending_import.blueprint;
-                                const carried = selected_plan && manual_plan && Object.keys(manual_plan.overrides).length > 0
-                                    ? overridesInEveryCopy(selected_plan, manual_plan.overrides, pending_import.machines, machineNumbersOf(pasted)) : null;
-                                if (carried || section_copies !== undefined) changeBlueprint({
-                                    ...(section_copies !== undefined && { prefer_whole_section: true }),
-                                    ...(carried && { overrides: { ...current, ...Object.fromEntries(Object.entries(carried).map(([number, values]) =>
-                                        [number, { ...current[Number(number)], ...values }])) } }),
-                                });
+                            // back to Whole build, the change carries what was typed under the plan; another split drops it
+                            if (plan === null && (section_copies !== undefined || Object.keys(plan_overrides).length > 0)) {
+                                changeBlueprint(section_copies !== undefined ? { prefer_whole_section: true } : {});
                             }
                             setPlanned(plan ? { source: pending_import, plan, overrides: {} } : null);
                         }} />}

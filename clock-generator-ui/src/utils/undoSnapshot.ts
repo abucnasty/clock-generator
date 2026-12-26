@@ -4,6 +4,7 @@ import { itemTitle } from './buildLibrary';
 import { removeEntity, reorderEntity } from './configForm/rowEdits';
 import { CHEST_TYPE_LABELS, type ConfigFormData, type EntityKind } from './configForm/formData';
 import { chestLabel, entityListLabel, idList, nameInSentence, PLURAL_LABELS } from './entityLabel';
+import { isFluidSetpoint } from './fluids';
 import type { MessageInput } from './messages';
 import type { ExampleBuild } from './exampleBuilds';
 
@@ -92,7 +93,7 @@ const itemsOf = (form: ConfigFormData, kind: EntityKind): { id: number; _uuid: s
 /** A fallback for ordinary form edits; destructive actions keep their more specific messages. */
 export function describeConfigEdit(before: ConfigFormData, after: ConfigFormData): { message: string; key: string } {
     const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
-    const TARGET_FIELDS = { item: 'target recipe', items_per_second: 'Items per Second', copies: 'Copies', counts: 'Counts' } as const;
+    const TARGET_FIELDS = { item: 'setpoint item', items_per_second: isFluidSetpoint(after.setpoint) ? 'Fluid per Second' : 'Items per Second', copies: 'Copies', counts: 'Counts' } as const;
     for (const field of Object.keys(TARGET_FIELDS) as (keyof typeof TARGET_FIELDS)[]) {
         if (changed(canonicalRate(before).setpoint[field], canonicalRate(after).setpoint[field])) {
             return { message: `Updated ${TARGET_FIELDS[field]}.`, key: `target:${field}` };

@@ -124,6 +124,8 @@ struct SchedulerKey {
     active: Vec<(usize, bool)>,
     remaining: Option<Vec<usize>>,
     channels: Vec<(usize, Vec<usize>)>,
+    /// Which of several drills at one container fills next (`Scheduling::drill_turns`)
+    drill_turns: Vec<(Vec<usize>, Vec<usize>)>,
     leaving: Vec<usize>,
     updating: Option<(usize, bool)>,
 }
@@ -157,10 +159,11 @@ impl StateKey {
         let drills = self.drills.iter().map(|d| slice_bytes(&d.held)).sum::<usize>();
         let scheduler = &self.scheduler;
         let channels = scheduler.channels.iter().map(|(_, channel)| slice_bytes(channel)).sum::<usize>();
+        let turns = scheduler.drill_turns.iter().map(|(asleep, acting)| slice_bytes(asleep) + slice_bytes(acting)).sum::<usize>();
         slice_bytes(&self.belts) + slice_bytes(&self.fluid_stock) + slice_bytes(&self.containers) + containers
             + slice_bytes(&self.machines) + machines + slice_bytes(&self.hands) + hands + slice_bytes(&self.drills) + drills
             + slice_bytes(&scheduler.active) + scheduler.remaining.as_deref().map_or(0, slice_bytes)
-            + slice_bytes(&scheduler.channels) + channels + slice_bytes(&scheduler.leaving)
+            + slice_bytes(&scheduler.channels) + channels + slice_bytes(&scheduler.drill_turns) + turns + slice_bytes(&scheduler.leaving)
             + slice_bytes(&self.controls) + slice_bytes(&self.disturbances)
     }
 }
@@ -416,9 +419,10 @@ fn project_advanced(
                 .enumerate()
                 .filter(|(_, channel)| channel.size > 0)
                 .map(|(i, _)| (i, s.waiters(i)))
-                // a list that holds only drills: their state stands with each drill, and their place changes nothing
+                // a list that holds only drills
                 .filter(|(_, waiters)| !waiters.is_empty())
                 .collect(),
+            drill_turns: s.drill_turns(),
             leaving: s.members.iter().enumerate().filter_map(|(i, m)| m.leaving.then_some(i)).collect(),
             updating: s.updating.map(|i| {
                 (
@@ -766,6 +770,10 @@ impl StateKey {
         row.extend(s.leaving.iter().map(|&i| i as u64 + 1));
         row.push(0);
         optional(&mut row, s.updating.map(|(i, picked)| [i as u64, picked as u64]));
+        for (asleep, acting) in &s.drill_turns {
+            ids(&mut row, asleep);
+            ids(&mut row, acting);
+        }
         emit(&row);
     }
 }
@@ -952,7 +960,7 @@ mod drill_tests {
         });
         let mut lane = SharedLane::empty_from_producer(32.0, 4.0, 4096.0);
         assert!(lane.place_produced_stack(world.tick, 0.0, 4.0));
-        lane.feeders.push(Feeder { spot: 0.0, hand_items: 4.0, rotation_ticks: 4.0, away_ticks: 8.0, hand: 0.0, away: 0.0 });
+        lane.feeders.push(Feeder { spot: 0.0, hand_items: 4.0, drop_items: 4.0, rotation_ticks: 4.0, away_ticks: 8.0, hand: 0.0, away: 0.0 });
         world.belts.shared_lanes.push(lane);
         let project = |world: &mut World, read: fn(&mut World, &mut StateKey, &mut Vec<f64>) -> Result<(), String>| {
             let (mut key, mut raw) = (StateKey::default(), Vec::new());
@@ -1307,6 +1315,7 @@ mod proof_ledger_tests {
             plain_lane.feeders.push(Feeder {
                 spot: 0.0,
                 hand_items: 4.0,
+                drop_items: 4.0,
                 rotation_ticks: 4.0,
                 away_ticks: 8.0,
                 hand: 2.0,

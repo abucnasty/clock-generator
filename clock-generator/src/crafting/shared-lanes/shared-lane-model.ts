@@ -1,4 +1,3 @@
-import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { type WindowCycle } from "../../common/subtick-window-cycle";
 import assert from "../../common/assert";
@@ -7,7 +6,8 @@ import { Config } from "../../config";
 import { feedersFromOutside, outsideSupplyOf, withoutOutsideSupply } from "../../config/outside-supply";
 import { TargetType } from "../../common/enable-control-types";
 import { EntityId } from "../../entities";
-import { fullResearchHandSize, inserterSpecFor, rotationTicks } from "../../entities/inserter/metadata/inserter-spec";
+import { beltDropSize, effectiveHandSize } from "../../entities/inserter/inserter";
+import { configuredHandSize, inserterSpecFor, rotationTicks } from "../../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../../entities/inserter/metadata/inserter-type";
 import { SharedLaneFeeder } from "./lane-feeder";
 import { FactorioDataService, ItemName } from "../../data";
@@ -18,7 +18,7 @@ import { OpenRange } from "../../data-types";
 import { clockSeamInputs, type ClockTrialOptions } from "../trial/trial-core";
 import { copiesLossRun, copiesTakesRun } from "../plan/run-backend";
 import type { RunOptions } from "../plan/unclocked-run-types";
-import { alongFlow, laneHasPathPositions, pathPositionOf } from "./shared-lane-lanes";
+import { alongFlow, laneHasPathPositions, pathPositionOf, takersOf } from "./shared-lane-lanes";
 import type { DisturbanceTrialOptions, LossOutcome } from "../trial/disturbance-trial";
 import { dropSpotLaneOf } from "../../common/belt-drop-spot";
 
@@ -118,9 +118,9 @@ export function laneFeedersOfConfig(config: Config): LaneFeeders {
  * The feeders of a lane: the config's outside supply (outside-supply.ts, inserters from a chest nothing drops into) that
  * drops onto the lane, with a drop spot (`drop`) on it. They stand once for the row, upstream of copy 1: the most upstream
  * one at the lane's entry (its `supply_tiles` before copy 1's pickup), the others downstream of it by the distance between
- * their drop positions. Each one's arm is its prototype's and quality's (`rotationTicks`), and its hand is its stack size
- * or what all research gives. Empty where the config states none, or one without a drop spot on the lane: the lane then
- * takes its items as a flow at its supply rate. So does a lane that an inserter with enable windows of its own drops onto:
+ * their drop positions. Each one's arm is its prototype's and quality's (`rotationTicks`), and its hand and what it puts
+ * down at once are those of its kind on the lane (`effectiveHandSize`, `beltDropSize`). Empty where the config states
+ * none, or one without a drop spot on the lane: the lane then takes its items as a flow at its supply rate. So does a lane that an inserter with enable windows of its own drops onto:
  * that one is part of every copy, and the feeders beside it alone would give the lane less than it states.
  */
 export function laneFeedersOf(config: Config, belt_id: number, lane: 1 | 2): SharedLaneFeeder[] {
@@ -131,12 +131,15 @@ export function laneFeedersOf(config: Config, belt_id: number, lane: 1 | 2): Sha
         && inserter.sink.type === TargetType.BELT && inserter.sink.drop !== undefined
         ? [{ inserter, position: inserter.sink.drop.position }] : []);
     const part_of_the_build = [...feedersFromOutside(config).inserters].some(index => !supply.inserters.has(index) && dropsOntoLane(config.inserters[index]));
-    if (on_lane.length === 0 || part_of_the_build) return [];
+    const lane_config = config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1];
+    const item = lane_config?.ingredient;
+    if (on_lane.length === 0 || part_of_the_build || lane_config === undefined || item === undefined || item === null) return [];
     const upstream = Math.min(...on_lane.map(it => it.position));
     return on_lane.sort((a, b) => a.position - b.position).map(({ inserter, position }) => {
         const prototype = inserter.prototype ?? InserterType.STACK_INSERTER, quality = inserter.quality ?? DEFAULT_INSERTER_QUALITY;
+        const drop_items = beltDropSize(prototype, lane_config.stack_size);
         return {
-            spot_tiles: position - upstream, hand_items: inserter.stack_size ?? fullResearchHandSize(prototype),
+            spot_tiles: position - upstream, hand_items: effectiveHandSize(configuredHandSize(inserter), item, drop_items), drop_items,
             rotation_ticks: rotationTicks(prototype, quality), pickup_ticks: inserterSpecFor(prototype, quality).machine.pickup.ticks,
         };
     });
@@ -177,12 +180,6 @@ function copyWidthTiles(config: Config): number {
     const known = [...machines, ...drills];
     if (known.length > 0) return Math.max(...known);
     return Math.min(...[...FactorioDataService.getAllCraftingMachines(), ...FactorioDataService.getAllMiningDrills()].map(longerSide));
-}
-
-/** Whether an inserter that takes from a belt takes the lane's item, by its filters */
-function takesItem(inserter: Config["inserters"][number], item: ItemRef): boolean {
-    return inserter.filters === undefined || inserter.filters.length === 0
-        || (inserter.filter_mode === "blacklist" ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item)));
 }
 
 /**
@@ -255,8 +252,7 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
         const item = belt?.lanes[lane - 1]?.ingredient;
         if (belt === undefined || item === undefined || item === null) return [];
         const along = (position: { x: number; y: number }) => alongFlow(position, flow);
-        const of_lane = config.inserters.flatMap((inserter, index) => inserter.source.type === "belt" && inserter.source.id === belt_id && takesItem(inserter, item)
-            ? [{ inserter, index }] : []);
+        const of_lane = takersOf(config, belt_id, lane);
         if (of_lane.length === 0) return [];
         const path_ordered = laneHasPathPositions(config, belt_id, lane);
         const positioned = of_lane.every(({ inserter }) => inserter.position !== undefined);

@@ -1,10 +1,11 @@
-import { ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
+import { isItemRef, ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import { Box, Button, Typography } from '@mui/material';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { RecipeLookup } from '../worker/types';
 import { useGameNames } from '../hooks/useGameNames';
-import { sourceItemsOf } from '../utils/inferInserterItems';
+import { sourceItemsOf, takesFuelThroughChests } from '../utils/inferInserterItems';
+import type { InserterFormData } from '@/utils/configForm/formData';
 import type { ResultTargetBuild } from '../utils/resultTarget';
 import { entityLabelIn } from '../utils/entityLabel';
 import { GameName } from '@/controls/GameName';
@@ -16,6 +17,10 @@ interface InputRoutesPanelProps {
     getRecipeInfo?: RecipeLookup;
     /** Recipe ingredients plus fuel, when known. */
     inputs: readonly ItemRef[];
+    /** The fuel among the inputs, when known */
+    fuel?: ItemRef;
+    /** While the machine's fuel is not known: whether it can be this item, which is then not called unassigned */
+    mayBeFuel?: (item: ItemRef) => boolean;
     /** Null means route evidence has not been provided; an unavailable summary stays unavailable. */
     transfers: readonly OutputTransferSummary[] | null;
     loading?: boolean;
@@ -24,7 +29,7 @@ interface InputRoutesPanelProps {
 
 type Route = { item: ItemRef | null; label: string; detail: string; inserter_id?: number; inferred?: boolean };
 
-export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, transfers, loading = false, onEditInserter }: InputRoutesPanelProps) {
+export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, fuel, mayBeFuel, transfers, loading = false, onEditInserter }: InputRoutesPanelProps) {
     const { itemLabel } = useGameNames();
     const labelTarget = (target: { type: 'machine' | 'belt' | 'chest'; id: number }) => entityLabelIn(build.chests, target.type, target.id);
     const known_items = new ItemSet(inputs);
@@ -52,17 +57,20 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, tra
         }
     }
 
+    // While the engine is asked for the routes, a connection whose route only it can name is not called unassigned.
+    const routes_asked = transfers === null && loading;
+
     // Configured physical output/drop targets remain visible when their evidence DTO is absent, but are never treated
     // as accepted routes without an engine result saying so.
     for (const machine of build.machines) if (machine.result_target?.type === 'machine' && machine.result_target.id === machine_id
         && !(transfers ?? []).some(summary => summary.source.type === 'machine' && summary.source.id === machine.id)) {
         unavailable = true;
-        unassigned.push({ item: null, label: 'Configured direct output', detail: `${entityLabel('machine', machine.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
+        if (!routes_asked) unassigned.push({ item: null, label: 'Configured direct output', detail: `${entityLabel('machine', machine.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
     }
     for (const drill of build.drills) if (drill.target.type === 'machine' && drill.target.id === machine_id
         && !(transfers ?? []).some(summary => summary.source.type === 'drill' && summary.source.id === drill.id)) {
         unavailable = true;
-        unassigned.push({ item: null, label: 'Configured drill drop', detail: `${entityLabel('drill', drill.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
+        if (!routes_asked) unassigned.push({ item: null, label: 'Configured drill drop', detail: `${entityLabel('drill', drill.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
     }
 
     // Engine route facts are authoritative for machine-output sources. Other configured sources are visibly inferred
@@ -79,10 +87,14 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, tra
                 if (!found) unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · ${summary.status === 'unavailable' ? 'other item routes unavailable' : 'no item route reported'}`, inserter_id: inserter.id });
                 continue;
             }
-            unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · item route unavailable`, inserter_id: inserter.id });
+            if (!routes_asked) unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · item route unavailable`, inserter_id: inserter.id });
             continue;
         }
-        const source = sourceItemsOf(inserter.source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
+        const itemsFrom = (source: InserterFormData['source']) => sourceItemsOf(source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
+        const source = itemsFrom(inserter.source);
+        // While the fuel is not known, each item of the filter that can be it is traced as the fuel would be.
+        for (const item of fuel ? [fuel] : (inserter.filters ?? []).filter(isItemRef).filter(entry => mayBeFuel?.(entry)))
+            if (!source.some(entry => sameItem(entry, item)) && takesFuelThroughChests(inserter, item, itemsFrom, build.inserters)) source.push(item);
         if (source.length === 0) {
             unassigned.push({ item: null, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machine_id)} · source items unavailable or none inferred`, inserter_id: inserter.id });
             continue;
@@ -98,6 +110,8 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, tra
             else if (!known_items.has(item)) unassigned.push({ item, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machine_id)} · item not in known inputs`, inserter_id: inserter.id, inferred: true });
         }
     }
+
+    const shown_unassigned = unassigned.filter(route => route.item === null || !mayBeFuel?.(route.item));
 
     return <Box>
         <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 0.5 }}>Configured connections; timing and throughput are checked separately.</Typography>
@@ -116,8 +130,8 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, tra
                 </Box>
             </Box>;
         })}
-        {unassigned.length > 0 && <Box sx={{ mt: 1 }}><Typography variant="body2" sx={{ fontWeight: 600 }}>Unassigned configured connections</Typography>
-            {unassigned.map((route, index) => <Box key={`${route.inserter_id}-${index}`} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+        {shown_unassigned.length > 0 && <Box sx={{ mt: 1 }}><Typography variant="body2" sx={{ fontWeight: 600 }}>Unassigned configured connections</Typography>
+            {shown_unassigned.map((route, index) => <Box key={`${route.inserter_id}-${index}`} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
                 <Typography variant="body2" color="textSecondary">{route.item && <><GameName id={route.item} icon_size={16} /> · </>}{route.label}: {route.detail}</Typography>
                 {route.inserter_id !== undefined && onEditInserter && <Button size="small" sx={{ minHeight: 26, p: 0 }} onClick={() => onEditInserter(route.inserter_id!)} aria-label={`Edit ${entityLabel('inserter', route.inserter_id)}`}><ArrowForward sx={{ fontSize: 14, mr: 0.25 }} />{entityLabel('inserter', route.inserter_id)}</Button>}
             </Box>)}</Box>}

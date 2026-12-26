@@ -27,9 +27,9 @@ runs, where the first hand is judged, and 1,908 in the five later ones (`landing
 which the hand waited (851 on turbo, 599 on express, 420 on fast and 261 on normal belts). They are in `recorded-landings.json.zst`, in `clock-generator-core/crates/core/tests/fixtures/`. They come from
 straight belts and bends, not from underground ends. They are single ticks with the stacks near the drop spot, not whole runs.
 
-**The kinds this sweep measures.** When it was recorded, the engine refused a belt pickup for every kind but the legendary stack inserter.
-Now every electric inserter can [take from a belt](../game-data-and-scope.md#pickups-from-a-belt). The other
-kinds worked on chests and machines, and dropped on belts, which is what this sweep measures: the **inserter, long-handed inserter, fast
+**The kinds that the engine takes at a belt pickup.** All five electric inserters at all five qualities take from a belt, in the combinations
+that [Pickups from a belt](../game-data-and-scope.md#pickups-from-a-belt) lists (`PLACES` in `clock-generator-core/crates/core/src/build/belt_pickup_keys.rs`).
+All five drop on belts, which is what this sweep measures: the **inserter, long-handed inserter, fast
 inserter, bulk inserter and stack inserter, each at any of the five qualities** (the five prototypes of the game data less the burner
 inserter). A drop onto a belt is not refused for any of them.
 

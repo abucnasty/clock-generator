@@ -12,7 +12,7 @@ import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
 import { withRoomForRandomAmounts } from "../plan/unclocked-run";
 import { unclockedRun } from "../plan/unclocked-run-build";
 import { withInserterClocks } from "../plan/unclocked-run-helpers";
-import { type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run-types";
+import { serializeInserterClocks, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run-types";
 import { primitive_recovery_rows, type PrimitiveRoundRobinPollingAttemptReport, type PrimitiveRoundRobinPollingPolicy } from "./round-robin-polling-primitive-policy";
 import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
@@ -90,8 +90,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
     assert(canonicalVerificationJson(transfer_plan) === canonicalVerificationJson(construction.transfer_plan), "primitive transfer facts changed");
     const registry = run.entity_registry;
     const clocks = unplannedInserterClocks(registry, construction.window_cycle_ticks);
-    const retained = Object.fromEntries([...clocks].map(([id, clock]) => [id, { kind: clock.kind, modulus: clock.modulus,
-        own_clock: clock.own_clock === true, window: { start: clock.window.start_inclusive, end: clock.window.end_inclusive } }]));
+    const retained = serializeInserterClocks(clocks) ?? {};
     assert(canonicalVerificationJson(retained) === canonicalVerificationJson(construction.retained_clocks), "primitive by-product controls changed");
     const target = TargetProductionRate.fromConfig(config.setpoint);
     const output_paths = registry.getAll().filter(Entity.isMachine)

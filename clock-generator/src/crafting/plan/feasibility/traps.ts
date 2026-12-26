@@ -14,7 +14,7 @@ import { sameItem, type ItemRef } from "../../../data/item-ref";
 import { FeasibilityIssue } from "../../../config";
 import type { InserterEdge } from "../../../data-types/planner-facts";
 import type { GraphEdge } from "../../../data-types/planner-graph";
-import { BuildView, DemandResult, nodeKeyOf, resultMustLeaveByEdge } from "./demand";
+import { BuildView, DemandResult, leaks, nodeKeyOf, resultMustLeaveByEdge } from "./demand";
 
 /** The number of an entity key, "inserter:6" -> 6 */
 export const numberOf = (key: string): number => Number(key.split("/")[0].split(":")[1]);
@@ -36,18 +36,6 @@ export interface TrappedResult {
     readonly ends: readonly string[];
     /** The moves go round: no port past the first is one nothing takes it out of */
     readonly loop: boolean;
-}
-
-/**
- * Whether an item an edge carries leaves the build or is used up: the edge is terminal, it drops into a machine (which
- * takes it in as an ingredient or fuel: `lands_in` is not null), or into a port it leaves from in turn
- */
-export function leaks(view: BuildView, edge: GraphEdge, seen: Set<string>): boolean {
-    if (edge.terminal !== null) return true;
-    if (!edge.to.includes("#")) return true;
-    if (seen.has(edge.to)) return false;
-    seen.add(edge.to);
-    return (view.out_of.get(edge.to) ?? []).some(out => sameItem(out.item, edge.item) && leaks(view, out, seen));
 }
 
 /**
@@ -76,7 +64,7 @@ function trailOf(view: BuildView, item: ItemRef, first: string): { moves: GraphE
 
 /**
  * The results of every machine that cannot leave it for good (S1), in node order. A result that spoils is left out: it
- * can leave as its spoil, so it does not hold its machine back (as `machineCapacityOf`, checks.ts).
+ * can leave as its spoil, so it does not hold its machine back (as `machineCapacityOf`, demand.ts).
  */
 export function trappedResultsOf(view: BuildView): TrappedResult[] {
     const trapped: TrappedResult[] = [];

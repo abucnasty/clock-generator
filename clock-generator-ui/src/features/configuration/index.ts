@@ -2,6 +2,7 @@
 export { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog } from './editor/useEntityEditDialog';
 export { SetpointForm } from './SetpointForm';
 export { InsertersForm } from './editor/inserters/InsertersForm';
+export { hasAutomaticFuel, useMachineRowFuels } from './editor/machines/machineDetails';
 export { MachinesForm } from './editor/machines/MachinesForm';
 export { BeltsForm } from './editor/belts/BeltsForm';
 export { ChestsForm } from './list/ChestsForm';
