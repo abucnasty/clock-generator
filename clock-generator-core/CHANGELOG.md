@@ -123,6 +123,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - recording: a raw record has room for every stack that drops can put on a lane
 - simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
 - simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
+- execution: loss trials count the watched exports of a fluid target from their inserters, not from machines
 - simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
