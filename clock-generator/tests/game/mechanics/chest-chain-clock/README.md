@@ -1,4 +1,4 @@
-# The clock of the productivity module chain tightened twice
+# The clock of the productivity module chain after its second tightening
 
 The productivity module chain with the clock the generator selects after its second tightening, one copy, in two games. Neither is
 recorded yet.
@@ -13,6 +13,6 @@ CHEST_CHAIN_CAPTURE_DIR=.scratch/chest-chain-clock npm run test:game -- tests/ga
 CHEST_CHAIN_CAPTURE_DIR=.scratch/chest-chain-clock npm run test:game -- tests/game/mechanics/chest-chain-clock/losses.game.test.ts
 ```
 
-Each keeps its recording in one file, `long-run.json.zst` or `losses.json.zst`, and fails without the folder or without the game. A long run is not repeated in the same
-folder. Both stop before the game when the generator makes another clock than the one named in
+Each keeps its recording in one file, `long-run.json.zst` or `losses.json.zst`, and fails without the folder or without the game. Neither
+is repeated in the same folder. Both stop before the game when the generator makes another clock than the one named in
 [productivity-module-80-chest-chain-long-run.ts](../../builds/productivity-module-80-chest-chain-long-run.ts).
