@@ -734,7 +734,7 @@
             "per_tick": 0.3941466666666667
           }
         ],
-        "insertion_duration_ticks": 14.715334393288451,
+        "insertion_duration_ticks": 14.715334393288453,
         "crafts_per_second": {
           "numerator": 7390250000000001,
           "denominator": 312500000000000
@@ -757,8 +757,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 5912200000000001,
-              "denominator": 50000000000000
+              "numerator": 7390250000000001,
+              "denominator": 62500000000000
             },
             "main": true,
             "stochastic": false
@@ -778,8 +778,8 @@
               "denominator": 2
             },
             "per_second": {
-              "numerator": 2956099904920,
-              "denominator": 249999991959
+              "numerator": 7390250000000001,
+              "denominator": 625000000000000
             },
             "main": false,
             "stochastic": true

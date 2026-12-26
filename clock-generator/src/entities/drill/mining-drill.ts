@@ -108,7 +108,7 @@ function createFromConfig(config: MiningDrillConfig): MiningDrill {
 
     const productivity = new Percentage(config.productivity)
     const item = itemRef(resource.minable.result, config.mined_item_name.quality);
-    const production_rate = ProductionRate.fromCraftingRate(item, crafting_rate, productivity)
+    const production_rate = ProductionRate.fromCraftingRate(item, crafting_rate, fraction(1).add(fraction(config.productivity).divide(100)))
 
     return create({
         productivity,

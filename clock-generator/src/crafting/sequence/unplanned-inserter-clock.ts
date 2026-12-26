@@ -332,6 +332,9 @@ function roomForByProduct({ output_block, ingredient }: MachineOutput, hand: num
     return Math.max(Math.min(hand, room), 1);
 }
 
+/** Whole ticks in which a machine makes `items`. A speed is a decimal, so a time a hair under a whole tick is that tick. */
+const ticksToMake = (items: number, rate_per_tick: number): number => Math.floor(items / rate_per_tick * (1 + 1e-12));
+
 /**
  * The clock of an inserter that takes by-products off a machine. The machine makes `rate` of a by-product a tick, and
  * the window repeats often enough for two things:
@@ -360,8 +363,8 @@ export function byProductClockFor(
         const rate = output.production_rate.amount_per_tick.toDecimal();
         return {
             output,
-            hand_ticks: Math.floor(hand / rate),
-            room_ticks: Math.floor(roomForByProduct(output, hand) / rate),
+            hand_ticks: ticksToMake(hand, rate),
+            room_ticks: ticksToMake(roomForByProduct(output, hand), rate),
         };
     });
     const soonest = (key: "hand_ticks" | "room_ticks") =>

@@ -1865,6 +1865,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_by_product_clock_keeps_a_whole_tick_where_the_speed_is_a_decimal() {
+        let item = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        for (speed, modulus) in [(64.51612903225806, 93.0), (61.855670103092784, 97.0), (89.55223880597015, 67.0)] {
+            let config = crate::config::config_of_value(serde_json::json!({
+                "setpoint": {"item": item("yumako-mash"), "items_per_second": 1, "copies": 1}, "belts": [],
+                "machines": [{"id": 1, "recipe": item("yumako-processing"), "crafting_speed": speed, "productivity": 0}],
+                "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}],
+                "inserters": [{"id": 1, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 2,
+                    "filters": [item("yumako-seed")], "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}}],
+            }))
+            .unwrap();
+            let b = crate::config::build_for_run(&config, &data).unwrap().plan_build();
+            let clocks = unplanned_inserter_clocks(&b, modulus, None).unwrap();
+            assert_eq!(clocks.iter().map(|c| (c.kind, c.modulus)).collect::<Vec<_>>(), [("by-product", modulus)], "a speed of {speed}");
+        }
+    }
+
     /// setpoint-rate.test.ts and output-cycle.test.ts 39-52 (master 2ed8519f): the exact arithmetic of a rate pair
     #[test]
     fn ts_exact_rate_arithmetic() {
@@ -2209,7 +2228,9 @@ fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, 
         // roomForByProduct: at most a hand; under its output block where that is less than its stack, else over a hand in the stack
         let stack = o.stack.expect("a by-product has an item stack");
         let room = hand.min(if o.blocked_at < stack { o.blocked_at - o.amount } else { stack - hand }).max(1.0);
-        limits.push(((hand / rate).floor(), (room / rate).floor()));
+        // ticksToMake: a speed is a decimal, so a time a hair under a whole tick is that tick
+        let ticks_to_make = |items: f64| (items / rate * (1.0 + 1e-12)).floor();
+        limits.push((ticks_to_make(hand), ticks_to_make(room)));
     }
     // the first of the soonest, as a strict `<` scan keeps it
     let soonest = |key: fn(&(f64, f64)) -> f64| limits[1..].iter().fold(key(&limits[0]), |m, l| if key(l) < m { key(l) } else { m });

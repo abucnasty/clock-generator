@@ -166,7 +166,7 @@
             "per_tick": 0.19136284722222222
           }
         ],
-        "insertion_duration_ticks": 39.19256067135404,
+        "insertion_duration_ticks": 39.19256067135405,
         "crafts_per_second": {
           "numerator": 4409,
           "denominator": 384
@@ -189,8 +189,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 1435221354166667,
-              "denominator": 62500000000000
+              "numerator": 4409,
+              "denominator": 192
             },
             "main": true,
             "stochastic": false
