@@ -974,6 +974,32 @@ describe("filters", () => {
         expect(notesOf(build, "filter-no-item:splitter")).toEqual([900]);
         for (const code of ["filter-no-item:filters", "filter-no-item:inventory", "filter-no-item:splitter"] as const) expect(build.notes.find((n) => n.code === code)!.please_check).toBe(true);
     });
+
+    describe.each(["car", "tank", "cargo-wagon"])("a slot filter of a %s", (vehicle) => {
+        // the steel build's wagon takes the vehicle's name; its first slot filter gets the change
+        const withFirstFilter = (change: Raw) => changed("steel", (es) => {
+            const holder = entity(es, 5);
+            holder.name = vehicle;
+            Object.assign((holder.inventory as { filters: Raw[] }).filters[0], change);
+        });
+        const slotsOf = (build: ImportBuild) => (build.chests.find((c) => c.type === vehicle) as { slot_filters: Raw[] }).slot_filters.map((s) => s.slot);
+
+        it.each([
+            ["an unknown quality", { quality: "quality-unknown" }],
+            ["a comparator other than =", { comparator: ">" }],
+        ])("is left out with a note to check it when it has %s", (_, change) => {
+            const build = withFirstFilter(change);
+            expect(slotsOf(build)).not.toContain(1);
+            expect(build.notes.filter((n) => n.code === "filter-inexact-quality:inventory"))
+                .toEqual([{ code: "filter-inexact-quality:inventory", entity_number: 5, please_check: true }]);
+        });
+
+        it("is kept without a note when its quality is exact", () => {
+            const build = withFirstFilter({ quality: "rare", comparator: "=" });
+            expect(slotsOf(build)).toContain(1);
+            expect(notesOf(build, "filter-inexact-quality:inventory")).toEqual([]);
+        });
+    });
 });
 
 describe("an inserter set to take spoiled or fresh items first", () => {

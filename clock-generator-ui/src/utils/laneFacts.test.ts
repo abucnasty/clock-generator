@@ -6,6 +6,7 @@ import { ConfigSchema, FactorioDataService, laneFactsOfConfig, type Config } fro
 import { laneRolesAnswer } from '../worker/laneRoles';
 import { beltRoleLine, formLaneFactsOf, inputLaneEnds, inputLanesText, isTakenLane, laneRolesKeyOf, outputBeltSummary } from './laneFacts';
 import { rowConfig } from '../test/oneCopyBuild';
+import { suppliedBeltConfig } from '../test/suppliedBelt';
 import { laneTakersOf, takersAlongOf } from './laneTakers';
 import * as edits from './configForm/edits';
 import { updateInserter } from '@/features/configuration/editor';
@@ -91,6 +92,18 @@ describe('formLaneFactsOf', () => {
         // the setpoint's item says which items are by-products, its rate does not
         expect(laneRolesKeyOf({ ...config, setpoint: { ...config.setpoint, item: fixtureItem('iron-plate') } })).not.toBe(laneRolesKeyOf(config));
         expect(laneRolesKeyOf({ ...config, setpoint: { ...config.setpoint, items_per_second: 1 } })).toBe(laneRolesKeyOf(config));
+    });
+
+    it('keys them on what the drop spacing finds its lines by, and not on the sharing it reads there', () => {
+        const config = suppliedBeltConfig();
+        const key = laneRolesKeyOf(config);
+        expect(laneRolesKeyOf(suppliedBeltConfig({ empty_sharing: 'per_copy' }))).toBe(key);
+        expect(laneRolesKeyOf(suppliedBeltConfig({ copy_offset: { x: 0, y: 9 } }))).not.toBe(key);
+        expect(laneRolesKeyOf({ ...config, setpoint: { ...config.setpoint, copies: 1 } })).not.toBe(key);
+        const [taker, output, feeder] = config.inserters;
+        expect(laneRolesKeyOf({ ...config, inserters: [taker, output, { ...feeder, direction: 4 }] })).not.toBe(key);
+        const [lane, empty] = config.belts[0].lanes;
+        expect(laneRolesKeyOf({ ...config, belts: [{ ...config.belts[0], lanes: [lane, { ...empty, stack_size: 1 }] }] } as Config)).not.toBe(key);
     });
 });
 

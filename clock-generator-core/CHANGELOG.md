@@ -168,6 +168,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a burner lights the next fuel item in the update that empties the last one
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
 - simulation: an inserter at a bend searches the preferred lane from its first grab on
+- planning: a belt lane without an item no longer refuses a fluid setpoint with copies
 - simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
 
 ### Removed

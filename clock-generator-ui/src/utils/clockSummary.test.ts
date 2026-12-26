@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClockRanking, ClockVerdict, OscillationFacts, CheckedLanes } from 'clock-generator/browser';
-import { rateWarningOf } from './rateWarning';
+import { cardWarningOf, copyBlueprintLabelOf, rateWarningOf } from './rateWarning';
 import { startCheckSummary } from './modelAssumptions';
 import {
     REASON_WORDS,
@@ -183,6 +183,8 @@ describe('Oscillates: a clock whose long run makes the expected output on averag
             ['bins of a fractional window cycle\'s repeat', oscillation(repeatOf([[1, 432], [17, 144]]), { window_cycles_per_bin: 19, repeat_window_cycles: 26 * 19 }), 1,
                 'makes 432 then 144 items each 19 window cycles, 288 expected · repeats every 494 window cycles'],
             ['a build of more copies: the items are of one copy', oscillation(repeatOf([[1, 432], [17, 144]])), 9,
+                'one copy makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles'],
+            ['a build of half a copy: the items are of one full copy', oscillation(repeatOf([[1, 432], [17, 144]])), 0.5,
                 'one copy makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles'],
         ];
         for (const [, facts, copies, words] of cases) {
@@ -401,9 +403,24 @@ describe('the rate of a clock with a loss on a shared lane: what all the copies 
         expect(makesText(stable, 9)).toEqual({ value: '240/s', sub: 'all 9 copies' });
     });
 
-    it('does not change the status or the words beside it', () => {
-        expect(outputTermOf(takt)).toEqual({ term: SUMMARY_COPY.underproduces, detail: REASON_WORDS.target_full });
-        expect(statusOf(takt)).toEqual({ kind: 'underproduces', text: SUMMARY_COPY.underproduces, detail: REASON_WORDS.target_full });
+    it('is compared with the setpoint in the status, and in the words beside it', () => {
+        const detail = 'makes 234.07/s of 240/s';
+        expect(outputTermOf(takt)).toEqual({ term: SUMMARY_COPY.underproduces, detail });
+        expect(statusOf(takt)).toEqual({ kind: 'underproduces', text: SUMMARY_COPY.underproduces, detail });
+        // no rate of the copies: the reason of the loss, as before
+        expect(outputTermOf(older(takt))).toEqual({ term: SUMMARY_COPY.underproduces, detail: REASON_WORDS.target_full });
+    });
+
+    it.each([0, 2])('underproduces, warns and says so on Copy where one copy runs %s/s over the setpoint', rate_off_target => {
+        const alone = clock('a', { verdict: 'unstable', meets_target_rate: false, rate_off_target });
+        const lossy = withLoss(alone);
+        const measured: SummaryClock = { ...lossy, checkedLanes: { ...lossy.checkedLanes!, copies_made: { items_per_second: 210, window_cycles: 30 } } };
+        expect(statusOf(measured)).toEqual({ kind: 'underproduces', text: 'Underproduces', detail: 'makes 210/s of 240/s' });
+        expect(cardWarningOf({ ...measured, insights: [] })).toContain('it runs at 210/s; requested 240/s');
+        expect(copyBlueprintLabelOf(measured, false)).toBe('Copy blueprint (210/s, below setpoint)');
+        // without the loss, the rate of one copy
+        expect(copyBlueprintLabelOf(alone, false)).toBe('Copy blueprint');
+        expect(statusOf(alone).kind).toBe(rate_off_target === 0 ? 'underproduces' : 'overproduces');
     });
 
     it('uses the clock-only rate when there is no applicable measurement from the copies', () => {
