@@ -277,24 +277,25 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
     for (const { id, to, items } of moves) if (chosen.has(id) && (machines.has(to) || chests.has(to))) reach(to, items);
     /** Where a machine puts its results, and through chests, where the inserters that carry each item bring it (`null`: an item that is not known) */
     const sinksOf = (id: string) => {
-        const sinks = new Set<string>(), seen = new Set<string>();
+        const sinks: { to: string; item: ItemRef | null }[] = [], seen = new Set<string>();
         const follow = ({ to }: Move, item: ItemRef | null) => {
-            sinks.add(to);
             const key = item === null ? to : keyOf(to, item);
-            if (!chests.has(to) || stocks.has(to) || seen.has(key)) return;
+            if (seen.has(key)) return;
             seen.add(key);
+            sinks.push({ to, item });
+            if (!chests.has(to) || stocks.has(to)) return;
             for (const next of moves) if (next.from === to && (item === null || includes(next.items, item))) follow(next, item);
         };
         for (const move of moves) if (move.from === id) for (const item of move.items.length > 0 ? move.items : [null]) follow(move, item);
-        return [...sinks];
+        return sinks;
     };
     const pipe_outputs = new Set((config.fluid_topology?.machines ?? []).filter(({ boxes }) => boxes.some(box => box.role === "output"))
         .map(({ machine_id }) => EntityId.forMachine(machine_id).id));
-    /** Whether a machine's results leave it: by a pipe, or to a belt, a held machine, or a chest that is never full or that nothing takes from */
+    /** Whether a machine's results leave it: by a pipe, or to a belt, a held machine, or a chest that is never full or that nothing takes them from */
     const canLeave = (id: string) => {
         const sinks = sinksOf(id);
-        return pipe_outputs.has(id) || sinks.length === 0 || sinks.some(sink => machines.has(sink) ? held.has(sink)
-            : !chests.has(sink) || stocks.has(sink) || !moves.some(move => move.from === sink));
+        return pipe_outputs.has(id) || sinks.length === 0 || sinks.some(({ to, item }) => machines.has(to) ? held.has(to)
+            : !chests.has(to) || stocks.has(to) || !moves.some(move => move.from === to && (item === null || includes(move.items, item))));
     };
     const first_stage = held, first_reached = reached;
     let stuck: string[];
@@ -306,9 +307,9 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         // a set gives the entities added while it is read, so this goes on through all stages
         for (const id of held) {
             if (!machines.has(id)) continue;
-            for (const sink of sinksOf(id)) if (machines.has(sink) && !left_out.has(sink)) { fed.add(sink); reach(sink, []); }
+            for (const { to } of sinksOf(id)) if (machines.has(to) && !left_out.has(to)) { fed.add(to); reach(to, []); }
         }
-        for (const id of fed) for (const sink of sinksOf(id)) if (chests.has(sink)) held.add(sink);
+        for (const id of fed) for (const { to } of sinksOf(id)) if (chests.has(to)) held.add(to);
         stuck = [...held].filter(id => machines.has(id) && !first_stage.has(id) && !canLeave(id));
         for (const id of stuck) left_out.add(id);
     } while (stuck.length > 0);

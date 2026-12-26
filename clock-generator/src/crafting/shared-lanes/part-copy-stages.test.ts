@@ -130,6 +130,16 @@ describe("the part copy of a build of two stages", () => {
             expect(partOf(build([...gears, ...belts, ...splitters, ...last], [...arms, ...chain]))).toEqual({ machines: [1, 2], inserters: [1, 2], chests: [] });
         });
 
+        it("ends before a last stage that takes the belts out of a car that holds the plates for the other stage", () => {
+            const plates = { filters: [n("iron-plate")] }, results = { filters: [n("transport-belt")] };
+            const car = [arm(5, "chest 2", "machine 3", plates), arm(6, "chest 2", "machine 4", plates), arm(7, "machine 3", "chest 2"), arm(8, "machine 4", "chest 2"),
+                arm(9, "chest 1", "chest 2"), arm(13, "chest 2", "machine 5", results), arm(14, "chest 2", "machine 6", results)];
+            const lane_takers = [laneArm(15, "machine 5", 5.5), laneArm(16, "machine 6", 6.5)];
+            const outs = [arm(11, "machine 5", "belt 2"), arm(12, "machine 6", "belt 2")];
+            expect(partOf(build([...gears, ...belts, ...last], [...takers, ...lane_takers, ...outs, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"), ...car],
+                [{ id: 2, type: "car" }]))).toEqual({ machines: [1, 2], inserters: [1, 2], chests: [] });
+        });
+
         it("holds a stage whose results also go to a belt or to a chest that nothing takes from", () => {
             const to = (sink: End) => partOf(build([...gears, ...belts, ...last], [...arms, ...direct, arm(13, "machine 3", sink), arm(14, "machine 4", sink)], [buffer(2)]));
             const held = { machines: [1, 2, 3, 4], inserters: [1, 2, 3, 4, 5, 6, 13, 14] };
@@ -181,6 +191,16 @@ describe("the part copy of a build of two stages", () => {
             arm(6, "chest 2", "machine 4", plates), arm(7, "machine 3", "chest 2"), arm(8, "machine 4", "chest 2"), arm(9, "chest 1", "chest 2"),
             arm(10, "chest 2", "belt 2", results)], [{ id: 2, type: "car" }]);
         expect(partOf(config)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9, 10], chests: [1, 2] });
+    });
+
+    it("holds a stage whose results stay in the car that holds the plates", () => {
+        const plates = { filters: [n("iron-plate")] };
+        const slot_filters = Array.from({ length: 16 }, (_, i) => ({ slot: i + 1, item: n("transport-belt") }));
+        const config = build([...gears, ...belts], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"), arm(5, "chest 2", "machine 3", plates),
+            arm(6, "chest 2", "machine 4", plates), arm(7, "machine 3", "chest 2"), arm(8, "machine 4", "chest 2"), arm(9, "chest 1", "chest 2")],
+        [{ id: 2, type: "car", slot_filters }]);
+        expect(partOf(config)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9], chests: [1, 2] });
+        expect(madeRates(config)).toEqual([4, 2]);
     });
 
     it("leaves out a machine that only puts its results into the car that holds the plates", () => {

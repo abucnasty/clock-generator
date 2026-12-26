@@ -197,6 +197,7 @@
  "src/crafting/shared-lanes/lane-check-observer.test.ts",
  "src/crafting/shared-lanes/local-feeds.test.ts",
  "src/crafting/shared-lanes/output-swing-wait-counterexample.test.ts",
+ "src/crafting/shared-lanes/part-copy-stages.test.ts",
  "src/crafting/shared-lanes/partial-copy-short.test.ts",
  "src/crafting/shared-lanes/sample-lane-facts.test.ts",
  "src/crafting/shared-lanes/shared-lane-log.test.ts",
