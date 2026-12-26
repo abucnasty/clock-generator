@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: correct the insertion time and the bonus craft of a machine
+
+A machine takes its ingredients until its output is full, so the time in which an inserter can fill it is longer than was assumed. No selected clock moved. Two listed clocks moved, neither of them selected.
+
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: `takt_batches_observed_swings_6` has other windows and makes 225 -> 180 items a second. It was unstable before and stays unstable.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS: only the results hash of `round_robin_polling_metered_takers`. Its windows, rate, wakeups and verdict are the same.
+
 ## fix: explain clocks with their right items, kinds and window cycle
 
 The explanations of a clock name the right items, hands, recipe quality and units. No selection, window, clock hash, verdict, rate, hold or wakeup count moved.
