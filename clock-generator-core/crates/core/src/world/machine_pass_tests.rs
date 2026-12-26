@@ -808,3 +808,48 @@ fn an_arm_that_turns_and_extends_drops_a_tick_after_the_take_and_goes_back_as_wi
         assert_eq!(after_the_drop(&mut world, arm, chest, 40), expected, "{source}");
     }
 }
+
+/// An arm that turns and extends, asleep over its full chest with the rest of a hand, or at the belt with none: a take wakes
+/// it, but another loader has filled the room before it. It sleeps again with its arm as it was, and does the same after the
+/// next take as without that wake. While it sleeps its arm stays part of the state a repeat is found by
+#[test]
+fn an_arm_that_turns_and_extends_sleeps_again_with_its_arm_as_it_was_when_it_finds_no_room() {
+    let source = json!({"pickup_layout": "side-exit"});
+    let key_of = |world: &World| {
+        let mut key = crate::world::repeat_key::StateKey::default();
+        crate::world::repeat_key::key_into(&mut world.clone(), false, &mut key).unwrap();
+        key
+    };
+    let arm_of = |world: &World, arm: usize| {
+        let turning = world.inserters[arm].turning.as_ref().unwrap();
+        (turning.angle, turning.radius, turning.lock, turning.since_grab)
+    };
+    // 90: 10 of a hand of 16 fit, and 6 wait over the chest. 84: the hand fits, and the next one is not fetched
+    for (contents, waits_with) in [(90.0, 6.0), (84.0, 0.0)] {
+        let after_a_take = [false, true].map(|woken| {
+            let (mut world, [arm, taker, chest]) = belt_to_chest(&source, contents);
+            for _ in 0..200 { world.run_tick().unwrap(); }
+            assert_eq!((held(&world, arm), active(&world, arm)), (waits_with, false), "asleep");
+            let stood = arm_of(&world, arm);
+            let mut turned = world.clone();
+            turned.inserters[arm].turning.as_mut().unwrap().angle += 0.1;
+            assert!(key_of(&turned) != key_of(&world), "the arm is in the key");
+            if woken {
+                world.sched.room_came(chest);
+                assert!(active(&world, arm), "awake");
+            }
+            for _ in 0..5 { world.run_tick().unwrap(); }
+            assert_eq!((held(&world, arm), active(&world, arm)), (waits_with, false), "asleep again");
+            assert_eq!(arm_of(&world, arm), stood, "the arm did not move");
+            world.inserters[taker].control = Control::always();
+            world.controls_changed();
+            world.sched.alarm(world.sched.member_of[taker]);
+            (0..120).map(|_| {
+                world.run_tick().unwrap();
+                (held(&world, arm), held(&world, taker), arm_of(&world, arm))
+            }).collect::<Vec<_>>()
+        });
+        assert!(after_a_take[0].iter().any(|row| row.0 == 16.0), "the next hand fills in that time");
+        assert_eq!(after_a_take[0], after_a_take[1], "{contents} plates at first");
+    }
+}
