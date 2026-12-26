@@ -66,11 +66,13 @@ export function InserterConfigPanel({
 }: InserterConfigPanelProps) {
     const id = useId();
     const {
-        config: { machines, inserters, belts, chests },
+        config: { machines, inserters: saved_inserters, belts, chests },
         drill_configs: drills,
         item_names_composite: item_names,
         getRecipeInfo,
     } = useConfigurationState();
+    // what a chest holds can depend on the edited filters, so the build is read with the draft in it
+    const inserters = useMemo(() => saved_inserters.map(row => row.id === draft.id ? draft : row), [saved_inserters, draft]);
     // the tab's chip shows the saved rule, in the words of the List row's chip
     const current_override = inserter.overrides?.enable_control;
     const saved_rule = describeEnableRule(current_override);
