@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
-import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, unusedMachineClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
 import { EntityId } from '../../entities';
@@ -66,7 +66,7 @@ export function withExportedWiring(config: Config, result: BlueprintGenerationRe
     if (schedule === undefined) return config;
     const wired = new Set(schedule.inserter_combinators.flatMap(decider =>
         decider.inserter_ids.map(id => EntityId.forInserter(id).id)));
-    return withTrialWiring(config, () => wired);
+    return withTrialWiring(config, () => wired, result.unused_machines);
 }
 
 /**
@@ -197,9 +197,13 @@ export function buildAsBuiltConfig(
 ): Config {
     const windows = new Map<string, EnableControlRange[]>();
     const entity_registry = createEntityRegistryFromConfig(config);
+    // the inserters of unused machines, from the clock's export or its plan, else from the clocks it is replayed with
+    const unused = new Map([...unusedMachineClocks(config, wiring?.unused ?? [], window_cycle_ticks),
+        ...Array.from(fuel_clocks ?? []).filter(([, { kind }]) => kind === "off" || kind === "own-windows")]);
+    const not_clocked = new Set([...alwaysEnabledByConfig(config), ...unused.keys()]);
     // inserters outside the plan swing on clocks that do not come from the windows of the plan
-    const inserter_clocks = new Map([...unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, alwaysEnabledByConfig(config)),
-        ...ownWindowClocks(config, window_cycle_ticks)]);
+    const inserter_clocks = new Map([...unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, not_clocked),
+        ...unused, ...ownWindowClocks(config, window_cycle_ticks)]);
     const clocked = withInserterClocks(decider_windows, inserter_clocks, window_cycle_ticks);
     // a clock rounded down to whole ticks keeps the by-product windows it lists, which one made for the whole ticks may not have
     const isListed = (key: string, windows: readonly OpenRange[] = []) => {
@@ -208,7 +212,7 @@ export function buildAsBuiltConfig(
             && range.end_inclusive === windows[index].end_inclusive);
     };
     if (Number.isInteger(window_cycle_ticks) && Array.from(inserter_clocks).some(([key, { kind }]) => kind === "by-product" && decider_windows.has(key) && !isListed(key, clocked.get(key)))) {
-        for (const [key, windows] of roundedByProductWindows(entity_registry, window_cycle_ticks, alwaysEnabledByConfig(config))) {
+        for (const [key, windows] of roundedByProductWindows(entity_registry, window_cycle_ticks, not_clocked)) {
             if (isListed(key, windows)) clocked.set(key, [...windows]);
         }
     }
@@ -227,6 +231,8 @@ export function buildAsBuiltConfig(
     const decider_build_order = decider_order === "reversed" ? reversedDeciderOrder(built) : built;
 
     const asBuiltControl = (entity_key: string): EnableControlOverrideConfig => {
+        // the core never enables an inserter on a clock with no window
+        if (unused.get(entity_key)?.kind === "off") return { mode: "CLOCKED", ranges: [], window_cycle_ticks, decider_build_order: decider_build_order.get(entity_key) };
         if (entity_key.startsWith("inserter:") && wired !== undefined && !wired.has(entity_key)) {
             return { mode: "ALWAYS" };
         }

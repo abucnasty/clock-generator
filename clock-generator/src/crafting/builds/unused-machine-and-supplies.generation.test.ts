@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+import { parseConfig } from "../../config/loader";
+import { itemRef } from "../../data/item-ref";
+import { generateClockAlternatives } from "../alternatives/alternatives";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { windowMap } from "../installation";
+import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
+import { unclockedRun } from "../plan/unclocked-run-build";
+import { validateConfig } from "../plan/validate-config";
+import { buildAsBuiltConfig, runClockOnBuild, withExportedWiring } from "../trial/trial-core";
+import { stockSeriesOf } from "../wake-ups/machine-stock";
+
+type End = `${"chest" | "machine"} ${number}`;
+const at = (end: End) => ({ type: end.split(" ")[0], id: Number(end.split(" ")[1]) });
+const arm = (id: number, source: End, sink: End, more: object = {}) =>
+    ({ id, source: at(source), sink: at(sink), prototype: "stack-inserter", quality: "legendary", stack_size: 16, ...more });
+const small = { prototype: "inserter", stack_size: 1 };
+const stock = (id: number, item: string, request_count = 100) => ({ id, type: "infinity-chest", item_filter: [{ item_name: itemRef(item), request_count }] });
+const trash = (id: number) => ({ id, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true });
+const car = (id: number) => ({ id, type: "car" });
+const maker = (id: number, recipe: string, prototype: string, crafting_speed: number, more: object = {}) =>
+    ({ id, recipe: itemRef(recipe), prototype, crafting_speed, productivity: 0, ...more });
+const make = (item: string, items_per_second: number, machines: { id: number }[], chests: object[], inserters: { id: number }[]) =>
+    ({ format: 2, setpoint: { item: itemRef(item), items_per_second, copies: 1 }, machines, belts: [], chests, inserters });
+
+const science = (rules: Record<number, object> = {}) => make("automation-science-pack", 0.35,
+    [maker(1, "automation-science-pack", "assembling-machine-3", 2), maker(2, "automation-science-pack", "assembling-machine-3", 0.5)],
+    [stock(1, "copper-plate"), stock(3, "iron-gear-wheel"), trash(2)],
+    [arm(1, "chest 1", "machine 1"), arm(5, "chest 3", "machine 1"), arm(2, "chest 1", "machine 2"), arm(6, "chest 3", "machine 2"),
+        arm(3, "machine 1", "chest 2"), arm(4, "machine 2", "chest 2")]
+        .map(it => it.id in rules ? { ...it, overrides: { enable_control: rules[it.id] } } : it));
+const plants = (rate: number) => make("cryogenic-science-pack", rate,
+    [maker(1, "cryogenic-science-pack", "cryogenic-plant", 20), maker(2, "cryogenic-science-pack", "cryogenic-plant", 5)],
+    [stock(1, "ice"), stock(2, "lithium-plate"), trash(3)],
+    [arm(1, "chest 1", "machine 1"), arm(2, "chest 2", "machine 1"), arm(3, "chest 1", "machine 2"), arm(4, "chest 2", "machine 2"),
+        arm(5, "machine 1", "chest 3"), arm(6, "machine 2", "chest 3")]);
+const gears = (places: boolean) => make("iron-gear-wheel", 0.5,
+    [maker(1, "iron-gear-wheel-recycling", "recycler", 4, places ? { result_target: { type: "chest", id: 2 } } : {}), maker(2, "iron-gear-wheel", "assembling-machine-3", 2)],
+    [stock(1, "iron-gear-wheel"), car(2), trash(3)],
+    [arm(1, "chest 1", "machine 1"), ...(places ? [] : [arm(4, "machine 1", "chest 2")]), arm(2, "chest 2", "machine 2"), arm(3, "machine 2", "chest 3")]);
+/** Two like groups: each has a recycler that places plates into a car, and a direct supply of plates beside it */
+const groups = () => ({
+    ...make("transport-belt", 2,
+        [maker(1, "iron-gear-wheel", "assembling-machine-3", 12),
+            ...[[2, 12], [3, 13]].map(([id, chest]) => maker(id, "iron-gear-wheel-recycling", "recycler", 0.1, { result_target: { type: "chest", id: chest } })),
+            maker(4, "transport-belt", "assembling-machine-3", 1), maker(5, "transport-belt", "assembling-machine-3", 1)],
+        [stock(1, "iron-plate", 200), trash(2), car(12), car(13)],
+        [arm(1, "chest 1", "machine 1"), arm(2, "machine 1", "machine 2"), arm(3, "machine 1", "machine 3"), arm(4, "machine 1", "machine 4"),
+            arm(5, "machine 1", "machine 5"), arm(6, "chest 1", "machine 4"), arm(7, "chest 1", "machine 5"), arm(8, "machine 4", "chest 2"),
+            arm(9, "machine 5", "chest 2"), arm(10, "chest 12", "machine 4"), arm(11, "chest 13", "machine 5")]),
+    overrides: { search_for_fewer_wake_ups: true },
+});
+/** Centrifuges side by side, each with its own inserters */
+const uranium = (centrifuges = 1) => {
+    const ids = Array.from({ length: centrifuges }, (_, index) => index);
+    const takes = (item: string) => ({ ...small, filters: [itemRef(item)] });
+    return make("uranium-235", 0.02 * centrifuges, ids.map(k => maker(k + 1, "kovarex-enrichment-process", "centrifuge", 2)),
+        [stock(1, "uranium-235", 200), stock(4, "uranium-238", 200), trash(3)],
+        ids.flatMap(k => [arm(10 * k + 1, "chest 1", `machine ${k + 1}`, small), arm(10 * k + 4, "chest 4", `machine ${k + 1}`, small),
+            arm(10 * k + 2, `machine ${k + 1}`, "chest 3", takes("uranium-235")), arm(10 * k + 3, `machine ${k + 1}`, "chest 3", takes("uranium-238"))]));
+};
+const jelly = () => make("jelly", 8, [maker(1, "jellynut-processing", "biochamber", 40, { productivity: 50 })],
+    [{ ...stock(1, "jellynut"), item_filter: [{ item_name: itemRef("jellynut"), request_count: 200 }, { item_name: itemRef("nutrients"), request_count: 100 }] }, trash(2)],
+    [["jellynut", 1], ["nutrients", 2]].map(([item, id]) => arm(Number(id), "chest 1", "machine 1", { filters: [itemRef(String(item))] }))
+        .concat([["jelly", 3], ["jellynut-seed", 4]].map(([item, id]) => arm(Number(id), "machine 1", "chest 2", { filters: [itemRef(String(item))] }))));
+
+const configOf = (build: object) => parseConfig(JSON.stringify(build));
+const generated = async (build: object) => {
+    const config = await configOf(build);
+    const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
+    return { config, alternatives, selected: alternatives[selected_index] };
+};
+const ticksOf = (result: BlueprintGenerationResult) => result.simulation_duration.exact_ticks ?? result.simulation_duration.ticks;
+/** The machines of the finished clock, run as its blueprint is wired */
+const machinesOf = (config: Awaited<ReturnType<typeof configOf>>, result: BlueprintGenerationResult, simulate_window_cycles = 5) =>
+    runClockOnBuild(withExportedWiring(config, result), windowMap(result.clock_windows), ticksOf(result), quiet, { simulate_window_cycles, machine_stock: true }).machine_stock!.machines;
+/** Hands a cycle by inserter and item, as Check plans them */
+const handsOf = async (build: object): Promise<Record<string, Record<string, number>>> => {
+    const { transfer_plan } = validateConfig(await configOf(build));
+    return Object.fromEntries(transfer_plan.entities.map(({ entity_id, item_transfers }) =>
+        [entity_id, Object.fromEntries(item_transfers.map(({ item_name, numerator, denominator }) => [item_name.name, numerator / denominator]))]));
+};
+const unusedNotes = (alternative: { insights: readonly { id: string; title: string }[] }) =>
+    alternative.insights.filter(({ id }) => id.startsWith("unused-machine")).map(({ title }) => title);
+
+describe("a build that Check accepts gets clocks", () => {
+    it.each<[string, object]>([
+        ["science", science()], ["plants", plants(1)], ["gears", gears(true)], ["groups", groups()], ["uranium", uranium()],
+    ])("%s, at its rate and on the plan that Check shows", async (_, build) => {
+        const { config, selected } = await generated(build);
+        expect(selected.verdict).toBe("stable");
+        expect(selected.result.stability_check.expected_output_items / selected.result.simulation_duration.ticks * 60).toBeCloseTo(config.setpoint.items_per_second as number, 9);
+        expect(unclockedRun(config, { logger: quiet }).run.serializable_transfer_plan).toEqual(validateConfig(config).transfer_plan);
+    });
+
+    it.each<[string, object, string, [string, string, number][]]>([
+        ["plants at a rate that needs both machines", plants(1.2), "inserter:3",
+            [["takt_batches_observed", "unstable", 4800], ["time_division_windows", "unstable", 4800]]],
+        ["gears with an inserter that fills the car", gears(false), "inserter:4",
+            [["takt_batches_observed", "stable", 1920], ["time_division_windows", "unstable", 1920], ["takt_batches_observed_swings_2", "unstable", 3840]]],
+    ])("%s keeps its clocks", async (_, build, inserter, clocks) => {
+        const { config, alternatives } = await generated(build);
+        expect(alternatives.map(it => [it.id, it.verdict, it.result.simulation_duration.ticks])).toEqual(clocks);
+        expect(alternatives.flatMap(unusedNotes)).toEqual([]);
+        expect(alternatives[0].result.clock_windows[inserter].length).toBeGreaterThan(0);
+        expect(unclockedRun(config, { logger: quiet }).run.serializable_transfer_plan).toEqual(validateConfig(config).transfer_plan);
+    });
+
+    it("jelly keeps the clock of its by-product, which is no ingredient", async () => {
+        const { alternatives } = await generated(jelly());
+        const clock = alternatives.find(it => it.id.startsWith("takt_batches_observed"))!.result.unplanned_inserter_clocks!["inserter:4"];
+        expect(clock).toEqual({ kind: "by-product", modulus: 48, own_clock: false, window: { start: 6, end: 10 } });
+    });
+});
+
+describe("a machine that the target does not need", () => {
+    const NOTE = "Machine 2 (automation science pack) is not needed for this setpoint";
+
+    it("never crafts, and the blueprint has a decider that never enables its inserters", async () => {
+        const { config, selected: { result, ...selected } } = await generated(science());
+        expect(unusedNotes(selected)).toEqual([`${NOTE}, so the clock keeps its inserters off.`]);
+        const [used, unused] = machinesOf(config, result);
+        expect(used.crafts_started.at(-1)).toBeGreaterThan(32);
+        expect(unused.crafts_started.at(-1)).toBe(0);
+        for (const id of [2, 4, 6]) expect(result.clock_windows[`inserter:${id}`]).toEqual([]);
+
+        const { blueprint, schedule } = result.subtick!;
+        const wired = schedule.inserter_combinators.filter(({ inserter_ids }) => inserter_ids.some(id => [2, 4, 6].includes(id)));
+        expect(wired).toEqual([{ entity_number: expect.any(Number), inserter_ids: [2, 4, 6] }]);
+        const decider = blueprint.entities.find(({ entity_number }) => entity_number === wired[0].entity_number)!;
+        expect(decider.player_description).toMatch(/^3 inserters .*\(2, 4, 6\)/);
+        expect(decider.player_description).toMatch(/\n0 enable windows per 5485\.714-tick window cycle$/);
+        expect(decider.tags!.clock_generator.inserters).toEqual([2, 4, 6]);
+        const conditions = decider.control_behavior!.decider_conditions!.conditions!;
+        expect(conditions).toEqual([expect.objectContaining({ first_signal: expect.objectContaining({ name: "signal-clock" }), comparator: "<", constant: 0 })]);
+        expect(decider.control_behavior!.decider_conditions!.outputs!.length).toBeGreaterThan(0);
+    });
+
+    const windows = { mode: "CLOCKED", ranges: [{ start: 1, end: 9 }] }, always = { mode: "ALWAYS" };
+    it.each<[string, Record<number, object>, number[], string]>([
+        ["one", { 6: windows }, [2, 4], ". Inserter 6 keeps the enable rule that you set; the clock keeps its other inserters off."],
+        ["several", { 4: always, 6: windows }, [2], ". Inserters 4 and 6 keep the enable rules that you set; the clock keeps its other inserters off."],
+        ["all", { 2: windows, 4: always, 6: windows }, [], ". Its inserters keep the enable rules that you set."],
+    ])("keeps what the user set for %s of its inserters", async (_, rules, off, note) => {
+        const { config, selected } = await generated(science(rules));
+        expect(unusedNotes(selected)).toEqual([NOTE + note]);
+        const clocks = selected.result.unplanned_inserter_clocks ?? {};
+        expect(Object.keys(clocks).filter(id => clocks[id].kind === "off")).toEqual(off.map(id => `inserter:${id}`));
+        const built = buildAsBuiltConfig(withExportedWiring(config, selected.result), windowMap(selected.result.clock_windows), selected.result.simulation_duration.ticks);
+        const controlOf = (id: number) => built.inserters.find(it => it.id === id)!.overrides!.enable_control;
+        for (const id of off) expect(controlOf(id)).toMatchObject({ mode: "CLOCKED", ranges: [] });
+        for (const id of Object.keys(rules).map(Number)) {
+            expect(controlOf(id)).toMatchObject(rules[id] === always ? always : { mode: "CLOCKED", ranges: [{}] });
+        }
+    });
+
+    it("leaves off what feeds only that machine, and not what also feeds another", async () => {
+        const base = science(), feeder = arm(7, "chest 4", "machine 3");
+        const fed = (ids: number[]) => ({ ...base, machines: [...base.machines, maker(3, "iron-gear-wheel", "assembling-machine-3", 2)], chests: [...base.chests, stock(4, "iron-plate")],
+            inserters: [...base.inserters.map(it => ids.includes(it.id) ? { ...it, source: at("machine 3") } : it), feeder] });
+        const offOf = async (ids: number[]) => {
+            const { selected } = await generated(fed(ids));
+            return [unusedNotes(selected).length, Object.entries(selected.result.unplanned_inserter_clocks!).flatMap(([id, { kind }]) => kind === "off" ? [id] : []).sort()];
+        };
+        expect(await offOf([6])).toEqual([2, ["inserter:2", "inserter:4", "inserter:6", "inserter:7"]]);
+        expect(await offOf([5, 6])).toEqual([1, ["inserter:2", "inserter:4", "inserter:6"]]);
+    });
+
+    it("gives no other meaning to a missing entry or to an empty list", async () => {
+        const base = science();
+        const config = await configOf({ ...base, chests: [...base.chests, car(9)], drills: { mining_productivity_level: 0, configs: [
+            { id: 1, type: "electric-mining-drill", mined_item_name: itemRef("iron-ore"), speed_bonus: 0, productivity: 0, target: { type: "chest", id: 9 } }] } });
+        const windows = new Map([["inserter:2", []], ["drill:1", []]]);
+        const built = buildAsBuiltConfig(config, windows, 1920);
+        expect(built.inserters.map(it => it.overrides!.enable_control)).toEqual(built.inserters.map(() => always));
+        expect(built.drills!.configs[0].overrides!.enable_control).toEqual(always);
+    });
+});
+
+describe("a machine that places its results into a container", () => {
+    it("is planned like its twin in each of two like groups", async () => {
+        const { selected: { result } } = await generated(groups());
+        expect(result.clock_windows["inserter:2"].length).toBeGreaterThan(0);
+        expect(result.clock_windows["inserter:3"]).toEqual(result.clock_windows["inserter:2"]);
+        const { "inserter:2": second, "inserter:3": third } = await handsOf(groups());
+        expect(third).toEqual(second);
+    });
+
+    it("shares each item evenly with the inserters that supply the item", async () => {
+        const alone = await handsOf(gears(true));
+        const base = gears(true);
+        const beside = { ...base, chests: [...base.chests, stock(4, "iron-plate")], inserters: [...base.inserters, arm(5, "chest 4", "chest 2")] };
+        const shared = await handsOf(beside);
+        expect(shared["inserter:1"]["iron-gear-wheel"]).toBe(alone["inserter:1"]["iron-gear-wheel"] / 2);
+        expect(shared["inserter:5"]["iron-plate"]).toBe(alone["inserter:2"]["iron-plate"] / 2);
+        const with_other = await handsOf({ ...beside, chests: [...beside.chests, stock(5, "copper-plate")], inserters: [...beside.inserters, arm(6, "chest 5", "chest 2")] });
+        expect(with_other).toEqual(shared);
+    });
+
+    it("plans the crafts that the result in most need asks for", async () => {
+        const build = make("assembling-machine-1", 0.1, [maker(1, "inserter-recycling", "recycler", 40, { result_target: { type: "chest", id: 2 } }), maker(2, "assembling-machine-1", "assembling-machine-3", 2)],
+            [stock(1, "inserter"), car(2), trash(3)],
+            [arm(1, "chest 1", "machine 1", { stack_size: 1 }), ...["electronic-circuit", "iron-gear-wheel", "iron-plate"].map((item, k) => arm(4 + k, "chest 2", "machine 2", { stack_size: 1, filters: [itemRef(item)] })), arm(3, "machine 2", "chest 3", { stack_size: 1 })]);
+        // a craft takes 3 circuits, 5 gears and 9 plates, and a recycler gives back a quarter of each
+        const hands = await handsOf(build);
+        const plates = hands["inserter:6"]["iron-plate"];
+        expect(hands["inserter:4"]["electronic-circuit"]).toBe(plates / 3);
+        expect(hands["inserter:1"]).toEqual({ inserter: plates * 4 });
+    });
+
+    it("leaves the shares of a container that only inserters fill, whatever each carries", async () => {
+        const build = make("automation-science-pack", 0.4, [maker(1, "automation-science-pack", "assembling-machine-3", 2)],
+            [stock(1, "copper-plate"), stock(2, "iron-gear-wheel"), car(3), trash(4)],
+            [arm(1, "chest 1", "chest 3"), arm(2, "chest 2", "chest 3"), arm(3, "chest 3", "machine 1"), arm(4, "machine 1", "chest 4")]);
+        expect(await handsOf(build)).toEqual({
+            "inserter:4": { "automation-science-pack": 1 }, "inserter:3": { "copper-plate": 1, "iron-gear-wheel": 1 },
+            "inserter:1": { "copper-plate": 0.5 }, "inserter:2": { "iron-gear-wheel": 0.5 },
+        });
+    });
+});
+
+describe("a by-product that its own machine takes in", () => {
+    it.each([1, 2])("leaves each of %d centrifuges by the clock of a by-product inserter", async centrifuges => {
+        const build = uranium(centrifuges);
+        const { config, selected } = await generated(build);
+        const hands = await handsOf(build);
+        machinesOf(config, selected.result).forEach((machine, k) => {
+            expect(selected.result.unplanned_inserter_clocks![`inserter:${10 * k + 3}`].kind).toBe("by-product");
+            const held = stockSeriesOf(machine.outputs, itemRef("uranium-238"))!;
+            const most = held.reduce((max, count) => Math.max(max, count), 0);
+            const crafts = machine.products_finished.at(-1)!;
+            expect(crafts).toBeGreaterThanOrEqual(5);
+            expect(most).toBeGreaterThan(0);
+            expect(most).toBeLessThan(4);
+            // what the last craft made may still be on its way out
+            expect(held.at(-1)).toBeLessThanOrEqual(2);
+            // all 5 of a craft, which gives 41 uranium-235, come from the chest
+            expect(hands[`inserter:${10 * k + 4}`]["uranium-238"]).toBeCloseTo(hands[`inserter:${10 * k + 2}`]["uranium-235"] * 5 / 41, 9);
+        });
+    });
+
+    it("gets no by-product clock where a buffer chest brings it back", async () => {
+        const base = uranium();
+        const buffered = { ...base, chests: [...base.chests, { id: 5, type: "buffer-chest", storage_size: 48, item_filter: itemRef("uranium-238") }],
+            inserters: [...base.inserters.map(it => it.id === 3 ? { ...it, sink: at("chest 5") } : it), arm(5, "chest 5", "machine 1", small)] };
+        // with no windows given, only an inserter that has a clock of its own is not always enabled
+        const controlOf = async (build: object) => buildAsBuiltConfig(await configOf(build), new Map(), 369_000).inserters.find(it => it.id === 3)!.overrides!.enable_control!.mode;
+        expect(await controlOf(base)).toBe("CLOCKED");
+        expect(await controlOf(buffered)).toBe("ALWAYS");
+    });
+});

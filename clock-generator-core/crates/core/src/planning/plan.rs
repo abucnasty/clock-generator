@@ -14,6 +14,9 @@ use serde_json::Value;
 
 #[path = "output_shares.rs"]
 pub(crate) mod output_shares;
+#[path = "unused_machines.rs"]
+mod unused_machines;
+pub use unused_machines::UnusedMachine;
 
 type Res<T> = Result<T, String>;
 
@@ -77,6 +80,8 @@ pub struct PlanInserter {
     pub drop_ticks: Res<f64>,
     /// The config sets its control to ALWAYS (`alwaysEnabledByConfig`)
     pub always_by_config: bool,
+    /// The config sets its control, to ALWAYS or to windows of its own
+    pub set_by_config: bool,
     /// The prototype's `wait_for_full_hand`: it swings no part hand
     pub waits_for_full_hand: bool,
 }
@@ -202,6 +207,8 @@ pub struct Plan {
     /// refused by name apart from the plan. No run reads it: a run makes its own from its config and the plan's
     /// crafting shares (execution/run.rs)
     pub inserter_clocks: Res<Vec<InserterClock>>,
+    /// The machines of the build that the target does not need
+    pub unused: Vec<UnusedMachine>,
     /// The first output machine as `plannedOutputSwingCount`'s `endOf` finds it: the first output inserter's source, or
     /// its sink for a destroyed target
     first_output_end: String,
@@ -211,6 +218,14 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// The inserters that the clock keeps off
+    pub fn off(&self) -> Vec<String> {
+        let mut off: Vec<String> = self.unused.iter().flat_map(|m| m.off.clone()).collect();
+        off.sort();
+        off.dedup();
+        off
+    }
+
     /// `composedPeriod(total_duration_ticks, cycles, exact_setpoint)` (setpoint-rate.ts 76-78; `ticksOfCycles` and
     /// `durationOfCycles` of output-cycle.ts 67-103): under a rate pair the exact product, refused past safe integers;
     /// else the Fraction's multiply
@@ -501,6 +516,8 @@ struct View<'a> {
     edges: Vec<Edge>,
     /// Inserters with no item, by the node they drop into
     idle_fillers: Vec<(String, usize)>,
+    /// The machines of the target, whose own work the cycle sets
+    targets: Vec<&'a str>,
 }
 
 /// Transfers by entity in the order first listed; what is listed again of an entity is added to it
@@ -535,10 +552,36 @@ impl Listing {
     }
 }
 
-/// Items a cycle asked of machines, in the order first asked
-type Asked = Vec<(String, Fraction)>;
+/// Items of its main product by machine, in the order first asked
+type MachineItems = Vec<(String, Fraction)>;
 
-fn ask(asked: &mut Asked, machine: &str, items: Fraction) -> Res<()> {
+/// Items a cycle asked of machines
+#[derive(Default)]
+struct Asked {
+    /// What is taken straight from a machine, all of it added up
+    machines: MachineItems,
+    /// What is taken of each result a machine places into a container, in items of its main product: a craft makes every
+    /// result, so the machine makes what the result that needs the most crafts asks (`solve_led`)
+    placed: Vec<(String, ItemRef, Fraction)>,
+}
+
+impl Asked {
+    /// The sums, of the placed results only those `leads` names
+    fn led(&self, leads: &[(String, ItemRef)]) -> Res<MachineItems> {
+        let mut sums = self.machines.clone();
+        for (machine, _, items) in self.placed.iter().filter(|(m, i, _)| leads.iter().any(|(machine, item)| machine == m && item == i)) {
+            ask(&mut sums, machine, *items)?;
+        }
+        Ok(sums)
+    }
+
+    /// Every machine asked of anything
+    fn asked_machines(&self) -> impl Iterator<Item = &String> {
+        self.machines.iter().map(|(m, _)| m).chain(self.placed.iter().map(|(m, _, _)| m))
+    }
+}
+
+fn ask(asked: &mut MachineItems, machine: &str, items: Fraction) -> Res<()> {
     match asked.iter_mut().find(|(m, _)| m == machine) {
         Some((_, f)) => *f = f.add(&items)?,
         None => asked.push((machine.to_string(), Fraction::parse(0.0)?.add(&items)?)),
@@ -547,7 +590,7 @@ fn ask(asked: &mut Asked, machine: &str, items: Fraction) -> Res<()> {
 }
 
 impl View<'_> {
-    fn of(build: &PlanBuild) -> View<'_> {
+    fn of<'a>(build: &'a PlanBuild, targets: &[&'a PlanMachine]) -> View<'a> {
         let node = |key: &str| -> (From, String) {
             if key.starts_with("machine:") {
                 (From::Machine(key.into()), key.into())
@@ -582,7 +625,7 @@ impl View<'_> {
                 None => idle_fillers.push((a.sink.clone(), 1)),
             }
         }
-        View { build, edges, idle_fillers }
+        View { build, edges, idle_fillers, targets: targets.iter().map(|m| m.key.as_str()).collect() }
     }
 
     fn edges_of<'s>(&'s self, entity: &'s str) -> impl Iterator<Item = &'s Edge> {
@@ -659,7 +702,7 @@ impl View<'_> {
             let ratio = ratios[at].1;
             let placer = &e.entity;
             let items = output_items.mul(&ratio)?.mul(&self.per_craft_of(placer, None)?)?.div(&self.per_craft_of(placer, Some(&e.item))?)?;
-            ask(asked, placer, items)?;
+            ask(&mut asked.machines, placer, items)?;
             ratios.remove(at);
         }
         let inserter_edges: Vec<&Edge> = self.into(machine).filter(|e| e.via == Via::Inserter).collect();
@@ -699,32 +742,54 @@ impl View<'_> {
     fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
         let from = self.edges_of(entity).next().expect("an edge").from.clone();
         match from {
-            From::Machine(m) => ask(asked, &m, total.mul(&parse(self.hand_of(entity, &items[0].0)?)?)?),
+            From::Machine(m) => ask(&mut asked.machines, &m, total.mul(&parse(self.hand_of(entity, &items[0].0)?)?)?),
             From::Container(c) => self.container_fillers_of(&c, entity, items, listing, asked),
             From::Lane(b) => self.belt_fillers_of(&b, entity, items, listing, asked),
         }
     }
 
-    /// containerFillersOf: an even share among every inserter that drops into the container, idle ones too
+    /// The machines that place their results into the container, one entry a result. None where a drill drops into it too:
+    /// such a container keeps the shares of one that only inserters fill.
+    fn placers<'s>(&'s self, container: &'s str) -> Vec<(&'s str, &'s ItemRef)> {
+        let placements: Vec<&Edge> = self.into(container).filter(|e| e.via == Via::Placement).collect();
+        if placements.iter().any(|e| self.build.is_drill(&e.entity)) { vec![] } else { placements.iter().map(|e| (e.entity.as_str(), &e.item)).collect() }
+    }
+
+    /// containerFillersOf: an even share among every inserter that drops into the container, idle ones too. Where machines
+    /// place results into it, an even share of each item among the machines and the inserters that supply the item; the
+    /// machines of the target are asked for nothing more.
     fn container_fillers_of(&self, container: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
         let fillers = self.fillers(container);
         let idle = self.idle_fillers.iter().find(|(k, _)| k == container).map_or(0, |(_, n)| *n);
-        let sharing = (fillers.len() + idle) as f64;
-        for filler in fillers {
+        let placers = self.placers(container);
+        let sharing = |item: &ItemRef| -> Res<Fraction> {
+            parse(if placers.is_empty() {
+                fillers.len() + idle
+            } else {
+                placers.iter().filter(|(_, placed)| *placed == item).count() + fillers.iter().filter(|f| self.carries(f, item)).count()
+            } as f64)
+        };
+        for (machine, item) in placers.iter().filter(|(m, _)| !self.targets.contains(m)) {
+            let Some((_, hands)) = taken.iter().find(|(i, _)| i == *item) else { continue };
+            let items = hands.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&sharing(item)?)?
+                .mul(&self.per_craft_of(machine, None)?)?.div(&self.per_craft_of(machine, Some(item))?)?;
+            asked.placed.push((machine.to_string(), (*item).clone(), items));
+        }
+        for filler in &fillers {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
-                if !self.carries(&filler, item) {
+                if !self.carries(filler, item) {
                     continue;
                 }
-                let hands = hands.div(&parse(sharing)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(&filler, item)?)?)?;
+                let hands = hands.div(&sharing(item)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;
             }
             if !items.is_empty() {
-                let stack = self.hand_of(&filler, &items[0].0)?;
+                let stack = self.hand_of(filler, &items[0].0)?;
                 listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
-                self.fillers_of(&filler, &total, &items, listing, asked)?;
+                self.fillers_of(filler, &total, &items, listing, asked)?;
             }
         }
         Ok(())
@@ -801,7 +866,7 @@ impl View<'_> {
 }
 
 /// partsOf: the strongly connected parts of the machine rows (Tarjan), each after every part that asks of it
-fn parts_of(machines: &[String], asks: &[(String, Asked)]) -> Vec<Vec<String>> {
+fn parts_of(machines: &[String], asks: &[(String, MachineItems)]) -> Vec<Vec<String>> {
     let at = |m: &str| machines.iter().position(|x| x == m);
     let mut askers: Vec<Vec<usize>> = vec![vec![]; machines.len()];
     for (consumer, asked) in asks {
@@ -863,17 +928,21 @@ fn parts_of(machines: &[String], asks: &[(String, Asked)]) -> Vec<Vec<String>> {
     w.parts.into_iter().map(|p| p.into_iter().map(|k| machines[k].clone()).collect()).collect()
 }
 
-fn asked_of<'a>(asks: &'a [(String, Asked)], consumer: &str) -> &'a Asked {
+fn asked_of<'a>(asks: &'a [(String, MachineItems)], consumer: &str) -> &'a MachineItems {
     &asks.iter().find(|(c, _)| c == consumer).expect("every machine asks").1
 }
 
-fn amount_in(asked: &Asked, machine: &str) -> Option<Fraction> {
+fn amount_in(asked: &MachineItems, machine: &str) -> Option<Fraction> {
     asked.iter().find(|(m, _)| m == machine).map(|(_, f)| *f)
 }
 
+fn uses_up_everything(machine: &str) -> String {
+    format!("Machine {machine} is in a loop of machines that uses up everything it makes, so no amount of crafting meets the target.")
+}
+
 /// solveMade: part by part, the consumers first, a loop by Gaussian elimination on exact fractions
-fn solve_made(machines: &[String], direct: &Asked, asks: &[(String, Asked)]) -> Res<Vec<(String, Fraction)>> {
-    let mut made: Vec<(String, Fraction)> = Vec::new();
+fn solve_made(machines: &[String], direct: &MachineItems, asks: &[(String, MachineItems)]) -> Res<MachineItems> {
+    let mut made: MachineItems = Vec::new();
     let zero = |f: &Fraction| f.to_decimal() == 0.0;
     for part in parts_of(machines, asks) {
         let n = part.len();
@@ -896,10 +965,7 @@ fn solve_made(machines: &[String], direct: &Asked, asks: &[(String, Asked)]) -> 
             rows.push(row);
         }
         for column in 0..n {
-            let pivot = (column..n).find(|&r| !zero(&rows[r][column])).ok_or(format!(
-                "Machine {} is in a loop of machines that uses up everything it makes, so no amount of crafting meets the target.",
-                part[column]
-            ))?;
+            let pivot = (column..n).find(|&r| !zero(&rows[r][column])).ok_or_else(|| uses_up_everything(&part[column]))?;
             rows.swap(column, pivot);
             let p = rows[column][column];
             let pivot_row = rows[column].iter().map(|v| v.div(&p)).collect::<Res<Vec<_>>>()?;
@@ -918,16 +984,60 @@ fn solve_made(machines: &[String], direct: &Asked, asks: &[(String, Asked)]) -> 
     Ok(made)
 }
 
+/// solveLed: `solve_made`, where a machine that places several results makes what the one that needs the most crafts asks.
+/// Each round lets the result that asks the most lead, until none asks more than the one that leads.
+fn solve_led(machines: &[String], direct: &Asked, asks: &[(String, Asked)]) -> Res<MachineItems> {
+    let mut leads: Vec<(String, ItemRef)> = Vec::new();
+    let placed = || direct.placed.iter().chain(asks.iter().flat_map(|(_, asked)| &asked.placed));
+    for (machine, item, _) in placed() {
+        if !leads.iter().any(|(m, _)| m == machine) {
+            leads.push((machine.clone(), item.clone()));
+        }
+    }
+    let mut rounds = placed().count();
+    loop {
+        let led = asks.iter().map(|(m, asked)| Ok((m.clone(), asked.led(&leads)?))).collect::<Res<Vec<_>>>()?;
+        let made = solve_made(machines, &direct.led(&leads)?, &led)?;
+        let mut needs: Vec<(&String, &ItemRef, Fraction)> = Vec::new();
+        let one = parse(1.0)?;
+        for (consumer, asked) in std::iter::once((None, direct)).chain(asks.iter().map(|(m, asked)| (Some(m), asked))) {
+            let times = consumer.map_or(one, |c| amount_in(&made, c).expect("every machine is solved"));
+            for (machine, item, items) in &asked.placed {
+                let need = items.mul(&times)?;
+                match needs.iter_mut().find(|(m, i, _)| *m == machine && *i == item) {
+                    Some((_, _, sum)) => *sum = sum.add(&need)?,
+                    None => needs.push((machine, item, need)),
+                }
+            }
+        }
+        let mut changed = false;
+        for lead in &mut leads {
+            for (machine, item, need) in needs.iter().filter(|(m, _, _)| **m == lead.0) {
+                let leading = needs.iter().find(|(m, i, _)| m == machine && **i == lead.1).expect("the lead is asked").2;
+                if need.sub(&leading)?.numerator() > 0.0 {
+                    lead.1 = (*item).clone();
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            return Ok(made);
+        }
+        // only a loop that gives back all it takes can go on raising what is asked
+        rounds = rounds.checked_sub(1).ok_or_else(|| uses_up_everything(&leads[0].0))?;
+    }
+}
+
 /// machineLoaders: the machine rows solved, then each machine's loaders from the machines asked directly back
-fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<(Listing, Asked)> {
+fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<(Listing, MachineItems)> {
     let machines: Vec<String> = view.build.machines.iter().map(|m| m.key.clone()).collect();
     let mut asks: Vec<(String, Asked)> = Vec::new();
     for m in &machines {
-        let mut asked = Asked::new();
+        let mut asked = Asked::default();
         view.loaders_of(m, &parse(1.0)?, &mut Listing::default(), &mut asked, include_fuel, None)?;
         asks.push((m.clone(), asked));
     }
-    let made = solve_made(&machines, direct, &asks)?;
+    let made = solve_led(&machines, direct, &asks)?;
     let mut listing = Listing::default();
     let mut listed: Vec<String> = Vec::new();
     #[allow(clippy::too_many_arguments)]
@@ -940,13 +1050,13 @@ fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<(List
         if items.to_decimal() <= 0.0 {
             return Ok(());
         }
-        view.loaders_of(machine, &items, listing, &mut Asked::new(), include_fuel, None)?;
-        for (next, _) in asked_of(asks, machine) {
+        view.loaders_of(machine, &items, listing, &mut Asked::default(), include_fuel, None)?;
+        for next in asks.iter().find(|(m, _)| m == machine).expect("every machine asks").1.asked_machines() {
             list(next, view, made, asks, listing, listed, include_fuel)?;
         }
         Ok(())
     }
-    for (m, _) in direct {
+    for m in direct.asked_machines() {
         list(m, view, &made, &asks, &mut listing, &mut listed, include_fuel)?;
     }
     Ok((listing, made))
@@ -988,14 +1098,14 @@ struct OutputSeed {
 
 struct MadeBalance {
     transfers: Vec<Transfer>,
-    made: Asked,
+    made: MachineItems,
 }
 
 /// balanceMade; `cycle_ticks` the seed's, exact, for the export belts
 fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: &Fraction,
     shares: &std::collections::HashMap<&str, Fraction>) -> Res<MadeBalance> {
     let mut listing = Listing::default();
-    let mut direct = Asked::new();
+    let mut direct = Asked::default();
     for o in outputs {
         let swings = shares.get(o.machine.as_str()).unwrap_or(swings);
         let per_taker = swings.div(&parse(o.takers.len() as f64)?)?;
@@ -1009,7 +1119,7 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
                 listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), hands)], total: hands, needed: None, stack: *h })?;
             }
         }
-        ask(&mut direct, &o.machine, swings.mul(&parse(hand)?)?)?;
+        ask(&mut direct.machines, &o.machine, swings.mul(&parse(hand)?)?)?;
     }
     finish_made_balance(view, listing, direct, cycle_ticks)
 }
@@ -1017,7 +1127,7 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
 fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: &Fraction) -> Res<MadeBalance> {
     // export belts (balance.ts 601-614): what consumers outside the build take off them, one entry a listed lane with a
     // consumption, from the fillers other than the target's own, in hands of 1 downstream
-    let output_machines: Vec<String> = direct.iter().map(|(machine, _)| machine.clone()).collect();
+    let output_machines: Vec<String> = direct.machines.iter().map(|(machine, _)| machine.clone()).collect();
     let output_machines: Vec<&str> = output_machines.iter().map(String::as_str).collect();
     for (belt, lanes) in &view.build.belt_lane_exports {
         let mut consumed: Vec<(ItemRef, Fraction)> = Vec::new();
@@ -1225,7 +1335,7 @@ pub fn plan_of(
         }
     };
     // madeTargetBalance
-    let view = View::of(b);
+    let view = View::of(b, &targets);
     let mut seeds = Vec::new();
     for m in &targets {
         let (feeders, container, takers) = b.output_path_of(m)?;
@@ -1249,14 +1359,15 @@ pub fn plan_of(
         balance_made(&view, item, &seeds, &swings, stack, &total_duration_ticks, shares)
     };
     let all_output_inserters = all.iter().map(|a| a.key.clone()).collect::<Vec<_>>();
-    let transfers = if o.equal_output_shares && !groups.is_empty() {
+    let MadeBalance { transfers, made } = if o.equal_output_shares && !groups.is_empty() {
         let equal = balance(&std::collections::HashMap::new())?;
         output_shares::check_equal_transfers(b, &groups, &swings, &total_duration_ticks, stack, s.exact, o, &equal)?;
-        equal.transfers
+        equal
     } else {
         output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o, fractional_swings,
-            |shares| Ok(balance(shares)?.transfers))?
+            &balance)?
     };
+    let unused = unused_machines::unused_machines(b, &targets, &made, &transfers);
     // the swing distributions of fractional swings over `cycle_multiplier` sub-cycles (read by the planner's controls),
     // by entity in the transfers' order
     let mut cycle_multiplier = None;
@@ -1308,19 +1419,20 @@ pub fn plan_of(
         inserter_clocks: Ok(vec![]),
         first_output_end: output_inserters[0].source.clone(),
         counted_at_sink: false,
+        unused,
     };
-    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None));
+    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None, &plan.off()));
     Ok(plan)
 }
 
 fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&PlanMachine]) -> Res<Plan> {
-    let mut direct = Asked::new();
+    let mut direct = Asked::default();
     let mut fluid_per_cycle = parse(0.0)?;
     let mut payout_cycles = 1.0;
     for m in targets {
         let produced = per_craft(&m.outputs[0], m.productivity)?;
         fluid_per_cycle = fluid_per_cycle.add(&produced)?;
-        ask(&mut direct, &m.key, produced)?;
+        ask(&mut direct.machines, &m.key, produced)?;
         payout_cycles = exact_cycle_lcm(payout_cycles, parse(m.productivity)?.div(&parse(100.0)?)?.denominator(), s.exact.unwrap_or((s.items_per_second, 1.0)))?;
     }
     let total_duration_ticks = match s.exact {
@@ -1334,18 +1446,18 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
     let fluid_pacing = b.fluid_layout.as_deref().map(|layout|
         crate::fluid::pacing::Pacing::of(layout, b, s, total_duration_ticks)).transpose()?;
     if let Some(pacing) = &fluid_pacing {
-        direct.clear();
+        direct.machines.clear();
         for (id, crafts) in &pacing.crafts {
             let machine = b.machine(id).ok_or_else(|| format!("missing machine {id}"))?;
             let amount = per_craft(&machine.outputs[0], machine.productivity)?.mul(crafts)?;
-            ask(&mut direct, id, amount)?;
+            ask(&mut direct.machines, id, amount)?;
         }
         for factor in pacing.phase_multiplier()? {
             payout_cycles = exact_cycle_lcm(payout_cycles, factor, s.exact.unwrap_or((s.items_per_second, 1.0)))?;
         }
         payout_cycles = exact_cycle_lcm(payout_cycles, total_duration_ticks.denominator(), s.exact.unwrap_or((s.items_per_second, 1.0)))?;
     }
-    let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, &total_duration_ticks)?.transfers);
+    let mut transfers = Listing(finish_made_balance(&View::of(b, targets), Listing::default(), direct, &total_duration_ticks)?.transfers);
     for machine in targets {
         for item in &machine.outputs[1..] {
             let mut remaining = per_craft(item, machine.productivity)?;
@@ -1394,8 +1506,9 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         inserter_clocks: Ok(vec![]),
         first_output_end: targets[0].key.clone(),
         counted_at_sink: false,
+        unused: vec![],
     };
-    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None));
+    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None, &[]));
     Ok(plan)
 }
 
@@ -1493,7 +1606,7 @@ fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &ItemRef, han
         }
         let items = s.crafts.mul(&view.per_craft_of(&s.machine.key, None)?)?;
         let mut others = Listing::default();
-        view.loaders_of(&s.machine.key, &items, &mut others, &mut Asked::new(), true, Some(item))?;
+        view.loaders_of(&s.machine.key, &items, &mut others, &mut Asked::default(), true, Some(item))?;
         for planned in others.0 {
             listing.add(planned)?;
         }
@@ -1639,7 +1752,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
             return Err(format!("{} takes several results of {} out of {target} (sharedHandRefusal)", a.key, m.key));
         }
     }
-    let view = View::of(b);
+    let view = View::of(b, &machines);
     let whole_hands = forced.unwrap_or(base_hands);
     let transfers = balance_destroyed(&view, &machines, item, &parse(whole_hands)?)?;
     let cycle_ticks = ticks_per_hand.mul(&parse(base_hands)?)?.to_decimal();
@@ -1700,8 +1813,9 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         inserter_clocks: Ok(vec![]),
         first_output_end: output_inserters[0].sink.clone(),
         counted_at_sink: true,
+        unused: vec![],
     };
-    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None));
+    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None, &[]));
     Ok(plan)
 }
 
@@ -1860,7 +1974,7 @@ mod tests {
             }))
             .unwrap();
             let b = crate::config::build_for_run(&config, &data).unwrap().plan_build();
-            unplanned_inserter_clocks(&b, window_cycle_ticks, None)
+            unplanned_inserter_clocks(&b, window_cycle_ticks, None, &[])
         };
         for (hand, modulus) in [(1, 21.0), (4, 84.0), (8, 42.0)] {
             let clocks = clocks_of(hand, 2688.0).unwrap();
@@ -1889,7 +2003,7 @@ mod tests {
             }))
             .unwrap();
             let b = crate::config::build_for_run(&config, &data).unwrap().plan_build();
-            let clocks = unplanned_inserter_clocks(&b, modulus, None).unwrap();
+            let clocks = unplanned_inserter_clocks(&b, modulus, None, &[]).unwrap();
             assert_eq!(clocks.iter().map(|c| (c.kind, c.modulus)).collect::<Vec<_>>(), [("by-product", modulus)], "a speed of {speed}");
         }
     }
@@ -2069,13 +2183,18 @@ fn belt_filler_refusal(a: &PlanInserter) -> String {
     )
 }
 
-/// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes
+/// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes, or that only
+/// machines of the same recipe take while none gets it from where the inserter puts it
 pub(crate) fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
     let Some(source) = b.machine(&a.source) else { return false };
     if a.items.is_empty() || source.outputs[0].stack.is_none() {
         return false;
     }
-    a.items.iter().all(|i| source.outputs[1..].iter().any(|o| o.item == *i) && !b.machines.iter().any(|m| m.takes(i)))
+    a.items.iter().all(|i| {
+        let mut takers = b.machines.iter().filter(|m| m.takes(i)).peekable();
+        source.outputs[1..].iter().any(|o| o.item == *i)
+            && (takers.peek().is_none() || takers.all(|m| m.recipe == source.recipe) && unused_machines::reach(b, &a.sink, Some(a), i).machines.is_empty())
+    })
 }
 
 /// `Machine.isFuelOnly` of an inserter's sink: a burner whose fuel is every item the inserter carries, and no ingredient
@@ -2090,8 +2209,9 @@ pub(crate) fn fuel_only(b: &PlanBuild, a: &PlanInserter) -> bool {
 /// clock for every inserter that takes only by-products. The config's ALWAYS inserters get none. One stagger index a
 /// machine for both kinds: a fuel inserter's sink, a by-product inserter's source. `shares`: the planned crafting
 /// share by machine (`plannedCraftingShares`), a machine left out crafting all the time; `None` for none at all (every
-/// share 1, as `heldOffByTheClock` asks). No measured fuel intervals: the run never has them.
-pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares: Option<&[(String, f64)]>) -> Res<Vec<InserterClock>> {
+/// share 1, as `heldOffByTheClock` asks). No measured fuel intervals: the run never has them. An inserter in `off` has a
+/// clock with no window, whatever it carries.
+pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares: Option<&[(String, f64)]>, off: &[String]) -> Res<Vec<InserterClock>> {
     let mut used_per_machine: Vec<(String, usize)> = Vec::new();
     let mut next_index = |key: &str| match used_per_machine.iter_mut().find(|(k, _)| k == key) {
         Some((_, n)) => {
@@ -2105,7 +2225,7 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
     };
     let share_of = |m: &PlanMachine| shares.and_then(|s| s.iter().find(|(k, _)| *k == m.key).map(|(_, x)| *x)).unwrap_or(1.0);
     let mut fuel_inserters = Vec::new();
-    for a in b.inserters.iter().filter(|a| fuel_only(b, a) && !a.always_by_config) {
+    for a in b.inserters.iter().filter(|a| fuel_only(b, a) && !a.always_by_config && !off.contains(&a.key)) {
         let m = b.machine(&a.sink).expect("a fuel-only inserter's sink is a machine");
         let fuel = m.fuel.as_ref().expect("a fuel-only inserter's sink burns fuel");
         let delivery = fuel_delivery_ticks(b, a, &fuel.item)?;
@@ -2138,12 +2258,13 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
     }
     for a in b.inserters.iter().filter(|a| by_product_only(b, a)) {
         let Some(m) = b.machine(&a.source) else { continue };
-        if a.always_by_config {
+        if a.always_by_config || off.contains(&a.key) {
             continue;
         }
         let index = next_index(&m.key);
         clocks.push(by_product_clock(a, m, window_cycle_ticks, index)?);
     }
+    clocks.extend(off.iter().map(|key| InserterClock { inserter: key.clone(), kind: "off", modulus: window_cycle_ticks, own_clock: false, windows: vec![] }));
     Ok(clocks)
 }
 

@@ -21,6 +21,7 @@ import { assertSupportedInserterKind, bendRightUpstreamCalibrated, configuredHan
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "./metadata/inserter-type";
 import { machineRecipeSelection } from "../machine/machine";
 import { LaneFacts, LaneFactsOfBuild } from "../traits/lane-facts";
+import type { SplitterFeed } from "../../config/schema-entities";
 
 export interface InserterTarget {
     item_names: ItemSet;
@@ -50,6 +51,8 @@ export interface Inserter extends Entity {
     belt_lane_facts?: readonly LaneFacts[];
     /** Physical input lane to try first, including when both lanes carry the same item. */
     near_lane?: 1 | 2;
+    /** Inserters whose drops on another belt reach this pickup through splitters, absent where there are none */
+    splitter_feeds?: readonly SplitterFeed[];
 }
 
 /**
@@ -245,6 +248,7 @@ export class InserterFactory {
             if (source.near_lane !== undefined) {
                 inserter.near_lane = source.near_lane;
             }
+            if (source.splitter_feeds?.length) inserter.splitter_feeds = source.splitter_feeds;
             const layout_problem = pickupLayoutProblem(source, this.lane_facts.lanesOf(source.id).length);
             assert(layout_problem === null, layout_problem ?? "Invalid pickup layout");
             if (source.pickup_lane_lines !== undefined) inserter.pickup_lane_lines = source.pickup_lane_lines;

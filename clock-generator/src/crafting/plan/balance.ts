@@ -11,7 +11,9 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  *   the edge's hand (a drill's in DRILL_ITEMS_PER_SWING items). A machine that places a result into the machine supplies
  *   all of that item, with no hand; a modelled fuel that comes with the ingredients is one more item a craft takes;
  * - an edge that fills a container moves its share of what every edge taking from the container moves, split evenly among
- *   the inserters that drop into the container, each at its own hand;
+ *   the inserters that drop into the container, each at its own hand. Where machines place results into the container (and
+ *   no drill does), each item is split evenly among the machines and the inserters that supply it, and a machine that
+ *   places several results that are taken makes what the one that needs the most crafts asks;
  * - an edge that fills a lane moves its share of what every edge taking off the belt moves of its item, split evenly among
  *   the inserters that drop the item onto the belt, at its own hand; consumers outside the build that empty an export
  *   belt draw from its fillers too;
@@ -191,6 +193,8 @@ interface BalanceView {
     /** Inserters with no edge, by the container they drop into */
     readonly idle_fillers: ReadonlyMap<string, number>;
     readonly splitter_feeders: ReadonlyMap<string, ItemMap<readonly string[]>>;
+    /** The machines of the target, whose own work the cycle sets */
+    readonly targets: ReadonlySet<string>;
 }
 
 /** The node an edge drops into, or for a lane its belt: a belt's fillers fill it whatever lane they drop on */
@@ -199,7 +203,7 @@ function sinkOf(view: Pick<BalanceView, "node">, edge: GraphEdge): string {
     return node.kind === "lane" ? node.entity : node.key;
 }
 
-function viewOf(facts: PlannerFacts, graph: PlannerGraph, idle_fillers: ReadonlyMap<string, number>): BalanceView {
+function viewOf(facts: PlannerFacts, graph: PlannerGraph, seed: BalanceSeed): BalanceView {
     const node = new Map(facts.nodes.map(it => [it.key, it]));
     const edges_of = new Map<string, GraphEdge[]>();
     const into = new Map<string, GraphEdge[]>();
@@ -213,7 +217,8 @@ function viewOf(facts: PlannerFacts, graph: PlannerGraph, idle_fillers: Readonly
         items.set(edge.item, edge.splitter_feeders);
         splitter_feeders.set(edge.entity, items);
     }
-    const view = { node, machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"), edges_of, into, idle_fillers, splitter_feeders };
+    const view = { node, machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"), edges_of, into, idle_fillers: seed.idle_fillers, splitter_feeders,
+        targets: new Set((seed.counts === "destroyed" ? seed.machines : seed.outputs).map(it => it.machine)) };
     for (const edge of graph.edges) {
         pushTo(into, sinkOf(view, edge), edge);
     }
@@ -276,10 +281,33 @@ class Listing {
     }
 }
 
-/** Items a cycle asked of machines, by machine, in the order first asked */
-type Asked = Map<string, Fraction>;
+/** Items of its main product by machine, in the order first asked */
+type MachineItems = Map<string, Fraction>;
 
-function ask(asked: Asked, machine: string, items: Fraction): void {
+/** Items a cycle asked of machines */
+class Asked {
+    /** What is taken straight from a machine, all of it added up */
+    readonly machines: MachineItems = new Map();
+    /**
+     * What is taken of each result a machine places into a container, in items of its main product: a craft makes every
+     * result, so the machine makes what the result that needs the most crafts asks (`solveLed`)
+     */
+    readonly placed: { readonly machine: string; readonly item: ItemRef; readonly items: Fraction }[] = [];
+
+    /** The sums, of the placed results only those `leads` names */
+    led(leads: ReadonlyMap<string, ItemRef>): MachineItems {
+        const sums = new Map(this.machines);
+        for (const { machine, item, items } of this.placed) if (sameItem(leads.get(machine), item)) ask(sums, machine, items);
+        return sums;
+    }
+
+    /** Every machine asked of anything */
+    get asked_machines(): string[] {
+        return [...this.machines.keys(), ...this.placed.map(it => it.machine)];
+    }
+}
+
+function ask(asked: MachineItems, machine: string, items: Fraction): void {
     asked.set(machine, (asked.get(machine) ?? fraction(0)).add(items));
 }
 
@@ -329,7 +357,7 @@ function loadersOf(
         const ratio = ratios.get(edge.item);
         if (ratio === undefined) continue;
         const placer = view.node.get(edge.entity) as MachineNode;
-        ask(asked, placer.key, output_items.multiply(ratio).multiply(perCraftOf(placer)).divide(perCraftOf(placer, edge.item)));
+        ask(asked.machines, placer.key, output_items.multiply(ratio).multiply(perCraftOf(placer)).divide(perCraftOf(placer, edge.item)));
         ratios.delete(edge.item);
     }
 
@@ -372,7 +400,7 @@ function fillersOf(view: BalanceView, entity: string, total: Fraction, items: re
     const source = view.node.get(nodeKeyOf(view.edges_of.get(entity)![0].from));
     const hand = (item: ItemRef) => handOf(view, entity, item);
     if (source?.kind === "machine") {
-        ask(asked, source.key, total.multiply(hand(items[0].item)));
+        ask(asked.machines, source.key, total.multiply(hand(items[0].item)));
     } else if (source?.kind === "container") {
         containerFillersOf(view, source.key, hand, items, listing, asked);
     } else if (source?.kind === "lane") {
@@ -381,8 +409,20 @@ function fillersOf(view: BalanceView, entity: string, total: Fraction, items: re
 }
 
 /**
+ * The machines that place their results into a container, one entry a result. None where a drill drops into it too: such a
+ * container keeps the shares of one that only inserters fill.
+ */
+function placersOf(view: BalanceView, container: string): { machine: MachineNode; item: ItemRef }[] {
+    const placements = (view.into.get(container) ?? []).filter(edge => edge.via === "placement")
+        .map(edge => ({ machine: view.node.get(edge.entity), item: edge.item }));
+    return placements.some(it => it.machine?.kind === "drill") ? []
+        : placements.filter((it): it is { machine: MachineNode; item: ItemRef } => it.machine?.kind === "machine");
+}
+
+/**
  * A container passes on what is taken from it: each inserter that drops into it moves its share of every item taken, an
- * even share among all of them, in its own hands
+ * even share among all of them, in its own hands. Where machines place results into it, an even share of each item among the
+ * machines and the inserters that supply the item; the machines of the target are asked for nothing more.
  */
 function containerFillersOf(
     view: BalanceView,
@@ -393,13 +433,21 @@ function containerFillersOf(
     asked: Asked,
 ): void {
     const fillers = entitiesOf((view.into.get(container) ?? []).filter(edge => edge.via === "inserter"));
-    const sharing = fillers.length + (view.idle_fillers.get(container) ?? 0);
+    const placers = placersOf(view, container);
+    const sharing = (item: ItemRef) => placers.length === 0 ? fillers.length + (view.idle_fillers.get(container) ?? 0)
+        : placers.filter(it => sameItem(it.item, item)).length + fillers.filter(filler => carries(view, filler, item)).length;
+    for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {
+        const take = taken.find(it => sameItem(it.item, item));
+        if (take === undefined) continue;
+        asked.placed.push({ machine: machine.key, item, items: take.hands.multiply(downstreamHand(item)).divide(sharing(item))
+            .multiply(perCraftOf(machine)).divide(perCraftOf(machine, item)) });
+    }
     for (const filler of fillers) {
         const items: BalancedItem[] = [];
         let total = fraction(0);
         for (const take of taken) {
             if (!carries(view, filler, take.item)) continue;
-            const hands = take.hands.divide(sharing).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
+            const hands = take.hands.divide(sharing(take.item)).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, hands });
             total = total.add(hands);
         }
@@ -484,7 +532,7 @@ function partsOf(machines: readonly string[], asks: ReadonlyMap<string, Readonly
  * Solves `made = asked directly + what the machines that take from it ask of it` for every machine: part by part, the
  * consumers first, a loop as its own sub-system by Gaussian elimination on exact fractions
  */
-function solveMade(machines: readonly string[], direct: Asked, asks: ReadonlyMap<string, ReadonlyMap<string, Fraction>>): Map<string, Fraction> {
+function solveMade(machines: readonly string[], direct: MachineItems, asks: ReadonlyMap<string, ReadonlyMap<string, Fraction>>): Map<string, Fraction> {
     const made = new Map<string, Fraction>();
     const isZero = (value: Fraction) => value.toDecimal() === 0;
     for (const part of partsOf(machines, asks)) {
@@ -521,6 +569,38 @@ function solveMade(machines: readonly string[], direct: Asked, asks: ReadonlyMap
 }
 
 /**
+ * `solveMade`, where a machine that places several results makes what the one that needs the most crafts asks. Each round
+ * lets the result that asks the most lead, until none asks more than the one that leads.
+ */
+function solveLed(machines: readonly string[], direct: Asked, asks: ReadonlyMap<string, Asked>): MachineItems {
+    const leads = new Map<string, ItemRef>();
+    const placed = [direct, ...asks.values()].flatMap(it => it.placed);
+    for (const { machine, item } of placed) if (!leads.has(machine)) leads.set(machine, item);
+    for (let rounds = placed.length; ; rounds--) {
+        const made = solveMade(machines, direct.led(leads), new Map([...asks].map(([machine, asked]) => [machine, asked.led(leads)])));
+        const needs = new Map<string, ItemMap<Fraction>>();
+        for (const [consumer, asked] of [[null, direct] as const, ...asks]) {
+            for (const { machine, item, items } of asked.placed) {
+                const of_machine = needs.get(machine) ?? new ItemMap<Fraction>();
+                of_machine.set(item, (of_machine.get(item) ?? fraction(0)).add(items.multiply(consumer === null ? 1 : made.get(consumer)!)));
+                needs.set(machine, of_machine);
+            }
+        }
+        let changed = false;
+        for (const [machine, of_machine] of needs) {
+            for (const [item, need] of of_machine) {
+                if (!(need.subtract(of_machine.get(leads.get(machine)!)!).get_numerator > 0)) continue;
+                leads.set(machine, item);
+                changed = true;
+            }
+        }
+        if (!changed) return made;
+        // only a loop that gives back all it takes can go on raising what is asked
+        assert(rounds > 0, loopUsesAll([...leads.keys()][0]));
+    }
+}
+
+/**
  * The loaders of every machine for what the machines make: the machine rows solved, then the edge rows, each machine's
  * loaders listed from the machines asked directly back to the inputs
  */
@@ -529,11 +609,11 @@ function machineLoaders(view: BalanceView, direct: Asked, include_fuel: boolean)
     // what one item made by each machine asks of the machines it takes from
     const asks = new Map<string, Asked>();
     for (const node of view.machines) {
-        const asked: Asked = new Map();
+        const asked = new Asked();
         loadersOf(view, node, fraction(1), new Listing(), asked, include_fuel);
         asks.set(node.key, asked);
     }
-    const made = solveMade(machines, direct, asks);
+    const made = solveLed(machines, direct, asks);
 
     const listing = new Listing();
     const listed = new Set<string>();
@@ -542,10 +622,10 @@ function machineLoaders(view: BalanceView, direct: Asked, include_fuel: boolean)
         listed.add(machine);
         const items = made.get(machine) ?? fraction(0);
         if (items.toDecimal() <= 0) return;
-        loadersOf(view, view.node.get(machine) as MachineNode, items, listing, new Map(), include_fuel);
-        Array.from(asks.get(machine)!.keys()).forEach(list);
+        loadersOf(view, view.node.get(machine) as MachineNode, items, listing, new Asked(), include_fuel);
+        asks.get(machine)!.asked_machines.forEach(list);
     };
-    Array.from(direct.keys()).forEach(list);
+    direct.asked_machines.forEach(list);
     return { listing, made };
 }
 
@@ -580,9 +660,9 @@ function fuelRoundedUp(with_fuel: BalancedTransfer, without_fuel: BalancedTransf
 
 function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
     const listing = new Listing();
-    const direct: Asked = new Map();
+    const direct = new Asked();
     if (seed.counts === "fluid") {
-        for (const output of seed.outputs) ask(direct, output.machine, output.amount);
+        for (const output of seed.outputs) ask(direct.machines, output.machine, output.amount);
     } else for (const output of seed.outputs) {
         const swings = seed.output_shares?.get(output.machine) ?? seed.swings;
         const per_taker = swings.divide(output.takers.length);
@@ -597,7 +677,7 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
                 listing.add({ entity: feeder.entity, items: [{ item: seed.item, hands }], total: hands, hand: feeder.hand });
             }
         }
-        ask(direct, output.machine, swings.multiply(seed.hand));
+        ask(direct.machines, output.machine, swings.multiply(seed.hand));
     }
 
     // export belts: what consumers outside the build take off them, from the fillers other than the target's own
@@ -668,7 +748,7 @@ function balanceDestroyed(view: BalanceView, seed: DestroyedSeed): Balance {
         const items = destroying.crafts.multiply(perCraftOf(node));
         made.set(node.key, items);
         const others = new Listing();
-        loadersOf(view, node, items, others, new Map(), true, new ItemSet([seed.item]));
+        loadersOf(view, node, items, others, new Asked(), true, new ItemSet([seed.item]));
         others.values().forEach(planned => listing.add(planned));
     }
     return { transfers: listing.values(), made };
@@ -676,7 +756,7 @@ function balanceDestroyed(view: BalanceView, seed: DestroyedSeed): Balance {
 
 /** The balance of a cycle: what every edge moves and every machine makes for what the target's edges move */
 export function balanceOf(facts: PlannerFacts, graph: PlannerGraph, seed: BalanceSeed): Balance {
-    const view = viewOf(facts, graph, seed.idle_fillers);
+    const view = viewOf(facts, graph, seed);
     return seed.counts === "destroyed" ? balanceDestroyed(view, seed) : balanceMade(view, seed);
 }
 

@@ -178,6 +178,16 @@ function fromRanges(
         .setControlBehavior(control_behavior)
 }
 
+/** Never sends its signals: a clock counts from 1, and a signal that is absent reads as 0 */
+function never(signals: SignalId[]): DeciderCombinatorEntityBuilder {
+    const condition = new DeciderCombinatorConditionBuilder(SignalId.clock).setComparator(ComparatorString.LESS_THAN).setConstant(0).build();
+    const control_behavior = new ControlBehaviorBuilder()
+        .setDeciderConditions([condition])
+        .setOutputs(signals.map(signal_id => DeciderCombinatorOutput.constant(signal_id, 1)))
+        .build();
+    return new DeciderCombinatorEntityBuilder().setPosition(Position.zero).setControlBehavior(control_behavior);
+}
+
 function fromSignalRanges(
     inputs: { signal: SignalId; ranges: OpenRange[] }[],
     output_signals: SignalId[]
@@ -221,6 +231,7 @@ function fromInventoryTransfers(
 export const DeciderCombinatorEntity = {
     clock,
     lockFilter,
+    never,
     fromRanges,
     fromSignalRanges,
     fromInventoryTransfers,

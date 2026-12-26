@@ -9,7 +9,7 @@ import type { WitnessProgram } from './witness-feed-gates';
 import { corePrepare } from './core-check';
 import type { Config } from '../../config';
 import { splitterRouteNoteOf } from '../../config/splitter-feeds';
-import { InserterClock, fuelOnlyInserters, ownWindowClocks, unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, fuelOnlyInserters, ownWindowClocks, unplannedInserterClocks, unusedMachineClocks } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, ReadableEntityRegistry, handSizeFor } from '../../entities';
@@ -400,6 +400,7 @@ export function exportClock(
         clock_only_run: extras.clock_only_run,
         fuel_consumption_view,
         unplanned_inserter_clocks: serializeInserterClocks(inserter_clocks),
+        ...(plan.run.unused_machines !== undefined && { unused_machines: plan.run.unused_machines }),
         fuel_plan,
         used_lcm: recipe_lcm,
         used_terminal_swing_count,
@@ -545,8 +546,9 @@ function settledFuelClocks(
     const measured_intervals = limit_lasted;
     let measured_clocks: Map<string, InserterClock>;
     try {
-        measured_clocks = new Map([...unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals, always_enabled_by_config),
-            ...ownWindowClocks(config, duration.ticks)]);
+        const unused = unusedMachineClocks(config, plan.run.unused_machines ?? [], duration.ticks);
+        measured_clocks = new Map([...unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals,
+            new Set([...always_enabled_by_config, ...unused.keys()])), ...ownWindowClocks(config, duration.ticks), ...unused]);
     } catch (error) {
         logger.log(`Fuel clocks: kept from the plan, the measured ones cannot be made (${error instanceof Error ? error.message : error})`);
         return keptFromThePlan(planned_view);

@@ -107,7 +107,8 @@ function createDeciderCombinatorForTransfers(
 
     const repeat = modulo ? { modulus: modulo.split.modulus, signal: modulo.signal } : undefined;
     const windows = deciderWindows(ranges, clockValueRanges, repeat, window_cycle.subtick_scale);
-    if (inserter_clock?.kind === "own-windows") {
+    const off = inserter_clock?.kind === "off";
+    if (inserter_clock?.kind === "own-windows" || off) {
         description_lines = ownWindowsDescriptionLines(entity_ids, entity_registry, items, windows, window_cycle.ticks, turn_line, letter);
     } else if (swing_counts) {
         description_lines = plannedDescriptionLines(
@@ -125,7 +126,7 @@ function createDeciderCombinatorForTransfers(
         );
     }
 
-    if (!swing_counts && inserter_clock && inserter_clock.kind !== "own-windows" && Entity.isInserter(entity)) {
+    if (!swing_counts && inserter_clock && inserter_clock.kind !== "own-windows" && !off && Entity.isInserter(entity)) {
         // the window repeats every modulus ticks on the clock, or on the modulo the decider reads when that is its length
         const signal = modulo && modulo.split.modulus === inserter_clock.modulus ? modulo.signal : SignalId.clock;
         // several windows show the values the decider reads, with their unit and the window cycle as the other lines show it
@@ -142,7 +143,7 @@ function createDeciderCombinatorForTransfers(
 
     const outputs = Array.from(items).map(item_name => SignalId.item(item_name));
 
-    const decider = (modulo
+    const decider = (off ? DeciderCombinatorEntity.never(outputs) : modulo
         ? DeciderCombinatorEntity.fromSignalRanges([
             { signal: modulo.signal, ranges: clockValueRanges(modulo.split.repeating) },
             { signal: SignalId.clock, ranges: clockValueRanges(modulo.split.remaining) },

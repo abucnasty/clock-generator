@@ -1,10 +1,11 @@
-import { ItemSet, itemRef, sameItem, type ItemRef } from "../data/item-ref";
+import { ItemSet, itemRef, sameItem, sameRecipe, type ItemRef, type RecipeRef } from "../data/item-ref";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { BeltStrategy } from "../common/entity-types";
 import { lanesOf } from "../entities/belt/belt";
 import { Chest } from "../entities/chest/chest";
 import { itemsPutInto } from "../entities/chest/items-put-into";
 import { carriedItems } from "../entities/inserter/inserter";
+import { reachesMachine, type ItemStep } from "../entities/inserter/item-route";
 import { RecipeMetadata, recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { chestAsModelled } from "./modelled-chest";
 import type { BeltConfig, Config } from "./schema";
@@ -33,8 +34,8 @@ function machineFlows(machine: MachineConfiguration, build: BuildEntities): { ta
  * Source of truth: whether an item that inserters put onto a belt of the build is a by-product, which raises no demand.
  * All of these hold:
  * 1. Every inserter that puts it there takes it straight from a machine and carries only by-products of that machine:
- *    items it makes beside its main result that no machine of the build takes in. The planners leave exactly these
- *    inserters out of the plan (`isByProductOnlyInserter`).
+ *    items it makes beside its main result that no machine of the build takes in, but for machines of the same recipe that
+ *    get none of it off the belt. The planners leave exactly these inserters out of the plan (`isByProductOnlyInserter`).
  * 2. Each of these machines also makes another item that is needed: the setpoint's item (made or destroyed), or one that
  *    machines of the build use, over any number of steps, to make it.
  * The rate of the lane plays no part.
@@ -42,7 +43,18 @@ function machineFlows(machine: MachineConfiguration, build: BuildEntities): { ta
 export function byProductRuleOf(build: BuildEntities, setpoint_item: ItemRef): (belt_id: number, item: ItemRef) => boolean {
     const flows = new Map(build.machines.map(machine => [machine.id, machineFlows(machine, build)] as const));
     const machines = [...flows.values()];
-    const taken = new ItemSet(machines.flatMap(machine => machine.takes));
+    const takersOf = (item: ItemRef) => build.machines.filter(machine => flows.get(machine.id)!.takes.some(taken => sameItem(taken, item)));
+    const steps = build.inserters.map(({ source, sink, filters, filter_mode }, index): ItemStep => ({
+        id: `${index}`, source: `${source.type}:${source.id}`, sink: `${sink.type}:${sink.id}`,
+        carries: item => filters?.length ? filters.some(filter => sameItem(filter, item)) !== (filter_mode === "blacklist")
+            : sink.type !== "machine" || takersOf(item).some(machine => machine.id === sink.id),
+        fedThroughSplitters: (id, item) => source.type === "belt" && source.splitter_feeds?.some(feed =>
+            feed.inserter === (build.inserters[Number(id)].id ?? Number(id) + 1) && sameItem(feed.item, item)) === true,
+    }));
+    const isSupply = (index: number, recipe: RecipeRef, item: ItemRef): boolean => {
+        const takers = takersOf(item);
+        return takers.some(machine => !sameRecipe(machine.recipe, recipe)) || takers.length > 0 && reachesMachine(steps[index], item, steps);
+    };
     const needed = new ItemSet([setpoint_item]);
     for (let before = 0; before !== needed.size;) {
         before = needed.size;
@@ -64,12 +76,13 @@ export function byProductRuleOf(build: BuildEntities, setpoint_item: ItemRef): (
             // a drill puts what it mines onto the belt, and nothing takes that from a machine
             if (build.drills?.configs.some(({ target, mined_item_name: ore }) => target.type === "belt" && target.id === belt_id
                 && sameItem(itemRef(FactorioDataService.getResourceOrThrow(ore.name).minable.result, ore.quality), item))) return false;
-            const fillers = build.inserters.filter(inserter => inserter.sink.type === "belt" && inserter.sink.id === belt_id)
-                .map(inserter => ({ source: inserter.source, carried: carriedItems(inserter, view) })).filter(filler => filler.carried.has(item));
-            return fillers.length > 0 && fillers.every(({ source, carried }) => {
+            const fillers = build.inserters.flatMap((inserter, index) => inserter.sink.type === "belt" && inserter.sink.id === belt_id
+                ? [{ index, source: inserter.source, carried: carriedItems(inserter, view) }] : []).filter(filler => filler.carried.has(item));
+            return fillers.length > 0 && fillers.every(({ index, source, carried }) => {
+                const recipe = build.machines.find(it => source.type === "machine" && it.id === source.id)?.recipe;
                 const machine = source.type === "machine" ? flows.get(source.id) : undefined;
-                return machine !== undefined && machine.makes.some(other => !sameItem(other, item) && needed.has(other))
-                    && [...carried].every(it => machine.items.slice(1).some(by_product => sameItem(by_product, it)) && !taken.has(it));
+                return machine !== undefined && recipe !== undefined && machine.makes.some(other => !sameItem(other, item) && needed.has(other))
+                    && [...carried].every(it => machine.items.slice(1).some(by_product => sameItem(by_product, it)) && !isSupply(index, recipe, it));
             });
         } catch {
             // a draft that the checks of the build refuse
