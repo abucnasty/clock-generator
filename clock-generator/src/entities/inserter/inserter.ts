@@ -1,7 +1,7 @@
 import { itemLabel } from "../../data/item-ref";
 import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
 import { BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
-import type { BeltDropSpot } from "../../common/belt-drop-spot";
+import { dropSpotLaneOf, type BeltDropSpot } from "../../common/belt-drop-spot";
 import { assertPickupCaptureSupported } from "../../config/pickup-capture";
 import { assertInserterInScope, cellOfFacts } from "../../config/inserter-scope";
 import { filteredBeltItems } from "../../config/belt-buffer";
@@ -204,7 +204,7 @@ export class InserterFactory {
             if (drop_spot?.lane !== undefined) {
                 assert(drop_spot.lane <= belt.lanes.length, `Inserter ${id} drops on lane ${drop_spot.lane} of belt ${sink.id}, which has ${belt.lanes.length}`);
             }
-            const hands = inserterHands(stack_size, filtered_items, { lanes: belt.lanes, prototype });
+            const hands = inserterHands(stack_size, filtered_items, { lanes: belt.lanes, prototype, drop: drop_spot });
             hand_sizes = hands.hand_sizes;
             belt_drop_metadata = {
                 belt_speed: belt.belt_speed,
@@ -377,12 +377,13 @@ export function carriedItems(
 /**
  * An inserter's hand for each item it carries (effectiveHandSize), and when it drops on a belt the lane its drop is
  * timed on with the hand it drops there and what it puts down a drop (`belt_stack_size`: beltDropSize), and the lane
- * each item's hand is rounded to: the lane that carries the item, else that one
+ * each item's hand is rounded to. With a drop spot (`sink.drop`) both are the lane of the spot, on which the simulator
+ * drops every item; without one an item's hand is rounded to the lane that carries it, else to the lane of the drop
  */
 export function inserterHands(
     stack_size: number,
     filtered_items: ItemSet,
-    sink?: { lanes: readonly Lane[]; prototype: string },
+    sink?: { lanes: readonly Lane[]; prototype: string; drop?: BeltDropSpot },
 ): {
     hand_sizes: ItemMap<number>;
     belt_drop?: { lane: Lane; belt_stack_size: BeltStackSize; inserter_stack_size: number; lane_of: ItemMap<Lane> };
@@ -393,10 +394,11 @@ export function inserterHands(
         return { hand_sizes };
     }
     const sink_lanes = sink.lanes;
-    const selected_lane = selectLaneForDrop(sink_lanes, filtered_items);
+    const spot_lane = sink.drop && sink_lanes[dropSpotLaneOf(sink.drop) - 1];
+    const selected_lane = spot_lane ?? selectLaneForDrop(sink_lanes, filtered_items);
     const lane_of = new ItemMap<Lane>();
     filtered_items.forEach(item_name => {
-        const lane = sink_lanes.find(it => sameItem(it.ingredient_name, item_name)) ?? selected_lane;
+        const lane = spot_lane ?? sink_lanes.find(it => sameItem(it.ingredient_name, item_name)) ?? selected_lane;
         lane_of.set(item_name, lane);
         hand_sizes.set(item_name, effectiveHandSize(stack_size, item_name, beltDropSize(sink.prototype, lane.stack_size)));
     });
@@ -413,7 +415,7 @@ export function inserterHands(
 }
 
 /**
- * Select the lane to use for dropping items.
+ * Select the lane to use for dropping items where the config gives no drop spot.
  * Prefers the lane matching a filtered item if found,
  * otherwise returns the lane with the maximum stack_size.
  */

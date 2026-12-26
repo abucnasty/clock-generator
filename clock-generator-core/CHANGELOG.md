@@ -141,6 +141,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - planning: made targets share whole output hands by machine speed and report cycle limits
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
+- planning: an inserter with a drop spot takes its hand and drop time from the lane of the spot
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
