@@ -143,7 +143,7 @@ function unitsOf(group: RowGroup, other: Map<string, TimingRow> | null, missed: 
 }
 
 /** One empty list, so the memoized rows see no change between ticks with nothing on */
-const NONE_ON: number[] = [];
+const NONE_ON: string[] = [];
 
 const KIND_NAME: Record<string, [string, string]> = { inserter: ['Inserter', 'Inserters'], drill: ['Drill', 'Drills'], machine: ['Machine', 'Machines'] };
 
@@ -156,13 +156,13 @@ export function TimingChart({ tick, legend, overview, ...rows }: ChartProps) {
         {legend}
         <TickScrubberRuler columns={columns} domain={domain} tick={tick} onSeek={rows.onSeek}
             left_controls={<ChangeButtons overview={overview} tick={tick} onSeek={rows.onSeek} />}
-            profile={(overview.changes.length > 0 && <EnableProfile changes={overview.changes} start={domain.start} end={domain.end} />) || undefined} />
+            profile={(overview.changes.length > 0 && <EnableProfile changes={overview.changes} start={domain.start} end={domain.end} drills={overview.drills} />) || undefined} />
         <ChartRows {...rows} enabled={overview.current?.on ?? NONE_ON} />
     </Box>;
 }
 
 // Between changes only the ruler and CSS playhead move. Keep the lanes and badges mounted.
-const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'legend' | 'overview'> & { enabled: number[] }) {
+const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'legend' | 'overview'> & { enabled: string[] }) {
     const { groups, other, domain, missed, missed_b, hover, onHover, open, onToggle, label_width, note_width, tags, stacked } = props;
     const down = useTheme().breakpoints.down('md');
     const scroller = useRef<HTMLDivElement>(null);
@@ -220,7 +220,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                 const ends = [...group.sources, ...group.sinks].map(end => `${end.type}:${end.id}`);
                 const groupHover = () => onHover({ rows: group.rows.map(row => row.id), ends, from: 'chart' });
                 const movers = group.rows.filter(row => row.kind !== 'machine');
-                const enabled = movers.some(row => row.kind === 'inserter' && props.enabled.includes(row.number));
+                const enabled = movers.some(row => props.enabled.includes(row.id));
                 const group_pointed = Boolean(hover && group.rows.every(row => hover.rows.includes(row.id)) && hover.ends.length);
                 const span_label = spansText(movers.flatMap(row => row.note ? [] : row.bars)) || (movers.length && movers.every(row => row.note === 'Always on') ? 'always on' : movers[0]?.note?.toLowerCase() ?? 'no bars');
 
@@ -298,7 +298,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                             <Lane row={row} domain={domain} height={row_height} mode="fill" missed={Boolean(miss)} hovered={is_hovered} step={step}
                                                 onSeek={props.onSeek} title={recording || undefined}
                                                 label={item.rows.map(it => it.label).join(', ')} />
-                                            {row.note && row.note !== 'Always on' && row.note !== 'Not recorded' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{row.note}</Typography>}
+                                            {row.note && row.note !== 'Always on' && (row.note !== 'Not recorded' || row.recorded_end === undefined) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{row.note}</Typography>}
                                             {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: '#1a1a1a', px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
                                             {other_row && <Box sx={{ mt: '2px' }}><Lane row={other_row} domain={domain} height={Math.round(row_height * 0.6)} mode={props.other_mode} step={step}
                                                 title={other_recording || undefined}

@@ -13,6 +13,8 @@ export const DIAGNOSTICS_COPY = {
     see: 'See diagnostics',
     /** The tab of a clock whose copies share no lane: the engine checks no lane of a build of one copy */
     oneCopy: 'A build of one copy shares no lane.',
+    /** The tab of a clock of a build of less than one copy */
+    noSecondCopy: 'The build has no second copy.',
     /** The tab of a clock of a result kept from before the engine checked the shared lanes */
     keptBefore: 'This clock was made before the lanes its copies share were checked. Generate again to check them.',
     /** Overview's notes of a clock whose only note is on Diagnostics: not "Nothing stands out", which says the clock holds */
@@ -54,5 +56,6 @@ export function lanesShownOf(clock: Pick<ClockAlternativeView, 'checkedLanes' | 
     if (checked?.cause) return { kind: 'cause', checked: { ...checked, cause: checked.cause } };
     if (checked) return { kind: 'line', checked };
     // the engine gives no checked lanes for a build of one copy; for more copies, the clock is of an engine before the check
-    return { kind: 'sentence', text: clock.copies <= 1 ? DIAGNOSTICS_COPY.oneCopy : DIAGNOSTICS_COPY.keptBefore };
+    return { kind: 'sentence', text: clock.copies === 1 ? DIAGNOSTICS_COPY.oneCopy
+        : clock.copies < 1 ? DIAGNOSTICS_COPY.noSecondCopy : DIAGNOSTICS_COPY.keptBefore };
 }

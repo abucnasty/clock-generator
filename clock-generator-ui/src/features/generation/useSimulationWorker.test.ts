@@ -235,6 +235,26 @@ describe('priced proof replies', () => {
         expect(statusOf(latest().alternatives[index]).proof?.text).toBe('Proved to repeat. Safe for 10 hours and more.');
     });
 
+    it('gives the proof to the clock it names while another clock is selected, and keeps that selection', async () => {
+        await startGeneration('deeper');
+        const run_id = planSelection([target(), selectionClock('other', 20)]);
+        const index = latest().selected_alternative_index, other = latest().alternatives.findIndex(clock => clock.id === 'other');
+        expect(other).not.toBe(index);
+        call(hook => hook.selectAlternative(other));
+        const before = latest().alternatives;
+        workers[0].send({ type: 'priced-proof-completed', runId: run_id, identity: target().proofIdentity, proof });
+        expect(statusOf(latest().alternatives[index]).proof?.text).toBe('Proved to repeat. Safe for 10 hours and more.');
+        expect(latest().alternatives[other]).toBe(before[other]);
+        expect(latest().selected_alternative_index).toBe(other);
+
+        // a stopped run brings the kept results back with the user's pick
+        generate(config, true);
+        call(hook => hook.cancel());
+        expect(latest().selected_alternative_index).toBe(other);
+        expect(latest().pick_gone).toBeNull();
+        expect(statusOf(latest().alternatives[index]).proof?.status).toBe('proved');
+    });
+
     it('retires a pending Find preview before the selected proof can contradict the sample', async () => {
         await startGeneration('deeper');
         const { planner: worker, runId } = openRun();
@@ -2311,7 +2331,8 @@ describe('ordinary transport boundaries', () => {
         call(hook => hook.selectAlternative(1));
         const before = latest().alternatives;
         workers[0].send({ type: 'priced-proof-completed', runId: run_id, identity: { ...identity }, proof: { proof_ledger: [], priced_proof: { pilot: 'proved', rerun_ticks: 1, fork_ticks: 2 } } });
-        expect(latest().alternatives).toBe(before);
+        expect(latest().alternatives[1]).toBe(before[1]);
+        expect(latest().alternatives[0].assessment.proof_ledger).toEqual([]);
         expect(latest().selected_alternative_index).toBe(1);
     });
 });

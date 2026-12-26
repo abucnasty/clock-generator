@@ -83,6 +83,7 @@ describe('a clock without a cause', () => {
         const one = { ...viewOf(AUTOMATION_240, 'time_study_windows'), copies: 1, checkedLanes: undefined };
         const { container } = show(<LaneDiagnostics clock={one} />, { names: game_names });
         expect(container.textContent).toBe('A build of one copy shares no lane.');
+        expect(show(<LaneDiagnostics clock={{ ...one, copies: 0.5 }} />, { names: game_names }).container.textContent).toBe('The build has no second copy.');
         expect(screen.queryByRole('button')).toBeNull();
         expect(screen.queryByRole('table')).toBeNull();
     });

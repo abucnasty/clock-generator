@@ -1,0 +1,186 @@
+// @vitest-environment happy-dom
+import { act, fireEvent, screen } from '@testing-library/react';
+import type { Config } from 'clock-generator/browser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AUTOMATION_240, viewOf } from '@/test/checkedLanesFixtures';
+import { oscillatingOf } from '@/test/oscillationFixture';
+import { pageWidth, show } from '@/test/fixtures';
+import * as client from '@/worker/timelineClient';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
+import { TimingResults } from './TimingResults';
+
+const ore = { name: 'iron-ore', quality: 'normal' } as const;
+const position = (x: number) => ({ position: { x, y: 2.5 } });
+const build: Config = {
+    setpoint: { item: ore, items_per_second: 1, copies: 1 }, machines: [], belts: [],
+    chests: [5.5, 7.5].map((x, index) => ({ id: index + 1, type: 'buffer-chest', storage_size: 48, item_filter: ore, ...position(x) })),
+    inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, ...position(6.5) }],
+};
+const with_drill: Config = { ...build, drills: { configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: ore, speed_bonus: 0,
+    productivity: 0, target: { type: 'chest', id: 1 }, ...position(2.5) }] } };
+
+/** A kept clock on 120 ticks, with nothing recorded and inserter 1 on in ticks 0 to 9 unless the fields say otherwise */
+const clockOf = (fields: Partial<ClockAlternativeView> = {}, base = viewOf(AUTOMATION_240, 'time_study_windows')): ClockAlternativeView => ({
+    ...base, simulationDurationTicks: 120, roundedWindowCycleTicks: undefined, cycleTicks: 120, inserterClocks: undefined, fuelView: null,
+    stateTransitionHistory: { total_duration_ticks: 120, entities: [], reasons: [] },
+    install: { book: false, wiring: [[1]], drills: [], lines: {} }, clockWindows: { 'inserter:1': [{ start: 0, end: 9 }] }, ...fields,
+});
+const page = (clocks: ClockAlternativeView[], props: Partial<Parameters<typeof TimingResults>[0]> = {}) =>
+    <TimingResults active alternatives={clocks} selected_index={0} onSelect={() => {}} recommended_index={0} config={build} running={false}
+        details={null} search={null} pending={[]} {...props} />;
+const text = (selector: string) => document.querySelector(selector)?.textContent;
+const bars = () => [...document.querySelectorAll('[data-timing-rows] [data-bar]')].map(bar => bar.getAttribute('title')!);
+/** The windows a preview draws, [first tick, first tick after], from the pixels of its strips */
+const drawn = (selector: string, period: number, left = 0, width = 300) => [...document.querySelectorAll(`${selector} svg g > g > rect`)].map(rect => {
+    const x = Number(rect.getAttribute('x')) - left, tick = (at: number) => Math.round(at / width * period * 100) / 100;
+    return [tick(x), tick(x + Number(rect.getAttribute('width')))];
+});
+const previews = (clock: ClockAlternativeView, period: number) => {
+    const row = `[data-rail-clock="${clock.id}"]`;
+    fireEvent.pointerMove(document.querySelector(row)!, { pointerType: 'mouse' });
+    return [drawn(row, period), drawn('[data-rail-preview]', period, 26, 344)];
+};
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); pageWidth(1024); });
+
+describe('the window cycle the timing view draws', () => {
+    const windows = { 'inserter:1': [{ start: 350, end: 360 }] };
+    it.each([
+        { rounded: 356, last: 355, period: 356, until: 356 },
+        { rounded: undefined, last: 356, period: 356.524, until: 357 },
+    ])('takes $rounded as the rounded ticks of 356.524: the playhead ends at tick $last', ({ rounded, last, period, until }) => {
+        const clock = clockOf({ simulationDurationTicks: 356.524, cycleTicks: 356.524, roundedWindowCycleTicks: rounded, clockWindows: windows });
+        show(page([clock]));
+        expect(text('[data-fact="period"] dd')).toContain(rounded ? '356 ticks' : '356.52 ticks');
+        expect(screen.getByRole('slider').getAttribute('aria-valuemax')).toBe(String(last));
+        expect(bars()).toEqual([`On (window 350–${last}), ticks 350–${last}`]);
+        for (const preview of previews(clock, period)) expect(preview).toEqual([[350, until]]);
+    });
+});
+
+describe('the previews of an inserter on a clock of its own', () => {
+    it.each([
+        { modulus: 60, windows: [{ start: 0, end: 9 }], spans: [[0, 10], [60, 70]] },
+        { modulus: 200, windows: [{ start: 0, end: 9 }, { start: 150, end: 159 }], spans: [[0, 10]] },
+        { modulus: 120, windows: [{ start: 30, end: 39 }], spans: [[30, 40]] },
+    ])('repeat its $modulus ticks over a window cycle of 120 as the timing view does', ({ modulus, windows, spans }) => {
+        const clock = clockOf({ inserterClocks: { 'inserter:1': { kind: 'own-windows', modulus, own_clock: true, window: windows[0], windows } } });
+        show(page([clock]));
+        expect(bars()).toHaveLength(spans.length);
+        for (const preview of previews(clock, 120)) expect(preview).toEqual(spans);
+    });
+});
+
+describe('mining drills in the enabled entities', () => {
+    const clock = clockOf({ clockWindows: { 'inserter:1': [{ start: 0, end: 9 }], 'drill:1': [{ start: 5, end: 19 }] } });
+    const at = (tick: number) => {
+        fireEvent.change(screen.getByLabelText('Tick'), { target: { value: String(tick) } });
+        return [text('[data-on-now]'), text('[data-build-dock] div div span'), document.querySelectorAll('[data-build-dock] [data-on]').length];
+    };
+    it('counts drill 1 apart from inserter 1 in the profile, the line, the next changes and the build', () => {
+        pageWidth(1920);
+        vi.stubGlobal('ResizeObserver', class {
+            callback: ResizeObserverCallback;
+            constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+            observe() { this.callback([{ contentRect: { height: 500 } } as ResizeObserverEntry], this as never); }
+            disconnect() {}
+        });
+        show(page([clock], { config: with_drill }));
+        const profile = screen.getByRole('img', { name: 'Number of enabled inserters and drills over time' });
+        expect([...profile.querySelectorAll('title')].map(title => title.textContent)).toEqual([
+            'Tick 0 · Inserters 1', 'Tick 5 · Inserters 1, drill 1', 'Tick 10 · Drill 1', 'Tick 20 · None enabled']);
+        for (const change of [/5t.*On · Drill 1$/, /10t.*Off · Inserters 1$/, /20t.*Off · Drill 1$/]) expect(screen.getByRole('button', { name: change })).toBeTruthy();
+        expect(at(7)).toEqual(['On at tick 7: Inserters 1, drill 1', '2 on', 2]);
+        expect(at(15)).toEqual(['On at tick 15: Drill 1', '1 on', 1]);
+        expect(document.querySelector('[data-build-dock] [data-box-number-bg][data-on]')).not.toBeNull();
+        expect(at(30)).toEqual(['On at tick 30: none', '0 on', 0]);
+    });
+    it('keeps the texts of a clock with no drill', () => {
+        pageWidth(1920);
+        show(page([clockOf()]));
+        expect(screen.getByRole('img', { name: 'Number of enabled inserters over time' }).textContent).toBe('Tick 0 · Inserters 1Tick 10 · None enabled');
+        expect(screen.getByRole('button', { name: /10t.*Off · 1$/ })).toBeTruthy();
+    });
+});
+
+describe('a view whose recording does not come', () => {
+    const open = async (view: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: view })); }); };
+    it.each(['Item swings', 'Activity', 'Flow replay'])('says the error of a failed recording once in %s', async view => {
+        vi.spyOn(client, 'requestTimelineRecording').mockRejectedValue(new Error('The replay stopped.'));
+        show(page([clockOf()]));
+        await open(view);
+        expect(screen.getAllByText('The replay stopped.')).toHaveLength(1);
+        expect(screen.queryByText(/^Recording(…| this)/)).toBeNull();
+        if (view !== 'Flow replay') expect(text('[data-row="inserter:1"]')).toContain('Not recorded');
+        await open('Enable windows');
+        expect(screen.queryByText('The replay stopped.')).toBeNull();
+    });
+    it.each(['Item swings', 'Activity', 'Flow replay'])('says Not recorded in %s of a clock that cannot be recorded', async view => {
+        show(page([clockOf({ fuelView: {} as ClockAlternativeView['fuelView'] })]));
+        await open(view);
+        expect(screen.getAllByText('Not recorded')).toHaveLength(1);
+        expect(screen.queryByText(/^Recording(…| this)/)).toBeNull();
+    });
+    it('says Recording… while the recording runs', async () => {
+        vi.spyOn(client, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
+        show(page([clockOf()]));
+        await open('Item swings');
+        expect(screen.getByText('Recording…')).toBeTruthy();
+    });
+});
+
+describe('the reason a clock fails', () => {
+    const what = 'In a long run the build moved 288 of 288 items a window cycle on average over a long run. It repeats.';
+    const failing = (clock: ClockAlternativeView): ClockAlternativeView => ({ ...clock,
+        insights: [{ id: 'unstable', scope: 'clock', title: 'Not stable', what, why: 'The hands are late.' } as ClockAlternativeView['insights'][number]] });
+    it('gives the numbers of the status for a clock that oscillates', () => {
+        show(page([failing({ ...oscillatingOf(clockOf()), copies: 1 })]));
+        expect(text('[data-failing-test="one-copy"]')).toBe('Clock alone: Oscillates. makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles');
+        fireEvent.click(screen.getByRole('button', { name: 'Read this as text' }));
+        expect(text('[data-text-panel]')).toContain('Not stable. It repeats. The hands are late.');
+        expect(text('[data-text-panel]')).not.toContain('288 of 288');
+    });
+    it('keeps the note of a clock that underproduces', () => {
+        show(page([failing(clockOf({}, viewOf(AUTOMATION_240, 'takt_batches_observed_swings_4')))]));
+        expect(text('[data-failing-test="one-copy"]')).toBe(`One copy alone: Makes 180/s of 240/s. ${what}`);
+        fireEvent.click(screen.getByRole('button', { name: 'Read this as text' }));
+        expect(text('[data-text-panel]')).toContain(`Not stable. ${what} The hands are late.`);
+    });
+});
+
+it.each([['destroyed', 'Destroys', 'destroys'], ['made', 'Makes', 'makes']] as const)('says what a build that counts items %s does', (counts, title, third) => {
+    show(page([clockOf({ counts })]));
+    expect(text('[data-fact="rate"] dt')).toBe(`${title}, all copies`);
+    expect(screen.getByRole('option').getAttribute('aria-label')).toContain(`; ${third} 240/s;`);
+});
+
+it.each([[0.5, '5 per second on one copy'], [1, '5 per second'], [2, '5 per second on one copy · other copies pending']])('names the copy of a preview on a build of %s copies', (copies, line) => {
+    show(page([clockOf()], { find_previews: [{ id: { run: '1', pass: 0, task: 'primary', attempt: 1, windows: 'w' }, copies, items_per_second: 5, ticks: 200 }] as never }));
+    expect(text('[data-find-preview] p + *')).toBe(line);
+});
+
+it('offers Compare only with another clock in the list', () => {
+    const { rerender } = show(page([clockOf()]));
+    expect(screen.queryByRole('button', { name: 'Compare…' })).toBeNull();
+    rerender(page([clockOf(), clockOf({ id: 'other' })]));
+    expect(screen.getByRole('button', { name: 'Compare…' })).toBeTruthy();
+});
+
+it('holds the playback while the view is not active and goes on from the same tick', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const clocks = [clockOf()];
+    const { rerender } = show(page(clocks));
+    const tick = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
+    const run = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    run(500);
+    const held = tick();
+    expect(held).toBeGreaterThan(20);
+    rerender(page(clocks, { active: false }));
+    run(700);
+    expect(tick()).toBe(held);
+    rerender(page(clocks));
+    run(100);
+    expect(tick()).toBeGreaterThan(held);
+    expect(tick()).toBeLessThan(held + 10);
+});

@@ -787,7 +787,7 @@ describe('enable changes and deeper search', () => {
 
     it('can jump to the first change when the current tick is earlier', async () => {
         const onSeek = vi.fn();
-        const { user } = show(<NextChanges changes={[{ tick: 2, on: [1], changed: true }]} tick={0} onSeek={onSeek} />);
+        const { user } = show(<NextChanges changes={[{ tick: 2, on: ['inserter:1'], changed: true }]} tick={0} onSeek={onSeek} />);
         await user.click(screen.getByRole('button', { name: /2t.*On · 1/ }));
         expect(onSeek).toHaveBeenCalledWith(2);
     });

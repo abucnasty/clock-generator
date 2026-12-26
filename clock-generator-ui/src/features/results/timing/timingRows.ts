@@ -3,7 +3,9 @@ import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type It
 /** Timing rows from programmed enable windows and the selected simulation recording. */
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
+import { windowCycleTicksOf } from '@/utils/swingCounts';
 import { normalizeWindows } from '@/utils/wakeWindows';
+import { sentenceStart } from '@/utils/entityLabel';
 import { chestConfigItems } from '@/utils/configForm/formData';
 import { itemChartStyles, type ItemChartStyle } from '@/theme/beltCharts';
 import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
@@ -200,11 +202,12 @@ function swingBars(loads: Load[], styles: ItemMap<ItemChartStyle>, itemLabel: (i
 /**
  * The rows of one clock in one view. Swings and activity need the clock's recording. Enable windows take the colour of
  * the item the inserter carries; with the recording, a window splits along the time axis by the item of its swings,
- * solid where a swing is, paler where the inserter is on without one.
+ * solid where a swing is, paler where the inserter is on without one. `not_recorded`: no recording will come.
  */
 export function rowsOf(view: TimingView, config: Config | null | undefined, clock: ClockAlternativeView, styles: ItemMap<ItemChartStyle>,
-    recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>): TimingRow[] {
-    const W = Math.ceil(clock.simulationDurationTicks);
+    recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>, not_recorded = false): TimingRow[] {
+    const W = Math.ceil(windowCycleTicksOf(clock));
+    const no_recording = not_recorded ? 'Not recorded' : 'Recording…';
     const by_entity = loadsByEntity(recording);
     const rows = baseRows(config, clock, recording, known).map((route): TimingRow => {
         const loads = by_entity.get(route.id) ?? [];
@@ -217,11 +220,11 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
             window_count: windows?.length ?? 0, swing_count: loads.filter(load => load.dropped > 0).length,
         };
         if (view === 'transfers') {
-            if (!recording) return { ...row, repeats: false, note: 'Recording…' };
+            if (!recording) return { ...row, repeats: false, note: no_recording };
             const bars = swingBars(loads, styles, itemLabel);
             return { ...row, bars, repeats: false, recorded_end: recording.end_tick, note: bars.length ? undefined : 'No swings' };
         }
-        if (view === 'activity') return activityRow(row, recording, W);
+        if (view === 'activity') return activityRow(row, recording, W, no_recording);
         const own = (row.items[0] && styles.get(row.items[0])) || GREY;
         if (windows === null) return { ...row, bars: [{ start: 0, end: W, styles: [{ ...own, pattern: 'diagonal' }], text: 'Always on' }], note: 'Always on' };
         if (windows.length === 0) return { ...row, note: 'Never on' };
@@ -252,15 +255,15 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
     const machines = (recording?.entities ?? []).filter(entity => entity.type === 'machine').map((entity): TimingRow => {
         const number = Number(entity.id.split(':')[1]);
         return activityRow({ id: entity.id, kind: 'machine', number, label: entityLabel('machine', number), items: [], recipe: entity.recipe ? recipeRef(entity.recipe) : undefined,
-            bars: [], repeats: false, windows_key: 'machine', window_count: 0, swing_count: 0 }, recording, W);
+            bars: [], repeats: false, windows_key: 'machine', window_count: 0, swing_count: 0 }, recording, W, no_recording);
     });
     return [...rows, ...machines.sort((a, b) => a.number - b.number)];
 }
 
-function activityRow(row: TimingRow, recording: TimelineRecording | null, w: number): TimingRow {
+function activityRow(row: TimingRow, recording: TimelineRecording | null, w: number, no_recording: string): TimingRow {
     const entity = recording?.entities.find(it => it.id === row.id);
     const state = entity?.signals.find(signal => signal.id === 'state');
-    if (!state) return { ...row, repeats: false, bars: [], recorded_end: recording ? 0 : undefined, note: recording ? 'Not recorded' : 'Recording…' };
+    if (!state) return { ...row, repeats: false, bars: [], recorded_end: recording ? 0 : undefined, note: recording ? 'Not recorded' : no_recording };
     const end = recording?.end_tick ?? w;
     const bars: Bar[] = [];
     for (let i = 0; i < state.ticks.length; i++) {
@@ -284,6 +287,18 @@ export function rangesText(numbers: number[]): string {
     }
     return parts.join(', ');
 }
+
+/** Enabled entities by kind: "Inserters 1–3, drill 1" */
+export function enabledText(ids: string[]): string {
+    const numbers = (kind: RowKind) => ids.filter(id => id.startsWith(`${kind}:`)).map(id => Number(id.split(':')[1]));
+    const inserters = numbers('inserter'), drills = numbers('drill');
+    const text = [inserters.length && `inserters ${rangesText(inserters)}`, drills.length && `${drills.length === 1 ? 'drill' : 'drills'} ${rangesText(drills)}`]
+        .filter(Boolean).join(', ');
+    return sentenceStart(text);
+}
+
+/** Enabled entities where their kind is known from the place: the numbers alone, unless the clock has drills too */
+export const enabledNumbers = (ids: string[], drills: boolean) => drills ? enabledText(ids) : rangesText(ids.map(id => Number(id.split(':')[1])));
 
 const TYPE_NAME: Record<string, [string, string]> = {
     belt: ['Belt', 'Belts'], machine: ['Machine', 'Machines'], chest: ['Chest', 'Chests'], drill: ['Drill', 'Drills'],

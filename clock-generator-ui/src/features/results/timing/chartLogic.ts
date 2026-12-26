@@ -16,7 +16,7 @@ export function missedText(miss: Missed): string {
 }
 
 /** Programmed bars repeated over the domain: a clock's enable windows repeat every window cycle */
-export function tiled(bars: Bar[], period: number, domain: { start: number; end: number }): Bar[] {
+function tiled(bars: Bar[], period: number, domain: { start: number; end: number }): Bar[] {
     if (period <= 0) return bars;
     const out: Bar[] = [];
     const first = Math.floor(domain.start / period) - 1, last = Math.ceil(domain.end / period);
@@ -26,6 +26,10 @@ export function tiled(bars: Bar[], period: number, domain: { start: number; end:
     }
     return out;
 }
+
+/** The rows of a clock with their programmed bars repeated over the domain: every window cycle, or every cycle of a clock of its own */
+export const tiledRows = (rows: TimingRow[], window_cycle_ticks: number, domain: { start: number; end: number }) =>
+    rows.map((row): TimingRow => row.repeats ? { ...row, bars: tiled(row.bars, row.own_cycle ?? window_cycle_ticks, domain) } : row);
 
 /** The two clocks in compare, by their rank in the rail: "#1", "#7" */
 export interface CompareTags { a: string; b: string; period_a: number; period_b: number }

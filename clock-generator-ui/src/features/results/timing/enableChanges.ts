@@ -1,16 +1,17 @@
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { lastTickOf, normalizeWindows } from '@/utils/wakeWindows';
 
-export interface EnableChange { tick: number; on: number[]; changed: boolean }
+/** `on` holds entity ids ("inserter:1", "drill:1"): an inserter and a drill can have the same number */
+export interface EnableChange { tick: number; on: string[]; changed: boolean }
 
 /** Sweep inclusive window endpoints. Keep handoffs even if the number enabled stays constant. */
-export function enableChanges(ids: number[], windows: ClockAlternativeView['clockWindows'], window_ticks: number, range: { start: number; end: number }): EnableChange[] {
+export function enableChanges(ids: string[], windows: ClockAlternativeView['clockWindows'], window_ticks: number, range: { start: number; end: number }): EnableChange[] {
     // A fractional cycle still has an inclusive final tick. Repeat on the next whole tick.
     const period = lastTickOf(window_ticks) + 1;
     const domain = { start: Math.floor(range.start), end: Math.ceil(range.end) };
-    const edges = new Map<number, Map<number, boolean>>();
-    const active = new Set<number>();
-    const edge = (tick: number, id: number, enabled: boolean) => {
+    const edges = new Map<number, Map<string, boolean>>();
+    const active = new Set<string>();
+    const edge = (tick: number, id: string, enabled: boolean) => {
         if (tick < domain.start || tick >= domain.end) return;
         if (!edges.has(tick)) edges.set(tick, new Map());
         edges.get(tick)!.set(id, enabled);
@@ -19,7 +20,7 @@ export function enableChanges(ids: number[], windows: ClockAlternativeView['cloc
     if (period <= 0) return [];
     const previous = (domain.start + period - 1) % period;
     for (const id of ids) {
-        const raw = windows[`inserter:${id}`];
+        const raw = windows[id];
         if (!raw) { active.add(id); continue; }
         const segments = normalizeWindows(raw, period).flatMap(window => window.segments);
         if (segments.some(segment => segment.start <= previous && previous <= segment.end)) active.add(id);
