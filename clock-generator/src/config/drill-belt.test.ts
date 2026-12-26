@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { pickupLaneEnds } from "./pickup-capture";
 import { ConfigSchema } from "./schema";
 
 const config = () => JSON.parse(readFileSync("resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json", "utf8"));
@@ -28,8 +29,9 @@ const refusals: [string, string, unknown, RegExp][] = [
     ["left ingredient", "belts.0.lanes.0.ingredient", { name: "stone", quality: "normal" }, /empty/],
     ["right ingredient", "belts.0.lanes.1.ingredient", { name: "iron-ore", quality: "normal" }, /stone/],
     ["stack size", "belts.0.lanes.1.stack_size", 1, /four|4/],
-    ["missing lane end", "belts.0.lanes.0.lane_end", undefined, /dead.end/],
     ["open lane end", "belts.0.lanes.1.lane_end", { kind: "infinite" }, /dead.end/],
+    ["open left lane end", "belts.0.lanes.0.lane_end", { kind: "infinite" }, /dead.end/],
+    ["unknown lane end", "belts.0.lanes.1.lane_end", { kind: "unknown" }, /dead.end/],
     ["stated stone supply", "belts.0.lanes.1.supply_rate", 10, /supply_rate/],
     ["underground", "belts.0.lanes.1.underground_entrances", [-2], /underground/],
     ["front pickup", "inserters.0.source.pickup_layout", "front-straight-end", /side-straight/],
@@ -52,6 +54,29 @@ describe("the drill-fed belt configuration", () => {
         expect(actual.drills?.configs[0].target).toEqual(input.drills.configs[0].target);
         expect(actual.belts[0].lanes[1]).toMatchObject({ingredient: { name: "stone", quality: "normal" }});
         expect(actual.belts[0].lanes[1]?.supply_rate).toBeUndefined();
+    });
+
+    it.each([
+        ["left", [0]],
+        ["right", [1]],
+        ["both", [0, 1]],
+    ])("accepts an omitted lane end on the %s lane as a dead end, as stated", (_name, lanes) => {
+        const input = config();
+        for (const lane of lanes) delete input.belts[0].lanes[lane].lane_end;
+        const actual = ConfigSchema.safeParse(input);
+        expect(actual.error?.issues).toBeUndefined();
+        expect(actual.success).toBe(true);
+        expect(pickupLaneEnds(actual.data!.belts[0].lanes)).toEqual(["dead_end", "dead_end"]);
+    });
+
+    it("refuses a consumed drill lane without a stated end", () => {
+        const input = config();
+        input.belts[0].strategy = "export";
+        delete input.belts[0].lanes[1].lane_end;
+        input.belts[0].lanes[1].consumption_per_second = 1;
+        const actual = ConfigSchema.safeParse(input);
+        expect(actual.success).toBe(false);
+        expect(actual.error?.issues).toContainEqual(expect.objectContaining({ path: ["belts", 0, "lanes", 1, "lane_end"], message: expect.stringMatching(/dead.end/) }));
     });
 
     it.each(refusals)("refuses %s by field", (name, field, value, message) => {

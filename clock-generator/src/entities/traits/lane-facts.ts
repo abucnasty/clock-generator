@@ -59,7 +59,7 @@ export interface LaneFactsOfBuild {
 }
 
 /** The part of a config the facts are derived from */
-export type LaneFactsConfig = Pick<Config, "belts" | "overrides" | "drills">;
+export type LaneFactsConfig = Pick<Config, "belts" | "overrides" | "drills"> & Partial<Pick<Config, "inserters">>;
 
 function hasDrillSupply(config: LaneFactsConfig, belt: number, lane: number): boolean {
     return config.drills?.configs.some(({ target }) => target.type === "belt" && target.id === belt && target.drop.lane === lane) ?? false;
@@ -91,11 +91,11 @@ function consumes(stated: LaneConfig): boolean {
 /**
  * The end of a lane that states none. An export lane has an infinite end: what leaves it is its consumption. Else the
  * lane's role gives it: an input or a buffer lane is a dead end, an output lane, or a lane with no role, has an infinite
- * end. Never an unknown end.
+ * end. Both lanes stop where an inserter takes from the front of a straight belt end. Never an unknown end.
  */
-function defaultEndOf(stated: LaneConfig, role: LaneRole | null): LaneEnd {
+function defaultEndOf(stated: LaneConfig, role: LaneRole | null, at_front: boolean): LaneEnd {
     if (consumes(stated)) return { kind: "infinite" };
-    return role === "input" || role === "buffer" ? { kind: "dead_end" } : { kind: "infinite" };
+    return at_front || role === "input" || role === "buffer" ? { kind: "dead_end" } : { kind: "infinite" };
 }
 
 /**
@@ -112,8 +112,9 @@ export function laneFactsOf(config: LaneFactsConfig, roles: LaneRolesOfBuild): L
     for (const belt of config.belts) {
         const listed: readonly LaneConfig[] = belt.lanes;
         const roles_of_belt = listed.map((_, index) => roles.of(belt.id, index + 1 as 1 | 2));
+        const at_front = config.inserters?.some(({ source }) => source.type === "belt" && source.id === belt.id && source.pickup_layout === "front-straight-end") ?? false;
         const own_ends = listed.map((stated, index): LaneEnd => stated.lane_end !== undefined ? { kind: stated.lane_end.kind }
-            : defaultEndOf(stated, roles_of_belt[index]));
+            : defaultEndOf(stated, roles_of_belt[index], at_front));
         // a lane with no item that states no end has the end of the other lane, where that lane has an item; a lane with a
         // consumption keeps its infinite end
         const ends = listed.map((stated, index): LaneEnd => {

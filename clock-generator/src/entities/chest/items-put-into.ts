@@ -1,4 +1,4 @@
-import { ItemSet, itemRef, type ItemRef } from "../../data/item-ref";
+import { ItemSet, itemRef, sameItem, type ItemRef } from "../../data/item-ref";
 import { Config } from "../../config/schema";
 import { FactorioDataService } from "../../data";
 import { beltPickupItemsOf, filterRowsOf } from "../../config/belt-buffer";
@@ -14,7 +14,8 @@ export interface PutIntoView {
 
 /**
  * The items the build's inserters put into a chest: an inserter's filters, else what its source gives (a machine's
- * products, a belt's lanes, a chest's configured items). A chest of mixed items can give these on. The machines'
+ * products, a belt's lanes, a chest's configured items), without an item that an infinity chest removes (a filter of
+ * count 0). A chest of mixed items can give these on. The machines'
  * products and the belts' lanes are read through `view`: the registry's entities (config-registry.ts), or the
  * traits (entities/traits).
  */
@@ -27,21 +28,22 @@ export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "mach
             beltPickupItemsOf(config, inserter).forEach(item => items.add(item));
             continue;
         }
+        const source = inserter.source;
+        const found = source.type === "chest" ? config.chests?.find(it => it.id === source.id) : undefined;
         if (inserter.filters && inserter.filters.length > 0) {
-            inserter.filters.forEach(item => items.add(item));
+            const removed = found?.type === "infinity-chest" ? filterRowsOf(found).filter(row => row.request_count <= 0) : [];
+            inserter.filters.filter(item => !removed.some(row => sameItem(row.item_name, item))).forEach(item => items.add(item));
             continue;
         }
-        const source = inserter.source;
         if (source.type === "machine") {
             view.machineOutputs(source.id).forEach(item => items.add(item));
         } else if (source.type === "belt") {
             // an empty lane ("") puts in no item
             view.beltItems(source.id).filter(item => item !== null).forEach(item => items.add(item));
         } else if (source.type === "chest") {
-            const found = config.chests?.find(it => it.id === source.id);
             const chest = found === undefined ? undefined : chestAsModelled(config, found);
             if (chest?.type === "buffer-chest") items.add(chest.item_filter);
-            else if (chest?.type === "infinity-chest") filterRowsOf(chest).forEach(filter => items.add(filter.item_name));
+            else if (chest?.type === "infinity-chest") filterRowsOf(chest).filter(row => row.request_count > 0).forEach(row => items.add(row.item_name));
             else if (chest !== undefined) (chest.contents ?? []).forEach(content => items.add(content.item));
         }
     }
