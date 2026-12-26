@@ -379,6 +379,27 @@ describe('agreement with the engine', () => {
             expect([19.99, 19].map(rate => refusalOf(steel(rate)))).toEqual([undefined, undefined]);
             expect(refusalOf(steel(20))).toBeInstanceOf(SharedLaneSupplyError);
         });
+
+        it('names a very small rate that a config can state', () => {
+            const at = (items_per_second: number, supply_rate: number, copies: number) => {
+                const config = build(copies, items_per_second, 5, 'shared');
+                const [first, ...others] = config.belts;
+                const [plates, empty] = first.lanes;
+                return ConfigSchema.parse({ ...config, belts: [{ ...first, lanes: [{ ...plates, supply_rate }, empty] }, ...others] });
+            };
+            // 2 plates a gear: 4.5e-7 gears a second in all, which cannot be read as a fraction
+            for (const copies of [1, 2]) {
+                const most = targetRateMaxOf(at(1, 9e-7, copies))!;
+                const max = rateMaxOf(null, { max: most, current: true });
+                const shown = Number(maxRateText(totalMachineCapacity(max!, copies)!, 'en-US').replace('/s', ''));
+                const button = highestSetpointOf(max, copies)!;
+                const pasted = targetToFill({ target: { item: fixtureItem('iron-gear-wheel'), items_per_second: most.per_copy_per_second, copies: 1 }, source: 'inferred' }).items_per_second;
+                expect([shown, button].map(rate => refusalOf(at(rate, 9e-7, copies)))).toEqual([undefined, undefined]);
+                // a paste fills in the rate of one copy
+                if (copies === 1) expect(refusalOf(at(pasted, 9e-7, 1))).toBeUndefined();
+                expect(shown).toBeGreaterThan(4e-7);
+            }
+        });
     });
 
     describe('target capacity agrees with actual engine validation', () => {

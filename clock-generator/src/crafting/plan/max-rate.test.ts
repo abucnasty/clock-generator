@@ -108,6 +108,7 @@ describe("a lane the copies share, beside an export at a fixed rate", () => {
         expect(targetRateMaxOf(build(1, { gears: 0, supply: 0.000015 }))!.per_copy_per_second).toBeCloseTo(0.000005, 12);
         expect(targetRateMaxOf(build(1, { supply: 40.000015 }))!.per_copy_per_second).toBeCloseTo(0.000005, 12);
         expect(targetRateMaxOf(build(1, { gears: 0, supply: 1.5e-9 }))!.per_copy_per_second).toBeCloseTo(5e-10, 14);
+        expect(targetRateMaxOf(build(1, { copies: 1000, gears: 0, supply: 1.5e-9 }))!.per_copy).toEqual(pair(1, 1e12));
         expect(targetRateMaxOf(build(1, { supply: 40.0000000015 }))!.per_copy_per_second).toBeCloseTo(5e-10, 13);
         expect(targetRateMaxOf(build(1, { supply: 40 }))!.per_copy_per_second).toBe(0);
     });
