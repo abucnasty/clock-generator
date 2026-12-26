@@ -89,7 +89,7 @@ export function splitAt(recording: HandsRecording, {name, craft, arms}: BeltCase
     }
     for (const lane of [1, 2] as const) {
         const rows = joins(lane).map(row => row.slice(1, 7));
-        for (let row = from + 1; row < craft + 2; row++) if (rows[row] !== rows[from]) return `lane ${lane} is split in front of W in row ${row}`;
+        for (let row = from + 1; row < craft + 2; row++) if (rows[row] !== rows[from]) return `lane ${lane} is split or joined in front of W in row ${row}`;
     }
     return undefined;
 }
@@ -115,6 +115,8 @@ export function setupFaults(recording: HandsRecording, {containers, belts}: Hand
         hold(plates.every(row => stays(row, 412, craft) && row[412] === 3 && row[craft + 1] === 2), "a machine does not hold 3 plates until its craft");
         const waits = cell.arms.filter(({id}) => ["W", "P", "Q"].includes(id) || id === "V" && cell.machines.length > 1);
         for (const {id, stack} of waits) hold(stays(hand(id), 412, craft + 1) && hand(id)[412] === stack - 1, `the hand of ${id} changes before the contest`);
+        // V with a plate of its own drops it in the tick after the craft, whoever is first
+        if (cell.machines.length === 1 && cell.arms.some(({id}) => id === "V")) hold(stays(hand("V"), 0, craft + 1) && hand("V")[0] === 1 && hand("V")[craft + 2] === 0, "V does not drop in the tick after the craft");
         const lane = laneOf(recording, cell.name, 2), front = lane.map(row => JSON.stringify(row.filter(({place}) => place < 9 * 256)));
         hold(stays(front, SETTLED, craft + 1), "the stacks in front of W move");
         hold(movesOf(laneOf(recording, cell.name, 1)).every(tick => tick < SETTLED || tick > craft), "the other lane moves");

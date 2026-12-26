@@ -77,18 +77,19 @@ tick 440, and the belt runs from tick 451 to tick 474. Both machines start a cra
 | `off-before-run`: the belt runs | **`W`** | `W` did not wait at its machine any more, so the switch-on put it in front |
 | `off-no-run`: the belt never moves | `V` | `W` still waited at its machine, whose craft woke it. The switch-on left it in its place |
 | `off-taken`: no run, but a circuit is taken out of `M` in tick 460 | `W` | After the take `W` did not wait at its machine any more, so the switch-on put it in front |
-| `off-before-run-alone`: the belt runs, no `V` | `W` takes | `W` does act in the tick after its switch-on |
+| `off-before-run-alone`: the belt runs, no `V` | `W` takes | `W` does act in the tick of its switch-on, 491 |
 
 - `V` is first in `off-no-run` since the inserters that `N` wakes stand in front of those that `M` wakes in the same tick. `P` and `Q`
   show this in every build: they are never switched, take for `M` and for `N` one tile further down, and `Q` gets the plate. It is the same
   in both build orders of the machines.
-- `off-taken` differs from `off-no-run` only in the take. That the take woke `W` fits this, but no row shows the wakeup itself.
+- `off-taken` differs from `off-no-run` only in the circuit that lies in `M` from the start and in the inserter that takes it out. That the take woke `W` fits this, but no row shows the wakeup itself.
 - The builds do not show the tick in which `W` stops waiting at its machine.
 
 ## How often it was seen
 
 - `copies` has the builds of the last two sections that decide them, and all counted copies of a build agree: 5 to 8 of 8 each.
-  `empty-runs-*`, `empty-alone`, `empty-never-slept`, `part-stopped` and the builds at a container were played once, in `hands`.
+  `empty-runs-*`, `empty-alone`, `empty-never-slept`, `part-stopped`, `part-stopped-alone` and the builds at a container were played once,
+  in `hands`.
 - A build is not counted when a line in front of `W` is split or joined before the contest, or the running lane is split between the taker
   and `W`. That is so in 15 of 104 copies, and in `hands` in `part-alone`, `off-before-run-alone` and `off-no-run-m-first`.
 - 21 builds of `hands` have `-early` in the name: their cables come a tick earlier. They were for a machine that starts its craft a tick after the

@@ -43,8 +43,8 @@ describe("at a belt", () => {
     });
 
     test("the game has split a line in three cells of the first game, which are not counted", () => {
-        expect(split(hands, belts)).toEqual([["part-alone", "lane 1 is split in front of W in row 440"],
-            ["off-before-run-alone", "lane 1 is split in front of W in row 463"], ["off-no-run-m-first", "lane 2 is split in front of W in row 447"]]);
+        expect(split(hands, belts)).toEqual([["part-alone", "lane 1 is split or joined in front of W in row 440"],
+            ["off-before-run-alone", "lane 1 is split or joined in front of W in row 463"], ["off-no-run-m-first", "lane 2 is split or joined in front of W in row 447"]]);
     });
 
     test("the first game: who gets the plate, or the room for one", () => {
@@ -66,10 +66,29 @@ describe("at a belt", () => {
             "off-before-run-alone": ["W, Q", 5], "off-before-run-m-first": ["W, Q", 7], "off-before-run-n-first": ["W, Q", 7],
             "off-no-run-m-first": ["V, Q", 5], "off-no-run-n-first": ["V, Q", 8], "off-taken-m-first": ["W, Q", 7], "off-taken-n-first": ["W, Q", 7],
         });
-        expect(split(copies, COPIES.belts)).toHaveLength(15);
+    });
+
+    test("a line is split in 15 of the 104 copies, which are not counted", () => {
+        expect(split(copies, COPIES.belts)).toEqual([
+            ["part-still 1", "lane 2 is split or joined in front of W in row 451"],
+            ["empty-stopped-alone 2", "lane 2 is split between X and W in row 466"],
+            ["off-before-run-alone 2", "lane 2 is split or joined in front of W in row 445"],
+            ["part-alone 3", "lane 1 is split or joined in front of W in row 459"],
+            ["off-before-run-alone 3", "lane 2 is split between X and W in row 470"],
+            ["off-before-run-m-first 3", "lane 2 is split between X and W in row 465"],
+            ["off-no-run-m-first 3", "lane 2 is split or joined in front of W in row 462"],
+            ["part-runs-8 4", "lane 1 is split or joined in front of W in row 440"],
+            ["off-before-run-n-first 4", "lane 2 is split or joined in front of W in row 447"],
+            ["off-before-run-alone 5", "lane 2 is split between X and W in row 452"],
+            ["off-no-run-m-first 5", "lane 1 is split or joined in front of W in row 458"],
+            ["off-taken-m-first 5", "lane 2 is split or joined in front of W in row 461"],
+            ["off-taken-n-first 5", "lane 1 is split or joined in front of W in row 441"],
+            ["part-alone 6", "lane 1 is split or joined in front of W in row 453"],
+            ["off-no-run-m-first 8", "lane 1 is split or joined in front of W in row 452"],
+        ]);
     });
 
     test("a machine starts its craft in the tick of the cables, so the cells whose cables come a tick earlier are not counted", () => {
-        expect(early.map(cell => craftOf(hands, cell.name, "M") - cell.craft)).toEqual(early.map(() => -1));
+        expect(early.flatMap(cell => cell.machines.map(({id}) => craftOf(hands, cell.name, id) - cell.craft)).filter(late => late !== -1)).toEqual([]);
     });
 });
