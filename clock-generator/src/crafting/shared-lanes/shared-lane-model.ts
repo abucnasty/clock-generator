@@ -193,6 +193,9 @@ function copyWidthTiles(config: Config): number {
  * a machine that two halves of a copy feed is held whole, and fed by one of them. A later stage that takes from a
  * shared lane itself, by takers that all stay out, could not work: the part copy ends before it (`starved`). It also ends
  * before a later stage whose results go only to machines that are left out (`canLeave`): that one would fill up and stop.
+ * A machine behind a chest that a chosen taker fills, through chests, is not starved. An infinity chest with a request or
+ * that removes what it does not filter passes nothing on: the part copy holds it, but neither what fills it is held
+ * for it nor what takes from it goes on from it.
  */
 function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: ReadonlySet<string>): Set<string> {
     const inserters = config.inserters.map((inserter, index) => ({ id: EntityId.forInserter(inserter.id ?? index + 1).id, inserter }));
@@ -208,7 +211,11 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         ...(config.drills?.configs ?? []).map(drill => ({ id: EntityId.forDrill(drill.id).id, from: EntityId.forDrill(drill.id).id, to: endId(drill.target) })),
     ];
     type Move = typeof moves[number];
-    const nodes = [...machines, ...chests].map(id => ({ id, into: moves.filter(move => move.to === id) }));
+    /** An infinity chest that gives out with a request or removes what it does not filter passes nothing on: what drops into it is not what comes out */
+    const passive_chests = new Set((config.chests ?? []).filter(chest => chest.type === "infinity-chest"
+        && (chest.remove_unfiltered_items === true || (chest.item_filter ?? []).some(row => row.request_count > 0)))
+        .map(chest => EntityId.forChest(chest.id).id));
+    const nodes = [...machines, ...chests].map(id => ({ id, into: passive_chests.has(id) ? [] : moves.filter(move => move.to === id) }));
     const staysOut = ({ id }: Move) => lane_takers.has(id) && !chosen.has(id);
     /** The machines and chests that `joins` takes in, asked again until none is added */
     const grown = (joins: (id: string, into: Move[], set: ReadonlySet<string>) => boolean) => {
@@ -220,7 +227,9 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         return set;
     };
     const unfilled = grown((id, into, set) => chests.has(id) && into.length > 0 && into.every(move => staysOut(move) || set.has(move.from)));
-    const starved = new Set(nodes.filter(({ id, into }) => machines.has(id) && !into.some(move => chosen.has(move.id))
+    /** The chests that a chosen taker fills, or that a chest of this set fills: a machine behind one of them is not starved */
+    const supplied = grown((id, into, set) => chests.has(id) && into.some(move => chosen.has(move.id) || set.has(move.from)));
+    const starved = new Set(nodes.filter(({ id, into }) => machines.has(id) && !into.some(move => chosen.has(move.id) || supplied.has(move.from))
         && into.some(move => staysOut(move) || unfilled.has(move.from))).map(({ id }) => id));
     /** What stays out with the takers not chosen: no chosen taker is upstream of it, looked for up to the machines `ends` */
     const leftOut = (ends: ReadonlySet<string>) => {
@@ -236,6 +245,7 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
     const reach = (id: string, left_out: ReadonlySet<string>) => {
         if (held.has(id)) return;
         held.add(id);
+        if (passive_chests.has(id)) return;
         for (const move of moves) {
             if (move.to !== id || staysOut(move) || left_out.has(move.from)) continue;
             if (machines.has(move.from) || chests.has(move.from)) reach(move.from, left_out);
@@ -248,7 +258,7 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
     /** What a machine gives its results to, and through chests, on to the next machines */
     const sinksOf = (id: string) => {
         const sinks = new Set(moves.filter(move => move.from === id).map(move => move.to));
-        for (const sink of sinks) if (chests.has(sink)) for (const move of moves) if (move.from === sink) sinks.add(move.to);
+        for (const sink of sinks) if (chests.has(sink) && !passive_chests.has(sink)) for (const move of moves) if (move.from === sink) sinks.add(move.to);
         return [...sinks];
     };
     const pipe_outputs = new Set((config.fluid_topology?.machines ?? []).filter(({ boxes }) => boxes.some(box => box.role === "output"))

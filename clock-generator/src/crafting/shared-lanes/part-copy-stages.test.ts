@@ -17,16 +17,17 @@ const arm = (id: number, source: End, sink: End, more = {}) =>
 const laneArm = (id: number, sink: End, x: number) => arm(id, "belt 1", sink, { position: { x, y: 0.5 } });
 const machine = (id: number, name: string, more = {}) => ({ id, recipe: n(name), prototype: "assembling-machine-3", crafting_speed: 5, productivity: 0, ...more });
 const buffer = (id: number) => ({ id, type: "buffer-chest", storage_size: 48, item_filter: n("iron-gear-wheel") });
+const plateBuffer = (id: number) => ({ id, type: "buffer-chest", storage_size: 48, item_filter: n("iron-plate") });
 const gears = [machine(1, "iron-gear-wheel"), machine(2, "iron-gear-wheel")];
 const belts = [machine(3, "transport-belt"), machine(4, "transport-belt")];
 const takers = [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 2", 4.5)];
 
-function build(machines: object[], inserters: object[], chests: object[] = [], copies = 1.5, lane_item = "iron-plate", stock_item = "iron-plate"): Config {
+function build(machines: object[], inserters: object[], chests: object[] = [], copies = 1.5, lane_item = "iron-plate", stock_item = "iron-plate", stock_extra = {}): Config {
     const lanes = (item: string) => [{ ingredient: n(item), stack_size: 4 }, { ingredient: null, stack_size: 4 }];
     return ConfigSchema.parse({
         format: 2, setpoint: { item: n("transport-belt"), items_per_second: 4 * copies, copies, copy_offset: { x: 9, y: 0 } }, machines, inserters,
         belts: [{ id: 1, type: "turbo-transport-belt", flow_direction: 4, lanes: lanes(lane_item) }, { id: 2, type: "turbo-transport-belt", lanes: lanes("transport-belt") }],
-        chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: n(stock_item), request_count: 100 }] }, ...chests],
+        chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: n(stock_item), request_count: 100 }], ...stock_extra }, ...chests],
     }) as Config;
 }
 /** The build of the two rows, each gear machine with a belt machine of its own */
@@ -67,6 +68,23 @@ describe("the part copy of a build of two stages", () => {
         const joined = build([...gears, belts[0]], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 3"),
             arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 3"), arm(7, "machine 3", "belt 2"), arm(8, "machine 3", "belt 2")]);
         expect(partOf(joined)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 6, 7, 8], chests: [1] });
+    });
+
+    it("holds the one machine that two plate buffers feed, when a chosen taker fills one of them", () => {
+        // the joined build with two plate buffers in place of the stock: chosen taker 9 fills buffer 2, taker 10 stays out and fills buffer 3
+        const joined = build([...gears, belts[0]], [...takers, laneArm(9, "chest 2", 2.5), laneArm(10, "chest 3", 6.5),
+            arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 3"), arm(5, "chest 2", "machine 3"), arm(6, "chest 3", "machine 3"),
+            arm(7, "machine 3", "belt 2"), arm(8, "machine 3", "belt 2")], [plateBuffer(2), plateBuffer(3)]);
+        expect(partOf(joined)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 8, 9], chests: [2] });
+        // the part copy holds both of its takers, so its machine gets the plates of each: it makes the full 4 too
+        expect(madeRates(joined)).toEqual([4, 4]);
+    });
+
+    it("ends before the one machine that two plate buffers feed, when only the buffer of a taker that stays out feeds it", () => {
+        // takers 1 and 2 are chosen; the buffer that feeds machine 3 is filled by taker 10, which stays out
+        const unfed = build([...gears, belts[0]], [...takers, laneArm(10, "chest 3", 6.5), arm(3, "machine 1", "machine 3"),
+            arm(4, "machine 2", "machine 3"), arm(6, "chest 3", "machine 3"), arm(7, "machine 3", "belt 2")], [plateBuffer(3)]);
+        expect(partOf(unfed)).toEqual({ machines: [1, 2], inserters: [1, 2], chests: [] });
     });
 
     it("holds the second stage behind a chest, and the chest that its output goes into", () => {
@@ -110,6 +128,14 @@ describe("the part copy of a build of two stages", () => {
         const own_lane = build([...gears, ...belts], [...takers, laneArm(5, "machine 3", 5.5), laneArm(6, "machine 4", 6.5),
             arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"), arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2")]);
         expect(partOf(own_lane)).toEqual({ machines: [1, 2], inserters: [1, 2], chests: [] });
+    });
+
+    it("holds the machines of its own stages, and nothing behind an infinity chest that removes what it does not filter", () => {
+        // the stock chest removes the items that are not in its filter, so the outputs of machines 3 and 4 go nowhere that a part copy needs
+        const removing = build([...gears, ...belts], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"),
+            arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4"), arm(7, "machine 3", "chest 1"), arm(8, "machine 4", "chest 1")],
+        [], 1.5, "iron-plate", "iron-plate", { remove_unfiltered_items: true });
+        expect(partOf(removing)).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7], chests: [1] });
     });
 
     describe("before a last stage that takes from the shared lane itself by an inserter left out", () => {
