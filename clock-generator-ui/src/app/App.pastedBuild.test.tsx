@@ -10,6 +10,8 @@ import automationScaffold from 'clock-generator/resources/config-samples/science
 import copiesScaffold from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.scaffold?raw';
 import siloScaffold from 'clock-generator/resources/config-samples/smelting/lithium-plate/lithium-plate-80-silo-chest.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import { partOf } from '@/test/testPart';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -524,7 +526,8 @@ if (part === 'edges') it.each(['opens a saved build', 'deletes the build', "load
     const { other, other_key } = await openTwoBuilds();
     const { before, stored } = await pressAndHold(copiesScaffold);
     const key = activeKey();
-    const theirs = { ...before, setpoint: { ...before.setpoint, copies: 3 } };
+    // as the other tab saves it: pickup path positions go with more than one copy
+    const theirs = JSON.parse(serializeConfig({ ...before, setpoint: { ...before.setpoint, copies: 3 } } as unknown as ConfigFormData)) as Config;
     const checked = hold();
     beforeSaved = checked.wait;
     if (leave === 'opens a saved build') {

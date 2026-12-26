@@ -202,8 +202,8 @@ fn shared_lane_key_items_round_trips_with_feeders_and_cuts() {
         infinite_end: None,
         length_tiles: 10.0,
         feeders: vec![
-            FeederArgs { spot_tiles: 0.0, hand_items: 4.0, rotation_ticks: 10.0, pickup_ticks: 2.0 },
-            FeederArgs { spot_tiles: 2.0, hand_items: 8.0, rotation_ticks: 12.0, pickup_ticks: 3.0 },
+            FeederArgs { spot_tiles: 0.0, hand_items: 4.0, drop_items: 4.0, rotation_ticks: 10.0, pickup_ticks: 2.0 },
+            FeederArgs { spot_tiles: 2.0, hand_items: 8.0, drop_items: 4.0, rotation_ticks: 12.0, pickup_ticks: 3.0 },
         ],
         cuts_tiles: Some(vec![3.0, 6.0, 9.0]),
     });

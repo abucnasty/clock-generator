@@ -3,9 +3,9 @@
 What an inserter brings to a lab or to a biolab full of beacons, how the biolab uses its science packs, and what both do when a level
 of a research ends or the research changes. Every value below is read from the rows of a recording.
 
-`labs.game.test.ts` runs nine game runs (see [cases.ts](cases.ts)). [probe.lua](probe.lua) sets up many small builds side by side:
+`labs.game.test.ts` runs nine game runs and `clock-by-pack.game.test.ts` one more (see [cases.ts](cases.ts)). [probe.lua](probe.lua) sets up many small builds side by side:
 one legendary biolab with four legendary productivity modules 3, 16, 14 or no legendary beacons with two legendary speed
-modules 3 each, one legendary stack inserter, and a chest or a turbo belt with red science packs, or agricultural ones in the two runs with packs that spoil. The runs `rows` and `normal-labs` have their own builds, described below. The other packs lie in the lab
+modules 3 each, one legendary stack inserter, and a chest or a turbo belt with red science packs, or agricultural ones in the two runs with packs that spoil. The runs `rows`, `normal-labs` and `clock-by-pack` have their own builds, described below. The other packs lie in the lab
 from the start. A force researches one thing at a time, so each kind of research has its own force, with a lab speed bonus of
 +250%. The probe logs every build and every force in every tick, before the game updates its entities: a row at tick t is what
 the update of tick t - 1 left.
@@ -21,6 +21,7 @@ the update of tick t - 1 left.
 | `spoiled-hand` | 1,200 | hands that turn to spoilage, a lab whose trash is full, and an inserter that clears it |
 | `rows` | 12,000 | 84 rows of 3, 6 and 10 labs in which inserters pass packs on, and 8 single labs that an inserter empties |
 | `normal-labs` | 6,000 | the count at which a hand starts at 55 labs and biolabs of 28 speeds, at researches of 15 to 120 seconds and without one, and 7 labs with a kind of pack that is missing or not used |
+| `clock-by-pack` | 36,000 | 15 biolabs that get all 12 kinds from one inserter each, 14 of them on a clock that follows the packs of the research |
 
 ## The limit
 
@@ -179,6 +180,51 @@ When a level is finished:
 One inserter with two kinds of packs, one on each lane of the belt, brings one hand of each in a window: the second starts 11 updates after the
 first. In one research clock B left no gap, and clock A only at its first two refills. After a change to 60 seconds the longest gap was 109 with A and 34 with B.
 
+## A clock for all 12 kinds
+
+A biolab at speed 444.5 with 16 beacons and 12 stack inserters with a hand of 16, one for each kind, each from its own full turbo belt. The packs are fresh
+and normal, and agricultural ones age as in a normal game. The clock has a position for each kind that moves only while the research uses the kind, and it moves twice as fast at
+60 seconds as at 120. So a kind that comes back into use goes on where it stopped. It takes five combinators and one constant combinator, all within the reach of a user's wires:
+
+| Part | Setting | Reads |
+| --- | --- | --- |
+| the biolab | reads the packs of the current research | |
+| constant combinator | 889 for each kind, 2,667 for agricultural packs | |
+| decider | each kind with a signal above 0 gives its number from the constant combinator | the biolab on red, the constant combinator on green |
+| decider | the same, only while the signal has no promethium packs. This makes the step twice as large in the 60 second researches used here | the same |
+| arithmetic | each % 460,800 | both deciders on green, its own output on red |
+| arithmetic | each x -20 | both deciders on green |
+| decider | each below 0 gives 1 | the positions on red, the line above on green |
+
+An inserter is enabled while the signal of its own pack is above 0. A hand of 16 lasts 230400 / 889 ticks at 60 seconds, and a position goes round once in exactly that time, so the
+clock is neither fast nor slow. Agricultural packs go round three times a hand, since they last for less time as they age.
+
+**The biolab as a sensor.** It gives every pack of the research with count 1, and nothing without a research. The signal is there in the first row that shows a research from the
+queue, and one row later when a circuit set the research. After a level is finished and a decider sets the next one, it is empty for 3 rows.
+
+**The windows** are 20 ticks long at 60 and at 120 seconds, the first one of a kind 19. When the research changes to one that does not use a kind, the signal of that kind ends 4 rows after the change and its
+inserter is off in the fifth, also in the middle of a window. A window that opened for 2 ticks after such a change left 8 packs in the hand until the next use.
+
+Ticks without packs from an empty lab: 12 before the first hands arrive and none after them, at 60 seconds with 4, 5, 6, 7 and 8 kinds over 6,000 ticks, at 120 seconds over 8,000, and over
+twelve ends of a level at 60 and 120 seconds, queued by hand and set by a decider. A bonus of 100% to research productivity changed nothing about the packs.
+
+Ten researches in a row, with four changes to 120 seconds, four back to 60 and one between two of 60:
+
+| Lab | Ticks without packs in each research |
+| --- | --- |
+| a position for each kind, from empty | 12, 12, 5, 0, 4, 0, 0, 5, 0, 0 |
+| one position for all kinds, from empty | 12, 0, 0, 0, 0, 1,778, 144, 64, 1,945, 60 |
+| a position for each kind, 7 to 24 packs of each kind in the lab at the start | 798, 1,821, 949, 1,934, 199, 1,768, 147, 0, 1,989, 39 |
+| inserters always enabled, from empty | 0 in all ten |
+
+- With a position for each kind, the two 12s are the first use of kinds. The 4 and the 5s come within 270 ticks of a change to a research of 60 seconds, at kinds that were used before:
+  their next hand came a few ticks after the lab had used up their last pack.
+- **There is almost no margin.** The lab often has less than a tenth of a pack left when the next hand goes in.
+- With one position for all kinds, kinds that a research did not use are out of step afterwards, and two of the four researches at 120 seconds ran short again and again until the research changed.
+- **A lab that held packs before it got the clock goes on running short.** That held in every research at 120 seconds and in some at 60. A hand starts only at 5 packs or fewer at 120 seconds. When a kind holds more in its window, no hand
+  comes and the lab stands until the next window. The other positions move on meanwhile, so other kinds miss their windows next. In a calculation with the rules above, two windows a hand
+  for every kind stop this after one gap of 44 ticks. That is not recorded.
+
 ## Packs that spoil
 
 An agricultural pack spoils in an hour, 216,000 ticks. Its freshness in an update is the time it has left divided by that.
@@ -277,17 +323,18 @@ then waits there for the rest of a hand.
 
 Measured conditions: Factorio 2.1.24, a surface with a pressure of 1,000, enough of every pack. In the runs with a clock the probe sets only the counts at the start, the phase of the clock at tick 10, the research and the
 progress of a level, and in the long run it refills the kinds of packs that are not under test at tick 12,000. In the run `normal-labs` the probe
-sets the counts at the start, the speeds and the technology price, which keeps a short research going; the limits without a research come from counts it sets one after the other. In the other runs the probe sets the counts, the started
+sets the counts at the start, the speeds and the technology price, which keeps a short research going; the limits without a research come from counts it sets one after the other. In the run `clock-by-pack` the probe sets the researches, the counts at the start of one lab, and the progress 10 ticks before a level is
+finished. The 60 second research with twelve ends starts at level 3, because at level 26 and above a tick adds so little that a level ended up to 4 ticks before the planned one. In the other runs the probe sets the counts, the started
 packs and the progress shortly before a level is finished, so when that is and at which count is chosen, and what follows is measured. In the two runs with packs that spoil, the probe sets when a stack
 or a hand spoils, puts the packs into the labs, and empties the trash at tick 900 where it was full. The
 order in which the labs of a force are updated was seen to turn round from one finished level to the next in some forces; why is not known. Not
 recorded: an arm that waits at
-an empty source when a level ends, circuits that choose between researches, a clock at spoiled packs, several labs on one clock, and
+an empty source when a level ends, circuits that choose between researches, a clock at spoiled packs, several labs on one clock, two windows a hand for every kind, and
 packs of a higher quality that spoil.
 
 ## Reading and recording
 
-`recordings/` keeps the logs as zstd (`<run>.json.zst`), and `recordings.test.ts` checks the tables and rules above on them without
+`recordings/` keeps the logs as zstd (`<run>.json.zst`). `recordings.test.ts` and `clock-by-pack.test.ts` check the tables and rules above on them without
 Factorio. A game run writes a new log with `LABS_CAPTURE_DIR`, an empty directory:
 
 ```bash
@@ -295,4 +342,4 @@ LABS_CAPTURE_DIR=.scratch/labs \
   npm run test:game -- tests/game/mechanics/labs/labs.game.test.ts
 ```
 
-Copy `<run>/<run>.json.zst` from the capture into `recordings/` to replace a log.
+The run `clock-by-pack` is in `clock-by-pack.game.test.ts`. Copy `<run>/<run>.json.zst` from the capture into `recordings/` to replace a log.
