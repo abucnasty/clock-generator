@@ -110,140 +110,9 @@ const PLACES: &[Place] = &[
 ];
 
 /// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted. One of two
-/// items stands here too when the same pickup with one item on the far lane differs
-const NOT_ADMITTED: &[&str] = &[
-    "normal inserter hand 4, transport-belt stack 1, moving, side-exit, both",
-    "rare long-handed-inserter hand 1, transport-belt stack 1, moving, side-exit, two-items",
-    "rare long-handed-inserter hand 1, transport-belt stack 2, moving, side-exit, two-items",
-    "rare long-handed-inserter hand 1, transport-belt stack 3, moving, side-exit, two-items",
-    "rare long-handed-inserter hand 1, transport-belt stack 4, moving, side-exit, two-items",
-    "epic inserter hand 4, transport-belt stack 1, moving, front-entrance, both",
-    "uncommon bulk-inserter hand 10, transport-belt stack 1, backed, front-entrance, both",
-    "uncommon bulk-inserter hand 12, transport-belt stack 1, backed, front-entrance, both",
-    "uncommon stack-inserter hand 15, transport-belt stack 1, backed, front-entrance, both",
-    "uncommon stack-inserter hand 16, transport-belt stack 1, backed, front-entrance, both",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, both",
-    "normal fast-inserter hand 4, fast-transport-belt stack 1, moving, front-entrance, both",
-    "rare inserter hand 4, transport-belt stack 1, moving, over-hood-exit, both",
-    "rare inserter hand 4, transport-belt stack 2, moving, over-hood-exit, both",
-    "rare inserter hand 4, transport-belt stack 3, moving, over-hood-exit, both",
-    "rare inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "epic inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "normal fast-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "normal bulk-inserter hand 10, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "normal bulk-inserter hand 12, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "normal stack-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "normal stack-inserter hand 16, fast-transport-belt stack 1, moving, over-hood-exit, both",
-    "rare inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, both",
-    "epic inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, both",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, both",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, both",
-    "normal bulk-inserter hand 12, fast-transport-belt stack 2, moving, over-hood-exit, both",
-    "normal stack-inserter hand 15, fast-transport-belt stack 2, moving, over-hood-exit, both",
-    "normal stack-inserter hand 16, fast-transport-belt stack 2, moving, over-hood-exit, both",
-    "rare inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, both",
-    "epic inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, both",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, both",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, both",
-    "normal bulk-inserter hand 10, fast-transport-belt stack 3, moving, over-hood-exit, both",
-    "normal bulk-inserter hand 12, fast-transport-belt stack 3, moving, over-hood-exit, both",
-    "normal stack-inserter hand 16, fast-transport-belt stack 3, moving, over-hood-exit, both",
-    "normal stack-inserter hand 15, fast-transport-belt stack 4, moving, over-hood-exit, both",
-    "normal stack-inserter hand 16, fast-transport-belt stack 4, moving, over-hood-exit, both",
-    "rare inserter hand 4, transport-belt stack 2, moving, over-hood-exit, near",
-    "rare inserter hand 4, transport-belt stack 3, moving, over-hood-exit, near",
-    "rare inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, near",
-    "epic inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, near",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, near",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, near",
-    "rare inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, near",
-    "epic inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, near",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, near",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, near",
-    "rare inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, near",
-    "epic inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, near",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, near",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, near",
-    "rare inserter hand 4, transport-belt stack 2, moving, over-hood-exit, far",
-    "rare inserter hand 4, transport-belt stack 3, moving, over-hood-exit, far",
-    "rare inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, far",
-    "epic inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, far",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, far",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, far",
-    "rare inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, far",
-    "epic inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, far",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, far",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, far",
-    "rare inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, far",
-    "epic inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, far",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, far",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, far",
-    "rare inserter hand 4, transport-belt stack 2, moving, over-hood-exit, two-items",
-    "epic inserter hand 4, transport-belt stack 2, moving, over-hood-exit, two-items",
-    "rare inserter hand 4, transport-belt stack 3, moving, over-hood-exit, two-items",
-    "epic inserter hand 4, transport-belt stack 3, moving, over-hood-exit, two-items",
-    "rare inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
-    "epic inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 1, moving, over-hood-exit, two-items",
-    "rare inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
-    "epic inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 2, moving, over-hood-exit, two-items",
-    "rare inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
-    "epic inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
-    "rare long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
-    "epic long-handed-inserter hand 4, fast-transport-belt stack 3, moving, over-hood-exit, two-items",
-    "uncommon inserter hand 1, turbo-transport-belt stack 1, moving, over-hood-exit, two-items",
-    "uncommon inserter hand 1, turbo-transport-belt stack 2, moving, over-hood-exit, two-items",
-    "uncommon inserter hand 1, turbo-transport-belt stack 3, moving, over-hood-exit, two-items",
-    "uncommon inserter hand 1, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
-    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, over-hood-exit, two-items",
-    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
-    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
-    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-upstream, both",
-    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, both",
-    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
-    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
-    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-upstream, near",
-    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, near",
-    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
-    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
-    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
-    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, both",
-    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
-    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
-    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
-    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, near",
-    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
-    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
-    "epic long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
-    "rare bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
-    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-right-open-side, far",
-    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
-    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
-    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-upstream, both",
-    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, both",
-    "uncommon inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
-    "uncommon bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
-    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-upstream, far",
-    "rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, far",
-    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
-    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
-    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
-    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, both",
-    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
-    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
-    "epic long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
-    "rare bulk-inserter hand 12, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
-    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, near",
-    "normal inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
-    "epic fast-inserter hand 4, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
-    "uncommon stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
-    "rare stack-inserter hand 16, turbo-transport-belt stack 4, moving, bend-left-open-side, far",
-];
+/// items stands here too when the same pickup with one item on the far lane differs. Every recorded pickup matches now, so
+/// the list is empty
+const NOT_ADMITTED: &[&str] = &[];
 
 /// A belt pickup as the lookup judges it
 pub(super) struct BeltPickup<'a> {
@@ -516,9 +385,9 @@ mod tests {
         }
     }
 
-    /// One item on both lanes beside an underground belt: every inserter as recorded, but for one key at the exit
+    /// One item on both lanes beside an underground belt: every inserter as recorded
     #[test]
-    fn both_lanes_beside_an_underground_belt_run_but_for_the_key_that_differs() {
+    fn both_lanes_beside_an_underground_belt_run() {
         let both = |kind, quality, hand, layout, belt_speed, stack, end| {
             let mut p = pickup(kind, quality, hand, Some(end));
             (p.layout, p.belt_speed) = (layout, belt_speed);
@@ -533,7 +402,7 @@ mod tests {
             }
         }
         let normal = |layout, stack, end| both("inserter", "normal", 4.0, layout, 15.0, stack, end);
-        assert_eq!([normal("side-exit", 1.0, false), normal("side-exit", 1.0, true), normal("side-exit", 2.0, false), normal("side-entrance", 1.0, false)], [false, true, true, true]);
+        assert_eq!([normal("side-exit", 1.0, false), normal("side-exit", 1.0, true), normal("side-exit", 2.0, false), normal("side-entrance", 1.0, false)], [true; 4]);
     }
 
     /// Two items, one off each lane: beside a straight belt and beside both ends of an underground belt
@@ -598,10 +467,10 @@ mod tests {
         let mut unknown = front_exit(None);
         unknown.unknown = vec![true, true];
         assert!(refusal(&unknown).is_some());
-        // a rare basic inserter over the hood differs on a moving fast belt, and runs backed up
+        // a rare basic inserter over the hood of a fast belt's exit
         let rare = |end| refusal(&at("inserter", "rare", 4.0, "over-hood-exit", 30.0, 4.0, Some(end))).is_none();
         let single = |end| refusal(&at("inserter", "rare", 4.0, "over-hood-exit", 30.0, 1.0, Some(end))).is_none();
-        assert_eq!([rare(false), rare(true), single(false), single(true)], [true, true, false, true]);
+        assert_eq!([rare(false), rare(true), single(false), single(true)], [true; 4]);
     }
 
     /// The refusal of a pickup at a bend with physical line 1 on lane 1 and line 2 on lane 2, as the build asks for it
@@ -624,21 +493,21 @@ mod tests {
                 }
             }
         }
-        // an uncommon stack inserter differs on the longer line alone: line 1 of a right bend, line 2 of a left one
+        // an uncommon stack inserter on a moving bend, on either line and on both
         let uncommon = |layout, lanes| at_bend("stack-inserter", "uncommon", 16.0, layout, lanes, Some(false)).is_none();
-        assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-right-upstream", lanes)), [false, true, false]);
-        assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-left-upstream", lanes)), [true, false, false]);
+        assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-right-upstream", lanes)), [true; 3]);
+        assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-left-upstream", lanes)), [true; 3]);
         // a lane that states no end is judged with both supplies
         let normal = |end| at_bend("inserter", "normal", 4.0, "bend-left-open-side", [true, true], end).is_none();
-        assert_eq!([Some(true), Some(false), None].map(normal), [true, false, false]);
-        // one lane on physical line 2: it is the preferred lane of the configuration, and the far one of the recordings
+        assert_eq!([Some(true), Some(false), None].map(normal), [true; 3]);
+        // one lane, on either physical line: line 2 is the far lane of the recordings
         let mut one_lane = pickup("stack-inserter", "uncommon", 16.0, Some(false));
         (one_lane.layout, one_lane.physical_lines) = ("bend-right-upstream", Some([2].as_slice()));
         one_lane.lanes.truncate(1);
         one_lane.unknown.truncate(1);
         assert_eq!(refusal(&one_lane), None);
         one_lane.physical_lines = Some(&[1]);
-        assert!(refusal(&one_lane).is_some());
+        assert_eq!(refusal(&one_lane), None);
     }
 
     #[test]
@@ -650,19 +519,9 @@ mod tests {
 
     #[test]
     fn every_moving_pickup_that_runs_also_runs_backed_up() {
-        // the run with every lane a dead end rebuilds a build that was admitted with its own lane ends. In these
-        // exceptions the core's hand differs from the game's only when the lane is backed up
+        // the run with every lane a dead end rebuilds a build that was admitted with its own lane ends
         let backed: Vec<_> = NOT_ADMITTED.iter().filter(|text| text.contains(", backed, ") && !NOT_ADMITTED.contains(&text.replace(", backed, ", ", moving, ").as_str())).collect();
-        assert_eq!(backed, [
-            &"uncommon bulk-inserter hand 10, transport-belt stack 1, backed, front-entrance, both",
-            &"uncommon bulk-inserter hand 12, transport-belt stack 1, backed, front-entrance, both",
-            &"uncommon stack-inserter hand 15, transport-belt stack 1, backed, front-entrance, both",
-            &"uncommon stack-inserter hand 16, transport-belt stack 1, backed, front-entrance, both",
-            &"rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, both",
-            &"rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-right-upstream, near",
-            &"rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, both",
-            &"rare inserter hand 4, turbo-transport-belt stack 4, backed, bend-left-upstream, far",
-        ]);
+        assert!(backed.is_empty(), "{backed:?}");
     }
 
     #[test]
@@ -698,16 +557,14 @@ mod tests {
     }
 
     #[test]
-    fn a_recorded_hand_that_differs_is_refused_and_a_hand_not_recorded_runs_beside_it() {
-        // beside the exit of a moving transport belt with stacks of 1: hand 4 of the normal basic inserter differs, hand 1 matches
+    fn a_recorded_hand_runs_and_a_hand_not_recorded_runs_beside_it() {
+        // beside the exit of a moving transport belt with stacks of 1
         let mut exit = pickup("inserter", "normal", 1.0, Some(false));
         (exit.layout, exit.belt_speed) = ("side-exit", 15.0);
         exit.lanes.iter_mut().for_each(|lane| lane.1 = 1.0);
-        assert_eq!(refusal(&exit), None);
-        exit.items[0].1 = 4.0;
-        assert!(refusal(&exit).is_some());
-        // a hand outside the recorded hands runs where a recorded one does
-        exit.items[0].1 = 3.0;
-        assert_eq!(refusal(&exit), None);
+        for hand in [1.0, 3.0, 4.0] {
+            exit.items[0].1 = hand;
+            assert_eq!(refusal(&exit), None, "a hand of {hand}");
+        }
     }
 }

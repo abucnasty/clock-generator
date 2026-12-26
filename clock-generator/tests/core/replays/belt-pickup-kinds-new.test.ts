@@ -10,14 +10,6 @@ import { keyText, readKindTraces, replayKindTrace } from "./belt-pickup-kinds";
  * and decide no key's admission: at a bend the set bends does, and at the end of a straight belt the set straight-end. Of the games in line with an underground belt two are mirrored, and the set in-line-one-item holds the third.
  */
 
-/** The traces that differ from the game, by game: the inserter's number in it, and the first sample that differs */
-const DIFFERS: Record<string, Record<number, number>> = {
-    // an uncommon basic, bulk and stack inserter
-    "long-all-bend-right-upstream-turbo-4-moving-both": { 2: 75, 3: 75, 32: 3, 33: 3, 43: 3, 44: 3 },
-    // a normal basic inserter, an uncommon and a rare stack inserter
-    "long-all-bend-right-open-side-turbo-4-moving-both": { 0: 91, 1: 91, 43: 7, 44: 7, 46: 7, 47: 7 },
-};
-
 const folder = path.join(game_fixture_paths.KINDS, "new");
 const games = fs.readdirSync(folder).sort().map(file => ({ game: path.basename(file, ".json.zst"), traces: readKindTraces(path.join(folder, file)) }));
 
@@ -29,13 +21,10 @@ test("one game for each kind of place, with every inserter of the matrix", () =>
         expect(new Set(traces.map(trace => keyText(trace.key))).size, game).toBe(55);
         expect(new Set(traces.map(trace => trace.key.layout)).size, game).toBe(1);
     }
-    expect(Object.keys(DIFFERS).filter(game => !games.some(it => it.game === game))).toEqual([]);
 });
 
-describe.each(games)("$game", ({ game, traces }) => {
-    test.each(traces.map((trace, index) => [`${index}: ${keyText(trace.key)}`, trace, DIFFERS[game]?.[index] ?? null] as const))("%s", (_name, trace, differs) => {
-        const { first } = replayKindTrace(trace);
-        if (differs === null) expect(first).toBeNull();
-        else expect(first).toMatchObject({ sample: differs });
+describe.each(games)("$game", ({ traces }) => {
+    test.each(traces.map((trace, index) => [`${index}: ${keyText(trace.key)}`, trace] as const))("%s", (_name, trace) => {
+        expect(replayKindTrace(trace).first).toBeNull();
     });
 });

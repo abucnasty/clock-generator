@@ -327,14 +327,10 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const read_in_full = new Set(RECORDED_SETS.filter(set => set.decides_admission && (REPLAY_ALL || set.everyday === null)).map(set => set.name));
         const ids = new Set([...read_in_full].flatMap(set => kindTraces(set).map(trace => trace.id)));
         expect(BELT_PICKUP_KNOWN_MISMATCHES.filter(({ trace }) => !ids.has(trace) && (REPLAY_ALL || read_in_full.has(trace.split("/")[0])))).toEqual([]);
-        // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up. In
-        // these exceptions the simulator's hand differs from the game's only when the lane is backed up
+        // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up
         const only_moving = beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))
             .map(key => ({ ...key, supply: "backed" as const })).filter(key => !beltPickupKeyAdmitted(key));
-        expect(only_moving.map(beltPickupKeyText)).toEqual([
-            ...[["bulk-inserter", 10], ["bulk-inserter", 12], ["stack-inserter", 15], ["stack-inserter", 16]].map(([kind, hand]) => `uncommon ${kind} hand ${hand}, transport-belt stack 1, backed, front-entrance, both`),
-            ...["bend-right-upstream, both", "bend-left-upstream, both", "bend-right-upstream, near", "bend-left-upstream, far"].map(place => `rare inserter hand 4, turbo-transport-belt stack 4, backed, ${place}`),
-        ]);
+        expect(only_moving.map(beltPickupKeyText)).toEqual([]);
     });
 
     test("all recorded keys run in the generator and the core's ordinary build", () => {
@@ -392,14 +388,12 @@ describe("the table of the belt pickups that the simulator runs", () => {
 
         test("a static blacklist uses the non-legacy belt pickup cell", () => {
             const fast = machineFed("fast-inserter", "normal", undefined, excludes_copper);
-            // over the hood of a fast belt's exit, with single items: one of the recordings that differ
+            // in front of an underground exit with a belt that goes on
             const basic = machineFed("inserter", "rare", ["copper-plate", "iron-plate"], excludes_copper);
-            basic.belts[0].type = "fast-transport-belt";
-            basic.belts[0].lanes.forEach(lane => { lane.stack_size = 1; });
-            basic.inserters[0].source = { type: "belt", id: 1, near_lane: 1, pickup_length: 0.5, pickup_layout: "over-hood-exit" };
+            basic.inserters[0].source = { type: "belt", id: 1, near_lane: 1, pickup_length: 0.5, pickup_layout: "front-exit" };
             expect(generatorRuns(fast)).toBe(true);
             expect(() => askPartsOfConfig(fast, [])).not.toThrow();
-            expect(cellOf(basic, basic.inserters[0])).toMatchObject({ outcome: "refused", reason: "not matched" });
+            expect(cellOf(basic, basic.inserters[0])).toMatchObject({ outcome: "refused", reason: "not recorded" });
             expect(generatorRuns(basic)).toBe(false);
             expect(() => askPartsOfConfig(basic, [])).toThrow(/picking up from a belt/);
         });
@@ -541,17 +535,17 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 (made.chests![0] as { item_filter: ItemRef }).item_filter = itemRef("water-barrel");
                 made.setpoint.item = { name: "water-barrel", quality: "normal" };
             }), true, "admitted"],
-            ["a hand not recorded where no recorded hand is admitted", config({ quality: "uncommon", hand: 11, belt: "transport-belt", stack: 1, supply: "backed", layout: "front-entrance" }), false, "refused"],
-            ["the far lane alone, where the recording differs", config({ kind: "inserter", quality: "rare", hand: 4, belt: "fast-transport-belt", stack: 1, layout: "over-hood-exit", lanes: "far" }), false, "refused"],
+            ["a hand not recorded in front of an entrance", config({ quality: "uncommon", hand: 11, belt: "transport-belt", stack: 1, supply: "backed", layout: "front-entrance" }), true, "hand not recorded"],
+            ["the far lane alone over the hood of an underground exit", config({ kind: "inserter", quality: "rare", hand: 4, belt: "fast-transport-belt", stack: 1, layout: "over-hood-exit", lanes: "far" }), true, "admitted"],
             ["the far lane alone of a straight transport belt with a normal basic inserter", config({ kind: "inserter", hand: 4, belt: "transport-belt", lanes: "far" }), true, "admitted"],
-            ["both lanes at an underground exit, where the recording differs", config({ kind: "inserter", hand: 4, belt: "transport-belt", stack: 1, layout: "side-exit" }), false, "refused"],
+            ["both lanes at an underground exit with a normal basic inserter", config({ kind: "inserter", hand: 4, belt: "transport-belt", stack: 1, layout: "side-exit" }), true, "admitted"],
             ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1]!.stack_size = 2; }), false, "refused"],
             ["a moving belt in front of an underground exit", config({}, made => { inserter(made).source.pickup_layout = "front-exit"; inserter(made).source.pickup_length = 0.5; }), false, "refused"],
             ["in front of an underground exit, where the belt ends", config({ supply: "backed", layout: "front-exit" }), true, "admitted"],
             ["the same with a long-handed inserter and a belt that goes on", config({ kind: "long-handed-inserter", hand: 4, layout: "front-exit" }), false, "refused"],
             ["the same with two unknown lane ends", config({ supply: "backed", layout: "front-exit" }, made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), false, "refused"],
             ["in front of an underground entrance", config({ belt: "express-transport-belt", stack: 3, layout: "front-entrance" }), true, "admitted"],
-            ["over the hood of an underground exit, where the recording differs", config({ kind: "inserter", quality: "rare", hand: 4, belt: "fast-transport-belt", stack: 1, layout: "over-hood-exit" }), false, "refused"],
+            ["both lanes over the hood of an underground exit", config({ kind: "inserter", quality: "rare", hand: 4, belt: "fast-transport-belt", stack: 1, layout: "over-hood-exit" }), true, "admitted"],
             ["an underground side with a rare inserter", config({ quality: "rare", layout: "side-exit" }), true, "admitted"],
             ["rare long-handed with mixed lane ends", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
                 made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
@@ -736,6 +730,40 @@ describe("regressions, each tied to the held counts and departure samples of its
             "two-items-keep/fast-s3-moving-ltwo-exit-k2of240in480/2", "two-items-keep/turbo-s4-moving-ltwo-exit-k2of240in480/12",
             "in-line-two-items-keep/turbo-s4-moving-ltwo-over-hood-exit-k1of240in480/6", "in-line-two-items-keep/turbo-s4-moving-ltwo-over-hood-exit-k1of240in480/10",
         ]));
+    });
+    test("a hand beside the belt's tile whose stack is gone looks for the next one at once", () => {
+        // an uncommon and a rare stack inserter at the open side of a bend
+        expectMatches(tracesOf([
+            "bends/turbo-s4-moving-lboth-bend-right-open-side-mirrored/21", "bends/turbo-s4-moving-lboth-bend-right-open-side-mirrored/22",
+            "start-phase/turbo-s4-moving-lboth-bend-left-open-side-w405/21",
+        ]));
+    });
+    test("a stack at a bend stands on whole units of its lane's arc", () => {
+        expectMatches(tracesOf([
+            "bends/turbo-s4-moving-lboth-bend-right-upstream/1", "bends/turbo-s4-moving-lboth-bend-right-upstream/16", "bends/turbo-s4-moving-lboth-bend-right-upstream/21",
+            "bends/turbo-s4-backed-l2-bend-left-upstream/2", "bends/turbo-s4-moving-l2-bend-left-open-side/0",
+            // on the inner lane
+            "bends/turbo-s4-moving-l1-bend-left-open-side/6", "bends/turbo-s4-moving-l1-bend-left-open-side/8", "start-phase/turbo-s4-moving-l1-bend-left-open-side-w401/17",
+        ]));
+    });
+    test("the arm is at a stack only when each of its two movements has less than one update to go", () => {
+        // over the hood of an exit and in front of an entrance
+        expectMatches(tracesOf([
+            "in-line-one-item/fast-s1-moving-l1-over-hood-exit/6", "in-line-one-item/fast-s1-moving-l1-over-hood-exit/14", "in-line-one-item/fast-s2-moving-lboth-over-hood-exit/30",
+            "in-line-one-item/fast-s2-moving-lboth-over-hood-exit/40", "in-line-one-item/transport-s1-moving-lboth-front-entrance/6", "in-line-one-item/transport-s1-backed-lboth-front-entrance/32",
+        ]));
+    });
+    test("a hand that is not full does not leave while it goes for a stack", () => {
+        expectMatches(tracesOf(["underground-both-lanes/transport-s1-moving-lboth-exit/0"]));
+    });
+    test("the energy that an inserter uses standing still adds to what its arm can use in an update", () => {
+        // a rare long-handed inserter comes to a stack an update earlier
+        expectMatches(tracesOf([1, 2, 3, 4].map(stack => `two-items-keep/transport-s${stack}-moving-ltwo-exit-k2of240in480/15`)));
+        // one that would come too early with 0.0022 tiles of motion instead of 0.0013
+        expectMatches(tracesOf(["straight-one-lane/turbo-s3-moving-l2/14"]));
+    });
+    test("the legendary stack inserter stays with the stack it goes for", () => {
+        expectMatches(tracesOf(["matrix/fast-s2-backed-lboth/52", "matrix/fast-s2-backed-lboth/53"]));
     });
 });
 

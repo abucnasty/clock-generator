@@ -216,11 +216,12 @@ test("the core's right-bend lane lengths and arm radius match the two recorded n
     const { lengths, radius } = pickupOf(build);
     expect(lengths.map(length => length / 256)).toEqual(native.line_lengths);
     expect(radius[0][0]).toBeCloseTo(Math.hypot(60, 384));
-    expect(radius[1][0]).toBeCloseTo(Math.hypot(-60, 384));
+    // the inner lane runs 67.84 units from the corner, cut off to 67
+    expect(radius[1][0]).toBeCloseTo(Math.hypot(-61, 384));
 });
 
 /** A clip's frames on the core after the seed steps: the hand each frame, checking the arm's radius where it grabbed */
-function replay(clip: Clip, seed: PartStep[], tolerance: number, label: string) {
+function replay(clip: Clip, seed: PartStep[], label: string) {
     const steps: PartStep[] = [...seed];
     for (const frame of clip.frames) {
         if (frame.tick > 0) {
@@ -237,9 +238,11 @@ function replay(clip: Clip, seed: PartStep[], tolerance: number, label: string) 
             const stack = (answers[k++] as PartStock).peek;
             hand = answers[k++] as PartHand;
             if (hand.quantity > before) {
-                const observed_radius = Math.hypot(frame.hand[0], frame.hand[1] + 256);
-                const modeled_radius = radius[clip.lane - 1][stack![0]];
-                expect(Math.abs(modeled_radius - observed_radius), `native hand radius at ${clip.game_tick}/${frame.tick}`).toBeLessThan(tolerance);
+                // the recording cuts the hand's place off to whole units on each axis: the hand is less than one unit further out
+                const [side, ahead] = [Math.abs(frame.hand[0]), frame.hand[1] + 256], rounding = 1e-3;
+                const modeled_radius = radius[clip.lane - 1][stack![0]], at = `native hand radius at ${clip.game_tick}/${frame.tick}`;
+                expect(modeled_radius, at).toBeGreaterThan(Math.hypot(side, ahead) - rounding);
+                expect(modeled_radius, at).toBeLessThan(Math.hypot(side + 1, ahead + 1) + rounding);
             }
         } else hand = answers[k++] as PartHand;
         expect(hand.quantity, `${label}${clip.item} at native ${clip.game_tick}, collection tick ${frame.tick}`).toBe(frame.held);
@@ -251,7 +254,7 @@ test("the core's curved pickup matches all 170 native hands from observed full s
     expect(native.clips).toHaveLength(170);
     const durations: Record<string, number[]> = {};
     for (const clip of native.clips) {
-        replay(clip, clip.stock.map((stock, lane) => ({ seed_stock: { inserter: INSERTER, lane, head_offset: stock[0][0] } })), 1, "");
+        replay(clip, clip.stock.map((stock, lane) => ({ seed_stock: { inserter: INSERTER, lane, head_offset: stock[0][0] } })), "");
         (durations[clip.item] ??= []).push(clip.frames.at(-1)!.tick);
     }
     expect(new Set(durations.superconductor)).toEqual(new Set([4]));
@@ -266,7 +269,7 @@ test("the core's curved pickup matches 1,039 full-moving native hands with their
     expect(Object.values(moving.motion).every(value => value.moving_stack_ticks > 0 && value.stationary_stack_ticks === 0)).toBe(true);
     const durations: Record<string, number[]> = {};
     for (const clip of moving.clips) {
-        replay(clip, clip.stock.map((stock, lane) => ({ seed_phase: { inserter: INSERTER, lane, phase: (stock[0][0] % 64) / 8 } })), 2, "moving ");
+        replay(clip, clip.stock.map((stock, lane) => ({ seed_phase: { inserter: INSERTER, lane, phase: (stock[0][0] % 64) / 8 } })), "moving ");
         (durations[clip.item] ??= []).push(clip.frames.at(-1)!.tick);
     }
     expect(new Set(durations.superconductor)).toEqual(new Set([4]));

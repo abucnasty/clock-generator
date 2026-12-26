@@ -254,6 +254,14 @@ impl Stock {
         }
     }
 
+    /// The stack in reach that stood at `before` in the last update, as (position, count): a stack moves at most half a
+    /// stack's spacing an update
+    pub fn moved_from(&mut self, tick: i64, before: f64, shared: &mut [SharedLane]) -> Option<(f64, f64)> {
+        let mut reach = Vec::new();
+        self.stacks_with(tick, shared, &mut reach);
+        reach.into_iter().find(|s| s.0 <= before + 1e-6 && s.0 >= before - 32.5)
+    }
+
     /// Takes up to `capacity` from the stack in reach at `position` (one `stacks_with` gave at this tick); nothing where
     /// the stock was taken from in this tick or no stack stands there. The checks come before the stock moves to the tick
     pub fn take_from_with(&mut self, tick: i64, position: f64, capacity: f64, shared: &mut [SharedLane]) -> f64 {
@@ -597,6 +605,8 @@ pub struct Arm {
     pub extension: f64,
     pub radius: Option<f64>,
     pub last_move_tick: f64,
+    /// The stack a hand is still on its way to: (lane index, its position in the last update)
+    pub lock: Option<(usize, f64)>,
 }
 
 impl Arm {
@@ -1266,7 +1276,7 @@ mod tests {
 
     #[test]
     fn ts_arm_advances_its_extension_once_a_tick() {
-        let mut arm = Arm { extension: 64.0, radius: None, last_move_tick: f64::NEG_INFINITY };
+        let mut arm = Arm { extension: 64.0, radius: None, last_move_tick: f64::NEG_INFINITY, lock: None };
         assert!(arm.try_collect(0, 196.0, true));
         assert!(!arm.try_collect(100, 334.0, false));
         assert!(!arm.try_collect(100, 334.0, false));
@@ -1278,7 +1288,7 @@ mod tests {
     /// +0, which `f64::max` leaves unspecified against -0, so an arm parked at -0 holds +0 after the tick.
     #[test]
     fn arm_step_orders_negative_zero_below_positive_zero() {
-        let mut arm = Arm { extension: 0.0, radius: Some(-0.0), last_move_tick: 0.0 };
+        let mut arm = Arm { extension: 0.0, radius: Some(-0.0), last_move_tick: 0.0, lock: None };
         assert!(!arm.try_collect(1, 5.0, false));
         assert!(arm.radius.is_some_and(|r| r == 0.0 && r.is_sign_positive()));
     }

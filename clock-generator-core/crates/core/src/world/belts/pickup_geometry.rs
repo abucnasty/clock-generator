@@ -216,6 +216,10 @@ impl PickupLayout {
     }
 }
 
+/// How far each lane of a bend runs from the middle of the tile, in 1/256 tile. A straight belt cuts it off to 60. Every
+/// value from 60.08 to 60.30 gives the recorded pickups at bends; 0.235 tile lies in that range.
+const BEND_LANE_OFFSET: f64 = 0.235 * 256.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BendApproach {
     Upstream,
@@ -231,20 +235,22 @@ struct Bend {
 }
 
 impl Bend {
-    fn radius(&self, lane: usize) -> f64 {
-        if self.right == (self.lines[lane] == 1) { 188.0 } else { 68.0 }
+    fn is_outer(&self, lane: usize) -> bool {
+        self.right == (self.lines[lane] == 1)
     }
 
     fn positions(&self, lane: usize) -> usize {
-        if self.radius(lane) == 188.0 { 295 } else { 106 }
+        if self.is_outer(lane) { 295 } else { 106 }
     }
 
-    /// Transverse and forward displacement from the inserter, in the arm's pickup-facing frame.
+    /// Transverse and forward displacement from the inserter, in the arm's pickup-facing frame. The positions of a lane
+    /// share the quarter turn evenly, and a stack stands on whole 1/256 tiles, cut off towards the corner that the belt
+    /// turns about.
     fn displacement(&self, lane: usize, position: f64) -> (f64, f64) {
-        let radius = self.radius(lane);
-        let (sin, cos) = bend_sin_cos(position / radius);
-        let x = -128.0 + radius * cos;
-        let y = 128.0 - radius * sin;
+        let radius = 128.0 + if self.is_outer(lane) { BEND_LANE_OFFSET } else { -BEND_LANE_OFFSET };
+        let (sin, cos) = bend_sin_cos(position / self.positions(lane) as f64 * std::f64::consts::FRAC_PI_2);
+        let x = -128.0 + (radius * cos).trunc();
+        let y = 128.0 - (radius * sin).trunc();
         let world_x = if self.right { x } else { -x };
         match self.approach {
             BendApproach::Upstream => (world_x, y + 256.0),
@@ -436,6 +442,19 @@ mod tests {
         // over the hood a stack further from its lane's end lies nearer to the inserter, in front of the belt further away
         assert!(place("over-hood-exit", 1, 1.0, 0, 100.0).1 < place("over-hood-exit", 1, 1.0, 0, 0.0).1);
         assert!(place("front-exit", 1, 1.0, 0, 100.0).1 > place("front-exit", 1, 1.0, 0, 0.0).1);
+    }
+
+    /// The forward and transverse distance from the corner that the belt turns about, in 1/256 tile
+    #[test]
+    fn at_a_bend_the_positions_share_the_quarter_turn_and_a_stack_stands_on_whole_units() {
+        let from_corner = |lane: usize, position: f64| {
+            let (angle, radius) = PickupRadius::mapped_bend("bend-right-upstream", vec![1, 2], 1.0).place(lane, position);
+            let (side, ahead) = (radius * 256.0 * libm::sin(angle * std::f64::consts::TAU), radius * 256.0 * libm::cos(angle * std::f64::consts::TAU));
+            [side + 128.0, 384.0 - ahead].map(|at| { assert!((at - at.round()).abs() < 1e-9, "{at}"); at.round() })
+        };
+        // both ends of the outer lane, and three places of it at which the recorded hands stood
+        assert_eq!([0.0, 182.0, 214.0, 263.0].map(|p| from_corner(0, p)), [[188.0, 0.0], [106.0, 155.0], [78.0, 170.0], [31.0, 185.0]]);
+        assert_eq!([0.0, 53.0].map(|p| from_corner(1, p)), [[67.0, 0.0], [47.0, 47.0]]);
     }
 
     #[test]

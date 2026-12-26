@@ -149,17 +149,21 @@ front entrance and exit each have native clock controls ([experiments](belt-pick
 Every electric inserter but the legendary stack inserter has an arm that turns and extends, at every belt pickup
 ([turning_arm.rs](../../clock-generator-core/crates/core/src/world/belts/turning_arm.rs)). The legendary stack inserter
 has it beside an underground exit, in front of an underground entrance, in front of the last tile of a straight belt and
-at a bend. At the other places it keeps its calibrated arm. With the calibrated arm, its
-recordings match in front of an exit, over the hood of an exit and beside an entrance. On a straight belt all but two match.
+at a bend. At the other places it keeps its calibrated arm. The calibrated arm also stays with the stack it goes for. All
+recordings match, with either arm.
 
 - In each update the arm turns and extends together, each at the speed of its prototype and quality. The game adds a
   millionth of a turn to each update's turn. This saves a slow arm an update now and then: the normal basic inserter needs
   more than 30 updates for half a turn.
 - It goes straight to the stack furthest upstream in reach on the preferred lane, or on the other lane when the preferred
-  lane has none. It stays with this stack while the stack is in reach. When the stack is gone, the arm stands still for
-  that update and looks for the next stack in the one after.
+  lane has none. It stays with this stack while the stack is in reach. When the stack is gone, a hand over the belt's tile
+  stands still for that update and looks for the next stack in the one after. A hand beside the tile looks for it at once.
 - It takes the stack when both movements have less than one more step to go. Then it swings to its drop over the side on
-  which it took the stack.
+  which it took the stack. It is at its drop by the same rule. The game counts the angle in whole parts of a turn, 2^32 to a
+  turn, and cuts off the rest.
+- A hand that is not full leaves 21 updates after its last stack, but not while it goes for another one.
+- A slow or long arm that turns and extends at full speed in one update can need more energy than its buffer holds. Then it
+  moves less. The buffer holds 16/15 of what the inserter uses in an update for a full move and for standing.
 
 Where a stack lies from the inserter depends on the place, not on the kind of inserter. The distances are in 1/256 tile, for
 an inserter one tile from its pickup position. The long-handed inserter stands two tiles away, so every stack lies one tile
@@ -171,7 +175,10 @@ further ahead.
 | In front of an underground entrance | 60, each lane on its own side | 256 at the lane end, more upstream |
 | In front of an underground exit, or of the last tile of a straight belt | 60, each lane on its own side | 128 at the lane end, more upstream |
 | Over the hood of an exit | 60, each lane on its own side | 384 at the lane end, less upstream |
-| At a bend | On the lane's arc | On the lane's arc, which has a radius of 188 (outer lane) or 68 (inner lane) |
+| At a bend | On the lane's arc | On the lane's arc, which has a radius of 188.16 (outer lane) or 67.84 (inner lane) |
+
+The arc's middle is the corner that the belt turns about. The 295 positions of the outer lane share the quarter turn evenly,
+and so do the 106 of the inner lane. The game cuts off a stack's distances from the corner to whole 1/256 tiles.
 
 In line with the belt the preferred lane is lane 1, for a mirrored inserter lane 2. When a config names no near lane, the
 legendary stack inserter first takes the first of its items, on whichever lane it is. At a bend that states its lines it is the
@@ -180,7 +187,7 @@ search of a run on.
 
 One recorded game for each kind of place [is replayed](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md#other-places-to-record).
 In front of an underground belt, over the hood of an exit, at a bend and in front of the last tile of a straight belt, the
-generator admits every electric inserter where all of its recordings match. A bend and the last tile of a straight belt have
+generator admits every electric inserter, since all recordings match. A bend and the last tile of a straight belt have
 [limits of their own](#limits-of-the-belt-model).
 
 ### Limits of the belt model
@@ -195,8 +202,8 @@ The simulator supports recorded upstream, open-side and terminal pickups from le
 electric inserter in every quality. The inserter must have the hand that all the research gives it, and the belt must have
 stacks of 4. Both lanes must carry the same item with the same lane end if the inserter takes from both. An item that stacks to
 less than the hand is refused, but not for the legendary stack inserter. For an upstream pickup from only physical line 2 of a
-right bend, the legendary stack inserter must be mirrored. The generator refuses other bends, and the pickups whose
-[recordings](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md) differ from the simulator. Model version 4 records
+right bend, the legendary stack inserter must be mirrored. The generator refuses other bends. It would also refuse a pickup
+whose [recordings](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md) differ from the simulator, but there is none. Model version 4 records
 which physical lines the configured lanes use. See [pickup capture](belt-pickup/capture.md#physical-layout).
 
 In front of the last tile of a straight belt the simulator supports every electric inserter in every quality, with one item or

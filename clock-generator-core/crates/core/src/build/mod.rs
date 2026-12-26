@@ -1689,8 +1689,9 @@ mod tests {
             assert_eq!(built(("stack-inserter", "legendary", 16), layout, Some(vec![1, 2]), "nuclear-fuel", "dead_end", &as_is), None, "the legendary stack inserter takes it as before, {layout}");
         }
         let normal = ("inserter", "normal", 4);
-        assert!(built(normal, "bend-left-open-side", Some(vec![1, 2]), "iron-plate", "infinite", &as_is).expect("it differs from the game").contains("is not supported yet"));
-        assert_eq!(built(normal, "bend-left-open-side", Some(vec![1, 2]), "iron-plate", "dead_end", &as_is), None);
+        for end in ["infinite", "dead_end"] {
+            assert_eq!(built(normal, "bend-left-open-side", Some(vec![1, 2]), "iron-plate", end, &as_is), None, "{end}");
+        }
         for kind in [("fast-inserter", "legendary", 4), ("stack-inserter", "legendary", 16)] {
             assert_eq!(built(kind, "bend-right-upstream", None, "iron-plate", "dead_end", &as_is).as_deref(),
                 Some("inserter:7: Choose a distinct physical line for each configured bend lane."));

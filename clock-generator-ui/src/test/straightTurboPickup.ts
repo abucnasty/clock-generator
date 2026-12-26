@@ -17,13 +17,11 @@ export function straightTurboPickup(lanes: 1 | 2, feeder: Partial<Config['insert
 }
 
 /**
- * The same assembler beside the exit of an underground transport belt, with single iron plates on both lanes. The game
- * recordings of an Inserter of normal quality with a hand of 4 differ there, so that pickup is refused.
+ * The same assembler with plates on both lanes, of which lane 1 moves on and lane 2 is backed up. No game recording has
+ * such lanes, so only the legendary stack inserter runs there.
  */
-export function undergroundExitPickup(feeder: Partial<Config['inserters'][number]> = {}): Config {
+export function mixedEndsPickup(feeder: Partial<Config['inserters'][number]> = {}): Config {
     const config = straightTurboPickup(2, feeder);
-    const source = { type: 'belt', id: 1, near_lane: 1, pickup_length: 0.5, pickup_layout: 'side-exit' } as const;
-    const lane = { ...config.belts[0].lanes[0], stack_size: 1 };
-    return { ...config, inserters: [{ ...config.inserters[0], source }, config.inserters[1]],
-        belts: [{ ...config.belts[0], type: 'transport-belt', lanes: [lane, { ...lane }] }] };
+    const [moving, other] = config.belts[0].lanes;
+    return { ...config, belts: [{ ...config.belts[0], lanes: [moving, { ...other, lane_end: { kind: 'dead_end' } }] }] };
 }

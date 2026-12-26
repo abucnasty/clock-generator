@@ -28,49 +28,20 @@ is still held against its recording; the table of the keys that run is `inserter
 | start phase | `start-phase/` | 4,240 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts, belt stack 4: a straight belt of each of the four tiers with the item on both lanes, and a turbo belt with the item on one lane and with two items, straight, entrance and exit, and with the item on both lanes, entrance and exit; and in front of an entrance and over the hood of an exit, each with the item on both lanes, on one lane and with two items; and at an upstream and an open-side bend, with the item on both lanes and on one lane |
 | sparse | `sparse/` | 120 | 0 to 3,000 | one stack on each lane every 20 to 60 ticks (a lane that is not saturated); moving turbo belt, belt stacks 1 and 4 |
 
-Every key of the sets straight one lane and underground one lane matches. The everyday tests replay 440 traces of the set
-underground one lane, its turbo belts with stacks of 4.
+Every trace of every set matches, so `BELT_PICKUP_NOT_ADMITTED` and `BELT_PICKUP_KNOWN_MISMATCHES` are empty. The everyday
+tests replay only the turbo belts with stacks of 4 of some sets: 440 traces of the set underground one lane, 220 of each of the sets
+straight one lane and underground both lanes, 330 of each of the two sets with two items beside the belt, and 825, 275 and 440 of
+the three sets in line. They replay the whole sets bends and straight end.
 
-One key of `BELT_PICKUP_NOT_ADMITTED` is of the set underground both lanes: the basic inserter of normal quality with a hand of 4 at the exit of a moving
-transport belt with single items. At sample 27 the game's hand holds 3 and the simulator's 2. The everyday tests replay 220 traces of each of these two sets, turbo belts with stacks of 4.
-
-84 keys are of the sets in line: 7 in front of an entrance and 77 over the hood of an exit. None is in front of an exit. In front of
-an entrance they have single items on both lanes: on a transport belt the epic basic inserter with a hand of 4 (moving), and the uncommon
-bulk inserter and stack inserter with hands of 10, 12, 15 and 16 (backpressure); on a moving fast belt the normal fast inserter and the
-epic long-handed one with a hand of 4. Over the hood every one is on a moving belt: 28 with the item on both lanes, 14 on
-the near lane, 14 on the far lane and 21 of two items. Most are the rare and the epic basic and long-handed inserters with a hand of 4 on a fast
-belt with stacks of 1 to 3. In most of them the simulator's hand takes a stack that the game's hand does not get.
-7 keys of two items differ only in their recording with one item kept: the uncommon basic inserter on a turbo belt, with a hand of 1
-and every belt stack and with a hand of 4 and stacks of 4, and the epic one with a hand of 4 on a transport belt with stacks of 2 and 3. The mirrored games differ in the same samples as the others. The everyday tests replay 825, 275 and 440 traces of
-the three sets, turbo belts with stacks of 4.
-
-42 keys are of the set bends. The outer lane is the longer one: line 1 of a right bend, line 2 of a left one. In each of these keys the held
-count is the first that differs.
-
-| Pickup | Lanes | Inserters |
-|---|---|---|
-| upstream, moving | outer, both | the uncommon basic, bulk and stack inserter |
-| upstream, backpressure | outer, both | the rare basic inserter |
-| open side, moving | outer, both | the normal basic, epic fast, and uncommon and rare stack inserter |
-| open side, moving | inner | the normal basic, uncommon and epic long-handed, rare bulk and rare stack inserter |
-
-10 of them differ only at some of the shifted starts. At a terminal bend every recording matches, and so does every one of the legendary stack
-inserter. A left bend gives the same traces as a right one with the lanes swapped, and a mirrored inserter the same as one that is not
-mirrored. The everyday tests replay the whole set.
-
-No key is of the set straight end: every one of its 150 traces matches, and the everyday tests replay them all.
-
-The legendary stack inserter is never refused. It has a mismatch in 2 traces, both of the matrix: hands of 15 and 16 on a
-straight fast belt under backpressure, with stacks of 2 on both lanes. They stand in `BELT_PICKUP_KNOWN_MISMATCHES`.
+The outer lane of a bend is the longer one: line 1 of a right bend, line 2 of a left one. A left bend gives the same traces as a
+right one with the lanes swapped, and a mirrored inserter the same as one that is not mirrored.
 
 The 50 games of the sets in line on a transport belt with stacks of 2 and on an express belt with stacks of 3 were recorded on another
 machine than the other games, with the same recorder and game.
 
-The other 4 keys of the list are of two items beside the belt: the rare long-handed inserter with a hand of 1 at the exit of a
-moving transport belt, with every belt stack. They differ in their recording with one item kept, and match with one item
-on the far lane. In the set two items no hand takes the far lane's item; in the set with
-one item kept every inserter does. A key of two items is admitted only when both of its recordings match and the recording
-of the same pickup with one item on the far lane matches too. The everyday tests replay 330 traces of each of the two sets, turbo belts with stacks of 4.
+In the set two items no hand takes the far lane's item; in the set with one item kept every inserter does. A key of two items
+is admitted only when both of its recordings match and the recording of the same pickup with one item on the far lane
+matches too.
 
 **Complete traces.** A trace of 600 ticks holds at least five deliveries. It needs fewer where full lanes bring less than
 five hands: one lane of single items on a transport belt brings 75 items, so a stack inserter with a hand of 16 or 15
@@ -170,8 +141,7 @@ A game with one item gets the same script as before, byte for byte.
 The folder `new/`
 holds one game for each kind of place, 7 games with 385 traces in 86,005 bytes: in front of an entrance (mirrored), in front of
 an exit, over the hood (mirrored), in front of a straight belt's last tile (mirrored), and a bend with an upstream, an open-side
-and a terminal pickup. The everyday tests replay them (`belt-pickup-kinds-new.test.ts`). 373 traces match. The test names the
-other 12 and the first sample that differs in each: six of the upstream bend and six of the open-side bend.
+and a terminal pickup. The everyday tests replay them (`belt-pickup-kinds-new.test.ts`). Every trace matches.
 
 `--at` takes the generator's name of the place:
 

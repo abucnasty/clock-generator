@@ -100,7 +100,7 @@ struct HandKey {
     status: u8,
     waits_for_sink: bool,
     held: Option<(Item, u64)>,
-    arm: Option<(Option<u64>, bool)>,
+    arm: Option<(Option<u64>, bool, Option<(usize, u64)>)>,
     /// A turning arm: angle, radius, last turn, the stack it goes for, its waits, its swing's length, how long ago it
     /// was brought up
     turning: Option<[u64; 9]>,
@@ -386,7 +386,7 @@ fn project_advanced(
         waits_for_sink: ins.waits_for_sink,
         held: ins.held.map(|(i, n)| (i, json_word(n))),
         arm: match (ins.held, &ins.arm) {
-            (Some((i, n)), Some(arm)) if n < ins.hand_size_of[i] => Some((arm.radius.map(word), arm.last_move_tick == tick as f64)),
+            (Some((i, n)), Some(arm)) if n < ins.hand_size_of[i] => Some((arm.radius.map(word), arm.last_move_tick == tick as f64, arm.lock.map(|(lane, position)| (lane, word(position))))),
             _ => None,
         },
         turning: ins.turning.as_ref().map(|arm| turning_key(arm, ins.held.is_some(), ins.swing_ticks, tick, word)),
@@ -616,6 +616,7 @@ pub(crate) fn drill_warmup_key(world: &mut World, whole_items: fn(f64) -> bool) 
         ]);
         if let Some(arm) = &a.arm {
             words.extend([arm.radius.map_or(u64::MAX, f64::to_bits), u64::from(arm.last_move_tick == world.tick as f64)]);
+            words.extend(arm.lock.map_or([u64::MAX; 2], |(lane, position)| [lane as u64, position.to_bits()]));
         }
     }
     for m in &world.machines {
@@ -731,8 +732,9 @@ impl StateKey {
             optional(&mut row, hand.held.map(|(i, n)| [i as u64, n]));
             match hand.arm {
                 None => row.push(0),
-                Some((None, moved)) => row.extend([1, moved as u64]),
-                Some((Some(radius), moved)) => row.extend([2, radius, moved as u64]),
+                Some((None, moved, _)) => row.extend([1, moved as u64]),
+                Some((Some(radius), moved, None)) => row.extend([2, radius, moved as u64]),
+                Some((Some(radius), moved, Some((lane, position)))) => row.extend([3, radius, moved as u64, lane as u64, position]),
             }
             optional(&mut row, hand.turning);
             row.push(hand.enabled as u64);
@@ -821,7 +823,7 @@ fn turning_key(arm: &crate::world::belts::TurningArm, holds: bool, swing_ticks: 
         Some(_) if holds => 0,
         Some(at) => {
             let (mut next, mut steps) = (arm.clone(), 1);
-            while steps < tick - at && !next.step(0.0, next.reach, false) {
+            while steps < tick - at && !next.step(0.0, next.reach) {
                 steps += 1;
             }
             steps as u64
@@ -1148,7 +1150,7 @@ mod turning_arm_tests {
         assert_eq!(turning_key(&arm, false, 30, 200, word), turning_key(&arm, false, 30, 90_000, word));
         // the update that brings it there is the last that counts: 0.5 of a turn at 0.014 an update
         let mut there = arm.clone();
-        let steps = (1..).find(|_| there.step(0.0, there.reach, false)).unwrap();
+        let steps = (1..).find(|_| there.step(0.0, there.reach)).unwrap();
         assert_ne!(turning_key(&arm, false, 30, 100 + steps - 1, word), turning_key(&arm, false, 30, 100 + steps, word));
         assert_eq!(turning_key(&arm, false, 30, 100 + steps, word), turning_key(&arm, false, 30, 100 + steps + 1, word));
         // an empty hand on its pickup position is not moved
@@ -1491,7 +1493,7 @@ mod proof_ledger_tests {
             world.inserters[0].window_opened = true;
             world.inserters[0].ticks_in_pickup = 0;
             world.inserters[0].held = Some((0, 1.0));
-            world.inserters[0].arm = Some(Arm { extension: 0.05, radius: Some(1.1), last_move_tick: 15.0 });
+            world.inserters[0].arm = Some(Arm { extension: 0.05, radius: Some(1.1), last_move_tick: 15.0, lock: Some((1, 64.0)) });
             world.inserters[0].control = game_clock(120, vec![0], vec![60], 2);
 
             world.inserters[1].phase = InserterPhase::TargetFull;

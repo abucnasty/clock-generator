@@ -64,7 +64,7 @@ export function pickupLayoutProblem(source: PickupGeometry, lane_count?: number)
 
 /**
  * Exposed transport line by lane. The right bend is a quarter circle around the upstream-left corner:
- * the ordinary 60/256-tile lane offset gives radii 188 and 68 units. Factorio floors their arc lengths
+ * a lane offset of 0.235 tile gives radii of 188.16 and 67.84 units. Factorio floors their arc lengths
  * to 295 and 106 units (recorded). pickup_length remains the tile/layout marker, not either arc.
  */
 export function pickupLaneLength(layout: BeltPickupLayout, lane: number, exposed_length: number = pickupLengthForLayout(layout)): number {

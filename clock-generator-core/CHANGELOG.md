@@ -122,7 +122,12 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
 - simulation: an arm that turns and extends turns 1e-6 turn an update further than its prototype's speed, as in the game
 - simulation: a hand whose belt stack is gone looks for the next one in the update after, beside a belt and in line with it too; before, only at a bend
-- build: 86 more recorded belt pickups run, among them the normal basic inserter that takes from the far lane beside a belt
+- simulation: at a bend the positions of a lane share the quarter turn evenly, and a stack stands on whole 1/256 tiles
+- simulation: an arm counts its angle in whole parts of a turn, and is at its drop when less than one update is left on both movements
+- simulation: a hand beside the belt's tile whose stack is gone looks for the next one at once, and a hand that is not full does not leave while it goes for a stack
+- simulation: the energy an inserter uses standing still adds to what its arm can use in an update
+- simulation: the calibrated arm of the legendary stack inserter stays with the stack it goes for
+- build: every recorded belt pickup runs
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
 - simulation: the machine pass holds its notices and delivers input notices last-visited machine first, then output notices first-visited machine first, preserving each machine's notice order

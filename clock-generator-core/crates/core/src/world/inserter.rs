@@ -334,6 +334,9 @@ fn pickup_enter(ins: &mut Inserter, env: &Env, from: InserterPhase) {
             if let Some(arm) = ins.turning.as_mut() {
                 arm.lock = None;
             }
+            if let Some(arm) = ins.arm.as_mut() {
+                arm.lock = None;
+            }
             // BeltHandPickup.enter: a woken hand's first stack is decided, except in its first update after a swap
             if ins.notification_scheduling && !ins.after_swap {
                 ins.belt_grab_decided = true;
@@ -367,6 +370,23 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
         return 0.0;
     }
     let belt_lanes = &belts[*belt].lanes;
+    // a hand on its way to a stack goes for that one while it stands in reach, also when another one comes into reach
+    if let Some((arm, (index, before))) = ins.arm.as_mut().and_then(|arm| arm.lock.take().map(|lock| (arm, lock))) {
+        let lane = &mut lanes[belt_lanes[index]];
+        if ins.held.is_some() && lane.item == Some(item) {
+            let stock = &mut all_stocks[stocks[index]];
+            let Some((position, count)) = stock.moved_from(tick, before, shared_lanes) else { return 0.0 };
+            if !arm.try_collect(tick, radius.target(index, position), false) {
+                arm.lock = Some((index, position));
+                if let Some(waits) = arm_waits.as_mut() {
+                    waits.push((ins.index, tick));
+                }
+                return 0.0;
+            }
+            let limit = libm::fminimum(lane.stack_size, capacity);
+            return lane.take_from(stock, shared_lanes, tick, position, count, limit);
+        }
+    }
     let mut matching_lane = false;
     for &index in lane_order {
         if index >= belt_lanes.len() || lanes[belt_lanes[index]].item != Some(item) {
@@ -377,6 +397,7 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
         let Some(stack) = stock.reached(tick, shared_lanes) else { continue };
         if let Some(arm) = ins.arm.as_mut() {
             if !arm.try_collect(tick, radius.target(index, stack.position), ins.held.is_none()) {
+                arm.lock = Some((index, stack.position));
                 // the trace's `arm_travel` wait, where a part request watches the arms
                 if let Some(waits) = arm_waits.as_mut() {
                     waits.push((ins.index, tick));
@@ -401,12 +422,13 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
 }
 
 /// One update of a turning arm at the belt, after the lanes moved: the stack it goes for is kept from update to update
-/// while it stands in reach (when it left, the hand stands still for this update and searches again in the next). A
-/// returning hand outside the pickup area goes to its pickup position first. On arrival it can spend the rest of the
-/// update's movement budget on a stack, the furthest upstream in reach on the nearest lane that has one.
+/// while it stands in reach. When it left, a hand over the belt's tile stands still for this update and searches again in
+/// the next, and a hand beside the tile searches at once. A returning hand outside the pickup area goes to its pickup
+/// position first. On arrival it can spend the rest of the update's movement budget on a stack, the furthest upstream in
+/// reach on the nearest lane that has one.
 /// `may_take(item)`: the sink takes the item now; an empty lane holds no item, so nothing is taken from it. Returns the
-/// item and quantity taken.
-fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool) -> Option<(Item, f64)> {
+/// item and quantity taken. An update that finds no stack to go for sets `no_stack`.
+fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool, no_stack: &mut bool) -> Option<(Item, f64)> {
     let Pickup::Belt { belt, stocks, lane_order, radius, .. } = &ins.pickup else { unreachable!() };
     let tick = env.tick;
     let Belts { belts, lanes, stocks: all_stocks, shared_lanes, .. } = &mut *env.belts;
@@ -420,7 +442,7 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     let mut budget = arm.motion_budget();
     // The game tests the pickup box on the first update of a pickup. We test it on every update without a
     // target. Both checks give the same results in these pickup replays.
-    if arm.lock.is_none() && !arm.in_pickup_area() && !arm.step_with_budget(0.0, arm.reach, false, &mut budget) {
+    if arm.lock.is_none() && !arm.in_pickup_area() && !arm.step_with_budget(0.0, arm.reach, &mut budget) {
         return None;
     }
     let taken_already = stocks.iter().any(|&s| all_stocks[s].has_taken_at(tick));
@@ -438,7 +460,9 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         }
         if found.is_none() {
             arm.lock = None;
-            return None;
+            if arm.over_pickup_tile() {
+                return None;
+            }
         }
     }
     let search_lane = radius.bend_search_lane();
@@ -460,11 +484,12 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     }
     arm.lock = found.map(|(index, position, _)| (index, position));
     let Some((index, position, count)) = found else {
-        arm.step_with_budget(0.0, arm.reach, false, &mut budget);
+        *no_stack = true;
+        arm.step_with_budget(0.0, arm.reach, &mut budget);
         return None;
     };
     let (angle, radius) = radius.place(index, position);
-    if !arm.step_with_budget(angle, radius, true, &mut budget) || taken_already {
+    if !arm.step_with_budget(angle, radius, &mut budget) || taken_already {
         return None;
     }
     if fluid_pickup_denied(ins.held.is_none(), &ins.drop, &mut env.casting) {
@@ -484,14 +509,15 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
 
 /// BeltHandPickup.pickup of a turning arm
 fn turning_pickup(ins: &mut Inserter, env: &mut Env, belt: usize) {
+    let mut no_stack = false;
     let taken = match ins.held {
         Some((held, _)) => {
             let allowed = drop_takes(ins, env, held) && !env.belts.belts[belt].withheld[held];
-            turning_take(ins, env, &|item| allowed && item == held)
+            turning_take(ins, env, &|item| allowed && item == held, &mut no_stack)
         }
         None => {
             let allowed: Vec<Item> = (0..ins.items.len()).filter(|&index| drop_takes_at(ins, env, index) && !env.belts.belts[belt].withheld[ins.items[index]]).map(|index| ins.items[index]).collect();
-            turning_take(ins, env, &|item| allowed.contains(&item))
+            turning_take(ins, env, &|item| allowed.contains(&item), &mut no_stack)
         }
     };
     let arm = ins.turning.as_mut().expect("a turning arm");
@@ -500,7 +526,10 @@ fn turning_pickup(ins: &mut Inserter, env: &mut Env, belt: usize) {
             arm.since_grab = 0;
             take_into_hand(ins, env, item, quantity);
         }
-        None if ins.held.is_some() && arm.shut == 0 => arm.since_grab += 1,
+        // only an update that finds no stack ends the wait of a hand that is not full
+        None if ins.held.is_some() && arm.shut == 0 => {
+            arm.since_grab = (arm.since_grab + 1).min(if no_stack { PART_HAND_WAIT } else { PART_HAND_WAIT - 1 });
+        }
         None => {}
     }
 }
@@ -788,7 +817,7 @@ fn pickup_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
         if quantity == ins.hand_size_of[item] {
             return Some(InserterPhase::Swing);
         }
-        // a hand that turns waits at the belt for more: it leaves when it took nothing for a while
+        // a hand that turns waits at the belt for more: it leaves when it took nothing for a while and goes for no stack
         if ins.swings_part_hands && ins.turning.as_ref().is_none_or(|arm| arm.since_grab >= PART_HAND_WAIT) {
             return Some(InserterPhase::Swing);
         }
@@ -1162,6 +1191,9 @@ pub fn use_control(ins: &mut Inserter, control: Control, first_world: bool) {
         arm.lock = None;
         arm.since_grab = 0;
         arm.shut = 0;
+    }
+    if let Some(arm) = ins.arm.as_mut() {
+        arm.lock = None;
     }
     ins.after_swap = ins.notification_scheduling && !first_world;
 }

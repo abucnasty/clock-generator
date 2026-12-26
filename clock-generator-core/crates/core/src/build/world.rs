@@ -802,7 +802,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     }
                 } else {
                     let extension = a.arm_extension.expect("a belt pickup without a turning arm has the calibrated one");
-                    arm = Some(Arm { extension, radius: None, last_move_tick: f64::NEG_INFINITY });
+                    arm = Some(Arm { extension, radius: None, last_move_tick: f64::NEG_INFINITY, lock: None });
                     let lengths = (0..b.lanes.len()).map(|lane| src.lane_length(lane) * 256.0);
                     radius.pickup(&src.layout, src.near_lane.unwrap_or(1), lengths)?
                 };

@@ -49,7 +49,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         ]);
     });
 
-    it("are none beside a straight belt, but for a hand not recorded and a known mismatch", () => {
+    it("are none beside a straight belt, but for a hand not recorded", () => {
         const both = (stack_size: number, hand: number, belt = "turbo-transport-belt", kind = "infinite") => {
             const made = gears({ lanes: [1, 2].map(() => ({ ingredient: fixtureItem('iron-plate'), stack_size })), feeder: { stack_size: hand } });
             return ConfigSchema.parse({ ...made, belts: [{ ...made.belts[0], type: belt, lanes: made.belts[0].lanes.map(lane => ({ ...lane, lane_end: { kind } })) }] });
@@ -57,9 +57,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         const warned = (config: Config) => uncalibratedBeltPickups(config).length;
         expect([warned(both(2, 16)), warned(both(4, 15)), warned(both(1, 4))]).toEqual([0, 0, 0]);
         expect(warned(both(4, 12)), "a hand not recorded").toBe(1);
-        expect(warned(both(2, 16, "fast-transport-belt", "dead_end")), "a known mismatch").toBe(1);
-        expect(warned(both(2, 16, "fast-transport-belt", "unknown")), "a lane that may be the known mismatch").toBe(1);
-        expect(warned(both(2, 16, "fast-transport-belt"))).toBe(0);
+        for (const kind of ["dead_end", "unknown", "infinite"]) for (const hand of [15, 16]) expect(warned(both(2, hand, "fast-transport-belt", kind)), kind).toBe(0);
         // the item on one lane, and a place whose recordings do not clear it
         expect(warned(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] }))).toBe(0);
         const uncleared = BELT_PICKUP_PLACES.map(place => ({ ...place, clears_not_tested_warning: false }));
@@ -166,10 +164,11 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
     });
 
     it("leave out a belt pickup by another inserter that is refused, and one that the game recordings hold", () => {
+        // the belt goes on, which it cannot in front of an underground exit
         const refused = gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 3 }], belt: "fast-transport-belt",
-            feeder: { source: { type: "belt", id: 1, pickup_layout: "over-hood-exit", pickup_length: 0.5 }, prototype: "inserter", quality: "rare" } });
+            feeder: { source: { type: "belt", id: 1, pickup_layout: "front-exit", pickup_length: 0.5 }, prototype: "inserter", quality: "rare" } });
         expect(uncalibratedBeltPickups(refused)).toEqual([]);
-        expect(insertersScopeProblem(refused)).toContain("Inserter 1: picking up from a belt with a rare inserter (hand 4, belt stack 3, fast-transport-belt) is not supported yet");
+        expect(insertersScopeProblem(refused)).toContain("Inserter 1: picking up from a belt with a rare inserter (hand 4, belt stack 3, fast-transport-belt) is not supported in front of an underground exit");
         // a recorded hand on recorded belt stacks: no warning, whatever the belt stack size
         const both = (stack_size: number) => [{ ingredient: fixtureItem('iron-plate'), stack_size }, { ingredient: fixtureItem('iron-plate'), stack_size }];
         for (const feeder of [{ prototype: "bulk-inserter" }, { prototype: "bulk-inserter", quality: "normal", stack_size: 10 }, { prototype: "inserter", quality: "uncommon", stack_size: 1 }]) {
