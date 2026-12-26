@@ -48,6 +48,8 @@ interface TightenVerifiedClockInput {
     inherits_slice_three?: boolean;
     /** Keep the run of the cheapest screened clock, for a pass that starts from it */
     keeps_best_run?: boolean;
+    /** Take only a clock with a proven long run, though the clock this pass starts from may have a sampled one */
+    needs_proven_long_run?: boolean;
 }
 
 
@@ -78,6 +80,8 @@ interface ScreenedPass {
     best?: { windows: SerializableClockWindows; run: RecordedCapture; uses_slice_three: boolean };
     /** The counters of the clock the pass started from */
     counted_before: InserterCounters | undefined;
+    /** Every clock that `confirm` gives has a proven long run */
+    needs_proven_long_run: boolean;
     /** Confirms the clocks in order, fewest wake-ups first, and gives the first that `accept` takes */
     confirm: (accept: TightenVerifiedClockInput["accept"]) => ConfirmedClock | null;
 }
@@ -151,7 +155,8 @@ export function tightenWithRetention(input: TightenVerifiedClockInput, keep: Kee
 
 /** Screens the narrower clocks of one pass and confirms none of them; null where no narrower clock screens well. */
 function screenPass({ config, selected, options, logger, recorded, original, legacy_export, late_openings = true, onLateOpenings,
-    onCapture, inherits_slice_three = false, keeps_best_run = false }: Omit<TightenVerifiedClockInput, "accept">, keep: KeepTightening): ScreenedPass | null {
+    onCapture, inherits_slice_three = false, keeps_best_run = false,
+    needs_proven_long_run: asked_for_proof = false }: Omit<TightenVerifiedClockInput, "accept">, keep: KeepTightening): ScreenedPass | null {
     const { period, clock_windows } = selected;
     const proven = original ?? clock_windows;
     const screen_phases = screenPhasesOf(period);
@@ -168,6 +173,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     const capture = recorded ?? verifiedCheck("capture", ...input(clock_windows, 1), "long-run");
     if (capture.stock === undefined || !capture.check.holds) return null;
     if (recorded === undefined) onCapture?.({ stock: capture.stock, check: capture.check });
+    const needs_proven_long_run = asked_for_proof || capture.check.long_run_proven === true;
     // a narrower clock keeps the deciders of the clock it starts from: two inserters that share one get the same windows
     const deciders = deciderGroupsOf(clock_windows, selected.wired_inserters, selected.unplanned_inserter_clocks);
     // Screening copies range references, so replacing an edit also drops its origin. Only confirmations need to read it.
@@ -239,7 +245,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
             const confirmation = verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES));
             const { check } = confirmation;
             if (!check.holds || check.confirmation_cut !== undefined || check.wake_ups === undefined
-                || (capture.check.long_run_proven === true && check.long_run_proven !== true)
+                || (needs_proven_long_run && check.long_run_proven !== true)
                 || !keep(costKey(check.wake_ups), baseline_cost) || !edgeIsSafe(windows, confirmation, costKey(check.wake_ups) === 0)) continue;
             plan ??= unclockedRun(planned, { ...options, ...swings, logger });
             if (plan.run.duration.ticks !== period) return null;
@@ -288,7 +294,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     };
     const [cheapest] = checkpoints;
     const best = best_runs.get(cheapest);
-    return { counted_before: capture.check.counters, confirm,
+    return { counted_before: capture.check.counters, needs_proven_long_run, confirm,
         ...(best !== undefined && { best: { windows: cheapest, run: best.run, uses_slice_three: usesSliceThree(cheapest) } }) };
 }
 
@@ -341,7 +347,7 @@ function passesOf<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "origin
     recorded?: RecordedCapture): { value: T; wake_ups?: number } | null {
     const { selected } = input;
     const screen = (from: TightenSelectedInput, run: RecordedCapture | undefined,
-        settings: Pick<TightenVerifiedClockInput, "inherits_slice_three" | "keeps_best_run">) =>
+        settings: Pick<TightenVerifiedClockInput, "inherits_slice_three" | "keeps_best_run" | "needs_proven_long_run">) =>
         screenPass({ ...input, ...late, selected: from, recorded: run, original: selected.clock_windows, ...settings }, ordinaryTightening);
     const take = (pass: ScreenedPass, from: TightenSelectedInput, counted_before = pass.counted_before) => {
         let found: { value: T; wake_ups?: number; confirmed?: RecordedCapture; uses_slice_three: boolean } | undefined;
@@ -366,11 +372,12 @@ function passesOf<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "origin
     const keeps_best_run = !hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(input.config));
     const first = screen(selected, recorded, { keeps_best_run });
     if (first === null) return null;
-    const { best } = first;
+    // the proof of the selected clock's long run, which the clock a later pass starts from may lack
+    const { best, needs_proven_long_run } = first;
     const wake_ups = best?.run.check.wake_ups?.wake_ups_per_minute ?? 0;
     if (best !== undefined && wake_ups > 0) {
         const last = orNoRoute(() => {
-            const second = screen({ ...selected, clock_windows: best.windows, wake_ups }, best.run, { inherits_slice_three: best.uses_slice_three });
+            const second = screen({ ...selected, clock_windows: best.windows, wake_ups }, best.run, { inherits_slice_three: best.uses_slice_three, needs_proven_long_run });
             return second && take(second, { ...selected, wake_ups }, first.counted_before);
         });
         if (last !== null) return { value: last.value, wake_ups: last.wake_ups };
@@ -382,7 +389,7 @@ function passesOf<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "origin
     const next = nextOf(taken.value);
     if (next === undefined) return accepted;
     const last = orNoRoute(() => {
-        const second = screen(next, taken.confirmed, { inherits_slice_three: taken.uses_slice_three });
+        const second = screen(next, taken.confirmed, { inherits_slice_three: taken.uses_slice_three, needs_proven_long_run });
         return second && take(second, next);
     });
     return last === null ? accepted : { value: last.value, wake_ups: last.wake_ups };
