@@ -47,6 +47,14 @@ export interface NotMadeClock {
     reason: string;
     /** The entry is shown in "nothing holds" only: a clock left out because its planning run moved nothing */
     only_where_nothing_holds?: true;
+    /** Set where an inserter's own enable windows never open in the clock's window cycle: that cycle */
+    closed_window_cycle_ticks?: number;
+}
+
+/** Why a build with no clock is refused: its own enable windows open in none, said for the longest window cycle; else undefined */
+export function closedWindowsRefusal(not_made: readonly NotMadeClock[]): string | undefined {
+    return not_made.reduce<NotMadeClock | undefined>((longest, clock) =>
+        (clock.closed_window_cycle_ticks ?? 0) > (longest?.closed_window_cycle_ticks ?? 0) ? clock : longest, undefined)?.reason;
 }
 
 /** What the build's tightest machine has to spare a window cycle (the spare-time insight) */

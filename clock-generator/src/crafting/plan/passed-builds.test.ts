@@ -168,6 +168,17 @@ describe("the checks of a build before its runs", () => {
         expect(refused).toEqual(expect.arrayContaining(["machines", "drills", "inserters", "belts"]));
     });
 
+    it("are made again where the enable windows of an inserter can no longer open", () => {
+        const build = passedBefore(samples.MACHINES);
+        build.inserters[0].overrides!.enable_control = clock(600, 700);
+        const first = askedFor(build);
+        expect(first.checked).toBe(true);
+        expect(first.refusal).toContain("none of them can open in the window cycle of 600 ticks");
+        expect(askedFor(structuredClone(build))).toEqual(first);
+        build.inserters[0].overrides!.enable_control = clock(599, 700);
+        expect(askedFor(structuredClone(build))).toEqual({ refusal: null, checked: false });
+    });
+
     it("are made again for a run from another start", () => {
         const build = structuredClone(samples.DRILLS);
         askedFor(build);
@@ -220,10 +231,11 @@ describe("the checks of a build before its runs", () => {
             control.ranges[0].start = start;
             expect(askedFor(build).checked, String(start)).toBe(true);
         }
+        // a window from Infinity never opens, so this object was refused, and a refused object is checked each time: ask for new ones
         control.ranges[0].start = 5;
-        expect(askedFor(build).checked).toBe(false);
+        expect(askedFor(structuredClone(build)).checked).toBe(false);
         (control as Node).other = 1;
-        expect(askedFor(build).checked).toBe(true);
+        expect(askedFor(structuredClone(build)).checked).toBe(true);
     });
 });
 

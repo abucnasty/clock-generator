@@ -10,7 +10,6 @@ import { warnSideLoadedDrops } from '../../config/side-loaded-drop';
 import { warnMachinePrototypes } from '../../config/machine-prototype';
 import { Logger, default_logger } from '../../common/logger';
 import { hasPlannedChestDrill } from '../generate/chest-drill-windows';
-import { planningRunMovedNothing } from '../clock/enable-control-router';
 import { perHandWindowsClock } from '../candidates/round-robin-polling';
 import { timeStudyWindowsClock } from '../candidates/time-study-windows';
 import { terminalCountForAlternativePlanning } from '../generate/generate-clock';
@@ -39,7 +38,7 @@ import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWIN
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, splitLowerSwingDefinitions, takesFuelOffABelt, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
-import { runAlternativeOfWithModel } from './alternatives-run-one';
+import { refusedClockOf, runAlternativeOfWithModel } from './alternatives-run-one';
 
 /**
  * Runs the one pending smaller Time Study trial for the open top-level allowance, if one is waiting.
@@ -410,7 +409,7 @@ function planPrimaryAndTasks(
     const { value: { definition, result, hand_refusal }, parts: primary_ways, checked_grouped_parts } =
         withOutputSwingPass(config, undefined, makePrimary);
     // Listing inputs come from the unpruned primary, even when the pass cannot use that clock.
-    const refused = result === null || planningRunMovedNothing(result);
+    const refused = result === null || refusedClockOf(config, result) !== null;
     const primary_allowed = result === null || swingCountAllowed(pass, result.used_terminal_swing_count);
     const unpruned_count = result?.swing_backoff_report?.window_cycle_limit_pruning?.requested_terminal_swing_count
         ?? result?.swing_backoff_report?.initial_terminal_swing_count ?? result?.used_terminal_swing_count;
@@ -418,6 +417,7 @@ function planPrimaryAndTasks(
         ? null : makePrimary();
     const pass_result = pass_primary === undefined ? result : pass_primary?.value.result ?? null;
     const actual_definition = pass_primary?.value.definition ?? definition;
+    const pass_refused = pass_result === null || refusedClockOf(config, pass_result) !== null;
     // once a generation; where it goes changes no result, since the coverage check reads the game data itself when it comes first
     warnUncalibratedBeltPickups(config, logger);
     warnLanesSharedByCopies(config, logger);
@@ -436,7 +436,7 @@ function planPrimaryAndTasks(
         swings: result === null ? hand_refusal.terminal_swing_count : terminalCountForAlternativePlanning(result),
         planned_swings: result?.primitive_round_robin_polling?.terminal_swing_count ?? result?.swing_backoff_report?.window_cycle_limit_pruning?.requested_terminal_swing_count
             ?? result?.swing_backoff_report?.initial_terminal_swing_count ?? hand_refusal?.terminal_swing_count,
-        primary_stable: pass_result !== null && !planningRunMovedNothing(pass_result) && holds(pass_result),
+        primary_stable: !pass_refused && holds(pass_result),
         window_cycle_ticks: result === null ? hand_refusal.window_cycle_ticks : result.simulation_duration.ticks,
         ...((result?.primitive_round_robin_polling !== undefined || result?.swing_backoff_report?.primitive_grouped_attempt !== undefined) && { primitive_tried: true }),
         ...(result?.exhaust !== undefined && { exhaust: true }),
@@ -470,7 +470,7 @@ function planPrimaryAndTasks(
             ...(isExplored("coordinated_sources") && { explored: true as const }),
         }] : [])];
     // a refused primary is not listed, so no task is merged away as its duplicate
-    onTasks?.(context, tasks, pass_result === null || planningRunMovedNothing(pass_result) ? null : clockVerificationSignature(config, pass_result));
+    onTasks?.(context, tasks, pass_refused ? null : clockVerificationSignature(config, pass_result));
     if (pass_result === null && !primary_allowed) return { primary: null, context, tasks };
     // a staged generation's manifest and pool name this slot `primary`, whichever definition makes it
     const made = timedMaker(primary.id, () => inStagedSlot("primary", () =>

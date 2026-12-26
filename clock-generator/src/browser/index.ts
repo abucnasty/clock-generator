@@ -105,7 +105,7 @@ export { machineFuelOf } from '../config/supplied-fuel';
 export type { ClockStrategy, StrategyId, StrategyRef } from "../crafting/clock/clock-strategy";
 export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/clock/strategy-catalog";
 export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategyRouter, EnableControl, SourceControl, ClockRouting, ClockSettings, SettingChip, OutputCountSetting, WindowCycleSetting, SharedWindowsSetting, LoopsSetting, DrillWindowsSetting, BeltPickupSetting } from "../crafting/clock/strategy-catalog";
-export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate/generate-clock';
+export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate/single-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives/alternatives-plan';
 export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';

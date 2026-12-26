@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { capturePreflightRefusal } from "../../../tests/crafting/plan/preflight-test-helpers";
+import { runBuild } from "../plan/unclocked-run-build";
 import { validateConfig } from "../plan/validate-config";
+import { blueprintFileFor, generateClockForConfig, generateClockWithSwingBackoff } from "../../browser";
 import { generateClockAlternatives } from "./alternatives";
 import { runCheckSelectedTask } from "./selected-check-task";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
@@ -154,6 +157,135 @@ describe("an inserter with enable windows of its own, from a container that noth
                 .toEqual(generated(without).alternatives.map(it => it.checked_lanes?.rows.map(row => [row.belt_id, row.lane, row.state])));
             expect(run.alternatives[run.selected_index].result.unplanned_inserter_clocks?.["inserter:1"]).toMatchObject({ modulus: 120, window: { start: 0, end: 9 } });
         });
+    });
+
+    describe("whose windows can never open", () => {
+        const closed = (inserter: number, cycle: string, last: number) => `Inserter ${inserter} has its own enable windows, but none of them can open in the `
+            + `window cycle of ${cycle} ticks: set a window within ticks 0 to ${last}, or remove the enable windows.`;
+        /** The build with the control on one inserter: 1 fills the belt from the chest, 2 takes from it to the machine, 3 takes from the machine */
+        const controlled = (inserter: number, control: EnableControlOverrideConfig, row = {}): Config => {
+            const config = fed(infinity, inserter === 1 ? control : undefined, row);
+            if (inserter > 1) config.inserters[inserter - 1].overrides = { enable_control: control };
+            return config;
+        };
+        const messageOf = (run: () => unknown): string | null => {
+            try { run(); } catch (error) { return (error as Error).message; }
+            return null;
+        };
+        const refusals = (config: Config) => [messageOf(() => validateConfig(config)), messageOf(() => generated(config))];
+        const clocked = (ranges: { start: number; end: number }[], window_cycle_ticks?: number): EnableControlOverrideConfig =>
+            ({ mode: "CLOCKED", ranges, ...(window_cycle_ticks !== undefined && { window_cycle_ticks }) });
+
+        it.each([1, 2, 3])("is refused by Check and by the generation on a window cycle that the user gives: inserter %i", inserter => {
+            const refusal = closed(inserter, "120", 119);
+            // the first pass of the build must not spare one that differs in its windows alone
+            expect(messageOf(() => generated(controlled(inserter, WINDOWS)))).toBeNull();
+            expect(refusals(controlled(inserter, clocked([{ start: 200, end: 210 }], 120)))).toEqual([refusal, refusal]);
+            expect(refusals(controlled(inserter, clocked([{ start: 120, end: 130 }, { start: 50, end: 10 }], 120)))).toEqual([refusal, refusal]);
+        });
+
+        it.each([1, 2, 3])("is refused before anything is simulated: inserter %i", inserter => {
+            const config = controlled(inserter, clocked([{ start: 200, end: 210 }], 120));
+            const makers: ((build: Config) => unknown)[] = [build => validateConfig(build), generated, build => generateClockForConfig(build, { logger: quiet }),
+                build => generateClockWithSwingBackoff(build, { logger: quiet }), build => runBuild(build, { logger: quiet })];
+            for (const make of makers) {
+                const { error, asked } = capturePreflightRefusal(() => make(structuredClone(config)));
+                expect([(error as Error).message, asked.length]).toEqual([closed(inserter, "120", 119), 0]);
+            }
+            // the same build with windows that open does reach the simulator, which this helper lets answer nothing
+            expect(capturePreflightRefusal(() => runBuild(controlled(inserter, WINDOWS), { logger: quiet })).asked.length).toBeGreaterThan(0);
+        });
+
+        it("is accepted with a window on the last tick, and with one window that opens beside one that does not", () => {
+            for (const ranges of [[{ start: 119, end: 130 }], [{ start: 200, end: 210 }, { start: 119, end: 119 }]]) {
+                const config = controlled(1, clocked(ranges, 120));
+                expect(messageOf(() => validateConfig(config))).toBeNull();
+                for (const { result } of generated(config).alternatives) {
+                    expect(result.unplanned_inserter_clocks?.["inserter:1"]).toMatchObject({ modulus: 120, window: { start: 119, end: 119 } });
+                }
+            }
+        });
+
+        it.each([
+            ["whole", 80 / 3, [[71, [72, 144, 216]], [72, [144, 216]], [215, [216]]], 216, "216"],
+            ["fractional", 25, [[76, [76.8, 153.6]], [77, [153.6]], [153, [153.6]]], 154, "153.6"],
+        ] as const)("without a window cycle, leaves out each clock in whose %s window cycle none opens", (_, items_per_second, starts, past, longest) => {
+            for (const [start, cycles] of starts) {
+                const config = controlled(1, clocked([{ start, end: start + 8 }]), { items_per_second });
+                expect(messageOf(() => validateConfig(config))).toBeNull();
+                const { alternatives, not_made } = generated(config);
+                expect([...new Set(alternatives.map(it => it.result.simulation_duration.ticks))].sort((a, b) => a - b), `start ${start}`).toEqual(cycles);
+                for (const { result } of alternatives) {
+                    const cycle = result.simulation_duration.ticks;
+                    expect(result.unplanned_inserter_clocks?.["inserter:1"]?.window).toEqual({ start, end: Math.min(start + 8, Math.ceil(cycle) - 1) });
+                }
+                expect(not_made!.some(it => it.closed_window_cycle_ticks !== undefined)).toBe(start !== starts[0][0]);
+            }
+            // Check knows only the cycle of its first plan, so it accepts what no clock of the generation can open
+            const config = controlled(1, clocked([{ start: past, end: past + 8 }]), { items_per_second });
+            expect(refusals(config)).toEqual([null, closed(1, longest, past - 1)]);
+        });
+
+        it.each([2, 3])("without a window cycle, holds for an inserter that the plan enables as well: inserter %i", inserter => {
+            const { alternatives, not_made } = generated(controlled(inserter, clocked([{ start: 200, end: 210 }])));
+            expect(alternatives.length).toBeGreaterThan(0);
+            expect(new Set(alternatives.map(it => it.result.simulation_duration.ticks))).toEqual(new Set([216]));
+            expect(not_made!.some(it => it.closed_window_cycle_ticks === 72 && it.reason === closed(inserter, "72", 71))).toBe(true);
+            expect(refusals(controlled(inserter, clocked([{ start: 10000, end: 10010 }])))).toEqual([null, closed(inserter, "216", 215)]);
+        });
+
+        it.each([1, 2, 3])("without a window cycle, is refused where one clock alone is made: inserter %i", inserter => {
+            const once = (start: number) => [generateClockForConfig, generateClockWithSwingBackoff].map(generate =>
+                messageOf(() => generate(controlled(inserter, clocked([{ start, end: start + 9 }])), { logger: quiet })));
+            expect(once(0)).toEqual([null, null]);
+            for (const message of once(10000)) {
+                const cycle = Number(/window cycle of (\d+) ticks/.exec(message ?? "")?.[1]);
+                expect(message).toBe(closed(inserter, String(cycle), cycle - 1));
+            }
+        });
+
+        it.each([
+            ["generateClockForConfig", generateClockForConfig],
+            ["generateClockWithSwingBackoff", generateClockWithSwingBackoff],
+        ])("%s judges a fractional window cycle as the blueprint it gives first counts it, though a subtick clock exists", (_, generate) => {
+            // 153.6 ticks: the clock signal of the plain blueprint goes from 1 to 153, and a window on tick 153 needs 154
+            const once = (tick: number) => generate(controlled(1, clocked([{ start: tick, end: tick }]), { items_per_second: 25 }), { logger: quiet });
+            const kept = once(152);
+            expect(kept.simulation_duration.ticks).toBeCloseTo(153.6, 9);
+            expect(kept.subtick).toBeDefined();
+            const { blueprint } = blueprintFileFor(kept);
+            const { entity_number } = kept.schedule.inserter_combinators.find(it => it.inserter_ids.includes(1))!;
+            expect(JSON.stringify(blueprint!.entities.find(it => it.entity_number === entity_number))).toContain('"constant":153');
+            expect(messageOf(() => once(153))).toBe(closed(1, "153", 152));
+        });
+
+        it("counts a clock that is rounded down to whole ticks as its blueprint does", () => {
+            // 76.77 ticks with no subtick clock: the clock signal goes from 1 to 76, and a window on tick 76 needs 77
+            const rounded = (tick: number) => {
+                const { alternatives, not_made } = generated(controlled(1, clocked([{ start: tick, end: tick }]), { items_per_second: 25.01 }));
+                return { not_made, opens_at: alternatives.filter(it => it.rounded !== undefined).map(({ rounded, result }) => {
+                    const { entity_number } = result.schedule.inserter_combinators.find(it => it.inserter_ids.includes(1))!;
+                    const { control_behavior } = result.blueprint.entities.find(it => it.entity_number === entity_number) as unknown as
+                        { control_behavior: { decider_conditions: { conditions: { constant: number }[] } } };
+                    return [rounded!.window_cycle_ticks, ...control_behavior.decider_conditions.conditions.map(it => it.constant)];
+                }) };
+            };
+            const last = rounded(75), past = rounded(76);
+            expect(last.opens_at.length).toBeGreaterThan(0);
+            expect(new Set(last.opens_at.map(String))).toEqual(new Set(["76,76"]));
+            expect(past.opens_at).toEqual([]);
+            expect(new Set(past.not_made!.filter(it => it.closed_window_cycle_ticks !== undefined).map(it => it.reason))).toEqual(new Set([closed(1, "76", 75)]));
+        });
+    });
+
+    it("shares one combinator with another of the same windows that never swung, as the build order has it", () => {
+        const config = fed(infinity, { mode: "CLOCKED", ranges: [{ start: 71, end: 71 }] });
+        config.inserters.push(structuredClone(config.inserters[0]));
+        const { alternatives } = generated(config);
+        const swung = alternatives.map(({ result }) => result.serializable_transfer_history.entities.some(it => it.entity_id === "inserter:1"));
+        expect(new Set(swung)).toEqual(new Set([true, false]));
+        expect(alternatives.map(({ result }) => result.schedule.inserter_combinators.map(it => it.inserter_ids).filter(ids => ids.includes(1))))
+            .toEqual(alternatives.map(() => [[1, 4]]));
     });
 
     it("belongs to the build; any other enable control leaves it outside supply", () => {
