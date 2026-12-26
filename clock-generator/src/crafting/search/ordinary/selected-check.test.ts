@@ -31,6 +31,7 @@ function check(s: State, answer: SelectedClockCheck<RatedClockLoss>): number {
     expect(advance(s, { kind: "checked", ticket, check: answer, work: 1 })).toBe(true);
     return ticket.finished!.expected_output_items;
 }
+const tightenings = (s: State) => s.receipts.filter(it => "ticket" in it && it.ticket.id === "tighten-selected").length;
 const selected = (s: State) => s.result?.alternatives[s.result.display!].id;
 
 describe("the check of the clock a search selects", () => {
@@ -51,13 +52,51 @@ describe("the check of the clock a search selects", () => {
         made(s, "a", run("a", row("fast", 10, { tightenInput: tighten_input })));
         made(s, "tighten-selected", run("t", row("fast", 5)));
         expect(check(s, short())).toBe(5);
+        made(s, "tighten-selected", null);
         expect(check(s, short())).toBe(10);
         expect(check(s, holds)).toBe(20);
         expect(selected(s)).toBe("slow");
         expect(s.changes.map(it => it.kind)).toEqual(["untightened", "marked"]);
-        // the clock of the search stays in the list, and is tightened only once
+        // the clock of the search stays in the list
         expect(s.result!.alternatives.map(it => [it.id, it.ranking.wake_ups_per_minute, it.ranking.meets_target_rate])).toEqual([["slow", 20, true], ["fast", 10, false]]);
-        expect(s.receipts.filter(it => "ticket" in it && it.ticket.id === "tighten-selected")).toHaveLength(1);
+        expect(tightenings(s)).toBe(2);
+    });
+
+    it.each(["node", "browser"] as const)("tightens the same clock again with each step checked where the tightened one falls short, on %s", host => {
+        const s = open({ ...request, host });
+        made(s, "primary", run("p", row("fast", 10, { tightenInput: tighten_input })));
+        const [first] = s.pending;
+        made(s, "tighten-selected", run("t", row("fast", 5)));
+        expect(check(s, short())).toBe(5);
+        const [again] = s.pending;
+        expect(first.input!.checked_as).toBeUndefined();
+        expect(again).toMatchObject({ id: "tighten-selected", input: { ...first.input, checked_as: finished(10) } });
+        made(s, "tighten-selected", run("t2", row("fast", 7)));
+        expect(check(s, holds)).toBe(7);
+        expect(s.status).toBe("complete");
+        expect(s.result!.alternatives.map(it => it.ranking.wake_ups_per_minute)).toEqual([7]);
+        expect(s.changes).toEqual([{ kind: "untightened" }]);
+    });
+
+    it("tightens a clock no third time", () => {
+        const s = open(request);
+        made(s, "primary", run("p", row("fast", 10, { tightenInput: tighten_input })));
+        made(s, "tighten-selected", run("t", row("fast", 5)));
+        check(s, short());
+        made(s, "tighten-selected", run("t2", row("fast", 7)));
+        expect(check(s, short())).toBe(7);
+        expect(check(s, holds)).toBe(10);
+        expect(s.status).toBe("complete");
+        expect(tightenings(s)).toBe(2);
+    });
+
+    it.each([holds, { answer: "none" } as const])("tightens only once where the check of the tightened clock does not refuse it: $answer", answer => {
+        const s = open(request);
+        made(s, "primary", run("p", row("fast", 10, { tightenInput: tighten_input })));
+        made(s, "tighten-selected", run("t", row("fast", 5)));
+        check(s, answer);
+        expect(s.status).toBe("complete");
+        expect(tightenings(s)).toBe(1);
     });
 
     it("keeps the clock before the tightening where that one holds", () => {
@@ -65,6 +104,7 @@ describe("the check of the clock a search selects", () => {
         made(s, "primary", run("p", row("fast", 10, { tightenInput: tighten_input })));
         made(s, "tighten-selected", run("t", row("fast", 5)));
         check(s, short());
+        made(s, "tighten-selected", null);
         check(s, holds);
         expect(s.result!.alternatives.map(it => it.ranking.wake_ups_per_minute)).toEqual([10]);
     });
@@ -215,6 +255,7 @@ describe("a clock whose confirmation was cut", () => {
         made(s, "derived", run("d", row("cut", 20, { confirmation_cut: true })));
         made(s, "tighten-selected", run("t", row("incumbent", 5)));
         check(s, short());
+        made(s, "tighten-selected", null);
         check(s, short());
         made(s, "derived", run("d2", row("full", 20)));
         check(s, holds);

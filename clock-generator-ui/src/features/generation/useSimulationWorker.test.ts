@@ -1687,7 +1687,7 @@ describe('the check of the selected clock', () => {
         return requests.at(-1)!.clock.expected_output_items;
     }
 
-    it('goes back to the clock before the tightening, then selects the next one, and keeps both in the list', async () => {
+    it('tightens the clock again with the check, goes back to the clock before it, then selects the next one, and keeps both in the list', async () => {
         await startGeneration();
         const tighten_input = { id: 'first', period: 72, wake_ups: 10, as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']>;
         const run_id = planSelection([{ ...checked('first', 10), tightenInput: tighten_input }, checked('second', 20)]);
@@ -1696,7 +1696,11 @@ describe('the check of the selected clock', () => {
         const sent = new Map<object, number>();
         expect(latest().is_running).toBe(true);
         expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(5);
+        const tightenings = () => workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id).map(it => ({ worker, input: it.input })));
+        expect(tightenings().map(it => it.input.checked_as)).toEqual([undefined, finished(10)]);
+        finishTightening(tightenings()[1].worker, run_id, null);
         expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(10);
+        expect(tightenings()).toHaveLength(2);
         expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(20);
         expect(latest().is_running).toBe(false);
         expect(shownIds()).toEqual(['first', 'second']);

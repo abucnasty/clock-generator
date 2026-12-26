@@ -9,7 +9,7 @@ import { withoutOutsideSupply } from '../../config/outside-supply';
 import { primaryBlueprintInExport } from '../installation';
 import type { InserterCounters } from '../wake-ups/inserter-counters';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
-import { default_logger } from '../../common/logger';
+import { default_logger, type Logger } from '../../common/logger';
 import { isFluidSetpoint } from '../../config/setpoint-check';
 import type { CoordinatedSourcesInput } from '../candidates/coordinated-sources-parts';
 import { coordinatedSourcesClock } from '../candidates/coordinated-sources';
@@ -24,6 +24,8 @@ import { outputWitnessClock } from '../plan/takt-output-witness';
 import { witnessRefusal } from '../plan/takt-output-witness-helpers';
 import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from '../generate/tighten-selected-task';
 import { tightenInPasses } from '../generate/tighten-verified-clock';
+import { checkFinishedClock, type FinishedClock } from '../trial/selected-clock-check';
+import type { SerializableClockWindows } from '../clock/clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from '../run-log/maker-log-events';
 import { hasStockTheClockDoesNotSet } from '../wake-ups/wake-ups-from-starts';
@@ -366,6 +368,17 @@ export function tightenSelectedOnBuild(config: Config, selected: TightenSelected
 
 
 
+/** Whether a step of a second tightening falls short in the check of the selected clock, which each distinct clock gets once (`checked_as`) */
+function stepsThatFallShort(config: Config, checked_as: FinishedClock, logger: Logger): (clock_windows: SerializableClockWindows) => boolean {
+    const known = new Map<string, boolean>();
+    return clock_windows => {
+        const key = JSON.stringify(clock_windows);
+        const falls_short = known.get(key) ?? checkFinishedClock(config, { ...checked_as, clock_windows }, logger).answer === "falls_short";
+        known.set(key, falls_short);
+        return falls_short;
+    };
+}
+
 function tightenSelectedOn(model: PreferenceModel, config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
     export_count?: number): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
@@ -374,14 +387,15 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
         const takt_step = taktStepOf(selected.clock_windows);
         const export_baseline = { combinators: export_count };
         let baseline_blueprint = selected.baseline_blueprint;
+        const refuses = selected.checked_as && stepsThatFallShort(config, selected.checked_as, logger);
         try {
             // the last clock is held to the selected one, or to the clock its pass started from where that was accepted before (passesOf)
             const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
-            return tightenInPasses({ config, selected, options, logger, legacy_export }, (result, from, counted_before, uses_slice_three) => {
+            return tightenInPasses({ config, selected, options, logger, legacy_export, refuses }, (result, from, counted_before, uses_slice_three) => {
                 const run = runAlternativeOfWithModel(model, {
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
-                    tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), run: () => result,
+                    tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), refusesMerge: refuses, run: () => result,
                 }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
                 if (uses_slice_three && baseline_blueprint !== undefined) {

@@ -30,7 +30,8 @@ import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, wi
  *
  * A clock that falls short is not selected (search/ordinary/planner.ts). It stays in the list as unstable, with the rate it fell
  * to, and the next clock is checked; where its close windows were merged or its windows tightened, the clock from before that
- * step takes its place. If no clock passes, the one nearest to the setpoint is selected. A clock without an answer keeps its verdict.
+ * step takes its place. A clock whose tightening is refused so is tightened once more, with this check at each step. If no clock
+ * passes, the one nearest to the setpoint is selected. A clock without an answer keeps its verdict.
  */
 
 /** One tick more than the usual long run, which is what lifts its cap of 120 window cycles (`longRunWindowCyclesOf`) */

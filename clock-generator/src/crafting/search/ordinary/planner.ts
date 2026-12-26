@@ -146,6 +146,8 @@ export interface State {
     changes: CheckChange[];
     /** The runs before the tightening, while the tightened clock can still be refused */
     untightened?: (Run | null)[];
+    /** The check refused the tightened clock, so the clock before it is tightened a second and last time, with each step checked */
+    checks_steps?: true;
     /** Slots made again for their full confirmation */
     confirmed_again: number[];
     /** The slot whose clock would end Find, once that clock has passed its check */
@@ -305,6 +307,10 @@ function mark(s: State, slot: number, offset: number, longer_run: LongerRunResul
     const change: CheckChange = longer_run.answer === "falls_short" && before && !rowsOf(before[slot]).includes(rowsOf(s.runs[slot])[offset])
         ? { kind: "untightened" } : { kind: "marked", slot, offset, longer_run };
     s.changes.push(change);
+    if (change.kind === "untightened" && !s.checks_steps) {
+        s.checks_steps = true;
+        s.phase = phases.indexOf("tighten");
+    }
     ({ runs: s.runs, untightened: s.untightened } = followChange({ runs: s.runs, untightened: before }, change, (row: Row) => {
         const marked = withLongerRun(row, longer_run);
         delete marked.finished;
@@ -417,8 +423,14 @@ function drive(s: State) {
             const selected = shipped.alternatives[shipped.selected_index];
             const merged = selected && mergedWindowReplacementOf(s.runs, selected);
             const task = tightenSelectedTaskOf(selected, merged?.window_merge_cost);
-            if (!task) omit(s, TIGHTEN_SELECTED_MAKER, "no-input");
-            else s.pending.push({ ...job(s, task.id, -2), input: { ...task.input, output_swing_wait: q.output?.wait } });
+            if (!task) {
+                if (!s.checks_steps) omit(s, TIGHTEN_SELECTED_MAKER, "no-input");
+                continue;
+            }
+            const input = { ...task.input, output_swing_wait: q.output?.wait };
+            if (!s.checks_steps) s.pending.push({ ...job(s, task.id, -2), input });
+            // a slot of its own, so that no late reply to the first tightening can answer the second
+            else if (selected.finished) s.pending.push({ ...job(s, task.id, -1), input: { ...input, checked_as: selected.finished } });
         } else if (stopped && q.host !== "node") {
             s.phase++;
             for (const t of s.slots) if (t.group === phase) omit(s, t.id, "found");

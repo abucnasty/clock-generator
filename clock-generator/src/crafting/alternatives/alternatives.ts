@@ -566,15 +566,19 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     if (finding || options.search_stage === "improve") noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "this stage leaves clocks untightened");
     else if (currentRegionScope() === undefined && open) noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "layer 2 does no tightening: tightening belongs to Optimize");
     else if (currentRegionScope() === undefined) {
-        const combined = listedForFind(runs, pass, model, false);
-        const selected = combined.alternatives[combined.selected_index];
-        const task = pending(TIGHTEN_SELECTED_MAKER);
-        if (task?.input !== undefined) {
+        const tighten = (again: boolean): void => {
+            const combined = listedForFind(runs, pass, model, false);
+            const selected = combined.alternatives[combined.selected_index];
+            const task = pending(TIGHTEN_SELECTED_MAKER);
+            if (task?.input === undefined) {
+                if (!again) noteSlot(TIGHTEN_SELECTED_MAKER, "inapplicable", selected === undefined ? "no clock is selected" : "the selected clock gives no tightening task");
+                return;
+            }
             const input = task.input;
             const original = selected.result;
             const count = primaryExportBlueprint(original).entities.length;
             const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined }, count, model));
-            noteSlot(TIGHTEN_SELECTED_MAKER, "attempted", null, tightened !== null);
+            if (!again) noteSlot(TIGHTEN_SELECTED_MAKER, "attempted", null, tightened !== null);
             if (tightened !== null && stagedCaptureOn()) {
                 // the clock tightening puts in place of the selected one: the selected clock stays in the staged pool
                 for (const clock of tightened.alternatives) {
@@ -590,7 +594,11 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 runs = replaced;
             }
             reply(task, tightened);
-        } else noteSlot(TIGHTEN_SELECTED_MAKER, "inapplicable", selected === undefined ? "no clock is selected" : "the selected clock gives no tightening task");
+        };
+        tighten(false);
+        settle();
+        // the check refused the tightened clock, and the planner asks for a second tightening with each step checked
+        tighten(true);
     }
 
     settle();
