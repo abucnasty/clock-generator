@@ -33,9 +33,9 @@ function fromCraftingSpeed(
     };
 }
 
-/** The exact amount a second of what a craft makes, multiplied in the order of the core's `main_product_rate` */
+/** The exact amount a second of what a craft makes, in the order of the core's `main_product_rate`: the noisy speed comes last, so the small numbers cancel first */
 function perSecondOf(crafting_rate: CraftingRate, amount_per_craft: Fraction): Fraction {
-    return amount_per_craft.multiply(crafting_rate.crafting_speed).divide(crafting_rate.energy_required);
+    return amount_per_craft.divide(crafting_rate.energy_required).multiply(crafting_rate.crafting_speed);
 }
 
 export const CraftingRate = {

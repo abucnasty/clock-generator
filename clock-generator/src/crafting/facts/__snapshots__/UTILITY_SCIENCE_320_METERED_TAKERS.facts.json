@@ -369,8 +369,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 98449707031124,
-              "denominator": 5468749999993
+              "numerator": 6300781250000001,
+              "denominator": 350000000000000
             },
             "main": true,
             "stochastic": false
@@ -511,8 +511,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 98449707031124,
-              "denominator": 5468749999993
+              "numerator": 6300781250000001,
+              "denominator": 350000000000000
             },
             "main": true,
             "stochastic": false
@@ -869,8 +869,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 98449707031124,
-              "denominator": 5468749999993
+              "numerator": 6300781250000001,
+              "denominator": 350000000000000
             },
             "main": true,
             "stochastic": false
@@ -1011,8 +1011,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 98449707031124,
-              "denominator": 5468749999993
+              "numerator": 6300781250000001,
+              "denominator": 350000000000000
             },
             "main": true,
             "stochastic": false
@@ -1261,8 +1261,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 98449707031124,
-              "denominator": 5468749999993
+              "numerator": 6300781250000001,
+              "denominator": 350000000000000
             },
             "main": true,
             "stochastic": false
@@ -1403,8 +1403,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 98449707031124,
-              "denominator": 5468749999993
+              "numerator": 6300781250000001,
+              "denominator": 350000000000000
             },
             "main": true,
             "stochastic": false

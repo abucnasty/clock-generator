@@ -161,6 +161,8 @@ describe("Machine Entity - Output Production Rates", () => {
 
     test.each([
         { recipe: "utility-science-pack", crafting_speed: 2, main: "2/7" },
+        // a speed whose decimal is rounded up: the rate keeps its exact fraction, 3 packs times the speed over 21 seconds
+        { recipe: "utility-science-pack", crafting_speed: 63.00781250000001, main: "6300781250000001/700000000000000" },
         // productivity ignores 40 of the 41 uranium-235, its main product
         { recipe: "kovarex-enrichment-process", crafting_speed: 40.3125, productivity: 50, main: "3569/128", by_product: "43/32" },
         // the seed is a by-product, by chance
