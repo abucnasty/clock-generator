@@ -8,6 +8,8 @@ import { belt, bufferChest, build, infinityChest, inserter, machine, show, names
 import { configurationActions, configured } from '@/test/configured';
 import type { InserterFormData } from '@/utils/configForm/formData';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
+import { duplicateEntity } from '@/utils/configForm/edits';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { DROP_ROUTE_READ_ONLY, INSERTER_TIMING_ASSUMPTION } from '@/utils/inserterMetadata';
 import { InserterEditor } from './InserterEditor';
@@ -447,7 +449,26 @@ describe.each(['List', 'dialog'])('the lane of a front pickup, in the %s', view 
             const config = formDataToConfig(form);
             return { config, source: config.inserters[1].source };
         };
-        return { user, pickup, lane, saved };
+        /** In the list, opens the details of an inserter, which a new render leaves shut */
+        const expand = async (id: number) => {
+            const details = screen.queryByRole('button', { name: `Entity details for Inserter ${id}` });
+            if (details) await user.click(details);
+        };
+        /** Saves the build as the page does, and opens the saved text again */
+        const reopen = async () => {
+            const save = screen.queryByRole<HTMLButtonElement>('button', { name: 'Save' });
+            if (save && !save.disabled) await user.click(save);
+            form = readSavedConfig(serializeConfig(form))!;
+            rerender(page());
+            if (view === 'List') await expand(2);
+        };
+        /** Duplicates an inserter as its row's Duplicate does */
+        const duplicate = async (index: number) => {
+            form = duplicateEntity(form, 'inserters', index);
+            rerender(page());
+            await expand(index + 2);
+        };
+        return { user, pickup, lane, saved, reopen, duplicate };
     }
 
     it.each([
@@ -478,18 +499,31 @@ describe.each(['List', 'dialog'])('the lane of a front pickup, in the %s', view 
     const side = { pickup_layout: 'side-straight', pickup_length: 1 } as const;
     const captured = { ...side, near_lane: 1, pickup_capture: { status: 'supported', model: 'belt', model_version: 2, entity_type: 'transport-belt' } } as const;
     const mapped = { pickup_length: 1, near_lane: 2, pickup_lane_lines: [2, 1] as (1 | 2)[] } as const;
-    it.each([
+    const followers = [
         { from: 'no lane', fields: {}, to: SIDE, after: side },
         { from: 'lane 2', fields: { near_lane: 2 }, to: SIDE, after: { ...side, near_lane: 2 } },
         { from: 'a captured side pickup', fields: captured, to: SIDE, after: captured },
         { from: 'a mapped bend', fields: { ...mapped, pickup_layout: 'bend-left-open-side' }, to: BEND, after: { ...mapped, pickup_layout: 'bend-right-upstream' } },
-    ] as const)('leaves nothing behind when another pickup follows, from $from', async ({ fields, to, after }) => {
-        const { user, pickup, lane, saved } = await openEditor([iron, copper], fields);
+    ] as const;
+    it.each(followers.flatMap(follower => [false, true].map(reopened => ({ ...follower, reopened }))))(
+        'leaves nothing behind when another pickup follows, from $from, reopened $reopened', async ({ fields, to, after, reopened }) => {
+        const { user, pickup, lane, saved, reopen } = await openEditor([iron, copper], fields);
         await pick(user, pickup(), FRONT);
         await pick(user, lane()!, lane()!.textContent === 'Lane 1: Iron plate' ? 'Lane 2: Copper plate' : 'Lane 1: Iron plate');
+        if (reopened) await reopen();
         await pick(user, pickup(), to);
         // as the pickup chosen directly gives
         expect((await saved()).source).toEqual({ type: 'belt', id: 1, ...after });
+    });
+
+    it.skipIf(view !== 'List')('leaves no lane on a copy made after the build was opened again', async () => {
+        const { user, pickup, lane, saved, reopen, duplicate } = await openEditor([iron, copper]);
+        await pick(user, pickup(), FRONT);
+        await pick(user, lane()!, 'Lane 2: Copper plate');
+        await reopen();
+        await duplicate(1);
+        await pick(user, screen.getByRole('combobox', { name: 'Picks up from, Inserter 3' }), SIDE);
+        expect((await saved()).config.inserters[2].source).toEqual({ type: 'belt', id: 1, ...side });
     });
 
     it('shows no field for another pickup of a belt with one item', async () => {

@@ -41,20 +41,20 @@ export function unsupportedPickupOf(source: { pickup_capture?: Capture }): OutOf
 
 export const isFrontPickup = (source: Source) => source.type === 'belt' && pickupTypeOf(source) === 'front-straight-end';
 
+/** What a front pickup can change of a source */
+const PICKUP_FIELDS = ['pickup_length', 'pickup_layout', 'near_lane', 'pickup_lane_lines', 'pickup_capture'] as const;
+
 /** The source with its pickup kept beside it, before a front pickup changes more of it than its type */
 export function rememberingPickup(source: Source): Source {
     if (source._before_front) return source;
-    const { pickup_length, pickup_layout, near_lane, pickup_lane_lines, pickup_capture } = source;
-    return { ...source, _before_front: { pickup_length, pickup_layout, near_lane, pickup_lane_lines, pickup_capture } };
+    const before = Object.fromEntries(PICKUP_FIELDS.filter(key => source[key] !== undefined).map(key => [key, source[key]]));
+    return { ...source, _before_front: before };
 }
 
-/** The source with the pickup it had before the front pickup */
+/** The source with the pickup it had before the front pickup. A field that is not kept there was not set */
 function withRememberedPickup({ _before_front, ...source }: Source): Source {
-    const restored: Source = { ...source, ..._before_front };
-    for (const key of ['pickup_length', 'pickup_layout', 'near_lane', 'pickup_lane_lines', 'pickup_capture'] as const) {
-        if (restored[key] === undefined) delete restored[key];
-    }
-    return restored;
+    for (const key of PICKUP_FIELDS) delete source[key];
+    return { ...source, ..._before_front };
 }
 
 export function withPickupType(source: Source, type: PickupType): Source {
