@@ -431,6 +431,24 @@ describe('record.py: the simulated ticks against the last release', () => {
         expect(plain.summary).toContain('Removed, not in the totals: config-OLD\n');
     });
 
+    it('warns of a shared build that grew 11 % though a new build has no ticks, and names both', () => {
+        const done = check(released({ A: 100, OLD: 15 }), { A: 111, NEW: undefined });
+        expect(done.status, done.stdout).toBe(0);
+        expect(done.summary).toContain("Simulated ticks of the record's jobs, with their checks: 111, +11.0 % against release 0.36.0 (100), on 1 builds.");
+        expect(done.warnings).toEqual(["::warning::The record's jobs simulate 11.0 % more ticks than in release 0.36.0 (limit: 10 %)."]);
+        expect(done.summary).toContain('New, not in the totals: config-NEW\n');
+        expect(done.summary).toContain('Removed, not in the totals: config-OLD\n');
+        expect(done.summary).not.toContain('not compared');
+    });
+
+    it('names a build renamed alone and gives no total when no build is in both', () => {
+        const done = check(released({ OLD: 100 }), { NEW: 100 }, { recorded: { OLD: 100 }, more: ['--map', textFile('config-OLD config-NEW\n')] });
+        expect(done.status, done.stdout).toBe(0);
+        expect(done.warnings).toEqual([]);
+        expect(done.summary).toContain('Simulated ticks not compared: no build is in the run and in release 0.36.0');
+        expect(done.summary).toContain('Renamed, not in the totals: config-OLD to config-NEW\n');
+    });
+
     it.each([
         ['there is no file', () => path.join(tmp, 'no-ticks.json'), 100, 'No such file'],
         ['the file is empty', () => textFile(''), 100, 'cannot read'],

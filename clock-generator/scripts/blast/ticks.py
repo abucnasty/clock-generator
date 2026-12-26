@@ -71,25 +71,26 @@ def report(run, path, renames, left, left_text):
         return f"Simulated ticks not compared: cannot read {os.path.basename(path)}: {getattr(e, 'strerror', None) or e}", []
     mapped = set(renames) | set(renames.values())
     both = sorted((set(before) & set(run)) - mapped)
-    why = without_ticks(run) or (None if both else f'no build is in the run and in {base}')
+    why = without_ticks({k: run[k] for k in both}) or (None if both else f'no build is in the run and in {base}')
+    lines, warnings = [], []
     if why:
-        return f'Simulated ticks not compared: {why}', []
-    old, new = sum(before[k] for k in both), sum(run[k] for k in both)
-    lines = [f"Simulated ticks of the record's jobs, with their checks: {new:,}, {percent(old, new):+.1f} % against {base} ({old:,}), on {len(both)} builds."]
-    warnings = []
-    if grew_over(old, new, TOTAL_LIMIT):
-        warnings.append(f"The record's jobs simulate {percent(old, new):.1f} % more ticks than in {base} (limit: {TOTAL_LIMIT} %).")
-    large = sorted((k for k in both if before[k] >= LARGE_BUILD and grew_over(before[k], run[k], BUILD_LIMIT)), key=lambda k: -percent(before[k], run[k]))
-    if large:
-        warnings.append(f"Builds of at least {LARGE_BUILD:,} ticks that simulate over {BUILD_LIMIT} % more than in {base}: "
-                        + ', '.join(f'{k} ({percent(before[k], run[k]):+.1f} %)' for k in large) + '.')
-    lines += [f'Warning: {w}' for w in warnings]
-    grown = sorted((k for k in both if run[k] > before[k]), key=lambda k: before[k] - run[k])[:5]
-    if grown:
-        # the job comes last: a line of `check` that starts with a job key is a difference or a problem
-        rows = [('ticks before', 'ticks after', 'change', 'job')] + [(f'{before[k]:,}', f'{run[k]:,}', f'{percent(before[k], run[k]):+.1f} %', k) for k in grown]
-        widths = [max(len(r[i]) for r in rows) for i in range(3)]
-        lines.append('The builds that gained the most ticks:\n\n```\n' + '\n'.join('  '.join(r[i].rjust(widths[i]) for i in range(3)) + '  ' + r[3] for r in rows) + '\n```')
+        lines.append(f'Simulated ticks not compared: {why}')
+    else:
+        old, new = sum(before[k] for k in both), sum(run[k] for k in both)
+        lines = [f"Simulated ticks of the record's jobs, with their checks: {new:,}, {percent(old, new):+.1f} % against {base} ({old:,}), on {len(both)} builds."]
+        if grew_over(old, new, TOTAL_LIMIT):
+            warnings.append(f"The record's jobs simulate {percent(old, new):.1f} % more ticks than in {base} (limit: {TOTAL_LIMIT} %).")
+        large = sorted((k for k in both if before[k] >= LARGE_BUILD and grew_over(before[k], run[k], BUILD_LIMIT)), key=lambda k: -percent(before[k], run[k]))
+        if large:
+            warnings.append(f"Builds of at least {LARGE_BUILD:,} ticks that simulate over {BUILD_LIMIT} % more than in {base}: "
+                            + ', '.join(f'{k} ({percent(before[k], run[k]):+.1f} %)' for k in large) + '.')
+        lines += [f'Warning: {w}' for w in warnings]
+        grown = sorted((k for k in both if run[k] > before[k]), key=lambda k: before[k] - run[k])[:5]
+        if grown:
+            # the job comes last: a line of `check` that starts with a job key is a difference or a problem
+            rows = [('ticks before', 'ticks after', 'change', 'job')] + [(f'{before[k]:,}', f'{run[k]:,}', f'{percent(before[k], run[k]):+.1f} %', k) for k in grown]
+            widths = [max(len(r[i]) for r in rows) for i in range(3)]
+            lines.append('The builds that gained the most ticks:\n\n```\n' + '\n'.join('  '.join(r[i].rjust(widths[i]) for i in range(3)) + '  ' + r[3] for r in rows) + '\n```')
     outside = [('New', sorted(set(run) - set(before) - mapped)),
                ('Removed', sorted(set(before) - set(run) - set(left) - mapped)),
                ('Renamed', [f'{a} to {b}' for a, b in sorted(renames.items()) if {a, b} & (set(before) | set(run))]),
