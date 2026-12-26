@@ -3,11 +3,11 @@ import { createDefaultRuleSet } from '../components/ruleSetUtils';
 import { windowFieldName } from './a11yLabels';
 import type { Condition, RuleSet } from './configForm/formData';
 import { enableControlDraftOf, type EnableControlDraft } from './enableControlDraft';
-import { blockedSummaryOf, itemFieldName, PROBLEM_TEXT, REPEAT_LABEL, ruleProblemsOf, ruleWarningsOf } from './ruleProblems';
+import { blockedSummaryOf, itemFieldName, PROBLEM_TEXT, REPEAT_LABEL, ruleProblemsOf, ruleWindowCycleOf } from './ruleProblems';
 import { NO_TIMING, type RuleTiming } from './ruleTiming';
 
 const known: RuleTiming = { cycle_ticks: 132, window_cycle_ticks: 264, from: 'check', windows: null };
-const ctx = { entity_type: 'inserter' as const, timing: known, id_prefix: 'p' };
+const ctx = { entity_type: 'inserter' as const, id_prefix: 'p' };
 const { enterTick, wholeTick, endBeforeStart, pastWindowCycle } = PROBLEM_TEXT;
 
 const clockedDraft = (ranges: [string, string][], window_cycle_duration = ''): EnableControlDraft => ({
@@ -34,16 +34,18 @@ describe('ruleProblemsOf, Clocked', () => {
             ['takes an end equal to the start (one tick)', [['12', '12']], '', []],
             ['accepts tick zero alone in a one-tick cycle', [['0', '0']], '1', []],
             ['rejects a positive start with end zero', [['1', '0']], '', [[end(), endBeforeStart(1)]]],
-            // window 1 ends on the window cycle's last tick, window 2 one past it
-            ['checks the ticks against the output cycle when there is no "Repeat every"', [['0', '131'], ['0', '132'], ['140', '150']], '',
-                [[end(2), pastWindowCycle(132)], [start(3), pastWindowCycle(132)], [end(3), pastWindowCycle(132)]]],
-            ['checks them against a valid "Repeat every" instead of the cycle', [['0', '263'], ['0', '264']], '264', [[end(2), pastWindowCycle(264)]]],
+            ['takes any tick when there is no "Repeat every", as the window cycles of the clocks differ', [['0', '131'], ['140', '150'], ['300', '310']], '', []],
+            // window 1 ends on the last tick of the repeat, window 2 one past it, window 3 starts past it
+            ['checks the ticks against a valid "Repeat every"', [['0', '263'], ['0', '264'], ['264', '265']], '264',
+                [[end(2), pastWindowCycle(264)], [start(3), pastWindowCycle(264)], [end(3), pastWindowCycle(264)]]],
             ['refuses a "Repeat every" of 0', [['0', '5']], '0', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
             ['refuses a negative "Repeat every"', [['0', '5']], '-3', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
             ['refuses a "Repeat every" of text', [['0', '5']], 'x', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
         ];
         for (const [, ranges, repeat, problems] of cases) {
-            expect(texts(clockedDraft(ranges, repeat))).toEqual(problems);
+            for (const entity_type of ['inserter', 'drill'] as const) {
+                expect(ruleProblemsOf(clockedDraft(ranges, repeat), { entity_type, id_prefix: 'p' }).map((p) => [p.field, p.text])).toEqual(problems);
+            }
         }
     });
 
@@ -52,9 +54,11 @@ describe('ruleProblemsOf, Clocked', () => {
         expect(pastWindowCycle(132)).toMatch(/ 132-tick window cycle: the last tick is 131\.$/);
     });
 
-    it('does not check past the period when it is unknown or fractional', () => {
-        expect(texts(clockedDraft([['0', '5000']]), { ...ctx, timing: NO_TIMING })).toEqual([]);
-        expect(texts(clockedDraft([['0', '5000']]), { ...ctx, timing: { ...known, cycle_ticks: 137.739 } })).toEqual([]);
+    it('draws the windows over the repeat, else over the window cycle of the clock, never over the output cycle', () => {
+        expect(ruleWindowCycleOf({ window_cycle_duration: '100' }, known)).toBe(100);
+        expect(ruleWindowCycleOf({ window_cycle_duration: '' }, known)).toBe(264);
+        expect(ruleWindowCycleOf({ window_cycle_duration: '' }, NO_TIMING)).toBeNull();
+        expect(ruleWindowCycleOf({ window_cycle_duration: '' }, { ...known, window_cycle_ticks: 137.739 })).toBeNull();
     });
 
     it('gives no problem to the fields of a mode that is not picked', () => {
@@ -125,17 +129,6 @@ describe('ruleProblemsOf, order', () => {
         expect(ruleProblemsOf(clockedDraft([['', ''], ['9', '3']], '0'), ctx).map((p) => p.field_id)).toEqual([
             'p-start-0', 'p-end-0', 'p-end-1', 'p-repeat',
         ]);
-    });
-});
-
-describe('ruleWarningsOf', () => {
-    it('warns of a "Repeat every" the window cycle is not a whole number of', () => {
-        expect(ruleWarningsOf(clockedDraft([['0', '5']], '100'), known)).toEqual([
-            '100 ticks doesn\'t fit a whole number of times into the 264-tick window cycle, so the clock can\'t follow this rule exactly.',
-        ]);
-        expect(ruleWarningsOf(clockedDraft([['0', '5']], '132'), known)).toEqual([]);
-        expect(ruleWarningsOf(clockedDraft([['0', '5']], ''), known)).toEqual([]);
-        expect(ruleWarningsOf(clockedDraft([['0', '5']], '100'), NO_TIMING)).toEqual([]);
     });
 });
 

@@ -10,7 +10,7 @@ import type { Logger } from '../../common/logger';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
 import { currentRunMemo } from '../plan/run-backend';
 import { fractionalSwingsOf, type BlueprintGenerationResult } from '../plan/unclocked-run-types';
-import { alwaysEnabledByConfig } from '../plan/unclocked-run-helpers';
+import { alwaysEnabledByConfig, clockedByConfig } from '../plan/unclocked-run-helpers';
 import { clock_run_proof, type RecoveryProof, type AsBuiltStabilityCheck, type ClockAssessment } from '../assessment';
 import { CLOCK_STARTS, StartDependence } from './start-dependence';
 import { plannedWithFractionalSwings, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
@@ -321,7 +321,7 @@ export function disturbanceTrialKey(planned_on: Config, result: BlueprintGenerat
     const window_cycle_ticks = result.simulation_duration.ticks;
     const { config: verification_config, fractional_swings } = verificationConfigOf(planned_on, result);
     const cycles_set_nothing = Number.isInteger(window_cycle_ticks)
-        && unplannedInserterClocks(createEntityRegistryFromConfig(verification_config), window_cycle_ticks, new Map(), new Map(), alwaysEnabledByConfig(verification_config)).size === 0;
+        && unplannedInserterClocks(createEntityRegistryFromConfig(verification_config), window_cycle_ticks, new Map(), new Map(), alwaysEnabledByConfig(verification_config), clockedByConfig(verification_config)).size === 0;
     const config = cycles_set_nothing ? { ...verification_config, overrides: { ...verification_config.overrides, lcm: undefined } } : verification_config;
     // the excess trial is of the margins: two clocks of the same windows are tried alike only with the same one
     const excess = result.random_margins === undefined ? null : excessLossOf(result.random_margins.crafting);

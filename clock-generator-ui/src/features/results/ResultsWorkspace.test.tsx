@@ -14,6 +14,9 @@ import { strategyNameOf } from '@/utils/strategyNames';
 import { ResultsProvider, ResultsWorkspace } from '@/features/results';
 import { useResultsActions, useResultsLog, useResultsState, type ResultsProviderProps as Props } from './useResults';
 import { ChangeButtons, NextChanges } from './timing/EnableOverview';
+import { closedWindowsOfClock } from 'clock-generator/testing';
+import { buildEnableControlOverride, enableControlDraftOf } from '@/utils/enableControlDraft';
+import { ruleProblemsOf } from '@/utils/ruleProblems';
 import { cardWarningOf, UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 
 const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
@@ -173,6 +176,18 @@ describe('the shared timing workspace', () => {
         results([], null, 0, null, undefined, { ...fixture, not_made: [entry(72), entry(216), other, entry(144)] });
         expect(screen.getByText(reason(216))).toBeTruthy();
         expect(screen.queryByText(none)).toBeNull();
+    });
+
+    it.each([['inserter', 'Inserter'], ['drill', 'Drill']] as const)('shows the refusal of windows that the rule editor accepts for an %s and no clock can open', (entity_type, name) => {
+        const draft = { ...enableControlDraftOf(), mode: 'CLOCKED' as const, ranges: [{ start: '140', end: '150' }] };
+        expect(ruleProblemsOf(draft, { entity_type, id_prefix: 'p' })).toEqual([]);
+        const row = { id: 3, overrides: { enable_control: buildEnableControlOverride(draft) } };
+        const config = { inserters: entity_type === 'inserter' ? [row] : [], drills: { configs: entity_type === 'drill' ? [row] : [] } };
+        const { reason, window_cycle_ticks } = closedWindowsOfClock(config as unknown as Config, { ticks: 132 })!;
+        results([], null, 0, null, undefined, { generation_assumptions: { startDependenceRequested: false, complete: true } as never,
+            not_made: [{ id: 'one', label: 'Clock', reason, closed_window_cycle_ticks: window_cycle_ticks }] });
+        expect(screen.getByText(`${name} 3 has its own enable windows, but none of them can open in the window cycle of 132 ticks: `
+            + 'set a window within ticks 0 to 131, or remove the enable windows.')).toBeTruthy();
     });
 
     it('starts on enable windows', () => {
