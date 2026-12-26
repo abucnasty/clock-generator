@@ -1068,7 +1068,7 @@ const rocket_fuel: JobCheck[] = [always_on_reasons, {
         }
     },
 }, {
-    name: 'fully confirms Time-Study Windows when shortened confirmation needs sampled recovery',
+    name: 'confirms Time-Study Windows from every start phase, with no shortened confirmation',
     run: ({ generated }) => {
         const check = byId(generated, 'time_study_windows').result.stability_check.as_built;
         expect(check?.start_phases_checked).toBe(112);

@@ -13,6 +13,7 @@
 // The splitter__ jobs run all copies of a build with a splitter (`copies`: the copies record). They were frozen after the core got the
 // recorded rule for a front stack that waits for its full priority output, and a core without that rule gives other answers.
 // Landing a side load at an underground entrance after a run of belts moves three answers of splitter__config-LOGISTIC_SCIENCE_240.
+// Taking a by-product before more than one hand of it builds up moves eleven answers of config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED.
 // The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for

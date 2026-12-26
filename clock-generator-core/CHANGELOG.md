@@ -105,6 +105,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a craft starts whatever the output holds and waits finished, with all its products, until each has room; before, a full by-product kept it from starting
 - simulation: a craft that waits for room keeps its bar full, and counts and pays its fluid when its products come out; before, it counted at once
 - planning: a by-product inserter's window repeats before the by-product reaches its output block, where that is less than its stack
+- planning: a by-product inserter's window repeats before more than one hand of the by-product builds up
 - planning: results of a destroyed target that come too slowly for whole hands are refused in words for the user, naming the machine
 - build: results placed into an infinity chest, or a buffer chest that cannot take them, are refused in words for the user
 - build: an inserter with enable windows of its own is no outside supply of a repeated build, whatever chest it takes from
