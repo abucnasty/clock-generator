@@ -104,11 +104,18 @@ function wordsOf(path: (string | number)[]): string[] {
 }
 
 /**
- * Where a schema error is, in the names the page shows: "Machine 3 recipe", "Items per Second", "Chest 4 item filter".
+ * Where a schema error is, in the names the page shows: "Machine 3 recipe", "Items per Second", "Chest 4 item filter",
+ * "Drill 2 target".
  * An entity is named by its id, as everywhere on the page, not by its place in the config's list.
  */
-function fieldLocation(path: (string | number)[], input: Pick<Input, 'machines' | 'chests' | 'inserters' | 'belts'>): string {
+function fieldLocation(path: (string | number)[], input: Pick<Input, 'machines' | 'chests' | 'inserters' | 'belts' | 'drills'>): string {
     if (!path.length) return 'Build';
+    // the drills stand one level deeper than the other lists, and the id of a drill's target is its Target field
+    if (path[0] === 'drills' && path[1] === 'configs' && typeof path[2] === 'number') {
+        const rest = path.slice(3);
+        const field = rest[0] === 'target' && rest[1] === 'id' ? ['target'] : rest;
+        return [entityLabel('drill', input.drills?.[path[2]]?.id ?? path[2] + 1), ...wordsOf(field)].join(' ');
+    }
     const [group, index, ...rest] = path;
     if (group === 'setpoint' && typeof index === 'string' && rest.length === 0) return label(index);
     const entity = typeof index === 'number' ? ({

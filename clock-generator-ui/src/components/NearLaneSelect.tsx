@@ -9,7 +9,8 @@ import { ItemIcon } from '@/controls/FactorioIcon';
 import { SelectField } from '@/controls/SelectField';
 
 const LABEL = 'Nearest lane of the belt';
-const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. Not set, the order of the filters is used.';
+const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. Not set, the inserter tries lane 1 first. '
+    + 'A legendary stack inserter follows the order of the items that its filters allow; into a rocket silo it follows the order on the belt.';
 const NOT_SET = 'Not set';
 const BEND_HELP = 'This bend pickup takes from lane 1 first. Its supported layout fixes the lane.';
 const MAPPED_BEND_HELP = 'The bend layout sets which physical line each lane uses.';

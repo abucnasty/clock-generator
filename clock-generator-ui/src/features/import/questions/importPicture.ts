@@ -106,8 +106,9 @@ export function reviewSummariesOf({ pasted, itemLabel, profile, filter_checks, s
 }): ReviewSummary[] {
     const units = pasted.selection?.units ?? [];
     const section = units.length === 0 ? -1 : pasted.parts.findIndex(part => units.every(unit => part.units.includes(unit)));
+    const part = pasted.parts[section];
     const where = units.length === 0 ? 'Whole paste' : section < 0 ? 'Part of the paste'
-        : `Section ${section + 1}${units.length < pasted.parts[section].units.length ? `, ${units.length} of ${pasted.parts[section].units.length} copies` : ''}`;
+        : `Section ${section + 1}${units.length < part.units.length ? `, ${units.length} of ${part.units.length} ${part.copies === undefined ? 'groups' : 'copies'}` : ''}`;
     const product = pasted.selection?.product;
     const summaries: ReviewSummary[] = [{ name: 'Scope', text: product == null ? where : `${where}, ${itemLabel(product)}`, stop: scope_stop }];
     const cuts = pasted.selection?.lanes ?? [];

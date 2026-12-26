@@ -232,12 +232,12 @@ export function numbersUsedText(bonuses: ResearchBonuses): string {
 
 const LIST_KINDS = { machines: 'machine', drills: 'drill', inserters: 'inserter', belts: 'belt', chests: 'chest' } as const;
 
-/** What the dialog names an entity by: its row in the build ("Inserter 7", "Rocket silo 1"), else its game name; "The build" for none */
+/** What the dialog names an entity by: its row in the build ("Inserter 7", "Rocket silo 1", "Car 1"), else its game name; "The build" for none */
 export function entityName(entity: ImportEntity | undefined, nameOf: (id: string) => string): string {
     if (entity === undefined) return 'The build';
     if (entity.row === undefined) return nameOf(entity.name);
     const { list, id } = entity.row;
-    return entity.name === 'rocket-silo' ? chestLabel({ id, type: entity.name }) : entityLabel(LIST_KINDS[list], id);
+    return list === 'chests' ? chestLabel({ id, type: entity.name }) : entityLabel(LIST_KINDS[list], id);
 }
 
 /** "speed 199.75 (8 beacons, 4 modules)" */

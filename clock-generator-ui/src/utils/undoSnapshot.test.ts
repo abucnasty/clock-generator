@@ -11,7 +11,7 @@ import { createDefaultConfig, type ConfigFormData, type EntityKind } from './con
 import { applyInserterFix } from './configForm/inserterFix';
 import { applyPaste } from './pastePreview';
 import {
-    countOf, createUndoEntry, describeBulkEdit, describeChestSwitch, describePaste, describeRemoval, describeReorder, exampleUndoMessage,
+    countOf, createUndoEntry, describeBulkEdit, describeChestSwitch, describeConfigEdit, describePaste, describeRemoval, describeReorder, exampleUndoMessage,
     removalMessage, removedDeleteLabel, reorderMessage, undoMessageInput, undoOutcome, UNDO_IMPORT_MESSAGE, UNDO_KEY_HINT,
     UNDO_RESET_MESSAGE,
 } from './undoSnapshot';
@@ -256,6 +256,16 @@ describe('the messages', () => {
         expect(UNDO_IMPORT_MESSAGE).toBe('Configuration file opened.');
         expect(UNDO_RESET_MESSAGE).toBe('Configuration reset.');
         expect(exampleUndoMessage({ item: fixtureItem('logistic-science-pack') }, item => item.name)).toBe('Example loaded: Logistic science pack.');
+    });
+});
+
+describe('describeConfigEdit', () => {
+    it('names an edit of the setpoint by the label of its field, the rate of a fluid as Fluid per Second', () => {
+        const item = form();
+        const fluid = updateSetpoint(item, 'item', fixtureItem('molten-iron'));
+        expect.soft(describeConfigEdit(item, fluid).message).toBe('Updated setpoint item.');
+        expect.soft(describeConfigEdit(fluid, updateSetpoint(fluid, 'items_per_second', 77)).message).toBe('Updated Fluid per Second.');
+        expect.soft(describeConfigEdit(item, updateSetpoint(item, 'items_per_second', 77)).message).toBe('Updated Items per Second.');
     });
 });
 

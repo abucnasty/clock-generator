@@ -1,5 +1,6 @@
 import type { ResearchChoice, ResearchEdit, ResearchOutside } from 'clock-generator/browser';
-import { entityLabel } from 'clock-generator/light';
+import { ChestType, entityLabel } from 'clock-generator/light';
+import { chestLabel } from './entityLabel';
 import { formatNumberText } from './numberText';
 import type { openProfileStore } from './researchProfiles';
 import type { ResearchTemplateId as TemplateId } from 'clock-generator/light';
@@ -26,12 +27,16 @@ export const RESEARCH_LINE = {
     undo: (name: string) => `Research profile set to "${name}".`,
 } as const;
 
-const EDIT_KINDS = { machine: 'machine', drill: 'drill', 'drill-stop-margin': 'drill', silo: 'chest', inserter: 'inserter', lane: 'belt' } as const;
+const KINDS = { machine: 'machine', drill: 'drill', 'drill-stop-margin': 'drill', inserter: 'inserter', lane: 'belt', belt: 'belt' } as const;
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** "machine 3", "rocket silo 3" */
+const nameOf = (kind: ResearchEdit['kind'] | ResearchOutside['kind'], id: number) =>
+    lower(kind === 'silo' ? chestLabel({ id, type: ChestType.ROCKET_SILO }) : entityLabel(KINDS[kind], id));
 
 /** "machine 3 productivity 250 %", "inserter 7 hand 8", "belt 2 lane 1 stack 4" */
 export function editText(edit: Pick<ResearchEdit, 'kind' | 'id' | 'lane'>, value: number): string {
-    const who = lower(entityLabel(EDIT_KINDS[edit.kind], edit.id));
+    const who = nameOf(edit.kind, edit.id);
     if (edit.kind === 'drill-stop-margin') return `${who} stop margin ${formatNumberText(value)} items`;
     if (edit.kind === 'inserter') return `${who} hand ${formatNumberText(value)}`;
     if (edit.kind === 'lane') return `${who} lane ${edit.lane} stack ${formatNumberText(value)}`;
@@ -44,9 +49,7 @@ export function yoursText(edit: Pick<ResearchEdit, 'kind' | 'actual'>): string {
     return `(yours ${formatNumberText(edit.actual)}${unit})`;
 }
 
-const OUTSIDE_KINDS = { machine: 'machine', drill: 'drill', silo: 'chest', inserter: 'inserter', belt: 'belt' } as const;
-
 /** "machine 10", or an inserter with no number */
 export function outsideText(row: ResearchOutside): string {
-    return row.id === undefined ? `an ${row.kind} with no number` : lower(entityLabel(OUTSIDE_KINDS[row.kind], row.id));
+    return row.id === undefined ? `an ${row.kind} with no number` : nameOf(row.kind, row.id);
 }

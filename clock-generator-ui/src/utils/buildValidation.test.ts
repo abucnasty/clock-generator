@@ -1,7 +1,7 @@
 import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { expect, it } from 'vitest';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
-import { bufferChest, infinityChest, inserter } from '../test/fixtures';
+import { bufferChest, drill, infinityChest, inserter } from '../test/fixtures';
 import { buildValidationIssues, isRefused, validationCountLabel, type BuildValidationIssue } from './buildValidation';
 import { createDefaultConfig, type ChestFormData } from './configForm/formData';
 import { outputChestIssues, outputChestIssueTitle } from './outputChestIssues';
@@ -190,12 +190,14 @@ it('identifies the form field for each schema error', () => {
         [['belts', 0, 'lanes', 1, 'stack_size'], 'Belt 9 lane 2 stack size: Required'],
         [['chests', 0, 'item_filter', 1, 'item_name'], 'Chest 7 item filter 2 item name: Required'],
         [['chests', 0, 'item_filter'], 'Chest 7 item filter: Required'],
+        [['drills', 'configs', 1, 'target', 'id'], 'Drill 2 target: Required'],
+        [['drills', 'configs', 1, 'overrides', 'enable_control'], 'Drill 2 overrides enable control: Required'],
         [['overrides', 'terminal_swing_count'], 'Advanced settings terminal swing count: Required'],
         [[], 'Build: Required'],
     ] satisfies [unknown, unknown, ...unknown[]][];
     for (const [path, text] of cases) {
         const issues = buildValidationIssues({ ...none, machines: [{ id: 5 }, { id: 8 }], inserters: [inserter(4)], belts: [{ id: 9 }],
-            chests: [empty], failure: { message: 'x', diagnostics: [{ kind: 'field', path, message: 'Required' }] } });
+            chests: [empty], drills: [drill(6), drill(2)], failure: { message: 'x', diagnostics: [{ kind: 'field', path, message: 'Required' }] } });
         expect(issues.at(-1)?.text).toBe(text);
     }
 });

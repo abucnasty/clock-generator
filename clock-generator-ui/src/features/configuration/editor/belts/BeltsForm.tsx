@@ -149,7 +149,7 @@ function BeltsFormComponent({
                                 {roleLine(belt) !== null && <span data-belt-role="">{roleLine(belt)}</span>}
                                 {(belt.strategy ?? 'normal') !== 'normal' && <span>{BELT_STRATEGIES.find(strategy => strategy.value === belt.strategy)?.label}</span>}
                                 {belt.lanes.map((lane, lane_index) => <span key={lane_index}>L{lane_index + 1} stack {lane.stack_size}
-                                    {belt.strategy === 'export' && ` · Consumed ${lane.consumption_per_second ?? 'Automatic'}/s`}</span>)}
+                                    {belt.strategy === 'export' && (lane.consumption_per_second === undefined ? ' · Consumption automatic' : ` · Consumed ${lane.consumption_per_second}/s`)}</span>)}
                             </Box>}>
                             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 1, mb: 1.5 }}>
                                 <BeltStrategyField belt={belt} onChange={updates => onUpdate(belt_index, updates)} />

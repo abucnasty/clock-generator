@@ -111,7 +111,7 @@ export function RecipeNotMadeNote({ machine, sx }: { machine: Pick<MachineFormDa
 }
 
 /**
- * The machine's quality, a label only: the game's pip on its icon. Its help says it changes neither speed nor clock. A
+ * The machine's quality: the game's pip on its icon. Its help says it does not change the numbers typed beside it. A
  * machine without one (an older build's) is Normal, as every entity in the game is unless built otherwise.
  */
 function MachineQualityField({ machine, onPatch, input_aria_label, sx }: {

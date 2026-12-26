@@ -89,10 +89,10 @@ export function qualityLabel(quality: string): string {
     return sentenceStart(quality.replaceAll('-', ' '));
 }
 
-/** What the Quality field's help says: a label, never a speed */
-export const MACHINE_QUALITY_HELP = 'Quality is a label only: it draws the quality on the machine\'s icon, as the game does. '
-    + 'The Crafting Speed and Productivity fields are what the clock is made from, and changing the quality changes neither '
-    + 'of them, nor the clock. Set both to the machine\'s values in the game.';
+/** What the Quality field's help says: it never changes a typed number, and says which speeds of the game a rounded one can stand for */
+export const MACHINE_QUALITY_HELP = 'Quality draws the mark on the machine\'s icon, as the game does. It does not change the '
+    + 'Crafting Speed or Productivity you typed: set both to the machine\'s values in the game. With the quality, the generator '
+    + 'looks for an exact speed of the game that rounds to the speed you typed.';
 
 /** What a machine's icon stands for: "Cryogenic plant (Legendary), from Sidecar" */
 export function machineIconText(machine: Pick<MachineFormData, 'prototype' | 'quality' | '_prototype_source'>,

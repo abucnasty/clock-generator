@@ -387,6 +387,13 @@ describe('the item+quality picker on a belt row', () => {
         expect(rowText(1)).not.toMatch(/Normal/);
         expect(rowText(2)).toMatch(/Export/);
     });
+
+    it('says in the row of an export belt what each lane consumes, automatic where no rate is set', () => {
+        const [lane] = beltRow(1).lanes;
+        showBelts(build({ belts: [beltRow(1, { strategy: 'export', lanes: [{ ...lane, consumption_per_second: 7.5 }, lane] })] }), null);
+        const shown = screen.getAllByText(/^L\d stack/).map(chip => chip.textContent.split(' · ')[1]);
+        expect(shown).toEqual(['Consumed 7.5/s', 'Consumption automatic']);
+    });
 });
 
 describe('the rate of a by-product on an export belt', () => {

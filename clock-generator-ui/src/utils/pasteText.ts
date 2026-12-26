@@ -74,8 +74,7 @@ function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plu
     const listed = inserter.filters ?? [];
     const blacklisting = usesBlacklist(inserter);
     const verb = blacklisting ? 'excludes' : listed.length === 1 ? 'filter' : 'filters';
-    const filters = blacklisting && listed.some(item => item.quality !== 'normal') ? 'a blacklist, which is not supported'
-        : usesAutomaticFilters(inserter.filters) ? 'no filter'
+    const filters = usesAutomaticFilters(inserter.filters) ? 'no filter'
         : `${verb} ${listed.map(id => nameInSentence(itemLabel(id))).join(', ')}`;
     const mode = inserter.overrides?.enable_control?.mode;
     const rule = mode !== undefined && mode !== 'AUTO' ? `, enable rule ${mode}` : '';
