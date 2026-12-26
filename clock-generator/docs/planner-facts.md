@@ -29,7 +29,8 @@ light entry, and each sample's facts are kept in `src/crafting/facts/__snapshots
   has no bound of its own: its source's production bounds it.
 - **Planned and floor figures are kept apart.** `planned` is today's swing as the strategies count it (pickup, drop,
   cycle and what that moves a second). `floor` is the fewest ticks a pickup, drop and swing ever take: 1 at a machine or
-  chest, a belt stack a tick at a belt, the swing `pickup + 2 x rotation + drop`. `ceiling` is `hand x 60 / floor cycle`,
+  chest, a belt stack a tick at a belt (onto a belt, one item a tick for every inserter but the stack inserter), the
+  swing `pickup + 2 x rotation + drop`. `ceiling` is `hand x 60 / floor cycle`,
   exact. The hand is the one the simulator moves of the item (`hand.by_item`), beside the nominal and research hands.
   The floors and the ceiling are the timing and throughput traits' own, except on a drop spot that is not the lane the
   hand is rounded to: there the drop floor is counted on the drop spot's lane. No sample has such a drop yet; the test
