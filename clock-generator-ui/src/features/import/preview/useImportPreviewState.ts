@@ -11,7 +11,7 @@ import { askEngine } from '@/worker/engineClient';
 import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
 import { unresolvedCount } from '@/utils/importSessionModel';
 import { researchForPlan } from '@/utils/importReduction';
-import { formDataToConfig } from '@/utils/configForm/configMapping';
+import { formDataToConfig, withMachineValues } from '@/utils/configForm/configMapping';
 import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion';
 import { namesOfEnds, namesOfRefusal, type NamedEntity } from '@/utils/entityMentions';
 import { pictureOf } from '@/utils/questionLayoutFeed';
@@ -128,7 +128,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
             const output_lines = lines == null ? null
                 : outputLinesAtSetpoint(lines, pending_import.output_lines_item ?? null, simplification_config.setpoint);
             if (output_lines !== null) simplification_config.output_lines = output_lines;
-            if (section_copies !== undefined) simplification_config.fluid_topology = pending_import.fluid_topology;
+            if (pending_import.fluid_topology) simplification_config.fluid_topology = withMachineValues(pending_import.fluid_topology, rows.machines);
         }
     }
 

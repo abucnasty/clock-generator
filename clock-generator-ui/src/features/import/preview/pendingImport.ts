@@ -143,7 +143,8 @@ export function pendingBlueprintImport(session: BlueprintSession): PendingImport
 export const withCandidateBuild = (pending: PendingImport, candidate: Config): PendingImport => ({
     ...pending, machines: candidate.machines, inserters: candidate.inserters, belts: candidate.belts,
     chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
-    fluid_topology: candidate.fluid_topology, fill: { ...pending.fill!, values: candidate.setpoint },
+    // connections that the candidate goes without stay on the form, which then says that they were dropped
+    fluid_topology: candidate.fluid_topology ?? pending.fluid_topology, fill: { ...pending.fill!, values: candidate.setpoint },
 });
 
 /** A unit plan's candidate with the values typed over its machines; the plan's own candidate where none was typed */

@@ -186,6 +186,16 @@ function containerConfig(chest: ContainerChestFormData): ContainerChestFormData 
     return config;
 }
 
+/** The connections with each profile at the speed and productivity that its machine has now */
+export function withMachineValues(topology: NonNullable<Config['fluid_topology']>,
+    machines: readonly { id: number; crafting_speed: number; productivity: number }[]): NonNullable<Config['fluid_topology']> {
+    const row_of = new Map(machines.map(machine => [machine.id, machine]));
+    return { ...topology, machines: topology.machines.map(profile => {
+        const row = row_of.get(profile.machine_id);
+        return row === undefined ? profile : { ...profile, crafting_speed: row.crafting_speed, productivity: row.productivity };
+    }) };
+}
+
 /** The config of the form state, for export, validation and generation */
 export function formDataToConfig(form: ConfigFormData): Config {
     const config = sanitizePickupPathPositions(form);
@@ -200,10 +210,7 @@ export function formDataToConfig(form: ConfigFormData): Config {
             // Older saved builds give the orientation only in the topology profile.
             && (row.direction ?? profile.direction) === profile.direction && (row.mirror ?? profile.mirror) === profile.mirror;
     });
-    const fluid_topology = topology && layout_matches ? { ...topology, machines: topology.machines.map(profile => {
-        const row = machines.get(profile.machine_id)!;
-        return { ...profile, crafting_speed: row.crafting_speed, productivity: row.productivity };
-    }) } : undefined;
+    const fluid_topology = topology && layout_matches ? withMachineValues(topology, config.machines) : undefined;
     // Strip the UI-only fields (every entity's _uuid) before handing the config to any external consumer.
     return {
         ...canonical,

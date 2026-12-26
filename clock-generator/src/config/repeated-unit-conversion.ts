@@ -1,8 +1,9 @@
 import { canonicalRate } from "./setpoint-rate";
+import { topologyOfKept } from "./fluid-topology";
 import { buildKeyOf, withoutPastedBuild } from "./pasted-build";
 import { withByProductLanes } from "./by-product-lanes";
 import { Config, ConfigSchema, RepeatedUnitConfigSchema } from './schema';
-import { remapSplitterFeeds } from './splitter-feeds';
+import { followOutputLines, followRowNumbers } from './row-numbers';
 import { findRepeatedUnits } from './copies-validator';
 import { unitCapacity, unitsMakeTheirShare } from './speed-as-capacity';
 import { outsideSupplyOf } from './outside-supply';
@@ -517,7 +518,7 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
 
 /** Change the keys of the walked layout while keeping its physical lines and their order. */
 function convertOutputLines(section: OutputLines, config: Config, groups: Iterable<WitnessedUnit[]>, kept: ReadonlySet<Component>,
-    maps: Pick<Record<ConversionEntityKind, Map<number, number>>, 'inserters' | 'belts'>, split: number, copies: number): OutputLines {
+    maps: Pick<Record<ConversionEntityKind, Map<number, number>>, 'inserters' | 'belts'>, split: number, copies: number): OutputLines | undefined {
     const cannotSplit = (): never => refuse('output-lines-not-splittable', 'The output belts are read for the whole build.');
     const graph = 'lines' in section ? section : null;
     if (split > 1 && (!Number.isInteger(config.setpoint.copies) || (graph !== null && graph.copies !== config.setpoint.copies))) cannotSplit();
@@ -547,15 +548,13 @@ function convertOutputLines(section: OutputLines, config: Config, groups: Iterab
             });
         }
     }
-    const remap = <T extends { inserter: number; copy: number }>(row: T): T => {
-        const { inserter, offset } = slots.get(row.inserter) ?? cannotSplit();
-        const copy = (row.copy - 1) * split + offset;
+    const next = followOutputLines(section, (source, source_copy) => {
+        const { inserter, offset } = slots.get(source) ?? cannotSplit();
+        const copy = (source_copy - 1) * split + offset;
         if (split > 1 && copy > copies) cannotSplit();
-        return { ...row, inserter, copy };
-    };
-    const fallbacks = section.fallbacks.map(remap);
-    if (graph === null) return { fallbacks };
-    const drops = graph.drops.map(remap);
+        return { inserter, copy };
+    }, belt => belts.get(belt) ?? cannotSplit());
+    if (graph === null || next === undefined || !('lines' in next)) return next;
     if (split > 1) {
         // A coupled outlet keeps the whole build. Check both physical joins and aliases of the original terminal lanes.
         const componentOf = outputLineComponents(graph);
@@ -565,8 +564,9 @@ function convertOutputLines(section: OutputLines, config: Config, groups: Iterab
             if (owner !== undefined && owner !== copy) cannotSplit();
             owners.set(key, copy);
         };
-        drops.forEach(drop => name(componentOf(drop.line), drop.copy));
+        next.drops.forEach(drop => name(componentOf(drop.line), drop.copy));
         const outlets = new Map<string, number>();
+        // the belts as the build names them: two of its belts can be one belt of the candidate
         for (const lane of graph.terminal_lanes) {
             const owner = owners.get(componentOf(lane.line));
             if (owner === undefined) continue;
@@ -576,10 +576,7 @@ function convertOutputLines(section: OutputLines, config: Config, groups: Iterab
             outlets.set(key, owner);
         }
     }
-    return {
-        ...graph, drops, fallbacks, copies: split === 1 ? graph.copies : copies,
-        terminal_lanes: graph.terminal_lanes.map(lane => ({ ...lane, belt: belts.get(lane.belt) ?? cannotSplit() })),
-    };
+    return split === 1 ? next : { ...next, copies };
 }
 
 /**
@@ -654,29 +651,26 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
                 maps[kind].set(id, result_id);
             });
         }
-        const mapped = (kind: ConversionEntityKind, id: number): number => {
-            const value = maps[kind].get(id);
-            if (value === undefined) throw new Error(`Incomplete retained ${kind} reference ${id}`);
-            return value;
-        };
-        const endpoint = <T extends End>(end: T): T => ({ ...end, id: mapped(end.type === 'machine' ? 'machines' : end.type === 'belt' ? 'belts' : 'chests', end.id) });
         const copies = multipliedCopies(config.setpoint.copies, split);
         if (copies === undefined) refuse('copies-not-representable', 'The multiplied Copies value cannot be represented exactly.');
-        const candidate = clone(with_pasted);
+        let candidate = clone(with_pasted);
         candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.sourceIndex], id: it.resultId }));
         candidate.inserters = retained.inserters.map(it => {
             const row = candidate.inserters[it.sourceIndex];
-            const source = endpoint(copies > 1 ? withoutPathPosition(row.source) : row.source);
-            return { ...row, id: it.resultId, source: remapSplitterFeeds(source, (kind, id) => maps[kind].get(id)), sink: endpoint(row.sink) };
+            return { ...row, id: it.resultId, source: copies > 1 ? withoutPathPosition(row.source) : row.source };
         });
         candidate.belts = retained.belts.map(it => ({ ...candidate.belts[it.sourceIndex], id: it.resultId }));
         if (candidate.chests) candidate.chests = retained.chests.map(it => ({ ...candidate.chests![it.sourceIndex], id: it.resultId }));
-        if (candidate.drills) candidate.drills.configs = retained.drills.map(it => {
-            const row = candidate.drills!.configs[it.sourceIndex];
-            return { ...row, id: it.resultId, target: { ...row.target, id: mapped('machines', row.target.id) } };
-        });
-        if (candidate.output_lines !== undefined) {
-            candidate.output_lines = convertOutputLines(candidate.output_lines, config, groups.values(), kept_units, maps, split, copies);
+        if (candidate.drills) candidate.drills.configs = retained.drills.map(it => ({ ...candidate.drills!.configs[it.sourceIndex], id: it.resultId }));
+        // every row that a kept row names is kept with it
+        candidate = followRowNumbers(candidate, (kind, id) => maps[kind].get(id),
+            section => convertOutputLines(section, config, groups.values(), kept_units, maps, split, copies));
+        // the pipes are not compared between the copies: with one left out, the kept copy's own connections are not known
+        const kept_machines = new Set(candidate.machines.map(row => row.id));
+        if (candidate.fluid_topology) {
+            const fluid_topology = topologyOfKept(candidate.fluid_topology, id => kept_machines.has(id));
+            if (fluid_topology === undefined) delete candidate.fluid_topology;
+            else candidate.fluid_topology = fluid_topology;
         }
         candidate.setpoint.copies = copies;
         // where the next copy stands, read from the places of the copies; a config that had copies already says nothing of it.
