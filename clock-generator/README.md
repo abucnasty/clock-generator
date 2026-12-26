@@ -438,7 +438,8 @@ leave the filters empty and enable `remove_unfiltered_items`:
 To remove one item only, give it a filter with a `request_count` of 0. The chest then takes this item away and supplies
 none.
 
-With filters and removal enabled, configured items remain constant supplies and other incoming items are discarded.
+With filters and removal enabled, configured items with a `request_count` above 0 remain constant supplies and other
+incoming items are discarded.
 With removal omitted or false, the existing filtered-supply model is unchanged; unfiltered items are not accepted,
 except from a belt pickup. The model does not implement Factorio's separate at-least/at-most filter modes. An empty
 receiving chest with removal disabled produces a configuration error instead of a failed simulation, except where a belt

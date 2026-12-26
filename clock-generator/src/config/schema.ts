@@ -165,7 +165,7 @@ export const InfinityFilterConfigSchema = z.object({
     /**
      * The entity name of the item to request
      */
-    item_name: ItemRefSchema.describe("The name of the item that the chest supplies."),
+    item_name: ItemRefSchema.describe("The name of the item that the filter is for."),
     /**
      * The count of items to request from the infinity chest each time.
      */
@@ -185,7 +185,7 @@ export type InfinityFilterConfig = z.infer<typeof InfinityFilterConfigSchema>;
 export const InfinityChestConfigSchema = z.object({
     type: z.literal(ChestType.INFINITY_CHEST).describe("A chest that supplies items without end."),
     id: z.number().int().positive().describe("The number that identifies the chest in the configuration."),
-    item_filter: z.array(InfinityFilterConfigSchema).default([]).describe("The items that the chest supplies."),
+    item_filter: z.array(InfinityFilterConfigSchema).default([]).describe("The items that the chest supplies or, with a request_count of 0, removes."),
     /** Remove incoming items that are not configured supplies. Omitted in legacy builds. */
     remove_unfiltered_items: z.boolean().optional().describe("Whether the chest removes the items that are not in its filters."),
     /** Where the chest stands (MapPositionSchema). Sidecar exports it. */

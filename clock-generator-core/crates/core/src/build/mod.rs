@@ -480,7 +480,7 @@ struct BeltLaneOf {
 /// The end of each lane of a belt as a pickup is judged (true a dead end, None an unknown end; `pickupLaneEnds` of
 /// pickup-capture.ts): the stated one; without one an infinite end for a lane with a consumption, the end of the other
 /// lane for an empty lane beside a lane with an item, else a dead end
-fn judged_lane_ends(lanes: &[LaneConfig]) -> Vec<Option<bool>> {
+pub(crate) fn judged_lane_ends(lanes: &[LaneConfig]) -> Vec<Option<bool>> {
     let own = |l: &LaneConfig| match &l.lane_end {
         Some(end) if end.kind == "unknown" => None,
         Some(end) => Some(end.kind == "dead_end"),
