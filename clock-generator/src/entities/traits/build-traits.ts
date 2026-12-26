@@ -299,6 +299,9 @@ export function beltTakersOf(config: Config, belt_id: number, item: ItemRef): { 
     return from_belt.filter(({ index }) => carried(index).has(item));
 }
 
+/** Whether the inserter at a place in the config's list carries the item (carriedItems): without filters, only an item that its source is known to give */
+export const inserterCarries = (config: Config, index: number, item: ItemRef): boolean => carriedOfBuild(config).carried(index).has(item);
+
 /** The facts of the lanes of a config (laneFactsOf), each with its role from what the inserters carry (laneRolesOf) */
 export function laneFactsOfConfig(config: Config): LaneFactsOfBuild {
     return laneFactsOf(config, carriedOfBuild(config).roles);

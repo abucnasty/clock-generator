@@ -2,8 +2,8 @@ import { itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/lig
 import type { TrialCount } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/resultTypes';
 import { formatNumberText } from './numberText';
-import { isOffTarget, notTriedReasonOf, siloDeadlockRiskOf, SUMMARY_COPY, targetOf } from './clockSummary';
-import { shownRateOf } from './shownRate';
+import { notTriedReasonOf, SUMMARY_COPY, targetOf } from './clockSummary';
+import { isOffTarget, shownRateOf, siloDeadlockRiskOf } from './shownRate';
 import { rateVerbs } from './targetCounts';
 
 /**

@@ -1,7 +1,6 @@
 import type { ClockAlternativeView } from '@/worker/resultTypes';
-import { siloDeadlockRiskOf } from './clockSummary';
 import { STALE_COPY_LABEL } from './resultsStaleness';
-import { rateNotChecked, shownOffTargetOf, shownRateOf } from './shownRate';
+import { rateNotChecked, shownOffTargetOf, shownRateOf, siloDeadlockRiskOf } from './shownRate';
 import { formatRateText, formatRateValue, sentencePercent } from './numberText';
 
 /**

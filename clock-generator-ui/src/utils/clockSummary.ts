@@ -4,19 +4,13 @@ import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';
 import { lossesOf, notTriedOf } from './rateWarning';
-import { rateNotChecked, shownOffTargetOf, shownRateOf } from './shownRate';
+import { MIN_OFF_TARGET, rateNotChecked, shownOffTargetOf, shownRateOf, siloDeadlockRiskOf } from './shownRate';
 import { rateVerbs, type TargetCounts } from './targetCounts';
 
 /** The fields of a clock its summary is worked out from, so the tests need not build a whole view */
 export type SummaryClock = Pick<ClockAlternativeView, 'id' | 'label' | 'verdict' | 'ranking' | 'beltLabel' | 'deadlockRisk' | 'assessment' | 'deciders'>
     & Partial<Pick<ClockAlternativeView, 'strategy' | 'roundedWindowCycleTicks' | 'roundedRunsFast' | 'checkedLanes' | 'asBuilt' | 'expectedOutputItems' | 'copies'>>
     & { counts?: TargetCounts };
-
-/**
- * The smallest distance from the target rate that names a clock by its rate, as the Copy button's "below target"
- * (1.14): less than this prints as the target itself at two decimals.
- */
-const MIN_OFF_TARGET = 0.005;
 
 /** Every user-facing string of the clock summary, in one place for the glossary and for review */
 export const SUMMARY_COPY = {
@@ -113,8 +107,6 @@ const rateText = (rate: number) => formatNumberText(rate);
 export const targetOf = (clock: Pick<SummaryClock, 'ranking' | 'assessment'>) =>
     clock.assessment.items_per_second - clock.ranking.rate_off_target;
 
-export const isOffTarget = (clock: Pick<SummaryClock, 'ranking'>) => Math.abs(clock.ranking.rate_off_target) >= MIN_OFF_TARGET;
-
 /**
  * The loss of a clock whose shared lanes were not checked (kind `not_checked`), where it is its only loss on them: the
  * reason the check stopped with, and whether that is a feature the generator does not have (code `missing_feature`);
@@ -126,10 +118,6 @@ function laneCheckNotRunOf(clock: Pick<SummaryClock, 'assessment'>): { reason: s
     if (losses.length !== 1 || !('kind' in loss) || loss.kind !== 'not_checked') return undefined;
     return { reason: loss.reason, missing_feature: loss.code === 'missing_feature' };
 }
-
-/** What the engine says of a clock at the setpoint that it does not count as stable only because a rocket silo of the build may fill */
-export const siloDeadlockRiskOf = (clock: Pick<SummaryClock, 'ranking' | 'asBuilt'>): string | undefined =>
-    isOffTarget(clock) ? undefined : clock.asBuilt?.silo_deadlock_risk;
 
 /** What a clock makes against the setpoint, in one word, and what is said beside it */
 interface OutputTerm {
