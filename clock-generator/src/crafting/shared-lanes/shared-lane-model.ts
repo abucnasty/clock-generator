@@ -1,4 +1,4 @@
-import { type ItemRef, ItemSet, sameItem } from "../../data/item-ref";
+import { type ItemRef, isItemRef, ItemSet, sameItem } from "../../data/item-ref";
 import { carriedItemsOf } from "../../entities/traits/build-traits";
 import { traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
 import { filterRowsOf } from "../../config/belt-buffer";
@@ -9,6 +9,8 @@ import { Config } from "../../config";
 import { feedersFromOutside, outsideSupplyOf, withoutOutsideSupply } from "../../config/outside-supply";
 import { TargetType } from "../../common/enable-control-types";
 import { EntityId } from "../../entities";
+import { SlotContainer } from "../../entities/chest/slot-container";
+import { SlotContainerType } from "../../common/entity-types";
 import { beltDropSize, effectiveHandSize } from "../../entities/inserter/inserter";
 import { configuredHandSize, inserterSpecFor, rotationTicks } from "../../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../../entities/inserter/metadata/inserter-type";
@@ -217,6 +219,12 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         chest.type === "infinity-chest" ? filterRowsOf(chest).filter(row => row.request_count > 0).map(row => row.item_name)
             : "contents" in chest ? (chest.contents ?? []).filter(content => content.count > 0).map(content => content.item) : []] as const));
     const ownItems = (id: string): readonly ItemRef[] => own_items.get(id) ?? [];
+    /** The cars, tanks and cargo wagons with slots, as the slots model reads them; one that does not read takes any item */
+    const slot_containers = new Map<string, SlotContainer>();
+    for (const chest of config.chests ?? []) {
+        if (chest.type !== SlotContainerType.CAR && chest.type !== SlotContainerType.TANK && chest.type !== SlotContainerType.CARGO_WAGON) continue;
+        try { slot_containers.set(EntityId.forChest(chest.id).id, SlotContainer.fromConfig(chest)); } catch { /* not known: a slot takes any item */ }
+    }
     /** The belts of which no lane names its item */
     const blank_belts = new Set(config.belts.filter(belt => belt.lanes.every(lane => lane.ingredient === null)).map(belt => EntityId.forBelt(belt.id).id));
     /** What moves items (`id`: an inserter, a machine that places its results, a drill), between which entities, and which items */
@@ -229,10 +237,29 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
     ].map(move => ({ ...move, unknown: move.items.length === 0 && (chests.has(move.from) || blank_belts.has(move.from)), items: move.items.filter(item => (!machines.has(move.from) || includes(madeBy(move.from), item))
         // a filter or a machine that places its results can name an item that the machine at the end does not take in
         && (!machines.has(move.to) || traitsOfMachine(traits, move.to).input_limits.limits.some(limit => sameItem(limit.item, item)))) }));
-    // a chest gives what it has itself and what is brought into it; an infinity chest that supplies items gives only its own
+    /** Whether some slot of a container with slots can ever take `item`: a slot it may hold, empty or holding the item, or holding
+     * an item that a transfer takes out of the container. A transfer that is not known counts as taking any. */
+    const slotCanTake = (id: string, item: ItemRef) => {
+        const container = slot_containers.get(id);
+        if (container === undefined) return true;
+        const outs = all_moves.filter(move => move.from === id);
+        const freed = (held: ItemRef) => outs.some(move => move.unknown || includes(move.items, held));
+        return container.slot_filters.some((filter, index) => {
+            if (!(filter === null || isItemRef(filter) && sameItem(filter, item))) return false;
+            const content = container.contents.find(({ slot }) => slot === index + 1);
+            return content === undefined || sameItem(content.item, item) || freed(content.item);
+        });
+    };
+    // a chest gives what it has itself and what is brought into it; an infinity chest that supplies items gives only its own;
+    // a transfer into a container with slots takes only the items that some slot can take
     for (let changed = true; changed;) {
         changed = false;
         for (const move of all_moves) {
+            const kept = move.items.filter(item => slotCanTake(move.to, item));
+            if (kept.length < move.items.length) {
+                move.items = kept;
+                changed = true;
+            }
             if (!chests.has(move.from)) continue;
             const into = stocks.has(move.from) ? [] : all_moves.filter(({ to }) => to === move.from);
             const from_outside = !stocks.has(move.from) && into.length === 0 && ownItems(move.from).length === 0;

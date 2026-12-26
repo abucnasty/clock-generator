@@ -344,3 +344,37 @@ describe("the part copy of a build of two stages", () => {
         expect(partOf({ ...config, setpoint: { ...config.setpoint, copies: 1.5 } }, [1, 2])).toEqual({ machines: [1, 5], inserters: [1, 11], chests: [] });
     });
 });
+
+describe("a car that no slot can take the gears of a machine into", () => {
+    // gear machine 1 feeds belt machine 3; car 2 starts with 100 plates in slot 1, and the slots after it are blocked
+    const gear_stock = { id: 3, type: "infinity-chest", item_filter: [{ item_name: n("iron-gear-wheel"), request_count: 100 }] };
+    const carWith = (slot_filters: object[]) => ({ id: 2, type: "car", contents: [{ slot: 1, item: n("iron-plate"), count: 100 }], slot_filters });
+    const blockedFrom = (first: number, last = 80) => Array.from({ length: last - first + 1 }, (_, i) => ({ slot: i + first, blocked: true }));
+    const row = (car: object, extra: object[] = []) => build([gears[0], ...belts], [laneArm(1, "machine 3", 0.5), laneArm(2, "machine 4", 4.5),
+        arm(3, "machine 1", "machine 3"), arm(5, "chest 1", "machine 1"), arm(6, "chest 1", "machine 4"), arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2"),
+        arm(9, "machine 1", "chest 2"), arm(11, "chest 3", "machine 4"), ...extra], [car, gear_stock]);
+    /** Inserter 10 takes gears from the car to machine 4; inserter 12 takes the plates out of the car to machine 3 */
+    const gears_out = arm(10, "chest 2", "machine 4", { filters: [n("iron-gear-wheel")] });
+    const plates_out = arm(12, "chest 2", "machine 3", { filters: [n("iron-plate")] });
+
+    it("leaves the car's gears out, so machine 4 is not joined to machine 1, with or without the inserter that takes gears from it", () => {
+        const full = carWith(blockedFrom(2));
+        expect(partOf(row(full, [gears_out]))).toEqual(partOf(row(full)));
+        expect(madeRates(row(full, [gears_out]))).toEqual([4, 2]);
+        expect(madeRates(row(full))).toEqual([4, 2]);
+    });
+
+    it("lets the gears in when one slot is empty and unblocked, and holds machine 4 as before", () => {
+        const one_free = carWith(blockedFrom(2, 79));
+        expect(partOf(row(one_free, [gears_out]))).toEqual({ machines: [1, 3, 4], inserters: [1, 3, 5, 6, 7, 8, 9, 10, 11], chests: [1, 2, 3] });
+        expect(madeRates(row(one_free, [gears_out]))).toEqual([4, 4]);
+    });
+
+    it("lets the gears in when an inserter takes the plates out of the car, so a slot can come free", () => {
+        const full = carWith(blockedFrom(2));
+        expect(partOf(row(full, [plates_out]))).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9, 12], chests: [1, 2] });
+        expect(madeRates(row(full, [plates_out]))).toEqual([4, 2]);
+        expect(partOf(row(full, [gears_out, plates_out]))).toEqual({ machines: [1, 3, 4], inserters: [1, 3, 5, 6, 7, 8, 9, 10, 11, 12], chests: [1, 2, 3] });
+        expect(madeRates(row(full, [gears_out, plates_out]))).toEqual([4, 4]);
+    });
+});
