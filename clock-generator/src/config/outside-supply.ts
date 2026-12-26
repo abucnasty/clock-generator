@@ -32,6 +32,7 @@ export interface OutsideSupply {
     readonly chests: ReadonlySet<number>;
 }
 
+type OwnWindows = Extract<EnableControlOverrideConfig, { mode: 'CLOCKED' }>;
 type SupplyConfig = Pick<Config, 'inserters' | 'machines' | 'chests' | 'drills'>;
 
 /** The chests something drops into: an inserter, a machine that places its results, a drill */
@@ -105,28 +106,32 @@ export function windowsNeverOpen(control: EnableControlOverrideConfig | undefine
     return window_cycle_ticks !== undefined && windowsThatOpen(control.ranges, window_cycle_ticks).length === 0;
 }
 
-const closedWindowsText = (inserter_number: number, window_cycle_ticks: number): string =>
-    `Inserter ${inserter_number} has its own enable windows, but none of them can open in the window cycle of ${formatRate(window_cycle_ticks)} ticks: `
+/** The inserters, then the drills, with the enable windows that the user gives them, in the order and by the names of the configuration */
+export function ownWindowsOf(config: Pick<Config, 'inserters' | 'drills'>): { type: 'inserter' | 'drill'; number: number; control: OwnWindows }[] {
+    return [
+        ...config.inserters.map(({ id, overrides }, index) => ({ type: 'inserter' as const, number: id ?? index + 1, control: overrides?.enable_control })),
+        ...(config.drills?.configs ?? []).map(({ id, overrides }) => ({ type: 'drill' as const, number: id, control: overrides?.enable_control })),
+    ].flatMap(({ control, ...entity }) => control?.mode === EnableControlMode.CLOCKED ? [{ ...entity, control }] : []);
+}
+
+const closedWindowsText = ({ type, number }: { type: 'inserter' | 'drill'; number: number }, window_cycle_ticks: number): string =>
+    `${type === 'drill' ? 'Drill' : 'Inserter'} ${number} has its own enable windows, but none of them can open in the window cycle of ${formatRate(window_cycle_ticks)} ticks: `
     + `set a window within ticks 0 to ${Math.ceil(window_cycle_ticks) - 1}, or remove the enable windows.`;
 
-/** Refuses a build with an inserter whose own enable windows never open in the window cycle that the user gives with them */
-export function assertOwnWindowsOpen(config: Pick<Config, 'inserters'>): void {
-    for (const [index, { id, overrides }] of config.inserters.entries()) {
-        const control = overrides?.enable_control;
-        if (windowsNeverOpen(control) && control?.mode === EnableControlMode.CLOCKED) {
-            throw new Error(closedWindowsText(id ?? index + 1, control.window_cycle_ticks!));
-        }
-    }
+/** Refuses a build with an inserter or drill whose own enable windows never open in the window cycle that the user gives with them */
+export function assertOwnWindowsOpen(config: Pick<Config, 'inserters' | 'drills'>): void {
+    const closed = ownWindowsOf(config).find(({ control }) => windowsNeverOpen(control));
+    if (closed !== undefined) throw new Error(closedWindowsText(closed, closed.control.window_cycle_ticks!));
 }
 
 /**
  * Why a clock does not keep a build's own enable windows, with the window cycle that its blueprint counts, or null where it
- * does: an inserter counts that cycle where the user gives none with its windows, and none of them opens in it.
+ * does: an inserter or drill counts that cycle where the user gives none with its windows, and none of them opens in it.
  */
-export function closedWindowsOfClock(config: Pick<Config, 'inserters'>, { ticks, exact_ticks }: Pick<Duration, 'ticks' | 'exact_ticks'>): { reason: string; window_cycle_ticks: number } | null {
+export function closedWindowsOfClock(config: Pick<Config, 'inserters' | 'drills'>, { ticks, exact_ticks }: Pick<Duration, 'ticks' | 'exact_ticks'>): { reason: string; window_cycle_ticks: number } | null {
     const window_cycle_ticks = countedWindowCycleTicks(ticks, exact_ticks);
-    const index = config.inserters.findIndex(({ overrides }) => windowsNeverOpen(overrides?.enable_control, window_cycle_ticks));
-    return index === -1 ? null : { reason: closedWindowsText(config.inserters[index].id ?? index + 1, window_cycle_ticks), window_cycle_ticks };
+    const closed = ownWindowsOf(config).find(({ control }) => windowsNeverOpen(control, window_cycle_ticks));
+    return closed === undefined ? null : { reason: closedWindowsText(closed, window_cycle_ticks), window_cycle_ticks };
 }
 
 /**

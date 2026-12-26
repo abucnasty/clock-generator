@@ -634,7 +634,10 @@ Both overrides are optional; `window_cycle_ticks` defaults to the output cycle d
 **CLOCKED**: The entity is enabled only during specified tick ranges within the window cycle. Each range has:
 - `start`: The tick when the entity becomes enabled (inclusive)
 - `end`: The tick when the entity becomes disabled (inclusive)
-- `window_cycle_ticks` (optional): The window cycle time in ticks. If not specified, uses the output cycle duration.
+- `window_cycle_ticks` (optional): The window cycle time in ticks. If not specified, uses the window cycle of each clock.
+
+Every clock enables the entity in exactly these windows, in its checks and in its blueprint, and no search changes them. A clock that
+does not hold with them is listed as unstable. A build with windows that can never open is refused.
 
 For a moving belt input, set `pickup_length` on the inserter's `source`: `1` for the exposed line on a straight
 belt or `0.5` at either underground endpoint. Sidecar exports this automatically for inserters beside those

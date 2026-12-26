@@ -475,7 +475,7 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
                 return `${into} and is always enabled: ${drill.always_enabled_because === undefined ? "nothing times it" : chestDrillBecause(drill.always_enabled_because, build)}.`;
             }
             const ticks = Number(drill.enabled_ticks.toFixed(2));
-            return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick window cycle, in ${drill.window_count} enable window${drill.window_count === 1 ? "" : "s"}.`;
+            return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick window cycle, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}.`;
         }).join(" "),
         why: "A drill mines into a hold of its own and, each tick it is enabled, first drops what it holds into the chest, as far "
             + "as the chest has room. What it mines in its last enabled tick stays in the hold while it is disabled and drops "

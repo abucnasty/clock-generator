@@ -12,6 +12,7 @@ import { ChestDrillPrediction, stockForDrill } from "./chest-drill-prediction";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
+import { clockWindowsOverWindowCycle, ownWindowClocks, windowsOfClock } from "../sequence/unplanned-inserter-clock";
 
 /** Why nothing times a drill into a chest, so that it stays always enabled */
 export type ChestDrillWhy =
@@ -64,7 +65,7 @@ export interface ChestDrillClock {
     item: ItemRef;
     /** Ticks it is enabled in a window cycle, on average where the window cycle is not a whole number of ticks; null when always enabled */
     enabled_ticks: number | null;
-    /** Its windows in a window cycle; 0 when always enabled */
+    /** Its windows in a window cycle, on average where they are the user's on a window cycle of their own; 0 when always enabled */
     window_count: number;
     /** Why it is always enabled; absent when it has windows */
     always_enabled_because?: ChestDrillWhy;
@@ -111,7 +112,6 @@ interface ChestDrillConfig {
     mode: "AUTO" | "CLOCKED" | "ALWAYS";
     /** Ticks each of the generator's windows starts earlier (the fallback's one tick longer) */
     extra_ticks: number;
-    clocked?: { ranges: OpenRange[]; window_cycle_ticks?: number };
 }
 
 const plans_of = new WeakMap<Config, ChestDrillConfig[]>();
@@ -147,9 +147,6 @@ function chestDrillsOf(config: Config): ChestDrillConfig[] {
             return {
                 plan, mode,
                 extra_ticks: drill_config.overrides?.extra_window_ticks ?? 0,
-                clocked: control?.mode === EnableControlMode.CLOCKED
-                    ? { ranges: control.ranges.map(range => OpenRange.from(range.start, range.end)), window_cycle_ticks: control.window_cycle_ticks }
-                    : undefined,
             };
         });
     }
@@ -487,26 +484,6 @@ export function chestDrillWindowsKeepUp(config: Config, windows: Map<string, Ope
     return "because" in setup ? null : setup.passes(drill_windows);
 }
 
-/** A CLOCKED drill's windows in the clock's window cycle: its ranges, repeated with its own window cycle when it gives one */
-function clockedWindows(clocked: NonNullable<ChestDrillConfig["clocked"]>, window_cycle_ticks: number): OpenRange[] {
-    const own = clocked.window_cycle_ticks;
-    const whole_window_cycle = Math.ceil(window_cycle_ticks - 1e-9);
-    if (own === undefined || own >= whole_window_cycle) {
-        return OpenRange.reduceRanges(clocked.ranges.flatMap(range => range.start_inclusive < whole_window_cycle
-            ? [OpenRange.from(range.start_inclusive, Math.min(range.end_inclusive, whole_window_cycle - 1))] : []));
-    }
-    const ranges: OpenRange[] = [];
-    for (let offset = 0; offset < whole_window_cycle; offset += own) {
-        for (const range of clocked.ranges) {
-            const start = offset + range.start_inclusive;
-            if (start < whole_window_cycle) {
-                ranges.push(OpenRange.from(start, Math.min(offset + Math.min(range.end_inclusive, own - 1), whole_window_cycle - 1)));
-            }
-        }
-    }
-    return OpenRange.reduceRanges(ranges);
-}
-
 /**
  * The clock's windows with those of each drill into a chest, made from its takers' windows in `windows`, and what each
  * such drill gets. A drill whose key `windows` already has keeps it (an exported clock carries them); one the config
@@ -520,7 +497,8 @@ export function chestDrillWindows(config: Config, windows: Map<string, OpenRange
     }
     let result = windows;
     const reports: ChestDrillClock[] = [];
-    for (const { plan, mode, extra_ticks, clocked } of drills) {
+    const users = ownWindowClocks(config, window_cycle_ticks);
+    for (const { plan, mode, extra_ticks } of drills) {
         const key = plan.drill.entity_id.id;
         const report = { drill_id: plan.drill_id, chest_id: plan.chest_id, chest_type: plan.chest.chest_type, item: plan.item, planned: mode === "AUTO" };
         const given = windows.get(key);
@@ -532,8 +510,15 @@ export function chestDrillWindows(config: Config, windows: Map<string, OpenRange
         }
         let ranges: OpenRange[] | null = null;
         let because = plan.always_enabled_because;
+        const clock = users.get(key);
+        if (clock?.own_clock) {
+            // on a counter of its own, so not in the clock's windows (`withInserterClocks`)
+            const repeats = window_cycle_ticks / clock.modulus, own = windowsOfClock(clock);
+            reports.push({ ...report, enabled_ticks: enabledTicks(own, clock.modulus) * repeats, window_count: own.length * repeats });
+            continue;
+        }
         if (mode === "CLOCKED") {
-            ranges = clockedWindows(clocked!, window_cycle_ticks);
+            ranges = clock === undefined ? null : OpenRange.reduceRanges(clockWindowsOverWindowCycle(clock, window_cycle_ticks));
             because = undefined;
         } else if (because === undefined) {
             const made = plannedWindows(plan, windows, window_cycle_ticks, extra_ticks);
@@ -595,5 +580,5 @@ export function chestDrillClockLine(drill: ChestDrillClock): string {
         return `${what}: always enabled, since ${drill.always_enabled_because === undefined ? "nothing times it" : chestDrillBecause(drill.always_enabled_because)}`;
     }
     const ticks = Number(drill.enabled_ticks.toFixed(2));
-    return `${what}: enabled ${ticks} tick${ticks === 1 ? "" : "s"} a window cycle, in ${drill.window_count} enable window${drill.window_count === 1 ? "" : "s"}`;
+    return `${what}: enabled ${ticks} tick${ticks === 1 ? "" : "s"} a window cycle, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}`;
 }

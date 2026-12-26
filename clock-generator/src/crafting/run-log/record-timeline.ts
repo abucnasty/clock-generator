@@ -51,8 +51,9 @@ export function recordSimulationTimeline(request: RecordTimelineRequest): Timeli
         : request.settle_window_cycles !== undefined && request.settle_window_cycles > 0 ? {settle_window_cycles: Math.floor(request.settle_window_cycles)} : {};
     const options = { logger, timeline_recording: { window_cycle_ticks: request.window_cycle_ticks, ...settling }, factorio_states: false };
     const windows = windowMap(request.windows);
+    const idOf = (id: string) => id.startsWith("drill:") ? EntityId.forDrill(Number(id.slice("drill:".length))) : EntityId.forInserter(Number(id.slice("inserter:".length)));
     const fuel_clocks = new Map<string, InserterClock>(Object.entries(request.inserter_clocks ?? {}).map(([id, clock]) => [id, {
-        ...clock, inserter_id: EntityId.forInserter(Number(id.split(":")[1])), window: OpenRange.from(clock.window.start, clock.window.end),
+        ...clock, inserter_id: idOf(id), window: OpenRange.from(clock.window.start, clock.window.end),
         windows: clock.windows?.map(window => OpenRange.from(window.start, window.end)),
     }]));
     // The exported run includes circuit latency, explicit controls and the actual independent fuel clocks.
