@@ -13,8 +13,8 @@ import type { BlueprintEntityRead } from './blueprint-entities';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
-import { BeltPiece, BuildWorld, Point, tileOf } from './world';
-import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, walkBeltLane } from './flows-helpers';
+import { BeltPiece, BuildWorld, PlacedEntity, Point, tileOf } from './world';
+import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, FlowsData, FlowsEntry, FlowsInputs, Found, OreStep, RecyclerFlow, SectionSupplies, TargetRef } from './flows-helpers';
 
 import { editorLoaderItems } from "./ee-loader";
@@ -37,6 +37,8 @@ export function flowsOf(
     silo_filter_mismatch?: number;
     section_supplies?: SectionSupplies;
     lane_drops: LaneDrops;
+    settled_lanes: ReadonlySet<string>;
+    settled_outlets: ReadonlyMap<number, number>;
 } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
@@ -291,23 +293,7 @@ export function flowsOf(
         }
     }
     const read_lines = geometry.lines.filter((l) => touched.has(l.first));
-    const outlet_of = new Map(read_lines.map(line => [line.first, mergedOutlet(world, line)]));
-    const laneReadPieces = (line: BuildGeometry["lines"][number]) => {
-        const outlet = outlet_of.get(line.first);
-        return outlet === undefined ? line.pieces : [outlet];
-    };
-    const drop_lane_at_outlet = new Map<number, 1 | 2>();
-    for (const drop of geometry.drops) {
-        const line = line_of_piece.get(drop.piece);
-        const outlet = outlet_of.get(line ?? -1);
-        if (outlet === undefined || drop.line.value === null) continue;
-        walkBeltLane(world, world.piece(drop.piece)!, drop.line.value, new Set(), (_, piece, lane) => {
-            if (line_of_piece.get(piece.entity_number) !== line) return false;
-            if (piece.entity_number !== outlet) return;
-            if ((lane === 1 || lane === 2) && lane !== drop.line.value) drop_lane_at_outlet.set(drop.inserter, lane);
-            return false;
-        });
-    }
+    const outlet_of = new Map(read_lines.map(line => [line.first, inputs.settled_outlets?.get(line.first) ?? mergedOutlet(world, line)]));
     const line_takers = new Map<number, Inserter[]>();
     const fuel_takers = new Map<number, { piece: number; fuels: ItemRef[] }[]>();
     for (const ins of inserters) {
@@ -329,11 +315,13 @@ export function flowsOf(
     const walkLane = (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) =>
         walkBeltLane(world, piece, lane, seen, visit);
 
-    const outside_paths = inputs.outside_feed_keys ?? outsideFeedPaths(world, geometry, reads, read_lines, (entity) => {
+    const resultDrop = (entity: PlacedEntity) => {
         const vector = entity.prototype === "mining-drill" ? own(data.mining_drills, entity.name)?.vector_to_place_result
             : entity.prototype === "furnace" ? own(data.crafting_machines, entity.name)?.vector_to_place_result : undefined;
         return resultDropOf(entity, vector);
-    });
+    };
+    const outside_paths = inputs.outside_feed_keys ?? outsideFeedPaths(world, geometry, reads, read_lines, resultDrop);
+    const unproven_lanes = unprovenLanes(world, geometry, reads, resultDrop);
 
     const silo_takers = inserters.filter(ins => ins.source?.target === "belt" && ins.sink?.target === "chest"
         && protoOf(ins.sink.entity_number) === "rocket-silo");
@@ -365,8 +353,8 @@ export function flowsOf(
         world, geometry, data, reads, answers, filters, protoOf, isItem, itemsOf, circuit_set,
         whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
-        requester_stock, requesterPickup, line_of_piece, read_lines, laneReadPieces,
-        drop_basis, drop_lane_at_outlet, line_takers, fuel_takers, walkLane, outside_paths,
+        requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
+        drop_basis, line_takers, fuel_takers, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
         silo_takers, wired_reach, wired_reach_other, belt_chests, belt_chest_set,
     };
     const solve = (applied: ReadonlyMap<string, ItemRef | null>, filled: ReadonlyMap<string, ItemRef>, rejected: ReadonlyMap<string, LaneFeedConflict>) =>
@@ -426,6 +414,8 @@ export function flowsOf(
                 mixed_lanes: solved.mixed_lanes,
                 silo_filter_mismatch: solved.silo_filter_mismatch,
                 lane_drops: solved.laneDrops(),
+                settled_lanes: solved.settled_lanes,
+                settled_outlets: solved.settled_outlets,
                 ...(inputs.find_section_supplies && { section_supplies: solved.sectionSupplies() }),
             };
         }

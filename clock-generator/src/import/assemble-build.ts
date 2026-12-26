@@ -41,7 +41,7 @@ export function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     paste_notes: readonly ImportNote[], inserter_filters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut,
-): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; singleItemFeeders: SingleItemFeeders }
+): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; settled: Cut["settled"]; singleItemFeeders: SingleItemFeeders }
     | Extract<ImportOutcome, { kind: "problem" }> {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometry_data: GeometryData = geometryDataOf(data);
@@ -52,7 +52,7 @@ export function assemble(
     const answers = inputs.answers ?? {};
     const flows_inputs: FlowsInputs = { answers,
         ...(cut && { supply_items: cut.supply_items, requester_blockers: cut.requester_blockers, outside_feed_keys: cut.outside_feed_keys,
-            feed_conflicts: cut.feed_conflicts, find_section_supplies: true }),
+            settled_lanes: cut.settled.lanes, settled_outlets: cut.settled.outlets, feed_conflicts: cut.feed_conflicts, find_section_supplies: true }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometry_data);
     const flows = flowsOf(world, geometry, entities, flows_inputs, flows_data, inserter_filters);
@@ -787,12 +787,13 @@ export function assemble(
         },
         whole: null,
     };
-    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, singleItemFeeders };
+    const settled = { lanes: flows.settled_lanes, outlets: flows.settled_outlets };
+    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders };
     const { units, parts } = partsOf(build, world, geometry, flows, data);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, singleItemFeeders };
+    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders };
 }

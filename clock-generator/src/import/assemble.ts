@@ -67,7 +67,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const inserter_filters = resolveInserterFilters(entities, inputs.inserterFilters);
     const assembled = assemble(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
     if ("kind" in assembled) return assembled;
-    const { build: whole, all_units, products, outside_feed_keys, geometry, lane_drops, singleItemFeeders } = assembled;
+    const { build: whole, all_units, products, outside_feed_keys, geometry, lane_drops, settled, singleItemFeeders } = assembled;
     if (recipe_choices.length) whole.circuit_recipe_choices = recipe_choices;
     // `lane_drops` is of the whole paste: a section no longer has what the others drop onto its lanes
     const withSharedLanes = (build: ImportBuild): ImportBuild => {
@@ -98,7 +98,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             ...inputs, answers: { ...answers, ...inputs.answers }, product,
             ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product } }),
         }, data, worldOf(cut_entities, world_data), paste_notes.filter(note => !removed.has(note.entity_number)), inserter_filters, decoded, {
-            removed, removed_belt_pieces, whole_fluid: whole.fluid_topology, selected_inserters, outside_feed_keys, singleItemFeeders, discovering_products,
+            removed, removed_belt_pieces, whole_fluid: whole.fluid_topology, selected_inserters, outside_feed_keys, settled, singleItemFeeders, discovering_products,
             feed_conflicts: new Map(whole.questions.flatMap(q => q.feed_conflict === undefined ? [] : [[q.key, q.feed_conflict] as const])),
             supply_items: circuitCutSupply(whole, selected_inserters, removed, answers, inputs.answers),
             requester_blockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),

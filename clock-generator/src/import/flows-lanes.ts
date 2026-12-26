@@ -4,7 +4,7 @@ import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause } from './outcome';
 import type { BeltPiece, BuildWorld, PlacedEntity, Point } from './world';
-import { PHYSICAL_LANES, allowsSplitterFeed, compareText, filterLetsThrough, intersect, laneKey, listOf, own, sortedOf, walkBeltLane } from './flows-helpers';
+import { PHYSICAL_LANES, allowsSplitterFeed, compareText, filterLetsThrough, intersect, laneKey, listOf, own, soleOutlet, sortedOf, walkBeltLane } from './flows-helpers';
 import type { CircuitSet, DrillRule, DropHand, FlowQuestion, FlowsData, FlowsEntry, Found, InserterFilter, LaneFlow, LaneSource, RecyclerFlow, SectionSupplies, Tag, UnreadFlow } from './flows-helpers';
 
 export type FlowInserter = { n: number; pickup: Point; drop: Point; source: InserterEnds["source"]; sink: InserterEnds["sink"]; mirror: boolean };
@@ -38,19 +38,28 @@ export interface FlowsSolveContext {
     requesterPickup: (ins: FlowInserter) => boolean;
     line_of_piece: ReadonlyMap<number, number>;
     read_lines: BuildGeometry["lines"];
-    laneReadPieces: (line: BuildGeometry["lines"][number]) => readonly number[];
+    /** By line, the piece where both sides of a merge are read */
+    outlet_of: ReadonlyMap<number, number | undefined>;
     drop_basis: ReadonlyMap<number, BuildGeometry["drops"][number]["line"]["basis"]>;
-    drop_lane_at_outlet: ReadonlyMap<number, 1 | 2>;
     line_takers: ReadonlyMap<number, FlowInserter[]>;
     fuel_takers: ReadonlyMap<number, { piece: number; fuels: ItemRef[] }[]>;
     walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) => void;
     outside_paths: ReadonlySet<string>;
+    unproven_lanes: ReadonlySet<string>;
+    /** In a section, the only lanes that may be settled without their question */
+    may_settle: ReadonlySet<string> | undefined;
     silo_takers: FlowInserter[];
     wired_reach: ReadonlySet<string>;
     wired_reach_other: ReadonlySet<string>;
     belt_chests: number[];
     belt_chest_set: ReadonlySet<number>;
 }
+
+/** The pieces at which a line's lanes are read where no pickup says it */
+export const laneReadPieces = (line: BuildGeometry["lines"][number], outlet_of: FlowsSolveContext["outlet_of"]): readonly number[] => {
+    const outlet = outlet_of.get(line.first);
+    return outlet === undefined ? line.pieces : [outlet];
+};
 
 export interface ClassifyReadLinesState {
     applied: ReadonlyMap<string, ItemRef | null>;
@@ -77,10 +86,12 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
     unread: UnreadFlow[];
     questions: FlowQuestion[];
     mixed_lanes: MixedLaneCause[];
+    settled_lanes: ReadonlySet<string>;
+    settled_outlets: ReadonlyMap<number, number>;
 } {
     const {
-        world, data, reads, whitelist, lets, inserters, read_lines, laneReadPieces,
-        line_takers, fuel_takers, outside_paths, silo_takers, wired_reach, wired_reach_other,
+        world, data, reads, whitelist, lets, inserters, read_lines, outlet_of,
+        line_takers, fuel_takers, outside_paths, unproven_lanes, may_settle, silo_takers, wired_reach, wired_reach_other,
     } = ctx;
     const {
         applied, rejected, lane, dropped, possible_drops, proven_feeds, known_feeds, tags,
@@ -139,9 +150,30 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
     const unread: UnreadFlow[] = [];
     const questions: FlowQuestion[] = [];
     const mixed_lanes: MixedLaneCause[] = [];
+    const settled_lanes = new Set<string>();
+    const settled_outlets = new Map<number, number>();
+    /**
+     * What is dropped onto a lane where the line is taken from or leaves, and after that, without what lies only on
+     * a belt that loads the line from its side. Null where something else can reach the lane, or where the line shows no such place.
+     */
+    const droppedPastSideLoads = (line: BuildGeometry["lines"][number], l: 1 | 2): ItemSet | null => {
+        const outlet = soleOutlet(world, line);
+        const starts = outlet === undefined ? line.pickups.map(pickup => pickup.piece) : [outlet];
+        if (starts.length === 0) return null;
+        const members = new Set(line.pieces);
+        const items = new ItemSet();
+        const seen = new Set<string>();
+        let proven = true;
+        for (const start of starts) walkBeltLane(world, world.piece(start)!, l, seen, (key, piece, at) => {
+            if (at !== l || !members.has(piece.entity_number)) return false;
+            for (const item of dropped.get(key) ?? []) items.add(item);
+            proven &&= !unproven_lanes.has(key) && !unread_fed.has(key) && !wired_reach.has(key) && !drill_reach.has(key);
+        });
+        return proven ? items : null;
+    };
     for (const line of read_lines) {
         const pickup_pieces = line.pickups.map((p) => p.piece);
-        const drop_pieces = laneReadPieces(line);
+        const drop_pieces = laneReadPieces(line, outlet_of);
         const drop_read_at = drop_pieces === line.pieces ? "whole-line" : "outlet";
         const waiting = waitsForDrill(line);
         const pickup_arms = line_takers.get(line.first) ?? [];
@@ -161,6 +193,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
         const fuel_pieces = new Set(fuel.map(taker => taker.piece));
         // fed by a drop or a loader: an answer or a fill on a lane feeds nothing
         const fed = line.pieces.some((p) => [1, 2].some((l) => (dropped.get(laneKey(p, l))?.size ?? 0) > 0));
+        const past_side_loads = PHYSICAL_LANES.map(l => droppedPastSideLoads(line, l));
         for (const l of [1, 2] as const) {
             const key = `lane-item:${line.first}:${l}`;
             const mixed = new Map<string, { items: ItemSet; pieces: number[] }>();
@@ -191,7 +224,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                 return set;
             };
             const at_pick = union(pickup_pieces);
-            const read_at: LaneFlow["read_at"] = at_pick.size > 0 ? "pickup-pieces" : drop_read_at;
+            let read_at: LaneFlow["read_at"] = at_pick.size > 0 ? "pickup-pieces" : drop_read_at;
             const droppedAt = (pieces: readonly number[]) => {
                 const set = new ItemSet();
                 for (const p of pieces) for (const x of dropped.get(laneKey(p, l)) ?? []) set.add(x);
@@ -211,6 +244,8 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             const has_pickup_drop = at_pick_dropped.size > 0;
             const read_drop_at = has_pickup_drop ? pickup_pieces : drop_pieces;
             const found = has_pickup_drop ? at_pick_dropped : droppedAt(read_drop_at);
+            // Read over the whole line, belts that load it from the side bring items that lie on another lane past the load.
+            const past_load = found.size > 1 && !has_pickup_drop && drop_read_at === "whole-line" && (may_settle?.has(key) ?? true) ? past_side_loads[l - 1] : null;
             const possible = new ItemSet((pickup_pieces.length > 0 ? pickup_pieces : read_drop_at)
                 .flatMap(piece => [...(possible_drops.get(laneKey(piece, l)) ?? [])]));
             const unresolved_feed = read_drop_at.some((p) => {
@@ -259,6 +294,15 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                 } else if (found.size === 1 && unresolved_feed) {
                     items = new ItemSet();
                     source = "other-lane";
+                } else if (past_load?.size === 1 || (past_load?.size === 0 && (past_side_loads[2 - l]?.size ?? 0) > 0)) {
+                    items = past_load;
+                    source = past_load.size === 1 ? "drops" : "other-lane";
+                    settled_lanes.add(key);
+                    const outlet = soleOutlet(world, line);
+                    if (outlet !== undefined) {
+                        settled_outlets.set(line.first, outlet);
+                        read_at = "outlet";
+                    }
                 } else if (found.size > 0) {
                     items = found;
                     source = "drops";
@@ -309,7 +353,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             }
         }
     }
-    return { fills, conflicts, lanes, unread, questions, mixed_lanes };
+    return { fills, conflicts, lanes, unread, questions, mixed_lanes, settled_lanes, settled_outlets };
 }
 
 export function findSectionSupplies(
