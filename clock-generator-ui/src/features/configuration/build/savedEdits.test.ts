@@ -6,7 +6,7 @@ import { encodeShareLink } from '@/test/shareLink';
 import { readSavedBuild } from '@/test/savedBuild';
 import { startWorker } from '@/test/simulationWorker';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
-import { duplicateEntity } from '@/utils/configForm/edits';
+import { duplicateEntity, updateDrill } from '@/utils/configForm/edits';
 import { parseSavedForm } from '@/utils/configForm/formConfig';
 import type { ConfigFormData, EntityKind } from '@/utils/configForm/formData';
 import { removeEntity } from '@/utils/configForm/rowEdits';
@@ -59,6 +59,17 @@ describe('a saved build after one edit', () => {
         expect(lost).toEqual([]);
     });
 
+    it.each(SAMPLES.filter(([file]) => (sampleForm(file).drills?.configs ?? []).length > 0))('opens again with another speed bonus of each drill in %s', async file => {
+        const form = sampleForm(file);
+        for (const [index, drill] of form.drills!.configs.entries()) {
+            const edited = updateDrill(form, index, { speed_bonus: drill.speed_bonus + 0.1 });
+            const text = serializeConfig(edited);
+            const { problem, form: opened } = await openSaved(text);
+            expect(problem).toBeNull();
+            expect(serializeConfig(opened as ConfigFormData)).toBe(text);
+        }
+    });
+
     it('is refused by Check with the same words as before', () => {
         const automation = sampleForm('automation-240.json');
         const words = 'A copy has 2 output inserters, and a list of side loads steps by `setpoint.copy_offset`, one copy a step. '
@@ -67,6 +78,8 @@ describe('a saved build after one edit', () => {
             .toEqual([['output_belt.stretches.0.points.0', words], ['output_belt.stretches.1.points.2', words]]);
         expect(checkedWords(removeEntity(sampleForm('iron-plate-80-car-chest.json'), 'chests', 0))).toContainEqual(
             ['drills.configs.0.target.id', 'Drill 1 drops into chest 0, which is not in the configuration']);
+        expect(checkedWords(updateDrill(sampleForm('stone-brick-half-drill-belt.json'), 0, { speed_bonus: 0.1 }))).toContainEqual(
+            ['drills.configs.0.speed_bonus', 'A drill that feeds a belt needs zero speed bonus.']);
     });
 
     it.each(BELT_PICKUP_LAYOUTS)('opens again with the pickup %s, which Check and the engine read as it was saved', async type => {
