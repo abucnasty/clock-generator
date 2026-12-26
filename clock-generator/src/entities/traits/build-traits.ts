@@ -284,14 +284,14 @@ export function laneFactsOfConfig(config: Config): LaneFactsOfBuild {
 
 /**
  * Every entity's traits from the config and the game data, each built once, in the order the registry builds the
- * entities (simulation-context.ts): belts, machines, chests, inserters, drills. Each figure comes from the function the
+ * entities (config-registry.ts): belts, machines, chests, inserters, drills. Each figure comes from the function the
  * entity computes it with. Where a figure follows the prototype's kind (the output block rule, the fuel, the belt speed,
  * the full-hand rule, the belt pickup calibration), the entity reads it from the trait's own function, by the
  * prototype's class and data fields (machine.ts, belt-speed.ts, inserter.ts, and the inserter's pickup transition and
  * belt pickup logic), and the equivalence test holds both to the figures the name and kind branches gave before they were
  * removed.
  *
- * The registry (simulation-context.ts) does not call this: it is built on every trial, from a config made for that
+ * The registry (config-registry.ts) does not call this: it is built on every trial, from a config made for that
  * trial, and each entity builds the few traits it reads itself, by the same functions (a crafting machine's burner is
  * worked out once per prototype, energy.ts). This builds them all for the planner's facts and the tests. This departs
  * from P4 2.1 rule 2 (a trait built once per generation, shared by every trial): later steps must not assume one shared

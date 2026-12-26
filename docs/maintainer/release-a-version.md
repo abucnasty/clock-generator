@@ -52,7 +52,7 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
 
 5. Do not make the record again. The record holds no hash of the text of a clock, and the version of the engine is in
    that text only, so the bump moves no file in `clock-generator/record/`.
-   If the "Record check" of the pull request shows a difference, stop. Do not merge the pull request.
+   If the "Rec summary" of the pull request shows a difference, stop. Do not merge the pull request.
 
 6. If the UAT shows a fault, merge the fix into `master` first. Then copy only that commit to the release branch. Write the
    entry from its description in the section of the version. Push the branch and start its preview.
@@ -99,7 +99,7 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
     ```
 
     The last command brings `CHANGELOG.md` back as `prod` has it. If a different file has a conflict, keep the text of
-    `master`. Then make sure that `git diff --stat origin/master` shows only `CHANGELOG.md` and the four version files.
+    `master`. Then make sure that `git diff --stat origin/master` shows only `CHANGELOG.md` and the three version files.
 
     Make sure that no unreleased line gets lost. The first command shows what `master` changed in the changelog and `prod`
     does not have. If it adds a line below `[Unreleased]`, put that line back there. The second command must then show
