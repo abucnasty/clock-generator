@@ -15,7 +15,7 @@ const CHEST: Record<FillerCell["container"], object> = {
 };
 const partsOf = (cell: FillerCell, ...kinds: Part["kind"][]) => cell.parts.filter(part => kinds.includes(part.kind));
 
-/** The cell as a config, its drills and its inserters numbered in the order the game's were built */
+/** The cell as a config, its drills and its inserters listed and numbered in the order the game's were built */
 export function configOfCell(cell: FillerCell): unknown {
     const inserters = partsOf(cell, "filler", "taker");
     return {
@@ -23,7 +23,7 @@ export function configOfCell(cell: FillerCell): unknown {
         machines: [{id: 1, recipe: {name: "iron-gear-wheel", quality: "normal"}, crafting_speed: 1, productivity: 0}],
         belts: [],
         drills: {configs: partsOf(cell, "drill").map((drill, k) => ({id: k + 1, type: "big-mining-drill", mined_item_name: itemRef(drill.item!),
-            speed_bonus: 5, productivity: 79990, overrides: {enable_control: {mode: "ALWAYS"}}, target: {type: "chest", id: 1}}))},
+            speed_bonus: 5, productivity: (cell.productivity ?? 799.9) * 100, overrides: {enable_control: {mode: "ALWAYS"}}, target: {type: "chest", id: 1}}))},
         chests: [CHEST[cell.container], ...inserters.map(({kind, item}, k) => kind === "taker"
             ? {type: "infinity-chest", id: 10 + k, item_filter: [], remove_unfiltered_items: true}
             : {type: "infinity-chest", id: 10 + k, item_filter: [{item_name: itemRef(item!), request_count: 200}]})],

@@ -556,6 +556,163 @@ fn the_order_in_a_containers_wake_list_is_in_the_repeat_key() {
     assert!(own != key_of(&mut turned), "the other order has another");
 }
 
+fn repeat_key_of(world: &World) -> crate::world::repeat_key::StateKey {
+    let mut key = crate::world::repeat_key::StateKey::default();
+    crate::world::repeat_key::key_into(&mut world.clone(), false, &mut key).unwrap();
+    key
+}
+
+/// A container with the id 1 that big mining drills fill, each with its ore, and an inserter that is held off
+fn with_drills(container: Value, ores: &[&str]) -> (World, usize, usize) {
+    let ore = item(ores[0]);
+    let (mut world, labels) = world_of_config(json!({
+        "setpoint": {"item": item("iron-gear-wheel"), "items_per_second": 1, "copies": 1},
+        "machines": [{"id": 1, "recipe": item("iron-gear-wheel"), "crafting_speed": 1, "productivity": 0}],
+        "chests": [container, {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": ore, "request_count": 100}]}],
+        "inserters": [{"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "chest", "id": 1}, "stack_size": 12}],
+        "drills": {"configs": ores.iter().enumerate().map(|(k, ore)| json!({"id": k + 1, "type": "big-mining-drill",
+            "mined_item_name": item(ore), "speed_bonus": 0, "productivity": 0, "target": {"type": "chest", "id": 1}})).collect::<Vec<_>>()},
+        "belts": []
+    }));
+    let loader = inserter(&labels, "1");
+    world.inserters[loader].control = Control::never();
+    for drill in &mut world.drills { drill.control = Control::always(); }
+    let place = chest_of(&world, loader);
+    (world, loader, place)
+}
+
+fn full_chest_with_drills(drills: usize) -> (World, usize, usize) {
+    let chest = json!({"id": 1, "type": "buffer-chest", "storage_size": 1, "item_filter": item("iron-ore")});
+    let (mut world, loader, place) = with_drills(chest, &vec!["iron-ore"; drills]);
+    let ore = item_by_name(&world, "iron-ore");
+    world.containers[place].insert(ore, 50.0).unwrap();
+    for drill in &mut world.drills { drill.held.add(ore, 6.0); }
+    (world, loader, place)
+}
+
+/// As a taker's hand does: `count` ore out of the chest, then the notice
+fn take_ore(world: &mut World, place: usize, count: f64) {
+    let ore = item_by_name(world, "iron-ore");
+    world.containers[place].take(ore, count).unwrap();
+    world.sched.room_came(place);
+}
+
+fn holds(world: &World) -> Vec<f64> {
+    world.drills.iter().map(|drill| drill.held.get(drill.item)).collect()
+}
+
+/// At the start the last drill listed goes first. A drill whose take did not empty its hold goes to sleep before the
+/// others that act after it, so it keeps its turn; one that ran empty goes to sleep again behind them
+#[test]
+fn of_several_drills_the_longest_in_sleep_fills_first() {
+    let (mut world, _, place) = full_chest_with_drills(3);
+    world.run_tick().unwrap();
+    assert_eq!(world.sched.drill_turns(), vec![(vec![2, 1, 0], vec![])]);
+    take_ore(&mut world, place, 4.0);
+    world.run_tick().unwrap();
+    assert_eq!(holds(&world), [6.0, 6.0, 2.0]);
+    assert_eq!(world.sched.drill_turns(), vec![(vec![2, 1, 0], vec![])]);
+    take_ore(&mut world, place, 10.0);
+    world.run_tick().unwrap();
+    assert_eq!(holds(&world), [4.0, 0.0, 0.0], "one take empties two drills");
+    assert_eq!(world.sched.drill_turns(), vec![(vec![0], vec![2, 1, 0])], "two mine, and one sleeps again");
+    for _ in 0..60 { world.run_tick().unwrap(); }
+    assert_eq!(world.sched.drill_turns(), vec![(vec![0, 2, 1], vec![])], "both mined an ore in one tick");
+    take_ore(&mut world, place, 3.0);
+    world.run_tick().unwrap();
+    assert_eq!(holds(&world), [1.0, 1.0, 1.0], "the first one listed has slept longest");
+}
+
+/// Which drill fills next decides what comes later, so it is in the key, in sleep and awake
+#[test]
+fn the_turns_of_several_drills_at_one_container_are_in_the_repeat_key() {
+    let (awake, _, place) = full_chest_with_drills(2);
+    let mut asleep = awake.clone();
+    asleep.run_tick().unwrap();
+    let room = asleep.sched.sleepers[place].for_room.unwrap();
+    let mut turned = asleep.clone();
+    turned.sched.notify(room);
+    for drill in [0, 1] { turned.sched.drill_sleeps(drill, room); }
+    let mut turned_awake = awake.clone();
+    turned_awake.sched.drill_order.reverse();
+    for (world, turned) in [(asleep, turned), (awake, turned_awake)] {
+        assert!(repeat_key_of(&world) == repeat_key_of(&world.clone()), "a copy has the same key");
+        assert!(repeat_key_of(&world) != repeat_key_of(&turned), "the other order has another");
+        let after = [world, turned].map(|mut world| {
+            take_ore(&mut world, place, 4.0);
+            world.run_tick().unwrap();
+            holds(&world)
+        });
+        assert_eq!(after, [[6.0, 2.0], [2.0, 6.0]]);
+    }
+}
+
+/// A car with one slot for iron ore, which is full, and one for coal, which has room. The iron drills A and B sleep, A the
+/// longest. The coal drill's drop wakes both: whoever acts after it falls asleep again in that tick, before those that
+/// acted ahead of it. So the place of a drill in sleep beside one that is awake is in the key
+#[test]
+fn a_sleeping_drills_place_beside_one_awake_is_in_the_repeat_key() {
+    let filters = [("iron-ore", 1), ("coal", 2)].map(|(ore, slot)| json!({"slot": slot, "item": item(ore)}));
+    let blocked = (3..=80).map(|slot| json!({"slot": slot, "blocked": true}));
+    let car = json!({"id": 1, "type": "car", "slot_filters": filters.into_iter().chain(blocked).collect::<Vec<_>>()});
+    let (mut world, _, place) = with_drills(car, &["iron-ore", "iron-ore", "coal"]);
+    let [iron, coal] = ["iron-ore", "coal"].map(|ore| item_by_name(&world, ore));
+    world.containers[place].insert(iron, 50.0).unwrap();
+    for (drill, (ore, count)) in [(iron, 6.0), (iron, 4.0), (coal, 1.0)].into_iter().enumerate() { world.drills[drill].held.add(ore, count); }
+    let room = world.sched.sleepers[place].for_room.unwrap();
+    for drill in [0, 1] { world.sched.drill_sleeps(drill, room); }
+    let [ahead, behind] = [[0, 1, 2], [0, 2, 1]].map(|order| {
+        let mut world = world.clone();
+        world.sched.drill_order = order.to_vec();
+        world
+    });
+    assert!(repeat_key_of(&ahead) != repeat_key_of(&behind));
+    let after = [ahead, behind].map(|mut world| {
+        world.run_tick().unwrap();
+        take_ore(&mut world, place, 4.0);
+        world.run_tick().unwrap();
+        holds(&world)[..2].to_vec()
+    });
+    assert_eq!(after, [[2.0, 4.0], [6.0, 0.0]]);
+}
+
+/// A drill alone at its container has nobody to take turns with: its place beside a waiting inserter changes nothing later
+#[test]
+fn a_lone_drills_place_in_the_wake_list_is_not_in_the_repeat_key() {
+    let (mut world, loader, place) = full_chest_with_drills(1);
+    world.run_tick().unwrap();
+    let room = world.sched.sleepers[place].for_room.unwrap();
+    let loader = world.sched.member_of[loader];
+    let [mut drill_first, mut loader_first] = [world.clone(), world.clone()];
+    drill_first.sched.register_entry(loader, &[room]);
+    loader_first.sched.notify(room);
+    loader_first.sched.register_entry(loader, &[room]);
+    loader_first.sched.drill_sleeps(0, room);
+    assert_ne!(drill_first.sched.sleepers_on(room), loader_first.sched.sleepers_on(room));
+    assert!(repeat_key_of(&drill_first) == repeat_key_of(&loader_first));
+}
+
+/// A car has one wake list, so what one drill drops wakes the other, which finds no room. Each still acts once a tick
+#[test]
+fn a_drill_that_another_ones_drop_wakes_at_a_car_acts_once_a_tick() {
+    let filters = [("iron-ore", 1), ("coal", 2)].map(|(ore, slot)| json!({"slot": slot, "item": item(ore)}));
+    let blocked = (3..=80).map(|slot| json!({"slot": slot, "blocked": true}));
+    let car = json!({"id": 1, "type": "car", "slot_filters": filters.into_iter().chain(blocked).collect::<Vec<_>>()});
+    for ores in [["iron-ore", "coal"], ["coal", "iron-ore"]] {
+        let (mut world, _, place) = with_drills(car.clone(), &ores);
+        let [iron, coal] = ["iron-ore", "coal"].map(|ore| world.drills.iter().position(|d| world.items[d.item].name == ore).unwrap());
+        let ore = world.drills[iron].item;
+        world.containers[place].insert(ore, 50.0).unwrap();
+        world.drills[iron].held.add(ore, 6.0);
+        for _ in 0..600 { world.run_tick().unwrap(); }
+        let drill = &world.drills[coal];
+        assert!(drill.results_placed > 10.0);
+        let mined = drill.results_placed + drill.held.get(drill.item) + drill.progress;
+        assert!((mined - 600.0 * drill.step).abs() < 1e-6, "{mined}");
+        assert_eq!((world.drills[iron].held.get(ore), world.drills[iron].results_placed), (6.0, 0.0));
+    }
+}
+
 /// A run that goes on from a copy, as from a finished warm-up, does what the run itself does
 #[test]
 fn a_copy_keeps_who_sleeps_at_a_container() {

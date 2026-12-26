@@ -369,7 +369,8 @@ impl World {
     /// Advance the tick and read the drills' controls.
     /// Run the inserter update list, wakes and recorders, then update the machines in order, their notices delivered at
     /// the end of the pass, the last visited machine's first.
-    /// Let the drills drop and mine after the takes and crafts have freed room. Observe the drills and finish controls.
+    /// Let the drills drop and mine after the takes and crafts have freed room, of several at one container the longest in
+    /// sleep first. Observe the drills and finish controls.
     pub fn run_tick(&mut self) -> Result<(), String> {
         self.tick += 1;
         if let Some(timeline) = self.sched.fluid_timeline.as_mut() {
@@ -549,11 +550,14 @@ impl World {
         let pass = self.machine_pass();
         self.sched.deliver_machine_pass();
         pass?;
-        for d in 0..self.drills.len() {
+        // the takes of this tick have put the drills they woke in front. What a drill drops into a car can wake another
+        // one, which then acts first from the next tick on, so the order is copied (empty where no drills share a container)
+        let order = self.sched.drill_order.clone();
+        assert!(order.is_empty() || order.len() == self.drills.len(), "every drill has a place in the order");
+        for place in 0..self.drills.len() {
+            let d = order.get(place).copied().unwrap_or(place);
             self.run_drill_with_control(d, self.wakes.drill_controls[d])?;
         }
-        // every drill has acted, in the order of the configuration, whoever was woken
-        self.sched.woken_drills.clear();
         self.finish_controls();
         Ok(())
     }
