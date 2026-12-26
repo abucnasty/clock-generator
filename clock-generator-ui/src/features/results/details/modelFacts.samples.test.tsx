@@ -28,7 +28,13 @@ const detailsOf = async (...args: Parameters<typeof generatedClock>) => modeledD
 describe('what the model checks say of a generated clock', () => {
     it('names a kick start only where a craft gives back the ingredient it takes', async () => {
         expect(await detailsOf(ironOreVoider)).not.toContain('kick start');
-        expect(await detailsOf(agricultural)).toMatch(/gets a kick start of \d+ pentapod-egg/);
+        // the machines of the sample take 84 each (the engine's cap: stack 20 and insertion limit 7, + 64), not the 200 asked
+        const text = await detailsOf(agricultural);
+        expect(text.match(/gets a kick start of \d+ pentapod-egg/g)).toEqual(['gets a kick start of 84 pentapod-egg', 'gets a kick start of 84 pentapod-egg']);
+        expect(await detailsOf(agricultural, config => ({ ...config, overrides: { ...config.overrides, kick_start_items: 50 } }))).toContain('gets a kick start of 50 pentapod-egg');
+        // a request for 0 makes no clock here (the loop never starts), so there is no line to show
+        const none = await send({ type: 'plan', runId: 1, config: { ...parseConfigFromJson(agricultural), overrides: { ...parseConfigFromJson(agricultural).overrides, kick_start_items: 0 } } as Config, streamLogs: false });
+        expect((none as PrimaryCompletedResponse).primary).toBeNull();
     }, 60_000);
 
     const ON_BELT = 'the drop positions in your build are used, and all';

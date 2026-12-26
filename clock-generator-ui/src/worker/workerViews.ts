@@ -169,9 +169,12 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
                 // the engine's looping ingredients (`Machine.looping_ingredients`): a craft makes at least as much as it takes
                 kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
                     const outputs = facts.outputs ?? [{ item_name: facts.output_item, amount_per_craft: facts.output_per_craft }];
+                    const asked = config.overrides?.kick_start_items ?? clock_generator.DEFAULT_KICK_START_ITEMS;
+                    // what the machine really receives: the engine's own cap (kickStartTaken), and none when it receives nothing
                     return facts.inputs.filter(input => outputs.some(output => sameItem(output.item_name, input.item_name) && output.amount_per_craft >= input.amount_per_craft))
                         .map(input => ({ machineId: entity_id, item: input.item_name,
-                            items: config.overrides?.kick_start_items ?? clock_generator.DEFAULT_KICK_START_ITEMS }));
+                            items: clock_generator.kickStartTaken(input.item_name, input.automated_insertion_limit, asked) }))
+                        .filter(seed => seed.items > 0);
                 }),
                 outputDrops: [...new Set(config.inserters.filter(ins => ins.sink.type === 'belt').map(ins => ins.sink.id))]
                     .map(belt_id => {
