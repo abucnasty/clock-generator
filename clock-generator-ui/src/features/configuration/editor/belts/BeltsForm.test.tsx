@@ -3,7 +3,7 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import data from 'clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { beltPickupSinkRefusal, ConfigSchema, FactorioDataService, byProductRuleOf, laneFactsOfConfig } from 'clock-generator/browser';
+import { beltPickupSinkRefusal, beltsReadForSharing, ConfigSchema, FactorioDataService, byProductRuleOf, laneFactsOfConfig } from 'clock-generator/browser';
 import { fluidRateBeltConfig } from 'clock-generator/test-data';
 import automation from 'clock-generator/resources/config-samples/science/automation/automation-240.json';
 import metallurgic from 'clock-generator/resources/config-samples/science/metallurgic/metallurgic-45.json';
@@ -14,6 +14,7 @@ import { addBelt } from '@/utils/configForm/edits';
 import { LANE_CONSUMPTION_TOOLTIP, type BeltFormData, type ConfigFormData, type InserterFormData } from '@/utils/configForm/formData';
 import { byProductForm } from '@/test/byProductBuild';
 import { configurationActions, configured } from '@/test/configured';
+import { suppliedBeltConfig } from '@/test/suppliedBelt';
 import { draftLaneFactsOf, formLaneFactsOf, type FormLaneFacts } from '@/utils/laneFacts';
 import { laneRolesAnswer } from '@/worker/laneRoles';
 import { ChestsForm } from '../../list/ChestsForm';
@@ -46,7 +47,7 @@ const MILITARY = military;
 const pageFactsOf = (form: ConfigFormData) => {
     const config = formDataToConfig(form);
     try {
-        return formLaneFactsOf(config, laneRolesAnswer(config, laneFactsOfConfig(config)));
+        return formLaneFactsOf(config, laneRolesAnswer(config, laneFactsOfConfig(config), undefined, beltsReadForSharing(config)));
     } catch {
         return formLaneFactsOf(config, null);
     }
@@ -54,7 +55,7 @@ const pageFactsOf = (form: ConfigFormData) => {
 /** The facts the page shows: the roles as the worker answers them, the rest from the light entry */
 const factsOf = (form: ConfigFormData) => {
     const config = formDataToConfig(form);
-    return formLaneFactsOf(config, laneRolesAnswer(config, laneFactsOfConfig(config)));
+    return formLaneFactsOf(config, laneRolesAnswer(config, laneFactsOfConfig(config), undefined, beltsReadForSharing(config)));
 };
 const withoutEnds = (form: ConfigFormData): ConfigFormData => ({ ...form, belts: form.belts.map(belt => ({ ...belt,
     lanes: belt.lanes.map(({ lane_end: _end, ...lane }) => { void _end; return lane; }) as BeltFormData['lanes'] })) });
@@ -242,6 +243,26 @@ describe('the sharing of an empty lane', () => {
         const { user } = showBelts(form);
         await openLanes(user, 2);
         expect(combo('Sharing, Belt 2, lane 2')).not.toBeNull();
+    });
+
+    it('is asked where an inserter from outside the build drops straight onto an input belt, and the belt is shared until it is per copy', async () => {
+        const { user, unmount } = showBelts(configToFormData(suppliedBeltConfig()));
+        expect(screen.getByText('input belt · the 2 copies share it')).toBeDefined();
+        await openLanes(user, 1);
+        expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Shared, not stated');
+        unmount();
+        const { user: other } = showBelts(configToFormData(suppliedBeltConfig({ empty_sharing: 'per_copy' })));
+        expect(screen.getByText('input belt · each copy has its own')).toBeDefined();
+        await openLanes(other, 1);
+        expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Per copy');
+    });
+
+    it('is not asked on the same belt when it is only taken from', async () => {
+        const { user } = showBelts(configToFormData(suppliedBeltConfig({ supplied: false })));
+        expect(screen.getByText('input belt · each copy has its own')).toBeDefined();
+        await openLanes(user, 1);
+        expect(combo('Sharing, Belt 1, lane 1')).not.toBeNull();
+        expect(combo('Sharing, Belt 1, lane 2')).toBeNull();
     });
 });
 

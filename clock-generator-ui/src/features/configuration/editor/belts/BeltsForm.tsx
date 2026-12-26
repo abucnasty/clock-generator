@@ -63,9 +63,11 @@ function BeltsFormComponent({
     const context = useContext(ConfigurationFocusContext);
     const focus = context?.target;
     const input_ends = inputLaneEnds(lane_facts);
-    // an empty lane has the role of the other lane and is nobody's, so the lanes with an item say who shares the belt
-    const roleLine = (belt: BeltFormData) => beltRoleLine(belt.lanes.flatMap((lane, index) =>
-        lane.ingredient === null ? [] : [lane_facts?.of(belt.id, index + 1 as 1 | 2)]), copies);
+    // an empty lane has the role of the other lane and is nobody's, so it says who shares the belt only where the drop spacing reads it
+    const roleLine = (belt: BeltFormData) => beltRoleLine(belt.lanes.flatMap((lane, index) => {
+        const fact = lane_facts?.of(belt.id, index + 1 as 1 | 2);
+        return lane.ingredient === null && !fact?.drop_spacing ? [] : [fact];
+    }), copies);
     const { itemLabel } = useGameNames();
     const lanes = belts.flatMap(belt => belt.lanes);
     const common = belts.length === 0 ? [] : [
@@ -227,8 +229,8 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
             // an inserter takes from it, or it states an end; never beside a consumption rate, which makes the end infinite
             const end_shown = lane.consumption_per_second === undefined && (isTakenLane(fact) || lane.lane_end !== undefined);
             const supply_shown = isTakenLane(fact) || lane.supply_rate !== undefined;
-            // an empty lane is nobody's, except where the build drops onto its belt: the drop spacing reads the sharing of both lanes
-            const sharing_asked = lane.ingredient !== null || engine?.role === 'output' || engine?.role === 'buffer';
+            // an empty lane is nobody's, except where the build drops onto its belt or the drop spacing reads the sharing of both lanes
+            const sharing_asked = lane.ingredient !== null || engine?.role === 'output' || engine?.role === 'buffer' || engine?.drop_spacing === true;
             // never an empty field: where the engine cannot give the lane's facts, only a stated sharing shows
             const sharing_shown = (copies > 1 && engine !== undefined && sharing_asked) || lane.sharing !== undefined;
             const by_product = belt.strategy === 'export' && fact?.by_product ? lane.ingredient : null;

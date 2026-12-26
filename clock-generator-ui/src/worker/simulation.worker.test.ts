@@ -43,6 +43,7 @@ import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import type { LaneRoleOfLane, PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
+import { suppliedBeltConfig } from '../test/suppliedBelt';
 import { byProductForm } from '../test/byProductBuild';
 import type { ClockAlternativeView } from './resultTypes';
 import { partOf } from '@/test/testPart';
@@ -2478,6 +2479,25 @@ if (part === 'main') describe('the lane roles query', () => {
         };
         expect(await byProductsOf('jelly')).toEqual([[4, 1]]);
         expect(await byProductsOf('jellynut-seed')).toEqual([]);
+    });
+
+    it('tells the lanes of a belt whose drop spacing reads their sharing, as the note on it changes with them', async () => {
+        const answersOf = async (config: Config) => {
+            const roles = await queryWorker(7, { kind: 'lane-roles', config });
+            const coverage = await queryWorker(8, { kind: 'inserter-coverage', config });
+            if (roles.type !== 'answer' || coverage.type !== 'answer') throw new Error(JSON.stringify([roles, coverage]));
+            return { read: (roles.answer as LaneRoleOfLane[]).map(lane => lane.drop_spacing), note: (coverage.answer as LiveCoverage).dropRoom };
+        };
+        const unstated = await answersOf(suppliedBeltConfig());
+        expect(unstated.note).toContain('the hands of the 2 copies fit between each other on the iron plate belt (belt 1)');
+        expect(unstated.read).toEqual([true, true]);
+        expect(await answersOf(suppliedBeltConfig({ empty_sharing: 'per_copy' }))).toEqual({ read: [true, true], note: null });
+        // no straight drop, and copies that stand across the belt: the sharing of the empty lane changes nothing
+        for (const fields of [{ supplied: false }, { copy_offset: { x: 0, y: 9 } }]) {
+            const answers = await answersOf(suppliedBeltConfig(fields));
+            expect(answers).toEqual({ read: [undefined, undefined], note: null });
+            expect(await answersOf(suppliedBeltConfig({ ...fields, empty_sharing: 'per_copy' }))).toEqual(answers);
+        }
     });
 
     it('fails, so that the page shows no role, where a machine has no recipe yet', async () => {

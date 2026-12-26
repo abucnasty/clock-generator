@@ -507,7 +507,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return clock_generator.repeatedUnitStructure(query.source);
         case 'lane-roles':
             return laneRolesAnswer(query.config, clock_generator.laneFactsOfConfig(query.config),
-                query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined);
+                query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined,
+                clock_generator.beltsReadForSharing(query.config));
         case 'saved-config':
             return savedConfig(query.config);
         case 'config-file':

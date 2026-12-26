@@ -526,6 +526,8 @@ export interface LaneRoleOfLane {
     role: LaneRole | null;
     /** Its item is a by-product of the build, so a rate it states has no effect */
     by_product?: true;
+    /** The drop spacing of the copies reads the sharing of both lanes of its belt */
+    drop_spacing?: true;
 }
 
 
