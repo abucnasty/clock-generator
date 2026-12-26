@@ -643,20 +643,21 @@ describe("the rule \"kept-lists\" at a container", () => {
 });
 
 /**
- * Inserters over a turbo belt of iron plates (a stack of 4 a place) and copper plates (single ones), into machine:1. inserter:9 takes
- * a stack of the plates in the ticks of `takes`, and the line then closes the gap in the two ticks after it
+ * Inserters over a turbo belt of iron plates and copper plates in stacks of 4, into machine:1. inserter:9 takes a stack of the plates in
+ * the ticks of `takes`, or what `taken` says, and the line closes the gap of an emptied stack in the two ticks after it
  */
 describe("an inserter that waits for items at a belt", () => {
     const TICKS = 24, EMPTY = new Array<number>(TICKS).fill(0), PART = EMPTY.map(() => 1), ASLEEP = EMPTY.map(() => SOURCE);
     const line = (index: number, takers: string[], flows = false) => ({ line_id: `belt:1:${index}`, speed: 32, stack_size: 4,
         item: itemRef(index === 0 ? "iron-plate" : "copper-plate"), takers, flows });
-    const wakesOf = ({ takes = [], starts = [], waiting = [withHand(ASLEEP, EMPTY)], lane = 0, flows = false }: {
-        takes?: number[]; starts?: number[]; waiting?: WatchingInserter[]; lane?: number; flows?: boolean }) => {
+    const wakesOf = ({ takes = [], taken = Object.fromEntries(takes.map(tick => [tick, 4])), starts = [], waiting = [withHand(ASLEEP, EMPTY)], lane = 0, flows = false, hand_size = 4 }: {
+        takes?: number[]; taken?: Record<number, number>; hand_size?: number; starts?: number[]; waiting?: WatchingInserter[]; lane?: number; flows?: boolean }) => {
         const belt_lines = [0, 1].map(index => line(index, index === lane ? ["inserter:9"] : [], flows && index === lane));
         const ends = { source_machine_id: null, sink_machine_id: "machine:1", belt_lines };
-        // its hand has the stack for one tick
-        const held = EMPTY.map((_, tick) => takes.includes(tick) ? 4 : 0);
-        const taker = withHand(held.map(() => WORKING), held, { ...ends, inserter_id: "inserter:9", sink_machine_id: null,
+        // its hand has what it took until it takes nothing for a tick
+        let hand = 0;
+        const held = EMPTY.map((_, tick) => hand = tick in taken ? hand + taken[tick] : 0);
+        const taker = withHand(held.map(() => WORKING), held, { ...ends, inserter_id: "inserter:9", sink_machine_id: null, handSizeOf: () => hand_size,
             held_item: held.map(count => count > 0 ? itemRef(lane === 0 ? "iron-plate" : "copper-plate") : null) });
         const arms = waiting.map((it, index) => ({ ...it, ...ends, inserter_id: `inserter:${index + 1}` }));
         const woken: [string, number, string, string][] = [];
@@ -674,6 +675,17 @@ describe("an inserter that waits for items at a belt", () => {
             expect(wakesOf({ waiting, lane, takes: [5, 7] }).woken).toEqual([byBelt(6)]);
             expect(wakesOf({ waiting, lane, takes: [5, 15] }).woken).toEqual([byBelt(6), byBelt(16)]);
         }
+    });
+
+    it.each<[string, number, Record<number, number>, number[]]>([
+        ["a take that leaves a part of a stack", 3, { 5: 3 }, []],
+        ["the next hand takes the part left, and a part of the next stack", 3, { 5: 3, 10: 1, 11: 2 }, [11]],
+        ["hands of 3 one after another", 3, { 5: 3, 10: 1, 11: 2, 15: 2, 16: 1, 20: 3 }, [11, 16, 21]],
+        ["a stack taken in four takes", 1, { 5: 1, 8: 1, 11: 1, 14: 1 }, [15]],
+        ["a whole stack and a part of the next, then what is left of it", 7, { 5: 4, 6: 3, 15: 1 }, [6, 16]],
+        ["a part from before the recording, which leaves room in the hand", 3, { 5: 2, 6: 1, 10: 3 }, [6, 11]],
+    ])("wakes with the first step after a stack is emptied: %s", (_, hand_size, taken, wakes) => {
+        expect(wakesOf({ taken, hand_size }).woken).toEqual(wakes.map(tick => byBelt(tick)));
     });
 
     it("never sleeps at a lane that flows without a stop, so neither the belt nor its machine wakes it", () => {

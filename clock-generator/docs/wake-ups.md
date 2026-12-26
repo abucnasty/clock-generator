@@ -72,7 +72,7 @@ An inserter that waits for items at a belt goes to sleep only while both lanes a
 - **Switched off in its sleep with an empty hand,** it is woken by the run of the belt all the same, and its machine does not wake it after that. No row of the recording shows the tick. The count takes the first step, as for one that is on.
 - **A machine that takes nothing at all** (its output is at the block) is another case: the inserter shows "waiting for space in destination" and sleeps without a look at the belt (metallurgic science, below). The count lets only the machine wake it.
 
-The count reads the runs of a belt off the takes. A take of whole stacks in tick `t` leaves a gap, and the lane makes its first step in tick `t + 1`. A take of less than a stack leaves none. A lane that flows without a stop never lets an inserter sleep and never wakes one.
+The count reads the runs of a belt off the takes. A take that empties a stack in tick `t` leaves a gap, and the lane makes its first step in tick `t + 1`. A take of a part of a stack leaves the rest standing and no gap, and the later take of that rest does. A lane that flows without a stop never lets an inserter sleep and never wakes one.
 
 Assumed, not recorded:
 
@@ -85,11 +85,12 @@ Assumed, not recorded:
 What the count cannot know. It takes each lane as one line, as the simulator does:
 
 - a belt that is started by a drop;
+- which stack a take is from, where a hand took a part of one before. A take that leaves room in the hand emptied its stack. For any other the count follows what each inserter left: first a rest of just the size it takes, then the last rest with more. A rest that lay there before the recording began, or that another inserter left, can put a step on another take;
 - a taker further down the belt than the inserter. The count takes its take as one that starts the lane, like every other;
 - the places where the game splits a lane: drops, side loads, underground belts and splitters;
 - takes by other copies of the build.
 
-In a recording of the game the count needs the config and the match of its entities, since the lanes come from the config. It then reads the takes off the recorded hands of the matched inserters. It cannot read the takes of other inserters there, nor a drop that starts the belt.
+In a recording of the game the count needs the config and the match of its entities, since the lanes come from the config. It then reads the takes off the recorded hands of the matched inserters. It cannot read the takes of other inserters there, nor a drop that starts the belt. A recording holds no quality of the items in a hand, so two lanes with one item in two qualities are not told apart.
 
 #### Observed in the game at a switch-off, in one tick, and on two lists
 

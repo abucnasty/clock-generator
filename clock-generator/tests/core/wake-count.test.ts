@@ -129,6 +129,46 @@ test('the wakeups by a belt come in the tick after a take from it, and are count
     }
 });
 
+test('hands that take a part of a stack start their belt with the take of the rest, and are counted alike', () => {
+    const gear = itemRef('iron-gear-wheel'), plate = itemRef('iron-plate'), circuit = itemRef('electronic-circuit');
+    const ALWAYS = { enable_control: { mode: 'ALWAYS' } }, chest = (id: number) => ({ type: 'chest', id }), machine = (id: number) => ({ type: 'machine', id });
+    const config = ConfigSchema.parse({
+        setpoint: { item: gear, items_per_second: 1, copies: 1 },
+        // machine 2 gets few cables, so inserter 2 waits at the belt with its machine full of plates
+        machines: [{ id: 1, recipe: gear, crafting_speed: 1, productivity: 0 }, { id: 2, recipe: circuit, crafting_speed: 1, productivity: 0 }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: plate, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+        chests: [
+            { id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+            { id: 2, type: 'infinity-chest', item_filter: [{ item_name: itemRef('copper-cable'), request_count: 200 }] },
+        ],
+        inserters: [
+            // a hand of 3 over stacks of 4: no take is a whole stack
+            { id: 1, source: { type: 'belt', id: 1 }, sink: machine(1), stack_size: 3, overrides: ALWAYS },
+            { id: 2, source: { type: 'belt', id: 1 }, sink: machine(2), stack_size: 3, overrides: ALWAYS },
+            { id: 3, source: machine(1), sink: chest(1), stack_size: 1, overrides: ALWAYS },
+            { id: 4, source: machine(2), sink: chest(1), stack_size: 1, overrides: ALWAYS },
+            { id: 5, source: chest(2), sink: machine(2), stack_size: 3 },
+        ],
+    });
+    const long_run = longRunOf({ config, windows: windowMap({ 'inserter:5': [{ start: 0, end: 3 }] }), period: 600 }, 'full');
+    const span = long_run.rateObservation(), counts = longRunCounts(span, config, long_run.wake_count);
+    expect(wakeCountOver(long_run.wake_count?.count, span)).toBeDefined();
+    expect(counts).toStrictEqual(longRunCounts(span, config, undefined));
+    const taker = span.stock.inserters.find(it => it.inserter_id === 'inserter:1')!.held;
+    const takes = taker.map((held, tick) => tick === 0 ? 0 : Math.max(0, held - taker[tick - 1]));
+    expect(Math.max(...takes)).toBeLessThan(4);
+    const woken: number[] = [];
+    wakeUpsOfStock(span.stock, inserterEnds(config), span.from_tick, (id, tick, _end, by) => { if (id === 'inserter:2' && by === 'belt') woken.push(tick); });
+    expect(woken.length).toBeGreaterThan(2);
+    // inserter 1 takes 4 and a half stacks in 180 ticks. From its first takes, 2 and 1 items, the lane began with a part of 2, so
+    // the plates taken so far are 2 more than whole stacks whenever a stack is emptied
+    expect(takes.filter(count => count > 0).slice(0, 2)).toEqual([2, 1]);
+    let sum = 0;
+    const emptied = takes.map(count => (sum += count) % 4 === 2 && count > 0);
+    const expected = emptied.flatMap((is, tick) => is && tick >= span.from_tick && tick + 1 < span.to_tick && !emptied[tick - 1] && !emptied[tick - 2] ? [tick + 1] : []);
+    expect(woken).toEqual(expected);
+});
+
 test('an inserter that waits for items at a rocket silo is woken by the drops there, and is counted alike', async () => {
     // a clock given by hand: the one the record selects has no wakeup at the silo
     const windows = windowMap(Object.fromEntries([

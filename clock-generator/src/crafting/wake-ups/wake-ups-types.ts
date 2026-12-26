@@ -306,10 +306,11 @@ export interface PreparedInserter {
 }
 
 
-/** The hand of an inserter after each tick: how many items, and which */
+/** The hand of an inserter after each tick: how many items, and which; and the most it holds of an item */
 export interface TakerHand {
     readonly held: readonly number[];
     readonly held_item?: readonly (ItemRef | null)[];
+    readonly handSizeOf?: (item_name: ItemRef) => number;
 }
 
 
@@ -339,8 +340,11 @@ export interface KeptListsAlarms {
     joined?: ReadonlyMap<string, Int32Array>;
     /** Every inserter's hand after each tick: the takes that move the belt lines (`BeltLineTakers`) */
     readonly hands: ReadonlyMap<string, TakerHand>;
-    /** Per belt line, whether it is moving in each tick after the belt's part of it (`lineMovingOf`), worked out once */
-    readonly line_moving: Map<string, Uint8Array>;
+    /**
+     * Per belt line, worked out once: whether it is moving in each tick after the belt's part of it (`lineMovingOf`), and per
+     * taker with a recorded hand the stacks it emptied in each tick (`stacksEmptied`)
+     */
+    readonly line_runs: Map<string, { readonly moving: Uint8Array; readonly emptied: ReadonlyMap<string, Uint8Array> }>;
     /** Per inserter, what the rule reads of it (`preparedOf`), worked out once */
     readonly prepared: Map<WatchingInserter, PreparedInserter>;
 }

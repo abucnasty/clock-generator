@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
+import { ConfigSchema } from "../config/schema";
 import type { WakeListener } from "../crafting/wake-ups/wake-ups";
 import type { EntityMatch } from "./entity-matching";
 import { parseRecording } from "./recording";
@@ -78,4 +79,29 @@ test("a part hand from a container is woken by the machine it puts into, one fro
     const events: Parameters<WakeListener>[] = [];
     wakeUpsOfRecording(voider, match, 0, 6, config, (...event) => events.push(event));
     expect(events).toEqual([["inserter:1", 4, "sink", "machine"]]);
+});
+
+test("a recorded take of a rare item, whose quality the recording does not hold, moves its belt lane", () => {
+    // both inserters take rare iron plates from one lane into a machine each: the second has a take in tick 5, the first waits
+    const plate = { name: "iron-plate", quality: "rare" }, gear = { name: "iron-gear-wheel", quality: "rare" };
+    const config = ConfigSchema.parse({
+        setpoint: { item: gear, items_per_second: 1, copies: 1 },
+        machines: [1, 2].map(id => ({ id, recipe: gear, crafting_speed: 1, productivity: 0 })),
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: plate, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+        inserters: [1, 2].map(id => ({ id, source: { type: "belt", id: 1 }, sink: { type: "machine", id }, stack_size: 4 })),
+    });
+    const arm = (id: number, held_count: number[], held_item: [number, string][], status: [number, string][]) => ({
+        id, name: "stack-inserter", source: { type: "belt", id: 1 }, sink: { type: "machine", id }, stack_size: 4, samples: { held_count, held_item, status },
+    });
+    const taken = parseRecording({
+        format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 8, config: { inserters: [], belts: [] }, machines: [],
+        inserters: [
+            arm(1, [0, 0, 0, 0, 0, 0, 0, 0], [[0, ""]], [[0, "waiting_for_source_items"]]),
+            arm(2, [0, 0, 0, 0, 0, 4, 4, 4], [[0, ""], [5, "iron-plate"]], [[0, "working"]]),
+        ],
+    });
+    const match = { ...matchWith([]), inserters: new Map([[1, 1], [2, 2]]), unmatched_recorded_inserters: [] };
+    const events: Parameters<WakeListener>[] = [];
+    wakeUpsOfRecording(taken, match, 0, 8, config, (...event) => events.push(event));
+    expect(events).toEqual([["inserter:1", 6, "source", "belt"]]);
 });

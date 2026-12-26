@@ -61,9 +61,15 @@ function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): Prepar
         }
     }
     const lines = (inserter.belt_lines ?? []).map(line => {
-        let moving = alarms.line_moving.get(line.line_id);
-        if (moving === undefined) alarms.line_moving.set(line.line_id, moving = lineMovingOf(line, alarms.hands, alarms.to_tick));
-        return moving;
+        let run = alarms.line_runs.get(line.line_id);
+        if (run === undefined) {
+            const emptied = new Map(line.takers.flatMap(id => {
+                const hand = alarms.hands.get(id);
+                return hand === undefined ? [] : [[id, stacksEmptied(line, hand, alarms.to_tick)] as const];
+            }));
+            alarms.line_runs.set(line.line_id, run = { emptied, moving: lineMovingOf(line, [...emptied.values()], alarms.to_tick) });
+        }
+        return run.moving;
     });
     const belt_moving = lines.length === 0 ? null : lines.reduce(eitherOf);
     const prepared: PreparedInserter = { off, watched, waits, taken_by, sink_changed, source_changed, drill_dropped, sink_drill_dropped, emptied, belt_moving, hand_sizes: new ItemMap() };
@@ -72,24 +78,52 @@ function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): Prepar
 }
 
 
-/** The stacks of a belt line that a hand emptied in the tick: a take of another item is one from the other line, one of less than a stack none */
-function stacksTaken(line: BeltLineTakers, { held, held_item }: TakerHand, tick: number): number {
-    const taken = held[tick] - held[tick - 1];
-    if (!(taken >= line.stack_size)) return 0;
-    const item = held_item?.[tick];
-    return line.item != null && item != null && !sameItem(line.item, item) ? 0 : Math.floor(taken / line.stack_size);
+/**
+ * The stacks of a belt line that a hand emptied, per tick. A take of less than a stack leaves the rest standing, and the take of
+ * that rest empties the stack. A take that leaves room in the hand emptied its stack too, also a rest from before the recording.
+ * Which stack another take is from the hand does not say: it is taken to be the rest of just that size which this inserter
+ * left, else the last one it left that has more, else a whole stack. A take of another item is one from the other line
+ */
+function stacksEmptied(line: BeltLineTakers, { held, held_item, handSizeOf }: TakerHand, to_tick: number): Uint8Array {
+    const emptied = new Uint8Array(Math.max(1, to_tick));
+    const rests: number[] = [];
+    for (let tick = 1; tick < to_tick; tick++) {
+        const taken = held[tick] - held[tick - 1];
+        if (!(taken > 0)) continue;
+        const item = held_item?.[tick];
+        if (line.item != null && item != null && !sameItem(line.item, item)) continue;
+        emptied[tick] = Math.floor(taken / line.stack_size);
+        const part = taken % line.stack_size;
+        if (part === 0) continue;
+        let at = rests.lastIndexOf(part);
+        if (at < 0 && item != null && handSizeOf !== undefined && held[tick] < handSizeOf(item)) {
+            // a rest not known here, so the ones known are not to be trusted
+            rests.length = 0;
+            emptied[tick]++;
+            continue;
+        }
+        if (at < 0) {
+            at = rests.length - 1;
+            while (at >= 0 && rests[at] < part) at--;
+        }
+        if (at < 0) rests.push(line.stack_size - part);
+        else if ((rests[at] -= part) === 0) {
+            rests.splice(at, 1);
+            emptied[tick]++;
+        }
+    }
+    return emptied;
 }
 
 
 /**
  * Whether a belt line is moving in each tick after the belt's part of it, before the inserters: a moving line closes its
- * gap by its speed, and stops in the first tick no gap is left; the takes of a tick then add a stack of gap each, so the first
- * step comes in the tick after a take. A line that flows moves in every tick
+ * gap by its speed, and stops in the first tick no gap is left; the stacks `emptied` in a tick then add a stack of gap each, so
+ * the first step comes in the tick after a stack is emptied. A line that flows moves in every tick
  */
-function lineMovingOf(line: BeltLineTakers, hands: ReadonlyMap<string, TakerHand>, to_tick: number): Uint8Array {
+function lineMovingOf(line: BeltLineTakers, emptied: readonly Uint8Array[], to_tick: number): Uint8Array {
     const moving = new Uint8Array(Math.max(1, to_tick));
     if (line.flows) return moving.fill(1);
-    const held = line.takers.flatMap(id => { const hand = hands.get(id); return hand === undefined ? [] : [hand]; });
     let gap = 0, linked = false;
     for (let tick = 1; tick < to_tick; tick++) {
         if (linked) {
@@ -97,10 +131,9 @@ function lineMovingOf(line: BeltLineTakers, hands: ReadonlyMap<string, TakerHand
             else linked = false;
         }
         moving[tick] = linked ? 1 : 0;
-        for (const hand of held) {
-            const stacks = stacksTaken(line, hand, tick);
-            if (stacks > 0) {
-                gap += 64 * stacks;
+        for (const stacks of emptied) {
+            if (stacks[tick] > 0) {
+                gap += 64 * stacks[tick];
                 linked = true;
             }
         }
@@ -154,8 +187,8 @@ function keptListsAlarms(inserters: readonly WatchingInserter[], machines: reado
     const taken = handsAt(inserters, it => it.source_machine_id), feeders = handsAt(inserters, it => it.sink_machine_id);
     const container_takers = handsAt(inserters, it => it.source_container_id), container_feeders = handsAt(inserters, it => it.sink_container_id);
     const outputs = new Map(machines.flatMap(machine => machine.outputs === undefined ? [] : [[machine.machine_id, machine.outputs] as const]));
-    const hands = new Map(inserters.flatMap(inserter => inserter.held === undefined ? [] : [[inserter.inserter_id, { held: inserter.held, held_item: inserter.held_item }] as const]));
-    return { to_tick, input, taken, output, fuel_put_in, feeders, container_takers, container_feeders, outputs, hands, line_moving: new Map(), prepared: new Map() };
+    const hands = new Map(inserters.flatMap(inserter => inserter.held === undefined ? [] : [[inserter.inserter_id, { held: inserter.held, held_item: inserter.held_item, handSizeOf: inserter.handSizeOf }] as const]));
+    return { to_tick, input, taken, output, fuel_put_in, feeders, container_takers, container_feeders, outputs, hands, line_runs: new Map(), prepared: new Map() };
 }
 
 
@@ -351,13 +384,11 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     };
 
     // the other takers of the belt lines it takes from
-    const line_takers = (inserter.belt_lines ?? []).flatMap(line => line.takers.filter(id => id !== inserter.inserter_id).flatMap(id => {
-        const hand = alarms.hands.get(id);
-        return hand === undefined ? [] : [{ line, hand, join: joined?.get(id) }];
-    }));
+    const line_takers = (inserter.belt_lines ?? []).flatMap(line => [...alarms.line_runs.get(line.line_id)!.emptied]
+        .flatMap(([id, emptied]) => id === inserter.inserter_id ? [] : [{ emptied, join: joined?.get(id) }]));
     /** Whether a belt line it takes from is moving when it is updated in the tick: after the belt's part, or set moving by a take before it */
-    const lineMovingAt = (tick: number): boolean => belt_moving?.[tick] === 1 || line_takers.some(({ line, hand, join }) =>
-        stacksTaken(line, hand, tick) > 0 && join !== undefined && !updatedAfter(join[tick - 1]));
+    const lineMovingAt = (tick: number): boolean => belt_moving?.[tick] === 1 || line_takers.some(({ emptied, join }) =>
+        emptied[tick] > 0 && join !== undefined && !updatedAfter(join[tick - 1]));
 
     /** The lists of a sleep in its own update in the tick, waiting for items at its source (bits) */
     const waitingForItems = (tick: number): number => {
