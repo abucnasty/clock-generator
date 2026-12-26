@@ -550,6 +550,8 @@ const OTHER_FIVE = "rocket-part-productivity", OTHER_SEVEN = "worker-robots-spee
 /** Levels so high that none ends in the run unless the probe ends it */
 const HIGH = {[WITH_KINDS[4]]: 20, [WITH_KINDS[5]]: 20, [WITH_KINDS[6]]: 16, [WITH_KINDS[7]]: 20, [WITH_KINDS[8]]: 12, [OTHER_FIVE]: 20, [OTHER_SEVEN]: 17,
     [HUNDRED_TWENTY]: 40};
+/** The same with a low level for the 60 seconds that end 12 times: at level 26 and above a tick adds so little that a level ended some ticks early */
+const LOW = {...HIGH, [WITH_KINDS[7]]: 3};
 /** The researches of the force `shift`, each from this tick on. At 6,859 and 25,655 a window of kinds
  *  that the next one does not use is open; at 14,668 one opens 2 ticks after the change, because the signals need some ticks to follow it */
 export const PHASES: [number, string][] = [[50, WITH_KINDS[4]], [3217, HUNDRED_TWENTY], [6859, OTHER_SEVEN], [10533, HUNDRED_TWENTY], [14668, WITH_KINDS[8]],
@@ -581,9 +583,9 @@ export const FULL_RUN: LabRun = {
         {name: "s120", levels: HIGH, productivity: 0, events: [{t: 50, op: "queue", technologies: [HUNDRED_TWENTY]}]},
         {name: "s120-bonus", levels: HIGH, productivity: 1, events: [{t: 50, op: "queue", technologies: [HUNDRED_TWENTY]}]},
         {name: "shift", levels: HIGH, events: [...PHASES.map(([t, name]): ForceEvent => ({t, op: "queue", technologies: [name]})), {t: NOTHING_FROM, op: "clear"}]},
-        {name: "queued60", levels: HIGH, events: [{t: 50, op: "queue", technologies: [WITH_KINDS[7]]}], ends: {kind: "level", next: "same", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
+        {name: "queued60", levels: LOW, events: [{t: 50, op: "queue", technologies: [WITH_KINDS[7]]}], ends: {kind: "level", next: "same", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
         {name: "queued120", levels: HIGH, events: [{t: 50, op: "queue", technologies: [HUNDRED_TWENTY]}], ends: {kind: "level", next: "same", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
-        {name: "loop60", levels: HIGH, circuit: {technology: WITH_KINDS[7], wiring: "loop"}, ends: {kind: "level", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
+        {name: "loop60", levels: LOW, circuit: {technology: WITH_KINDS[7], wiring: "loop"}, ends: {kind: "level", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
         {name: "loop120", levels: HIGH, circuit: {technology: HUNDRED_TWENTY, wiring: "loop"}, ends: {kind: "level", pair: [WITH_KINDS[7], HUNDRED_TWENTY]}},
     ],
     cells: [],
