@@ -6,6 +6,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import { ConfigSchema, type Config } from "../../config/schema";
 import type { EnableControlOverrideConfig } from "../../config/schema-entities";
+import { clockPosition } from "../../common/clock-position";
 import { automationRow } from "../../test-data/automation-row";
 import { currentRunBackend } from "../plan/run-backend";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
@@ -67,7 +68,7 @@ const usersWave = (control: ReturnType<typeof user>, cycle: number, ticks: numbe
  * When the one combinator of the blueprint tagged with the entity is on, at each place of its clock's count. The clock and
  * each modulo of it count from 1 (`CLOCK_FIRST_VALUE`), so a place is the constant less one.
  */
-function blueprintWave({ blueprint }: { blueprint: FactorioBlueprint }, key: string, ticks: number, cycle: number): string {
+function blueprintWave({ blueprint }: { blueprint: FactorioBlueprint }, key: string, ticks: number, cycle: number, countAt = (tick: number) => tick): string {
     const [kind, id] = key.split(":");
     const deciders = blueprint.entities.filter(it => it.tags?.clock_generator?.[kind === "drill" ? "drills" : "inserters"]?.includes(Number(id)));
     expect(deciders.map(it => it.name)).toEqual(["decider-combinator"]);
@@ -77,7 +78,7 @@ function blueprintWave({ blueprint }: { blueprint: FactorioBlueprint }, key: str
     }));
     const { conditions } = (deciders[0].control_behavior as unknown as { decider_conditions: { conditions: { first_signal: { name: string }; comparator: string; constant: number; compare_type?: string }[] } }).decider_conditions;
     const holds = ({ first_signal, comparator, constant }: typeof conditions[number], tick: number) => {
-        const place = tick % (modulus_of.get(first_signal.name) ?? cycle) + 1;
+        const place = countAt(tick) % (modulus_of.get(first_signal.name) ?? cycle) + 1;
         return comparator === "≥" ? place >= constant : comparator === "≤" ? place <= constant : comparator === "=" && place === constant;
     };
     // "and" binds before "or"
@@ -149,6 +150,21 @@ describe("an inserter or drill with enable windows of the user's opens in exactl
                 expect(wave + wave).toContain(controlWave(checked, modulus));
             }
         }
+    });
+
+    it.each<[string, () => unknown, string, number]>([["an inserter", row, "inserter:1", 0.9375], ["a drill into a machine", intoMachine, "drill:1", 0.97],
+        ["a drill into a chest", intoChest, "drill:1", 0.97]])("at each part of a tick that a fractional window cycle comes by: %s", async (_, make, key, rate) => {
+        // touching windows, which leave the parts of a tick between them shut, and one that runs past the end
+        const ranges = [[0, 0], [1, 1], [140, 200]].map(([start, end]) => ({ start, end })), config = await controlled(make, key, { mode: "CLOCKED", ranges });
+        config.setpoint.items_per_second = Number(config.setpoint.items_per_second) * rate;
+        const { made, controls } = controlsRun(key, () => generateClockForConfig(config, { logger: quiet, verify_as_built: true }));
+        const result = made as BlueprintGenerationResult, cycle = result.simulation_duration.ticks, { clock: { window_cycle_ticks: p, scale: q }, blueprint } = result.subtick!;
+        const waveOn = (windows: readonly { start: number; end: number }[]) => waveOf(p, tick => windows.some(({ start, end }) => clockPosition(tick, cycle) >= start - 1e-9 && clockPosition(tick, cycle) <= end + 1e-9));
+        const users = waveOn(ranges);
+        expect([controls.length > 0, waveOn(result.clock_windows[key])]).toEqual([true, users]);
+        for (const checked of controls) expect(users + users).toContain(waveOn((checked as { ranges: typeof ranges }).ranges));
+        // the decider reads the count times q, mod p and plus 1, two ticks late
+        expect(blueprintWave({ blueprint }, key, p, p, tick => (tick + p - 1) * q)).toBe(users);
     });
 
     it("in a loop of machines", async () => {

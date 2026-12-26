@@ -5,6 +5,7 @@ import { drillNameInText, inserterNameInText, NO_BUILD, textWords, theName, type
 import { EnableControlMode } from "../../common/enable-control-types";
 import { ChestType, chestName } from "../../common/entity-types";
 import { clockPosition } from "../../common/clock-position";
+import { roundedDownWindowCycleTicks, subtickClockForWindowCycle } from "../../common/subtick-window-cycle";
 import { OpenRange } from "../../data-types";
 import Fraction from "../../data-types/fraction";
 import { Chest, Entity, EntityId, handSizeFor, MiningDrill, ReadableEntityRegistry } from "../../entities";
@@ -12,7 +13,7 @@ import { ChestDrillPrediction, stockForDrill } from "./chest-drill-prediction";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
-import { clockWindowsOverWindowCycle, ownWindowClocks, windowsOfClock } from "../sequence/unplanned-inserter-clock";
+import { clockWindowsOverWindowCycle, joinedOwnWindows, ownWindowClocks, windowsOfClock } from "../sequence/unplanned-inserter-clock";
 
 /** Why nothing times a drill into a chest, so that it stays always enabled */
 export type ChestDrillWhy =
@@ -327,6 +328,14 @@ function enabledTicks(ranges: readonly OpenRange[], window_cycle_ticks: number):
     return enabled * window_cycle_ticks / ticks;
 }
 
+/** The ticks the user's windows enable until their window cycle repeats in whole ticks, which has each 1/scale tick of it once */
+function ownWindowTicks(windows: readonly OpenRange[], window_cycle_ticks: number): NonNullable<ChestDrillClock["own_windows"]> {
+    const subtick = subtickClockForWindowCycle(window_cycle_ticks), scale = subtick?.scale ?? 1;
+    const repeat_ticks = subtick?.window_cycle_ticks ?? roundedDownWindowCycleTicks(window_cycle_ticks);
+    return { repeat_ticks, enabled_ticks: windows.reduce((ticks, { start_inclusive, end_inclusive }) =>
+        ticks + Math.max(0, Math.min(Math.round(end_inclusive * scale), repeat_ticks - 1) - start_inclusive * scale + 1), 0) };
+}
+
 /** Steps of the margin the search for the fewest enabled ticks tries, before it gives up */
 const MAX_EXTRA_STEPS = 24;
 
@@ -503,7 +512,7 @@ export function chestDrillWindows(config: Config, windows: Map<string, OpenRange
     for (const { plan, mode, extra_ticks } of drills) {
         const key = plan.drill.entity_id.id;
         const clock = users.get(key), own = clock && windowsOfClock(clock);
-        const own_windows = own && { enabled_ticks: own.reduce((ticks, it) => ticks + it.end_inclusive - it.start_inclusive + 1, 0), repeat_ticks: clock.modulus };
+        const own_windows = own && ownWindowTicks(own, clock.modulus);
         const report = { drill_id: plan.drill_id, chest_id: plan.chest_id, chest_type: plan.chest.chest_type, item: plan.item, planned: mode === "AUTO", ...(own_windows && { own_windows }) };
         const given = windows.get(key);
         if (given !== undefined) {
@@ -521,7 +530,7 @@ export function chestDrillWindows(config: Config, windows: Map<string, OpenRange
             continue;
         }
         if (mode === "CLOCKED") {
-            ranges = clock === undefined ? null : OpenRange.reduceRanges(clockWindowsOverWindowCycle(clock, window_cycle_ticks));
+            ranges = clock === undefined ? null : joinedOwnWindows(clockWindowsOverWindowCycle(clock, window_cycle_ticks), window_cycle_ticks);
             because = undefined;
         } else if (because === undefined) {
             const made = plannedWindows(plan, windows, window_cycle_ticks, extra_ticks);
@@ -578,7 +587,7 @@ export function chestDrillFallbackConfig(config: Config, fallback: "one tick lon
 
 /** How long the user's own windows enable a drill: "enabled in your own enable windows, for 1 tick of every 5000 ticks" */
 export function ownWindowsText({ enabled_ticks, repeat_ticks }: NonNullable<ChestDrillClock["own_windows"]>): string {
-    return `enabled in your own enable windows, for ${enabled_ticks} tick${enabled_ticks === 1 ? "" : "s"} of every ${Number(repeat_ticks.toFixed(2))} ticks`;
+    return `enabled in your own enable windows, for ${enabled_ticks} tick${enabled_ticks === 1 ? "" : "s"} of every ${repeat_ticks} ticks`;
 }
 
 /** One line per drill into a chest: its windows, or why it stays always enabled */

@@ -34,7 +34,7 @@ function windowOf(segments: TickSpan[]): WakeWindow {
 
 /**
  * The windows of one entity as one window cycle of the clock holds them: sorted, clamped to the window cycle, overlapping and
- * touching windows merged, and a window that runs past the end of the window cycle joined with its rest from tick 0.
+ * touching windows merged (touching ones only on a whole window cycle: a fractional one has parts of a tick between them), and a window that runs past the end of the window cycle joined with its rest from tick 0.
  */
 export function normalizeWindows(raw: readonly TickSpan[], window_cycle_ticks: number): WakeWindow[] {
     const last_tick = lastTickOf(window_cycle_ticks);
@@ -42,10 +42,10 @@ export function normalizeWindows(raw: readonly TickSpan[], window_cycle_ticks: n
         .map(window => ({ start: Math.max(0, window.start), end: Math.min(last_tick, window.end) }))
         .filter(window => window.end >= window.start)
         .sort((a, b) => a.start - b.start || a.end - b.end);
-    const merged: TickSpan[] = [];
+    const merged: TickSpan[] = [], gap = Number.isInteger(window_cycle_ticks) ? 1 : 0;
     for (const window of clamped) {
         const previous = merged[merged.length - 1];
-        if (previous && window.start <= previous.end + 1) {
+        if (previous && window.start <= previous.end + gap) {
             previous.end = Math.max(previous.end, window.end);
         } else {
             merged.push({ ...window });

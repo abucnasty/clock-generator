@@ -40,6 +40,9 @@ export interface InserterClock {
 /** The windows of a clock within its first `modulus` ticks */
 export const windowsOfClock = (clock: InserterClock): readonly OpenRange[] => clock.windows ?? [clock.window];
 
+/** The user's windows, joined where they overlap; touching ones only on a whole cycle: a fractional one also comes by the parts of a tick between them */
+export const joinedOwnWindows = (ranges: OpenRange[], window_cycle_ticks: number): OpenRange[] => OpenRange.reduceRanges(ranges, Number.isInteger(window_cycle_ticks) ? 1 : 0);
+
 /**
  * The clocks of the inserters and drills in windows of the user's (`ownWindowsOf`), by entity id. They take the place of whatever
  * windows or clock the generator made for the entity, in the checks of a clock and in its blueprint.
@@ -50,7 +53,7 @@ export function ownWindowClocks(config: Config, window_cycle_ticks: number): Map
         const modulus = control.window_cycle_ticks ?? window_cycle_ticks;
         const ranges = windowsThatOpen(control.ranges, modulus);
         if (ranges.length === 0) return [];
-        const windows = OpenRange.reduceRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)));
+        const windows = joinedOwnWindows(ranges.map(({ start, end }) => OpenRange.from(start, end)), modulus);
         const inserter_id = type === "drill" ? EntityId.forDrill(number) : EntityId.forInserter(number);
         return [[inserter_id.id, { inserter_id, kind: "own-windows", modulus, own_clock: window_cycle_ticks % modulus !== 0, window: windows[0],
             ...(windows.length > 1 && { windows }) }] as const];
