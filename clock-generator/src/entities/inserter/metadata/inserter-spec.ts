@@ -1,6 +1,5 @@
 import { Duration } from "../../../data-types";
 import { FactorioDataService } from "../../../data";
-import { BeltSpeed } from "../../belt/belt-speed";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "./inserter-type";
 
 export interface InserterSpec {
@@ -200,7 +199,6 @@ const EVERY_HAND: BeltPickupPlace["hands"] = {
     "bulk-inserter": [10, 12],
     "stack-inserter": [4, 15, 16],
 };
-const RESEARCH_HAND: BeltPickupPlace["hands"] = Object.fromEntries(Object.entries(EVERY_HAND).map(([kind, hands]) => [kind, hands.slice(-1)]));
 
 /** The belts from the slowest to the fastest */
 export const BELT_PICKUP_BELTS: readonly string[] = ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"];
@@ -208,10 +206,19 @@ export const BELT_PICKUP_BELTS: readonly string[] = ["transport-belt", "fast-tra
 const EVERY_COMBINATION = {
     hands: EVERY_HAND, qualities: ["normal", "uncommon", "rare", "epic", "legendary"], belts: BELT_PICKUP_BELTS, stacks: [1, 2, 3, 4], supplies: ["moving", "backed"],
 } as const;
-const NORMAL_AND_LEGENDARY_ON_TURBO = {
-    hands: RESEARCH_HAND, qualities: ["normal", "legendary"], belts: ["turbo-transport-belt"], stacks: [4], supplies: ["moving", "backed"],
-    limits: "in this place, only normal and legendary inserters on a turbo belt with belt stacks of 4",
+
+/** In front of an underground belt's exit the belt ends, so its lanes are backed up */
+const FRONT_EXIT = { ...EVERY_COMBINATION, supplies: ["backed"] } as const;
+
+/** At a bend each kind was recorded with the hand of all the research only, on a turbo belt with belt stacks of 4 */
+const BEND = {
+    ...EVERY_COMBINATION, belts: ["turbo-transport-belt"], stacks: [4], limits: "at a bend only a turbo belt with belt stacks of 4",
+    hands: Object.fromEntries(Object.entries(EVERY_HAND).map(([kind, hands]) => [kind, hands.slice(-1)])),
 } as const;
+/** A bend where the belt ends */
+const BEND_END = { ...BEND, supplies: ["backed"] } as const;
+/** In front of the last tile of a straight belt the belt ends. It was recorded as a bend is: the hand of all the research, a turbo belt, belt stacks of 4 */
+const STRAIGHT_END = { ...BEND_END, limits: "at the end of a straight belt only a turbo belt with belt stacks of 4" } as const;
 
 /**
  * The belt pickups recorded in the game for every inserter, one entry for each layout and lane use. The recordings and
@@ -221,11 +228,11 @@ const NORMAL_AND_LEGENDARY_ON_TURBO = {
  * same table (clock-generator-core, build/belt_pickup_keys.rs), and a test sends every key through both.
  */
 export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
-    { layout: "side-straight", lanes: "both", ...EVERY_COMBINATION },
-    { layout: "side-entrance", lanes: "both", ...NORMAL_AND_LEGENDARY_ON_TURBO },
-    { layout: "side-exit", lanes: "both", ...NORMAL_AND_LEGENDARY_ON_TURBO },
-    { layout: "side-straight", lanes: "near", ...NORMAL_AND_LEGENDARY_ON_TURBO },
-    { layout: "side-straight", lanes: "far", ...NORMAL_AND_LEGENDARY_ON_TURBO },
+    { layout: "side-straight", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-entrance", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-exit", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-straight", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-straight", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-entrance", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-entrance", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-exit", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
@@ -233,6 +240,41 @@ export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
     { layout: "side-straight", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-entrance", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-exit", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-entrance", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-entrance", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-entrance", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-entrance", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "front-exit", lanes: "both", ...FRONT_EXIT, clears_not_tested_warning: true },
+    { layout: "front-exit", lanes: "near", ...FRONT_EXIT, clears_not_tested_warning: true },
+    { layout: "front-exit", lanes: "far", ...FRONT_EXIT, clears_not_tested_warning: true },
+    { layout: "front-exit", lanes: "two-items", ...FRONT_EXIT, clears_not_tested_warning: true },
+    { layout: "over-hood-exit", lanes: "both", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "over-hood-exit", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "over-hood-exit", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "over-hood-exit", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    // near is line 1 of the bend, and far line 2
+    { layout: "bend-right-upstream", lanes: "both", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-open-side", lanes: "both", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-terminal", lanes: "both", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-left-upstream", lanes: "both", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-open-side", lanes: "both", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-terminal", lanes: "both", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-right-upstream", lanes: "near", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-open-side", lanes: "near", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-terminal", lanes: "near", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-left-upstream", lanes: "near", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-open-side", lanes: "near", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-terminal", lanes: "near", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-right-upstream", lanes: "far", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-open-side", lanes: "far", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-right-terminal", lanes: "far", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "bend-left-upstream", lanes: "far", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-open-side", lanes: "far", ...BEND, clears_not_tested_warning: true },
+    { layout: "bend-left-terminal", lanes: "far", ...BEND_END, clears_not_tested_warning: true },
+    { layout: "front-straight-end", lanes: "both", ...STRAIGHT_END, clears_not_tested_warning: true },
+    { layout: "front-straight-end", lanes: "near", ...STRAIGHT_END, clears_not_tested_warning: true },
+    { layout: "front-straight-end", lanes: "far", ...STRAIGHT_END, clears_not_tested_warning: true },
+    { layout: "front-straight-end", lanes: "two-items", ...STRAIGHT_END, clears_not_tested_warning: true },
 ];
 
 export function beltPickupKeyText(key: BeltPickupKey): string {
@@ -242,71 +284,9 @@ export function beltPickupKeyText(key: BeltPickupKey): string {
 /**
  * The recorded pickups in which the simulator's hand differs from the game's, by their key text: not admitted. The
  * first sample that differs in each is in the replay's report. A pickup of two items is listed too when the same pickup
- * with one item on the far lane differs.
+ * with one item on the far lane differs. Every recorded pickup matches now, so the list is empty.
  */
-export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
-    "normal inserter hand 1, express-transport-belt stack 1, moving, side-entrance, far",
-    "normal inserter hand 1, express-transport-belt stack 2, moving, side-entrance, far",
-    "normal inserter hand 1, express-transport-belt stack 3, moving, side-entrance, far",
-    "normal inserter hand 1, express-transport-belt stack 4, moving, side-entrance, far",
-    "normal inserter hand 1, transport-belt stack 1, moving, side-entrance, far",
-    "normal inserter hand 1, transport-belt stack 2, moving, side-entrance, far",
-    "normal inserter hand 1, transport-belt stack 3, moving, side-entrance, far",
-    "normal inserter hand 1, transport-belt stack 4, moving, side-entrance, far",
-    "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far",
-    "normal inserter hand 4, express-transport-belt stack 4, moving, side-entrance, far",
-    "normal inserter hand 4, transport-belt stack 4, moving, side-entrance, far",
-    "normal inserter hand 1, fast-transport-belt stack 1, moving, side-exit, far",
-    "normal inserter hand 1, fast-transport-belt stack 2, moving, side-exit, far",
-    "normal inserter hand 1, fast-transport-belt stack 3, moving, side-exit, far",
-    "normal inserter hand 1, fast-transport-belt stack 4, moving, side-exit, far",
-    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-exit, far",
-    "normal inserter hand 4, fast-transport-belt stack 4, moving, side-exit, far",
-    "normal inserter hand 4, express-transport-belt stack 1, moving, side-exit, far",
-    "normal inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
-    "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
-    "normal inserter hand 1, transport-belt stack 1, moving, side-straight, two-items",
-    "normal inserter hand 1, transport-belt stack 2, moving, side-straight, two-items",
-    "normal inserter hand 1, transport-belt stack 3, moving, side-straight, two-items",
-    "normal inserter hand 1, transport-belt stack 4, moving, side-straight, two-items",
-    "normal inserter hand 4, transport-belt stack 4, moving, side-straight, two-items",
-    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-straight, two-items",
-    "normal inserter hand 4, express-transport-belt stack 1, moving, side-straight, two-items",
-    "normal inserter hand 4, express-transport-belt stack 2, moving, side-straight, two-items",
-    "normal inserter hand 4, express-transport-belt stack 3, moving, side-straight, two-items",
-    "normal inserter hand 4, express-transport-belt stack 1, backed, side-straight, two-items",
-    "normal inserter hand 1, express-transport-belt stack 1, moving, side-entrance, two-items",
-    "normal inserter hand 1, express-transport-belt stack 2, moving, side-entrance, two-items",
-    "normal inserter hand 1, express-transport-belt stack 3, moving, side-entrance, two-items",
-    "normal inserter hand 1, express-transport-belt stack 4, moving, side-entrance, two-items",
-    "normal inserter hand 1, transport-belt stack 1, moving, side-entrance, two-items",
-    "normal inserter hand 1, transport-belt stack 2, moving, side-entrance, two-items",
-    "normal inserter hand 1, transport-belt stack 3, moving, side-entrance, two-items",
-    "normal inserter hand 1, transport-belt stack 4, moving, side-entrance, two-items",
-    "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, two-items",
-    "normal inserter hand 4, express-transport-belt stack 4, moving, side-entrance, two-items",
-    "normal inserter hand 4, transport-belt stack 4, moving, side-entrance, two-items",
-    "normal inserter hand 1, fast-transport-belt stack 1, moving, side-exit, two-items",
-    "normal inserter hand 1, fast-transport-belt stack 2, moving, side-exit, two-items",
-    "normal inserter hand 1, fast-transport-belt stack 3, moving, side-exit, two-items",
-    "normal inserter hand 1, fast-transport-belt stack 4, moving, side-exit, two-items",
-    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-exit, two-items",
-    "normal inserter hand 4, fast-transport-belt stack 4, moving, side-exit, two-items",
-    "normal inserter hand 4, express-transport-belt stack 1, moving, side-exit, two-items",
-    "normal inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
-    "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
-    "normal inserter hand 1, express-transport-belt stack 1, moving, side-straight, two-items",
-    "normal inserter hand 1, express-transport-belt stack 4, moving, side-straight, two-items",
-    "rare long-handed-inserter hand 1, transport-belt stack 1, moving, side-exit, two-items",
-    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, side-exit, two-items",
-    "normal inserter hand 1, express-transport-belt stack 2, moving, side-straight, two-items",
-    "normal inserter hand 1, express-transport-belt stack 3, moving, side-straight, two-items",
-    "rare long-handed-inserter hand 1, transport-belt stack 2, moving, side-exit, two-items",
-    "rare long-handed-inserter hand 1, transport-belt stack 3, moving, side-exit, two-items",
-    "rare long-handed-inserter hand 1, transport-belt stack 4, moving, side-exit, two-items",
-    "uncommon inserter hand 4, fast-transport-belt stack 2, moving, side-exit, two-items",
-    "uncommon inserter hand 4, fast-transport-belt stack 3, moving, side-exit, two-items",
-];
+export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [];
 
 /** A recording of the legendary stack inserter in which the simulator differs from the game */
 export interface BeltPickupMismatch {
@@ -320,12 +300,10 @@ export interface BeltPickupMismatch {
 
 /**
  * The known mismatches of the legendary stack inserter. It is never refused, so it keeps generating there, and it keeps
- * its "not tested" warning. For any other inserter a mismatch belongs in BELT_PICKUP_NOT_ADMITTED.
+ * its "not tested" warning. For any other inserter a mismatch belongs in BELT_PICKUP_NOT_ADMITTED. All of its recordings
+ * match now, so the list is empty.
  */
-export const BELT_PICKUP_KNOWN_MISMATCHES: readonly BeltPickupMismatch[] = [
-    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 2, backed, side-straight, both", trace: "matrix/fast-s2-backed-lboth/52", sample: 34, what: "lane stock" },
-    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 2, backed, side-straight, both", trace: "matrix/fast-s2-backed-lboth/53", sample: 34, what: "lane stock" },
-];
+export const BELT_PICKUP_KNOWN_MISMATCHES: readonly BeltPickupMismatch[] = [];
 
 /** The recorded place of a layout and lane use, undefined where nothing was recorded */
 export function beltPickupPlaceOf(layout: string, lanes: BeltPickupKey["lanes"], places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupPlace | undefined {
@@ -366,16 +344,16 @@ export function beltPickupRecordedKeys(places: readonly BeltPickupPlace[] = BELT
 }
 
 /**
- * The belt speeds the right-bend upstream pickup (pickup_layout "bend-right-upstream") is calibrated on: one evidence
- * row beside BELT_PICKUP_CALIBRATED, turbo belts, the only belt its curved lane lengths were measured on
- * (docs/belt-pickup/capture.md). A calibration gate, not a branch on the belt's kind: a speed is added here only once the
- * bend is measured on it.
+ * The one bend pickup without the limits of the others: the unmirrored legendary stack inserter opposite the way out of a
+ * right bend. It runs on a turbo belt with any hand, belt stacks, items and lane ends, also where the belt's lanes are not
+ * known, and wherever the belt goes on. The reason: builds have used this pickup since before the other bends were
+ * recorded, and all its recordings match the game, two items included. A pickup here that has no recording runs with the
+ * "not tested" warning that its hand or its belt stacks get beside a straight belt. `mirrored` is what the import
+ * recorded; a pickup that does not say is not mirrored. The import (exits and unknown lanes), the scope check and the
+ * core (`runs_without_bend_limits`) all ask this rule.
  */
-const BEND_RIGHT_UPSTREAM_CALIBRATED_BELT_SPEEDS: readonly number[] = [BeltSpeed.TURBO_TRANSPORT_BELT];
-
-/** Whether the right-bend upstream pickup is calibrated on a belt of this speed (BEND_RIGHT_UPSTREAM_CALIBRATED_BELT_SPEEDS) */
-export function bendRightUpstreamCalibrated(belt_speed: number): boolean {
-    return BEND_RIGHT_UPSTREAM_CALIBRATED_BELT_SPEEDS.some(speed => speed === belt_speed);
+export function runsWithoutBendLimits({ prototype, quality, layout, mirrored }: { prototype: string; quality: string; layout: string; mirrored?: boolean }): boolean {
+    return layout === "bend-right-upstream" && mirrored !== true && beltPickupCalibrated(prototype, quality);
 }
 
 /** The hand a config gives an inserter: its `stack_size` when it sets one, else the full research hand of its prototype */

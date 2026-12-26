@@ -49,7 +49,7 @@ pub enum Pickup {
     Container { container: usize, offered: Vec<Item>, pick_order: Vec<usize>, mixed: bool },
     Machine { machine: usize, offered: Vec<Item> },
     /// BeltHandPickup: its reach on each lane of the belt (indices into the stocks), the lanes in the order it tries
-    /// them, and computed or supplied target distances by lane and whole position (empty without an arm)
+    /// them, and where a stack lies from the inserter by lane and position (world/belts/pickup_geometry.rs)
     Belt { belt: usize, stocks: Vec<usize>, lane_order: Vec<usize>, radius: crate::belts::PickupRadius, side_straight: bool, sink_is_chest: bool },
 }
 
@@ -100,7 +100,7 @@ pub struct Inserter {
     pub from_belt: bool,
     /// InserterState.pickup_arm
     pub arm: Option<Arm>,
-    /// The arm of another kind than the calibrated one at a belt: it turns and extends (world/belts/turning_arm.rs).
+    /// The arm at a belt of every inserter that has no calibrated one: it turns and extends (world/belts/turning_arm.rs).
     /// With one, `swing_ticks` is the length of the swing the hand is in
     pub turning: Option<TurningArm>,
     pub pickup: Pickup,
@@ -337,6 +337,9 @@ fn pickup_enter(ins: &mut Inserter, env: &Env, from: InserterPhase) {
             if let Some(arm) = ins.turning.as_mut() {
                 arm.lock = None;
             }
+            if let Some(arm) = ins.arm.as_mut() {
+                arm.lock = None;
+            }
             // BeltHandPickup.enter: a woken hand's first stack is decided, except in its first update after a swap
             if ins.notification_scheduling && !ins.after_swap {
                 ins.belt_grab_decided = true;
@@ -370,6 +373,23 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
         return 0.0;
     }
     let belt_lanes = &belts[*belt].lanes;
+    // a hand on its way to a stack goes for that one while it stands in reach, also when another one comes into reach
+    if let Some((arm, (index, before))) = ins.arm.as_mut().and_then(|arm| arm.went_for(tick - 1).map(|stack| (arm, stack))) {
+        let lane = &mut lanes[belt_lanes[index]];
+        if ins.held.is_some() && lane.item == Some(item) {
+            let stock = &mut all_stocks[stocks[index]];
+            let Some((position, count)) = stock.moved_from(tick, before, shared_lanes) else { return 0.0 };
+            if !arm.try_collect(tick, radius.target(index, position), false) {
+                arm.lock = Some((index, position));
+                if let Some(waits) = arm_waits.as_mut() {
+                    waits.push((ins.index, tick));
+                }
+                return 0.0;
+            }
+            let limit = libm::fminimum(lane.stack_size, capacity);
+            return lane.take_from(stock, shared_lanes, tick, position, count, limit);
+        }
+    }
     let mut matching_lane = false;
     for &index in lane_order {
         if index >= belt_lanes.len() || lanes[belt_lanes[index]].item != Some(item) {
@@ -380,6 +400,7 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
         let Some(stack) = stock.reached(tick, shared_lanes) else { continue };
         if let Some(arm) = ins.arm.as_mut() {
             if !arm.try_collect(tick, radius.target(index, stack.position), ins.held.is_none()) {
+                arm.lock = Some((index, stack.position));
                 // the trace's `arm_travel` wait, where a part request watches the arms
                 if let Some(waits) = arm_waits.as_mut() {
                     waits.push((ins.index, tick));
@@ -404,17 +425,18 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
 }
 
 /// One update of a turning arm at the belt, after the lanes moved: the stack it goes for is kept from update to update
-/// while it stands in reach (when it left, the hand stands still for this update). A returning hand outside the
-/// pickup area goes to its pickup position first. On arrival it can spend the rest of the update's movement budget
-/// on a stack, the furthest upstream in reach on the nearest lane that has one. `may_take(item)`: the sink takes
-/// the item now; an empty lane holds no item, so nothing is taken from it. Returns the item and quantity taken.
-fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool) -> Option<(Item, f64)> {
+/// while it stands in reach. When it left, a hand over the belt's tile stands still for this update and searches again in
+/// the next, and a hand beside the tile searches at once. A returning hand outside the pickup area goes to its pickup
+/// position first. On arrival it can spend the rest of the update's movement budget on a stack, the furthest upstream in
+/// reach on the nearest lane that has one.
+/// `may_take(item)`: the sink takes the item now; an empty lane holds no item, so nothing is taken from it. Returns the
+/// item and quantity taken. An update that finds no stack to go for sets `no_stack`.
+fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool, no_stack: &mut bool) -> Option<(Item, f64)> {
     let Pickup::Belt { belt, stocks, lane_order, radius, .. } = &ins.pickup else { unreachable!() };
     let tick = env.tick;
     let Belts { belts, lanes, stocks: all_stocks, shared_lanes, .. } = &mut *env.belts;
     let belt_lanes = &belts[*belt].lanes;
     let arm = ins.turning.as_mut().expect("a turning arm");
-    let first_update = arm.at.is_none();
     arm.catch_up(tick, ins.held.is_none());
     arm.at = Some(tick);
     if arm.shut > 0 {
@@ -423,14 +445,13 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     let mut budget = arm.motion_budget();
     // The game tests the pickup box on the first update of a pickup. We test it on every update without a
     // target. Both checks give the same results in these pickup replays.
-    if arm.lock.is_none() && !arm.in_pickup_area() && !arm.step_with_budget(0.0, arm.reach, false, &mut budget) {
+    if arm.lock.is_none() && !arm.in_pickup_area() && !arm.step_with_budget(0.0, arm.reach, &mut budget) {
         return None;
     }
     let taken_already = stocks.iter().any(|&s| all_stocks[s].has_taken_at(tick));
     let mut reach = Vec::new();
     // the locked stack, where it still stands in reach: a stack moves at most half a stack's spacing an update
     let mut found: Option<(usize, f64, f64)> = None;
-    let mut lost = false;
     if let Some((index, before)) = arm.lock {
         let item = lanes[belt_lanes[index]].item;
         let stock = &mut all_stocks[stocks[index]];
@@ -442,13 +463,12 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         }
         if found.is_none() {
             arm.lock = None;
-            if radius.is_mapped_bend() {
+            if arm.over_pickup_tile() {
                 return None;
             }
-            lost = true;
         }
     }
-    let search_lane = if first_update { None } else { radius.bend_search_lane() };
+    let search_lane = radius.bend_search_lane();
     let mut furthest = |lanes: &[Lane], all_stocks: &mut [Stock], shared_lanes: &mut [SharedLane]| -> Option<(usize, f64, f64)> {
         let order = search_lane.into_iter().chain(lane_order.iter().copied().filter(|&index| Some(index) != search_lane));
         for index in order {
@@ -466,15 +486,13 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         found = furthest(lanes, all_stocks, shared_lanes);
     }
     arm.lock = found.map(|(index, position, _)| (index, position));
-    if lost {
-        return None;
-    }
     let Some((index, position, count)) = found else {
-        arm.step_with_budget(0.0, arm.reach, false, &mut budget);
+        *no_stack = true;
+        arm.step_with_budget(0.0, arm.reach, &mut budget);
         return None;
     };
-    let (angle, radius) = radius.bend_target(index, position).unwrap_or_else(|| arm.place(index, position));
-    if !arm.step_with_budget(angle, radius, true, &mut budget) || taken_already {
+    let (angle, radius) = radius.place(index, position);
+    if !arm.step_with_budget(angle, radius, &mut budget) || taken_already {
         return None;
     }
     if fluid_pickup_denied(ins.held.is_none(), &ins.drop, &mut env.casting) {
@@ -494,14 +512,15 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
 
 /// BeltHandPickup.pickup of a turning arm
 fn turning_pickup(ins: &mut Inserter, env: &mut Env, belt: usize) {
+    let mut no_stack = false;
     let taken = match ins.held {
         Some((held, _)) => {
             let allowed = drop_takes(ins, env, held) && !env.belts.belts[belt].withheld[held];
-            turning_take(ins, env, &|item| allowed && item == held)
+            turning_take(ins, env, &|item| allowed && item == held, &mut no_stack)
         }
         None => {
             let allowed: Vec<Item> = (0..ins.items.len()).filter(|&index| drop_takes_at(ins, env, index) && !env.belts.belts[belt].withheld[ins.items[index]]).map(|index| ins.items[index]).collect();
-            turning_take(ins, env, &|item| allowed.contains(&item))
+            turning_take(ins, env, &|item| allowed.contains(&item), &mut no_stack)
         }
     };
     let arm = ins.turning.as_mut().expect("a turning arm");
@@ -510,7 +529,10 @@ fn turning_pickup(ins: &mut Inserter, env: &mut Env, belt: usize) {
             arm.since_grab = 0;
             take_into_hand(ins, env, item, quantity);
         }
-        None if ins.held.is_some() && arm.shut == 0 => arm.since_grab += 1,
+        // only an update that finds no stack ends the wait of a hand that is not full
+        None if ins.held.is_some() && arm.shut == 0 => {
+            arm.since_grab = (arm.since_grab + 1).min(if no_stack { PART_HAND_WAIT } else { PART_HAND_WAIT - 1 });
+        }
         None => {}
     }
 }
@@ -789,7 +811,7 @@ fn pickup_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
         if quantity == ins.hand_size_of[item] {
             return Some(InserterPhase::Swing);
         }
-        // a hand that turns waits at the belt for more: it leaves when it took nothing for a while
+        // a hand that turns waits at the belt for more: it leaves when it took nothing for a while and goes for no stack
         if ins.swings_part_hands && ins.turning.as_ref().is_none_or(|arm| arm.since_grab >= PART_HAND_WAIT) {
             return Some(InserterPhase::Swing);
         }
@@ -1165,6 +1187,9 @@ pub fn use_control(ins: &mut Inserter, control: Control, first_world: bool) {
         arm.since_grab = 0;
         arm.shut = 0;
     }
+    if let Some(arm) = ins.arm.as_mut() {
+        arm.lock = None;
+    }
     ins.after_swap = ins.notification_scheduling && !first_world;
 }
 
@@ -1177,6 +1202,12 @@ mod tests {
     /// An inserter of the kind beside a turbo belt whose two lanes are empty fed lanes, into a chest, with `held` iron
     /// plates in its hand over the belt: a part hand on a dry lane
     fn part_hand_on_a_dry_lane(prototype: &str, quality: &str, held: f64) -> (World, usize) {
+        let (w, k) = part_hand_over_empty_lanes(prototype, quality, held);
+        assert!(w.inserters[k].turning.is_some(), "an arm that turns and extends");
+        (w, k)
+    }
+
+    fn part_hand_over_empty_lanes(prototype: &str, quality: &str, held: f64) -> (World, usize) {
         use crate::config::{build_of, config_of_value, world_of, RadiusTable};
         use crate::world::belts::Stock;
         let lane = serde_json::json!({"ingredient": {"name": "iron-plate", "quality": "normal"},"stack_size":4,"lane_end":{"kind":"infinite"}});
@@ -1196,7 +1227,6 @@ mod tests {
             w.belts.stocks[s] = Stock::Fed { stacks: vec![], speed: 32.0, length: 256.0, dead_end: false, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY };
         }
         let ins = &mut w.inserters[k];
-        assert!(ins.turning.is_some(), "an arm that turns and extends");
         let iron = ins.items[0];
         ins.held = Some((iron, held));
         ins.phase = InserterPhase::Pickup;
@@ -1224,6 +1254,49 @@ mod tests {
         let (mut w, k) = part_hand_on_a_dry_lane("stack-inserter", "normal", 4.0);
         assert_eq!(ticks_over_the_belt(&mut w, k, 200), None);
         assert_eq!(w.inserters[k].held.map(|held| held.1), Some(4.0));
+    }
+
+    #[test]
+    fn a_calibrated_arm_gives_its_stack_up_while_the_supply_is_withheld() {
+        // the near lane's stacks at tick 0, and what stands on each lane after ticks 9 and 10: the arm takes from the near one
+        type Stacks = Vec<(f64, f64)>;
+        let cases: [(Stacks, [[Stacks; 2]; 2]); 2] = [
+            // at tick 9 a stack of each lane is at 232, the far one the stack behind the one the arm went for
+            (vec![(304.0, 4.0)], [[vec![], vec![(168.0, 4.0), (232.0, 4.0)]], [vec![], vec![(160.0, 4.0)]]]),
+            // at tick 9 the near stack is reached at once, at tick 10 the far stack behind is where the old one could have come to
+            (vec![(264.0, 4.0), (328.0, 4.0)], [[vec![], vec![(168.0, 4.0), (232.0, 4.0)]], [vec![], vec![(160.0, 4.0), (224.0, 4.0)]]]),
+        ];
+        for (near_stacks, after) in cases {
+            let (mut w, k) = part_hand_over_empty_lanes("stack-inserter", "legendary", 4.0);
+            let Pickup::Belt { belt, ref stocks, .. } = w.inserters[k].pickup else { unreachable!() };
+            let lanes = [stocks[0], stocks[1]];
+            let iron = w.inserters[k].items[0];
+            let fed = |stacks: Stacks| Stock::Fed { stacks, speed: 8.0, length: 256.0, dead_end: false, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY };
+            w.belts.stocks[lanes[0]] = fed(near_stacks);
+            w.belts.stocks[lanes[1]] = fed(vec![(240.0, 4.0), (304.0, 4.0)]);
+            let arm = w.inserters[k].arm.as_mut().expect("the calibrated arm");
+            // too far in for a stack of either lane
+            (arm.radius, arm.last_move_tick) = (Some(100.0), 0.0);
+            arm.lock = Some((1, 240.0));
+            w.run_tick().unwrap();
+            assert_eq!(w.inserters[k].arm.as_ref().unwrap().went_for(1), Some((1, 232.0)), "it goes on to the far lane's first stack");
+            w.belts.belts[belt].withheld[iron] = true;
+            for _ in 2..=8 { w.run_tick().unwrap(); }
+            assert_eq!(w.inserters[k].held, Some((iron, 4.0)));
+            w.belts.belts[belt].withheld[iron] = false;
+            // between the two lanes
+            w.inserters[k].arm.as_mut().unwrap().radius = Some(275.0);
+            for (tick, expected) in (9..).zip(after) {
+                w.run_tick().unwrap();
+                assert_eq!(w.inserters[k].arm.as_ref().unwrap().went_for(tick), None, "tick {tick}");
+                let standing = lanes.map(|stock| {
+                    let mut stacks = Vec::new();
+                    w.belts.stocks[stock].stacks_with(tick, &mut [], &mut stacks);
+                    stacks
+                });
+                assert_eq!(standing, expected, "tick {tick}");
+            }
+        }
     }
 
     #[test]

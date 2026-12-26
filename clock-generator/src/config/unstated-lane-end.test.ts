@@ -73,8 +73,8 @@ describe("a lane that states no end is judged as a dead end", () => {
         expect(insertersScopeProblem(build([[plate, "infinite"], [null, null]], front))).toBe("Inserter 1, Belt 1. Both lanes must have a dead end.");
     });
 
-    // recorded as right from a standing belt and not from a moving one (BELT_PICKUP_NOT_ADMITTED)
-    it.each<[End, boolean[]]>([["dead_end", accepted], [null, accepted], ["infinite", refused], ["unknown", refused]])("a pickup supported only from a standing belt, end %s", (end, expected) => {
+    // every recorded pickup is admitted now (BELT_PICKUP_NOT_ADMITTED is empty), so a plate lane of any end is taken from a moving belt too
+    it.each<[End, boolean[]]>([["dead_end", accepted], [null, accepted], ["infinite", accepted], ["unknown", accepted]])("a pickup of a plate lane with end %s, beside a lane that states no end", (end, expected) => {
         const inserter = { prototype: "inserter", quality: "normal", stack_size: 1 };
         expect(decisions(build([[copper, null], [plate, end]], { pickup_layout: "side-entrance" }, { inserter, stack: 1, belt: "express-transport-belt" }))).toEqual(expected);
     });

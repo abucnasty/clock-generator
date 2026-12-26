@@ -10,9 +10,10 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// `initializeMovingPickupPhases` (simulation-context.ts 92-110), on a built World before its first tick: each named
-/// inserter's moving stock on each lane of its belt starts at `phase x 8` (1/256 tile units). A fresh stock and the built
-/// one differ at tick 0 in the phase alone, so the slot keeps its stock and only the phase is set. What the TypeScript
-/// asserts is refused by name.
+/// inserter's moving stock on each lane of its belt starts `phase x 8` (1/256 tile units) after the lane's own start
+/// (`BeltSource::moving_start`, which the build gives it), modulo the 64 between two stacks. A fresh stock and the built one
+/// differ at tick 0 in the phase alone, so the slot keeps its stock and only the phase is set. What the TypeScript asserts is
+/// refused by name.
 pub fn seed_moving_phases(world: &mut World, labels: &Labels, phases: &[(String, Vec<f64>)]) -> Res<()> {
     if world.tick != 0 {
         return Err("pickup phases after the first tick".into());
@@ -30,7 +31,7 @@ pub fn seed_moving_phases(world: &mut World, labels: &Labels, phases: &[(String,
         }
         for (lane, &s) in stocks.clone().iter().enumerate() {
             if let Stock::Moving { phase, .. } = &mut world.belts.stocks[s] {
-                *phase = lane_phases[lane] * 8.0;
+                *phase = (*phase + lane_phases[lane] * 8.0) % 64.0;
             }
         }
     }
@@ -391,7 +392,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     (Stock::Backpressure { stock, speed, length, stack_size: lane.stack, head_offset: 0.0, tick: 0, last_take_tick: f64::NEG_INFINITY }, n)
                 } else {
                     let cap = (length / 64.0).ceil() as usize + 2;
-                    (Stock::Moving { remaining: vec![], speed, length, stack_size: lane.stack, phase: 0.0, last_take_tick: f64::NEG_INFINITY }, cap)
+                    (Stock::Moving { remaining: vec![], speed, length, stack_size: lane.stack, phase: src.moving_start(li), last_take_tick: f64::NEG_INFINITY }, cap)
                 };
                 parts[bi][li].pickups.push((k, stock, cap));
             }
@@ -772,10 +773,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     for (k, a) in inserters.iter().enumerate() {
         let lets = |i: &crate::ItemRef| a.items.is_empty() || a.items.iter().any(|x| x == i);
         let mut arm = None;
-        let turning = a.turning.zip(a.belt_source.as_ref()).map(|(t, src)| {
-            let origin = if src.layout == "side-entrance" { 0.0 } else { 128.0 };
-            crate::world::belts::TurningArm::new(t.turn, t.extension, t.reach, t.drop, t.rest, origin, usize::from(src.near_lane.unwrap_or(1)) - 1)
-        });
+        let turning = a.turning.map(|t| crate::world::belts::TurningArm::new(t.turn, t.extension, t.reach, t.drop, t.rest));
         let pickup = match a.source.0.as_str() {
             "machine" => {
                 let mi = machine_index(a.source.1);
@@ -806,19 +804,26 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 if a.sink.0 != "machine" && !sink_is_chest {
                     return Err(format!("{}: a belt pickup into neither a machine nor a buffer chest", a.id));
                 }
-                let pickup_radius = if let Some(lines) = &src.physical_lines {
-                    crate::belts::PickupRadius::mapped_bend(&src.layout, lines.clone())
-                } else if let Some(extension) = a.arm_extension {
-                    arm = Some(Arm { extension, radius: None, last_move_tick: f64::NEG_INFINITY });
+                let pickup_radius = if let Some(turning) = &a.turning {
+                    match &src.physical_lines {
+                        Some(lines) => crate::belts::PickupRadius::mapped_bend(&src.layout, lines.clone(), turning.reach),
+                        None => crate::belts::PickupRadius::of_layout(&src.layout, src.near_lane.unwrap_or(1), turning.reach)?,
+                    }
+                } else {
+                    let extension = a.arm_extension.expect("a belt pickup without a turning arm has the calibrated one");
+                    arm = Some(Arm { extension, radius: None, last_move_tick: f64::NEG_INFINITY, lock: None });
                     let lengths = (0..b.lanes.len()).map(|lane| src.lane_length(lane) * 256.0);
                     radius.pickup(&src.layout, src.near_lane.unwrap_or(1), lengths)?
-                } else {
-                    crate::belts::PickupRadius::from_rows(Vec::new())
                 };
+                // the legendary stack inserter whose near lane the config leaves out goes for its items in their own order
+                let first_lane = src.near_lane.map(|near| usize::from(near) - 1).or_else(|| {
+                    let first = a.items.first().filter(|_| a.kind.0 == "stack-inserter" && a.kind.1 == "legendary")?;
+                    b.lanes.iter().position(|lane| lane.item.as_ref() == Some(first))
+                });
                 Pickup::Belt {
                     belt: bi,
                     stocks: pickup_stock[k].clone(),
-                    lane_order: if src.near_lane == Some(2) { vec![1, 0] } else { vec![0, 1] },
+                    lane_order: if first_lane == Some(1) { vec![1, 0] } else { vec![0, 1] },
                     radius: pickup_radius,
                     side_straight: src.layout == "side-straight",
                     sink_is_chest,
