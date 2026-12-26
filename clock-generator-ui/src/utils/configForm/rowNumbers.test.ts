@@ -1,7 +1,7 @@
 import { itemRef, researchTemplateOf } from 'clock-generator/light';
 import factorio_data from 'clock-generator/resources/data-filtered.json?raw';
-import { describe, expect, it } from 'vitest';
-import { applyResearch, ConfigSchema, planRepeatedUnitConversion, researchDifferences, type Config, type ResearchBase } from 'clock-generator/browser';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { applyResearch, ConfigSchema, FactorioDataService, planRepeatedUnitConversion, researchDifferences, type Config, type ResearchBase } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from './configMapping';
 import type { ConfigFormData, EntityKind } from './formData';
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
@@ -195,6 +195,63 @@ describe('fluid connections', () => {
             // the page shows its notice where the form has connections that the config does not
             expect(form.fluid_topology).toBeDefined();
             expect(formDataToConfig(form)).not.toHaveProperty('fluid_topology');
+        }
+    });
+});
+
+describe('fluid connections of copies', () => {
+    beforeAll(() => FactorioDataService.initialize(data));
+    /** Two casters of iron, 10 tiles apart, that take molten iron by their pipes and drop iron plates on belt 1 */
+    function copiedFluidBuild(): ConfigFormData {
+        const iron_plate = itemRef('iron-plate');
+        const placed = [[1, 30], [2, 130]] as const;
+        const position = (id: number) => ({ x: 10 * (id - 1), y: 0 });
+        return configToFormData({
+            setpoint: { item: iron_plate, items_per_second: 1, copies: 1 },
+            machines: placed.map(([id, entity_number]) => ({ id, prototype: 'foundry', recipe: { name: 'casting-iron', quality: 'normal' as const },
+                crafting_speed: 4, productivity: 0, entity_number, position: position(id) })),
+            inserters: placed.map(([id, , ], i) => ({ id: i + 1, source: { type: 'machine' as const, id }, sink: { type: 'belt' as const, id: 1 },
+                stack_size: 1, filters: [iron_plate], entity_number: i ? 131 : 31 })),
+            belts: [{ id: 1, type: 'transport-belt', lanes: [lane('iron-plate'), lane('iron-plate')], entity_number: 201 }],
+            chests: [],
+            fluid_topology: {
+                prototype_version: '2.1.24', prototype_build: 87808, blueprint_version: '2.1.24.0',
+                machines: placed.map(([id, entity_number]) => ({ entity_number, machine_id: id, prototype: 'foundry', recipe: 'casting-iron',
+                    quality: 'normal', recipe_quality: 'normal', crafting_speed: 4, productivity: 0, direction: 0, mirror: false, boxes: [],
+                    position: position(id) })),
+                systems: [], segments: [], connections: [], pumps: [], boundaries: [], diagnostics: [],
+            },
+        } as unknown as Config);
+    }
+
+    it('convert to copies without the connections of the copy that is left out, and the form keeps them for the notice', () => {
+        const form = copiedFluidBuild();
+        const plan = planRepeatedUnitConversion(formDataToConfig(form));
+        expect(plan.kind).toBe('available');
+        if (plan.kind !== 'available') return;
+        expect(plan.candidate).not.toHaveProperty('fluid_topology');
+        const next = applyRepeatedUnitConversion(form, plan);
+        expect(next).not.toBeNull();
+        expect(next?.fluid_topology).toBeDefined();
+        expect(formDataToConfig(next!)).not.toHaveProperty('fluid_topology');
+        expect(formDataToConfig(next!)).toEqual(plan.candidate);
+    });
+
+    it('keep their connections in a plan that keeps every copy, naming both machines', () => {
+        const plan = planRepeatedUnitConversion(formDataToConfig(copiedFluidBuild()), { split: 1 });
+        expect(plan.kind).toBe('available');
+        if (plan.kind !== 'available') return;
+        // nothing is removed on a split of 1: the candidate keeps every copy and names both machines
+        expect(plan.candidate.fluid_topology?.machines.map(row => row.machine_id)).toEqual([1, 2]);
+    });
+
+    it('name no machine that the candidate lacks, in any available plan', () => {
+        const form = copiedFluidBuild();
+        for (const options of [undefined, { split: 1 }]) {
+            const plan = planRepeatedUnitConversion(formDataToConfig(form), options);
+            if (plan.kind !== 'available') continue;
+            const kept = new Set(plan.candidate.machines.map(row => row.id));
+            expect(plan.candidate.fluid_topology?.machines.filter(row => !kept.has(row.machine_id)) ?? []).toEqual([]);
         }
     });
 });

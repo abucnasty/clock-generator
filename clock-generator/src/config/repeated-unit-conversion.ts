@@ -664,6 +664,9 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         // every row that a kept row names is kept with it
         candidate = followRowNumbers(candidate, (kind, id) => maps[kind].get(id),
             section => convertOutputLines(section, config, groups.values(), kept_units, maps, split, copies));
+        // the pipes are not compared between the copies: with one left out, the kept copy's own connections are not known
+        const kept_machines = new Set(candidate.machines.map(row => row.id));
+        if (candidate.fluid_topology?.machines.some(row => !kept_machines.has(row.machine_id))) delete candidate.fluid_topology;
         candidate.setpoint.copies = copies;
         // where the next copy stands, read from the places of the copies; a config that had copies already says nothing of it.
         // A stated copy_offset (pasted from the export) may be the gap of other copies than the ones found here, so it is

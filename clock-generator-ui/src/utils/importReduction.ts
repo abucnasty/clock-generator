@@ -1,9 +1,11 @@
 import { followResearch } from 'clock-generator/light';
-import type { Config, RepeatedUnitConversionPlan, ResearchBlock } from 'clock-generator/browser';
+import type { Config, ConversionEntityKind, RepeatedUnitConversionPlan, ResearchBlock } from 'clock-generator/browser';
 
 /** The research of the pasted blueprint, which the plan's candidate does not hold, for the rows that the plan keeps */
 export function researchForPlan(block: ResearchBlock, plan: RepeatedUnitConversionPlan): ResearchBlock {
-    return followResearch(block, (kind, id) => plan.retained[kind].find(entry => (entry.sourceId ?? entry.sourceIndex + 1) === id)?.resultId);
+    const kinds = Object.keys(plan.retained) as ConversionEntityKind[];
+    const numbers = new Map(kinds.map(kind => [kind, new Map(plan.retained[kind].map(entry => [entry.sourceId ?? entry.sourceIndex + 1, entry.resultId]))]));
+    return followResearch(block, (kind, id) => numbers.get(kind)?.get(id));
 }
 
 export interface ImportReduction {
