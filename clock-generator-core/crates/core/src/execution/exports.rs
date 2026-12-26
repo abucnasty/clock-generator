@@ -5,6 +5,7 @@
 
 use crate::serialization::json_numbers::{serialize_number, serialize_numbers};
 use crate::plan::PlanBuild;
+use crate::world::World;
 use crate::{ItemRef, Quality, RecipeRef};
 use serde_json::Value;
 
@@ -118,6 +119,13 @@ pub struct Watched {
     pub exported: Exported,
     pub label: String,
     pub fillers: Vec<usize>,
+}
+
+impl Watched {
+    /// What its fillers have dropped so far
+    pub(super) fn dropped(&self, world: &World) -> f64 {
+        self.fillers.iter().fold(0.0, |sum, &k| sum + world.inserters[k].items_dropped)
+    }
 }
 
 pub fn watched(data: &Value, exported: Vec<Exported>, labels: &crate::config::Labels) -> Vec<Watched> {

@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
-import { InserterClock, ownWindowClocks, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
 import { EntityId } from '../../entities';
@@ -73,8 +73,9 @@ export function withExportedWiring(config: Config, result: BlueprintGenerationRe
  * Runs a build on clock windows alone, as its blueprint runs it in the game: what has windows is enabled by them, a
  * tick of the circuit network later, a fuel inserter by its fuel clock, and everything else is always enabled (see
  * `buildAsBuiltConfig`). Such a run plans nothing and checks nothing of its own; `options` say what it records and
- * how long it runs. It starts as the staged scaffold does: the machines empty and the clock from tick 0 (`cold_start`),
- * unless the options name a start of their own (`keep_output_buffers`, `start_stock`).
+ * how long it runs. The clock starts from tick 0 and the machines from empty (`cold_start`), unless the options name a
+ * start of their own (`keep_output_buffers`, `start_stock`). A run that judges the clock is filled first where the judged
+ * start is the backpressure start (`seamOptionsOf` adds that fill); a run that makes or tries windows stays empty.
  */
 export function runClockOnBuild(
     config: Config,
@@ -200,6 +201,17 @@ export function buildAsBuiltConfig(
     const inserter_clocks = new Map([...unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, alwaysEnabledByConfig(config)),
         ...ownWindowClocks(config, window_cycle_ticks)]);
     const clocked = withInserterClocks(decider_windows, inserter_clocks, window_cycle_ticks);
+    // a clock rounded down to whole ticks keeps the by-product windows it lists, which one made for the whole ticks may not have
+    const isListed = (key: string, windows: readonly OpenRange[] = []) => {
+        const listed = decider_windows.get(key);
+        return listed?.length === windows.length && listed.every((range, index) => range.start_inclusive === windows[index].start_inclusive
+            && range.end_inclusive === windows[index].end_inclusive);
+    };
+    if (Number.isInteger(window_cycle_ticks) && Array.from(inserter_clocks).some(([key, { kind }]) => kind === "by-product" && decider_windows.has(key) && !isListed(key, clocked.get(key)))) {
+        for (const [key, windows] of roundedByProductWindows(entity_registry, window_cycle_ticks, alwaysEnabledByConfig(config))) {
+            if (isListed(key, windows)) clocked.set(key, [...windows]);
+        }
+    }
     const wired = wiring?.resolve(clocked, inserter_clocks);
     assert(Number.isFinite(main_clock_shift), "The main clock shift must be finite");
     // a shift inside the window cycle is used as it is: adding and taking the window cycle again makes float noise on a fractional window cycle

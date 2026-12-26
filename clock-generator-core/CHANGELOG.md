@@ -22,7 +22,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: the members `flat_copies` and `flat_drops` give what the copies made, stopped at, took and dropped as flat rows of numbers, and `copies_belt` gives only the output belt of the copies at the ends of a run that goes on
 - contracts: a session counts a compact answer toward its bounds as the same answer in the ordinary form
 - contracts: the run option `wake_count` counts the wake-ups and working times of the inserters in the recorded stock, given in the answer member `wake_count`; a session counts such a run toward its bounds as the same run without it
-- contracts: an inserter of `wake_count` has the optional `source_container_id` and `sink_container_id`, and the takes and drops at that container count as wake-ups; with `source_container_wakes_all` or `sink_container_wakes_all` (a car, a tank) each of them wakes all that wait there; `sink_placer_id` names the machine that places its results there; the recorded series `drill_drops` and `sink_drill_drops` give what drills put into the container an inserter takes from and into the one it puts into; the recorded series `waits_for_room` says when an empty hand from a container waits for room at a car, a tank, a wagon or a silo, which its shown state does not say
+- contracts: an inserter of `wake_count` has the optional `source_container_id` and `sink_container_id`, and the takes and drops at that container count as wake-ups; with `source_container_wakes_all` or `sink_container_wakes_all` (a car, a tank) each of them wakes all that wait there; `source_placer_ids` and `sink_placer_ids` name all machines that place their results into the one it takes from and into the one it puts into; the recorded series `drill_drops` and `sink_drill_drops` give what drills put into the container an inserter takes from and into the one it puts into; the recorded series `waits_for_room` says when an empty hand from a container waits for room at a car, a tank, a wagon or a silo, which its shown state does not say
 - contracts: the run option `stop_off_output` ends a run at the first bin whose output is off, for a caller that reads only whether the build keeps up
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
@@ -52,6 +52,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: a test replays the kept belt-join game recordings on the output belt's join model, tick for tick
 - docs: added a contributor guide to host requests, simulator modules and recording order
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
+- contracts: an entry of `inserter_clocks` carries `windows` where the inserter has several
 
 ### Changed
 
@@ -91,6 +92,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - storage: made vehicle and silo slot counts and limits unsigned; refused fractional transfers [#961](https://github.com/abucnasty/clock-generator/pull/961)
 - core: shared typed request decoding, borrowed responses and typed repeat keys across both bindings [#960](https://github.com/abucnasty/clock-generator/pull/960)
 - simulation: Node and browser workers generate clocks, check builds and record timelines, refusing unsupported runs [#959](https://github.com/abucnasty/clock-generator/pull/959)
+- world: `ChestInput` is now `MachineInput`, and planner nodes that read what a machine holds take it instead of `InvKind`
+- contracts: a feeder of a shared lane states `drop_items`, what it puts down at once; left out, it is the lane's stack size
 
 ### Fixed
 
@@ -120,30 +123,39 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a drill that still holds a full drop does not mine
 - simulation: an electric drill whose mining bar makes its first item while the belt has no room shows the wait in that tick
 - belts: a drop beside or downstream of an underground exit lands 1/256 tile inside its half
+- planning: a by-product inserter gets several windows in a window cycle that no divisor fits
 - recording: a raw record has room for every stack that drops can put on a lane
 - simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
 - simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
+- execution: loss trials count the watched exports of a fluid target from their inserters, not from machines
 - simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
+- planning: inserter controls cover belt-fed fuel, carried by-products, chest-fed self ingredients and products productivity ignores in part
 - simulation: the machine pass holds its notices and delivers input notices last-visited machine first, then output notices first-visited machine first, preserving each machine's notice order
 - contracts: a partial copy's loss trial is judged at its share of the full copy's output (`part`); groups not judged give `copies_not_judged_reasons`
 - build: an empty belt lane holds no item (`Lane.item` is `None`), so it is never looked up in the game data
+- planning: the cycle of destroyed items counts the hand of every machine's inserter
 - game data: a missing item's error names the item's English name and its quality
 - recording: accept exact and mismatched window cycles and list entities and simultaneous events by copy
 - planning: give single-swing fractional machine-to-machine inputs a two-tick enable window
+- planning: a by-product's clock keeps a whole number of ticks where rounding of the speed took one
 - build: name blacklisted steel chest feeds that deliver no items
 - recording: correct the drill waiting state in the game timeline
 - recording: retain every stack on open belt lanes
+- planning: an inserter from an infinity chest into a container gets its control also when others take from that chest
 - simulation: a caster with an unwired plate arm crafts from the connected fluid stock
 - simulation: align craft starts and refills for machines fed directly by drills
 - simulation: drill drops into machines use the configured stop margin and default to 64 items
+- planning: ratios of hands, export belt demand and output swings stay exact fractions up to the window cycle
 - planning: made targets share whole output hands by machine speed and report cycle limits
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
+- planning: an inserter with a drop spot takes its hand and drop time from the lane of the spot
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
+- simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
 
 ### Removed
 

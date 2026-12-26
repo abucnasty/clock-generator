@@ -469,11 +469,11 @@ function swingsMadeOf(
         const crafted = prepared.get(output_machine.entity_id.id);
         assert(crafted !== undefined, `No crafts of ${output_machine.entity_id.id} in the prepared build`);
         const crafts = crafts_with_backpressure?.get(output_machine.entity_id.id) ?? crafted;
-        const output_crafted = crafts * output_machine.output.amount_per_craft.toDecimal();
-        logger?.log(`Output machine ${output_machine.entity_id.id} crafted ${output_crafted} ${itemLabel(output_item_name)}`
+        const output_crafted = output_machine.output.amount_per_craft.multiply(crafts);
+        logger?.log(`Output machine ${output_machine.entity_id.id} crafted ${output_crafted.toDecimal()} ${itemLabel(output_item_name)}`
             + (crafts_with_backpressure === null ? "" : " with its belts backed up"));
 
-        const machine_max_swings = fraction(output_crafted).divide(handSizeFor(inserter, output_item_name));
+        const machine_max_swings = output_crafted.divide(handSizeFor(inserter, output_item_name));
 
         if (fewest === null || machine_max_swings.toDecimal() < fewest.toDecimal()) {
             fewest = machine_max_swings;

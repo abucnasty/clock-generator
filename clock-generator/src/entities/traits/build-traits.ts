@@ -172,7 +172,8 @@ function inserterTraitsOf(
     const { source, sink } = config;
     const items = carriedItems(config, view);
     const sink_lanes = sink.type === EntityType.BELT ? view.beltLanes(sink.id) : undefined;
-    const hands = inserterHands(nominal, items, sink_lanes && { lanes: sink_lanes, prototype });
+    const drop = sink.type === EntityType.BELT ? sink.drop : undefined;
+    const hands = inserterHands(nominal, items, sink_lanes && { lanes: sink_lanes, prototype, drop });
     const hand = inserterHand(prototype, quality, nominal, hands.hand_sizes);
     const sink_lane_traits = sink.type === EntityType.BELT ? lanes.get(sink.id) ?? [] : [];
     const sink_lane_of = new ItemMap<LaneTrait>();
@@ -252,14 +253,22 @@ export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(co
     return index => carried[index] ?? new ItemSet();
 }
 
+/** What the inserters of a config carry, and the roles of the lanes that follow from it */
+interface CarriedOfBuild {
+    readonly roles: LaneRolesOfBuild;
+    /** The items of each inserter, by its place in the config's list: none for one from outside (outside-supply.ts) */
+    readonly carried: (index: number) => ItemSet;
+}
+
 /**
- * The roles of the lanes of a config, worked out once for each set of the fields they depend on: the belts' items, the
- * machines, chests and drills, and each inserter's ends and filters. A search asks for the lane facts of thousands of
- * trial configs that differ in other fields only (5,392 to 11,679 calls a generation of the three largest samples, on
- * one such set), and working out what the inserters carry builds every machine's traits. At most 256 sets are kept.
+ * The roles of the lanes of a config and what its inserters carry, worked out once for each set of the fields they
+ * depend on: the belts' items, the machines, chests and drills, and each inserter's ends and filters. A search asks for
+ * the lane facts of thousands of trial configs that differ in other fields only (5,392 to 11,679 calls a generation of
+ * the three largest samples, on one such set), and working out what the inserters carry builds every machine's traits.
+ * At most 256 sets are kept.
  */
-const roles_by_fields = new Map<string, LaneRolesOfBuild>();
-function laneRolesOfConfig(config: Config): LaneRolesOfBuild {
+const roles_by_fields = new Map<string, CarriedOfBuild>();
+function carriedOfBuild(config: Config): CarriedOfBuild {
     const key = JSON.stringify([
         config.belts.map(belt => [belt.id, belt.lanes.map(lane => lane.ingredient)]),
         config.machines, config.chests ?? null, config.drills ?? null,
@@ -271,27 +280,40 @@ function laneRolesOfConfig(config: Config): LaneRolesOfBuild {
     // is no part of the key (outside-supply.ts)
     const from_outside = feedersFromOutside(config).inserters;
     const own = { ...config, inserters: config.inserters.filter((_, index) => !from_outside.has(index)) };
-    const roles = laneRolesOf(own, carriedItemsOf(own));
+    const carriedByOwn = carriedItemsOf(own);
+    const places = [...config.inserters.keys()].filter(index => !from_outside.has(index));
+    const built = { roles: laneRolesOf(own, carriedByOwn), carried: (index: number) => carriedByOwn(places.indexOf(index)) };
     if (roles_by_fields.size >= 256) roles_by_fields.clear();
-    roles_by_fields.set(key, roles);
-    return roles;
+    roles_by_fields.set(key, built);
+    return built;
+}
+
+/**
+ * The inserters of a config that take an item off a belt, each with its place in the config's list: those that carry it
+ * (carriedItems), so an inserter without filters takes only what its sink accepts
+ */
+export function beltTakersOf(config: Config, belt_id: number, item: ItemRef): { inserter: InserterConfig; index: number }[] {
+    const from_belt = config.inserters.flatMap((inserter, index) => inserter.source.type === "belt" && inserter.source.id === belt_id ? [{ inserter, index }] : []);
+    if (from_belt.length === 0) return [];
+    const { carried } = carriedOfBuild(config);
+    return from_belt.filter(({ index }) => carried(index).has(item));
 }
 
 /** The facts of the lanes of a config (laneFactsOf), each with its role from what the inserters carry (laneRolesOf) */
 export function laneFactsOfConfig(config: Config): LaneFactsOfBuild {
-    return laneFactsOf(config, laneRolesOfConfig(config));
+    return laneFactsOf(config, carriedOfBuild(config).roles);
 }
 
 /**
  * Every entity's traits from the config and the game data, each built once, in the order the registry builds the
- * entities (simulation-context.ts): belts, machines, chests, inserters, drills. Each figure comes from the function the
+ * entities (config-registry.ts): belts, machines, chests, inserters, drills. Each figure comes from the function the
  * entity computes it with. Where a figure follows the prototype's kind (the output block rule, the fuel, the belt speed,
  * the full-hand rule, the belt pickup calibration), the entity reads it from the trait's own function, by the
  * prototype's class and data fields (machine.ts, belt-speed.ts, inserter.ts, and the inserter's pickup transition and
  * belt pickup logic), and the equivalence test holds both to the figures the name and kind branches gave before they were
  * removed.
  *
- * The registry (simulation-context.ts) does not call this: it is built on every trial, from a config made for that
+ * The registry (config-registry.ts) does not call this: it is built on every trial, from a config made for that
  * trial, and each entity builds the few traits it reads itself, by the same functions (a crafting machine's burner is
  * worked out once per prototype, energy.ts). This builds them all for the planner's facts and the tests. This departs
  * from P4 2.1 rule 2 (a trait built once per generation, shared by every trial): later steps must not assume one shared

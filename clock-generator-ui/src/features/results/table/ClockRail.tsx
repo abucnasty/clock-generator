@@ -8,10 +8,12 @@ import { findPreviewKey } from 'clock-generator/light';
 import type { Config, FindPreviewEntry } from 'clock-generator/browser';
 import type { ItemChartStyle } from '@/theme/beltCharts';
 import { makesText, showsWakeUps } from '@/utils/clockSummary';
+import { rateVerbs } from '@/utils/targetCounts';
 import { strategyNameOf } from '@/utils/strategyNames';
 import { outputSwingDetail, outputSwingSpanText, outputSwingText, windowCycleTicksOf } from '@/utils/swingCounts';
 import { ClockStatusMark } from './ClockStatusMark';
 import type { ClockTable, ClockTableRow } from './clockTable';
+import { tiledRows } from '../timing/chartLogic';
 import { rowsOf, type TimingRow } from '../timing/timingRows';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -31,7 +33,9 @@ function Preview({ rows, period, height, labels = false, fixed_width }: { rows: 
         {rows.map((row, r) => <g key={row.id}>
             {labels && <text x={3} y={r * pitch + pitch * 0.78} fontSize={Math.min(9.5, pitch)} fill="var(--studio-muted)" fontFamily={MONO}>{row.number}</text>}
             {row.bars.map((bar, b) => {
-                const x = left + bar.start / period * width, w = Math.max(1.5, (bar.end - bar.start) / period * width);
+                // a repeat can start before the window cycle or end after it
+                const start = Math.max(0, bar.start), end = Math.min(Math.ceil(period), bar.end);
+                const x = left + start / period * width, w = Math.max(1.5, (end - start) / period * width);
                 const band = Math.max(0.7, pitch - (rows.length > 12 ? 0.35 : 0.9));
                 return <g key={b}>
                     <rect x={x} y={r * pitch} width={w} height={band} fill={timingColor(bar.styles[0].color)} />
@@ -75,7 +79,10 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
 }) {
     const down = useTheme().breakpoints.down('md');
     const { groups, rows: all } = table;
-    const previews = useMemo(() => new Map(all.map(({ alternative, key }) => [key, rowsOf('windows', config, alternative, styles, null, itemLabel, known)])), [all, config, styles, itemLabel, known]);
+    const previews = useMemo(() => new Map(all.map(({ alternative, key }) => {
+        const ticks = Math.ceil(windowCycleTicksOf(alternative));
+        return [key, tiledRows(rowsOf('windows', config, alternative, styles, null, itemLabel, known), ticks, { start: 0, end: ticks })];
+    })), [all, config, styles, itemLabel, known]);
     const [big, setBig] = useState<{ anchor: ReturnType<typeof anchorFor>; clock: ClockTableRow } | null>(null);
     const [swing_tooltip, setSwingTooltip] = useState<string | null>(null);
     const list_ref = useRef<HTMLDivElement>(null);
@@ -107,7 +114,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const rows = previews.get(key) ?? [];
         const closeSwingTooltip = () => setSwingTooltip(open => open === key ? null : open);
         return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
-            aria-label={`Rank ${rank}: ${[listed_name, swing_detail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
+            aria-label={`Rank ${rank}: ${[listed_name, swing_detail].filter(Boolean).join(', ')}; ${status.text}; ${rateVerbs(alternative.counts).third} ${rate}; ${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
             onClick={event => { setBig(null); if (event.shiftKey && onCompare) onCompare(index === selected_index ? null : index); else onSelect(index); }}
             onPointerMove={event => {
                 // Keyboard scrolling can move a card under the mouse without moving the pointer.
@@ -184,7 +191,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
 
             {/* Full-width timing waveform preview */}
             <Box sx={{ mt: compact ? 0.3 : 0.45, border: '1px solid var(--studio-rule)', borderRadius: '3px', overflow: 'hidden' }}>
-                <Preview rows={rows} period={alternative.simulationDurationTicks} height={compact ? 11 : 16} />
+                <Preview rows={rows} period={windowCycleTicksOf(alternative)} height={compact ? 11 : 16} />
             </Box>
         </Box>;
     };
@@ -208,7 +215,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                     {preview.reason === undefined ? 'On rate from one start · other starts and recovery pending' : `Preview withdrawn · ${preview.reason}`}
                 </Typography>
                 <Typography variant="caption" sx={{ color: 'var(--studio-muted)' }}>
-                    {formatNumberText(preview.items_per_second)} per second{preview.copies > 1 ? ' on one copy' : ''}
+                    {formatNumberText(preview.items_per_second)} per second{preview.copies !== 1 ? ' on one copy' : ''}
                     {preview.copies > 1 && preview.reason === undefined ? ' · other copies pending' : ''}
                 </Typography>
             </Box>)}
@@ -243,7 +250,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                     Enable windows over one window cycle · one row per inserter
                 </Typography>
                 <Box sx={{ border: '1px solid var(--studio-rule)', borderRadius: '4px', overflow: 'hidden' }}>
-                    <Preview rows={big_rows} period={big.clock.alternative.simulationDurationTicks} height={Math.min(200, Math.max(64, big_rows.length * 9.5))} labels fixed_width={370} />
+                    <Preview rows={big_rows} period={windowCycleTicksOf(big.clock.alternative)} height={Math.min(200, Math.max(64, big_rows.length * 9.5))} labels fixed_width={370} />
                 </Box>
             </Box>}
         </Popper>

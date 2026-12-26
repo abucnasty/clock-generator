@@ -135,6 +135,15 @@ describe("pure primitive grouped construction", () => {
         }
     });
 
+    it("keeps every window of a by-product clock that has several, on a window cycle of 83 ticks", () => {
+        const artifact = constructPrimitiveRoundRobinPolling({ ...config, setpoint: { ...config.setpoint, items_per_second: { numerator: 9600, denominator: 83 } } });
+        const windows = [{ start: 0, end: 4 }, { start: 42, end: 46 }];
+        expect(artifact.retained_clocks["inserter:9"]).toMatchObject({ modulus: 83, window: windows[0], windows });
+        const constructed = artifact.attempts.flatMap(({ result }) => result.kind === "constructed" ? [result.control_windows["inserter:9"]] : []);
+        expect(constructed.length).toBeGreaterThan(0);
+        for (const control_windows of constructed) expect(control_windows).toEqual(windows);
+    });
+
     it("keeps both mixed items on one arm and budgets their combined occupancy with the actual stacked-belt slack", () => {
         const artifact = constructPrimitiveRoundRobinPolling(config);
         const mixed = artifact.transfer_plan.entities.find(entity => entity.entity_number === 11)!;

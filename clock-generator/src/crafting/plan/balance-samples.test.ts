@@ -5,7 +5,6 @@ import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { itemLabel, sameItem, type ItemRef } from "../../data/item-ref";
-import { Duration } from "../../data-types/duration";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode } from "../../data-types/planner-facts";
 import { Entity, handSizeFor } from "../../entities";
@@ -73,11 +72,10 @@ function casesOf(config: Config): Case[] {
     const ticks_per_swing = fraction(stack).divide(target.machine_production_rate.amount_per_tick.divide(machines.length));
     return MADE_SWINGS.map(swings => {
         const ticks = ticks_per_swing.multiply(swings);
-        const cycle_ticks = Duration.ofTicks(ticks.toDecimal()).ticks;
         return {
             label: `swings ${swings}`,
             ticks,
-            balance: () => madeTargetBalance(machines, registry, config, swings, stack, cycle_ticks),
+            balance: () => madeTargetBalance(machines, registry, config, swings, stack, ticks),
         };
     });
 }

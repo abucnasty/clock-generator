@@ -3,10 +3,11 @@
 `toPlannerFacts(config)` (`src/crafting/facts/to-planner-facts.ts`) gives a build's traits (`src/entities/traits/`) as
 plain nodes and edges, the input of the planner graph and the feasibility pass of 0.25.0. It reads the traits and the
 config's layout (which entity an inserter takes from and drops into, where it drops on a belt), never the state of an
-entity. Nothing in a generation calls it yet. The types are in `src/data-types/planner-facts.ts`, exported from the
+entity. Each generation calls it for the feasibility test (`plan/feasibility/assert-feasible.ts`) and
+for the balance (`plan/balance.ts`). The types are in `src/data-types/planner-facts.ts`, exported from the
 light entry, and each sample's facts are kept in `src/crafting/facts/__snapshots__/<KEY>.facts.json`.
 
-- **Nodes**, in the entity registry's order (`src/crafting/sequence/simulation-context.ts`) with the inserters, which
+- **Nodes**, in the entity registry's order (`src/crafting/sequence/config-registry.ts`) with the inserters, which
   are edges, left out: the two sides of every belt, belt by belt (`belt:2/lane:1`, `belt:2/lane:2`), machines (`machine:3`), containers (`chest:4`: chests,
   infinity chests, cars, tanks, wagons and silos) and drills (`drill:1`). Ties are broken by this order. A node carries
   its traits field for field: production (with the most crafts a second, `speed / energy_required`, exact in the
@@ -14,26 +15,26 @@ light entry, and each sample's facts are kept in `src/crafting/facts/__snapshots
   machine; storage for a container; the lane for a lane.
 - **No item on a lane** has two values: `""` on a listed lane that carries nothing, `null` on the unlisted second side.
   Treat both as no item.
-- **Inserter edges**, one for each item an inserter carries (`inserter:5/iron-plate`), from the node it takes from to
+- **Inserter edges**, one for each item an inserter carries (`inserter:5/1`), from the node it takes from to
   the node it drops into. The edges of one inserter share its capacity group, and `capacity_groups` lists each group's
   edges with their hands and floor cycles, so that the rates of a group obey the sum of rate x cycle / (60 x hand) <= 1.
   An edge from a belt names the lane it takes the item from (its nearest lane where both carry it) and every lane that
-  carries it (`from_lanes`). An edge onto a belt drops on the lane of the config's drop spot where it names one, else on
-  the lane its hand of the item is rounded to. `lands_in` says where the item goes: a machine's ingredients or fuel slot,
+  carries it (`from_lanes`). An edge onto a belt drops on the lane its hand of the item is
+  rounded to: the lane of the config's drop spot where it gives one, else the lane that carries the item. `lands_in` says where the item goes: a machine's ingredients or fuel slot,
   a container, a silo's input slots or a lane.
 - **Fuel by edge.** An item that is both an ingredient and a machine's fuel lands in `"ingredients"` and feeds the fuel
   too. Fuel comes by edge wherever an in-edge carries the machine's `energy.fuel.item`, whatever its `lands_in`.
 - **Placement edges**, one for each result of a machine that places its results itself or of a drill, into its target
-  (`placement:drill:1/iron-ore`), with `lands_in` (a machine's ingredients, a container, a silo's input slots; null
+  (`placement:drill:1/1`), with `lands_in` (a machine's ingredients, a container, a silo's input slots; null
   where the target takes none and the result stays in the placer). A placer without a target has none. A placement edge
   has no bound of its own: its source's production bounds it.
 - **Planned and floor figures are kept apart.** `planned` is today's swing as the strategies count it (pickup, drop,
   cycle and what that moves a second). `floor` is the fewest ticks a pickup, drop and swing ever take: 1 at a machine or
-  chest, a belt stack a tick at a belt, the swing `pickup + 2 x rotation + drop`. `ceiling` is `hand x 60 / floor cycle`,
+  chest, a belt stack a tick at a belt (onto a belt, one item a tick for every inserter but the stack inserter), the
+  swing `pickup + 2 x rotation + drop`. `ceiling` is `hand x 60 / floor cycle`,
   exact. The hand is the one the simulator moves of the item (`hand.by_item`), beside the nominal and research hands.
-  The floors and the ceiling are the timing and throughput traits' own, except on a drop spot that is not the lane the
-  hand is rounded to: there the drop floor is counted on the drop spot's lane. No sample has such a drop yet; the test
-  lists any that does.
+  The floors and the ceiling are the timing and throughput traits' own, except where an inserter that puts down one item
+  a drop is timed with its fastest hand.
 - **Standings.** Each floor carries its standing (`floor_standing`, from `TRAIT_BASIS`). A floor whose standing is below
   "measured" is null, as is a belt pickup by an inserter whose belt pickup is not calibrated, and nothing may refuse a
   build on a null.
@@ -78,10 +79,10 @@ pass after the feasibility pass and before any simulation, over the facts, the g
 - **Main window cycle time choices** per group: the output swing counts today's alternatives are listed for (the planned count, the
   counts it backs off through, the main one, the counts above and below it and fractional swings;
   `swingCountsListed` makes the lists for both, and the alternatives leave out 3 and 5, `otherSwingCountsOffered`), each with its cycle's ticks and the group's cycles, kept or pruned. Only
-  P-limit prunes: a window cycle time of 500,000 ticks or more. A count whose cycle the cycle plan refuses is listed with the
+  P-limit prunes: a window cycle time of 500,000 ticks or more, or a fractional one whose whole counter has that many ticks. A count whose cycle the cycle plan refuses is listed with the
   plan's reason (`cycle-refused`), as today its run fails. The planned count is the planning run's (its prepare step);
   a count the simulator later finds unstable is not known here.
-- **Duty**: the utilization of each machine group (`Feasibility.utilizations`) in the group that holds its machines.
+- **Utilization**: that of each machine group (`Feasibility.utilizations`) in the group that holds its machines.
 - **Composition**: the main window cycle time, the cycle's ticks times the lcm of every hand's denominator or the config's own lcm,
   with each group's cycles, and what is done over the limit (today's swing backoff, or refused).
 - **Result windows** of a target that counts an item destroyed: whole hands, or windows of their own for results that

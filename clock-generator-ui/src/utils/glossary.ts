@@ -266,8 +266,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'assembling-machine',
         term: 'assembling machine',
-        definition: 'The Type option for an ordinary crafting machine (the others are Furnace and Biochamber). "Machine" '
-            + 'stays the word for any of the three.',
+        definition: 'An ordinary crafting machine: assembling machine 1, 2 or 3 in the Machine field. "Machine" stays the word '
+            + 'for any crafting machine.',
         instead_of: 'assembler, machine as a type',
     },
     {
@@ -312,8 +312,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'setpoint',
         term: 'setpoint',
-        definition: 'The item your build must make, and the rate it must hold, for all copies. The rate is in items per second. '
-            + 'You set it. The clock never changes it. It names one item. For a recipe with more than one output, you select the output.',
+        definition: 'The item or fluid your build must make, or the item it must destroy, and the rate it must hold, for all copies. '
+            + 'The rate is per second. You set it. The clock never changes it. It names one item or fluid. For a recipe with more than one output, you select the output.',
         instead_of: 'target output, target rate, goal',
     },
     {
