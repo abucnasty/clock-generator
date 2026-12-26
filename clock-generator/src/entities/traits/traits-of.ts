@@ -35,7 +35,7 @@ export function traitsOfMachine(traits: ConfigTraits, entity_id: string): Machin
 }
 
 /**
- * The machines' traits in the order the entity registry holds the machines (simulation-context.ts): the config's order,
+ * The machines' traits in the order the entity registry holds the machines (config-registry.ts): the config's order,
  * a machine id the config names twice once, at its first place with its last entry, as the registry and the traits keep it
  */
 export function machinesInOrder(config: Config, traits: ConfigTraits): MachineTraits[] {

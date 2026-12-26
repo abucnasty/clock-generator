@@ -107,6 +107,21 @@ it('keeps explicit inserter route facts when a machine transfer summary is other
     expect(screen.getByText(NOTICES[1])).toBeDefined();
 });
 
+it('calls nothing unassigned for want of a route while the engine is asked for the routes', () => {
+    const configured = build({
+        machines: [machine(1, { recipe: { name: 'smelt', quality: 'normal' as const } }), machine(13, { recipe: { name: 'ore', quality: 'normal' as const }, result_target: { type: 'machine', id: 1 } })],
+        drills: [drill(14, { mined_item_name: { name: "iron", quality: "normal" } })],
+        inserters: [into(11, MACHINE_9), into(12, BELT_2, { filters: [{ name: "not-on-belt", quality: "normal" }] })],
+    });
+    showRoutes({ build: configured, transfers: null, loading: true });
+    // what the build alone tells stays
+    expect(screen.getAllByText(/^Configured (source connection|machine inserter|direct output|drill drop):/).map(line => line.textContent))
+        .toEqual(['Configured source connection: Belt 2 → Machine 1 · all inferred items excluded by inserter filters']);
+    cleanup();
+    showRoutes({ build: configured, transfers: null });
+    for (const line of ['Configured machine inserter', 'Configured direct output', 'Configured drill drop']) expect(screen.getByText(new RegExp(`^${line}:`))).toBeDefined();
+});
+
 it('shows configured direct and drill targets as unassigned when their transfer DTOs are absent', () => {
     showRoutes({ build: build({
         machines: [machine(1, { recipe: { name: 'smelt', quality: 'normal' as const } }), machine(13, { recipe: { name: 'ore', quality: 'normal' as const }, result_target: { type: 'machine', id: 1 } })],

@@ -3,8 +3,8 @@ import { renderHook } from '@testing-library/react';
 import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
 import { itemRef, recipeRef, type RecipeRef } from 'clock-generator/light';
 import { expect, it } from 'vitest';
-import { workerAnswerOf } from '@/test/madeBuild';
-import { useImportPicture } from './importPicture';
+import { madeBuild, workerAnswerOf } from '@/test/madeBuild';
+import { reviewSummariesOf, useImportPicture } from './importPicture';
 
 it('draws a machine again when its fixed recipe is chosen or changed, and keeps the drawing otherwise', () => {
     const foundry = { entity_number: 1, name: 'foundry', position: { x: 0.5, y: 0.5 }, control_behavior: { set_recipe: true } };
@@ -33,4 +33,12 @@ it('draws a drill as left out once the answer to its ore leaves it out', () => {
     expect(result.current.feed.left_out_drills).toEqual([]);
     rerender({ pasted: workerAnswerOf(text, { answers: { 'drill-ore:1': itemRef('iron-ore') } }) });
     expect(result.current.feed.left_out_drills).toMatchObject([{ entity_number: 1, words: 'left out: what it drops into is left out.' }]);
+});
+
+it('counts a part of a section in groups, or in copies where the section is made of copies', () => {
+    const pasted = madeBuild({ selection: [73] });
+    const scopeOf = (copies?: number) => reviewSummariesOf({ pasted: { ...pasted, parts: pasted.parts.map(part => ({ ...part, copies })) },
+        itemLabel: item => item.name, profile: 'All research', filter_checks: 0, scope_stop: null })[0].text;
+    expect(scopeOf()).toBe('Section 1, 1 of 4 groups');
+    expect(scopeOf(4)).toBe('Section 1, 1 of 4 copies');
 });

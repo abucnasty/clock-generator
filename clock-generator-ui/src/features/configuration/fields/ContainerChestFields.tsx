@@ -75,12 +75,12 @@ function SlotFields({ chest, item_names, onChange, name, field_sx }: {
             add_label="Add contents" onAdd={() => setContents([...contents, { slot: nextSlot(contents), item: null, count: 1 }])}>
             {contents.map((row, index) => <Row key={index} remove_label={`Remove contents ${index + 1}, ${name}`}
                 onRemove={() => setContents(contents.filter((_, i) => i !== index))}>
-                <NumberField label="Slot" value={row.slot} min={1} step={1} size="small" sx={{ width: 96, flexShrink: 0 }}
+                <NumberField label="Slot" value={row.slot} min={1} step={1} whole size="small" sx={{ width: 96, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, slot: value ?? 1 } : it))} />
                 <ItemPickerField value={row.item} options={item_names} label="Item" input_aria_label={`Item of contents ${index + 1}, ${name}`}
                     onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: value } : it))}
                     sx={{ flex: '1 1 180px', minWidth: 0 }} />
-                <NumberField label="Count" value={row.count} min={1} step={1} size="small" sx={{ width: 110, flexShrink: 0 }}
+                <NumberField label="Count" value={row.count} min={1} step={1} whole size="small" sx={{ width: 110, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, count: value ?? 1 } : it))} />
             </Row>)}
         </RowList>
@@ -103,18 +103,17 @@ function SiloFields({ chest, item_names, onChange, name, field_sx }: {
                 onValueChange={value => set({ productivity: value ?? undefined })} sx={field_sx} />
         </Box>
         <Typography variant="caption" color="textSecondary">
-            The rocket part&apos;s ingredients go into the input slots, up to the insertion limit its crafting speed sets; any other
-            item, and all of them at another recipe quality, goes into the rocket, up to the weight it lifts. No rocket is
-            built, so productivity changes nothing yet.
+            Items go into the rocket, up to the weight it lifts. The silo cannot take the rocket part&apos;s ingredients at the
+            quality of the recipe. No rocket is built, so productivity changes nothing yet.
         </Typography>
-        <RowList title="Contents" note="What it holds when the build starts, placed as an inserter would place it."
+        <RowList title="Contents" note="Not supported yet: the silo must start empty."
             add_label="Add contents" onAdd={() => setContents([...contents, { item: null, count: 1 }])}>
             {contents.map((row, index) => <Row key={index} remove_label={`Remove contents ${index + 1}, ${name}`}
                 onRemove={() => setContents(contents.filter((_, i) => i !== index))}>
                 <ItemPickerField value={row.item} options={item_names} label="Item" input_aria_label={`Item of contents ${index + 1}, ${name}`}
                     onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: value } : it))}
                     sx={{ flex: '1 1 180px', minWidth: 0 }} />
-                <NumberField label="Count" value={row.count} min={1} step={1} size="small" sx={{ width: 110, flexShrink: 0 }}
+                <NumberField label="Count" value={row.count} min={1} step={1} whole size="small" sx={{ width: 110, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, count: value ?? 1 } : it))} />
             </Row>)}
         </RowList>

@@ -85,7 +85,7 @@ function entityChanges(kind: LabelKind, many: string, generated: { id?: number }
 
 /**
  * What changed in the build since the clocks were made for `generated`, in the form's words and in the form's order:
- * "Recipe (logistic-science-pack → automation-science-pack)", "Items per second (240 → 200)", "Copies (1 → 2)", "Counts (Items made → Items destroyed)", then
+ * "Item (logistic-science-pack → automation-science-pack)" ("none" for no item), "Items per second (240 → 200)", "Copies (1 → 2)", "Counts (Items made → Items destroyed)", then
  * per kind of entity (a drill's productivity is its own) with the lane ends that changed after the belts, drills turned on or off, the deeper search, the other overrides, and
  * "other settings" for anything else. The pasted blueprint kept with a build is no change of it. `itemLabel` gives an item's game name.
  */
@@ -96,7 +96,9 @@ export function buildChangesOf(generated_config: Config, current_config: Config,
     const before = generated.setpoint;
     const after = current.setpoint;
     if (!sameItem(before.item, after.item)) {
-        changes.push(`Item (${nameInSentence(itemLabel(before.item))} → ${nameInSentence(itemLabel(after.item))})`);
+        // the form's item may be empty, which the type of a config does not say
+        const nameOf = (item: ItemRef | null) => item === null ? 'none' : nameInSentence(itemLabel(item));
+        changes.push(`Item (${nameOf(before.item)} → ${nameOf(after.item)})`);
     }
     if (!same(before.items_per_second, after.items_per_second)) {
         const old_kind = productKindOf(before.item);

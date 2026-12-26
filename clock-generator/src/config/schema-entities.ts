@@ -1,4 +1,5 @@
 import { BELT_PICKUP_LAYOUTS } from '../common/belt-pickup-layout';
+import { BETWEEN_FIELDS } from './between-fields';
 import { BeltPickupCaptureSchema, FrontEndSupplySchema } from './pickup-capture';
 import { sideLoadedPickupRefusal } from './errors';
 import { exceedsRatePrecision, isRatePair, RATE_PRECISION_ERROR } from './setpoint-rate';
@@ -82,7 +83,7 @@ export const MachineConfigurationSchema = z.preprocess((input, ctx) => {
  * The machine's quality, which its crafting speed already counts; kept for labels. The engine reads it only to tell which
  * of the game's speeds a rounded one is (game-speeds.ts). Sidecar exports it.
  */
-    quality: MachineQualitySchema.optional().describe("The quality of the machine, for labels only: the crafting speed already includes it."),
+    quality: MachineQualitySchema.optional().describe("The quality of the machine, for labels, and to look for an exact speed of the game that rounds to the crafting speed. The crafting speed already includes the quality."),
     /** Where the machine stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west)."),
@@ -166,7 +167,7 @@ export const TargetProductionRateConfigSchema = z.object({
     counts: z.enum(TARGET_COUNTS).optional().describe("What the rate counts: \"made\" (default) for items that the build makes, or \"destroyed\" for items that it destroys."),
 }).superRefine(({ items_per_second, copies }, ctx) => {
     if (isRatePair(items_per_second) && exceedsRatePrecision(items_per_second, copies)) {
-        ctx.addIssue({ code: "custom", path: ["items_per_second"], message: RATE_PRECISION_ERROR, params: { rate_precision: true } });
+        ctx.addIssue({ code: "custom", path: ["items_per_second"], message: RATE_PRECISION_ERROR, params: { ...BETWEEN_FIELDS.params, rate_precision: true } });
     }
 });
 
@@ -182,7 +183,7 @@ export const EnableControlRangeSchema = z.object({
     end: z.number().int().min(0).describe("Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window.")
 }).refine(({ start, end }) => end !== 0 || start === 0, {
     // Keep previously accepted positive ends unchanged, including reversed pairs.
-    path: ["end"], message: "A window ending at tick 0 must start at tick 0.",
+    ...BETWEEN_FIELDS, path: ["end"], message: "A window ending at tick 0 must start at tick 0.",
 });
 
 
@@ -521,10 +522,10 @@ const InserterBeltSourceConfigSchema = z.object({
      * order of its `filters`, or of the sink's ingredients when it has none, which may not be what the build does.
      */
     near_lane: z.union([z.literal(1), z.literal(2)]).optional().describe("The lane, 1 or 2, from which the inserter takes items first."),
-    /** Exposed pickup line in tiles: 1 on a straight belt (default), 0.5 at either underground endpoint.
+    /** Exposed pickup line in tiles: 1 on a straight belt or a bend (default), 0.5 at either underground endpoint.
      * Geometry is independent of whether the lane is backed up or moving (its end).
      */
-    pickup_length: z.union([z.literal(0.5), z.literal(1)]).default(1).describe("The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end."),
+    pickup_length: z.union([z.literal(0.5), z.literal(1)]).default(1).describe("The length of belt from which the inserter can take items, in tiles. It is 1 on a straight belt or a bend, 0.5 at an underground belt end."),
     /** Physical approach and endpoint; required for manual underground pickups. */
     pickup_layout: z.enum(BELT_PICKUP_LAYOUTS).optional().describe("The layout of the belt at the pickup, which a manual underground pickup must have."),
     path_position: BeltPathPositionSchema.optional().describe("Pickup midpoints in tiles along the belt path, by configured lane."),

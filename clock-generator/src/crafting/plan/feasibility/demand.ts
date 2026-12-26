@@ -300,6 +300,11 @@ export function destroyersOf(view: BuildView): Destroyer[] {
     });
 }
 
+/** What the machines that destroy the target can destroy of it a second together, in one copy: at full speed, less what comes back */
+export function destroyedPerSecondOf(destroyers: readonly Destroyer[]): Fraction {
+    return destroyers.reduce((sum, it) => sum.add(exact(it.member.production.crafts_per_second).multiply(it.uses.subtract(it.gives_back))), ZERO);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Demand and crafts
 // ---------------------------------------------------------------------------------------------------------------------
