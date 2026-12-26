@@ -245,12 +245,25 @@ describe('plannedWindowsOf', () => {
     const timing = ruleTimingOf({ results, check: null });
 
     it('gives the entity\'s windows from Results', () => {
-        expect(plannedWindowsOf(timing, 'inserter:1')).toEqual([{ start: 12, end: 20 }, { start: 80, end: 95 }]);
+        expect(plannedWindowsOf(timing, 'inserter:1')).toEqual({ ranges: [{ start: 12, end: 20 }, { start: 80, end: 95 }], window_cycle_ticks: 264 });
+    });
+
+    it.each(['inserter:1', 'drill:1'])('gives %s on a counter of its own its windows with their repeat', key => {
+        const own = (own_clock: boolean) => ({ [key]: { kind: 'own-windows' as const, modulus: 100, own_clock,
+            window: { start: 0, end: 5 }, windows: [{ start: 0, end: 5 }, { start: 40, end: 40 }] } });
+        const ranges = [{ start: 0, end: 5 }, { start: 40, end: 40 }];
+        const planned = plannedWindowsOf(ruleTimingOf({ results: { ...results, windows: {}, inserter_clocks: own(true) }, check: null }), key);
+        expect(planned).toEqual({ ranges, window_cycle_ticks: 100 });
+        expect(enableControlDraftOf(undefined, planned)).toMatchObject({ window_cycle_duration: '100' });
+        // the clock's own cycle need not be whole for it
+        expect(plannedWindowsOf(ruleTimingOf({ results: { ...results, window_cycle_ticks: 550.957, inserter_clocks: own(true) }, check: null }), key)).toEqual(planned);
+        // one on the counter of the clock is in the windows of the clock
+        expect(plannedWindowsOf(ruleTimingOf({ results: { ...results, windows: {}, inserter_clocks: own(false) }, check: null }), key)).toBeNull();
     });
 
     it('keeps a window that wraps past the end of the period as two ranges', () => {
         const wrapped: RuleTiming = { ...timing, windows: { 'inserter:1': [{ start: 250, end: 263 }, { start: 0, end: 5 }] } };
-        expect(plannedWindowsOf(wrapped, 'inserter:1')).toEqual([{ start: 0, end: 5 }, { start: 250, end: 263 }]);
+        expect(plannedWindowsOf(wrapped, 'inserter:1')).toEqual({ ranges: [{ start: 0, end: 5 }, { start: 250, end: 263 }], window_cycle_ticks: 264 });
     });
 
     it.each(['inserter', 'drill'] as const)('preserves tick zero through %s rule edits, copying and reopening', entity_type => {
@@ -260,13 +273,13 @@ describe('plannedWindowsOf', () => {
         for (const ranges of [[zero], [zero, { start: 250, end: 263 }]]) {
             const results_timing = { ...timing, windows: { [key]: [...ranges].reverse() } };
             const copied = plannedWindowsOf(results_timing, key);
-            expect(copied).toEqual(ranges);
+            expect(copied).toEqual({ ranges, window_cycle_ticks: 264 });
             const typed = ranges.map(({ start, end }) => ({ start: String(start), end: String(end) }));
             for (const draft of [
                 { ...clocked_draft, ranges: typed, window_cycle_duration: '264' },
-                { ...enableControlDraftOf(undefined, { ranges: copied!, window_cycle_ticks: 264 }), mode: 'CLOCKED' as const },
+                { ...enableControlDraftOf(undefined, copied), mode: 'CLOCKED' as const },
             ]) {
-                expect(ruleProblemsOf(draft, { entity_type, timing, id_prefix: 'test' })).toEqual([]);
+                expect(ruleProblemsOf(draft, { entity_type, id_prefix: 'test' })).toEqual([]);
                 const overrides = { enable_control: buildEnableControlOverride(draft) };
                 const saved = JSON.stringify(withConfigFormat({
                     setpoint: { item: ore, items_per_second: 1, copies: 1 }, machines: [], belts: [],

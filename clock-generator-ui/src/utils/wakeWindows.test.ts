@@ -13,6 +13,7 @@ describe('normalizeWindows', () => {
         const cases: [string, number, Pair[], [number, number, number, boolean][]][] = [
             ['sorts windows', 600, [[50, 59], [0, 9]], [[0, 9, 10, false], [50, 59, 10, false]]],
             ['merges touching windows', 600, [[0, 9], [10, 19]], [[0, 19, 20, false]]],
+            ['keeps touching windows of a fractional period apart', 76.8, [[0, 0], [1, 1]], [[0, 0, 1, false], [1, 1, 1, false]]],
             ['merges overlapping windows', 600, [[0, 15], [10, 19], [30, 31]], [[0, 19, 20, false], [30, 31, 2, false]]],
             ['clamps a window that runs past the period', 600, [[590, 640]], [[590, 599, 10, false]]],
             ['drops an inverted window', 600, [[20, 10], [700, 710]], []],

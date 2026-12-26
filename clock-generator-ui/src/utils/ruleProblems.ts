@@ -1,5 +1,5 @@
 /**
- * What stops an enable rule from being saved, field by field, and the one thing worth a warning. Pure: the rule form
+ * What stops an enable rule from being saved, field by field. Pure: the rule form
  * shows each problem under its field and refuses Save while there is one, so the saved rule never has a value the
  * player did not type.
  */
@@ -29,10 +29,6 @@ export const PROBLEM_TEXT = {
     drillConditional: "Mining drills can't use a Conditional rule. Pick another mode.",
 } as const;
 
-/** The non-blocking warning of a "Repeat every" that the window cycle is not a whole number of */
-const repeatWarning = (repeat: number, window_cycle_ticks: number) =>
-    `${repeat} ticks doesn't fit a whole number of times into the ${window_cycle_ticks}-tick window cycle, so the clock can't follow this rule exactly.`;
-
 /** The DOM id of one of the rule form's fields: the form's prefix, then its place ("start", 0) */
 export function ruleFieldId(id_prefix: string, ...place: (string | number)[]): string {
     return [id_prefix, ...place].join('-');
@@ -57,20 +53,19 @@ export function blockedSummaryOf(problems: readonly RuleProblem[]): string {
 
 interface ProblemContext {
     entity_type: 'inserter' | 'drill';
-    timing: RuleTiming;
     /** The prefix of the form's field ids */
     id_prefix: string;
 }
 
 /**
- * The window cycle the wake windows must fit in: "Repeat every" when it is valid, else the output cycle. None when neither
- * is known, or the cycle is not a whole number of ticks: the engine places a fractional window cycle's ticks itself
- * (`clockPosition` in `enable-control.ts`), so no window can be said to be past its end
+ * The window cycle the wake windows are drawn over: "Repeat every" when it is valid, else the window cycle of the clock.
+ * None when neither is known, or the cycle is not a whole number of ticks. Other clocks have other window cycles, so only
+ * a "Repeat every" says that a window is past the end
  */
 export function ruleWindowCycleOf(draft: Pick<EnableControlDraft, 'window_cycle_duration'>, timing: RuleTiming): number | null {
     const repeat = repeatTicksOf(draft.window_cycle_duration);
     if (repeat !== null) return repeat;
-    const cycle = timing.cycle_ticks;
+    const cycle = timing.window_cycle_ticks;
     return cycle !== null && Number.isInteger(cycle) ? cycle : null;
 }
 
@@ -109,10 +104,10 @@ function itemProblems(rule_set: RuleSet, path: string, id_prefix: string): RuleP
 }
 
 /** Every problem of the picked mode's fields, in reading order */
-export function ruleProblemsOf(draft: EnableControlDraft, { entity_type, timing, id_prefix }: ProblemContext): RuleProblem[] {
+export function ruleProblemsOf(draft: EnableControlDraft, { entity_type, id_prefix }: ProblemContext): RuleProblem[] {
     const problems: RuleProblem[] = [];
     if (draft.mode === EnableControlMode.CLOCKED) {
-        const window_cycle_ticks = ruleWindowCycleOf(draft, timing);
+        const window_cycle_ticks = repeatTicksOf(draft.window_cycle_duration);
         draft.ranges.forEach((window, index) => {
             const n = index + 1;
             const add = (side: 'start' | 'end', text: string) =>
@@ -141,13 +136,4 @@ export function ruleProblemsOf(draft: EnableControlDraft, { entity_type, timing,
         }
     }
     return problems;
-}
-
-/** The warnings that do not stop Save: a "Repeat every" the window cycle is not a whole number of */
-export function ruleWarningsOf(draft: EnableControlDraft, timing: RuleTiming): string[] {
-    if (draft.mode !== EnableControlMode.CLOCKED) return [];
-    const repeat = repeatTicksOf(draft.window_cycle_duration);
-    const window_cycle_ticks = timing.window_cycle_ticks;
-    if (repeat === null || window_cycle_ticks === null || !Number.isInteger(window_cycle_ticks) || window_cycle_ticks % repeat === 0) return [];
-    return [repeatWarning(repeat, window_cycle_ticks)];
 }

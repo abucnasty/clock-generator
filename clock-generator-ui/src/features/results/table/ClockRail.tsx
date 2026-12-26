@@ -80,8 +80,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
     const down = useTheme().breakpoints.down('md');
     const { groups, rows: all } = table;
     const previews = useMemo(() => new Map(all.map(({ alternative, key }) => {
-        const ticks = Math.ceil(windowCycleTicksOf(alternative));
-        return [key, tiledRows(rowsOf('windows', config, alternative, styles, null, itemLabel, known), ticks, { start: 0, end: ticks })];
+        const ticks = windowCycleTicksOf(alternative);
+        return [key, tiledRows(rowsOf('windows', config, alternative, styles, null, itemLabel, known), ticks, { start: 0, end: Math.ceil(ticks) })];
     })), [all, config, styles, itemLabel, known]);
     const [big, setBig] = useState<{ anchor: ReturnType<typeof anchorFor>; clock: ClockTableRow } | null>(null);
     const [swing_tooltip, setSwingTooltip] = useState<string | null>(null);

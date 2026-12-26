@@ -1,6 +1,7 @@
 import { phaseCrossings } from '../plan/phase-crossings';
 import type { SubtickWindowCycle } from '../../common/subtick-window-cycle';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
+import { ownWindowClocks } from '../sequence/unplanned-inserter-clock';
 import type { Config } from '../../config';
 import type { OpenRange } from '../../data-types';
 import type { Logger } from '../../common/logger';
@@ -96,7 +97,9 @@ export function exhaustiveStartPhases(
     const exported = exportedItemsOf(registry, output_ids);
     // at a crossing of one phase's run a fuel clock of its own modulus stands elsewhere than at another's, so only
     // a build whose clocks all share the window cycle merges phases into one another's orbits
-    const can_merge = stride_window_cycles === 1 && !Array.from(base.inserter_clocks.values()).some(clock => clock.own_clock);
+    // (the build as built gives every window as the config's, so those of the user are read off the config itself)
+    const own_clocks = Array.from(base.inserter_clocks.values()).filter(clock => clock.kind !== "own-windows").concat(...ownWindowClocks(config, window_cycle_ticks).values());
+    const can_merge = stride_window_cycles === 1 && !own_clocks.some(clock => clock.own_clock);
     const expected_per_bin = base.total_expected_output * stride_window_cycles;
     const tolerance = LCM_STABILITY_TOLERANCE * stride_window_cycles;
 

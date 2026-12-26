@@ -1,5 +1,5 @@
 import type { ClockAlternativeView } from '@/worker/resultTypes';
-import { lastTickOf, normalizeWindows } from '@/utils/wakeWindows';
+import { lastTickOf, normalizeWindows, tickAt, untilOf } from '@/utils/wakeWindows';
 
 /** `on` holds entity ids ("inserter:1", "drill:1"): an inserter and a drill can have the same number */
 export interface EnableChange { tick: number; on: string[]; changed: boolean }
@@ -24,15 +24,15 @@ export function enableChanges(ids: string[], windows: ClockAlternativeView['cloc
         const control = inserter_clocks?.[id], own_clock = control?.own_clock ? control : undefined;
         const raw = own_clock ? own_clock.windows ?? [own_clock.window] : windows[id];
         if (!raw) { active.add(id); continue; }
-        // A fractional cycle still has an inclusive final tick. Repeat on the next whole tick.
-        const period = lastTickOf(own_clock?.modulus ?? window_ticks) + 1;
-        const previous = (domain.start + period - 1) % period;
+        const period = own_clock?.modulus ?? window_ticks;
         const segments = normalizeWindows(raw, period).flatMap(window => window.segments);
-        if (segments.some(segment => segment.start <= previous && previous <= segment.end)) active.add(id);
         // Apply starts last so a window spanning the seam remains on.
-        for (let offset = domain.start - domain.start % period; offset < domain.end; offset += period) {
-            for (const segment of segments) edge(offset + (segment.end + 1) % period, id, false);
-            for (const segment of segments) edge(offset + segment.start, id, true);
+        for (let cycle = Math.floor(domain.start / period) - 1; cycle * period < domain.end; cycle++) {
+            const spans = segments.map(segment => ({ start: tickAt(segment.start, cycle, period), end: tickAt(untilOf(segment), cycle, period) }))
+                .filter(span => span.end > span.start);
+            if (spans.some(span => span.start < domain.start && domain.start <= span.end)) active.add(id);
+            for (const span of spans) edge(span.end, id, false);
+            for (const span of spans) edge(span.start, id, true);
         }
     }
     const changes: EnableChange[] = [];
