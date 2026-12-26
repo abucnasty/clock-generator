@@ -691,8 +691,8 @@ describe('timing and diagnostics with saved build data', () => {
         expect(within(dialog).getByRole('heading', { name: 'Fuel timeline' })).toBeTruthy();
     });
 
-    it('reveals a failed swing backoff and the oscillation chart in Diagnostics', async () => {
-        const clock = oscillatingOf(views[index]);
+    it.each([['made', 'Force Output Swings'], ['destroyed', 'Force Hands Brought In']] as const)('reveals a failed swing backoff and the oscillation chart in Diagnostics (items %s)', async (counts, forced) => {
+        const clock = { ...oscillatingOf(views[index]), counts };
         const { user } = results([clock], 0, 0, {
             triggered: true, initial_terminal_swing_count: 3, stable_terminal_swing_count: null,
             initial_attempt: { terminal_swing_count: 3, holds: false, actual_output_items: 11, expected_output_items: 12 },
@@ -705,6 +705,9 @@ describe('timing and diagnostics with saved build data', () => {
         const dialog = await diagnostics(user);
         expect(within(dialog).getByText('Output Swing Backoff Failed')).toBeTruthy();
         expect(dialog.querySelector('[data-oscillation]')).toBeTruthy();
+        await user.click(within(within(dialog).getByText('Output Swing Backoff Failed').closest<HTMLElement>('.MuiAlert-root')!).getByRole('button', { name: 'View Details' }));
+        expect((await screen.findByRole('dialog', { name: 'Output Swing Backoff Failed' })).textContent)
+            .toContain(`Lower the setpoint, adjust your build, or set ${forced} in Advanced.`);
     });
 
     function switchableResults() {

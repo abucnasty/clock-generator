@@ -4,7 +4,7 @@ import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';
 import { lossesOf, notTriedOf } from './rateWarning';
-import { rateNotChecked, shownRateOf } from './shownRate';
+import { rateNotChecked, shownOffTargetOf, shownRateOf } from './shownRate';
 import { rateVerbs, type TargetCounts } from './targetCounts';
 
 /** The fields of a clock its summary is worked out from, so the tests need not build a whole view */
@@ -141,10 +141,10 @@ interface OutputTerm {
  * the expected output make and what a bin expects, and how often the run repeats where the repeat is proven. One bin high
  * and one low, in the order they come: "makes 432 then 144 items a window cycle, 288 expected"; any other shape (more bins
  * off, or a list the engine cut) by its lowest and highest bin: "makes 240 to 352 items a window cycle, 288 expected".
- * The items are of one copy (the long run's), and a build of more copies says so: "one copy makes …".
+ * The items are of one full copy (the long run's), and a build of more copies, or of a part copy, says so: "one copy makes …".
  */
 export function oscillationWords(facts: OscillationFacts, copies = 1, counts?: TargetCounts): string {
-    const verb = copies > 1 ? SUMMARY_COPY.oneCopyVerb(rateVerbs(counts).third) : rateVerbs(counts).third;
+    const verb = copies !== 1 ? SUMMARY_COPY.oneCopyVerb(rateVerbs(counts).third) : rateVerbs(counts).third;
     const unit = facts.window_cycles_per_bin === 1 ? SUMMARY_COPY.aWindowCycle : SUMMARY_COPY.eachWindowCycles(facts.window_cycles_per_bin);
     const expected = formatNumberText(facts.expected);
     const made = facts.made;
@@ -158,7 +158,8 @@ export function oscillationWords(facts: OscillationFacts, copies = 1, counts?: T
 
 /**
  * What a clock makes against the setpoint: the term its status reads (statusOf), and how a selected clock differs. A rounded clock the engine accepts as meeting
- * the target (`ranking.runs_fast`: at most 0.1% over it) is Stable. Off the setpoint, by its steady run's rate:
+ * the target (`ranking.runs_fast`: at most 0.1% over it) is Stable. Off the setpoint, by the rate the page shows
+ * (shownRateOf: that of all the copies on a clock with a loss on a lane they share):
  * below, Underproduces; above, Overproduces; with the rate beside it. At the setpoint, a clock that is not unstable is
  * Stable; an unstable one whose lanes its copies share were not checked No lane check, with why (no rate was measured on
  * them); an unstable one with a loss on a lane its copies share Underproduces, with the words for the engine's reason;
@@ -168,8 +169,9 @@ export function oscillationWords(facts: OscillationFacts, copies = 1, counts?: T
  */
 export function outputTermOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | 'assessment' | 'checkedLanes' | 'asBuilt' | 'expectedOutputItems' | 'counts' | 'copies'>): OutputTerm {
     if (clock.ranking.meets_target_rate && clock.ranking.runs_fast !== undefined) return { term: SUMMARY_COPY.stable };
-    if (isOffTarget(clock)) {
-        const term = clock.ranking.rate_off_target < 0 ? SUMMARY_COPY.underproduces : SUMMARY_COPY.overproduces;
+    const off_target = shownOffTargetOf(clock);
+    if (Math.abs(off_target) >= MIN_OFF_TARGET) {
+        const term = off_target < 0 ? SUMMARY_COPY.underproduces : SUMMARY_COPY.overproduces;
         return rateNotChecked(clock) ? { term }
             : { term, detail: SUMMARY_COPY.makesOf(rateText(shownRateOf(clock)), rateText(targetOf(clock)), clock.counts, clock.assessment.product_kind === 'fluid') };
     }

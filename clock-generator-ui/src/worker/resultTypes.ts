@@ -19,6 +19,8 @@ export interface FuelRunView {
     /** Window cycles of the clock the run covers; the clock itself stays one window cycle */
     window_cycles: number;
     durationTicks: number;
+    /** The tick the clocks stand at when the run starts; missing from views kept before it was carried */
+    clockTickAtStart?: number;
     /** Whether a fuel inserter swung in the run; false when none did even over the longest run tried */
     fuelSwingsRecorded: boolean;
     ranOutOfFuel: boolean;
@@ -190,6 +192,19 @@ export interface ClockAlternativeView {
     replayReadsConfig?: true;
 }
 
+/**
+ * The drops onto one belt: every drop stated on its inserter ('shared-lanes'); all, some or none of them run together where the
+ * build's output belt or output lines put them ('checked-belt', 'partly-checked-belt', 'alone-belt'), the others each on a belt
+ * of its own; put on the belt by the build but not run there ('unchecked-belt'); or not given at all ('free-lane')
+ */
+export interface OutputDrops {
+    beltId: number;
+    inserterIds: number[];
+    mode: 'shared-lanes' | 'checked-belt' | 'partly-checked-belt' | 'alone-belt' | 'unchecked-belt' | 'free-lane';
+    /** Of 'partly-checked-belt': the inserters whose drops ran on a belt of their own, with the copies where not in every copy */
+    alone?: { inserterId: number; copies?: number[] }[];
+}
+
 
 export interface ClockModelAssumptions {
     /** The machines of the build, which the texts name by their kind and recipe; missing from views kept before they were carried */
@@ -227,7 +242,8 @@ export interface ClockModelAssumptions {
      */
     laneTakers?: LaneTakers[];
     kickStarts: { machineId: string; item: ItemRef; items: number }[];
-    outputDrops: { beltId: number; inserterIds: number[]; mode: 'shared-lanes' | 'free-lane' }[];
+    /** The belts inserters drop onto, each with how the drops onto it were run */
+    outputDrops: OutputDrops[];
     overrides: Config['overrides'];
     machineFuel: { machineId: number; fuel: ItemRef }[];
 }
