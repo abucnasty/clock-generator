@@ -273,7 +273,7 @@ const FACT_DESCRIPTIONS: Record<string, string> = {
     'Craft': 'Ticks required per craft',
     'Bonus': 'Ticks per bonus craft from productivity',
     'Insertion Duration':
-        'How long items can still be inserted, in ticks, before the machine locks up for being over its insertion limit. '
+        'How long items can still be inserted, in ticks, before the machine takes no more ingredients because its output is full. '
         + 'It is impacted by both crafting speed and productivity.',
     'Insertion Limit Multiplier': 'Each ingredient\'s insertion limit is the amount a craft takes times this, rounded up',
     'Productivity': 'Productivity bonus percentage',

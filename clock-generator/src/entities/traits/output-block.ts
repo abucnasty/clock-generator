@@ -1,7 +1,7 @@
 import { type EnrichedIngredient } from "../../data";
 import { type ItemRef } from "../../data/item-ref";
 import { OutputBlock } from "../machine/output/output-block";
-import { RecipeMetadata } from "../machine/recipe";
+import { RecipeMetadata, yieldOf } from "../machine/recipe";
 import { OverloadMultiplier } from "../machine/traits/overload-multiplier";
 import { RecipeSelectionTrait } from "./recipe-selection";
 
@@ -44,6 +44,19 @@ function ruleOf(selection: RecipeSelectionTrait): OutputBlockTrait["rule"] {
 /** The output block of one of a machine's products, the main one unless given (output-block.ts); the machine (machine.ts) reads it from here */
 export function productOutputBlock(selection: RecipeSelectionTrait, recipe: RecipeMetadata, overload_multiplier: OverloadMultiplier, output: EnrichedIngredient = recipe.outputs[0]): OutputBlock {
     return ruleOf(selection) === "stack" ? OutputBlock.forFurnace(recipe, output) : OutputBlock.forMachine(recipe, overload_multiplier, output);
+}
+
+/**
+ * The amount of the main product from which the machine really takes no more ingredients, as the simulated machine
+ * (world.rs `output_views`): its output block, but for a machine that places its results the first amount at which the most
+ * a craft gives might not fit its stack. A fluid has no such amount: the overload multiplier stands for it.
+ */
+export function ingredientsStopAt(selection: RecipeSelectionTrait, recipe: RecipeMetadata, overload_multiplier: OverloadMultiplier, places_results: boolean): number {
+    if (recipe.output.item === undefined) return overload_multiplier.overload_multiplier;
+    const block = productOutputBlock(selection, recipe, overload_multiplier);
+    if (!places_results) return block.ingredients_blocked_at;
+    const { amount, extra } = yieldOf(recipe.output);
+    return Math.max(1, block.max_stack_size - (amount + (extra > 0 ? 1 : 0)) + 1);
 }
 
 /** A machine's output block, each product at its own by the one rule */

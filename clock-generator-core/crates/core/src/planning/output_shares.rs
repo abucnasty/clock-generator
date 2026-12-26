@@ -22,7 +22,7 @@ pub(super) struct RecipeShare<'a> {
 }
 
 /// In the order of crafting-rate.ts `perSecondOf`: the noisy speed comes last, so the small numbers cancel first
-fn main_product_rate(machine: &PlanMachine) -> Res<Fraction> {
+pub(crate) fn main_product_rate(machine: &PlanMachine) -> Res<Fraction> {
     per_craft(&machine.outputs[0], machine.productivity)?
         .div(&parse(machine.energy_required)?)?.mul(&parse(machine.crafting_speed)?)
 }

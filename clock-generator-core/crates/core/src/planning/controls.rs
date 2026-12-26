@@ -6,7 +6,7 @@
 
 use crate::config::{self, Labels};
 use crate::fraction::Fraction;
-use crate::plan::{main_amount_per_tick, per_craft, Plan, PlanBuild, PlanDrill, PlanInserter, PlanMachine, PlanOutput, Transfer};
+use crate::plan::{output_shares::main_product_rate, per_craft, Plan, PlanBuild, PlanDrill, PlanInserter, PlanMachine, PlanOutput, Transfer};
 use crate::world::{ContainerKind, Control, ControlKind, Item, MachineInput, Node, Target, World};
 use crate::ItemRef;
 
@@ -259,29 +259,19 @@ fn consumption_per_tick(m: &PlanMachine, amount: f64) -> Res<f64> {
     Ok(parse(amount)?.mul(&parse(m.crafting_speed)?)?.div(&parse(m.energy_required)?)?.div(&parse(60.0)?)?.to_decimal())
 }
 
-/// `machine.insertion_duration.tick_duration.toDecimal()` (insertion-duration.ts): `fraction(overload) /
-/// production_rate.amount_per_tick`, the production rate `fromCraftingRate` of the crafting rate's amount a second (a
-/// double: `CraftingRate.fromCraftingSpeed` of the main product's expected amount) with the machine's productivity; of a
-/// product with a part that productivity ignores, `ProductionRate.perTick`, which counts that part once
-fn insertion_duration(m: &PlanMachine) -> Res<f64> {
-    let main = &m.outputs[0];
-    // OverloadMultiplier.fromCraftingSpeed (as build/mod.rs `machine_of`)
-    let overload = ((1.166 / (m.energy_required / m.crafting_speed)).ceil() + 1.0).clamp(2.0, 100.0);
-    if main.ignored != 0.0 {
-        return Ok(parse(overload)?.div(&parse(main_amount_per_tick(m)?)?)?.to_decimal());
-    }
-    let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?;
-    let crafts_per_tick = parse(1.0)?.div(&ticks_per_craft)?;
-    let amount_per_second = parse(main.expected)?.mul(&crafts_per_tick)?.mul(&parse(60.0)?)?.to_decimal();
-    let bonus = parse(1.0)?.add(&parse(m.productivity)?.div(&parse(100.0)?)?)?;
-    let per_tick = parse(amount_per_second)?.mul(&bonus)?.div(&parse(60.0)?)?;
-    Ok(parse(overload)?.div(&per_tick)?.to_decimal())
+/// `machine.insertion_duration.tick_duration.toDecimal()` (insertion-duration.ts): the amount of the main product from
+/// which the simulated machine takes no more ingredients, over the machine's rate of it. A fluid has no such amount: the
+/// overload multiplier stands for it
+fn insertion_duration(f: &Factory, mi: usize, m: &PlanMachine) -> Res<f64> {
+    let blocked_at = f.world.machines[mi].output_views.iter().find(|view| f.world.items[view.item] == *m.main()).map(|view| view.blocked_at);
+    let amount = blocked_at.unwrap_or_else(|| crate::build::overload_multiplier(m.crafting_speed, m.energy_required));
+    Ok(parse(amount)?.div(&main_product_rate(m)?.div(&parse(60.0)?)?)?.to_decimal())
 }
 
 /// `shouldUseClockedControlForInputs`: every item's count the same double, and its swings take longer than the machine's
 /// insertion duration
-fn should_use_clocked_control_for_inputs(a: &PlanInserter, t: &Transfer, m: &PlanMachine) -> Res<bool> {
-    let insertion = insertion_duration(m)?;
+fn should_use_clocked_control_for_inputs(f: &Factory, a: &PlanInserter, t: &Transfer, mi: usize, m: &PlanMachine) -> Res<bool> {
+    let insertion = insertion_duration(f, mi, m)?;
     let total = animation_total(a)? * t.total.to_decimal().ceil();
     let counts: Vec<f64> = t.items.iter().map(|(_, x)| x.to_decimal()).collect();
     if counts.is_empty() || counts.iter().any(|&c| c != counts[0]) {
@@ -298,7 +288,7 @@ fn to_machine_window(f: &Factory, a: &PlanInserter, mi: usize, m: &PlanMachine, 
     let t = f.transfer(a)?;
     let clocked = match f.input_mode(a, m) {
         Mode::Normal => true,
-        _ => should_use_clocked_control_for_inputs(a, t, m)?,
+        _ => should_use_clocked_control_for_inputs(f, a, t, mi, m)?,
     };
     if clocked {
         let ranges = f.ranges_to_machine(a, mi, m)?;
@@ -901,3 +891,7 @@ mod input_window_tests;
 #[cfg(test)]
 #[path = "carried_input_tests.rs"]
 mod carried_input_tests;
+
+#[cfg(test)]
+#[path = "insertion_duration_tests.rs"]
+mod insertion_duration_tests;
