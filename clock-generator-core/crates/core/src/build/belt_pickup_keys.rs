@@ -121,7 +121,7 @@ pub(super) struct BeltPickup<'a> {
     pub belt_speed: f64,
     pub layout: &'a str,
     pub near_lane: Option<u8>,
-    /// The belt's lanes in the config's order: item, belt stack size, and the end the config states (true a dead end)
+    /// The belt's lanes in the config's order: item, belt stack size, and the end it is judged by (true a dead end, None unknown)
     pub lanes: Vec<(Option<&'a ItemRef>, f64, Option<bool>)>,
     /// For each lane, whether the config states its end as unknown
     pub unknown: Vec<bool>,
@@ -208,11 +208,11 @@ pub(super) fn bend_refusal(kind: &str, quality: &str, hand: f64, hands: &[f64], 
     if carried.iter().any(|lane| lane.stack != 4.0) {
         return Err("This bend pickup requires belt stacks of four.".into());
     }
-    if layout.ends_with("-terminal") && carried.iter().any(|lane| lane.stated_end != Some(true)) {
+    if layout.ends_with("-terminal") && carried.iter().any(|lane| lane.judged_end != Some(true)) {
         return Err("A terminal bend needs a dead end on each pickup lane.".into());
     }
     if let [first, second] = carried.as_slice() {
-        if first.item != second.item || first.stated_end != second.stated_end || first.stated_unknown != second.stated_unknown {
+        if first.item != second.item || first.judged_end != second.judged_end || first.stated_unknown != second.stated_unknown {
             return Err("Both bend lanes must carry the same item with matching lane ends.".into());
         }
     }
@@ -222,12 +222,11 @@ pub(super) fn bend_refusal(kind: &str, quality: &str, hand: f64, hands: &[f64], 
 /// Why the core does not run a belt pickup, None for one it runs. The legendary stack inserter is never refused: it
 /// keeps every layout, lane use and hand it ran before the other inserters were recorded. A hand that was not recorded
 /// runs where the same pickup is admitted at a recorded hand (the generator warns); a recorded hand runs only where it
-/// was recorded. A lane that states no end may be moving or backed up, so the pickup must be admitted with both
-/// supplies; in front of an underground belt's exit the belt ends, so there it is backed up. Two lanes whose ends
-/// differ were not recorded: the end is the one the lane states, an infinite end for a lane with a consumption that
-/// states none, and a dead end beside an infinite end for a lane that gives neither. An end stated as unknown runs only
-/// beside another unknown end. Of two items, one on each lane, each must be admitted with its own hand, and both hands
-/// must be recorded ones. At a bend the lane use is read from the physical lines.
+/// was recorded. A lane that states no end is judged as a dead end, and one with a consumption as an infinite end. A lane
+/// whose end is stated as unknown may be moving or backed up, so the pickup must be admitted with both supplies. Two lanes
+/// whose ends differ were not recorded. An end stated as unknown runs only beside another unknown end. Of two items, one on
+/// each lane, each must be admitted with its own hand, and both hands must be recorded ones. At a bend the lane use is read
+/// from the physical lines.
 pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if is_legendary_stack_inserter(p.kind, p.quality) {
         return None;
@@ -290,7 +289,7 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
             }
         }
     }
-    // no recording has one lane backed up and the other moving; a lane that states no end is built as a dead end
+    // no recording has one lane backed up and the other moving
     if carried.iter().any(|l| l.2 == Some(false)) && carried.iter().any(|l| l.2 != Some(false)) {
         return refused();
     }
@@ -460,7 +459,7 @@ mod tests {
                 assert_eq!(refusal(&p), None, "{kind} {layout}, two items");
             }
         }
-        // in front of an exit the belt ends: a lane that states no end is backed up, one that goes on or whose end is unknown is refused
+        // in front of an exit the belt ends: a lane whose end is not known is backed up, one that goes on or whose end is unknown is refused
         let front_exit = |end| at("long-handed-inserter", "normal", 4.0, "front-exit", 60.0, 4.0, end);
         assert_eq!([refusal(&front_exit(Some(true))), refusal(&front_exit(None))], [None, None]);
         assert!(refusal(&front_exit(Some(false))).is_some());
@@ -497,7 +496,7 @@ mod tests {
         let uncommon = |layout, lanes| at_bend("stack-inserter", "uncommon", 16.0, layout, lanes, Some(false)).is_none();
         assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-right-upstream", lanes)), [true; 3]);
         assert_eq!([[true, false], [false, true], [true, true]].map(|lanes| uncommon("bend-left-upstream", lanes)), [true; 3]);
-        // a lane that states no end is judged with both supplies
+        // a lane whose end is not known is judged with both supplies
         let normal = |end| at_bend("inserter", "normal", 4.0, "bend-left-open-side", [true, true], end).is_none();
         assert_eq!([Some(true), Some(false), None].map(normal), [true; 3]);
         // one lane, on either physical line: line 2 is the far lane of the recordings
@@ -533,7 +532,7 @@ mod tests {
         assert_eq!(refusal(&mixed), None);
         mixed.lanes[1].2 = Some(false);
         assert!(refusal(&mixed).is_some());
-        // a lane that states no end is built as a dead end: beside an infinite end it differs too, in either order
+        // a lane whose end is not known is built as a dead end: beside an infinite end it differs too, in either order
         mixed.lanes[0].2 = None;
         assert!(refusal(&mixed).is_some());
         (mixed.lanes[0].2, mixed.lanes[1].2) = (Some(false), None);
