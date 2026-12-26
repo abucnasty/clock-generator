@@ -645,8 +645,8 @@ impl Scheduling {
     //   2. output notices second, from the first visited machine to the last, each machine's in the order raised.
     // Because each delivery prepends newly woken waiters to the front of the update list, output-woken waiters precede
     // input-woken waiters next tick, earlier-visited machines lead among input notices, and later-visited machines lead
-    // among output notices. A waiter sleeping on both an input and an output channel is woken and unlinked in the input
-    // group and is not moved again. A notice raised outside the machine pass is delivered at once.
+    // among output notices. A waiter sleeping on both an input and an output channel, both told in this pass, is woken with
+    // the outputs (`stay_only_on`). A notice raised outside the machine pass is delivered at once.
 
     /// The machine pass begins: its notices are held until `deliver_machine_pass`
     pub fn hold_machine_pass(&mut self) {
@@ -663,8 +663,25 @@ impl Scheduling {
         self.visits += 1;
     }
 
+    /// The members asleep on this channel leave every other channel, so that only a notice of this one wakes them
+    fn stay_only_on(&mut self, channel: usize) {
+        let mut link = self.channels[channel].first;
+        while let Some(l) = link {
+            link = self.links[l].next;
+            let Sleeper::Member(member) = self.links[l].sleeper else { continue };
+            for k in (0..self.members[member].links.len()).rev() {
+                let other = self.members[member].links[k];
+                if other != l {
+                    self.members[member].links.swap_remove(k);
+                    self.unlink(other);
+                }
+            }
+        }
+    }
+
     /// The machine pass ends: deliver held input notices (last visit first, each visit in order raised), then held
-    /// output notices (first visit first, each visit in order raised)
+    /// output notices (first visit first, each visit in order raised). Who sleeps on a list of each group is woken with
+    /// the outputs, whichever of the two machines was visited first
     pub fn deliver_machine_pass(&mut self) {
         if !self.holding {
             return;
@@ -677,6 +694,11 @@ impl Scheduling {
         }
         let held_inputs = std::mem::take(&mut self.held_inputs);
         let held_outputs = std::mem::take(&mut self.held_outputs);
+        if !held_inputs.is_empty() {
+            for &channel in &held_outputs {
+                self.stay_only_on(channel);
+            }
+        }
         for visit in held_inputs.chunk_by(|a, b| a.0 == b.0).rev() {
             for &(_, channel) in visit {
                 self.notify(channel);
@@ -1035,10 +1057,34 @@ mod tests {
         s.notify_output(3);
         s.deliver_machine_pass();
         // Delivery sequence:
-        //   input m1 (channel 1, waiters [4, 1]) -> attach 4, then 1  => [1, 4]; 4 is unlinked from channel 2
-        //   input m0 (channel 0, waiters [0])    -> attach 0          => [0, 1, 4]
-        //   output m0 (channel 2, waiters [2])   -> attach 2          => [2, 0, 1, 4]
-        //   output m1 (channel 3, waiters [3])   -> attach 3          => [3, 2, 0, 1, 4]
-        assert_eq!(s.active_order(), vec![3, 2, 0, 1, 4]);
+        //   input m1 (channel 1, waiters [1])     -> attach 1          => [1]; 4 is left to channel 2
+        //   input m0 (channel 0, waiters [0])     -> attach 0          => [0, 1]
+        //   output m0 (channel 2, waiters [2, 4]) -> attach 2, then 4  => [4, 2, 0, 1]
+        //   output m1 (channel 3, waiters [3])    -> attach 3          => [3, 4, 2, 0, 1]
+        assert_eq!(s.active_order(), vec![3, 4, 2, 0, 1]);
+    }
+
+    #[test]
+    fn a_sleeper_on_two_lists_wakes_with_the_outputs_only_when_its_output_list_is_told() {
+        // 0 sleeps on m0's input (0) and m1's output (1), and is longer in sleep than 1 on that output and 2 on that input
+        let order = |output_told: bool| {
+            let mut s = Scheduling::new(members(3), 2, 3, &[], 0, false, false);
+            s.register_entry(0, &[1, 0]);
+            s.register_entry(1, &[1]);
+            s.register_entry(2, &[0]);
+            s.hold_machine_pass();
+            s.hold_machine_visit();
+            s.notify_input(0);
+            s.hold_machine_visit();
+            if output_told {
+                s.notify_output(1);
+            }
+            s.deliver_machine_pass();
+            assert!(!s.members[0].waits_on_anything());
+            (s.active_order(), s.waiters(1))
+        };
+        // the sink's visit comes first here: the order of the visits does not matter
+        assert_eq!(order(true), (vec![0, 1, 2], vec![]));
+        assert_eq!(order(false), (vec![0, 2], vec![1]));
     }
 }
