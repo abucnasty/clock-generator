@@ -52,7 +52,8 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
 
 5. Do not make the record again. The record holds no hash of the text of a clock, and the version of the engine is in
    that text only, so the bump moves no file in `clock-generator/record/`.
-   If the "Rec summary" of the pull request shows a difference, stop. Do not merge the pull request.
+   If the "Rec summary" of the pull request shows a difference in the record, stop. Do not merge the pull request.
+   A warning about simulated ticks in the same summary does not stop the release.
 
 6. If the UAT shows a fault, merge the fix into `master` first. Then copy only that commit to the release branch. Write the
    entry from its description in the section of the version. Push the branch and start its preview.
