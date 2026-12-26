@@ -9,7 +9,9 @@ Start the site on your computer, with the engine of your copy of the repository.
 
 ## Before you start
 
-- Node.js is installed. No other tool is necessary: not Factorio, not the sidecar and not Cloudflare.
+- Node.js is installed.
+- Rust is installed. See [Install Rust](../../clock-generator-core/README.md#install-rust).
+- No other tool is necessary: not Factorio, not the sidecar and not Cloudflare.
 - You have a clone of the repository.
 
 ## Procedure
@@ -34,7 +36,15 @@ Start the site on your computer, with the engine of your copy of the repository.
 
    The command makes the engine in `clock-generator/dist`.
 
-4. Start the development server of Vite.
+4. Make the simulator.
+
+   ```bash
+   npm run build:core
+   ```
+
+   The command makes `clock-generator-ui/src/worker/core/engine_wasm_session.wasm`. This file is not in git.
+
+5. Start the development server of Vite.
 
    ```bash
    npm run dev
@@ -42,7 +52,7 @@ Start the site on your computer, with the engine of your copy of the repository.
 
    Vite shows the address of the site.
 
-5. Open the address in a browser.
+6. Open the address in a browser.
 
 ## Result
 

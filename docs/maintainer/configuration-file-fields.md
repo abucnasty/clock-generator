@@ -52,7 +52,7 @@ The engine supplies the value of an omitted field with a default.
 | `machines[].fuel.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
 | `machines[].fuel.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `machines[].prototype` | string | no | The prototype name of the machine in the game data, for example "assembling-machine-3". |
-| `machines[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the machine, for labels only: the crafting speed already includes it. |
+| `machines[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the machine, for labels, and to look for an exact speed of the game that rounds to the crafting speed. The crafting speed already includes the quality. |
 | `machines[].position` | object | no | Where the machine is in the game, in tiles, from the blueprint. |
 | `machines[].position.x` | number | yes | The x coordinate, in tiles. |
 | `machines[].position.y` | number | yes | The y coordinate, in tiles. |
@@ -154,7 +154,7 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].source` | one of 3 objects, by `type`: `belt`, `machine`, `chest` | yes | The belt, machine or chest from which the inserter takes items. |
 | `inserters[].source{type=belt}.id` | integer > 0 | yes | The id of the belt. |
 | `inserters[].source{type=belt}.near_lane` | `1` or `2` | no | The lane, 1 or 2, from which the inserter takes items first. |
-| `inserters[].source{type=belt}.pickup_length` | `0.5` or `1`, default `1` | no | The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end. |
+| `inserters[].source{type=belt}.pickup_length` | `0.5` or `1`, default `1` | no | The length of belt from which the inserter can take items, in tiles. It is 1 on a straight belt or a bend, 0.5 at an underground belt end. |
 | `inserters[].source{type=belt}.pickup_layout` | one of `side-straight`, `side-entrance`, `side-exit`, `front-entrance`, `front-exit`, `over-hood-exit`, `bend-right-upstream`, `front-straight-end`, `bend-right-open-side`, `bend-right-terminal`, `bend-left-upstream`, `bend-left-open-side`, `bend-left-terminal` | no | The layout of the belt at the pickup, which a manual underground pickup must have. |
 | `inserters[].source{type=belt}.path_position` | object | no | Pickup midpoints in tiles along the belt path, by configured lane. |
 | `inserters[].source{type=belt}.path_position.1` | number ≥ 0 | no |  |
@@ -381,7 +381,7 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=rocket-silo}.recipe_quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the rocket part recipe; the default is "normal". |
 | `chests[]{type=rocket-silo}.crafting_speed` | number > 0 | no | The crafting speed of the rocket silo, which sets its automated insertion limit. |
 | `chests[]{type=rocket-silo}.productivity` | number ≥ 0 | no | The productivity bonus of the rocket silo, which changes nothing at this time. |
-| `chests[]{type=rocket-silo}.contents` | array of objects | no | The items that the rocket silo holds when the build starts. |
+| `chests[]{type=rocket-silo}.contents` | array of objects | no | The items that the rocket silo holds when the build starts. The simulator does not support it yet and refuses it. |
 | `chests[]{type=rocket-silo}.contents[].item` | object | yes | The name of the item. |
 | `chests[]{type=rocket-silo}.contents[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
 | `chests[]{type=rocket-silo}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
@@ -398,7 +398,7 @@ The engine supplies the value of an omitted field with a default.
 |---|---|---|---|
 | `overrides` | object | no | Settings that replace what the generator chooses for the configuration. |
 | `overrides.terminal_swing_count` | integer > 0 | no | The number of output swings in each output cycle; without it, the generator chooses the number. |
-| `overrides.search_for_fewer_wake_ups` | boolean | no | Whether the generator always does the four searches, to find a clock with fewer wakeups. |
+| `overrides.search_for_fewer_wake_ups` | boolean | no | Whether the generator always tries all searches that apply, the search for repeated groups included, to find a clock with fewer wakeups. |
 | `overrides.check_start_dependence` | boolean | no | Whether the generator tests each clock from more starts than the one it is judged from (judged_start). |
 | `overrides.judged_start` | one of `cold`, `backpressure` | no | The start every clock is judged from: the backpressure start (the default: the unclocked part of the build filled until it settles, then the clock), or the cold start. |
 | `overrides.disturbance_trials_on_copies` | boolean | no | Whether the generator makes the disturbance trials again on the copies that share a lane. |

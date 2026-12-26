@@ -21,12 +21,13 @@ Use it on the site: <https://clock.abucnasty.dev>. The source is at
 
 ## Running it locally
 
-With Node.js installed:
+With Node.js and [Rust](clock-generator-core/README.md#install-rust) installed:
 
 ```bash
 cd clock-generator-ui
 npm ci               # the packages of the engine and of the site
 npm run build -w clock-generator   # builds the engine
+npm run build:core   # builds the simulator, which is not in git
 npm run dev          # the site at the address Vite prints
 ```
 
