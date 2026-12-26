@@ -94,10 +94,11 @@ describe('two cargoes that share the weight of one silo', () => {
         // stops after 129 minutes, when the chest is full of cable
         { name: 'copper plates for a machine whose cable fills a chest', config: build(40, { chests: [plates, steel(12, 'copper-cable')], machines: [furnace(1), furnace(2), cable],
             more: [PLATES_THROUGH[0], stack(chest(1), machine(3), always), stack(machine(3), chest(4), any)] }) },
-        // stops after 111 minutes: with no filter behind the empty car, the simulator gives the inserter to the infinity chest no plates
-        { name: 'copper plates that the inserter to the infinity chest does not carry', config: build(40, { chests: [plates, { id: 3, type: 'car' },
-            { id: 4, type: 'infinity-chest', item_filter: [{ item_name: itemRef('copper-plate'), request_count: 0 }] }],
-            more: [stack(chest(2), chest(3), always), stack(chest(3), chest(1), { ...any, stack_size: 8 }), stack(chest(1), chest(4), any)] }) },
+        // these two stop after 111 minutes: with no filter behind the empty car, the simulator gives the plates to no inserter at the silo
+        ...[{ who: 'that has no filter', filters: any }, { who: 'whose filter names them', filters: always }].map(({ who, filters }) => ({
+            name: `copper plates that an inserter ${who} cannot take to the infinity chest`, config: build(40, { chests: [plates, { id: 3, type: 'car' },
+                { id: 4, type: 'infinity-chest', item_filter: [{ item_name: itemRef('copper-plate'), request_count: 0 }] }],
+                more: [stack(chest(2), chest(3), always), stack(chest(3), chest(1), { ...any, stack_size: 8 }), stack(chest(1), chest(4), filters)] }) })),
         { name: 'copper ore by a second drill', says: mayFill('iron ore and copper ore', 'copper ore'), config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
     ])('calls no clock stable where nobody takes one of them out: $name', ({ config, says = PLATES_MAY_FILL }) => {
         const { alternatives, selected, why_not_stable } = clocksOf(config);

@@ -16,7 +16,7 @@ import { itemsPutInto, PutIntoView } from "../chest/items-put-into";
 import { drillCraftingRate } from "../drill/mining-drill";
 import { EntityId } from "../entity-id";
 import { EntityType } from "../entity-type";
-import { carriedItems, InserterEndView, inserterHands, inserterKindOf } from "../inserter/inserter";
+import { carriedItems, inserterEndItems, InserterEndView, inserterHands, inserterKindOf } from "../inserter/inserter";
 import { configuredHandSize } from "../inserter/metadata/inserter-spec";
 import { machineCraftingRate, machineInputOf, mainProductOf } from "../machine/machine";
 import { RecipeMetadata } from "../machine/recipe";
@@ -258,6 +258,8 @@ interface CarriedOfBuild {
     readonly roles: LaneRolesOfBuild;
     /** The items of each inserter, by its place in the config's list: none for one from outside (outside-supply.ts) */
     readonly carried: (index: number) => ItemSet;
+    /** Whether its source gives an inserter the item, by the same place */
+    readonly gets: (index: number, item: ItemRef) => boolean;
 }
 
 /**
@@ -280,9 +282,13 @@ function carriedOfBuild(config: Config): CarriedOfBuild {
     // is no part of the key (outside-supply.ts)
     const from_outside = feedersFromOutside(config).inserters;
     const own = { ...config, inserters: config.inserters.filter((_, index) => !from_outside.has(index)) };
-    const carriedByOwn = carriedItemsOf(own);
+    const { view } = endsOf(own);
+    const carriedByOwn = carriedItemsOf(own, view);
     const places = [...config.inserters.keys()].filter(index => !from_outside.has(index));
-    const built = { roles: laneRolesOf(own, carriedByOwn), carried: (index: number) => carriedByOwn(places.indexOf(index)) };
+    const built = {
+        roles: laneRolesOf(own, carriedByOwn), carried: (index: number) => carriedByOwn(places.indexOf(index)),
+        gets: (index: number, item: ItemRef) => !from_outside.has(index) && inserterEndItems(config.inserters[index].source, config.inserters[index].sink, view).source_items.has(item),
+    };
     if (roles_by_fields.size >= 256) roles_by_fields.clear();
     roles_by_fields.set(key, built);
     return built;
@@ -299,8 +305,15 @@ export function beltTakersOf(config: Config, belt_id: number, item: ItemRef): { 
     return from_belt.filter(({ index }) => carried(index).has(item));
 }
 
-/** Whether the inserter at a place in the config's list carries the item (carriedItems): without filters, only an item that its source is known to give */
-export const inserterCarries = (config: Config, index: number, item: ItemRef): boolean => carriedOfBuild(config).carried(index).has(item);
+/**
+ * Whether the inserter at a place in the config's list moves the item in the simulator: it carries it (carriedItems), and its
+ * source is known to give it. Not so for an item that enters a chest only through an inserter without filters from an empty
+ * car: the chest does not give it then, to an inserter whose filters name it either.
+ */
+export function inserterMoves(config: Config, index: number, item: ItemRef): boolean {
+    const { carried, gets } = carriedOfBuild(config);
+    return carried(index).has(item) && gets(index, item);
+}
 
 /** The facts of the lanes of a config (laneFactsOf), each with its role from what the inserters carry (laneRolesOf) */
 export function laneFactsOfConfig(config: Config): LaneFactsOfBuild {

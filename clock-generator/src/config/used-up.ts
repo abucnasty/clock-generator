@@ -1,7 +1,7 @@
 import { itemRef, ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
-import { inserterCarries, laneFactsOfConfig } from "../entities/traits/build-traits";
+import { inserterMoves, laneFactsOfConfig } from "../entities/traits/build-traits";
 import { filterRowsOf } from "./belt-buffer";
 import { feedsOf } from "./inserter-scope";
 import { chestAsModelled } from "./modelled-chest";
@@ -43,19 +43,19 @@ export function silosThatMayFill(config: Config): SiloThatMayFill[] {
  * Whether an inserter puts the item straight from the chest to where it is used up: into an end that never fills
  * (`neverFills`), or into a machine that uses or burns it and does not stop, since the target needs the machine or since
  * inserters put its products straight into such an end. A longer way, over a belt or another container, does not count:
- * the build does not show whether the item gets stuck on it. The inserter must carry the item in the simulator
- * (`inserterCarries`): that its filters and its sink allow the item is not enough. So a clock that holds can be refused for such a way.
+ * the build does not show whether the item gets stuck on it. The inserter must move the item in the simulator
+ * (`inserterMoves`): that its filters and its sink allow the item is not enough. So a clock that holds can be refused for such a way.
  */
 function isUsedUp(config: Config, item: ItemRef, chest_id: number): boolean {
     const { reachesTarget } = waysOf(config);
     return config.inserters.some(({ source, sink }, index) => {
-        if (source.type !== "chest" || source.id !== chest_id || !inserterCarries(config, index, item)) return false;
+        if (source.type !== "chest" || source.id !== chest_id || !inserterMoves(config, index, item)) return false;
         if (sink.type !== "machine") return neverFills(config, sink, item);
         const machine = config.machines.find(({ id }) => id === sink.id);
         if (machine === undefined || reachesTarget(`machine:${sink.id}`)) return true;
         const { results, fluid_results } = recipeForItemTransfers(machine.recipe);
         return fluid_results.length === 0 && results.every(({ name }) => config.inserters.some((taker, place) => taker.source.type === "machine"
-            && taker.source.id === sink.id && inserterCarries(config, place, name) && neverFills(config, taker.sink, name)));
+            && taker.source.id === sink.id && inserterMoves(config, place, name) && neverFills(config, taker.sink, name)));
     });
 }
 
