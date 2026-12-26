@@ -91,9 +91,9 @@ put in.
 - `coal-through-car`: the simulator's emptying inserter has coal in tick 25, the game's in tick 50.
 - `coal-into-full-trunk`: the simulator's inserter takes no coal. The game's brings 50 and keeps 14 in its hand.
 - **Three builds of `own-slots`**, two of them with a drill: every hand and every state of the inserters is equal, the wakes
-  included. The trunk is not, for the same missing slot. It holds more from the first drop on: in the end 50 coal where an
-  inserter fills it (from tick 25), and 12 and 4 where a drill does (from tick 10). A test names these rows, and it fails when
-  the simulator gets the slot.
+  included. The trunk is not, for the same missing slot. It holds more from the first drop on: at tick 100 it is 50 coal
+  where an inserter fills it (from tick 25), and 12 and 4 where a drill does (from tick 10). A test names these
+  rows, and it fails when the simulator gets the slot.
 - **Refused:** `bar-room-behind` and `bar-fill-and-empty`. A config cannot state items behind the bar.
 
 `coal-through-car` in `own-slots` repeats the first 100 ticks of the build in `wagon-and-fuel`, and every value is the same.
