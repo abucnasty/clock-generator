@@ -552,10 +552,11 @@ _Avoid_: warm-up (for the startup period of the build)
 ## Wakeups
 
 **Sleep**:
-The condition of an inserter that the game does not update until an alarm reaches it. An inserter in sleep is on one or
-more wakeup lists. A noun only: the inserter goes to sleep (the engine's `goToSleep`); the inserter is in sleep. The
-game also uses "Sleep" for the keyboard's Sleep key, and "asleep" for segmented units: not this meaning.
-_Avoid_: asleep, awake, active, inactive, sleeping, idle
+The condition of an inserter that the game does not update until an alarm reaches it. An inserter in sleep is asleep. It
+is on one or more wakeup lists. "Sleep" is a noun only: the inserter goes to sleep (the engine's `goToSleep`); the
+inserter is in sleep. The game also uses "Sleep" for the keyboard's Sleep key, and "asleep" for segmented units: not
+this meaning.
+_Avoid_: awake, active, inactive, sleeping, idle
 
 **Update list**:
 The inserters the game updates every tick. An inserter leaves it when it goes to sleep, and comes back when an alarm
