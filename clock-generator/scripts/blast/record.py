@@ -16,6 +16,9 @@ usage:
                                                     the never-worse rule: the selected clock of each job in both folders (the record of
                                                     the base, and <dir>, the record of the change), and every job whose selected clock got
                                                     worse (below); exit 1 on any that the --moves text does not name
+  record.py ticks --release x.y.z | --commit <full hash> [--dir record/] [--ticks-file file] <jobs>
+                                                    writes ci/record-ticks.json, the simulated ticks of each recorded build at a release
+                                                    (or on a commit); refuses a run that is not of exactly the builds of <dir>
 
 The ids of the alternatives are derived from the strategy and the settings of their clocks; the slot that made a clock is the `maker` of its
 job-file entry (today's old id). `check` reads an id of the committed record that is a maker of the run, and not an id of it, as the id the
@@ -54,6 +57,10 @@ hold (expected texts, deciders, always-on reasons, the fuel view). `check` fails
 that failed; it fails on a job file with no `checks`, one the module could not run on, or one judged by another version of the module, as it
 does for the properties (--allow-unchecked lists them and goes on).
 
+The simulated ticks: `check` also compares the ticks the jobs simulated with ci/record-ticks.json (--ticks-file reads another file) and
+shows both totals, the builds that gained the most and the builds in one side only. It warns above a limit (ticks.py), on stdout as
+GitHub reads a warning, and never fails: a file or a job file it cannot use is one line that says so.
+
 The format (clock-record-4) is documented in clock-generator/record/README.md. Field names are stable: a new field, or one less, is a new
 format number. `worse` still reads a base record in clock-record-1 (its alternatives name the window cycle time `period`) and in
 clock-record-2 (its alternatives hold `text_sha256`, the hash of a clock's text, which the record no longer holds), and in clock-record-3
@@ -66,6 +73,7 @@ import glob, hashlib, json, os, re, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shard
+import ticks
 
 FORMAT = 'clock-record-4'
 # the formats a base record may be in: clock-record-1 named the window cycle time of an alternative `period`; clock-record-2 held the
@@ -507,12 +515,30 @@ def main_worse(opts):
     return 1 if unnamed else 0
 
 
+def main_ticks(jobs, directory, opts):
+    made_on = [k for k in ticks.MADE_ON if k in opts]
+    if len(made_on) != 1 or not ticks.made_on(opts):
+        die('ticks takes --release x.y.z or --commit <the full hash>')
+    load_jobs(jobs)  # refuses an incomplete run
+    if load_left_out(jobs):
+        die(f"{jobs} is a run that left out {', '.join(load_left_out(jobs))}: the file holds every recorded build")
+    recorded, run = set(load_record(directory)), ticks.load_run(jobs)
+    if set(run) != recorded:
+        die(f"the run is not of exactly the recorded builds; in one of the two only: {', '.join(sorted(recorded ^ set(run)))}")
+    if ticks.without_ticks(run):
+        die(ticks.without_ticks(run))
+    file = opts.get('ticks-file') or ticks.FILE
+    ticks.write(run, file, made_on[0], opts[made_on[0]])
+    print(f'record.py: wrote the simulated ticks of {len(run)} builds on {ticks.made_on(opts)} to {file}')
+    return 0
+
+
 def parse(argv):
     pos, opts, i = [], {}, 0
     while i < len(argv):
         if argv[i] == '--allow-unchecked':
             opts['allow-unchecked'] = True; i += 1
-        elif argv[i] in ('--dir', '--map', '--summary', '--module', '--checks-module', '--base', '--moves', '--builds', '--after-merge-file'):
+        elif argv[i] in ('--dir', '--map', '--summary', '--module', '--checks-module', '--base', '--moves', '--builds', '--after-merge-file', '--ticks-file', '--release', '--commit'):
             if i + 1 >= len(argv):
                 die(f'{argv[i]} takes an argument')
             opts[argv[i][2:]] = argv[i + 1]; i += 2
@@ -524,7 +550,7 @@ def parse(argv):
 
 
 def main(argv):
-    if not argv or argv[0] not in ('write', 'check', 'worse'):
+    if not argv or argv[0] not in ('write', 'check', 'worse', 'ticks'):
         sys.exit(__doc__)
     pos, opts = parse(argv[1:])
     if argv[0] == 'worse':
@@ -534,6 +560,8 @@ def main(argv):
     if len(pos) != 1:
         die(f'{argv[0]} takes one jobs folder')
     directory = opts.get('dir') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'record')
+    if argv[0] == 'ticks':
+        return main_ticks(pos[0], directory, opts)
     after = load_jobs(pos[0])
     if argv[0] == 'write':
         if load_left_out(pos[0]):
@@ -619,6 +647,15 @@ def main(argv):
         failed = failed or not allowed
     if not_checked and not allowed:
         print('record.py: the per-job checks did not run on these jobs: rerun them (blast.sh run --full), or pass --allow-unchecked')
+    # the simulated ticks against the last release: a warning at most, so `failed` stays as it is
+    text, warnings = ticks.report(ticks.load_run(pos[0]), opts.get('ticks-file') or ticks.FILE, renames, left,
+                                  f'the other {len(left)} builds' if builds == 'after-merge' else ', '.join(left))
+    print(f'\n{text}')
+    for warning in warnings:
+        print(f'::warning::{warning}')
+    if opts.get('summary'):
+        with open(opts['summary'], 'a') as out:
+            out.write(f'### Simulated ticks\n\n{text}\n')
     return 1 if failed else 0
 
 
