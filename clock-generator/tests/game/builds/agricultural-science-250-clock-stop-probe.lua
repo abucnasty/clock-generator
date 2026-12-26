@@ -2,10 +2,12 @@
 -- Clock lock, read in every tick from the first. The probe switches the lock and, where asked, puts eggs into the egg machines, as a
 -- player's hand would; it changes nothing else.
 -- options: item, egg, period, copies, copy_dx, stack_size, machines ({id, dx, dy} from the science machine of the copy), inserters (the same, with from: the
---   machine it takes from, none for a belt, and into: the machine it puts into, none for a chest), belts (ids of the inserters whose belt is read), egg_machines (ids), stop = {cycle, count, off}, cure = {after, eggs_after, eggs, dark} or none, last_tick
+--   machine it takes from, none for a belt, and into: the machine it puts into, none for a chest), belts (ids of the inserters whose belt is read), egg_machines (ids), stop = {cycle, count, off}, more_stops = more of these or none, cure = {after, eggs_after, eggs, dark} or none, last_tick,
+--   look_every = ticks from one look at what spoils to the next, or none
 -- Tick 0 is the tick the inserters and the clock are built in. Row t is the state the update of tick t starts from; what the probe does in
 -- tick t it does after it has read row t.
 -- stop: the lock goes on in the tick the clock reads `count` in its `cycle`-th cycle, and off `off` ticks later.
+-- more_stops: the same again, the cycles counted from the restart before.
 -- cure: `after` ticks after that the lock goes on again, `eggs_after` ticks later each egg machine gets `eggs`, `dark` ticks after it went on the lock goes off.
 -- The output is JSON lines: the header, a row a tick, and a line for each thing done.
 local entities, surface, _, settle = ...
@@ -77,6 +79,30 @@ column("without_power", function()
     return count
 end)
 local info, egg_machines, egg_hands, taken = {}, {}, {}, {}
+-- What spoils, read only where look_every asks for it. A reading that fails gives -1 or a line that says so, and the run goes on
+local stores = {}
+-- the place spoiled ingredients go to. Its name differs between versions of the game; the header says for each machine which inventories are read
+local function trash_of(machine)
+    if not options.look_every then return nil end
+    for _, name in ipairs({"crafter_trash", "assembling_machine_trash"}) do
+        local found, trash = pcall(function() return machine.get_inventory(defines.inventory[name]) end)
+        if found and trash then return trash end
+    end
+end
+local function spoiled(copy, hands)
+    local read, count = pcall(function()
+        local sum = 0
+        for _, store in ipairs(stores) do
+            if store.copy == copy then for _, inventory in pairs(store.kept) do sum = sum + inventory.get_item_count("spoilage") end end
+        end
+        for _, hand in ipairs(hands) do
+            local held = hand.held_stack
+            if held.valid_for_read and held.name == "spoilage" then sum = sum + held.count end
+        end
+        return sum
+    end)
+    return read and count or -1
+end
 for c, anchor in ipairs(anchors) do
     local p, hands, machines, machine_of = "c" .. c .. "_", {}, {}, {}
     for i, spec in ipairs(options.machines) do machines[i] = at(anchor, spec, "assembling-machine") machine_of[spec.id] = machines[i] end
@@ -97,7 +123,7 @@ for c, anchor in ipairs(anchors) do
     local copy = {copy = c, x = anchor.position.x, inserters = {}, machines = {}}
     for i, e in ipairs(hands) do
         column(p .. "hand_" .. options.inserters[i].id, function() local held = e.held_stack return held.valid_for_read and held.count or 0 end)
-        copy.inserters[i] = {id = options.inserters[i].id, unit = e.unit_number, dx = e.position.x - anchor.position.x, dy = e.position.y - anchor.position.y, capacity = e.inserter_target_pickup_count, circuit = e.get_control_behavior() ~= nil}
+        copy.inserters[i] = {id = options.inserters[i].id, unit = e.unit_number, dx = e.position.x - anchor.position.x, dy = e.position.y - anchor.position.y, capacity = e.inserter_target_pickup_count, circuit = e.get_control_behavior() ~= nil, condition = e.get_control_behavior() ~= nil and e.get_control_behavior().circuit_enable_disable}
         table.insert(egg_hands, {copy = c, id = options.inserters[i].id, entity = e})
     end
     for _, id in ipairs(options.belts) do
@@ -134,8 +160,12 @@ for c, anchor in ipairs(anchors) do
         copy.machines[i] = {id = id, unit = e.unit_number, recipe = recipe.name, speed = e.crafting_speed, productivity = e.productivity_bonus,
             at_start = {finished = e.products_finished, input = input.get_item_count(), eggs = input.get_item_count(options.egg), output = output.get_item_count(), fuel = fuel.get_item_count(), fluids = fluids,
                 progress = e.crafting_progress, bonus = e.bonus_progress}}
+        local trash = trash_of(e)
+        table.insert(stores, {copy = c, id = id, kept = {input = input, output = output, fuel = fuel, trash = trash}})
+        if options.look_every then copy.machines[i].trash_read = trash ~= nil end
         for _, wanted in ipairs(options.egg_machines) do if wanted == id then table.insert(egg_machines, {copy = c, id = id, entity = e}) end end
     end
+    if options.look_every then column(p .. "spoiled", function() return spoiled(c, hands) end) end
     info[c] = copy
 end
 
@@ -157,9 +187,42 @@ local function done(t, what, more)
     table.insert(buffer, helpers.table_to_json(line))
     did[what] = t
 end
+-- what each machine holds: copy, machine, inventory, item, count, and the tick (as in the rows) in which the first of them spoils, 0 for never
+local function look(t)
+    local read, found = pcall(function()
+        local held = {}
+        for _, store in ipairs(stores) do
+            for name, inventory in pairs(store.kept) do
+                for slot = 1, #inventory do
+                    local stack = inventory[slot]
+                    if stack.valid_for_read then
+                        table.insert(held, {store.copy, store.id, name, stack.name, stack.count, stack.spoil_tick > 0 and stack.spoil_tick - started or 0})
+                    end
+                end
+            end
+        end
+        return held
+    end)
+    done(t, "look", read and {held = found} or {problem = tostring(found)})
+end
 local cycle, last_clock = 0, 0
+local stops, place, switched_on = {options.stop}, 1, nil
+for _, stop in ipairs(options.more_stops or {}) do table.insert(stops, stop) end
 local function act(t)
-    local stop, cure, now = options.stop, options.cure, capture.clock_value(clock)
+    local stop, cure, now = stops[place], options.cure, capture.clock_value(clock)
+    if options.look_every and t % options.look_every == 0 then look(t) end
+    if place > 1 then
+        -- under the lock the clock stands at 1, so the cycle of the restart is the first that is counted
+        if now == 1 and last_clock ~= 1 then cycle = cycle + 1 end
+        last_clock = now
+        if not switched_on then
+            if cycle == stop.cycle and now == stop.count then lock_control.enabled = true switched_on = t done(t, "lock_on", {count = now, stop = place}) end
+        elseif t == switched_on + stop.off then
+            lock_control.enabled = false done(t, "lock_off", {stop = place})
+            if stops[place + 1] then place, switched_on, cycle = place + 1, nil, 1 end
+        end
+        return
+    end
     if not did.lock_on then
         if now == 1 and last_clock ~= 1 then cycle = cycle + 1 end
         last_clock = now
@@ -167,7 +230,9 @@ local function act(t)
         return
     end
     if not did.lock_off then
-        if t == did.lock_on + stop.off then lock_control.enabled = false done(t, "lock_off") end
+        if t == did.lock_on + stop.off then lock_control.enabled = false done(t, "lock_off")
+            if stops[2] then place, cycle, last_clock = 2, 1, 1 end
+        end
         return
     end
     if not cure then return end
