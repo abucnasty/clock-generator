@@ -13,7 +13,7 @@ import {
     type InserterFormData,
     type DrillFormData,
 } from '@/utils/configForm/formData';
-import type { RecipeLookup } from '../worker/types';
+import type { CraftingMachineData, RecipeLookup } from '../worker/types';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import { describeEnableRule } from './enableRuleLabel';
 import { chestLabel, entityLabelIn, nameInSentence } from './entityLabel';
@@ -193,6 +193,9 @@ export function buildFlowGraph(
     node_height = 0,
     output_transfers?: readonly OutputTransferSummary[] | null,
     measurements: FlowMeasurements = {},
+    crafting_machines?: CraftingMachineData,
+    /** The engine's automatic fuels by machine; without them the inserters' own estimate stands in */
+    row_fuels: Partial<Record<number, ItemRef>> = {},
 ): { nodes: Node[], edges: FlowEdge[] } {
     // an item in the spoken sentences of a node, as a sentence writes its game name
     const inSentence = (item: ItemRef) => nameInSentence(itemLabel(item));
@@ -210,6 +213,9 @@ export function buildFlowGraph(
     const transfer_by_source = new Map((output_transfers ?? []).map(summary => [`${summary.source.type}:${summary.source.id}`, summary]));
     const loop_machine_ids = new Set(loop_inserters.flatMap(it => [it.source.id, it.sink.id]));
     const split_ids = splitEntityIds(inserters, loop_ids, machines);
+
+    // Only for what the inserters bring: a node keeps the fuel that its machine names.
+    const fuelled_machines = machines.map(machine => ({ ...machine, fuel: machine.fuel ?? row_fuels[machine.id] }));
 
     /** The node an inserter takes from (the `in` half of a split entity) or gives to (the `out` half) */
     const endNodeId = (end: EntityEnd, half: 'in' | 'out') => {
@@ -325,7 +331,7 @@ export function buildFlowGraph(
         // Machine output-route labels come from the engine's shared facts, not a second UI acceptance calculation.
         // Other sources retain the existing graph inference because they are outside this output-transfer slice.
         const machine_output = inserter.source.type === 'machine' ? transfer_by_source.get(`machine:${inserter.source.id}`) : undefined;
-        const inferredFromRoute = () => inferInserterItems(inserter, machines, belts, chests, getRecipeInfo, inserters, undefined, drills);
+        const inferredFromRoute = () => inferInserterItems(inserter, fuelled_machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills);
         const filters = inserter.filters ?? [];
         const inferred = machine_output
             ? machine_output.results.filter(result => result.inserters.some(route => route.inserter_id === inserter.id)).map(result => result.item_name)
@@ -336,7 +342,11 @@ export function buildFlowGraph(
                         ? [...new ItemSet(inferredFromRoute().filter(item => !filters.some(entry => sameItem(entry, item))))]
                         : []
                     : filters.length > 0 ? filters : inferredFromRoute();
-        const filter_icons = inferred.length > 0 ? (machine_output ? inferred : inferred.slice(0, 3)) : undefined;
+        // the fuel keeps a place among the three items that fit
+        const fuel = inserter.sink.type === 'machine' ? fuelled_machines.find(machine => machine.id === inserter.sink.id)?.fuel : undefined;
+        const fuel_index = inferred.findIndex(item => sameItem(item, fuel));
+        const fitting = fuel_index > 2 ? [...inferred.slice(0, 2), inferred[fuel_index]] : inferred.slice(0, 3);
+        const filter_icons = inferred.length > 0 ? (machine_output ? inferred : fitting) : undefined;
         const rule = describeEnableRule(inserter.overrides?.enable_control);
         const height = Math.max(node_height, INSERTER_NODE_HEIGHT + (rule.quiet ? 0 : INSERTER_CHIP_HEIGHT), measurements[inserter_node_id]?.height ?? 0);
         const width = rule.quiet ? INSERTER_NODE_WIDTH : INSERTER_NODE_CHIP_WIDTH;

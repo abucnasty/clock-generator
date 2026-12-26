@@ -24,6 +24,7 @@ import { decorateFlowEdge } from '../utils/decorateFlowEdge';
 import { useTheme, type Theme } from '@mui/material/styles';
 import { retainFlowMeasurements, useFlowMeasurements } from '../hooks/useMeasuredFlowNodes';
 import { FIT_PADDING, useFlowFitBounds } from '../hooks/useFlowFitBounds';
+import { useCraftingMachines } from '../hooks/useCraftingMachines';
 import { useGameNames } from '../hooks/useGameNames';
 import type { MachineFormData, BeltFormData, ChestFormData, InserterFormData, DrillFormData } from '@/utils/configForm/formData';
 import { buildFlowGraph, flowNodeEntity } from '../utils/buildFlowGraph';
@@ -31,7 +32,7 @@ import { EntityFlowNode } from './EntityFlowNode';
 import { InserterFlowNode } from './InserterFlowNode';
 import { DrillFlowNode } from './DrillFlowNode';
 import type { FlowNodeEntity } from '../utils/buildFlowGraph';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useConfigurationActions, useConfigurationState, useEntityEditDialog } from '@/features/configuration';
+import { ENTER_TO_EDIT, hasAutomaticFuel, OPEN_TO_EDIT, useMachineRowFuels, useConfigurationActions, useConfigurationState, useEntityEditDialog } from '@/features/configuration';
 import { FLOW_NODE_BOX_CLASS } from './flowNodeStyle';
 import { endpointEditProblem, endpointUpdate } from '../utils/inserterMetadata';
 import { entityLabelIn } from '../utils/entityLabel';
@@ -125,6 +126,7 @@ interface FlowContentProps {
     drills: DrillFormData[];
     output_transfers?: readonly OutputTransferSummary[] | null;
     getRecipeInfo?: RecipeLookup;
+    row_fuels?: Parameters<typeof buildFlowGraph>[12];
     onNodeSelect: (type: SelectorEntityType, id: number) => void;
     onUpdateInserter?: (index: number, updates: Partial<InserterFormData>) => void;
     onAddMachine?: () => void;
@@ -146,6 +148,7 @@ function FlowContent({
     drills,
     output_transfers,
     getRecipeInfo,
+    row_fuels,
     onNodeSelect,
     onUpdateInserter,
     onAddMachine,
@@ -163,9 +166,10 @@ function FlowContent({
     const [connection_problem, setConnectionProblem] = useState<string | null>(null);
     const measured = useFlowMeasurements();
     const { itemLabel, recipeLabel } = useGameNames();
+    const crafting_machines = useCraftingMachines();
     const { nodes: graph_nodes, edges } = useMemo(
-        () => buildFlowGraph(machines, inserters, belts, chests, drills, getRecipeInfo, detailed_mode, { itemLabel, recipeLabel }, 0, output_transfers, measured.measurements),
-        [machines, inserters, belts, chests, drills, getRecipeInfo, detailed_mode, itemLabel, recipeLabel, output_transfers, measured.measurements],
+        () => buildFlowGraph(machines, inserters, belts, chests, drills, getRecipeInfo, detailed_mode, { itemLabel, recipeLabel }, 0, output_transfers, measured.measurements, crafting_machines, row_fuels),
+        [machines, inserters, belts, chests, drills, getRecipeInfo, detailed_mode, itemLabel, recipeLabel, output_transfers, measured.measurements, crafting_machines, row_fuels],
     );
     const active_node = graph_nodes.find(node => node.id === (hovered_node_id ?? focused_node_id));
     const focus_key = active_node ? flowEntityKey(active_node) : selection ? `${selection.kind}:${selection.id}` : null;
@@ -470,8 +474,10 @@ function FlowContent({
 function ConfigFlowDiagramComponent({ selection, onSelectionChange, onRequestFullscreen, height = 520 }: ConfigFlowDiagramProps) {
     const tokens = themeTokens(useTheme());
     const editing = useEntityEditDialog(onSelectionChange);
-    const { config, drill_configs, output_transfers, getRecipeInfo, diagram_detailed } = useConfigurationState();
+    const { config, engine_config, drill_configs, output_transfers, getRecipeInfo, diagram_detailed } = useConfigurationState();
     const { setDiagramDetailed, updateInserter, addMachine, addInserter, addBelt, addChest, addDrill } = useConfigurationActions();
+    const crafting_machines = useCraftingMachines();
+    const row_fuels = useMachineRowFuels(engine_config, config.machines.some(machine => hasAutomaticFuel(machine, crafting_machines)));
 
     return (
         <>
@@ -535,6 +541,7 @@ function ConfigFlowDiagramComponent({ selection, onSelectionChange, onRequestFul
                         drills={drill_configs}
                         output_transfers={output_transfers}
                         getRecipeInfo={getRecipeInfo}
+                        row_fuels={row_fuels?.fuels}
                         onNodeSelect={editing.open}
                         onUpdateInserter={updateInserter}
                         onAddMachine={addMachine}
