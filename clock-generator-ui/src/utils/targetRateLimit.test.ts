@@ -362,6 +362,46 @@ describe('agreement with the engine', () => {
                 expect(at(15.001)).toBeInstanceOf(SharedLaneSupplyError);
             }
         });
+
+        it('names no rate the engine refuses where the coal beside a fixed export is rounded up', () => {
+            const lane = (item: string, supply_rate: number) => ({ ingredient: fixtureItem(item), stack_size: 4, supply_rate, sharing: 'shared', lane_end: { kind: 'dead_end' } });
+            const arm = (id: number, source: [string, number], sink: [string, number]) => ({ id, source: { type: source[0], id: source[1] }, sink: { type: sink[0], id: sink[1] }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 });
+            const steel = (items_per_second: number) => ConfigSchema.parse({ format: 2, setpoint: { item: fixtureItem('steel-plate'), items_per_second, copies: 2 },
+                machines: [{ id: 1, recipe: fixtureItem('iron-plate'), prototype: 'steel-furnace', crafting_speed: 200, productivity: 0, fuel: fixtureItem('coal') },
+                    { id: 2, recipe: fixtureItem('steel-plate'), prototype: 'electric-furnace', crafting_speed: 400, productivity: 0 }],
+                chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+                belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane('iron-ore', 120), lane('coal', 16)] },
+                    { id: 2, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 4, consumption_per_second: 10, sharing: 'per_copy' }, { ingredient: null, stack_size: 4, sharing: 'per_copy' }] }],
+                inserters: [arm(1, ['belt', 1], ['machine', 1]), arm(2, ['machine', 1], ['machine', 2]), arm(3, ['machine', 1], ['belt', 2]), arm(4, ['machine', 2], ['chest', 1])] });
+            const max = rateMaxOf(null, { max: targetRateMaxOf(steel(33)), current: true });
+            expect(targetRateLineOf({ items_per_second: 33, copies: 2, max, locale: 'en-US' })).toContain('At most 19.99/s');
+            expect(highestSetpointOf(max, 2)).toBe(19);
+            expect([19.99, 19].map(rate => refusalOf(steel(rate)))).toEqual([undefined, undefined]);
+            expect(refusalOf(steel(20))).toBeInstanceOf(SharedLaneSupplyError);
+        });
+
+        it('names a very small rate that a config can state', () => {
+            const at = (items_per_second: number, supply_rate: number, copies: number) => {
+                const config = build(copies, items_per_second, 5, 'shared');
+                const [first, ...others] = config.belts;
+                const [plates, empty] = first.lanes;
+                return ConfigSchema.parse({ ...config, belts: [{ ...first, lanes: [{ ...plates, supply_rate }, empty] }, ...others] });
+            };
+            // 2 plates a gear: 4.5e-7 gears a second in all cannot be read as a fraction, nor can 1.1e-7, just above the most of the other
+            for (const supply of [9e-7, 2.19999999934e-7]) {
+                for (const copies of [1, 2]) {
+                    const most = targetRateMaxOf(at(1, supply, copies))!;
+                    const max = rateMaxOf(null, { max: most, current: true });
+                    const shown = Number(maxRateText(totalMachineCapacity(max!, copies)!, 'en-US').replace('/s', ''));
+                    expect(shown).toBeGreaterThan(supply * 0.45);
+                    expect(highestSetpointOf(max, copies)).toBe(shown);
+                    expect(refusalOf(at(shown, supply, copies))).toBeUndefined();
+                    // a paste fills in the rate of one copy
+                    const pasted = targetToFill({ target: { item: fixtureItem('iron-gear-wheel'), items_per_second: most.per_copy_per_second, copies: 1 }, source: 'inferred' });
+                    if (copies === 1) expect(pasted.items_per_second).toBe(shown);
+                }
+            }
+        });
     });
 
     describe('target capacity agrees with actual engine validation', () => {

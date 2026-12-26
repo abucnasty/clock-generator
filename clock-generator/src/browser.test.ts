@@ -95,6 +95,7 @@ describe("the light entry", () => {
             "config/output-lines-at-setpoint.ts",
             "config/pasted-build.ts",
             "config/research-values.ts",
+            "config/row-numbers.ts",
             "config/setpoint-rate.ts",
             "config/setpoint-refusal.ts",
             "config/slot-markers.ts",

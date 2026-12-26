@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BETWEEN_FIELDS } from "./between-fields";
 import { OUTPUT_LINE_FALLBACK_CAUSES } from "./output-line-advisories";
 import { strictObject } from "./zod-issues";
 import { SIDE_LOAD_POINT } from "../entities/belt/join/join-rules";
@@ -154,6 +155,8 @@ export interface OutputLinesProblem {
     /** Below `output_lines` */
     path: (string | number)[];
     message: string;
+    /** The mark of a rule between fields (`BETWEEN_FIELDS`); without it the problem is one field's shape */
+    params?: typeof BETWEEN_FIELDS.params;
 }
 
 /** What the checks read of the rest of the config */
@@ -178,12 +181,13 @@ export const sideLoadLands = (load: Pick<OutputLinesSideLoad, "side" | "onto">):
 export function outputLinesProblems(section: OutputLines, config: OutputLinesContext): OutputLinesProblem[] {
     const problems: OutputLinesProblem[] = [];
     const problem = (path: (string | number)[], message: string) => problems.push({ path, message });
+    const between = (path: (string | number)[], message: string) => problems.push({ ...BETWEEN_FIELDS, path, message });
 
     if (!("lines" in section)) {
         if (section.fallbacks.length === 0) {
             problem(["fallbacks"], "Output lines of fallbacks alone list no fallback. Write the fallbacks of the inserters whose drops are not on the lines, or leave output_lines out.");
         }
-        fallbackProblems(section.fallbacks, [], problem);
+        fallbackProblems(section.fallbacks, [], problem, between);
         return problems;
     }
     const graph = section;
@@ -194,7 +198,7 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
     // the lines, by id: the first of a repeated id counts
     const index = new Map<string, number>();
     graph.lines.forEach((line, at) => {
-        if (index.has(line.id)) problem(["lines", at, "id"], `Output line ${quoted(line.id)} is in the lines twice: give each line an id of its own.`);
+        if (index.has(line.id)) between(["lines", at, "id"], `Output line ${quoted(line.id)} is in the lines twice: give each line an id of its own.`);
         else index.set(line.id, at);
         if (!positiveWhole(line.length)) problem(["lines", at, "length"], `Output line ${quoted(line.id)} has the length ${line.length}: a length is a whole number of 1/256 tile from 1.`);
     });
@@ -206,10 +210,10 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
     const exit = (id: string, what: string) => { if (known(id)) exits.set(id, [...(exits.get(id) ?? []), what]); };
     graph.lines.forEach((line, at) => {
         if (line.feeds !== undefined && !known(line.feeds)) {
-            problem(["lines", at, "feeds"], `Output line ${quoted(line.id)} feeds ${quoted(line.feeds)}, which is not in the lines.`);
+            between(["lines", at, "feeds"], `Output line ${quoted(line.id)} feeds ${quoted(line.feeds)}, which is not in the lines.`);
         }
         if (line.feeds !== undefined && line.end !== undefined) {
-            problem(["lines", at], `Output line ${quoted(line.id)} has an end (${line.end}) and feeds ${quoted(line.feeds)}: a line with an end feeds no line.`);
+            between(["lines", at], `Output line ${quoted(line.id)} has an end (${line.end}) and feeds ${quoted(line.feeds)}: a line with an end feeds no line.`);
         }
         if (line.feeds !== undefined) exit(line.id, "feeds a line");
         if (line.end !== undefined) exit(line.id, "has an end");
@@ -218,10 +222,10 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
     const sent = new Map<string, number>();
     graph.side_loads.forEach((load, at) => {
         for (const role of ["sender", "receiver"] as const) {
-            if (!known(load[role])) problem(["side_loads", at, role], `A side load names the ${role} ${quoted(load[role])}, which is not in the lines.`);
+            if (!known(load[role])) between(["side_loads", at, role], `A side load names the ${role} ${quoted(load[role])}, which is not in the lines.`);
         }
         if (sent.has(load.sender)) {
-            problem(["side_loads", at, "sender"], `Output line ${quoted(load.sender)} is the sender of two side loads: a sender lane goes onto one receiving lane.`);
+            between(["side_loads", at, "sender"], `Output line ${quoted(load.sender)} is the sender of two side loads: a sender lane goes onto one receiving lane.`);
         } else {
             sent.set(load.sender, at);
             exit(load.sender, "is the sender of a side load");
@@ -233,7 +237,7 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
     for (const [receiver, listed_senders] of senders) {
         const ordered = [...listed_senders].sort((a, b) => index.get(a)! - index.get(b)!);
         if (ordered.some((id, at) => id !== listed_senders[at])) {
-            problem(["side_loads"], `The side loads onto ${quoted(receiver)} list their senders ${listed(listed_senders)}, and the lines hold them as ${listed(ordered)}: `
+            between(["side_loads"], `The side loads onto ${quoted(receiver)} list their senders ${listed(listed_senders)}, and the lines hold them as ${listed(ordered)}: `
                 + "list the senders of each receiving line in the order of the lines.");
         }
     }
@@ -241,7 +245,7 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
     const sides = ["left", "right"] as const;
     graph.splitters.forEach((splitter, at) => {
         for (const kind of ["inputs", "outputs"] as const) for (const side of sides) splitter[kind][side].forEach((id, lane) => {
-            if (!known(id)) problem(["splitters", at, kind, side, lane], `Splitter ${at + 1} names the line ${quoted(id)} in its ${side} ${kind === "inputs" ? "input" : "output"}, which is not in the lines.`);
+            if (!known(id)) between(["splitters", at, kind, side, lane], `Splitter ${at + 1} names the line ${quoted(id)} in its ${side} ${kind === "inputs" ? "input" : "output"}, which is not in the lines.`);
             else if (kind === "inputs") exit(id, "is a splitter's input");
         });
     });
@@ -250,13 +254,13 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
         if (index.get(line.id) !== at) return;
         const ways = exits.get(line.id) ?? [];
         if (ways.length === 0) {
-            problem(["lines", at], `Output line ${quoted(line.id)} has no way on: it feeds no line, has no end, is no sender of a side load and no splitter's input.`);
+            between(["lines", at], `Output line ${quoted(line.id)} has no way on: it feeds no line, has no end, is no sender of a side load and no splitter's input.`);
         } else if (ways.length > 1 && !(line.feeds !== undefined && line.end !== undefined && ways.length === 2)) {
-            problem(["lines", at], `Output line ${quoted(line.id)} goes on in ${ways.length} ways: it ${ways.join(" and ")}. A line goes on in one way.`);
+            between(["lines", at], `Output line ${quoted(line.id)} goes on in ${ways.length} ways: it ${ways.join(" and ")}. A line goes on in one way.`);
         }
     });
 
-    reachabilityProblems(graph, index, problem);
+    reachabilityProblems(graph, index, between);
 
     // the drops
     const inserters = new Map(config.inserters.map((inserter, at) => [inserter.id ?? at + 1, inserter]));
@@ -265,21 +269,21 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
         const path = ["drops", at];
         const name = `The drop of inserter ${drop.inserter}, copy ${drop.copy},`;
         const inserter = inserters.get(drop.inserter);
-        if (inserter === undefined) problem([...path, "inserter"], `${name} names inserter ${drop.inserter}, which is not in the config.`);
-        else if (inserter.sink.type !== "belt") problem([...path, "inserter"], `${name} names inserter ${drop.inserter}, which drops into a ${inserter.sink.type}, not onto a belt.`);
+        if (inserter === undefined) between([...path, "inserter"], `${name} names inserter ${drop.inserter}, which is not in the config.`);
+        else if (inserter.sink.type !== "belt") between([...path, "inserter"], `${name} names inserter ${drop.inserter}, which drops into a ${inserter.sink.type}, not onto a belt.`);
         const key = `${drop.inserter}/${drop.copy}`;
-        if (dropped.has(key)) problem(path, `Inserter ${drop.inserter}, copy ${drop.copy}, has two drops on the output lines: state one.`);
+        if (dropped.has(key)) between(path, `Inserter ${drop.inserter}, copy ${drop.copy}, has two drops on the output lines: state one.`);
         dropped.add(key);
         if (!positiveWhole(drop.copy) || (positiveWhole(graph.copies) && drop.copy > graph.copies)) {
-            problem([...path, "copy"], `${name} is in copy ${drop.copy}: the lines hold copies 1 to ${graph.copies}.`);
+            between([...path, "copy"], `${name} is in copy ${drop.copy}: the lines hold copies 1 to ${graph.copies}.`);
         }
         if (drop.entity !== null && !positiveWhole(drop.entity)) problem([...path, "entity"], `${name} names the entity ${drop.entity}: an entity number is a whole number from 1, or null.`);
         if (!known(drop.line)) {
-            problem([...path, "line"], `${name} is on ${quoted(drop.line)}, which is not in the lines.`);
+            between([...path, "line"], `${name} is on ${quoted(drop.line)}, which is not in the lines.`);
         } else {
             const length = lineOf(drop.line).length;
             if (!whole(drop.spot) || drop.spot < 0 || drop.spot > length) {
-                problem([...path, "spot"], `${name} is at ${drop.spot} on ${quoted(drop.line)}: a spot is a whole number from 0 to the line's length, ${length}.`);
+                between([...path, "spot"], `${name} is at ${drop.spot} on ${quoted(drop.line)}: a spot is a whole number from 0 to the line's length, ${length}.`);
             }
         }
     });
@@ -291,25 +295,25 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
     graph.terminal_lanes.forEach((entry, at) => {
         const path = ["terminal_lanes", at];
         if (!terminals.has(entry.line)) {
-            problem([...path, "line"], `A terminal lane names ${quoted(entry.line)}, which is ${known(entry.line) ? "a line with no end" : "not in the lines"}: only a line with an end has a terminal lane.`);
+            between([...path, "line"], `A terminal lane names ${quoted(entry.line)}, which is ${known(entry.line) ? "a line with no end" : "not in the lines"}: only a line with an end has a terminal lane.`);
         } else if (stated.has(entry.line)) {
-            problem([...path, "line"], `Output line ${quoted(entry.line)} has two terminal lanes: state one.`);
+            between([...path, "line"], `Output line ${quoted(entry.line)} has two terminal lanes: state one.`);
         }
         stated.add(entry.line);
         const belt = belts.get(entry.belt);
-        if (belt === undefined) problem([...path, "belt"], `The terminal lane of ${quoted(entry.line)} is on belt ${entry.belt}, which is not in the config.`);
+        if (belt === undefined) between([...path, "belt"], `The terminal lane of ${quoted(entry.line)} is on belt ${entry.belt}, which is not in the config.`);
         else if (!positiveWhole(entry.lane) || entry.lane > belt.lanes.length) {
-            problem([...path, "lane"], `The terminal lane of ${quoted(entry.line)} is lane ${entry.lane} of belt ${entry.belt}, which has ${belt.lanes.length} lane${belt.lanes.length === 1 ? "" : "s"}.`);
+            between([...path, "lane"], `The terminal lane of ${quoted(entry.line)} is lane ${entry.lane} of belt ${entry.belt}, which has ${belt.lanes.length} lane${belt.lanes.length === 1 ? "" : "s"}.`);
         }
         if (entry.physical !== 1 && entry.physical !== 2) problem([...path, "physical"], `The terminal lane of ${quoted(entry.line)} is on transport line ${entry.physical}: it is 1 or 2.`);
     });
     graph.lines.forEach((line, at) => {
         if (line.end !== undefined && index.get(line.id) === at && !stated.has(line.id)) {
-            problem(["terminal_lanes"], `Output line ${quoted(line.id)} has an end and no terminal lane: state the config belt and lane it stands for.`);
+            between(["terminal_lanes"], `Output line ${quoted(line.id)} has an end and no terminal lane: state the config belt and lane it stands for.`);
         }
     });
 
-    fallbackProblems(graph.fallbacks, graph.drops, problem);
+    fallbackProblems(graph.fallbacks, graph.drops, problem, between);
     return problems;
 }
 
@@ -319,7 +323,7 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
  * order of the lines. A splitter's inputs follow once all four of its outputs are reached. A line reached twice, a loop
  * with no end, and a line reached from no end are refused by name.
  */
-function reachabilityProblems(graph: OutputLinesGraph, index: ReadonlyMap<string, number>, problem: (path: (string | number)[], message: string) => void): void {
+function reachabilityProblems(graph: OutputLinesGraph, index: ReadonlyMap<string, number>, between: (path: (string | number)[], message: string) => void): void {
     const ups = new Map<string, string[]>();
     const landers = new Map<string, string[]>();
     const stopped = new Set<string>();
@@ -339,7 +343,7 @@ function reachabilityProblems(graph: OutputLinesGraph, index: ReadonlyMap<string
     const twice = new Set<string>();
     const visit = (id: string) => {
         if (seen.has(id)) {
-            if (!twice.has(id)) problem(["lines", index.get(id)!], `Output line ${quoted(id)} is reached twice from the ends: the lines have a loop without a splitter, or a line is named twice.`);
+            if (!twice.has(id)) between(["lines", index.get(id)!], `Output line ${quoted(id)} is reached twice from the ends: the lines have a loop without a splitter, or a line is named twice.`);
             twice.add(id);
             return;
         }
@@ -375,15 +379,16 @@ function reachabilityProblems(graph: OutputLinesGraph, index: ReadonlyMap<string
         if (id !== undefined && path.includes(id)) {
             const loop = path.slice(path.indexOf(id));
             loop.forEach(member => in_loop.add(member));
-            problem(["lines", index.get(loop[0])!], `Output lines ${listed(loop)} go round in a loop with no end: no end reaches them.`);
+            between(["lines", index.get(loop[0])!], `Output lines ${listed(loop)} go round in a loop with no end: no end reaches them.`);
         }
     }
     for (const id of unreached) {
-        problem(["lines", index.get(id)!], `Output line ${quoted(id)} is reached from no end: follow it downstream to a line with an end.`);
+        between(["lines", index.get(id)!], `Output line ${quoted(id)} is reached from no end: follow it downstream to a line with an end.`);
     }
 }
 
-function fallbackProblems(fallbacks: readonly OutputLinesFallback[], drops: readonly OutputLinesDrop[], problem: (path: (string | number)[], message: string) => void): void {
+function fallbackProblems(fallbacks: readonly OutputLinesFallback[], drops: readonly OutputLinesDrop[],
+    problem: (path: (string | number)[], message: string) => void, between: typeof problem): void {
     const keys = new Set<string>();
     const dropped = new Set(drops.map(drop => `${drop.inserter}/${drop.copy}`));
     fallbacks.forEach((fallback, at) => {
@@ -397,8 +402,8 @@ function fallbackProblems(fallbacks: readonly OutputLinesFallback[], drops: read
         }
         if (typeof fallback.reason !== "string") problem([...path, "reason"], `${name} has no words: its reason is the words of the note.`);
         const key = `${fallback.inserter}/${fallback.copy}`;
-        if (keys.has(key)) problem(path, `Inserter ${fallback.inserter}, copy ${fallback.copy}, has two fallbacks: state one.`);
+        if (keys.has(key)) between(path, `Inserter ${fallback.inserter}, copy ${fallback.copy}, has two fallbacks: state one.`);
         keys.add(key);
-        if (dropped.has(key)) problem(path, `Inserter ${fallback.inserter}, copy ${fallback.copy}, has a drop on the output lines and a fallback: state one of them.`);
+        if (dropped.has(key)) between(path, `Inserter ${fallback.inserter}, copy ${fallback.copy}, has a drop on the output lines and a fallback: state one of them.`);
     });
 }

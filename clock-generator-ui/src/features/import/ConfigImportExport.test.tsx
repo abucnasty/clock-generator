@@ -3862,6 +3862,67 @@ describe('a pasted blueprint', () => {
         });
     });
 
+    // a whole blueprint imported as copies: its fluid connections follow the copy that stays, as a section's do
+    if (part === 'products') describe('a whole blueprint of fluid copies keeps the connections of the copy that stays', () => {
+        const iron_parts = ironFluidChain.blueprint.entities.filter(row => [20, 30, 44, 45].includes(row.entity_number));
+        /** The caster with its pipe, output inserter and chest, and the same 10 tiles to the right with numbers 100 higher */
+        const twoCopies = (joined = false) => blueprintOf([
+            ...iron_parts,
+            ...iron_parts.map(row => ({ ...row, entity_number: row.entity_number + 100, position: { x: row.position.x + 10, y: row.position.y } })),
+            // the pipes that join the copies, when the test joins them
+            ...(joined ? Array.from({ length: 9 }, (_, i) => at(300 + i, 'pipe', 0.5 + i, -2.5)) : []),
+        ]);
+        const speedFieldsOf = (dialog: HTMLElement) => within(inSettings(dialog).getByRole('group', { name: 'Machine values' }))
+            .getAllByRole<HTMLInputElement>('spinbutton', { name: /^Speed, / });
+        beforeEach(async () => {
+            await answerWithRealWorker();
+            setSetpoint({ item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 });
+        });
+        /** Opens the paste with the rate of the hub's build, 1 plate a second over Copies 1, which the paste did not suggest */
+        async function openCopies(text: string) {
+            const view = await openPreview(text);
+            await typeInto(view.user, inSettings(view.dialog).getByRole<HTMLInputElement>('textbox', { name: /^Items per Second/ }), '1');
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            return view;
+        }
+
+        it('imports the split of two copies with the own pipe and profile of the copy that stays', async () => {
+            const { user, dialog } = await openCopies(twoCopies());
+            await user.click(await inSettings(dialog).findByRole('radio', { name: /^1 group × 2 copies/ }));
+            const config = formDataToConfig(await importNow(user));
+            expect(config.machines.map(row => row.id)).toEqual([1]);
+            expect(config.fluid_topology?.machines.map(row => [row.machine_id, row.entity_number])).toEqual([[1, 30]]);
+            expect(config.fluid_topology?.segments.flatMap(row => row.storage.map(tank => tank.entity_number))).toEqual([20]);
+        });
+
+        it('keeps the connections of machine 1 with the speed of its exported machine, after a speed is typed and the split is chosen', async () => {
+            const { user, dialog } = await openCopies(twoCopies());
+            const [first] = speedFieldsOf(dialog);
+            await typeInto(user, first, '7.5');
+            await user.click(await inSettings(dialog).findByRole('radio', { name: /^1 group × 2 copies/ }));
+            expect(inSettings(dialog).getByRole<HTMLInputElement>('radio', { name: /^1 group × 2 copies/ }).checked).toBe(true);
+            const config = formDataToConfig(await importNow(user));
+            const [profile] = config.fluid_topology?.machines ?? [];
+            expect(config.fluid_topology?.machines.map(row => row.machine_id)).toEqual([1]);
+            expect(profile?.crafting_speed).toBe(config.machines[0].crafting_speed);
+        });
+
+        it('imports two copies joined by a pipe without their connections, and the form keeps them for the notice', async () => {
+            const { user, dialog } = await openCopies(twoCopies(true));
+            await user.click(await inSettings(dialog).findByRole('radio', { name: /^1 group × 2 copies/ }));
+            const next = await importNow(user);
+            expect(next.fluid_topology).toBeDefined();
+            expect(formDataToConfig(next)).not.toHaveProperty('fluid_topology');
+        });
+
+        it('keeps both profiles and both pipes on the whole build (guard)', async () => {
+            const { user } = await openCopies(twoCopies());
+            const config = formDataToConfig(await importNow(user));
+            expect(config.fluid_topology?.machines.map(row => row.machine_id)).toEqual([1, 2]);
+            expect(config.fluid_topology?.segments.flatMap(row => row.storage.map(tank => tank.entity_number))).toEqual([20, 120]);
+        });
+    });
+
     // ---------------------------------------------------------------- what stops an import, and why
 
     if (part === 'stops') describe('what stops an import', () => {

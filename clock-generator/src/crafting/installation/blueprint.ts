@@ -128,8 +128,11 @@ function createDeciderCombinatorForTransfers(
     if (!swing_counts && inserter_clock && inserter_clock.kind !== "own-windows" && Entity.isInserter(entity)) {
         // the window repeats every modulus ticks on the clock, or on the modulo the decider reads when that is its length
         const signal = modulo && modulo.split.modulus === inserter_clock.modulus ? modulo.signal : SignalId.clock;
-        const [window] = clockValueRanges(wholeRanges([inserter_clock.window]));
-        description_lines = unplannedDescriptionLines(entity_ids, entity_registry, items, inserter_clock, window, signal, turn_line, letter);
+        // several windows show the values the decider reads, with their unit and the window cycle as the other lines show it
+        const several = inserter_clock.windows !== undefined;
+        const shown = clockValueRanges(several ? ranges : wholeRanges([inserter_clock.window]));
+        description_lines = unplannedDescriptionLines(entity_ids, entity_registry, items, inserter_clock, shown, signal, turn_line, letter,
+            several ? window_cycle : undefined);
     }
 
     if (!swing_counts && Entity.isDrill(entity)) {
@@ -346,7 +349,9 @@ function wrapRangesIntoWindowCycle(ranges: OpenRange[], window_cycle_ticks: numb
         : [OpenRange.from(range.start_inclusive, window_cycle_ticks - 1), OpenRange.from(0, range.end_inclusive - window_cycle_ticks)]));
 }
 
-export function splitClockWindows(ranges: OpenRange[], period: number): ModuloRanges | null {
+/** Several windows of a by-product inserter are never split: they stay on the clock of the window cycle, with no modulo of it for them */
+export function splitClockWindows(ranges: OpenRange[], period: number, inserter_clock?: InserterClock): ModuloRanges | null {
+    if (inserter_clock?.kind === "by-product" && inserter_clock.windows !== undefined) return null;
     return splitRepeatingRanges(wrapRangesIntoWindowCycle(wholeRanges(ranges), period), period);
 }
 
@@ -491,7 +496,7 @@ export function createSignalPerInserterBlueprint(
     // a window that runs past the end of the window cycle carries on at its start
     const wholeRangesInWindowCycle = (ranges: OpenRange[]) => wrapRangesIntoWindowCycle(wholeRanges(ranges), total_duration.ticks);
     const splits = new Map(sorted_entity_ids.map(entity_id => [entity_id, subtick_clock || !use_modulo ? null : splitClockWindows(
-        inventory_transfers.get(entity_id)!.map(transfer => transfer.tick_range), total_duration.ticks,
+        inventory_transfers.get(entity_id)!.map(transfer => transfer.tick_range), total_duration.ticks, inserter_clocks.get(entity_id.id),
     )] as const));
     const split_moduli = Array.from(splits.values()).flatMap(split => split ? [split.modulus] : []);
     const merged_moduli = merged_clock_ticks === null ? [] : fuel_moduli.concat(window_cycle_modulus ?? []);

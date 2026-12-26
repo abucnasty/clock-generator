@@ -47,13 +47,13 @@ interface LayoutPictureProps {
      * inserter's number of another region
      */
     combinators?: ReadonlyMap<string, LayoutCombinator> | null;
-    /** Highlight the inserters on at the playhead and track entities the user points at. */
+    /** Highlight the inserters and drills on at the playhead and track entities the user points at. */
     playback?: LayoutPlayback | null;
 }
 
 export interface LayoutPlayback {
-    /** Inserter numbers whose enable window is on at the playhead: their number badge is filled */
-    on: ReadonlySet<number>;
+    /** Inserters and drills whose enable window is on at the playhead, by picture key: their number badge is filled */
+    on: ReadonlySet<string>;
     /** Entities outlined, by picture key "machine:3", "belt:2", "inserter:5": what a pointed-at row or group names */
     outlined: ReadonlySet<string>;
     /** The pointer entered an entity, or left it (null) */
@@ -268,7 +268,7 @@ function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
     return quality === undefined ? sprite : <WithQuality quality={quality} size={size} svg_position={{ x, y }}>{sprite}</WithQuality>;
 }
 
-function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
+function BoxLabel({ box, name, on = false }: { box: LayoutBox; name: BoxName; on?: boolean }) {
     const { plainItemLabel } = useGameNames();
     const detail = !name.recipe && isItemRef(name.icon) ? plainItemLabel(name.icon) : name.detail;
     // a marker has no box of its own: its label is one tile around it
@@ -297,9 +297,10 @@ function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
             {name.corner && !small && (
                 <SvgIcon name={name.corner} x={left + width - corner_size - 2} y={top + height - corner_size - 2} size={corner_size} />
             )}
-            <rect data-box-number-bg="" x={left + 2} y={top + 2} width={badge_width} height={badge_height} fill={INK} stroke={RIM} strokeWidth={1} />
+            <rect data-box-number-bg="" x={left + 2} y={top + 2} width={badge_width} height={badge_height} fill={on ? BADGE_FILL.on : INK} stroke={RIM} strokeWidth={1} data-on={on ? '' : undefined} />
+            {on && <circle cx={left + 3} cy={top + 3} r={3.2} fill={INK} stroke={BADGE_FILL.on} strokeWidth={1.3} />}
             <text data-box-number="" x={left + 2 + badge_width / 2} y={top + 2 + badge_height / 2 + 0.5} textAnchor="middle" dominantBaseline="central"
-                fontSize={10} fontWeight={700} fontFamily="sans-serif" fill="#ffffff">{id_text}</text>
+                fontSize={10} fontWeight={700} fontFamily="sans-serif" fill={on ? INK : '#ffffff'}>{id_text}</text>
         </g>
     );
 }
@@ -450,7 +451,7 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                     <Pickable key={key} label={name.title} description={described} selected={isSelected(box.kind, box.id)} place={place} focus_layer={focus_layer} onPick={() => onSelect(box.kind, box.id)} onPoint={point(box.kind, box.id)}>
                         <title>{detail ? `${name.title}: ${detail}` : name.title}</title>
                         <Footprint box={box} tint={tintOf(box.kind, box.id)} selected={isSelected(box.kind, box.id)} />
-                        <BoxLabel box={box} name={name} />
+                        <BoxLabel box={box} name={name} on={playback?.on.has(key)} />
                         {marked(box.same_place) && <Rect x={box.x} y={box.y} width={Math.min(box.width, 1.2) + 0.2} height={Math.min(box.height, 1.2) + 0.2} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}
                     </Pickable>
                 );
@@ -483,7 +484,7 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
             {/* the focus: over the entities and, as the outlines, under the number badges */}
             <g ref={setFocusLayer} pointerEvents="none" data-focus-layer="" />
             {layout.inserters.map((inserter, index) => (
-                <InserterBadge key={`badge-${index}`} inserter={inserter} twins={combinators === null ? tints?.twins.get(inserter.id) : undefined} selected={isSelected('inserter', inserter.id)} on={playback?.on.has(inserter.id)} />
+                <InserterBadge key={`badge-${index}`} inserter={inserter} twins={combinators === null ? tints?.twins.get(inserter.id) : undefined} selected={isSelected('inserter', inserter.id)} on={playback?.on.has(`inserter:${inserter.id}`)} />
             ))}
             {layout.ground_inserters.map((inserter, index) => (
                 <GroundInserterMark key={inserter.entity_number} inserter={inserter} badge={marks.ground_badges[index]} />

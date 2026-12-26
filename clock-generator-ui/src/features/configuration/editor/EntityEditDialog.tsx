@@ -1,7 +1,7 @@
 import { EditingDialog } from '@/controls/AppDialog';
 import type { SelectorEntityType } from '@/utils/entitySelector';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
-import { sameItem, sameRecipe, entityLabel } from "clock-generator/light";
+import { sameItem, sameRecipe, entityLabel, withoutPastedBuild } from "clock-generator/light";
 import Close from '@mui/icons-material/Close';
 import DeleteOutline from '@mui/icons-material/DeleteOutlineOutlined';
 import {
@@ -19,7 +19,6 @@ import { ConfigurationStateContext, useConfigurationActions, useConfigurationSta
 import { flushSync } from 'react-dom';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useAnnounce } from '@/hooks/useMessages';
-import { useMachineFacts } from '@/hooks/useMachineFacts';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { placesResults } from '@/utils/machinePrototype';
 import type { ChestType } from 'clock-generator/light';
@@ -39,10 +38,12 @@ import { ChestFields, EntityTypeField } from '../EntityFields';
 import { BeltEditSection } from './belts/BeltsForm';
 import { MachineRecipeField, MachineSettingsFields, RecipeNotMadeNote } from './machines/MachineFields';
 import { MachineFactsAccordion } from './machines/MachineFactsAccordion';
-import { machineOutputRoutes } from './machines/machineDetails';
+import { hasAutomaticFuel, machineOutputRoutes, useFuelledMachineFacts, useMachineRowFuels } from './machines/machineDetails';
+import { patchMachine as withMachinePatch } from './machines/machineEdits';
 import { ResultTargetField } from '@/components/ResultTargetField';
 import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { DraftFooter } from './DraftFooter';
+import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { switchedChest } from '@/utils/configForm/edits';
 import { changedFields, useDraftFields } from './useDraftFields';
 import { DrillTargetField } from '../fields/DrillTargetField';
@@ -293,8 +294,15 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
     };
 
     const machine_entity = draft && entity_type === 'machine' ? draft as MachineFormData : null;
-    const { facts: machine_facts, error: machine_facts_error, updating: machine_facts_updating } = useMachineFacts(
-        machine_entity ?? { recipe: null, productivity: 0, crafting_speed: 1 }, open || page_before_delete !== null);
+    // The engine picks an automatic fuel from the build as Save would leave it.
+    const draft_config = useMemo(() => entity_type === 'machine' && Object.keys(edits).length > 0
+        ? withoutPastedBuild(formDataToConfig(withMachinePatch(page.config, entityIndex, edits as Partial<MachineFormData>)))
+        : page.engine_config, [entity_type, edits, page.config, page.engine_config, entityIndex]);
+    const machine_facts_shown = open || page_before_delete !== null;
+    const automatic_fuel = machine_entity !== null && hasAutomaticFuel(machine_entity, crafting_machines);
+    const row_fuels = useMachineRowFuels(draft_config, machine_facts_shown && automatic_fuel);
+    const { facts: machine_facts, error: machine_facts_error, updating: machine_facts_updating } = useFuelledMachineFacts(
+        machine_entity, automatic_fuel ? row_fuels : undefined, machine_facts_shown);
     const saved_machine = entity_type === 'machine' ? entity as MachineFormData | null : null;
     // The saved routes describe this draft only while it keeps the recipe, machine and result target.
     const routes_match_draft = machine_entity && saved_machine && sameRecipe(machine_entity.recipe, saved_machine.recipe)

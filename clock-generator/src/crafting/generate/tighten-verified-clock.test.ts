@@ -1186,8 +1186,9 @@ describe("second stock pass", () => {
     const period = 32;
     const original = [{ start: 1, end: 12 }, { start: 17, end: 28 }];
     // one inserter: no late openings on two groups, so the passes run once, without them
-    const run = async (accepts: (pass: number, offer: number) => boolean, { decisions = {}, zero = false }: {
-        decisions?: Partial<TightenSelectedInput>; zero?: boolean } = {}) => {
+    const run = async (accepts: (pass: number, offer: number) => boolean, { decisions = {}, zero = false, proven }: {
+        decisions?: Partial<TightenSelectedInput>; zero?: boolean;
+        /** Whether the long run of a clock with this many enabled ticks is proven */ proven?: (enabled: number) => boolean } = {}) => {
         const fixture = await machineInput(period, 0);
         const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
         const costOf = (ranges: readonly { start: number; end: number }[]) =>
@@ -1201,7 +1202,8 @@ describe("second stock pass", () => {
             else screened.push(stock);
             // the first pass holds down to two thirds of the windows, and its stock shows room for the second
             const holds = ledger.mock.calls.length > 1 || 3 * enabledOf(ranges) >= 2 * enabledOf(original);
-            return { result: {} as checks.AsBuiltRun["result"], check: checkOf(costOf(ranges), holds), stock };
+            return { result: {} as checks.AsBuiltRun["result"], check: { ...checkOf(costOf(ranges), holds),
+                ...(proven !== undefined && { long_run_proven: proven(enabledOf(ranges)) }) }, stock };
         });
         const margin = holdingShifts();
         const stubs = stubExport(period, [[inserter_id]]);
@@ -1241,6 +1243,46 @@ describe("second stock pass", () => {
         expect(passes[0].wake_ups).toBeLessThan(first.wake_ups);
         expect(5 * enabledOf(result!.clock_windows[id])).toBeLessThan(passes[0].wake_ups);
         expect(nextOf).not.toHaveBeenCalled();
+    });
+
+    describe("where the selected clock's long run is proven", () => {
+        const selected = enabledOf(original);
+
+        it("takes no clock whose long run is only a sample", async () => {
+            const { result, offered, stocks } = await run(() => true, { proven: enabled => enabled === selected });
+            expect(result).toBeNull();
+            expect(offered).toEqual([]);
+            // the second pass still started from a sampled clock
+            expect(stocks).toHaveLength(2);
+        });
+
+        it("still finds a proven clock through a sampled one in the middle", async () => {
+            const { result: cheapest, passes, id } = await run(() => true);
+            const [middle, fewest] = [passes[0].wake_ups / 5, enabledOf(cheapest!.clock_windows[id])];
+            // every clock but the middle one and the one with the fewest wake-ups is proven
+            const { result, stocks } = await run(() => true, { proven: enabled => enabled !== middle && enabled !== fewest });
+            const taken = enabledOf(result!.clock_windows[id]);
+            expect(stocks).toHaveLength(2);
+            expect(taken).toBeGreaterThan(fewest);
+            expect(taken).toBeLessThan(middle);
+        });
+
+        it("takes no sampled clock where the first pass's clock is confirmed before the second", async () => {
+            const several = vi.spyOn(wakeUpsFromStarts, "hasStockTheClockDoesNotSet").mockReturnValue(true);
+            const isProven = (enabled: number) => 3 * enabled >= 2 * selected;
+            try {
+                const { result, id } = await run(() => true, { proven: isProven });
+                expect(isProven(enabledOf(result!.clock_windows[id]))).toBe(true);
+            } finally {
+                several.mockRestore();
+            }
+        });
+    });
+
+    it("tightens a selected clock with a sampled long run as before", async () => {
+        const { result: usual, id } = await run(() => true);
+        const { result } = await run(() => true, { proven: () => false });
+        expect(result!.clock_windows[id]).toEqual(usual!.clock_windows[id]);
     });
 
     it("gives no clock when none of either pass is accepted", async () => {
@@ -1378,6 +1420,38 @@ describe("late openings in the passes", () => {
             expect(costOf(usual.clock_windows)).toBe(50);
             expect(costOf(late.clock_windows)).toBe(late_cost);
             expect(result).toBe(late_cost < usual_shipped ? late : usual);
+        } finally {
+            for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
+        }
+    });
+
+    it("takes no clock with a sampled long run from the passes with late openings in place of a proven one", async () => {
+        const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
+        const ids = Object.keys(original);
+        const enabled = (windows: SerializableClockWindows) => ids.reduce((sum, id) => sum + enabledOf(windows[id]), 0);
+        const costOf = (windows: SerializableClockWindows) => 5 * enabled(windows);
+        const selected = coordinatedSelected(period, structuredClone(original), costOf(original), [6, 8]);
+        const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
+            from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 300, rows: ids.map(id => ledgerRow(id)),
+        });
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows) => {
+            const ranges = windowRangesOf(windows);
+            // the first pass of each branch holds down to two thirds of the windows, so that the second has something to find
+            const holds = ledger.mock.calls.length % 2 === 0 || 3 * enabled(ranges) >= 2 * enabled(original);
+            return { result: {} as checks.AsBuiltRun["result"], stock: stockFor(ranges), check: { holds, actual_output_items: 16, start_phases_checked: 1,
+                first_judged_tick: period, wake_ups: wakeUpsOf(period, costOf(ranges)), long_run_proven: enabled(ranges) === enabled(original) } };
+        });
+        const margin = holdingShifts();
+        const stubs = stubExport(period, [[6], [8]]);
+        const offered_in_pass: number[] = [];
+        try {
+            const result = tightenInPasses({ config, selected, options: {}, logger: quiet }, made => {
+                offered_in_pass.push(ledger.mock.calls.length);
+                return made;
+            }, () => undefined);
+            expect(offered_in_pass).toEqual([]);
+            expect(result).toBeNull();
+            expect(ledger.mock.calls).toHaveLength(4);
         } finally {
             for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
         }

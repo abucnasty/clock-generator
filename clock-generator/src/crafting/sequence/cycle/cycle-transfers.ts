@@ -52,7 +52,7 @@ export function madeTargetBalance(
     config: Config,
     swings: Fraction,
     output_stack_size: number,
-    cycle_ticks?: number,
+    cycle_ticks?: Fraction,
     output_shares?: ReadonlyMap<string, Fraction>,
 ): Balance {
     assertMachineResultTargetsSupported(entity_registry);
@@ -84,7 +84,7 @@ export function madeTargetBalance(
 }
 
 export function fluidTargetBalance(
-    machines: readonly Machine[], registry: ReadableEntityRegistry, config: Config, cycle_ticks: number,
+    machines: readonly Machine[], registry: ReadableEntityRegistry, config: Config, cycle_ticks: Fraction,
 ): Balance {
     const { facts, graph } = balanceBuildOf(config);
     return balanceOf(facts, graph, {

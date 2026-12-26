@@ -101,7 +101,7 @@ pub mod plan {
         crafting_shares, destroyed_plan_of, exact_copy_tick, exact_period, output_ends, plan_of, targets_of,
         unplanned_inserter_clocks,
     };
-    pub(crate) use crate::planning::plan::{by_product_only, fuel_only, per_craft};
+    pub(crate) use crate::planning::plan::{by_product_only, fuel_only, main_amount_per_tick, per_craft};
 }
 pub mod plan_member;
 pub mod planning;
