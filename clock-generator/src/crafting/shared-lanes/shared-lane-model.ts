@@ -263,8 +263,8 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         }
         return set;
     };
-    /** The needs with a taker that is not chosen anywhere upstream: every other one is there */
-    const in_doubt = grown(({ item, into }, set) => into.some(move => notChosen(move) || set.has(keyOf(move.from, item))
+    /** The needs with a taker that is not chosen anywhere upstream, but for what a chest holds itself: every other one is there */
+    const in_doubt = grown(({ id, item, into }, set) => !includes(ownItems(id), item) && into.some(move => notChosen(move) || set.has(keyOf(move.from, item))
         || (machines.has(move.from) && needs.some(need => need.id === move.from && set.has(need.key)))));
     /** The ingredients that only the machine itself gives back to itself, straight or through chests */
     const own = new Set([...machines].flatMap(id => [...grown(({ item, into }, set) => into.every(move => move.from === id || (chests.has(move.from) && set.has(keyOf(move.from, item)))))]

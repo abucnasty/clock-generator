@@ -267,6 +267,32 @@ describe("the part copy of a build of two stages", () => {
         expect(partOf(config).inserters).toContain(5);
     });
 
+    it("holds a car's own stock where the inserters that refill it stay out", () => {
+        // car 2 starts with plates; taker 10 and taker 9 bring plates to machine 1 and to buffer 3, which refills the car through arm 11
+        const plates4 = Array.from({ length: 4 }, (_, i) => ({ slot: i + 1, item: n("iron-plate"), count: 100 }));
+        const stocked = (more: object[]) => build([...gears, ...belts], [...takers, laneArm(10, "machine 1", 2.5), laneArm(9, "chest 3", 6.5),
+            arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"), arm(5, "chest 2", "machine 3"), arm(6, "chest 1", "machine 4"),
+            arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2"), ...more], [{ id: 2, type: "car", contents: plates4 }, buffer(3, "iron-plate")]);
+        const without = stocked([]), with_refill = stocked([arm(11, "chest 3", "chest 2")]);
+        expect(partOf(with_refill)).toEqual(partOf(without));
+        expect(madeRates(with_refill)).toEqual([4, 2]);
+        expect(madeRates(without)).toEqual([4, 2]);
+    });
+
+    it("holds a car's own stock where the machine that refills it stays out", () => {
+        // car 2 starts with gears, and machine 2 would refill it, but machine 2 is held only by the taker that stays out
+        const gears10 = Array.from({ length: 10 }, (_, i) => ({ slot: i + 1, item: n("iron-gear-wheel"), count: 100 }));
+        const config = build([machine(2, "iron-gear-wheel"), machine(3, "transport-belt")], [laneArm(1, "machine 3", 0.5), laneArm(2, "machine 2", 4.5),
+            arm(4, "machine 2", "chest 2"), arm(5, "chest 2", "machine 3"), arm(7, "machine 3", "belt 2"), arm(8, "machine 3", "belt 2")],
+        [{ id: 2, type: "car", contents: gears10 }]);
+        const part = partOf(config);
+        expect(part.chests).toContain(2);
+        expect(part.inserters).toContain(5);
+        expect(part.machines).not.toContain(2);
+        expect(part.inserters).not.toContain(4);
+        expect(madeRates(config)).toEqual([4, 4]);
+    });
+
     it("holds a stage whose results stay in the car that holds the plates", () => {
         const plates = { filters: [n("iron-plate")] };
         const slot_filters = Array.from({ length: 16 }, (_, i) => ({ slot: i + 1, item: n("transport-belt") }));
