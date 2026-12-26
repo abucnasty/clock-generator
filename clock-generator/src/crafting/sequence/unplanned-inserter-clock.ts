@@ -3,6 +3,7 @@ import { ItemSet, sameItem, sameRecipe } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
 import { ownWindowFeeders, windowsThatOpen } from "../../config/outside-supply";
+import { splitterFeedCounts } from "../../config/splitter-feeds";
 import { OpenRange } from "../../data-types";
 import { Belt, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import { reachesMachine, type ItemStep } from "../../entities/inserter/item-route";
@@ -155,20 +156,30 @@ export function isByProductOnlyInserter(entity_registry: Pick<ReadableEntityRegi
     if (!source || !Entity.isMachine(source) || inserter.filtered_items.size === 0) {
         return false;
     }
+    const inserters = entity_registry.getAll().filter(Entity.isInserter);
+    const belts = entity_registry.getAll().filter(Entity.isBelt);
     const by_products = new ItemSet(source.outputs.slice(1).map(it => it.item_name));
     return Array.from(inserter.filtered_items).every(item_name => {
         if (!by_products.has(item_name)) return false;
         const takers = entity_registry.getAll().filter(Entity.isMachine).filter(machine => machine.inputs.has(item_name));
         return takers.every(machine => sameRecipe(machine.metadata.recipe.ref, source.metadata.recipe.ref))
-            && (takers.length === 0 || !reachesMachine(itemStepOf(inserter), item_name, entity_registry.getAll().filter(Entity.isInserter).map(itemStepOf)));
+            && (takers.length === 0 || !reachesMachine(itemStepOf(inserter, belts, inserters), item_name, inserters.map(other => itemStepOf(other, belts, inserters))));
     });
 }
 
-const itemStepOf = (inserter: Inserter): ItemStep => ({
-    id: inserter.entity_id.id, source: inserter.source.entity_id.id, sink: inserter.sink.entity_id.id,
-    carries: item => inserter.filtered_items.has(item),
-    fedThroughSplitters: (id, item) => inserter.splitter_feeds?.some(feed => EntityId.forInserter(feed.inserter).id === id && sameItem(feed.item, item)) === true,
-});
+const itemStepOf = (inserter: Inserter, belts: readonly Belt[], inserters: readonly Inserter[]): ItemStep => {
+    const lanes = belts.find(belt => belt.entity_id.number === inserter.source.entity_id.number)?.lanes.map(lane => lane.ingredient_name) ?? [];
+    return {
+        id: inserter.entity_id.id, source: inserter.source.entity_id.id, sink: inserter.sink.entity_id.id,
+        carries: item => inserter.filtered_items.has(item),
+        fedThroughSplitters: (id, item) => inserter.splitter_feeds?.some(feed => {
+            const feeder = inserters.find(other => other.entity_id.number === feed.inserter);
+            const feeder_sink = feeder && EntityId.isBelt(feeder.sink.entity_id) ? `belt:${feeder.sink.entity_id.number}` : undefined;
+            return EntityId.forInserter(feed.inserter).id === id && sameItem(feed.item, item)
+                && splitterFeedCounts(feed, inserter.source.entity_id.number, lanes, feeder_sink);
+        }) === true,
+    };
+};
 
 export function byProductOnlyInserters(entity_registry: ReadableEntityRegistry): Inserter[] {
     return entity_registry.getAll().filter(Entity.isInserter).filter(inserter => isByProductOnlyInserter(entity_registry, inserter));

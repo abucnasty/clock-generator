@@ -11,6 +11,7 @@ import { chestAsModelled } from "./modelled-chest";
 import type { BeltConfig, Config } from "./schema";
 import type { MachineConfiguration } from "./schema-entities";
 import { machineFuelOf } from "./supplied-fuel";
+import { splitterFeedCounts } from "./splitter-feeds";
 
 type BuildEntities = Pick<Config, "machines" | "inserters" | "belts" | "chests" | "drills">;
 
@@ -40,6 +41,12 @@ function machineFlows(machine: MachineConfiguration, build: BuildEntities): { ta
  *    machines of the build use, over any number of steps, to make it.
  * The rate of the lane plays no part.
  */
+/** The sink of the inserter at `index` of the build, as splitterFeedCounts names it ("belt:3"), or undefined for a machine or chest */
+function feederSinkOf(build: BuildEntities, index: number): string | undefined {
+    const feeder = build.inserters[index];
+    return feeder?.sink.type === "belt" ? `belt:${feeder.sink.id}` : undefined;
+}
+
 export function byProductRuleOf(build: BuildEntities, setpoint_item: ItemRef): (belt_id: number, item: ItemRef) => boolean {
     const flows = new Map(build.machines.map(machine => [machine.id, machineFlows(machine, build)] as const));
     const machines = [...flows.values()];
@@ -49,7 +56,9 @@ export function byProductRuleOf(build: BuildEntities, setpoint_item: ItemRef): (
         carries: item => filters?.length ? filters.some(filter => sameItem(filter, item)) !== (filter_mode === "blacklist")
             : sink.type !== "machine" || takersOf(item).some(machine => machine.id === sink.id),
         fedThroughSplitters: (id, item) => source.type === "belt" && source.splitter_feeds?.some(feed =>
-            feed.inserter === (build.inserters[Number(id)].id ?? Number(id) + 1) && sameItem(feed.item, item)) === true,
+            feed.inserter === (build.inserters[Number(id)].id ?? Number(id) + 1) && sameItem(feed.item, item)
+            && splitterFeedCounts(feed, source.id, build.belts.find(belt => belt.id === source.id)?.lanes.map(lane => lane.ingredient) ?? [],
+                feederSinkOf(build, Number(id)))) === true,
     }));
     const isSupply = (index: number, recipe: RecipeRef, item: ItemRef): boolean => {
         const takers = takersOf(item);

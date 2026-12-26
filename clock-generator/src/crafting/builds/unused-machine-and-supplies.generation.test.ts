@@ -318,3 +318,54 @@ describe("a drill that fills only what serves a machine that is not needed", () 
     });
 });
 
+describe("a splitter feed to a lane that carries no item", () => {
+    /** Kovarex: the by-product inserter 3 drops onto belt 1, and inserter 4 takes from belt 2 through a splitter fed from belt 1 */
+    const kovarex = (lane: 1 | 2) => ({
+        ...make("uranium-235", 0.3, [maker(1, "kovarex-enrichment-process", "centrifuge", 2)],
+            [stock(1, "uranium-235", 200), trash(2)],
+            [arm(1, "chest 1", "machine 1", small), arm(2, "machine 1", "chest 2", { filters: [itemRef("uranium-235")] }),
+                { id: 3, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype: "inserter", stack_size: 1, filters: [itemRef("uranium-238")] },
+                { id: 4, source: { type: "belt", id: 2, splitter_feeds: [{ inserter: 3, belt: 1, lane, item: itemRef("uranium-238") }] },
+                    sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: [itemRef("uranium-238")] }]),
+        belts: [
+            { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: null, stack_size: 4 }, { ingredient: null, stack_size: 4 }] },
+            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("uranium-238"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] },
+        ],
+    });
+
+    /** The reviewer's build of 2b95ad7e: the feed names the empty lane 2 of belt 2, and belt 1 is an export belt */
+    const reviewed = (lane: 1 | 2) => ({
+        format: 2,
+        setpoint: { item: itemRef("uranium-235"), items_per_second: 0.3, copies: 1 },
+        machines: [{ id: 1, recipe: itemRef("kovarex-enrichment-process"), prototype: "centrifuge", crafting_speed: 2, productivity: 0 }],
+        chests: [stock(1, "uranium-235", 100), trash(3)],
+        belts: [
+            { id: 1, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: itemRef("uranium-238"), stack_size: 1, consumption_per_second: 0.01 }, { ingredient: null, stack_size: 4 }] },
+            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("uranium-238"), stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] },
+        ],
+        inserters: [
+            { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "inserter", quality: "legendary", stack_size: 1 },
+            { id: 4, source: { type: "belt", id: 2, near_lane: 1, splitter_feeds: [{ inserter: 3, belt: 1, lane, item: itemRef("uranium-238") }] },
+                sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 1 },
+            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, prototype: "inserter", quality: "legendary", stack_size: 1, filters: [itemRef("uranium-235")] },
+            { id: 3, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype: "inserter", quality: "legendary", stack_size: 1, filters: [itemRef("uranium-238")] },
+        ],
+    });
+
+    it("accepts a feed to an empty lane and gives the by-product a clock of its own, as the core does", async () => {
+        const config = await configOf(reviewed(2));
+        expect(() => validateConfig(config, { logger: quiet })).not.toThrow();
+        const { selected } = await generated(reviewed(2));
+        expect(selected.result.unplanned_inserter_clocks!["inserter:3"].kind).toBe("by-product");
+    });
+
+    it("gives the by-product of the centrifuge a clock of its own, as the core does", async () => {
+        const { selected } = await generated(kovarex(2));
+        expect(selected.result.unplanned_inserter_clocks!["inserter:3"].kind).toBe("by-product");
+    });
+
+    it("keeps a feed to a lane that carries the item as a supply", async () => {
+        const { selected } = await generated(kovarex(1));
+        expect(selected.result.unplanned_inserter_clocks?.["inserter:3"]).toBeUndefined();
+    });
+});
