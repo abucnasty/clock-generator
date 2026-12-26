@@ -1864,16 +1864,18 @@ describe('worker startup failure recovery through the hook', () => {
         expect(latest().validation.status).toBe('running');
         call(hook => hook.clearResults());
         expect(await replacement).toEqual({ kind: 'dropped' });
+        const current = workers.at(-1)!;
+        current.send({ type: 'initialized' });
         generate();
-        const first_run = workers[0].requests('plan').at(-1)!.runId;
-        workers[0].send({ type: 'error', runId: first_run, message: 'Actual generation Copies refusal', recovery });
+        const first_run = current.requests('plan').at(-1)!.runId;
+        current.send({ type: 'error', runId: first_run, message: 'Actual generation Copies refusal', recovery });
         expect(latest().error_recovery).toEqual(recovery);
         call(hook => hook.cancel());
         expect(latest().error_recovery).toBeNull();
         generate();
-        workers[0].send({ type: 'error', runId: first_run, message: 'Old generation', recovery });
+        current.send({ type: 'error', runId: first_run, message: 'Old generation', recovery });
         expect(latest().error_recovery).toBeNull();
-        workers[0].crash();
+        current.crash();
         expect(latest().error_recovery).toBeNull();
         expect(latest().error).toBe(CHECK_TEXT.generationCrashed);
     });
@@ -2009,6 +2011,83 @@ describe('worker startup failure recovery through the hook', () => {
         startAndPass(replacement);
         expect(await pending).toMatchObject({ kind: 'valid' });
         expect(settled).toHaveBeenCalledOnce();
+    });
+});
+
+describe('clearing the results while a check is pending', () => {
+    const check = () => call(hook => hook.validate(config));
+    const clear = () => call(hook => hook.clearResults());
+
+    it.each(['check', 'generation'] as const)('gives the next %s a free worker, and ignores the old one', async next => {
+        await initialize();
+        const [old, other] = workers;
+        const dropped = check();
+        clear();
+        expect(await dropped).toEqual({ kind: 'dropped' });
+        expect(old.terminate).toHaveBeenCalledOnce();
+        expect(other.terminate).not.toHaveBeenCalled();
+        expect(workers).toHaveLength(3);
+        const free = workers[2];
+        free.send({ type: 'initialized' });
+        await flush();
+        expect(free.requests('validate')).toEqual([]);
+
+        const pending = next === 'check' ? check() : generate();
+        expect(allRequests('validate')).toHaveLength(next === 'check' ? 2 : 1);
+        expect(free.requests(next === 'check' ? 'validate' : 'plan')).toHaveLength(1);
+        const before = latest();
+        const { requestId } = old.requests('validate')[0];
+        old.send({ type: 'validated', requestId, validation });
+        old.send({ type: 'validation-failed', requestId, message: 'late' });
+        old.crash();
+        const { validation: shown_check, is_running, error, logs } = latest();
+        expect({ shown_check, is_running, error, logs }).toEqual({ shown_check: before.validation, is_running: next === 'generation', error: null, logs: [] });
+        expect(workers).toHaveLength(3);
+        if (next === 'generation') return finishGeneration(free);
+        startAndPass(free);
+        expect(await pending).toEqual({ kind: 'valid', validation });
+    });
+
+    it.each([
+        ['also holds a finished proof', 'deeper', 1, () => {
+            planSelection([{ ...selectionClock('selected', 10), proofIdentity: { id: 'selected', clock_sha256: 'hash' } }]);
+            expect(workers[0].requests('priced-proof')).toHaveLength(1);
+        }],
+        ['plans the running generation', 'ordinary', 1, () => {}],
+        ['is idle in the running generation', 'ordinary', 2, () => {
+            const run_id = answerPlan(two_tasks);
+            finishTask(run_id, workers[0].requests('task')[0].taskId, null);
+            expect(witnessWorker(run_id)).toBeUndefined();
+        }],
+    ] as const)('replaces a worker once that %s', async (_, search, replaced, arrange) => {
+        await startGeneration(search);
+        const [old] = workers;
+        const dropped = check();
+        arrange();
+        clear();
+        expect(await dropped).toEqual({ kind: 'dropped' });
+        expect(old.terminate).toHaveBeenCalledOnce();
+        expect(workers).toHaveLength(2 + replaced);
+        expect(allRequests('validate')).toHaveLength(1);
+        expect(latest().is_running).toBe(false);
+        generate();
+        expect(workers).toHaveLength(2 + replaced);
+        expect(workers[2].requests('plan')).toHaveLength(1);
+    });
+
+    it('replaces only the busy workers of a generation when no check is pending', async () => {
+        await initialize();
+        clear();
+        const checked = check();
+        startAndPass(workers[0]);
+        await checked;
+        clear();
+        expect(workers).toHaveLength(2);
+        generate();
+        clear();
+        expect(workers).toHaveLength(3);
+        expect(workers[0].terminate).toHaveBeenCalledOnce();
+        expect(workers[1].terminate).not.toHaveBeenCalled();
     });
 });
 
