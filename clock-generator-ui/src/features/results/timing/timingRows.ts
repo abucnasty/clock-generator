@@ -4,7 +4,7 @@ import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type It
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { windowCycleTicksOf } from '@/utils/swingCounts';
-import { normalizeWindows, untilOf } from '@/utils/wakeWindows';
+import { normalizeWindows, opensOncePerCycle, untilOf } from '@/utils/wakeWindows';
 import { sentenceStart } from '@/utils/entityLabel';
 import { chestConfigItems } from '@/utils/configForm/formData';
 import { itemChartStyles, type ItemChartStyle } from '@/theme/beltCharts';
@@ -75,6 +75,8 @@ export interface TimingRow {
     /** The row's programmed enable windows, for grouping and the compare notes */
     windows_key: string;
     window_count: number;
+    /** Some window does not open once in every window cycle, so the count is not one of openings */
+    uncounted?: boolean;
     /** Recorded swings (hand loads delivered) in the recorded window cycle */
     swing_count: number;
 }
@@ -217,7 +219,7 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         const row: TimingRow = {
             ...route, bars: [], repeats: true, ...(own_clock && { own_cycle: own_clock.modulus }),
             windows_key: windows === null ? 'always' : (own_clock ? `${own_clock.modulus}:` : '') + JSON.stringify(windows.map(window => window.segments.map(segment => [segment.start, segment.end]))),
-            window_count: windows?.length ?? 0, swing_count: loads.filter(load => load.dropped > 0).length,
+            window_count: windows?.length ?? 0, uncounted: windows !== null && !opensOncePerCycle(windows, own_clock?.modulus ?? W), swing_count: loads.filter(load => load.dropped > 0).length,
         };
         if (view === 'transfers') {
             if (!recording) return { ...row, repeats: false, note: no_recording };

@@ -74,3 +74,21 @@ export function normalizeWindows(raw: readonly TickSpan[], window_cycle_ticks: n
     }
     return merged.map(window => windowOf([window]));
 }
+
+/**
+ * Whether each of an entity's windows (`normalizeWindows`) opens once in every window cycle. On a fractional one of p/q ticks a tick
+ * comes by at every q-th position, so a window or a gap of fewer than q positions has no tick in some cycles.
+ */
+export function opensOncePerCycle(windows: readonly WakeWindow[], window_cycle_ticks: number): boolean {
+    if (Number.isInteger(window_cycle_ticks)) return true;
+    let q = 2;
+    while (q < 1000 && Math.abs(q * window_cycle_ticks - Math.round(q * window_cycle_ticks)) > q * 1e-6) q++;
+    const p = Math.round(q * window_cycle_ticks);
+    // the first position of a segment, and the first after it
+    const spans = windows.map(({ segments }) => segments.map(segment => [Math.ceil(segment.start * q - 1e-3), Math.min(p, Math.floor(untilOf(segment) * q) + 1)]));
+    return spans.every((span, i) => {
+        const start = span[0][0], end = span.length > 1 ? p + span[1][1] : span[0][1];
+        const next = spans[i + 1]?.[0][0] ?? p + spans[0][0][0];
+        return end - start >= q && next - end >= q && (span.length === 1 || span[0][1] === p);
+    });
+}

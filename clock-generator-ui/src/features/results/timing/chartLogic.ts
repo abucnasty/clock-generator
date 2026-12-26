@@ -81,12 +81,14 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
     const period_a = a.own_cycle ?? tags.period_a, period_b = b.own_cycle ?? tags.period_b;
     if (windowsText(a) === windowsText(b) && period_a === period_b) return 'Same windows';
     if (b.windows_key === 'always') return `${B} leaves it always on`;
-    if (a.windows_key === 'always') return `${B} opens ${b.window_count} ${b.window_count === 1 ? 'window' : 'windows'} per ${period_b} ticks; ${A} leaves it on`;
+    const uncounted = a.uncounted || b.uncounted;
+    if (a.windows_key === 'always') return uncounted ? '' : `${B} opens ${b.window_count} ${b.window_count === 1 ? 'window' : 'windows'} per ${period_b} ticks; ${A} leaves it on`;
     if (b.window_count === 0) return `${B} never switches it on`;
     // cross-multiplied, so that equal rates and whole counts are found with whole numbers
     const a_over_both = a.window_count * period_b, b_over_both = b.window_count * period_a;
     const plural = (count: number) => count === 1 ? 'window' : 'windows';
     if (a_over_both !== b_over_both) {
+        if (uncounted) return '';
         if (period_a === period_b) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} opens ${a.window_count}`;
         if (a_over_both % period_a === 0) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} opens ${n(a_over_both / period_a)} in the same span`;
         return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} ${a.window_count} per ${period_a}`;

@@ -69,6 +69,15 @@ describe('enable window compare notes', () => {
     const bars = (window_cycle: number, windows: Windows, ticks: number, own_cycle?: number) =>
         tiledRows([side(window_cycle, windows, own_cycle).row], window_cycle, { start: 0, end: ticks })[0].bars;
 
+    it('compares no count of windows that do not open once in every fractional cycle', () => {
+        for (const windows of [[[0, 0]], [[0, 0], [1, 1]]] satisfies Windows[]) {
+            expect(note(side(76.8, windows), side(153.6, windows))).toBe('');
+            expect(note(side(76.8, 'always'), side(153.6, windows))).toBe('');
+            expect(note(side(76.8, windows), side(76.8, windows))).toBe('Same windows');
+        }
+        expect(note(side(26.25, [[1, 9]]), side(52.5, [[1, 9]]))).toBe('#2 opens 1 window per 52.5 ticks; #1 opens 2 in the same span');
+    });
+
     it('repeats the windows of a whole window cycle tick by tick', () => {
         expect(bars(72, [[0, 4], [9, 9]], 150).map(({ start, end, own }) => [start, end, own && [own.start, own.end]])).toEqual([
             [0, 5, undefined], [9, 10, undefined], [72, 77, [0, 5]], [81, 82, [9, 10]], [144, 149, [0, 5]],
