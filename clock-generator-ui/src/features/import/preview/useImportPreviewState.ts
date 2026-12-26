@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IMPORT_LISTS, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel,
     type ImportSelections, type ImportList, type ItemRef } from 'clock-generator/light';
 import type { Config, ImportNote, PasteRefusal, RefusedRows, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
@@ -36,9 +36,8 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const [setpoint_draft, setSetpointDraft] = useState<'rate' | 'copies' | null>(null);
     // the lane rate fields whose kept entry keeps Import off (the blueprint dialog's editor counts them)
     const [lane_rate_drafts, setLaneRateDrafts] = useState(0);
-    // the unit plan chosen for this exact preview, and the values typed over its machines, by the entity number of the pasted machine each keeps;
-    // `offered` is the section's own split that they were typed under, which keeps them when the preview changes
-    const [planned, setPlanned] = useState<{ source: PendingImport; plan: RepeatedUnitConversionPlan; overrides: MachineOverrides; offered?: string } | null>(null);
+    // the unit plan chosen for this exact preview, and the values typed over its machines, by the entity number of the pasted machine each keeps
+    const [planned, setPlanned] = useState<{ source: PendingImport; plan: RepeatedUnitConversionPlan; overrides: MachineOverrides } | null>(null);
 
     // Consent belongs to this exact preview. Identity checks invalidate it in the same render as any change.
     const [acknowledged, setAcknowledged] = useState<{
@@ -141,17 +140,14 @@ export function useImportPreviewState({ current_form, current_target, item_names
         : !writes_target ? 'Select the Setpoint box to check these splits.' : undefined;
     const manual_plan = planned?.source === pending_import ? planned : null;
     const default_copy_plan = section_copies !== undefined && !blueprint?.prefer_whole_section;
-    // the split that the dialog offers from the start, with its section
-    const offered_split = default_copy_plan ? JSON.stringify([section_copies, [...picked_units!].sort((a, b) => a - b)]) : undefined;
-    const keeps_typed = planned !== null && (planned === manual_plan || (offered_split !== undefined && planned.offered === offered_split));
     const simplification_key = simplification_config ? configKeyOf(simplification_config) : null;
     const chosen_split = plan_as?.kind === 'available' ? plan_as.splits.find(choice => choice.kind === 'available'
         && choice.plan.sourceConfigKey === simplification_key && (manual_plan ? choice.plan === manual_plan.plan
             : default_copy_plan && choice.split === section_copies)) : undefined;
     const selected_plan = chosen_split?.kind === 'available' ? chosen_split.plan : null;
-    // typed values of an earlier preview go once its split is no longer offered; an open question or an ask that is out leaves that undecided
-    if (planned && !manual_plan && (!keeps_typed || (complete_preview && !checking_plan && !selected_plan))) setPlanned(null);
-    const plan_overrides = selected_plan && pasted && keeps_typed ? overridesInEveryCopy(selected_plan, planned.overrides, machineNumbersOf(pasted)) : {};
+    // what was typed under the chosen split, for that machine and its copies in the paste
+    const plan_overrides = useMemo(() => selected_plan && pasted && manual_plan
+        ? overridesInEveryCopy(selected_plan, manual_plan.overrides, machineNumbersOf(pasted)) : {}, [selected_plan, pasted, manual_plan]);
     const copy_fallback_reason = simplification_config ? 'The copies split did not pass Check.'
         : pending_import?.fill ? 'Select the Setpoint box to check the copies split.' : 'Set a setpoint to check the copies split.';
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
@@ -328,7 +324,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         blueprint_asked,
         complete_preview, section_copies,
         simplification_config, simplification_key, structure, plan_as, checking_plan, plan_preview, setpoint_prompt,
-        offered_split, default_copy_plan, selected_plan, copy_fallback_reason, kept_of, candidate,
+        default_copy_plan, selected_plan, copy_fallback_reason, kept_of, candidate,
         selected_incoming, selected_selections, selected_preview,
         import_causes, can_import, importedForm, pasteToStore,
         notes_shown_as_causes, ground_inserters, connectedEntity, crossingNames, requester_notes, clock_causes,

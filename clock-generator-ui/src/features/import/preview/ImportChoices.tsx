@@ -41,7 +41,7 @@ interface ImportChoicesProps {
  */
 export function ImportChoices({ state, current_form, current_target, names, itemLabel, changeBlueprint, toggleBlueprintTarget }: ImportChoicesProps) {
     const {
-        pending_import, import_selections, setSetpointDraft, setPlanned, plan_overrides, offered_split, setAcknowledged, toggleSelection, acknowledged_current, product_mode, current_product,
+        pending_import, import_selections, setSetpointDraft, setPlanned, setAcknowledged, toggleSelection, acknowledged_current, product_mode, current_product,
         blueprint_ask_out, section_copies, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
         requester_notes, crossingNames, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
         modeled_fluid, selected_inserters, selected_machines,
@@ -131,9 +131,8 @@ export function ImportChoices({ state, current_form, current_target, names, item
                                     // a unit plan's value is the unit's: it stays with the plan and imports on that machine, which every copy repeats
                                     ? <BlueprintMachineValues pasted={pending_import.blueprint.pasted} machines={candidate.machines} kept={kept_of}
                                         onOverride={(number, field, value) => setPlanned(current => {
-                                            const overrides = current?.source === pending_import && current.plan === selected_plan ? current.overrides : plan_overrides;
-                                            return { source: pending_import, plan: selected_plan, overrides: { ...overrides, [number]: { ...overrides[number], [field]: value } },
-                                                ...(selected_plan.split === section_copies && { offered: offered_split }) };
+                                            const overrides = current?.source === pending_import && current.plan === selected_plan ? current.overrides : {};
+                                            return { source: pending_import, plan: selected_plan, overrides: { ...overrides, [number]: { ...overrides[number], [field]: value } } };
                                         })} />
                                     : <BlueprintMachineValues pasted={pending_import.blueprint.pasted} machines={pending_import.machines}
                                         onOverride={(number, field, value) => changeBlueprint({ overrides: { ...pending_import.blueprint!.overrides,

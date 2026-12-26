@@ -120,15 +120,9 @@ export function BlueprintConfirmDialog({
                     {pending_import?.blueprint && plan_preview && (plan_as || structure) && <PlanAs config={plan_preview} checked={plan_as}
                         structure={structure} setpoint_prompt={setpoint_prompt} selected={selected_plan}
                         onSelect={plan => {
-                            // back to Whole build, a value typed under the plan goes to that machine in every copy; another split drops it
-                            if (plan === null && pending_import.blueprint) {
-                                const current = pending_import.blueprint.overrides;
-                                const carried = Object.entries(plan_overrides);
-                                if (carried.length > 0 || section_copies !== undefined) changeBlueprint({
-                                    ...(section_copies !== undefined && { prefer_whole_section: true }),
-                                    ...(carried.length > 0 && { overrides: { ...current, ...Object.fromEntries(carried.map(([number, values]) =>
-                                        [number, { ...current[Number(number)], ...values }])) } }),
-                                });
+                            // back to Whole build, the change carries what was typed under the plan; another split drops it
+                            if (plan === null && (section_copies !== undefined || Object.keys(plan_overrides).length > 0)) {
+                                changeBlueprint(section_copies !== undefined ? { prefer_whole_section: true } : {});
                             }
                             setPlanned(plan ? { source: pending_import, plan, overrides: {} } : null);
                         }} />}

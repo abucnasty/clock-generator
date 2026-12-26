@@ -198,13 +198,16 @@ describe('values typed in the import dialog', () => {
     ];
     let imported: ReturnType<typeof vi.fn<(form: ConfigFormData) => void>>;
     let refused_rate: number | null;
+    let hold_until: Promise<void> | null;
     beforeEach(() => {
         window.localStorage.clear();
         imported = vi.fn();
         refused_rate = null;
+        hold_until = null;
         ask.mockImplementation(async (query: EngineQuery) => {
             if (query.kind === 'pasted-blueprint') return workerAnswerOf(query.text, query.inputs, query.inputs.research);
             if (query.kind !== 'repeated-unit-conversion') return query.kind === 'paste-refusals' ? [] : null;
+            if (hold_until) await hold_until;
             const plan = planRepeatedUnitConversion(query.config);
             if (plan.kind !== 'available') return { ...plan, stage: 'proof', repeatedGroups: 1 };
             if (query.config.setpoint.items_per_second === refused_rate) {
@@ -273,9 +276,22 @@ describe('values typed in the import dialog', () => {
         expect(await importedValues(user, field)).toEqual(expected);
     });
 
+    it.each<[Field, Record<number, string>, number[]]>([
+        ['Speed', { 1: '5', 2: '3' }, [5, 3, 5, 3]],
+        ['Productivity', { 1: '20', 2: '10' }, [20, 10, 20, 10]],
+    ])('keep their values through a change of the rate on Whole build: %s', async (field, typed, expected) => {
+        const user = await open(gears(4));
+        await typeUnderPlan(user, LINES, field, typed);
+        type('Items per Second', '1.5', 'textbox');
+        await waitFor(() => expect(values(field)).toEqual(expected));
+        expect(await importedValues(user, field)).toEqual(expected);
+    });
+
     const COPIES = '1 group × 2 copies: 1 machines';
     /** Picks what to clock and waits for the copies that the dialog offers for it from the start */
     async function pick(user: User, name: RegExp) {
+        console.log('DBG radios', JSON.stringify(screen.queryAllByRole('radio').map(r => [r.getAttribute('aria-label') ?? r.textContent, (r as HTMLInputElement).checked])));
+        console.log('DBG buttons', JSON.stringify(screen.queryAllByRole('button').map(b => b.textContent).slice(0, 60)));
         const change = screen.queryByRole('button', { name: 'Change the section to clock' });
         if (screen.queryByRole('radio', { name }) === null && change !== null) await user.click(change);
         await user.click(screen.getByRole('radio', { name }));
@@ -325,23 +341,39 @@ describe('values typed in the import dialog', () => {
         await waitFor(() => expect([values('Speed'), values('Productivity')]).toEqual([[5, 5], [20, 20]]));
     });
 
-    it('go for good when a change ends the split that was offered', async () => {
+    it('stay with their machines when a change ends the split that was offered', async () => {
         refused_rate = 1.5;
         const user = await open(fed);
         await pick(user, /^Section 1/);
         type('Speed, Machine 1', '5');
         changes.rate(user);
         await screen.findByText(/^The copies split did not pass Check\./);
-        expect(values('Speed')).toEqual([0.75, 0.75]);
+        expect(values('Speed')).toEqual([5, 5]);
         type('Items per Second', '1', 'textbox');
         await ready();
-        expect(values('Speed')).toEqual([0.75]);
+        expect(values('Speed')).toEqual([5]);
+    });
+
+    it('keep a value typed while the check of a changed rate is out', async () => {
+        const user = await open(fed);
+        await pick(user, /^Section 1/);
+        type('Speed, Machine 1', '5');
+        let release!: () => void;
+        hold_until = new Promise<void>(resolve => { release = resolve; });
+        changes.rate(user);
+        type('Speed, Machine 1', '0.6');
+        expect(values('Speed')).toEqual([0.6, 5]);
+        release();
+        await ready();
+        settings();
+        expect(values('Speed')).toEqual([0.6]);
+        expect(await importedValues(user, 'Speed')).toEqual([0.6]);
     });
 
     it.each([
         ['section', row(['iron-gear-wheel'], ['iron-gear-wheel'], ['transport-belt'], ['transport-belt']), /^Section 1/, /^Section 2/],
         ['product', row(['iron-gear-wheel'], ['iron-gear-wheel'], ['electronic-circuit'], ['electronic-circuit']), /^iron.gear.wheel$/i, /^electronic.circuit$/i],
-    ])('go when another %s is chosen, and do not come back with the first', async (_name, entities, first, second) => {
+    ])('belong to their own machine when another %s is chosen', async (_name, entities, first, second) => {
         const user = await open(entities);
         await pick(user, first);
         type('Speed, Machine 1', '5');
@@ -349,7 +381,7 @@ describe('values typed in the import dialog', () => {
         await pick(user, second);
         expect(values('Speed')).toEqual([0.75]);
         await pick(user, first);
-        expect(await importedValues(user, 'Speed')).toEqual([0.75]);
+        expect(await importedValues(user, 'Speed')).toEqual([5]);
     });
 
     it('go when the dialog is closed', async () => {
