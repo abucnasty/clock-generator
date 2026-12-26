@@ -389,9 +389,8 @@ export function assemble(
         .flatMap((row): NonNullable<Extract<ChestConfig, { type: "car" }>["slot_filters"]> => {
             if (BLOCKING_FILTERS.includes(row.item!)) return [{ slot: row.index, blocked: true }];
             const key = (row.comparator ?? "=") === "=" ? decodedItemRef(row.item!, row.quality) : undefined;
-            if (key !== undefined) return [{ slot: row.index, item: key }];
-            notes.add("filter-inexact-quality:inventory", e.entity_number);
-            return [];
+            if (key === undefined) notes.add("filter-inexact-quality:inventory", e.entity_number);
+            return key === undefined ? [] : [{ slot: row.index, item: key }];
         });
     const chests: ChestConfig[] = kept_chests.map((c): ChestConfig => {
         const e = entity_of.get(c.entity_number)!;
