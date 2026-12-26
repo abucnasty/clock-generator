@@ -159,6 +159,17 @@ describe("Machine Entity - Output Production Rates", () => {
         expect(output.amount_per_craft).toStrictEqual(expected_amount_per_craft);
     })
 
+    test.each([
+        { recipe: "utility-science-pack", crafting_speed: 2, main: "2/7" },
+        // productivity ignores 40 of the 41 uranium-235, its main product
+        { recipe: "kovarex-enrichment-process", crafting_speed: 40.3125, productivity: 50, main: "3569/128", by_product: "43/32" },
+        // the seed is a by-product, by chance
+        { recipe: "yumako-processing", crafting_speed: 109.475, main: "4379/20", by_product: "4379/2000" },
+    ])("makes $recipe at the exact fraction of its speed and time", ({ main, by_product, recipe, ...metadata }) => {
+        const [first, second] = createMachine(recipe, metadata).outputs.map(output => output.production_rate.amount_per_second.toString());
+        expect([first, second]).toEqual([main, by_product]);
+    })
+
     test("calculates production rates", () => {
         const productivity = 100;
         const machine = createMachine("iron-gear-wheel", {

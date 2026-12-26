@@ -343,7 +343,7 @@
             "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664600123992553,
+        "insertion_duration_ticks": 16.664600123992557,
         "crafts_per_second": {
           "numerator": 2100260416666667,
           "denominator": 700000000000000
@@ -366,8 +366,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 360044642857143,
-              "denominator": 20000000000000
+              "numerator": 98449707031124,
+              "denominator": 5468749999993
             },
             "main": true,
             "stochastic": false
@@ -485,7 +485,7 @@
             "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664600123992553,
+        "insertion_duration_ticks": 16.664600123992557,
         "crafts_per_second": {
           "numerator": 2100260416666667,
           "denominator": 700000000000000
@@ -508,8 +508,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 360044642857143,
-              "denominator": 20000000000000
+              "numerator": 98449707031124,
+              "denominator": 5468749999993
             },
             "main": true,
             "stochastic": false
@@ -632,8 +632,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 6658333333333331,
-              "denominator": 125000000000000
+              "numerator": 799,
+              "denominator": 15
             },
             "main": true,
             "stochastic": false
@@ -740,8 +740,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 6658333333333331,
-              "denominator": 125000000000000
+              "numerator": 799,
+              "denominator": 15
             },
             "main": true,
             "stochastic": false
@@ -843,7 +843,7 @@
             "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664600123992553,
+        "insertion_duration_ticks": 16.664600123992557,
         "crafts_per_second": {
           "numerator": 2100260416666667,
           "denominator": 700000000000000
@@ -866,8 +866,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 360044642857143,
-              "denominator": 20000000000000
+              "numerator": 98449707031124,
+              "denominator": 5468749999993
             },
             "main": true,
             "stochastic": false
@@ -985,7 +985,7 @@
             "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664600123992553,
+        "insertion_duration_ticks": 16.664600123992557,
         "crafts_per_second": {
           "numerator": 2100260416666667,
           "denominator": 700000000000000
@@ -1008,8 +1008,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 360044642857143,
-              "denominator": 20000000000000
+              "numerator": 98449707031124,
+              "denominator": 5468749999993
             },
             "main": true,
             "stochastic": false
@@ -1235,7 +1235,7 @@
             "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664600123992553,
+        "insertion_duration_ticks": 16.664600123992557,
         "crafts_per_second": {
           "numerator": 2100260416666667,
           "denominator": 700000000000000
@@ -1258,8 +1258,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 360044642857143,
-              "denominator": 20000000000000
+              "numerator": 98449707031124,
+              "denominator": 5468749999993
             },
             "main": true,
             "stochastic": false
@@ -1377,7 +1377,7 @@
             "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664600123992553,
+        "insertion_duration_ticks": 16.664600123992557,
         "crafts_per_second": {
           "numerator": 2100260416666667,
           "denominator": 700000000000000
@@ -1400,8 +1400,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 360044642857143,
-              "denominator": 20000000000000
+              "numerator": 98449707031124,
+              "denominator": 5468749999993
             },
             "main": true,
             "stochastic": false
@@ -1524,8 +1524,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 6658333333333331,
-              "denominator": 125000000000000
+              "numerator": 799,
+              "denominator": 15
             },
             "main": true,
             "stochastic": false
@@ -1632,8 +1632,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 6658333333333331,
-              "denominator": 125000000000000
+              "numerator": 799,
+              "denominator": 15
             },
             "main": true,
             "stochastic": false
@@ -1735,7 +1735,7 @@
             "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664600123992553,
+        "insertion_duration_ticks": 16.664600123992557,
         "crafts_per_second": {
           "numerator": 2100260416666667,
           "denominator": 700000000000000
@@ -1758,8 +1758,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 360044642857143,
-              "denominator": 20000000000000
+              "numerator": 98449707031124,
+              "denominator": 5468749999993
             },
             "main": true,
             "stochastic": false
@@ -1877,7 +1877,7 @@
             "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664600123992553,
+        "insertion_duration_ticks": 16.664600123992557,
         "crafts_per_second": {
           "numerator": 2100260416666667,
           "denominator": 700000000000000
@@ -1900,8 +1900,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 360044642857143,
-              "denominator": 20000000000000
+              "numerator": 98449707031124,
+              "denominator": 5468749999993
             },
             "main": true,
             "stochastic": false

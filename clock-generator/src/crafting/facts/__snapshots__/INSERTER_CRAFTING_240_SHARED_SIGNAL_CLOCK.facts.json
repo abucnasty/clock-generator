@@ -438,8 +438,8 @@
               "denominator": 2
             },
             "per_second": {
-              "numerator": 43650735441415,
-              "denominator": 1080729165869
+              "numerator": 657011937536405,
+              "denominator": 16266666667568
             },
             "main": true,
             "stochastic": false
@@ -546,8 +546,8 @@
               "denominator": 2
             },
             "per_second": {
-              "numerator": 43650735441415,
-              "denominator": 1080729165869
+              "numerator": 657011937536405,
+              "denominator": 16266666667568
             },
             "main": true,
             "stochastic": false

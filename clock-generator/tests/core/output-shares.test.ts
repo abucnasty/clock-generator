@@ -1,7 +1,8 @@
 import { withPlanningPeriod } from "../../src/config/planning-period";
 import { describe, expect, it, vi } from "vitest";
 import { itemRef, recipeRef } from "../../src/data/item-ref";
-import type { Config } from "../../src/config";
+import { ConfigSchema, type Config } from "../../src/config";
+import { generateQuietClockAlternatives } from "../../src/crafting/alternatives/alternatives";
 import { roundRobinPollingRefusedBeforeAnyCheck } from "../../src/crafting/candidates/round-robin-polling";
 import { roundRobinPollingCycles } from "../../src/crafting/candidates/round-robin-polling-plan";
 import { generateClockForConfig } from "../../src/crafting/generate/generate-clock";
@@ -9,6 +10,7 @@ import { computeMachineTargetRates } from "../../src/crafting/generate/machine-t
 import { corePrepare } from "../../src/crafting/plan/core-check";
 import { plannedOutputCycleOf, transferPlanOf } from "../../src/crafting/plan/unclocked-run-helpers";
 import { runBuild, unclockedRun } from "../../src/crafting/plan/unclocked-run-build";
+import { validateConfig } from "../../src/crafting/plan/validate-config";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "../../src/crafting/sequence/cycle/output-cycle";
 import { recipeSharesOf } from "../../src/crafting/sequence/cycle/output-shares";
@@ -218,5 +220,75 @@ describe("equal output shares at the final repeating period", () => {
         expect(plan(config, true)).toEqual({ period: 288, requested: 2, hands: [6, 6] });
         const forced = withPlanningPeriod(config, 1);
         expect(() => plan(forced, true)).toThrow(/Equal shares need whole transfers.*inserter:[13].*iron-plate/);
+    });
+});
+
+/** Utility science machines of these speeds, each with its own inserters: speeds of 7 in all make 1 a second without productivity */
+function utilityScience(speeds: readonly number[], items_per_second: Config["setpoint"]["items_per_second"], productivity = 0): Config {
+    const parts = [["low-density-structure", 12], ["processing-unit", 8], ["flying-robot-frame", 4]] as const;
+    const arm = { prototype: "bulk-inserter", quality: "legendary" };
+    return ConfigSchema.parse({
+        format: 2,
+        setpoint: { item: itemRef("utility-science-pack"), items_per_second, copies: 1 },
+        machines: speeds.map((crafting_speed, index) => ({
+            id: index + 1, recipe: recipeRef("utility-science-pack"), prototype: "assembling-machine-3", crafting_speed, productivity,
+        })),
+        belts: [],
+        chests: [
+            { id: 1, type: "infinity-chest", item_filter: parts.map(([name]) => ({ item_name: itemRef(name), request_count: 100 })) },
+            { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+        ],
+        inserters: speeds.flatMap((_, index) => {
+            const machine = { type: "machine", id: index + 1 };
+            return [
+                ...parts.map(([name, stack_size], part) => ({ ...arm, id: 4 * index + part + 1, source: { type: "chest", id: 1 }, sink: machine, stack_size, filters: [itemRef(name)] })),
+                { ...arm, id: 4 * index + 4, source: machine, sink: { type: "chest", id: 2 }, stack_size: 12 },
+            ];
+        }),
+    });
+}
+
+/** The window cycle Check plans, and the hands each machine's output inserter moves in it */
+function checked(config: Config) {
+    const { transfer_plan, used_lcm, window_cycle_ticks } = validateConfig(config);
+    return { window_cycle_ticks, hands: config.machines.map(({ id }) => {
+        const [{ numerator, denominator }] = transfer_plan.entities.find(entity => entity.entity_id === `inserter:${4 * id}`)!.item_transfers;
+        return numerator * used_lcm / denominator;
+    }) };
+}
+
+describe("machines of one recipe at their joint capacity", () => {
+    it.each([
+        { speeds: [2, 5], window_cycle_ticks: 10_080, hands: [4, 10] },
+        { speeds: [5, 2], window_cycle_ticks: 10_080, hands: [10, 4] },
+        { speeds: [1, 6], window_cycle_ticks: 10_080, hands: [2, 12] },
+        { speeds: [1, 2, 4], window_cycle_ticks: 15_120, hands: [3, 6, 12] },
+    ])("passes Check at speeds $speeds, and Generate's clock keeps the rate", ({ speeds, window_cycle_ticks, hands }) => {
+        const config = utilityScience(speeds, 1);
+        expect(checked(config)).toEqual({ window_cycle_ticks, hands });
+
+        const { alternatives, selected_index } = generateQuietClockAlternatives(config);
+        const { verdict, result } = alternatives[selected_index];
+        expect(verdict).toBe("stable");
+        expect(result.simulation_duration.ticks).toBe(window_cycle_ticks);
+        expect(result.stability_check.as_built?.actual_output_items).toBe(window_cycle_ticks / 60);
+    });
+
+    it("counts the productivity and a decimal speed exactly", () => {
+        expect(checked(utilityScience([2, 5], 1.4, 40)).hands).toEqual([28, 70]);
+        expect(checked(utilityScience([2, 5.5], { numerator: 15, denominator: 14 })).hands).toEqual([8, 22]);
+    });
+
+    it("refuses a target slightly over the capacity", () => {
+        const refusal = "Machines 1 and 2 (utility science pack) craft at most 0.3333 a second together. The target needs 0.3334 crafts a second of them";
+        expect(() => validateConfig(utilityScience([2, 5], 1.0001))).toThrow(refusal);
+        // over by less than the rounding that the capacity check allows: the whole hands still do not fit
+        expect(() => validateConfig(utilityScience([2, 5], { numerator: 2_000_000_001, denominator: 2_000_000_000 })))
+            .toThrow(/^Output shares cannot fit 2 hands in 1439\.99999928 ticks\. machine:1: 0 hands .*, machine:2: 1 hand /);
+    });
+
+    it("plans equal machines and rates that are whole decimals as before", () => {
+        expect(checked(utilityScience([3.5, 3.5], 1))).toEqual({ window_cycle_ticks: 1440, hands: [1, 1] });
+        expect(checked(utilityScience([7, 14], 3))).toEqual({ window_cycle_ticks: 1440, hands: [2, 4] });
     });
 });
