@@ -102,6 +102,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs
 - build: accept an infinity chest filter of count 0, which removes the item
 - build: judge a pickup lane that states no lane end as a dead end, and give each open lane the lane end of its role
 - planning: count a target that goes through a chest onto an export belt once, not again as an export of the belt

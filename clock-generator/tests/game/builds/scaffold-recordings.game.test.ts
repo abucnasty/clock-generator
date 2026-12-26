@@ -229,12 +229,12 @@ const BUILDS: Record<string, ScaffoldBuild> = {
         seed: [{ target: { recipe: "pentapod-egg" }, item: "pentapod-egg", count: 200 }],
         warmup_ticks: 300,
         copies: 5,
-        // Recorded in Factorio on Coordinated Sources (a window cycle of 480 ticks, clock ee529b2a), from the staged start to steady
-        // state and a minute more (22 window cycles): every copy makes 128, 400, 400, 384 and 336 of 400 in its first five window cycles
-        // (the start-up) and 400 in each of the 17 after. Judged by the standing rule: per copy, every window cycle from the first third
+        // Recorded in Factorio on Coordinated Sources (a window cycle of 480 ticks, clock 481b41f1), from the staged start to steady
+        // state and a minute more (22 window cycles): every copy makes 272, 400, 400 and 336 of 400 in its first four window cycles
+        // (the start-up) and 400 in each of the 18 after. Judged by the standing rule: per copy, every window cycle from the first third
         // of the samples on (cycles 9 to 22), all at 400. The five copies are alike: copies 1 to 5, by x from the west, as the copies are
-        // found. The machines run at the config's speed and productivity. The clock before (Takt Batches, 2 output swings, 960 ticks,
-        // bfc2e963) made 656, 784 and 736 of 800 and then 800; it falls short from a full build, so it is not selected any more.
+        // found. The machines run at the config's speed and productivity. The clock before (Coordinated Sources,
+        // ee529b2a) made 128, 400, 400, 384 and 336 and then 400; it is not generated any more.
         staged_start: {
             dips: [],
             judged_after_first_third: true,
@@ -251,7 +251,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // clocks are made for backed-up belts either way, and the same clock is selected as with belts that move (Time-Study
     // Windows, clock 8de16d68): at Factorio, 400 on each of the five copies in each of the 7
     // window cycles checked. Since windows on the four egg inserters the same clock was Takt Batches (bfc2e963), and since the
-    // selected clock is checked over a longer run it is Coordinated Sources (ee529b2a), one run for both entries. The
+    // selected clock is checked over a longer run it is Coordinated Sources (now 481b41f1), one run for both entries. The
     // entry is recorded from the staged start, as the build with belts that move is and as the judged start of the generator
     // is (the harness does not read the lane ends: only the clock differs, and it is the same): the same start-up as that
     // build, judged the same way (from the first third of the samples on), Factorio. Its start before, a warm-up of 300 ticks and a seed of 200 eggs until steady state
