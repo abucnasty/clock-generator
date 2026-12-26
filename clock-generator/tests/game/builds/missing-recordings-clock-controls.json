@@ -302,10 +302,10 @@
   "agricultural-science-250": {
    "recorded": {
     "pr": 0,
-    "commit": "7dcd7d81b",
-    "frozen_head": "7dcd7d81b",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies. The run had a cap of 35,800 ticks and limits of 2,000 ticks for the belts and 7,200 for the fill. It reached none of them. Two timings were outside the prediction: steady state at 6,968 (predicted 6,990 to 7,060) and a nutrients cut of 308 ticks (predicted 360 to 1,300). The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
-    "clock_sha256": "ee529b2ac214b8ecd5b3ed5ea670ef02caa4d362355e5a3998d01306ccdab342",
+    "commit": "8d6ad661a",
+    "frozen_head": "8d6ad661a",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
+    "clock_sha256": "481b41f1c82f6204b404675c7e197fe130f1c69e65f4b186fab3582bc8875e19",
     "clock_basis": "capture"
    },
    "native": {
@@ -315,7 +315,7 @@
     "period": 480,
     "window": 3600,
     "expected": 15000,
-    "steady": 6968,
+    "steady": 7072,
     "baseline": {
      "ticks": 3600,
      "total": 15000,
@@ -326,43 +326,43 @@
      "meets": true,
      "measured": {
       "ticks": 3360,
-      "items": 14100,
+      "items": 14000,
       "expected": 14000,
-      "stock_start": 120,
-      "stock_end": 220,
+      "stock_start": 40,
+      "stock_end": 40,
       "net": 14000
      }
     },
     "disturbances": [
      {
       "kind": "cut bioflux",
-      "start": 10568,
-      "drop": 10696,
-      "release": 10696,
-      "recovered": 18101
+      "start": 10672,
+      "drop": 10796,
+      "release": 10796,
+      "recovered": 15803
      },
      {
       "kind": "block output",
-      "start": 18101,
-      "drop": 18224,
-      "release": 18224,
-      "recovered": 22609
+      "start": 15803,
+      "drop": 15913,
+      "release": 15913,
+      "recovered": 20608
      },
      {
       "kind": "cut nutrients",
-      "start": 22609,
-      "drop": 22917,
-      "release": 22917,
-      "recovered": 29147
+      "start": 20608,
+      "drop": 20989,
+      "release": 20989,
+      "recovered": 26173
      }
     ],
     "stock": {
-     "lowest": 50,
-     "end": 130,
+     "lowest": 10,
+     "end": 135,
      "holds": true
     },
     "result": "holds",
-    "ended": 29147
+    "ended": 26173
    },
    "generation": {
     "period": 480,
@@ -374,16 +374,16 @@
      "rate": 250,
      "supply": "backed_up"
     },
-    "clock_sha256": "ee529b2ac214b8ecd5b3ed5ea670ef02caa4d362355e5a3998d01306ccdab342"
+    "clock_sha256": "481b41f1c82f6204b404675c7e197fe130f1c69e65f4b186fab3582bc8875e19"
    }
   },
   "agricultural-science-250-backed-up": {
    "recorded": {
     "pr": 0,
-    "commit": "7dcd7d81b",
-    "frozen_head": "7dcd7d81b",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies. The run had a cap of 35,800 ticks and limits of 2,000 ticks for the belts and 7,200 for the fill. It reached none of them. Two timings were outside the prediction: steady state at 6,968 (predicted 6,990 to 7,060) and a nutrients cut of 308 ticks (predicted 360 to 1,300). The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
-    "clock_sha256": "ee529b2ac214b8ecd5b3ed5ea670ef02caa4d362355e5a3998d01306ccdab342",
+    "commit": "8d6ad661a",
+    "frozen_head": "8d6ad661a",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
+    "clock_sha256": "481b41f1c82f6204b404675c7e197fe130f1c69e65f4b186fab3582bc8875e19",
     "clock_basis": "capture"
    },
    "native": {
@@ -393,7 +393,7 @@
     "period": 480,
     "window": 3600,
     "expected": 15000,
-    "steady": 6968,
+    "steady": 7072,
     "baseline": {
      "ticks": 3600,
      "total": 15000,
@@ -404,43 +404,43 @@
      "meets": true,
      "measured": {
       "ticks": 3360,
-      "items": 14100,
+      "items": 14000,
       "expected": 14000,
-      "stock_start": 120,
-      "stock_end": 220,
+      "stock_start": 40,
+      "stock_end": 40,
       "net": 14000
      }
     },
     "disturbances": [
      {
       "kind": "cut bioflux",
-      "start": 10568,
-      "drop": 10696,
-      "release": 10696,
-      "recovered": 18101
+      "start": 10672,
+      "drop": 10796,
+      "release": 10796,
+      "recovered": 15803
      },
      {
       "kind": "block output",
-      "start": 18101,
-      "drop": 18224,
-      "release": 18224,
-      "recovered": 22609
+      "start": 15803,
+      "drop": 15913,
+      "release": 15913,
+      "recovered": 20608
      },
      {
       "kind": "cut nutrients",
-      "start": 22609,
-      "drop": 22917,
-      "release": 22917,
-      "recovered": 29147
+      "start": 20608,
+      "drop": 20989,
+      "release": 20989,
+      "recovered": 26173
      }
     ],
     "stock": {
-     "lowest": 50,
-     "end": 130,
+     "lowest": 10,
+     "end": 135,
      "holds": true
     },
     "result": "holds",
-    "ended": 29147
+    "ended": 26173
    },
    "generation": {
     "period": 480,
@@ -452,7 +452,7 @@
      "rate": 250,
      "supply": "backed_up"
     },
-    "clock_sha256": "ee529b2ac214b8ecd5b3ed5ea670ef02caa4d362355e5a3998d01306ccdab342"
+    "clock_sha256": "481b41f1c82f6204b404675c7e197fe130f1c69e65f4b186fab3582bc8875e19"
    }
   },
   "automation-science-120-foundries-feed-belt-to-assembler": {
