@@ -41,13 +41,14 @@ These pickups are refused:
 - Two lanes with different stack sizes, or one lane that moves beside one under backpressure. The legendary stack inserter runs this beside an underground belt or a straight belt, in front of an underground belt and over the hood of an exit.
 - In front of an underground exit when the belt goes on. Only the long-handed inserter has room to stand there.
 - At a bend and in front of the last tile of a straight belt: a slower belt, smaller belt stacks or another hand. An item that stacks to less than the hand is refused there too, but not for the legendary stack inserter.
+- Two items, an item of its own on each lane, when the hand for one of them was not recorded, such as a bulk inserter with a hand of 8. The hand for an item is at most its stack size. The legendary stack inserter runs this, with the warning below.
 - At a bend: two items, or two lanes with different lane ends.
 
 One bend pickup has only the limit of the turbo belt: the unmirrored legendary stack inserter opposite the outflow of a right bend ([capture](belt-pickup/capture.md#physical-layout)).
 
 The log, clock insights and the web form's Build check warn when a pickup runs without a recording of its own:
 
-- A hand that was not recorded, such as a bulk inserter with a hand of 8, where the same pickup is supported with a recorded hand.
+- A hand that was not recorded, such as a bulk inserter with a hand of 8, where the same pickup of one item is supported with a recorded hand. For the legendary stack inserter also with two items.
 - For the legendary stack inserter, two lanes with different stack sizes.
 - For the other electric inserters, a source lane that the copies share or that gets less than it can carry.
 
