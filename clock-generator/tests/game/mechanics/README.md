@@ -12,6 +12,7 @@ targeted commands and screenshot regeneration. Screenshots are layout references
 - [Source order](source-order/README.md): compact native shared-source allocations replayed without Factorio.
 - [Staged start](staged-start/README.md): saturated belts and fresh inserters of the build put down in a controlled order.
 - [Clock wiring](clock-wiring/README.md): replacing inserter conditions inherited from a real build.
+- [Always on during a clock stop](clock-stop/README.md): agricultural science with the inserters between its egg biochambers set to Always on, its clock stopped four times: it makes its packs again after each stop.
 - [Containers](containers/README.md): cars, wagons and rocket silos as chests, against the simulator inserter by inserter.
 - [Cars, tanks, wagons and loaders](vehicles/README.md): a wagon limited with the red bar, fuel and ammunition brought to a car or a tank, loaders at a wagon and at a car, and vehicles that ride a belt past inserters, tick by tick, against the simulator's standing wagon and car.
 - [Rocket silo during a launch](rocket-silo/README.md): when the cargo takes full hands, new hands and a drill's ore, from the order to the next ready rocket, also with late parts and in better silos, against the simulator's silo, which launches nothing.
