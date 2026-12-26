@@ -365,6 +365,114 @@ describe('record.py check: the derived ids of the alternatives', () => {
     });
 });
 
+describe('record.py: the simulated ticks against the last release', () => {
+    const M = 1_000_000;
+    type Ticks = Record<string, number | undefined>;
+    const jobsOf = (ticks: Ticks) => Object.fromEntries(Object.entries(ticks).map(([name, stepped]) => [name, { ...jobFile(name), ...(stepped !== undefined && { loop_ledger: { stepped } }) }]));
+    const textFile = (text: string) => { const f = path.join(tmp, `ticks${count++}`); fs.writeFileSync(f, text); return f; };
+    const released = (ticks: Ticks) => textFile(JSON.stringify({ release: '0.36.0', ticks: Object.fromEntries(Object.entries(ticks).map(([name, n]) => [`config-${name}`, n])) }));
+    /** `record check` of a run with these ticks, on a record of `recorded` (default: the run's own jobs) */
+    const check = (file: string, now: Ticks, { recorded = now, more = [], jobs = side(jobsOf(now)) }: { recorded?: Ticks; more?: string[]; jobs?: string } = {}) => {
+        const summary = textFile('');
+        const done = run('check', '--dir', written(jobsOf(recorded)), '--ticks-file', file, '--summary', summary, ...more, jobs);
+        expect(done.stderr).toBe('');
+        return { status: done.status, stdout: done.stdout, warnings: done.stdout.split('\n').filter(line => line.startsWith('::warning::')), summary: fs.readFileSync(summary, 'utf8') };
+    };
+
+    it('shows both totals and the five builds that gained the most, and warns above 10 % with the same exit code', () => {
+        const before = { A: 100, B: 100, C: 100, D: 100, E: 100, F: 100, G: 400 };
+        const nine = check(released(before), { A: 101, B: 110, C: 115, D: 119, E: 121, F: 124, G: 400 });
+        expect(nine.status, nine.stdout).toBe(0);
+        expect(nine.warnings).toEqual([]);
+        expect(nine.summary).toContain("Simulated ticks of the record's jobs, with their checks: 1,090, +9.0 % against release 0.36.0 (1,000), on 7 builds.");
+        expect(nine.summary.split('\n').filter(line => line.includes('config-')).map(line => line.trim().split(/\s{2,}/))).toEqual([
+            ['100', '124', '+24.0 %', 'config-F'], ['100', '121', '+21.0 %', 'config-E'], ['100', '119', '+19.0 %', 'config-D'],
+            ['100', '115', '+15.0 %', 'config-C'], ['100', '110', '+10.0 %', 'config-B'],
+        ]);
+        expect(check(released(before), { ...before, G: 500 }).warnings).toEqual([]); // exactly the limit
+        const eleven = check(released(before), { ...before, G: 510 });
+        expect(eleven.status, eleven.stdout).toBe(0);
+        expect(eleven.warnings).toEqual(["::warning::The record's jobs simulate 11.0 % more ticks than in release 0.36.0 (limit: 10 %)."]);
+        expect(eleven.summary).toContain("Warning: The record's jobs simulate 11.0 % more ticks");
+    });
+
+    it('warns of one build of at least 5 million ticks that grew by more than 25 %, whatever the total', () => {
+        const before = { LARGE: 5 * M, SMALL: 5 * M - 1, REST: 140 * M };
+        const done = check(released(before), { LARGE: 6.5 * M, SMALL: 5 * M - 1, REST: 140 * M });
+        expect(done.status, done.stdout).toBe(0);
+        expect(done.stdout).toContain('+1.0 % against');
+        expect(done.warnings).toEqual(['::warning::Builds of at least 5,000,000 ticks that simulate over 25 % more than in release 0.36.0: config-LARGE (+30.0 %).']);
+        expect(check(released(before), { LARGE: 6.25 * M, SMALL: 6.5 * M, REST: 140 * M }).warnings).toEqual([]);
+    });
+
+    it('names a new, a removed and a left-out build, and counts none of them', () => {
+        const done = check(released({ A: 100, GONE: 900, LATER: 900 }), { A: 100, NEW: 900 });
+        expect(done.summary).toContain('(100), on 1 builds.');
+        expect(done.summary).toContain('New, not in the totals: config-NEW\n');
+        expect(done.summary).toContain('Removed, not in the totals: config-GONE, config-LATER\n');
+        const jobs = side(jobsOf({ A: 100, NEW: 900 }));
+        const list = JSON.parse(fs.readFileSync(path.join(jobs, '_jobs.json'), 'utf8'));
+        fs.writeFileSync(path.join(jobs, '_jobs.json'), JSON.stringify({ ...list, left_out: ['config-LATER'] }));
+        const left = check(released({ A: 100, GONE: 900, LATER: 900 }), {}, { jobs, recorded: { A: 1, NEW: 1, LATER: 1 }, more: ['--builds', 'pull-request', '--after-merge-file', textFile('["config-LATER"]')] });
+        expect(left.status, left.stdout).toBe(0);
+        expect(left.summary).toContain('Removed, not in the totals: config-GONE\n');
+        expect(left.summary).toContain('Left out by this run, not in the totals: config-LATER\n');
+    });
+
+    it('names a renamed build as renamed with a map, and as removed and new without one', () => {
+        const [file, now, recorded] = [released({ A: 100, OLD: 100 }), { A: 100, NEW: 900 }, { A: 100, OLD: 100 }];
+        const mapped = check(file, now, { recorded, more: ['--map', textFile('config-OLD config-NEW\n')] });
+        expect(mapped.status, mapped.stdout).toBe(0);
+        expect(mapped.summary).toContain('(100), on 1 builds.');
+        expect(mapped.summary).toContain('Renamed, not in the totals: config-OLD to config-NEW\n');
+        expect(mapped.summary).not.toMatch(/New,|Removed,/);
+        const plain = check(file, now);
+        expect(plain.summary).toContain('New, not in the totals: config-NEW\n');
+        expect(plain.summary).toContain('Removed, not in the totals: config-OLD\n');
+    });
+
+    it.each([
+        ['there is no file', () => path.join(tmp, 'no-ticks.json'), 100, 'No such file'],
+        ['the file is empty', () => textFile(''), 100, 'cannot read'],
+        ['the file is not JSON', () => textFile('{"release": '), 100, 'cannot read'],
+        ['the file has another shape', () => textFile('{"release": "0.36.0", "ticks": {"config-A": "many"}}'), 100, 'does not hold'],
+        ['a job file has no ticks', () => released({ A: 100, B: 100 }), undefined, '1 job files have no simulated ticks (config-B)'],
+    ])('says in one line why nothing was compared when %s, with the same exit code', (_when, file, ticks, why) => {
+        const done = check(file(), { A: 900, B: ticks });
+        expect(done.status, done.stdout).toBe(0);
+        expect(done.warnings).toEqual([]);
+        const [heading, line, ...rest] = done.summary.split('\n').filter(Boolean);
+        expect([heading, rest]).toEqual(['### Simulated ticks', []]);
+        expect(line).toContain('Simulated ticks not compared: ');
+        expect(line).toContain(why);
+    });
+
+    it('still fails on a difference from the record, and shows the ticks too', () => {
+        const moved = { A: { ...jobFile('A', [alternative({ clock: sha('e') })]), loop_ledger: { stepped: 100 } } };
+        const done = check(released({ A: 100 }), {}, { jobs: side(moved), recorded: { A: 100 } });
+        expect(done.status).toBe(1);
+        expect(done.summary).toContain('### Rec summary: ');
+        expect(done.summary).toContain('100, +0.0 % against release 0.36.0 (100)');
+    });
+
+    it('writes the file from a run of exactly the recorded builds, and refuses any other', () => {
+        const dir = written(jobsOf({ A: 1, B: 1 }));
+        const file = path.join(tmp, `ticks${count++}`);
+        const write = (jobs: string, ...made_on: string[]) => run('ticks', '--dir', dir, '--ticks-file', file, ...made_on, jobs);
+        const left_out = side(jobsOf({ A: 7, B: 8 }));
+        const list = JSON.parse(fs.readFileSync(path.join(left_out, '_jobs.json'), 'utf8'));
+        fs.writeFileSync(path.join(left_out, '_jobs.json'), JSON.stringify({ ...list, left_out: ['config-C'] }));
+        expect(write(left_out, '--release', '0.36.0').stderr).toContain('left out config-C');
+        expect(write(side(jobsOf({ A: 7 })), '--release', '0.36.0').stderr).toContain('in one of the two only: config-B');
+        expect(write(side(jobsOf({ A: 7, B: undefined })), '--release', '0.36.0').stderr).toContain('no simulated ticks (config-B)');
+        expect(write(side(jobsOf({ A: 7, B: 8 }))).stderr).toContain('--release x.y.z or --commit');
+        expect(fs.existsSync(file)).toBe(false);
+        expect(write(side(jobsOf({ B: 8, A: 7 })), '--release', '0.36.0').status).toBe(0);
+        expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ release: '0.36.0', ticks: { 'config-A': 7, 'config-B': 8 } });
+        expect(check(file, { A: 7, B: 8 }).summary).toContain('15, +0.0 % against release 0.36.0 (15), on 2 builds.');
+    });
+});
+
 describe('record.py worse (the never-worse rule)', () => {
     const base = () => written({ A: jobFile('A'), B: jobFile('B') });
     /** The change: the same two jobs, A with these alternatives, in a record folder of its own */
@@ -507,6 +615,13 @@ describe('the committed record', () => {
         const durations = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../ci/record-durations.json'), 'utf8')) as Record<string, number>;
         expect(Object.keys(durations).sort()).toEqual(files.map(f => f.replace(/\.json$/, '')).sort());
         for (const [job, seconds] of Object.entries(durations)) expect(seconds, job).toBeGreaterThan(0);
+    });
+
+    // not that it names every job: a job added or renamed since the release is not in it. `record.py ticks` checks the names when it writes it
+    it('has a file of simulated ticks that `record check` can read (ci/record-ticks.json)', () => {
+        const { release, commit, ticks } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../ci/record-ticks.json'), 'utf8')) as { release?: string; commit?: string; ticks: Record<string, number> };
+        expect(release ?? commit).toMatch(/^(\d+\.\d+\.\d+|[0-9a-f]{40})$/);
+        for (const [job, n] of Object.entries(ticks)) expect(Number.isInteger(n) && n > 0, job).toBe(true);
     });
 
     it('has one well-formed record per file', () => {
