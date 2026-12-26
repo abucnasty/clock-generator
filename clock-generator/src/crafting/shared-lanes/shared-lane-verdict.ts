@@ -56,8 +56,7 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
     const referenceOf = () => reference ??= copiesRunOf(withoutOutputBelt(config), layout, windows, window_cycle, window_cycles, logger, ends);
     const { losses, lines: output_lines } = config.output_belt === undefined
         ? judgedWithLines(config, run, [], referenceOf, rates, ends.item, window_cycle_ticks)
-        : { lines: undefined, losses: handJoinCausedBehind(run, referenceOf, rates).map(behind =>
-            outputBeltLossOf(config, run, referenceOf(), rates, ends.item, behind, window_cycle_ticks)) };
+        : { lines: undefined, losses: outputBeltLossesOf(config, run, referenceOf, rates, ends.item, window_cycle_ticks) };
     const found = losses.map(({ loss, facts }) => ({ loss: { ...loss, text: describeSharedLaneLoss(loss, build) }, facts }));
     const copies_made = judgedCopiesMade([{ made: copiesMadeIn(run), losses: found.length }]);
     const provenance: SharedLaneProvenance = { runs: [{ reading: 0, layout_index: 0, window_cycles: run.window_cycles, judged_window: [run.from, run.to],
@@ -66,6 +65,13 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
     return { losses: found.map(it => it.loss), loss_facts: found.map(it => it.facts), fast_check_passes: true, simulated: true, longer_run: false, lanes: [], provenance,
         ...(run.join_waits !== undefined && run.join_waits.size > 0 && { join_waits: [...run.join_waits].sort(([a], [b]) => a - b).map(([copy, waits]) => ({ copy, ...waits })) }),
         ...(copies_made !== undefined && { copies_made }), ...(output_lines !== undefined && { output_lines }) };
+}
+
+
+
+/** The losses of a run on the output belt its config states, one for each copy that the output belt puts behind (`handJoinCausedBehind`) */
+function outputBeltLossesOf(config: Config, run: RunOfCopies, reference: () => RunOfCopies, rates: TargetRates, item: ItemRef, window_cycle_ticks: number): JudgedLoss[] {
+    return handJoinCausedBehind(run, reference, rates).map(behind => outputBeltLossOf(config, run, reference(), rates, item, behind, window_cycle_ticks));
 }
 
 
@@ -313,10 +319,12 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
             row_layouts.set(key, known);
         }));
     };
-    /** The losses of a judged run with those of its output lines, kept with its evidence (`judgedWithLines`) */
-    const judgedIn = (at: RunAt, run: RunOfCopies, found: Judged[], reference?: () => RunOfCopies): Judged[] => {
-        if (run.output_lines !== undefined && rates === undefined) rates = ends === null ? null : targetRatesOf(config, ends);
-        const { losses, lines } = judgedWithLines(config, run, found, reference, rates ?? null, ends?.item ?? null, window_cycle_ticks);
+    /** The losses of a judged run with those of its output belt or its output lines, kept with its evidence (`judgedWithLines`) */
+    const judgedIn = (at: RunAt, run: RunOfCopies, found: Judged[], reference: () => RunOfCopies): Judged[] => {
+        if ((run.output_lines !== undefined || config.output_belt !== undefined) && rates === undefined) rates = ends === null ? null : targetRatesOf(config, ends);
+        const { losses: with_lines, lines } = judgedWithLines(config, run, found, reference, rates ?? null, ends?.item ?? null, window_cycle_ticks);
+        const losses = config.output_belt === undefined || ends === null || !rates ? with_lines
+            : [...with_lines, ...outputBeltLossesOf(config, run, reference, rates, ends.item, window_cycle_ticks)];
         losses.forEach(loss => run_of_loss.set(loss, judged_runs.length));
         judged_runs.push({ run, losses: losses.length, ...(lines !== undefined && { lines }), at });
         return losses;
@@ -326,10 +334,18 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     // the steps the runs of the copies put the copies at where the config gives none: kept on the judgement as evidence
     const assumed_steps = new Map<string, { belt_id: number; lane: 1 | 2; tiles: Set<number> }>();
     const judged = (found: Judged[], longer_run: boolean): SharedLaneJudgement => {
-        // the worst first: the most items short of the run of one copy
+        // the worst first: the most items short of the run of one copy; those of the stated output belt after the lanes' own
+        const onStatedBelt = ({ loss }: { loss: SharedLaneLoss }) => loss.on_output_belt === true && loss.output_line === undefined;
+        // the runs of the other readings and layouts find a copy's loss there again, and a taker's loss can name its full join already
+        const at_belt = new Set<number>();
         const sorted = found.map(judged_loss => ({ loss: { ...judged_loss.loss, text: describeSharedLaneLoss(judged_loss.loss, build) }, facts: judged_loss.facts,
             run: run_of_loss.get(judged_loss) ?? null }))
-            .sort((a, b) => (b.loss.alone_items - b.loss.items) - (a.loss.alone_items - a.loss.items));
+            .sort((a, b) => Number(onStatedBelt(a)) - Number(onStatedBelt(b)) || (b.loss.alone_items - b.loss.items) - (a.loss.alone_items - a.loss.items))
+            .filter(it => {
+                const known = at_belt.has(it.loss.copy);
+                if (it.loss.join_full !== undefined) at_belt.add(it.loss.copy);
+                return !known || !onStatedBelt(it);
+            });
         const copies_made = copies_on_lanes === undefined ? judgedCopiesMade(judged_runs.map(it => ({ made: copiesMadeIn(it.run), losses: it.losses }))) : undefined;
         // the output lines' evidence of the run the verdict took its losses from: the first judged run with a loss, else the last
         const lines_run = judged_runs.find(it => it.losses > 0 && it.lines !== undefined) ?? [...judged_runs].reverse().find(it => it.lines !== undefined);
