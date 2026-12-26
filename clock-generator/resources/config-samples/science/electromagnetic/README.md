@@ -23,7 +23,7 @@ The config describes one build at 48/s and sets Copies to 5, following the exist
 Its clock's blueprint and schedule wire both copies in this blueprint, one set of controls for each. The config
 comes from a fresh Sidecar 0.15.0 export of the left copy in the original blueprint, with its real pickup captures.
 No source, and no belt that leads out, is replaced with a chest. Empty unused belt lanes remain in the config so lane numbers still identify
-the same physical lane. The curved input has the measured `bend-right-upstream` layout with version 3 capture; existing
+the same physical lane. The curved input has the measured `bend-right-upstream` layout with version 4 capture; existing
 files marked unsupported bend must be captured again, since changing a saved warning is not a capture.
 
 ## The config is automatic

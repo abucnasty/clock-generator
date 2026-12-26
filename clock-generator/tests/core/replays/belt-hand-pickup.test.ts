@@ -41,6 +41,7 @@ function take(config: Config, ticks: number[], read_at = ticks.at(-1) ?? 0): Tak
         lanes: answers.slice(ticks.length) as PartStock[],
     };
 }
+const ticksFrom = (start: number, count: number) => Array.from({ length: count }, (_, tick) => tick + start);
 const held = (hand: PartHand) => ({ item_name: hand.item, quantity: hand.quantity });
 const lengthsOf = (taken: Taken) => taken.build.inserters.find(i => i.id === INSERTER)!.belt_pickup!.lengths;
 /** A moving lane's key holds a hole: a stack it took from whole, not yet passed (the `:0` of BeltPickupLane.stateKey) */
@@ -71,19 +72,19 @@ describe("physical belt lane fallback on the core", () => {
         expect(held(input.hand)).toEqual({ item_name: { name: "accumulator", quality: "normal" }, quantity: 16 });
     });
 
-    for (const preferred of [1, 2] as const) it.each([0, 1])(`front underground entrance with the same item on both moving lanes: preferred=${preferred}, phase start=%i`, async start => {
+    for (const preferred of [1, 2] as const) it.each([{ start: 0, travel: 0 }, { start: 1, travel: 1 }])(`front underground entrance with the same item on both moving lanes: preferred=${preferred}, phase start=$start`, async ({ start, travel }) => {
         const config = await loadConfigFromFile(game_fixture_paths.FRONT_UNDERGROUND_ENTRANCE_SAME_ITEM_CONFIG);
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
         source.near_lane = preferred;
-        const input = take(config, [0, 1, 2, 3].map(tick => tick + start));
-        expect(input.takes).toEqual([4, 4, 4, 4]);
+        const input = take(config, ticksFrom(start, 4 + travel));
+        expect(input.takes).toEqual([...Array<number>(travel).fill(0), 4, 4, 4, 4]);
         expect(held(input.hand)).toEqual({ item_name: { name: "accumulator", quality: "normal" }, quantity: 16 });
         expect(hasHole(input.lanes[2 - preferred])).toBe(true);
 
         // A different item on the fallback lane cannot finish the accumulator hand.
         config.belts.find(belt => belt.id === 2)!.lanes[2 - preferred]!.ingredient = { name: "supercapacitor", quality: "normal" };
-        const mixed = take(config, [0, 1, 2, 3].map(tick => tick + start));
+        const mixed = take(config, ticksFrom(start, 4 + travel));
         expect(held(mixed.hand)).toEqual({ item_name: { name: "accumulator", quality: "normal" }, quantity: 12 });
     });
 
@@ -91,20 +92,20 @@ describe("physical belt lane fallback on the core", () => {
         { mirrored: false, preferred: 1, item: "accumulator" },
         { mirrored: true, preferred: 2, item: "supercapacitor" },
     ] as const) it.each([
-        { backedUp: false, start: 0, ticks: [0, 1, 3, 5] },
-        { backedUp: false, start: 1, ticks: [0, 1, 2, 4] },
-        { backedUp: true, start: 0, ticks: [0, 1, 2, 3] },
-    ])(`front underground entrance: mirrored=${mirrored}, lane ${preferred}, backedUp=$backedUp, phase start=$start`, async ({ backedUp, start, ticks }) => {
+        { backedUp: false, start: 0, travel: 0, grabs: [0, 1, 3, 5] },
+        { backedUp: false, start: 1, travel: 1, grabs: [0, 1, 3, 5] },
+        { backedUp: true, start: 0, travel: 0, grabs: [0, 1, 2, 3] },
+    ])(`front underground entrance: mirrored=${mirrored}, lane ${preferred}, backedUp=$backedUp, phase start=$start`, async ({ backedUp, start, travel, grabs }) => {
         const config = withEveryLaneEnd(await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_ENTRANCE, "config.json")), backedUp ? "dead_end" : "infinite");
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
         source.near_lane = preferred;
-        const input = take(config, Array.from({ length: ticks[ticks.length - 1] + 1 }, (_, tick) => tick + start));
-        expect(input.takes.flatMap((taken, tick) => taken ? [tick] : [])).toEqual(ticks);
+        const input = take(config, ticksFrom(start, travel + grabs.at(-1)! + 1));
+        expect(input.takes.flatMap((taken, tick) => taken ? [tick - travel] : [])).toEqual(grabs);
         expect(held(input.hand)).toEqual({ item_name: { name: item, quality: "normal" }, quantity: 16 });
         // Recipe order stays fixed across both mirroring states; it disagrees with the unmirrored lane 1.
         delete source.near_lane;
-        expect(held(take(config, [start]).hand)).toEqual({ item_name: { name: "supercapacitor", quality: "normal" }, quantity: 4 });
+        expect(held(take(config, ticksFrom(start, travel + 1)).hand)).toEqual({ item_name: { name: "supercapacitor", quality: "normal" }, quantity: 4 });
     });
 
     it.each([
