@@ -8,8 +8,9 @@ import { generateClockAlternatives } from "../crafting/alternatives/alternatives
 import { targetRateMaxOf } from "../crafting/plan/max-rate";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { importBlueprint, type ImportInputs } from "../import";
+import { askCorePart } from "../../tests/core/core-part";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
-import { insertersScopeProblem } from "./inserter-scope";
+import { insertersScopeProblem, siloDropRefusals, siloFillsWithUntakenCargo } from "./inserter-scope";
 import { pasteRefusals } from "./paste-refusals";
 import { ConfigSchema, type Config } from "./schema";
 
@@ -35,16 +36,47 @@ function imported(entities: object[]): { config: Config; suggestion: unknown } {
 }
 
 const machineText = (id: number) => `Machine ${id} drops straight into rocket silo 1. The clock generator cannot clock that yet.`;
-const DRILL_TEXT = "Drill 1 drops straight into rocket silo 1. The clock generator cannot clock that yet.";
 const machine = (id: number) => ({ entity: { kind: "machine", id }, inserter_ids: [], text: machineText(id), kind: "scope" });
-const DRILL = { entity: { kind: "drill", id: 1 }, inserter_ids: [], text: DRILL_TEXT, kind: "scope" };
 
-describe("an imported build whose machine or drill drops straight into a rocket silo", () => {
+const end = (type: "chest" | "machine" | "belt", id: number) => ({ type, id });
+const lanes = (item: string | null) => [1, 2].map(() => ({ ingredient: item === null ? null : itemRef(item), stack_size: 4 }));
+interface Build { drills?: number; fillers?: (string | [id: number | undefined, item: string])[]; machine?: boolean; silo?: object; takers?: number; more?: object }
+/** Silo 1 and what fills it: big mining drills on iron ore, inserters 11, 12, ... from a chest of one item each, and machine 2 */
+function built({ drills = 1, fillers = [], machine = false, silo = {}, takers = 1, more = {} }: Build): Config {
+    const rows = fillers.map((filler, k) => typeof filler === "string" ? { id: 11 + k, item: filler } : { id: filler[0], item: filler[1] });
+    return ConfigSchema.parse({
+        setpoint: { item: itemRef("iron-plate"), items_per_second: 0.25, copies: 1 },
+        machines: [{ id: 1, recipe: itemRef("iron-plate"), crafting_speed: 5, productivity: 0, prototype: "electric-furnace" },
+            ...(machine ? [{ id: 2, recipe: itemRef("iron-gear-wheel-recycling"), crafting_speed: 1, productivity: 0, prototype: "recycler", result_target: end("chest", 1) }] : [])],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: lanes("iron-plate") }],
+        chests: [{ id: 1, type: "rocket-silo", ...silo }, ...rows.map(({ item }, k) => ({ id: 21 + k, type: "infinity-chest", item_filter: [{ item_name: itemRef(item), request_count: 100 }] }))],
+        inserters: [...rows.map(({ id }, k) => ({ id, source: end("chest", 21 + k), sink: end("chest", 1), stack_size: 1 })),
+            ...Array.from({ length: takers }, (_, k) => ({ id: 1 + k, source: end("chest", 1), sink: end("machine", 1), stack_size: 1 })),
+            { id: 9, source: end("machine", 1), sink: end("belt", 1), stack_size: 1 }],
+        drills: { configs: Array.from({ length: drills }, (_, k) => ({ id: 1 + k, type: "big-mining-drill", mined_item_name: itemRef("iron-ore"), speed_bonus: 17.5, productivity: 80000, target: end("chest", 1) })) },
+        ...more,
+    });
+}
+const drillText = (id: number, which: string) => `Drill ${id} drops straight into rocket silo 1, which ${which}. The clock generator cannot clock that yet.`;
+const INGREDIENTS = "Inserter 11 fills with rocket part ingredients", MANY_DRILLS = "more than two drills fill";
+const DRILL_AND_ARM = "another drill and an inserter also fill", MANY_ARMS = "more than one inserter also fills";
+/** The same answer at the import, the live editor, Build check, Generate and the highest setpoint */
+function refusedEverywhere(config: Config, sentences: string[]) {
+    const text = sentences.join(" ");
+    expect(pasteRefusals(config).map(refusal => refusal.text)).toEqual(sentences);
+    expect(insertersScopeProblem(config)).toBe(text);
+    expect(() => validateConfig(config)).toThrow(new Error(text));
+    expect(() => generateClockAlternatives(config, { logger: quiet })).toThrow(new Error(text));
+    expect(targetRateMaxOf(config)).toBeNull();
+}
+/** What the engine says of the build when it is asked past the refusals above */
+const engineOf = (config: Config) => () => askCorePart({ ...config, drills: { configs: config.drills!.configs.map(drill => ({ ...drill, overrides: { enable_control: { mode: "ALWAYS" } } })) } }, [{ tick: {} }]);
+
+describe("an imported build whose machine drops straight into a rocket silo", () => {
     it.each([
         { name: "a machine", entities: [silo, ...recycler(10, 1, "iron-gear-wheel")], refusals: [machine(1)] },
         { name: "a machine whose results the silo's recipe takes", entities: [silo, ...recycler(10, 1, "scrap")], refusals: [machine(1)] },
-        { name: "a drill", entities: [silo, drill], refusals: [DRILL] },
-        { name: "two machines and a drill", entities: [silo, drill, ...recycler(10, 1, "scrap"), ...recycler(20, -2, "iron-gear-wheel")], refusals: [machine(1), machine(2), DRILL] },
+        { name: "two machines, and not the drill beside them", entities: [silo, drill, ...recycler(10, 1, "scrap"), ...recycler(20, -2, "iron-gear-wheel")], refusals: [machine(1), machine(2)] },
     ])("is refused in the same words at the import, Build check and Generate, and gets no highest setpoint: $name", ({ entities, refusals }) => {
         const { config, suggestion } = imported(entities);
         const text = refusals.map(refusal => refusal.text).join(" ");
@@ -58,10 +90,10 @@ describe("an imported build whose machine or drill drops straight into a rocket 
 
     it("lists the machines before the drills, each by its id, whatever the order of the rows", () => {
         const { config } = imported([silo, drill, ...recycler(10, 1, "scrap"), ...recycler(20, -2, "iron-gear-wheel")]);
-        const second = { ...config.drills!.configs[0], id: 2 };
-        const turned = { ...config, machines: [...config.machines].reverse(), drills: { configs: [second, ...config.drills!.configs] } };
+        const [first] = config.drills!.configs;
+        const turned = { ...config, machines: [...config.machines].reverse(), drills: { configs: [3, 2, 1].map(id => ({ ...first, id })) } };
         expect(pasteRefusals(turned).map(refusal => refusal.entity)).toEqual([
-            { kind: "machine", id: 1 }, { kind: "machine", id: 2 }, { kind: "drill", id: 1 }, { kind: "drill", id: 2 }]);
+            { kind: "machine", id: 1 }, { kind: "machine", id: 2 }, { kind: "drill", id: 1 }, { kind: "drill", id: 2 }, { kind: "drill", id: 3 }]);
     });
 
     it("keeps the build's other refusals: after the sentence, and in the list of the import", () => {
@@ -82,5 +114,97 @@ describe("an imported build whose machine or drill drops straight into a rocket 
         expect(config.inserters.map(arm => [arm.source.type, arm.sink.type])).toEqual([["chest", "chest"], ["chest", "chest"]]);
         expect(pasteRefusals(config)).toEqual([]);
         expect(insertersScopeProblem(config)).toBeNull();
+    });
+});
+
+describe("a mining drill that drops straight into a rocket silo", () => {
+    it.each<{ name: string; build: Build }>([
+        { name: "one drill", build: {} },
+        { name: "one drill, with two inserters that take items out", build: { takers: 2 } },
+        { name: "two drills", build: { drills: 2 } },
+        { name: "one drill and one inserter that brings cargo", build: { fillers: ["iron-plate"] } },
+        { name: "one drill and rocket fuel, which is cargo for a rare recipe", build: { fillers: ["rocket-fuel"], silo: { recipe_quality: "rare" } } },
+    ])("is accepted at the import, the live editor and Build check, and by the engine: $name", ({ build }) => {
+        const config = built(build);
+        expect(pasteRefusals(config)).toEqual([]);
+        expect(insertersScopeProblem(config)).toBeNull();
+        expect(() => validateConfig(config)).not.toThrow();
+        expect(engineOf(config)).not.toThrow();
+        // the ordinary calculation, as for the same build around a car
+        expect(targetRateMaxOf(config)).toEqual(targetRateMaxOf({ ...config, chests: config.chests!.map(chest => chest.id === 1 ? { id: 1, type: "car" } : chest) }));
+    });
+
+    const silo_input = /chest:1: .*into a rocket silo's input slots \(not ported\)/, other_fillers = "chest:1: a drill placing into a rocket silo with other fillers than one drill or one inserter (not ported)";
+    it.each<{ name: string; build: Build; which: string; drills?: number; engine: string | RegExp }>([
+        { name: "an inserter that brings rocket part ingredients", build: { fillers: ["rocket-fuel"] }, which: INGREDIENTS, engine: silo_input },
+        { name: "ingredients, which come before the count of the drills", build: { drills: 3, fillers: ["iron-plate", [7, "rocket-fuel"], [5, "low-density-structure"]] }, which: INGREDIENTS.replace("11", "5"), drills: 3, engine: /not ported/ },
+        { name: "three drills", build: { drills: 3 }, which: MANY_DRILLS, drills: 3, engine: other_fillers },
+        { name: "three drills and an inserter", build: { drills: 3, fillers: ["iron-plate"] }, which: MANY_DRILLS, drills: 3, engine: other_fillers },
+        { name: "two drills and an inserter", build: { drills: 2, fillers: ["iron-plate"] }, which: DRILL_AND_ARM, drills: 2, engine: other_fillers },
+        { name: "two drills and two inserters", build: { drills: 2, fillers: ["iron-plate", "copper-plate"] }, which: DRILL_AND_ARM, drills: 2, engine: other_fillers },
+        { name: "two inserters", build: { fillers: ["iron-plate", "copper-plate"] }, which: MANY_ARMS, engine: other_fillers },
+    ])("is refused in the same words everywhere, and by the engine, beside $name", ({ build, which, drills = 1, engine }) => {
+        const config = built(build);
+        refusedEverywhere(config, Array.from({ length: drills }, (_, k) => drillText(1 + k, which)));
+        expect(engineOf(config)).toThrow(engine);
+    });
+
+    it("is not named beside a machine, unless its own fillers refuse it", () => {
+        refusedEverywhere(built({ machine: true }), [machineText(2)]);
+        refusedEverywhere(built({ machine: true, fillers: ["iron-plate", "copper-plate"] }), [machineText(2), drillText(1, MANY_ARMS)]);
+        expect(engineOf(built({ machine: true }))).toThrow("chest:1: a machine placing into a rocket silo (not ported)");
+    });
+
+    it("counts an inserter without a number as its place in the list, and one that carries nothing", () => {
+        const { inserters, ...config } = built({ fillers: ["iron-plate", "rocket-fuel"] });
+        const unnumbered = inserters.map(({ id: _, ...inserter }) => inserter);
+        expect(insertersScopeProblem({ ...config, inserters: unnumbered })).toBe(drillText(1, INGREDIENTS.replace("11", "2")));
+        const idle = { id: 30, source: end("belt", 2), sink: end("chest", 1), stack_size: 1 };
+        const empty_belt = built({ fillers: ["iron-plate"], more: { belts: [...config.belts, { id: 2, type: "turbo-transport-belt", lanes: lanes(null) }] } });
+        expect(pasteRefusals({ ...empty_belt, inserters: [...empty_belt.inserters, idle] })[0].text).toBe(drillText(1, MANY_ARMS));
+    });
+
+    it.each([
+        { name: "a chest that another inserter fills", chests: [{ id: 21, type: "car" }, { id: 22, type: "infinity-chest", item_filter: [{ item_name: itemRef("rocket-fuel"), request_count: 9 }] }], feeds: [[end("chest", 22), end("chest", 21)]] },
+        { name: "a chest that holds it at the start", chests: [{ id: 21, type: "car", contents: [{ slot: 1, item: itemRef("rocket-fuel"), count: 1 }] }], feeds: [] },
+        { name: "a machine", source: end("machine", 3), chests: [], feeds: [] },
+        { name: "a lane of a belt", source: end("belt", 2), chests: [], feeds: [] },
+    ])("knows an ingredient that comes from $name, and leaves it out where the filter does", ({ source = end("chest", 21), chests, feeds }) => {
+        const base = built({});
+        const config = (filter: object) => ({ ...base, chests: [...base.chests!, ...chests] as Config["chests"],
+            machines: [...base.machines, { id: 3, recipe: itemRef("rocket-fuel"), crafting_speed: 1, productivity: 0 }] as Config["machines"],
+            belts: [...base.belts, { id: 2, type: "turbo-transport-belt", lanes: [lanes("rocket-fuel")[0], lanes("iron-plate")[1]] }] as Config["belts"],
+            inserters: [...base.inserters, { id: 11, source, sink: end("chest", 1), stack_size: 1, ...filter },
+                ...feeds.map(([from, to], k) => ({ id: 12 + k, source: from, sink: to, stack_size: 1 }))] as Config["inserters"] });
+        const fuel = [itemRef("rocket-fuel")];
+        expect(siloDropRefusals(config({})).map(refusal => refusal.text)).toEqual([drillText(1, INGREDIENTS)]);
+        expect(siloDropRefusals(config({ filters: fuel, filter_mode: "blacklist" }))).toEqual([]);
+        expect(siloDropRefusals(config({ filters: [itemRef("iron-plate")] }))).toEqual([]);
+    });
+
+    it.each([
+        { name: "the target machine takes from the silo", fills: true, more: [] },
+        { name: "the target machine takes from another chest and puts products into the silo", fills: true, silo_feeds_target: false, more: [{ id: 30, source: end("machine", 1), sink: end("chest", 1), stack_size: 1 }] },
+        { name: "the silo has nothing to do with the target", fills: false, silo_feeds_target: false, more: [] },
+        { name: "an inserter takes the copper plates out", fills: false, more: [{ id: 30, source: end("chest", 1), sink: end("belt", 1), filters: [itemRef("copper-plate")], stack_size: 1 }] },
+        { name: "the filters of the taker leave the copper plates out", fills: true, more: [{ id: 30, source: end("chest", 1), sink: end("belt", 1), filters: [itemRef("iron-ore")], stack_size: 1 }] },
+    ])("says that copper plates fill the silo in the end: $fills, where $name", ({ fills, silo_feeds_target = true, more }) => {
+        const config = built({ fillers: ["copper-plate"] });
+        const inserters = config.inserters.map(row => row.id === 1 && !silo_feeds_target ? { ...row, source: end("chest", 40) } : row);
+        const ore = { id: 40, type: "infinity-chest", item_filter: [{ item_name: itemRef("iron-ore"), request_count: 100 }] };
+        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, chests: [...config.chests!, ore], inserters: [...inserters, ...more] }))).toBe(fills);
+    });
+
+    it("does not throw on a build that the editor has half made", () => {
+        const none = { name: "", quality: "normal" }, unknown = { name: "no-such-thing", quality: "normal" };
+        const { drills, chests, machines, ...rest } = built({ fillers: ["iron-plate"] });
+        for (const item of [none, unknown] as ReturnType<typeof itemRef>[]) {
+            const half = { ...rest, drills: { configs: drills!.configs.map(drill => ({ ...drill, mined_item_name: item })) },
+                machines: machines.map(row => ({ ...row, recipe: item })),
+                chests: chests!.map(chest => chest.type === "infinity-chest" ? { ...chest, item_filter: [{ item_name: item, request_count: 1 }] } : { ...chest, contents: [{ item, count: 1 }] }) } as Config;
+            expect(siloDropRefusals(half)).toEqual([]);
+            expect(siloDropRefusals({ ...half, chests: [half.chests![0]] })).toEqual([]);
+            expect(siloDropRefusals({ ...half, inserters: [...half.inserters, ...half.inserters] }).map(refusal => refusal.text)).toEqual([drillText(1, MANY_ARMS)]);
+        }
     });
 });

@@ -2,6 +2,7 @@ import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-
 import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
+import { siloFillsWithUntakenCargo } from '../../config/inserter-scope';
 import { InserterClock, ownWindowClocks, unplannedInserterClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
@@ -166,7 +167,8 @@ export function firstClockSpan(
     // This is an observed physical-counter span. Recurrence remains the independent long-run check's judgment.
     const { repeat_window_cycles: _window_cycles, repeat_output_items: _items, export_shortfalls: _shortfalls, ...measurement } = run.stability_check;
     const stability_check = { ...measurement,
-        holds: judged.holds && shortfalls.length === 0,
+        // judged anew from the counter's items, so the fact of the build that no run shows is asked again (core-result.ts)
+        holds: judged.holds && shortfalls.length === 0 && !siloFillsWithUntakenCargo(config),
         actual_output_items: judged.output_items_per_window_cycle,
         observation_span: judged.observation_span,
         ...(shortfalls.length > 0 && { export_shortfalls: shortfalls }),

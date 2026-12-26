@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigSchema, type Config } from '../../config/schema';
+import { itemRef } from '../../data/item-ref';
+import { generateClockForConfig, generateClockWithSwingBackoff } from '../generate/generate-clock';
+import { generateClockAlternatives } from './alternatives';
+
+const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
+const chest = (id: number) => ({ type: 'chest', id }), machine = (id: number) => ({ type: 'machine', id }), belt = (id: number) => ({ type: 'belt', id });
+const stack = (source: object, sink: object, more = {}) => ({ source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, ...more });
+const lanes = (id: number, item: string, taken?: number) => ({ id, type: 'turbo-transport-belt', ...(taken && { strategy: 'export' }),
+    lanes: [1, 2].map(() => ({ ingredient: itemRef(item), stack_size: 4, ...(taken && { consumption_per_second: taken }) })) });
+const furnace = (id: number, item = 'iron-plate') => ({ id, recipe: itemRef(item), crafting_speed: 86.18, productivity: 50, prototype: 'electric-furnace' });
+const drill = (id: number, ore: string, productivity = 80000, silo = 1) =>
+    ({ id, type: 'big-mining-drill', mined_item_name: itemRef(ore), speed_bonus: 17.5, productivity, target: chest(silo) });
+const supply = (id: number, item: string) => ({ id, type: 'infinity-chest', item_filter: [{ item_name: itemRef(item), request_count: 200 }] });
+const silo = { id: 1, type: 'rocket-silo' };
+const plates = supply(2, 'copper-plate'), PLATES_IN = stack(chest(2), chest(1));
+
+/** Drills into silo 1, which two furnaces on iron plates empty, with the inserters `more` as the fifth and on */
+const build = (items_per_second: number, { drills = [drill(1, 'iron-ore')], chests = [], more = [], belts = [], machines = [furnace(1), furnace(2)] }:
+    { drills?: object[]; chests?: object[]; more?: object[]; belts?: object[]; machines?: object[] } = {}): Config => ConfigSchema.parse({
+    setpoint: { item: itemRef('iron-plate'), items_per_second, copies: 1 }, machines, drills: { configs: drills }, chests: [silo, ...chests],
+    belts: [lanes(1, 'iron-plate'), ...belts],
+    inserters: [stack(chest(1), machine(1)), stack(chest(1), machine(2)), stack(machine(1), belt(1)), stack(machine(2), belt(1)), ...more],
+});
+const clocksOf = (config: Config) => {
+    const made = generateClockAlternatives(config, { logger: quiet });
+    return { ...made, selected: made.alternatives[made.selected_index] };
+};
+const START_DECIDES = 'does not keep it up from every start';
+
+describe('a clock for a drill into a rocket silo that inserters empty', () => {
+    it.each([
+        { name: 'iron ore, of which 500 fit', fits: 500, taken: 128, window: 1, config: build(80) },
+        { name: 'tungsten ore, of which 100 fit', fits: 100, taken: 64, window: 2, config: ConfigSchema.parse({
+            setpoint: { item: itemRef('tungsten-carbide'), items_per_second: 10, copies: 1 }, chests: [silo, supply(2, 'carbon')], belts: [lanes(1, 'tungsten-carbide')],
+            machines: [{ id: 1, recipe: itemRef('tungsten-carbide'), crafting_speed: 20, productivity: 50, prototype: 'assembling-machine-3' }],
+            inserters: [stack(chest(1), machine(1)), stack(chest(2), machine(1)), stack(machine(1), belt(1))], drills: { configs: [drill(1, 'tungsten-ore')] } }) },
+    ])('opens the drill just before the takers: $name', ({ fits, taken, window, config }) => {
+        const { selected } = clocksOf(config);
+        expect(selected.verdict).toBe('stable');
+        expect(selected.assessment.items_per_second).toBeCloseTo(config.setpoint.items_per_second as number, 6);
+        // one opening refills what a window cycle takes, as that is less than the silo holds
+        expect(taken).toBeLessThan(fits);
+        const { 'drill:1': open, 'inserter:1': takes } = selected.result.clock_windows;
+        const first_take = Math.min(...takes.map(range => range.start));
+        expect(open).toEqual([{ start: first_take - window, end: first_take - 1 }]);
+        expect(selected.result.chest_drills).toMatchObject([{ enabled_ticks: window }]);
+    }, 60_000);
+
+    it('leaves the drill always enabled, with the reason, where a window cycle takes more tungsten ore than the silo holds', () => {
+        const { selected } = clocksOf(ConfigSchema.parse({
+            setpoint: { item: itemRef('tungsten-carbide'), items_per_second: 40, copies: 1 }, chests: [silo, supply(2, 'carbon')], belts: [lanes(1, 'tungsten-carbide')],
+            machines: [{ id: 1, recipe: itemRef('tungsten-carbide'), crafting_speed: 60, productivity: 50, prototype: 'assembling-machine-3' }],
+            inserters: [stack(chest(1), machine(1)), stack(chest(1), machine(1)), stack(chest(2), machine(1)), stack(machine(1), belt(1))], drills: { configs: [drill(1, 'tungsten-ore')] } }));
+        expect(selected.verdict).toBe('stable');
+        expect(selected.result.chest_drills).toMatchObject([{ enabled_ticks: null, always_enabled_because: { kind: 'needs-whole-period' } }]);
+    }, 60_000);
+
+    it.each([
+        { filler: 'a second drill', because: { kind: 'other-drill', drill_number: 2, item: itemRef('iron-ore') }, more: { drills: [drill(1, 'iron-ore'), drill(2, 'iron-ore')] } },
+        { filler: 'an inserter', because: { kind: 'filler', inserter_number: 5, item: itemRef('iron-ore') }, more: { chests: [supply(2, 'iron-ore')], more: [PLATES_IN] } },
+    ])('keeps the stable clock, with the drill always enabled, where $filler brings the same ore', ({ because, more }) => {
+        const { selected } = clocksOf(build(40, more));
+        expect(selected.verdict).toBe('stable');
+        expect(selected.result.chest_drills?.[0].always_enabled_because).toEqual(because);
+    }, 60_000);
+});
+
+describe('two cargoes that share the weight of one silo', () => {
+    // in the simulator the plates fill the silo, and the furnaces stop: at 40 a second after 57 minutes, at 20 after 113
+    it.each([
+        { name: 'copper plates by an inserter, 40 a second', config: build(40, { chests: [plates], more: [PLATES_IN] }) },
+        { name: 'copper plates by an inserter, 20 a second', config: build(20, { chests: [plates], more: [PLATES_IN] }) },
+        { name: 'copper plates by an inserter, 13 a second, whose window cycle is no whole number of ticks', config: build(13, { chests: [plates], more: [PLATES_IN] }) },
+        { name: 'copper plates that go through a car', config: build(40, { chests: [{ id: 2, type: 'car' }, supply(3, 'copper-plate')], more: [PLATES_IN, stack(chest(3), chest(2))] }) },
+        { name: 'copper ore by a second drill', config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
+    ])('calls no clock stable where nobody takes one of them out: $name', ({ config }) => {
+        const { alternatives, selected, why_not_stable } = clocksOf(config);
+        expect(alternatives.map(clock => clock.verdict)).toEqual(alternatives.map(() => 'unstable'));
+        expect(alternatives.some(clock => clock.ranking.meets_target_rate || clock.result.stability_check.holds || clock.result.stability_check.as_built?.holds)).toBe(false);
+        expect(selected.assessment).toMatchObject({ holds: false, disturbance_trial: null });
+        expect(selected.assessment.items_per_second).toBeCloseTo(config.setpoint.items_per_second as number, 6);
+        expect(why_not_stable).toMatchObject({ cause: 'nothing holds', message: expect.stringContaining(START_DECIDES) });
+    }, 60_000);
+
+    it.each([{ verify_as_built: false }, { verify_as_built: true }])('nor a clock made on its own: %o', options => {
+        const config = build(40, { chests: [plates], more: [PLATES_IN] });
+        for (const generate of [generateClockForConfig, generateClockWithSwingBackoff]) {
+            // the second time from the runs that the first one kept
+            for (const time of [1, 2]) expect(generate(config, { ...options, logger: quiet }).stability_check.holds, `${generate.name} ${time}`).toBe(false);
+        }
+    }, 60_000);
+
+    it.each([
+        { name: 'the plates are one plate in a car', more: { chests: [{ id: 2, type: 'car', contents: [{ slot: 1, item: itemRef('copper-plate'), count: 1 }] }], more: [PLATES_IN] } },
+        { name: 'they go into another silo, which the target does not need', more: { chests: [plates, { id: 7, type: 'rocket-silo' }],
+            drills: [drill(1, 'iron-ore'), drill(2, 'iron-ore', 80000, 7)], more: [stack(chest(2), chest(7))] } },
+        { name: 'an inserter takes the second ore out', more: { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 6000)], belts: [lanes(2, 'copper-ore', 1)],
+            more: [stack(chest(1), belt(2), { filters: [itemRef('copper-ore')] })] } },
+    ])('keeps the stable clock where $name', ({ more }) => {
+        expect(clocksOf(build(40, more)).selected).toMatchObject({ verdict: 'stable', assessment: { holds: true } });
+    }, 60_000);
+
+    it('gives another reason, and not this one, where an inserter takes the plates out and does not get enough', () => {
+        const { why_not_stable } = clocksOf(build(40, { chests: [plates], belts: [lanes(2, 'copper-plate', 20)],
+            more: [PLATES_IN, stack(chest(1), belt(2), { filters: [itemRef('copper-plate')] })] }));
+        expect(why_not_stable).toMatchObject({ cause: 'export belt short', message: expect.not.stringContaining(START_DECIDES) });
+    }, 60_000);
+
+    // the warm-up waits for a machine whose cargo finds no room in the silo (prepare_ticks), and ends with this error
+    it.each([
+        { name: 'two ores', config: { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore')], machines: [furnace(1), furnace(2, 'copper-plate')] } },
+        { name: 'ore and plates', config: { chests: [plates], more: [PLATES_IN], machines: [furnace(1), { ...furnace(2, 'copper-cable'), prototype: 'assembling-machine-3' }] } },
+    ])('makes no clock, and ends, where furnaces take both out: $name', ({ config }) => {
+        const base = build(40, config);
+        const both = { ...base, belts: [...base.belts, ConfigSchema.parse({ ...base, belts: [lanes(2, config.machines[1].recipe.name)] }).belts[0]],
+            inserters: base.inserters.map((inserter, index) => index === 3 ? { ...inserter, sink: { ...inserter.sink, id: 2 } } : inserter) };
+        expect(() => generateClockAlternatives(both, { logger: quiet })).toThrow('Simulation exceeded 1,000,000 ticks without reaching ready state');
+    }, 60_000);
+});

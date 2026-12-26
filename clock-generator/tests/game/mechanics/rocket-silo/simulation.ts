@@ -18,7 +18,8 @@ export function configOfCell(cell: SiloCell): unknown {
         machines: [{id: 1, recipe: {name: "iron-gear-wheel", quality: "normal"}, crafting_speed: 1, productivity: 0}],
         belts: cell.belt ? [{id: 1, type: "turbo-transport-belt", lanes: [true, !cell.belt.near_lane_only].map(filled => filled
             ? {ingredient: itemRef("iron-plate"), stack_size: 4, lane_end: {kind: "dead_end"}} : {ingredient: null, stack_size: 4})}] : [],
-        ...(cell.drill && {drills: {configs: [{id: 1, type: "big-mining-drill", mined_item_name: itemRef("iron-ore"), speed_bonus: 5, productivity: 70, target: {type: "chest", id: 1}}]}}),
+        ...(cell.drill && {drills: {configs: [{id: 1, type: "big-mining-drill", mined_item_name: itemRef("iron-ore"), speed_bonus: 5, productivity: 70,
+            overrides: {enable_control: {mode: "ALWAYS"}}, target: {type: "chest", id: 1}}]}}),
         chests: [{type: "rocket-silo", id: 1}, ...inserters.flatMap(({source}, k) => source === "belt" ? [] : [source === "silo"
             ? {type: "infinity-chest", id: 10 + k, item_filter: [], remove_unfiltered_items: true}
             : {type: "infinity-chest", id: 10 + k, item_filter: [{item_name: itemRef(source.chest), request_count: 200}]}])],
@@ -35,7 +36,7 @@ export function configOfCell(cell: SiloCell): unknown {
  */
 export function simulateCell(cell: SiloCell, from: number, to: number, order?: number): SimulatedRow[] {
     const inserters = cell.inserters ?? [];
-    const items = [...new Set([...(cell.cargo ?? []).map(([item]) => item), ...inserters.flatMap(({source}) => source === "belt" ? ["iron-plate"] : source === "silo" ? [] : [source.chest])])];
+    const items = [...new Set([...(cell.cargo ?? []).map(([item]) => item), ...(cell.drill ? ["iron-ore"] : []), ...inserters.flatMap(({source}) => source === "belt" ? ["iron-plate"] : source === "silo" ? [] : [source.chest])])];
     // the cargo is taken out item by item, so what it holds in the order's row is read from a run up to there
     const leaves = order === undefined ? "" : simulateCell(cell, from, order).at(-1)!.cargo;
     const gate = (k: number, enabled: boolean): PartStep => ({control: {inserter: `inserter:${k + 1}`, enabled, looks_ahead: true, game_clock: false}});
