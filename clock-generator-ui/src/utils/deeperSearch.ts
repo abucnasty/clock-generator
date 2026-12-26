@@ -10,6 +10,9 @@ export const DEEPER_SEARCH_KEEP_ON = 'Always search deeper for this build';
 
 export const DEEPER_SEARCH_KEEP_ON_NOTE = 'With Search deeper, also turns on "Search for fewer wakeups" in Advanced.';
 
+/** Said when Search deeper turns that switch on: with no Undo, which would put the results of its run out of date */
+export const DEEPER_SEARCH_KEPT_ON = 'Search for fewer wakeups is on for this build.';
+
 /** Said while a run that searches deeper goes */
 export const DEEPER_SEARCH_SEARCHING = 'Searching deeper… this can take several times longer.';
 

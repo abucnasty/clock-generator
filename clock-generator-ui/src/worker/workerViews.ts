@@ -1,6 +1,6 @@
-import { ItemSet, proofRequested } from 'clock-generator/light';
+import { proofRequested, sameItem } from 'clock-generator/light';
 import type { SetpointReason } from 'clock-generator/light';
-import type { ClockAlternativeRun, ClockInsight, Config, FluidModelError, LocalFeedEntry, MachineToName, SearchRangeEdge } from 'clock-generator/browser';
+import type { CheckedLanes, ClockAlternativeRun, ClockInsight, Config, FluidModelError, LocalFeedEntry, MachineToName, SearchRangeEdge } from 'clock-generator/browser';
 import type { z } from 'zod';
 import { laneTakersOf } from '../utils/laneTakers';
 import type { GameNames } from '../utils/gameNames';
@@ -66,6 +66,8 @@ function fuelViewOf(clock_generator: WorkerClockGenerator, result: ClockAlternat
         run: view ? {
             window_cycles: view.window_cycles,
             durationTicks: view.duration_ticks,
+            // the engine leaves it out where the clocks start again with the run
+            clockTickAtStart: view.clock_tick_at_start ?? 0,
             fuelSwingsRecorded: view.fuel_swings_recorded,
             ranOutOfFuel: view.ran_out_of_fuel,
             levels: view.fuel_levels,
@@ -86,6 +88,19 @@ function localFeedsOf(clock_generator: WorkerClockGenerator, config: Config): Lo
         console.error('The feeds of each copy could not be read', error);
         return [];
     }
+}
+
+/**
+ * Whether the check of the lanes the copies share ran every drop onto a belt where the build states it: in `output_belt`, or
+ * in `output_lines`, whose drops can each fall back to a belt of their own (every status but `graph`)
+ */
+function ranDropsOnBelt(checked: CheckedLanes | null | undefined, config: Config, inserter_ids: number[], output_inserter_ids: string[]): boolean {
+    if (!checked?.line.run_with_copies) return false;
+    if (config.output_belt !== undefined) {
+        return checked.line.output_belt !== null && inserter_ids.every(id => output_inserter_ids.includes(`inserter:${id}`));
+    }
+    const on_lines = new Set(checked.output_lines_statuses?.filter(it => it.status === 'graph').map(it => `${it.inserter}/${it.copy}`));
+    return inserter_ids.every(id => Array.from({ length: Math.ceil(config.setpoint.copies) }, (_, copy) => `${id}/${copy + 1}`).every(key => on_lines.has(key)));
 }
 
 export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config, keep_proof_replay = false): ClockAlternativeRunView | null {
@@ -138,18 +153,20 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
                 laneTakers: laneTakersOf(config),
                 machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
                     inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
+                // the engine's looping ingredients (`Machine.looping_ingredients`): a craft makes at least as much as it takes
                 kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
-                    const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
-                        ?? clock_generator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
-                    return facts.inputs.filter(input => outputs.has(input.item_name))
+                    const outputs = facts.outputs ?? [{ item_name: facts.output_item, amount_per_craft: facts.output_per_craft }];
+                    return facts.inputs.filter(input => outputs.some(output => sameItem(output.item_name, input.item_name) && output.amount_per_craft >= input.amount_per_craft))
                         .map(input => ({ machineId: entity_id, item: input.item_name,
                             items: config.overrides?.kick_start_items ?? clock_generator.DEFAULT_KICK_START_ITEMS }));
                 }),
                 outputDrops: [...new Set(config.inserters.filter(ins => ins.sink.type === 'belt').map(ins => ins.sink.id))]
                     .map(belt_id => {
                         const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === belt_id);
-                        return { beltId: belt_id, inserterIds: inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1),
-                            mode: inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? 'shared-lanes' as const : 'free-lane' as const };
+                        const inserter_ids = inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1);
+                        return { beltId: belt_id, inserterIds: inserter_ids,
+                            mode: inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? 'shared-lanes' as const
+                                : ranDropsOnBelt(alternative.checked_lanes, config, inserter_ids, output_inserter_ids) ? 'checked-belt' as const : 'free-lane' as const };
                     }),
                 overrides: config.overrides,
                 machineFuel: config.machines.flatMap(machine => machine.fuel === undefined ? [] : [{ machineId: machine.id, fuel: machine.fuel }]),

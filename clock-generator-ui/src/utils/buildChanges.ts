@@ -1,5 +1,6 @@
+import { copyOffsetText } from './copyOffset';
 import { formatCopies, formatRateText, formatRateValue } from './numberText';
-import { itemLabel as defaultItemLabel, sameItem, withoutPastedBuild, type ItemRef, type LabelKind } from 'clock-generator/light';
+import { buildKeyOf, itemLabel as defaultItemLabel, sameItem, withoutPastedBuild, type ItemRef, type LabelKind } from 'clock-generator/light';
 import { productKindOf } from './fluids';
 import type { Config } from 'clock-generator/browser';
 import type { ChestType } from 'clock-generator/light';
@@ -30,6 +31,9 @@ const OWN_OVERRIDES = ['search_for_fewer_wake_ups'];
 
 /** The parts of a config this file names a change in; anything else that changed is "other settings" */
 const NAMED_PARTS = ['setpoint', 'machines', 'inserters', 'belts', 'chests', 'drills', 'overrides'];
+
+/** The parts of the setpoint with words of their own; a change in any other is "other settings" too */
+const NAMED_SETPOINT_PARTS = ['item', 'items_per_second', 'copies', 'copy_offset', 'counts'];
 
 /** A lane's stated end in the change list's words */
 const END_TEXT: Record<string, string> = { dead_end: 'Dead end', infinite: 'Infinite', unknown: 'Unknown' };
@@ -85,9 +89,9 @@ function entityChanges(kind: LabelKind, many: string, generated: { id?: number }
 
 /**
  * What changed in the build since the clocks were made for `generated`, in the form's words and in the form's order:
- * "Recipe (logistic-science-pack → automation-science-pack)", "Items per second (240 → 200)", "Copies (1 → 2)", "Counts (Items made → Items destroyed)", then
+ * "Recipe (logistic-science-pack → automation-science-pack)", "Items per second (240 → 200)", "Copies (1 → 2)", "Next copy stands (3 tiles south → 4 tiles south)", "Counts (Items made → Items destroyed)", then
  * per kind of entity (a drill's productivity is its own) with the lane ends that changed after the belts, drills turned on or off, the deeper search, the other overrides, and
- * "other settings" for anything else. The pasted blueprint kept with a build is no change of it. `itemLabel` gives an item's game name.
+ * "other settings" for anything else: two builds with different keys have at least one change. The pasted blueprint kept with a build is no change of it. `itemLabel` gives an item's game name.
  */
 export function buildChangesOf(generated_config: Config, current_config: Config, itemLabel: (item: ItemRef) => string = defaultItemLabel): string[] {
     const generated = withoutPastedBuild(generated_config);
@@ -112,6 +116,10 @@ export function buildChangesOf(generated_config: Config, current_config: Config,
     }
     if (before.copies !== after.copies) {
         changes.push(`Copies (${formatCopies(before.copies)} → ${formatCopies(after.copies)})`);
+    }
+    if (!same(before.copy_offset, after.copy_offset)) {
+        const text = (offset: typeof after.copy_offset) => offset === undefined ? NOT_STATED : copyOffsetText(offset);
+        changes.push(`Next copy stands (${text(before.copy_offset)} → ${text(after.copy_offset)})`);
     }
     if (countsOf(before) !== countsOf(after)) {
         changes.push(`${COUNTS_TEXT.label} (${countsLabel(countsOf(before))} → ${countsLabel(countsOf(after))})`);
@@ -140,8 +148,9 @@ export function buildChangesOf(generated_config: Config, current_config: Config,
     if (!same(otherOverrides(generated), otherOverrides(current))) {
         changes.push('Advanced Overrides');
     }
-    const rest = (config: Config) => Object.fromEntries(Object.entries(config).filter(([key]) => !NAMED_PARTS.includes(key)));
-    if (!same(rest(generated), rest(current))) {
+    const without = (part: object, named: string[]) => Object.fromEntries(Object.entries(part).filter(([key]) => !named.includes(key)));
+    const rest = (config: Config) => [without(config, NAMED_PARTS), without(config.setpoint, NAMED_SETPOINT_PARTS)];
+    if (!same(rest(generated), rest(current)) || (changes.length === 0 && buildKeyOf(generated) !== buildKeyOf(current))) {
         changes.push('other settings');
     }
     return changes;

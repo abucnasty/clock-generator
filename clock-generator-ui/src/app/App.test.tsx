@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { planAdmission } from '@/test/planAdmission';
-import { act, cleanup, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, isInaccessible, render, screen, waitFor, within } from '@testing-library/react';
 import { ConfigSchema, type Config, type ConfigValidation } from 'clock-generator/browser';
 import { itemRef as fixtureItem, reasonString, recipeRef, sameItem } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +22,7 @@ import type { ResultsStore } from '@/features/results/storage/keptResults';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { encodeShareLink } from '@/test/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
-import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
+import type { EngineAnswers, EngineQuery, PlannedResponse, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { partOf } from '@/test/testPart';
 
@@ -40,6 +40,7 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let answerQuery: ((query: EngineQuery) => Promise<unknown>) | undefined;
 let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
 let planned_view: ClockAlternativeView | undefined;
+let planned_tasks: PlannedResponse['tasks'] = [];
 const saveClock = vi.hoisted(() => vi.fn());
 let failPlan: ((message?: string) => void) | undefined;
 let finishProof: (() => void) | undefined;
@@ -86,7 +87,7 @@ vi.mock('@/worker/engineClient', () => ({
                     if (planned_view) {
                         send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
                             context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
-                            assumptions: { startDependenceRequested: false }, tasks: [] });
+                            assumptions: { startDependenceRequested: false }, tasks: planned_tasks });
                         send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [planned_view] } });
                     }
                 }
@@ -138,6 +139,7 @@ beforeEach(() => {
     sessionStorage.clear();
     answerQuery = undefined;
     planned_view = undefined;
+    planned_tasks = [];
     validate = request => ({ type: 'validated', requestId: request.requestId, validation: VALIDATION });
     validateBuild.mockClear();
     planBuild.mockClear();
@@ -394,6 +396,23 @@ if (part === 'main') it('leaves a new build without clocks when Undo returns fro
     expect(activeBuild()).toBe(blank);
     await showResults();
     expect(clockName()).toBeNull();
+});
+
+if (part === 'main') it('says that Search deeper turned on a setting of the build, and offers no Undo of it by the button or the key', async () => {
+    // a stable clock of no wake-ups leaves out the search that is only for when it is needed
+    planned_tasks = [{ id: 'planned-moving-belt', label: 'Time-Study Windows', only_when_needed: true }];
+    const view = clock(false);
+    await generated({ ...view, qualification: { qualifies: true, labels: [] }, assessment: { ...view.assessment, wake_ups_per_minute: 0 }, ranking: { ...view.ranking, wake_ups_per_minute: 0 } });
+    await click(screen.getByRole('checkbox', { name: 'Always search deeper for this build' }));
+    await click(screen.getByRole('button', { name: 'Search deeper' }));
+    const keptOn = () => savedBuild().overrides?.search_for_fewer_wake_ups;
+    await waitFor(() => expect(keptOn()).toBe(true));
+    expect(screen.queryByText(/Updated build settings/)).toBeNull();
+    expect(screen.getByText('Search for fewer wakeups is on for this build.')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    await act(async () => { fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true }); });
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    expect(keptOn()).toBe(true);
 });
 
 if (part === 'main') describe('the notice that another tab changed the build', () => {

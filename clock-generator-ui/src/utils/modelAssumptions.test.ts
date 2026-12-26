@@ -4,16 +4,18 @@ import type { ClockAlternativeView } from '../worker/resultTypes';
 import { assumptionsText, freeLaneDropText, modeledDetails, modeledStartText, phaseChecksText } from './modelAssumptions';
 
 describe('assumptionsText', () => {
-    const none = { count: 4, missing_type: 0, missing_quality: 0, automatic: 0, unavailable: 0 };
+    const none = { count: 4, missing_type: 0, missing_quality: 0, automatic: 0 };
 
     it('says nothing was assumed when the build sets every type, quality and hand size', () => {
         expect(assumptionsText(none)).toBe('Inserter types, qualities and hand sizes are all set in your build; none were assumed.');
     });
 
     it('says what was assumed, and how many inserters it is for', () => {
-        expect(assumptionsText({ ...none, missing_type: 2, missing_quality: 1, automatic: 3, unavailable: 1 }))
+        expect(assumptionsText({ ...none, missing_type: 2, missing_quality: 1, automatic: 3 }))
             .toBe('2 inserters have no type set, so stack inserter timing is assumed. 1 inserter has no quality set, so legendary timing is assumed. '
-                + 'Hand sizes: 1 are set in your build and 3 follow your research (1 unavailable: supported types assume full research).');
+                + 'Hand sizes: 1 is set in your build, and 3 assume full research.');
+        expect(assumptionsText({ ...none, automatic: 1 })).toBe('Hand sizes: 3 are set in your build, and 1 assumes full research.');
+        expect(assumptionsText({ ...none, automatic: 4 })).toBe('Hand sizes: 4 assume full research.');
     });
 });
 
@@ -24,7 +26,9 @@ describe('the model texts', () => {
     });
 
     it('says how many other places in its window cycle the clock was tried from', () => {
-        expect(phaseChecksText(12)).toBe('The clock was also tried from 12 other places in its window cycle. More starting states can be sampled separately.');
+        expect(phaseChecksText(12)).toBe('The clock was also tried from 11 other places in its window cycle. More starting states can be sampled separately.');
+        expect(phaseChecksText(2)).toBe('The clock was also tried from 1 other place in its window cycle. More starting states can be sampled separately.');
+        expect(phaseChecksText(1)).toBe('The clock was tried from one place in its window cycle. More starting states can be sampled separately.');
         expect(phaseChecksText(undefined)).toBe('How many other places in its window cycle the clock was tried from is unavailable.');
     });
 
@@ -54,6 +58,12 @@ describe('the model texts', () => {
         ]);
         // a view kept before the names were carried
         expect(modeledDetails({ assumptions: { ...assumptions, entityNames: undefined } } as unknown as ClockAlternativeView)[0]).toMatch(/^Belt 1: .* Inserter 1, Inserter 2 on the belt\.$/);
+    });
+
+    it.each([[9, 'all copies'], [1, 'all its inserters'], [0.5, 'all its inserters']])('says that the check ran the drops of a build of %s copies on the belt', (copies, dropping) => {
+        const assumptions = { kickStarts: [], outputDrops: [{ beltId: 2, inserterIds: [1], mode: 'checked-belt' }], overrides: undefined, machineFuel: [] };
+        expect(modeledDetails({ copies, assumptions } as unknown as ClockAlternativeView))
+            .toEqual([`Belt 2: the drop positions in your build are used, and ${dropping} drop onto it together.`]);
     });
 
     it('says the run overrides only where there are some: an empty set says nothing', () => {

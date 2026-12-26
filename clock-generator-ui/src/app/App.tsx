@@ -455,7 +455,7 @@ function App() {
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
-        offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
+        offerUndo, offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
     });
     useLayoutEffect(() => { retire_conversion_ref.current = retireConversion; }, [retireConversion]);
     const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {

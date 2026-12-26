@@ -1,6 +1,6 @@
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { STALE_COPY_LABEL } from './resultsStaleness';
-import { rateNotChecked, shownRateOf } from './shownRate';
+import { rateNotChecked, shownOffTargetOf, shownRateOf } from './shownRate';
 import { formatRateText, formatRateValue, sentencePercent } from './numberText';
 
 /**
@@ -88,10 +88,11 @@ function clockWarningOf(
                 ? no_clock_card ? UNCLOCKED_RECOVERY_UNAVAILABLE : 'No usable recovery result is available for this clock.'
                 : 'Recovery could not be assessed: the simulator baseline for the loss trials was off its expected output.');
     }
-    // the rate the page shows (shownRateOf); the target is the assessment's rate less how far it is off it
+    // the rate the page shows (shownRateOf), and how far that rate is off the target
     const items_per_second = shownRateOf(alternative);
-    const { rate_off_target, runs_fast, stable_above_target } = alternative.ranking;
-    const target = alternative.assessment.items_per_second - rate_off_target;
+    const rate_off_target = shownOffTargetOf(alternative);
+    const { runs_fast, stable_above_target } = alternative.ranking;
+    const target = items_per_second - rate_off_target;
     const product_kind = alternative.assessment.product_kind;
     const show_rate_comparison = !no_clock_card || formatRateValue(items_per_second) !== formatRateValue(alternative.assessment.items_per_second);
     // the rate of a clock with no enable windows whose run was not checked is the planning run's: not given
@@ -129,11 +130,11 @@ function clockWarningOf(
     return warnings.join(' ') || null;
 }
 
-/** Whether a clock runs short of the target rate by enough to say so on the Copy button */
-export function isBelowTarget(alternative: Pick<ClockAlternativeView, 'ranking'> | undefined): boolean {
+/** Whether the rate the page shows of a clock is short of the target by enough to say so on the Copy button */
+export function isBelowTarget(alternative: Pick<ClockAlternativeView, 'assessment' | 'ranking' | 'checkedLanes'> | undefined): boolean {
     return alternative !== undefined
         && !alternative.ranking.meets_target_rate
-        && alternative.ranking.rate_off_target <= -MIN_SHORTFALL;
+        && shownOffTargetOf(alternative) <= -MIN_SHORTFALL;
 }
 
 /**

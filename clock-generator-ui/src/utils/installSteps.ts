@@ -57,12 +57,13 @@ export const INSTALL_COPY = {
     wire: {
         title: 'Wire the output of each combinator to its inserters.',
         detail: 'A combinator whose description starts with a count of inserters, such as "2 inserters", switches them on; '
-            + 'the wiring reference gives each inserter’s source, item and sink, such as "[car] → [iron plate] → [electric furnace]".'
+            + 'the wiring reference gives each inserter’s source, item and sink, such as "[car] → [iron plate] → [electric furnace]". '
+            + 'The count can follow "Fuel:" or "By-product:".'
             + LETTER_SENTENCE + ' '
             + 'With a green wire, connect its output to each inserter in the wiring reference; the numbers are the ones on '
             + 'Configure. Open a group’s inserter details for the full list. The Clock, the '
             + 'Clock lock and every combinator described "Part of the clock" are the clock itself: leave them.',
-        drills: ' A combinator whose first line starts with "1 drill" switches that mining drill on: wire it the same way.',
+        drills: ' A combinator whose first line starts with a count of drills, such as "1 drill", switches those mining drills on: wire it the same way.',
     },
     enable: {
         title: 'Set each wired inserter to switch on with that wire.',

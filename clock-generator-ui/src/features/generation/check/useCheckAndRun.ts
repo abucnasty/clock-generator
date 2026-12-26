@@ -13,7 +13,7 @@ import { afterCheck, decideCheckOnly, decideGenerate, startsRun } from '@/utils/
 import type { CheckOutcome, CheckStatus } from '@/utils/checkThenGenerate';
 import { isUnknownRecipe } from '@/utils/machinePrototype';
 import { configKeyOf } from '@/utils/resultsStaleness';
-import { withDeeperSearch } from '@/utils/deeperSearch';
+import { DEEPER_SEARCH_KEPT_ON, withDeeperSearch } from '@/utils/deeperSearch';
 import { nextStepOf } from '@/utils/nextStep';
 import { importedAsOneUnitText } from '@/utils/pasteText';
 import { itemName, nameIdsInText } from '@/utils/gameNames';
@@ -75,6 +75,7 @@ interface UseCheckAndRunArgs {
     updateOverrides: ReturnType<typeof useConfigForm>['updateOverrides'];
     captureBuildMutation: () => BuildMutationSnapshot;
     commitBuildReplacement: ReturnType<typeof useConfigForm>['commitBuildReplacement'];
+    offerUndo: ReturnType<typeof useUndo>['offerUndo'];
     offerUndoOfBuild: (message: string, options?: Parameters<ReturnType<typeof useUndo>['offerUndo']>[1], source_key?: string) => ((suffix?: string) => void) | undefined;
     onBuildReplaced: () => void;
 }
@@ -87,7 +88,7 @@ export function useCheckAndRun({
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
     validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
-    offerUndoOfBuild, onBuildReplaced,
+    offerUndo, offerUndoOfBuild, onBuildReplaced,
 }: UseCheckAndRunArgs) {
     const notify = useNotify();
     const config_key_ref = useRef(config_key);
@@ -374,10 +375,12 @@ export function useCheckAndRun({
             runToResults(config, true);
             return;
         }
+        // the general Undo of an edit would put the results of this run out of date
+        offerUndo(form => form.overrides?.search_for_fewer_wake_ups === true ? null : DEEPER_SEARCH_KEPT_ON, { without_undo: true });
         // the form's key once the switch is on, so the results are not taken for out of date
         updateOverrides('search_for_fewer_wake_ups', true);
         runToResults(withDeeperSearch(config));
-    }), [runChecked, updateOverrides, runToResults]);
+    }), [runChecked, offerUndo, updateOverrides, runToResults]);
     return {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,

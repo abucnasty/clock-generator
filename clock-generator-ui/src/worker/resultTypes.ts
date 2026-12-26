@@ -19,6 +19,8 @@ export interface FuelRunView {
     /** Window cycles of the clock the run covers; the clock itself stays one window cycle */
     window_cycles: number;
     durationTicks: number;
+    /** The tick the clocks stand at when the run starts; missing from views kept before it was carried */
+    clockTickAtStart?: number;
     /** Whether a fuel inserter swung in the run; false when none did even over the longest run tried */
     fuelSwingsRecorded: boolean;
     ranOutOfFuel: boolean;
@@ -227,7 +229,11 @@ export interface ClockModelAssumptions {
      */
     laneTakers?: LaneTakers[];
     kickStarts: { machineId: string; item: ItemRef; items: number }[];
-    outputDrops: { beltId: number; inserterIds: number[]; mode: 'shared-lanes' | 'free-lane' }[];
+    /**
+     * The belts inserters drop onto: with every drop stated on its inserter ('shared-lanes'), with the drops of the build's output
+     * belt or output lines, which the check of the shared lanes ran ('checked-belt'), or with neither ('free-lane')
+     */
+    outputDrops: { beltId: number; inserterIds: number[]; mode: 'shared-lanes' | 'checked-belt' | 'free-lane' }[];
     overrides: Config['overrides'];
     machineFuel: { machineId: number; fuel: ItemRef }[];
 }

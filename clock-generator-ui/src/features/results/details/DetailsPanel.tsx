@@ -9,6 +9,7 @@ import { InsightsPanel } from './InsightsPanel';
 import { hasShiftPlaces } from '@/utils/clockNotes';
 import { ShiftRangePanel } from './ShiftRangePanel';
 import { SwingBackoffReportDisplay } from './SwingBackoffReportDisplay';
+import type { TargetCounts } from '@/utils/targetCounts';
 import { nerdStatsLines, nerdStatsRows, type RequestStats } from '@/utils/nerdStats';
 
 interface DetailsPanelProps {
@@ -17,6 +18,7 @@ interface DetailsPanelProps {
     nothing?: string;
     shift_options: ShiftOptionsView | null;
     swing_backoff_report: SwingBackoffReport | null;
+    counts?: TargetCounts;
     fuel_view: FuelViewData | null;
     /** The saved configuration's inserters, which the notes' chips draw */
     inserters?: readonly NoteInserter[];
@@ -31,7 +33,7 @@ export function DetailsPanel(props: DetailsPanelProps) {
     const notes = nerdStatsLines(props.made_by);
     return <Box sx={{ mt: 2 }} data-details="" data-build-anchor="details">
         {/* a back-off that found a swing count that holds is in Model and tested starts */}
-        <SwingBackoffReportDisplay report={props.swing_backoff_report} shows="failed" />
+        <SwingBackoffReportDisplay report={props.swing_backoff_report} shows="failed" counts={props.counts} />
         <InsightsPanel insights={props.insights} nothing={props.nothing} inserters={props.inserters} onReviewInserter={props.onReviewInserter}>
             {props.shift_options && hasShiftPlaces(props.shift_options) && <ShiftRangePanel options={props.shift_options} />}
         </InsightsPanel>
