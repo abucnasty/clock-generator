@@ -97,7 +97,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
-- simulation: an inserter in sleep on an output list and an input list that are told in one machine pass wakes with the outputs
+- simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs
 - planning: count a target that goes through a chest onto an export belt once, not again as an export of the belt
 - simulation: mining drills that feed a chest or a belt act after the inserters and the machines, as those that feed a machine do
 - simulation: of several mining drills at one full chest the one that has waited longest drops first, and at the start the last one in the config
