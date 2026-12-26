@@ -17,7 +17,7 @@ import type { PlannerGraph } from "../../../data-types/planner-graph";
 import { toPlannerFacts } from "../../facts/to-planner-facts";
 import { plannerGraphOf } from "../../graph/build-graph";
 import { Cut, cutsOf, refuses } from "./checks";
-import { demandOf } from "./demand";
+import { above, demandOf } from "./demand";
 import { utilizationsOf, GroupUtilization } from "./utilization";
 import type { BuildToName } from "../../names/entity-name";
 import { loopTrapIssues, numberOf, sharedHandIssues } from "./traps";
@@ -46,7 +46,11 @@ const sameNodes = (a: FeasibilityIssue, b: FeasibilityIssue): boolean =>
 export function feasibilityOf(facts: PlannerFacts, graph: PlannerGraph): Feasibility {
     const demand = demandOf(facts, graph);
     const cuts = cutsOf(demand);
-    const refused = cuts.filter(refuses);
+    const over = cuts.filter(refuses);
+    // a recipe's machines are said once: all of them (their cut comes first) where that refuses, else the part furthest over
+    const shortfall = (cut: Cut) => cut.need.subtract(cut.capacity!);
+    const refused = over.filter(cut => cut.rule !== "C1" || over.filter(other => other.rule === "C1" && other.group === cut.group)
+        .reduce((most, other) => most.name !== `C1 ${most.group}` && above(shortfall(other), shortfall(most)) ? other : most) === cut);
     // groups whose crafts another refusal already speaks for: those that destroy the target (C7), those of a trapped loop (S3)
     const spoken = new Set([
         ...refused.filter(cut => cut.rule === "C7" && cut.group !== null).map(cut => cut.group),
