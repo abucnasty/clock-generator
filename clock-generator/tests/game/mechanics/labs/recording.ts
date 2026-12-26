@@ -8,6 +8,7 @@ interface RawRecording {
     forces: Record<string, Record<string, string>>;
     cells: Record<string, Record<string, string>>;
     rows?: Record<string, Record<string, string>>;
+    full?: Record<string, Record<string, string>>;
     trials: Record<string, LabTrial[]>;
     ticks: number;
     problem?: string;
@@ -61,12 +62,44 @@ export interface RowInfo {
     sink?: string;
 }
 
+/** A lab that gets all 12 kinds, and the clock beside it */
+export interface FullInfo {
+    force: string;
+    /** What the game reports at tick 5 and in the last tick */
+    at_start: FullState;
+    at_end: FullState;
+    /** Every hand of a kind: the row that shows its packs in the lab, and the packs the lab had left in the row before, the started one included */
+    hands: Record<string, {t: number; size: number; left: string}[] | Record<string, never>>;
+    /** Wires a player could not pull, because they are too long */
+    too_long?: number;
+    /** What the lab puts on its wires */
+    reads?: {cost: boolean; contents: boolean; level: boolean};
+    /** The positions every 500 ticks */
+    positions?: Record<string, number>[];
+    /** Ticks in which a position was not the one before plus the step, in its cycle: the first 20 */
+    wrong?: {t: number; key: string; was: number; step: number; is: number}[] | Record<string, never>;
+    /** The largest number of a position or a depth, or of the sums the combinators make of them */
+    largest?: number;
+}
+
+interface FullState {
+    t: number;
+    speed_bonus: number;
+    productivity_bonus: number;
+    beacons: number;
+    base_speed: number;
+    drain: number;
+    force_productivity: number;
+    arms: {name: string; hand: number; pickup: string; drop: boolean; fed: boolean}[];
+}
+
 export type Column = (string | number)[];
 
 export interface LabRecording {
     info: {
         cells: Record<string, CellInfo>;
         rows?: Record<string, RowInfo>;
+        full?: Record<string, FullInfo>;
         forces: Record<string, {speed: number; queue: string; technologies: Record<string, {seconds: number; count: number; level: number; packs: number}>;
             /** What the probe changed, after it read tick t; events say what was researched before */
             applied: {t: number; op: string; before?: {research: string; level: number; progress: string}; result?: boolean; queue?: string}[] | Record<string, never>}>;
@@ -84,6 +117,11 @@ export interface LabRecording {
     cells: Record<string, Record<string, Column>>;
     /** A row a tick for each row of labs: status and counts of every lab, status and hand of every inserter (options.rows in probe.lua) */
     rows?: Record<string, Record<string, Column>>;
+    /**
+     * A row a tick for each lab that gets all 12 kinds: t, status, count:<pack> and hand:<pack> of every kind; with a clock also sensor (the
+     * signals of the lab, "-" for none), signal:<pack> (what the inserters get) and disabled:<pack>
+     */
+    full?: Record<string, Record<string, Column>>;
     trials: Record<string, LabTrial[]>;
     ticks: number;
     /** An error of the probe, which ended the log early */
@@ -120,8 +158,9 @@ function columnsOf(raw: Record<string, string>): Record<string, Column> {
 export function parseRecording(text: string): LabRecording {
     const raw = JSON.parse(text) as RawRecording;
     const each = (logs: Record<string, Record<string, string>>) => Object.fromEntries(Object.entries(logs).map(([name, log]) => [name, columnsOf(log)]));
+    const whenRead = (logs: Record<string, Record<string, string>>) => Object.fromEntries(Object.entries(logs).map(([name, log]) => [name, columnsWhenRead(log)]));
     // Lua writes an empty list as {}
-    return {...raw, happened: Array.isArray(raw.happened) ? raw.happened : [], forces: each(raw.forces), cells: each(raw.cells), rows: raw.rows && Object.fromEntries(Object.entries(raw.rows).map(([name, log]) => [name, columnsWhenRead(log)]))};
+    return {...raw, happened: Array.isArray(raw.happened) ? raw.happened : [], forces: each(raw.forces), cells: each(raw.cells), rows: raw.rows && whenRead(raw.rows), full: raw.full && whenRead(raw.full)};
 }
 
 export function loadRecording(run: string): LabRecording {
