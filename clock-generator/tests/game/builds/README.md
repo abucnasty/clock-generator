@@ -885,8 +885,8 @@ BELT_SPEED_CAPTURE_DIR=.scratch/utility-science-480-lds-foundry-chain-new BELT_C
 modules a second over 6 copies; the scaffold is one copy, 13.33 a second, 16 modules in a window cycle of 72 ticks) on the sample's scaffold.
 The clock is the one the generator selected before Coordinated Sources: the windows of `src/crafting/candidates/round-robin-polling.ts` (hands rounded up where they are fractional,
 the order of the chain of machines), made without a search. The record now selects `coordinated_sources` for this build (72
-ticks, 790 wakeups a minute, those at the chests counted). [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) holds 50 window cycles of that clock before its
-losses and 50 after. [The long run](#the-productivity-module-chain-over-400-window-cycles) holds 410 of the clock with tightened windows that was selected before. The harness wires it to the 14 inserters of the build. The protocol is the
+ticks, 508.75 wakeups a minute, those at the chests counted). [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) holds 50 window cycles before its
+losses and 50 after of the same clock before its windows were tightened (790 wakeups a minute). [The long run](#the-productivity-module-chain-over-400-window-cycles) holds 410 of the clock with tightened windows that was selected before. The harness wires it to the 14 inserters of the build. The protocol is the
 family's with the losses the build has, each long enough to be felt, since the build holds stock: 63 whole window cycles, then the coal
 cut for 40 window cycles (the inserter that puts the coal on the belt is switched off and the belt emptied; the output first falls short
 about 33 window cycles in), the output loader taken away for 24 (the output belt takes about 11 window cycles of modules before it is full) and
@@ -921,7 +921,8 @@ Recorded at Factorio 2.1.24, with 16 modules a window cycle as the target:
 That clock puts out 16 modules in each of the other 397 window cycles, so the three hands are not made up for. In this run that is 0.75% of the target.
 From this start the simulator gives the same output in every recorded window cycle of both clocks.
 Its recording over 50 window cycles was right for what it covered. It was shorter than the 103 window cycles between two of these hands.
-The generator now checks the selected clock over a longer run, finds this loss, and selects the clock from before its windows were tightened.
+The generator now checks the selected clock over a longer run and finds this loss. It then tightens the clock from before once more, with that check at each step,
+and selects a clock that holds from every start. The case `checked steps clock` records that one over 410 window cycles; it is not recorded yet.
 
 What the recordings do not show: any other start, another tick of the clock at the start, the build after a loss, or more than one copy.
 
