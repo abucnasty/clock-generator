@@ -25,8 +25,9 @@ export interface ClockAssessment {
     product_kind?: "fluid";
     /**
      * The clock-only check (the build driven only by the exported clock windows) reaches the expected output, from
-     * the modeled cold start: full input supplies, empty machines, buffers and hands, clock phase 0, and the configured
-     * one-time self-ingredient seed (default 200), with sampled clock offsets and moving-lane phases.
+     * the judged start (`overrides.judged_start`): full input supplies, clock phase 0, the configured one-time
+     * self-ingredient seed (default 200), and the part of the build that no clock controls filled until it settles, or
+     * empty machines, buffers and hands where it says "cold"; with sampled clock offsets and moving-lane phases.
      * Rates are assessed after model warm-up and checks.
      */
     holds: boolean;
@@ -50,7 +51,7 @@ export interface ClockAssessment {
      * wake-ups.ts); null when the clock had no long run. Fewer is better: each one is a machine waking an inserter
      * that a narrower window would have left disabled. Among the clocks that meet the target rate, the one with the
      * fewest is selected. On a build with a loop of machines or a machine that makes its own ingredient, whose
-     * wake-ups depend on how it starts, their mean over the starts (`wake_ups_from_starts`); the cold start's own figure
+     * wake-ups depend on how it starts, their mean over the starts (`wake_ups_from_starts`); the judged start's own figure
      * stays in the as-built check.
      */
     wake_ups_per_minute: number | null;
@@ -181,8 +182,8 @@ export interface AsBuiltStabilityCheck {
      */
     first_judged_tick?: number;
     /**
-     * The tick the clocks of the game stand at, counted from the cold start through the warm-up, at `first_judged_tick`:
-     * where a replay from the cold start shows the state the long run judged (`RecordTimelineRequest.settle_ticks`). Only
+     * The tick the clocks of the game stand at, counted from the judged start through the warm-up, at `first_judged_tick`:
+     * where a replay from the judged start shows the state the long run judged (`RecordTimelineRequest.settle_ticks`). Only
      * where every clock of the long run ran on through its warm-up (clocks of whole ticks:
      * `BuildRun.every_clock_runs_through`); absent otherwise, and where the check failed from another start.
      */

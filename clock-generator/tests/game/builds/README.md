@@ -259,12 +259,12 @@ the passing measurement test alone does not certify a clock that a control recor
 
 ### Fully backed-up cold starts
 
-[pickup-clock-start-controls.json](pickup-clock-start-controls.json) (`backed_up_start`, #253) records the normal underground
+These measurements (#253) are historical: their recordings and their test are no longer kept. They record the normal underground
 entrance/exit with new empty machines/hands and verified stationary `[0,64]` stock on both half-tile lanes.
 At offset 0, all 16 window cycles produce 176 items. Rotating the same windows by 1287 ticks makes both game and
 simulator alternate 144/208 for all 16 window cycles. The mean is 176, but exact per-window-cycle output fails. The
 windows are the old swings-1 selection, kept as fixed-window checks of the simulator against the game's
-measured cold starts: both tests build them as given, independent of the selection, which since the window
+measured cold starts: both tests built them as given, independent of the selection, which since the window
 trim is fractional for these two builds and is judged on its own recording like any other default.
 
 The staged harness's default saturation check establishes fullness, which can still occur while stock moves.
@@ -272,11 +272,6 @@ These fixtures wait for 1,200 saturation ticks and additionally assert stationar
 that wait is a fixture setup, not a general timing rule. Earlier short-saturation pilots are not used as evidence
 for a fully backed-up start. Counts begin at cold placement and include the first window cycle; no observed arm arrivals
 or later stock are fed back into the simulator.
-
-```bash
-BELT_SPEED_CAPTURE_DIR=.scratch/belt-clock-startup-new \
-  npm run test:game -- tests/game/builds/pickup-clock-startup.game.test.ts
-```
 
 ### Clocked cold starts
 

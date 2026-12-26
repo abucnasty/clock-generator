@@ -374,7 +374,7 @@ export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSe
      */
     search_for_fewer_wake_ups: z.boolean().optional().describe("Whether the generator always does the four searches, to find a clock with fewer wakeups."),
     /**
-     * Try every clock from other starts than the plain cold start of the staged scaffold too: with the clock standing 30,
+     * Try every clock from other starts than the plain judged start too: with the clock standing 30,
      * 300, 700 and 1000 ticks into its window cycle at the first tick, and with the inserters that compete for one machine's
      * product served in ascending config ids and in two random orders. The clock is stable when it reaches its target
      * from every start, start-dependent when it does from some, unstable when it does from none; a start-dependent

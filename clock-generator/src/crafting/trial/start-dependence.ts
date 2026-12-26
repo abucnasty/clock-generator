@@ -3,12 +3,12 @@ import { DeciderOrder } from "../installation";
 import type { JudgedStart } from "../../config/schema";
 
 /**
- * Whether a clock reaches its target from every sampled cold phase/order start, or only from some
- * (docs/stability.md, "How a clock is started"). The generator tries every clock from the cold start of the staged
- * scaffold alone; with `overrides.check_start_dependence` it tries each from the starts below too.
+ * Whether a clock reaches its target from every sampled phase and order of its start, or only from some
+ * (docs/stability.md, "How a clock is started"). The generator tries every clock from the judged start alone
+ * (`overrides.judged_start`); with `overrides.check_start_dependence` it tries each from the starts below too.
  */
 
-/** Positions of the clock at the first tick, for the cold starts that are tried besides the plain one (0) */
+/** Positions of the clock at the first tick, for the starts that are tried besides the plain one (0) */
 export const COLD_START_SHIFTS: readonly number[] = [0, 30, 300, 700, 1000];
 
 /** The seeds of the random orders tried: one start for each, with the same permutations in every run of the generator */
@@ -20,7 +20,7 @@ export interface ClockStart {
     id: string;
     /** In words, for the line that names it */
     label: string;
-    /** Ticks into its window cycle the clock stands at the first tick, 0 for the plain cold start */
+    /** Ticks into its window cycle the clock stands at the first tick, 0 for the plain judged start */
     clock_shift: number;
     /** In what order inserters that compete for one machine's product are updated where the turn rule cannot decide */
     competing_takers_order: TakerOrder;
@@ -29,10 +29,11 @@ export interface ClockStart {
 }
 
 /**
- * The cold start of the staged scaffold (machines, buffers and hands empty, the clock from tick 0) with the clock
- * standing 0, 30, 300, 700 and 1000 ticks into its window cycle, the cold start with the competing inserters served in the
- * order of ascending config ids and in two random orders, and the cold start with the clock's window deciders built in
- * reverse order, as a build put down by robots can have them. The first is the one every clock is judged on.
+ * The judged start (`overrides.judged_start`: the backpressure start, or the cold start where it says "cold") with the clock
+ * standing 0, 30, 300, 700 and 1000 ticks into its window cycle, the judged start with the competing inserters served in the
+ * order of ascending config ids and in two random orders, and the judged start with the clock's window deciders built in
+ * reverse order, as a build put down by robots can have them. The first is the one every clock is judged on. The ids and the
+ * labels keep the word cold for each judged start.
  */
 export const CLOCK_STARTS: readonly ClockStart[] = [
     ...COLD_START_SHIFTS.map(shift => ({
@@ -71,7 +72,7 @@ export interface StartOutcome {
     off_bins: { count: number; of: number } | null;
     /** Items the judged part moved over (+) or under (-) what it expects in all its window cycles, which has to be within a hand; null when no long run was made */
     span_items: number | null;
-    /** The long run alone keeps up; the cold start can fail the other checks of the generator (the one-period check, the start phases) and still do */
+    /** The long run alone keeps up; the judged start can fail the other checks of the generator (the one-period check, the start phases) and still do */
     long_run_keeps_up: boolean | null;
 }
 
@@ -84,11 +85,11 @@ export type StartVerdict = "stable" | "start-dependent" | "unstable";
 
 /**
  * Which starts reach the target, every start judged on the same checks. `cold_holds` is the verdict of the generator on
- * the cold start (all its checks); `ran[i]` is whether the run from start i, the cold start first, keeps up, which is
- * the one check the shifted starts are given. A cold start that fails although its own run keeps up fails on a check
+ * the judged start (all its checks); `ran[i]` is whether the run from start i, the judged start first, keeps up, which is
+ * the one check the shifted starts are given. A judged start that fails although its own run keeps up fails on a check
  * that is not about the start (the one-period check, the start phases) and every start fails it: no start is
- * different, so the clock is not start-dependent. Otherwise the cold start is judged on all checks and the others on
- * their run, as the cold start's failure then is a run that does not keep up.
+ * different, so the clock is not start-dependent. Otherwise the judged start is judged on all checks and the others on
+ * their run, as the judged start's failure then is a run that does not keep up.
  */
 export function startsReachingTarget(cold_holds: boolean, ran: readonly boolean[]): boolean[] {
     const fails_elsewhere = !cold_holds && ran[0];

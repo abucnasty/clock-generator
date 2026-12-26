@@ -232,7 +232,7 @@ export function longRunOfFreeRunningBuild(
     expected_output_items: number,
     logger: Logger,
     check_ticks: number = FREE_RUNNING_CHECK_TICKS,
-    /** How the run starts; the cold start of the staged scaffold with the default orders by default */
+    /** How the run starts; by default the judged start (`overrides.judged_start`) with the default orders */
     start: LongRunStart = {},
     /** What the caller reads of the stock: the stock it gets is recorded in no more detail */
     stock_detail: StockDetail = "full",
@@ -406,7 +406,7 @@ export function longRunOfFreeRunningBuild(
         cycle_window_cycles,
         first_judged_tick: verdict.first_judged_tick,
         // only where every clock ran on from the warm-up: a clock that started again with the recording (one of p/q ticks)
-        // stands at no one tick a replay from the cold start reaches
+        // stands at no one tick a replay from the judged start reaches
         clock_tick_at_first_judged: build_run.clock_tick_at_start !== undefined && build_run.every_clock_runs_through === true
             ? build_run.clock_tick_at_start + verdict.first_judged_tick : undefined,
         full_output_chests: run.stability_check.full_output_chests,
@@ -482,8 +482,9 @@ export function simulateClockOnly(
     window_cycles: number,
     logger: Logger = default_logger,
     /**
-     * How the build is when the clock starts. By default as the staged scaffold starts: the machines, buffers and hands
-     * empty and the clock from tick 0 (`cold_start`), the inserters that compete for a product served in
+     * How the build is when the clock starts. By default the judged start (`overrides.judged_start`): the build
+     * filled as far as no clock controls it, or empty machines, buffers and hands where it says "cold", and the clock from
+     * tick 0. The inserters that compete for a product are served in
      * `competing_takers_order`. `keep_output_buffers` leaves the machines the output is taken from as full as they get
      * when nothing takes it, and starts the clock at once. `start_stock` names what machines hold instead, to start in a
      * state the game was recorded in: with `warmup_window_cycles: 0` the first tick of the run is the first tick after that
@@ -567,7 +568,7 @@ export function disturbanceTrialOf(
 /**
  * Where a clock gets to from the starts of CLOCK_STARTS: each is run as the long run of the clock is, from that start,
  * and judged on what follows its first third. Every start is judged on the same checks (`startsReachingTarget`): the
- * cold start on all the checks of the generator (`cold_holds`), the others on their long run, unless the cold start
+ * judged start on all the checks of the generator (`cold_holds`), the others on their long run, unless the judged start
  * fails a check that is not about the start, which fails every start. A clock whose window cycle is too long for
  * a long run is judged on one window cycle. `expected_output_items` is what a window cycle has to move.
  */
@@ -618,7 +619,7 @@ export function startDependenceOf(
 /**
  * The wake-ups of a clock from the starts of wake-ups-from-starts.ts, or null where its build holds no stock the clock
  * does not set (no loop of machines, no machine that makes its own ingredient: nothing is run) or a start has no long
- * run. Each start is the cold start with the clock standing at a place in its window cycle, run as the long run of the clock
+ * run. Each start is the judged start with the clock standing at a place in its window cycle, run as the long run of the clock
  * is (`longRunOfFreeRunningBuild`, `long_run_ticks` long, as the clock's own was) and counted over whole bins of its
  * judged part, a window cycle or the repeat of a fractional one, so that two starts that settle alike give the same figure
  * whatever place they start at. The config is the one the clock was planned on, with its output swings.
