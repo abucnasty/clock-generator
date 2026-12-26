@@ -1,9 +1,11 @@
 import { canonicalRate } from 'clock-generator/light';
 import type { Config, RuleSet } from 'clock-generator/browser';
 import { ChestType, type ItemRef } from 'clock-generator/light';
+import { takesItem } from '../laneTakers';
 import { withDefaultPickupType } from '../pickupGeometry';
-import { isContainerChest, sanitizePickupPathPositions } from './formData';
+import { isContainerChest, laneFieldUpdate, sanitizePickupPathPositions } from './formData';
 import type {
+    BeltFormData,
     BeltLaneFormData,
     ChestFormData,
     ConfigFormData,
@@ -186,6 +188,16 @@ function containerConfig(chest: ContainerChestFormData): ContainerChestFormData 
     return config;
 }
 
+/**
+ * A belt as the config takes it: without the supply length of a lane that no inserter takes from, which the schema refuses
+ * and the page has no field for. The form keeps it for when an inserter takes from the lane again.
+ */
+function beltConfig(belt: BeltFormData, inserters: ConfigFormData['inserters']) {
+    const from_belt = inserters.filter(({ source }) => source.type === 'belt' && source.id === belt.id);
+    return toConfig({ ...belt, lanes: belt.lanes.map(lane => lane.supply_tiles === undefined
+        || from_belt.some(inserter => takesItem(inserter, lane.ingredient)) ? lane : laneFieldUpdate(lane, 'supply_tiles', undefined)) });
+}
+
 /** The config of the form state, for export, validation and generation */
 export function formDataToConfig(form: ConfigFormData): Config {
     const config = sanitizePickupPathPositions(form);
@@ -210,10 +222,12 @@ export function formDataToConfig(form: ConfigFormData): Config {
         ...(fluid_topology !== undefined && { fluid_topology }),
         machines: config.machines.map(({ _prototype_source: _s, ...machine }) => { void _s; return toConfig(machine); }),
         inserters: config.inserters.map(ins => {
-            const listed = ins.source.type === 'belt' && config.belts.some(belt => belt.id === ins.source.id);
-            return toConfig({ ...ins, source: withDefaultPickupType(ins.source, listed) });
+            const { _before_front, ...source } = ins.source;
+            void _before_front;
+            const listed = source.type === 'belt' && config.belts.some(belt => belt.id === source.id);
+            return toConfig({ ...ins, source: withDefaultPickupType(source, listed) });
         }),
-        belts: config.belts.map(toConfig),
+        belts: config.belts.map(belt => beltConfig(belt, config.inserters)),
         chests: config.chests.map(({ _chest_settings: memory, ...chest }) => {
             void memory;
             if (chest.type === ChestType.INFINITY_CHEST) {

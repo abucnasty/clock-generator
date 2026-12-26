@@ -47,9 +47,12 @@ function valueAt(config: unknown, path: readonly PropertyKey[]): unknown {
  * bounds: the form can hold values the generator rejects, e.g. 0 items per second or an inserter end left unset after
  * its entity was removed, and shows them to be fixed there. Only a broken structure is rejected.
  *
+ * `saved` is the form as this page saved it: it keeps the supply length of a lane that no inserter takes from, which
+ * `formDataToConfig` leaves out. A file with one is refused.
+ *
  * The schema is given by the caller, as only the simulation worker loads the engine.
  */
-export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.ZodSafeParseResult<T> {
+export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown, { saved = false } = {}): z.ZodSafeParseResult<T> {
     const result = schema.safeParse(config);
     if (result.success) return { success: true, data: canonicalRate(result.data) };
     if (result.error.issues.some(issue => issue.path.at(-1) === 'name' && (issue.path.some(key => ITEM_FIELDS.has(key)) || isMachineRecipePath(issue.path.slice(0, -1))))) return result;
@@ -64,6 +67,7 @@ export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.Zod
         || (issue.code === 'custom' && issue.params?.reason !== undefined && issue.path.length === 2 && issue.path[0] === 'setpoint' && issue.path[1] === 'item')
         || (issue.code === 'custom' && issue.params?.editable_chest_settings === true
             && issue.path.length === 3 && issue.path[0] === 'chests' && issue.path[2] === 'item_filter')
+        || (saved && issue.code === 'custom' && issue.path.length === 5 && issue.path[0] === 'belts' && issue.path[4] === 'supply_tiles')
         // Spatial cross-field issues are editable drafts, not broken saved structures. Check/Generate still parse
         // the strict schema. A bad drop shape/type is not a custom refinement and remains rejected here.
         || (issue.code === 'custom' && issue.path.length === 4 && issue.path[0] === 'inserters'

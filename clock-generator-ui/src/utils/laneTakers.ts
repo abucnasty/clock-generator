@@ -15,8 +15,8 @@ export interface LaneTakers {
 /** A cardinal direction of the game (0 north, 4 east, 8 south, 12 west) as a map step, as the engine reads a belt's flow */
 const FLOW: Record<number, { x: number; y: number }> = { 0: { x: 0, y: -1 }, 4: { x: 1, y: 0 }, 8: { x: 0, y: 1 }, 12: { x: -1, y: 0 } };
 
-/** Whether an inserter that takes from a belt takes an item, by its filters */
-const takesItem = (inserter: Config['inserters'][number], item: ItemRef): boolean => inserter.filters === undefined || inserter.filters.length === 0
+/** Whether an inserter that takes from a belt takes an item, by its filters; `null` is an empty lane, which the config schema asks about too */
+export const takesItem = (inserter: Pick<Config['inserters'][number], 'filters' | 'filter_mode'>, item: ItemRef | null): boolean => inserter.filters === undefined || inserter.filters.length === 0
     || (inserter.filter_mode === 'blacklist' ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item)));
 
 /**

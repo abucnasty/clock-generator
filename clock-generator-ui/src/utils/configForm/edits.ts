@@ -55,13 +55,21 @@ export function nextId(prev: ConfigFormData, kind: EntityKind): number {
 export function duplicateEntity(prev: ConfigFormData, kind: EntityKind, index: number): ConfigFormData {
     // A second inserter needs its own physical drop position; copying that position would invent geometry.
     if (kind === 'inserters' && prev.inserters[index]?.sink.drop !== undefined) return prev;
-    return editRows(prev, kind, <T extends EntityRow>(list: T[]) => {
+    const next = editRows(prev, kind, <T extends EntityRow>(list: T[]) => {
         const item = list[index];
         if (!item) return undefined;
         const copy: T = { ...structuredClone(item), id: nextRowId(list), _uuid: crypto.randomUUID() };
         delete copy.entity_number;
         return { items: [...list, copy] };
     });
+    if (kind === 'belts' && next !== prev) {
+        // these say where the first belt lies, and the page has no field for them
+        for (const lane of next.belts[next.belts.length - 1].lanes) {
+            delete lane.supply_tiles;
+            delete lane.underground_entrances;
+        }
+    }
+    return next;
 }
 
 /**

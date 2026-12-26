@@ -39,13 +39,39 @@ export function unsupportedPickupOf(source: { pickup_capture?: Capture }): OutOf
     return reason === 'splitter' || reason === 'side-loaded' ? reason : null;
 }
 
+export const isFrontPickup = (source: Source) => source.type === 'belt' && pickupTypeOf(source) === 'front-straight-end';
+
+/** The source with its pickup kept beside it, before a front pickup changes more of it than its type */
+export function rememberingPickup(source: Source): Source {
+    if (source._before_front) return source;
+    const { pickup_length, pickup_layout, near_lane, pickup_lane_lines, pickup_capture } = source;
+    return { ...source, _before_front: { pickup_length, pickup_layout, near_lane, pickup_lane_lines, pickup_capture } };
+}
+
+/** The source with the pickup it had before the front pickup */
+function withRememberedPickup({ _before_front, ...source }: Source): Source {
+    const restored: Source = { ...source, ..._before_front };
+    for (const key of ['pickup_length', 'pickup_layout', 'near_lane', 'pickup_lane_lines', 'pickup_capture'] as const) {
+        if (restored[key] === undefined) delete restored[key];
+    }
+    return restored;
+}
+
 export function withPickupType(source: Source, type: PickupType): Source {
     if (source.type !== 'belt' || pickupTypeOf(source) === 'unverified') return source;
+    if (type === 'front-straight-end') {
+        const loses_fields = source.near_lane === undefined || source.pickup_lane_lines !== undefined || source.pickup_capture !== undefined;
+        if (!isFrontPickup(source) && loses_fields) source = rememberingPickup(source);
+    } else if (source._before_front) {
+        return withPickupType(withRememberedPickup(source), type);
+    }
     const length = pickupLengthForLayout(type);
     const mapped = type.startsWith('bend-') && source.pickup_lane_lines !== undefined;
     const preferred: 1 | 2 = mapped && source.pickup_lane_lines?.[1] === 1 ? 2 : 1;
     const updated = { ...source, pickup_length: length, pickup_layout: type,
-        ...(type.startsWith('bend-') && { near_lane: preferred }) };
+        ...(type.startsWith('bend-') && { near_lane: preferred }),
+        // the engine needs the lane of a front pickup
+        ...(type === 'front-straight-end' && { near_lane: source.near_lane ?? 1 }) };
     if (!mapped) delete updated.pickup_lane_lines;
     // A deliberate geometry edit becomes a manual configuration, not a new physical capture.
     if (pickupTypeOf(source) !== type || updated.near_lane !== source.near_lane) delete updated.pickup_capture;

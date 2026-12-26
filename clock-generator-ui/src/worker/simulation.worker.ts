@@ -386,7 +386,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const { format: _format, ...form } = clock_generator.withReadablePastedBuild(config) as Record<string, unknown>;
     void _format;
     const editable = withoutDestroyedFluidSetpoint(form);
-    const result = parseFormConfig(clock_generator.ConfigSchema, editable);
+    const result = parseFormConfig(clock_generator.ConfigSchema, editable, { saved: true });
     return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(editable)) } : { problem: result.error.message, form };
 }
 

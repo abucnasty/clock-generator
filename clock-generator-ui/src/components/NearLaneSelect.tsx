@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '@/utils/configForm/formData';
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
+import { isFrontPickup } from '../utils/pickupGeometry';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { SelectField } from '@/controls/SelectField';
@@ -25,20 +26,20 @@ interface NearLaneSelectProps {
 }
 
 /**
- * Which lane of its belt an inserter is nearest to, which it takes from first. Shown only when the source is a belt
- * whose two lanes carry different items. The List row and the diagram's inserter dialog both use it.
+ * Which lane of its belt an inserter is nearest to, which it takes from first. Shown for a front pickup, and for any
+ * other when the source is a belt whose two lanes carry different items. The List row and the diagram's inserter dialog both use it.
  */
 /** A lane's icon and "Lane 1: bioflux"; the text ends in an ellipsis where the field is narrow, with the whole in its title */
-function LaneText({ lane, item }: { lane: number; item: ItemRef }) {
+function LaneText({ lane, item }: { lane: number; item: ItemRef | null }) {
     const { itemLabel } = useGameNames();
-    const text = `Lane ${lane}: ${itemLabel(item)}`;
+    const text = `Lane ${lane}: ${item ? itemLabel(item) : 'empty'}`;
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
             {/* the text names the item: the icon's alt would say it twice ("Bioflux Lane 1: Bioflux") */}
-            <Box component="span" aria-hidden sx={{ display: 'flex', flexShrink: 0 }}>
+            {item && <Box component="span" aria-hidden sx={{ display: 'flex', flexShrink: 0 }}>
                 <ItemIcon item={item} size={18} alt="" />
-            </Box>
-            <Box component="span" title={text} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Lane {lane}: <GameName id={item} with_quality_pip /></Box>
+            </Box>}
+            <Box component="span" title={text} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Lane {lane}: {item ? <GameName id={item} with_quality_pip /> : 'empty'}</Box>
         </Box>
     );
 }
@@ -48,9 +49,11 @@ export function NearLaneSelect({ source, belts, onChange, entity_label, compact 
     const [tip_open, setTipOpen] = useState(false);
     const [menu_open, setMenuOpen] = useState(false);
     const fixed_lane = source.pickup_layout?.startsWith('bend-');
+    const front = isFrontPickup(source);
     const lanes = nearLaneItems(source, belts);
     if (!lanes) return null;
-    const help = source.pickup_lane_lines ? MAPPED_BEND_HELP : fixed_lane ? BEND_HELP : HELP;
+    // the help is about a machine that takes both items and a lane not set: neither is so at a front pickup
+    const help = front ? undefined : source.pickup_lane_lines ? MAPPED_BEND_HELP : fixed_lane ? BEND_HELP : HELP;
 
     const field = (
         <SelectField
@@ -66,13 +69,13 @@ export function NearLaneSelect({ source, belts, onChange, entity_label, compact 
             onOpen={() => { setMenuOpen(true); setTipOpen(false); }}
             onClose={() => setMenuOpen(false)}
             render={lane => lane === 0 ? NOT_SET : <LaneText lane={lane} item={lanes[lane - 1]} />}
-            disabled={lane => Boolean(fixed_lane) && (lane === 0 || lane !== source.near_lane)}
+            disabled={lane => front ? lane === 0 : Boolean(fixed_lane) && (lane === 0 || lane !== source.near_lane)}
             input_aria_label={entity_label ? `${LABEL}, ${entity_label}` : undefined}
-            described_by={compact ? help_id : undefined}
+            described_by={compact && help ? help_id : undefined}
         />
     );
 
-    if (!compact) return field;
+    if (!compact || !help) return field;
     return (
         <>
             <Tooltip
