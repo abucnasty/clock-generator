@@ -91,6 +91,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - storage: made vehicle and silo slot counts and limits unsigned; refused fractional transfers [#961](https://github.com/abucnasty/clock-generator/pull/961)
 - core: shared typed request decoding, borrowed responses and typed repeat keys across both bindings [#960](https://github.com/abucnasty/clock-generator/pull/960)
 - simulation: Node and browser workers generate clocks, check builds and record timelines, refusing unsupported runs [#959](https://github.com/abucnasty/clock-generator/pull/959)
+- world: `ChestInput` is now `MachineInput`, and planner nodes that read what a machine holds take it instead of `InvKind`
 
 ### Fixed
 
@@ -142,6 +143,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
 - simulation: a burner lights the next fuel item in the update that empties the last one
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
+- planning: inserter controls cover belt-fed fuel, carried by-products, chest-fed self ingredients and products productivity ignores in part
 
 ### Removed
 
