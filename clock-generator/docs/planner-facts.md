@@ -18,8 +18,8 @@ light entry, and each sample's facts are kept in `src/crafting/facts/__snapshots
   the node it drops into. The edges of one inserter share its capacity group, and `capacity_groups` lists each group's
   edges with their hands and floor cycles, so that the rates of a group obey the sum of rate x cycle / (60 x hand) <= 1.
   An edge from a belt names the lane it takes the item from (its nearest lane where both carry it) and every lane that
-  carries it (`from_lanes`). An edge onto a belt drops on the lane of the config's drop spot where it names one, else on
-  the lane its hand of the item is rounded to. `lands_in` says where the item goes: a machine's ingredients or fuel slot,
+  carries it (`from_lanes`). An edge onto a belt drops on the lane its hand of the item is
+  rounded to: the lane of the config's drop spot where it gives one, else the lane that carries the item. `lands_in` says where the item goes: a machine's ingredients or fuel slot,
   a container, a silo's input slots or a lane.
 - **Fuel by edge.** An item that is both an ingredient and a machine's fuel lands in `"ingredients"` and feeds the fuel
   too. Fuel comes by edge wherever an in-edge carries the machine's `energy.fuel.item`, whatever its `lands_in`.
@@ -31,9 +31,8 @@ light entry, and each sample's facts are kept in `src/crafting/facts/__snapshots
   cycle and what that moves a second). `floor` is the fewest ticks a pickup, drop and swing ever take: 1 at a machine or
   chest, a belt stack a tick at a belt, the swing `pickup + 2 x rotation + drop`. `ceiling` is `hand x 60 / floor cycle`,
   exact. The hand is the one the simulator moves of the item (`hand.by_item`), beside the nominal and research hands.
-  The floors and the ceiling are the timing and throughput traits' own, except on a drop spot that is not the lane the
-  hand is rounded to: there the drop floor is counted on the drop spot's lane. No sample has such a drop yet; the test
-  lists any that does.
+  The floors and the ceiling are the timing and throughput traits' own, except where an inserter that puts down one item
+  a drop is timed with its fastest hand.
 - **Standings.** Each floor carries its standing (`floor_standing`, from `TRAIT_BASIS`). A floor whose standing is below
   "measured" is null, as is a belt pickup by an inserter whose belt pickup is not calibrated, and nothing may refuse a
   build on a null.

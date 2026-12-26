@@ -218,7 +218,7 @@ export const TRAIT_BASIS: Readonly<Record<TraitFieldPath, Basis>> = {
     "timing.by_item.item": { standing: "label" },
     "timing.by_item.source_lanes": { standing: "label" },
     "timing.by_item.sink_lane": { standing: "label",
-        note: "kept quirk: the lane of the item that its hand is rounded to (inserterHands), not the lane of the config's drop spot (`sink.drop.lane`); the planner facts take an edge's lane from the drop spot" },
+        note: "the lane its hand of the item is rounded to (inserterHands): the lane of the config's drop spot (`sink.drop`) where it gives one, else the lane that carries the item" },
     "timing.by_item.floor.pickup": { standing: "measured", doc: "mechanics/inserters.md section 7; mechanics/belts.md B8, B23",
         note: "1 from a machine or chest; ceil(hand / lane stack) from a belt, null for a kind not calibrated on belts" },
     "timing.by_item.floor.drop": { standing: "measured", doc: "mechanics/belts.md B10", note: "1 into a machine or chest; ceil(hand / lane stack) onto a belt" },
