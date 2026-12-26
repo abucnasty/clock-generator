@@ -5,7 +5,7 @@ request number, then one line for each moved job (the job key as in the file nam
 lower, a lost hold, a lower rate, more wake-ups a minute; CONTRIBUTING.md, "The record of the blast jobs") must be named here, and says why it is accepted. Many jobs that move for one reason may share
 a line that names the reason and lists the jobs. A pull request that moves no record needs no entry.
 
-CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
+CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
 ## fix: wake an inserter that sleeps on two lists with the outputs
