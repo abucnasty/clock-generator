@@ -9,6 +9,7 @@ import { FactorioInserterState } from "../../state/factorio-state-names";
 import { StockRecording } from "./machine-stock";
 import { beltLinesOf } from "./belt-lines";
 import { windowDecidersOf } from "../installation";
+import { pushTo } from "../plan/feasibility/demand";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { InserterEnds, wakeUpsOfStock } from "./wake-ups";
 import { armAwayOf, returnTicksOf, WakeUps, WATCHED_END } from "./wake-ups-types";
@@ -47,7 +48,7 @@ export interface InserterCount {
 
     /** Wake-ups from the list of the machine it puts into, a minute (as `InserterWakeUps.input_wake_ups_per_minute`) */
     input_wake_ups_per_minute: number;
-    /** Wake-ups from the list of the machine it takes from, or of the machine placing into its chest, a minute */
+    /** Wake-ups from the list of the machine it takes from, or of the machines placing into its chest, a minute */
     output_wake_ups_per_minute: number;
 
     /** Ticks a minute the game shows it working (any of its swing) */
@@ -182,9 +183,11 @@ export function containersAtEnds(registry: Pick<ReadableEntityRegistry, "getEnti
 export function countedInserters(config: Config): CountedInserter[] {
     const machineId = (entity_id: EntityId) => EntityId.isMachine(entity_id) ? entity_id.id : null;
     const registry = createEntityRegistryFromConfig(config);
-    // a chest a machine places its results into is watched through that machine; of several that place there only the last is known
-    const placers = new Map(registry.getAll().filter(Entity.isMachine).flatMap(machine =>
-        machine.result_target === undefined ? [] : [[machine.result_target.id, machine.entity_id.id] as const]));
+    // a chest that machines place their results into is watched through every one of them
+    const placers = new Map<string, string[]>();
+    for (const machine of registry.getAll().filter(Entity.isMachine)) {
+        if (machine.result_target !== undefined) pushTo(placers, machine.result_target.id, machine.entity_id.id);
+    }
     // a hand of the largest size of the items it carries: the stock does not record which item is in the hand
     const belt_lines = beltLinesOf(registry);
     const lane_facts = laneFactsOfConfig(config);
@@ -194,8 +197,8 @@ export function countedInserters(config: Config): CountedInserter[] {
         inserter_id: inserter.entity_id.id,
         source_machine_id: machineId(inserter.source.entity_id),
         sink_machine_id: machineId(inserter.sink.entity_id),
-        ...(placers.has(inserter.source.entity_id.id) && { source_placer_id: placers.get(inserter.source.entity_id.id)! }),
-        ...(EntityId.isChest(inserter.sink.entity_id) && placers.has(inserter.sink.entity_id.id) && { sink_placer_id: placers.get(inserter.sink.entity_id.id)! }),
+        ...(placers.has(inserter.source.entity_id.id) && { source_placer_ids: placers.get(inserter.source.entity_id.id)! }),
+        ...(EntityId.isChest(inserter.sink.entity_id) && placers.has(inserter.sink.entity_id.id) && { sink_placer_ids: placers.get(inserter.sink.entity_id.id)! }),
         ...containersAtEnds(registry, inserter),
         return_ticks: returnTicksOf(inserter.animation.rotation.ticks),
         handSizeOf: (item_name: ItemRef) => handSizeFor(inserter, item_name),

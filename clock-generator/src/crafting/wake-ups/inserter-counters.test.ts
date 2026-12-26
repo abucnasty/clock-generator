@@ -183,15 +183,15 @@ describe("inserter counters", () => {
 });
 
 describe("countedInserters", () => {
-    it("names the machine that places its results into the chest an inserter takes from, or puts into", () => {
+    it("names every machine that places its results into the chest an inserter takes from, or puts into", () => {
         const at = (id: number) => ({ type: "chest", id }), plate = itemRef("iron-plate");
         const placers = countedInserters(ConfigSchema.parse({
             setpoint: { item: plate, items_per_second: 1, copies: 1 }, belts: [],
-            machines: [{ id: 1, recipe: itemRef("iron-gear-wheel-recycling"), prototype: "recycler", quality: "normal", crafting_speed: 1, productivity: 0, result_target: at(1) }],
+            machines: [1, 2].map(id => ({ id, recipe: itemRef("iron-gear-wheel-recycling"), prototype: "recycler", quality: "normal", crafting_speed: 1, productivity: 0, result_target: at(1) })),
             chests: [{ type: "car", id: 1 }, { type: "infinity-chest", id: 2, item_filter: [{ item_name: plate, request_count: 100 }] }],
             inserters: [{ source: at(2), sink: at(1), stack_size: 16, filters: [plate] }, { source: at(1), sink: at(2), stack_size: 16, filters: [plate] }],
-        })).map(({ source_placer_id, sink_placer_id }) => ({ source_placer_id, sink_placer_id }));
-        expect(placers).toEqual([{ sink_placer_id: "machine:1" }, { source_placer_id: "machine:1" }]);
+        })).map(({ source_placer_ids, sink_placer_ids }) => ({ source_placer_ids, sink_placer_ids }));
+        expect(placers).toEqual([{ sink_placer_ids: ["machine:1", "machine:2"] }, { source_placer_ids: ["machine:1", "machine:2"] }]);
     });
 
     it("names the containers an inserter waits at, and that at a car and a tank each take and each drop wakes all that wait", () => {
