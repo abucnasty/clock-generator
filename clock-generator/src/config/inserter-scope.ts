@@ -401,13 +401,30 @@ export function siloFillsWithUntakenCargo(config: Config): boolean {
     }) === true;
 }
 
+/**
+ * The pairs of machines, by id, of which the first makes a fluid that the second uses. The pipes tell whether they are
+ * joined where the import read them for both; any other pair counts as joined, since nothing shows that it is not.
+ */
+function pipesOf({ machines, fluid_topology }: Config): [maker: number, user: number][] {
+    const rows = machines.map(({ id, recipe }) => {
+        const { fluid_ingredients, fluid_results } = recipeForItemTransfers(recipe);
+        // a row for another recipe is older than the machine's recipe of now
+        const boxes = fluid_topology?.machines.find(row => row.machine_id === id && row.recipe === recipe.name)?.boxes;
+        return { id, uses: new Set(fluid_ingredients.map(row => row.name.name)), makes: fluid_results.map(row => row.name.name), boxes };
+    });
+    return rows.flatMap(maker => rows.filter(user => maker.makes.some(fluid => user.uses.has(fluid)) && (!maker.boxes || !user.boxes
+        || maker.boxes.some(out => out.role === "output" && user.boxes!.some(into => into.role === "input" && into.system === out.system))))
+        .map((user): [number, number] => [maker.id, user.id]));
+}
+
 /** Whether the target machines get anything through the chest, or stop with a machine whose items end up in it */
 function targetDependsOn(config: Config, chest: number): boolean {
     const key = ({ type, id }: { type: string; id: number }) => `${type}:${id}`;
     const moves = [...config.inserters.map(({ source, sink }) => [key(source), key(sink)]),
         ...config.machines.flatMap(({ id, result_target }) => result_target === undefined ? [] : [[`machine:${id}`, key(result_target)]]),
-        ...(config.fluid_topology?.machines ?? []).flatMap(({ machine_id, boxes }) => boxes.map(({ role, system }) =>
-            role === "output" ? [`machine:${machine_id}`, `fluid:${system}`] : [`fluid:${system}`, `machine:${machine_id}`]))];
+        // the clock counts items that go from one belt to another through a splitter
+        ...config.inserters.flatMap(({ source }) => source.type !== "belt" ? [] : (source.splitter_feeds ?? []).map(({ belt }) => [`belt:${belt}`, key(source)])),
+        ...pipesOf(config).map(([maker, user]) => [`machine:${maker}`, `machine:${user}`])];
     const reachedFrom = (from: string): Set<string> => {
         const reached = new Set([from]);
         for (const at of reached) for (const [source, sink] of moves) if (source === at) reached.add(sink);

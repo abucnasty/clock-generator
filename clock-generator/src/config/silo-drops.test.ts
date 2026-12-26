@@ -196,17 +196,28 @@ describe("a mining drill that drops straight into a rocket silo", () => {
     });
 
     it.each([
-        { name: "the target is the molten iron that the machine makes from the ore", fills: true, target: "molten-iron", system: null },
-        { name: "the target machine casts from that molten iron", fills: true, target: "iron-plate", system: "system-1" },
-        { name: "the target machine casts from other pipes", fills: false, target: "iron-plate", system: "system-2" },
-    ])("follows a fluid: copper plates fill the silo in the end: $fills, where $name", ({ fills, target, system }) => {
+        { name: "the target is the molten iron that the machine makes from the ore", fills: true, target: "molten-iron" },
+        { name: "the target machine casts from that molten iron", fills: true, pipes: ["system-1", "system-1"] },
+        { name: "the target machine casts from other pipes", fills: false, pipes: ["system-1", "system-2"] },
+        { name: "the target machine casts and the build does not say how the pipes run", fills: true },
+        { name: "the pipes were read before the target machine got its recipe", fills: true, pipes: ["system-1", "system-2"], read_as: "casting-iron-gear-wheel" },
+        { name: "the target machine casts copper", fills: false, target: "copper-plate", casts: "casting-copper" },
+    ])("follows a fluid: copper plates fill the silo in the end: $fills, where $name", ({ fills, target = "iron-plate", casts = "casting-iron", pipes, read_as = casts }) => {
         const config = built({ fillers: ["copper-plate"] });
         const foundry = (id: number, recipe: string) => ({ ...config.machines[0], id, recipe: itemRef(recipe), prototype: "foundry" });
-        const pipes = (machine_id: number, role: string, of: string) => ({ machine_id, boxes: [{ role, system: of }] });
-        const fluid_topology = { machines: [pipes(1, "output", "system-1"), pipes(3, "input", system ?? "")] } as unknown as Config["fluid_topology"];
+        const fluid_topology = pipes && { machines: [{ machine_id: 1, recipe: "iron-ore-melting", boxes: [{ role: "output", system: pipes[0] }] },
+            { machine_id: 3, recipe: read_as, boxes: [{ role: "input", system: pipes[1] }] }] } as unknown as Config["fluid_topology"];
         expect(siloFillsWithUntakenCargo({ ...config, setpoint: { ...config.setpoint, item: itemRef(target) },
-            machines: [foundry(1, "iron-ore-melting"), ...(system === null ? [] : [foundry(3, "casting-iron")])],
-            ...(system !== null && { fluid_topology }) })).toBe(fills);
+            machines: [foundry(1, "iron-ore-melting"), ...(target === "molten-iron" ? [] : [foundry(3, casts)])], fluid_topology })).toBe(fills);
+    });
+
+    it.each([{ joined: true }, { joined: false }])("follows a splitter between two belts to the target machine: $joined", ({ joined }) => {
+        const config = built({ fillers: ["copper-plate"] });
+        const belt = (id: number) => ({ ...config.belts[0], id, lanes: lanes("iron-ore") });
+        const arm = (id: number, source: object, sink: object) => ({ ...config.inserters[0], id, source, sink });
+        expect(siloFillsWithUntakenCargo({ ...config, belts: [...config.belts, belt(2), belt(3)] as Config["belts"],
+            inserters: [...config.inserters.filter(({ id }) => id !== 1), { ...arm(1, end("chest", 1), end("belt", 2)), filters: [itemRef("iron-ore")] },
+                arm(2, { ...end("belt", 3), ...(joined && { splitter_feeds: [{ inserter: 1, belt: 2, lane: 1, item: itemRef("iron-ore") }] }) }, end("machine", 1))] as Config["inserters"] })).toBe(joined);
     });
 
     it("asks each chest once for an ingredient, where two inserters lead from each car to the next", () => {
