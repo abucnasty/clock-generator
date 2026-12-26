@@ -10,11 +10,12 @@ import type { Hover } from './TimingChart';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
-/** The build shows the enabled inserters at the playhead and outlines the entities under inspection. */
+/** The build shows the enabled inserters and drills at the playhead and outlines the entities under inspection. */
 export const LayoutDock = memo(function LayoutDock({ config, install, on, hover, onHover, pinned, onPin, title, fold_legend = false }: {
     config: Config;
     install: ClockInstallFacts | null;
-    on: number[];
+    /** Entity ids: "inserter:5", "drill:2" */
+    on: string[];
     hover: Hover | null;
     onHover(hover: Hover | null): void;
     /** The entity clicked on the build: its rows stay marked */

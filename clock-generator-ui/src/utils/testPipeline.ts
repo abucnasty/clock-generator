@@ -43,8 +43,8 @@ export const TEST_PIPELINE_COPY = {
     // a build of one copy has no copies to put together: its inserters are what the test runs together on their lanes
     allCopies: (copies: number) => copies > 1 ? `All ${formatNumberText(copies)} copies together` : copies === 1 ? 'Inserters together' : 'All copies together',
     losses: 'Loss of inputs',
-    holds: (target: string) => `Holds ${target}/s`,
-    makesOf: (rate: string, target: string, verb: string) => `${verb} ${rate}/s of ${target}/s`,
+    holds: (target: string, unit: string) => `Holds ${target}${unit}`,
+    makesOf: (rate: string, target: string, unit: string, verb: string) => `${verb} ${rate}${unit} of ${target}${unit}`,
     doesNotHold: 'Does not hold its rate',
     // the start is said once, in Model and tested starts
     steadyState: 'At steady state.',
@@ -53,7 +53,7 @@ export const TEST_PIPELINE_COPY = {
     notRun: 'Not run',
     oneCopyFails: (copies: number) => copies === 1 ? 'The clock alone does not hold its rate.' : 'One copy alone does not hold its rate.',
     doesNotApply: 'Does not apply',
-    oneCopyBuild: (copies: number) => copies === 1 ? 'No lane is used by several inserters.' : 'The build has one copy.',
+    oneCopyBuild: (copies: number) => copies === 1 ? 'No lane is used by several inserters.' : 'The build has no second copy.',
     noLaneRun: (copies: number) => copies === 1 ? 'No lane several inserters take from is run.' : 'No lane the copies take from is run with them.',
     keptBefore: 'This clock was made before this test.',
     noResult: 'No result',
@@ -116,13 +116,14 @@ function sentenceOf(reason: string): string {
     return sentenceEnd(reason.charAt(0).toUpperCase() + reason.slice(1));
 }
 
-/** The rate a box says, as the card says it: "Holds 240/s" at the target, else "Makes 234.07/s of 240/s" */
+/** The rate a box says, as the card says it: "Holds 240/s" at the target, else "Makes 234.07/s of 240/s"; a fluid's in "fluid/s" */
 function rateResult(clock: PipelineClock, rate: number): string {
     const target = targetOf(clock);
     const text = (value: number) => formatNumberText(value);
+    const unit = clock.assessment.product_kind === 'fluid' ? ' fluid/s' : '/s';
     return isOffTarget({ ranking: { ...clock.ranking, rate_off_target: rate - target } })
-        ? TEST_PIPELINE_COPY.makesOf(text(rate), text(target), rateVerbs(clock.counts).title)
-        : TEST_PIPELINE_COPY.holds(text(target));
+        ? TEST_PIPELINE_COPY.makesOf(text(rate), text(target), unit, rateVerbs(clock.counts).title)
+        : TEST_PIPELINE_COPY.holds(text(target), unit);
 }
 
 /**

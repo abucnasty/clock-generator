@@ -70,10 +70,16 @@ describe('the tests of a clock, from the result\'s data', () => {
         ]);
     });
 
-    it('a build of fewer than one copy keeps the words of copies', () => {
+    it('a build of fewer than one copy keeps the words of copies and has no second copy', () => {
         const part = { ...clock('time_study_windows'), copies: 0.5, checkedLanes: undefined };
         expect(namesOf(part)[1]).toBe('All copies together');
-        expect(said(part)[1]).toBe('does-not-apply: Does not apply | The build has one copy.');
+        expect(said(part)[1]).toBe('does-not-apply: Does not apply | The build has no second copy.');
+    });
+
+    it('says the rate of a fluid in its unit', () => {
+        const fluid = (id: string) => ({ ...clock(id), assessment: { ...clock(id).assessment, product_kind: 'fluid' as const } });
+        expect(said(fluid('time_study_windows'))[0]).toBe('passed: Holds 240 fluid/s | At steady state.');
+        expect(said(fluid('takt_batches_observed_swings_4'))[0]).toBe('failed: Makes 180 fluid/s of 240 fluid/s | At steady state.');
     });
 
     // a build of one copy whose inserters take from one lane: the engine checks the lane with all of them, and the box shows it
