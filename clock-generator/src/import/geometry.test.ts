@@ -234,7 +234,7 @@ describe("the drop points of the automation science 240 sample's output inserter
 
 // ---------------------------------------------------------------- entities written by hand, and the witness tables
 
-type Spec = { name: string; x: number; y: number; direction?: number; type?: "input" | "output"; mirror?: boolean; recipe?: string; orientation?: number; remove_unfiltered?: boolean };
+type Spec = { name: string; x: number; y: number; direction?: number; type?: "input" | "output"; mirror?: boolean; quality?: string; recipe?: string; orientation?: number; remove_unfiltered?: boolean };
 
 /** Entities as a blueprint holds them, numbered in the order given */
 function blueprintOf(specs: readonly Spec[]): BlueprintEntityRead[] {
@@ -244,7 +244,7 @@ function blueprintOf(specs: readonly Spec[]): BlueprintEntityRead[] {
         position: { x: s.x, y: s.y },
         direction: s.direction ?? 0,
         mirror: s.mirror ?? false,
-        quality: "normal",
+        quality: s.quality ?? "normal",
         requests: [],
         filters: [],
         use_filters: false,
@@ -375,6 +375,25 @@ describe("the placement and splitter controls for a bend pickup", () => {
         const arm = sketch.put("stack-inserter", -1.5, 0.5, E);
         const { geometry } = sketch.build();
         expect(geometry.pickups.find(pickup => pickup.inserter === arm)).toMatchObject({ piece: splitter, problem: { value: "splitter" } });
+    });
+
+    it("reads a right bend that goes out through a splitter for the unmirrored legendary stack inserter alone", () => {
+        const layoutOf = (name: string, quality: string, mirror: boolean) => {
+            const sketch = new Sketch();
+            const [bend] = sketch.line(0, 0, S, 1);
+            sketch.line(-1, 0, E, 1);
+            sketch.put("turbo-splitter", 1, 1.5, S);
+            const arm = sketch.put(name, 0.5, name === "long-handed-inserter" ? -1.5 : -0.5, S, { quality, mirror });
+            const { geometry } = sketch.build();
+            const pickup = geometry.pickups.find(pickup => pickup.inserter === arm);
+            expect(pickup?.piece).toBe(bend);
+            return pickup?.pickup_layout.value ?? null;
+        };
+        expect(layoutOf("stack-inserter", "legendary", false)).toBe("bend-right-upstream");
+        expect(layoutOf("stack-inserter", "legendary", true)).toBeNull();
+        for (const name of ["long-handed-inserter", "stack-inserter"]) {
+            for (const mirror of [false, true]) expect(layoutOf(name, "normal", mirror), `${name}, mirrored ${mirror}`).toBeNull();
+        }
     });
 
     it("reads the bend when the splitter feeds its inlet through a belt", () => {
