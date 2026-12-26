@@ -87,7 +87,10 @@ describe("the rates and wake-ups of a long run that repeats", () => {
         const name = "INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK";
         const sample = await loadConfigFromFile(config_paths[name]);
         // the plan of this rate has the fractional window cycle, and the run takes it from the plan
-        const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: rate } };
+        // furnaces 2 and 3 alone feed machine 1 and are too slow for 2688/11 a second: they get the speed of furnaces 5 and 6
+        const { crafting_speed } = sample.machines.find(machine => machine.id === 5)!;
+        const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: rate },
+            machines: sample.machines.map(machine => machine.id === 2 || machine.id === 3 ? { ...machine, crafting_speed } : machine) };
         const { windows } = recordedClock(name);
         const period = ticks / scale;
         const { built, first } = longRunInputsOf(config, windows, period, quiet, period * window_cycles - 1, {}, "wake-ups")!;

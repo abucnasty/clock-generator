@@ -8,7 +8,8 @@ import { itemLabel, ItemSet, sameItem, type ItemRef } from "../../../data/item-r
  *
  * - C1, a recipe's machines: the sum over them of the least of their crafts a second, what their inserters bring of each
  *   input over what a craft takes, and what their inserters take of each result over what a craft makes (a result that
- *   spoils is left out: it can leave as its spoil), against the crafts the target needs of them.
+ *   spoils is left out: it can leave as its spoil), against the crafts the target needs of them. A part of the machines
+ *   is a cut of its own where something the target needs comes from them alone.
  * - C2, the supply of an item: the lanes that bring it from outside (at most their ceilings) and the machines that make
  *   it, where the target takes it from more than one of them (the split is the planner's), against what the target needs
  *   of it from there.
@@ -25,8 +26,8 @@ import Fraction, { fraction } from "../../../data-types/fraction";
 import type { LaneNode, OutputLane } from "../../../data-types/planner-facts";
 import type { GraphEdge } from "../../../data-types/planner-graph";
 import { laneItemsPerSecond } from "../../../entities/belt/belt-speed";
-import { above, BuildView, Demand, DemandResult, exact, laneBrings, less, lowest, nodeKeyOf, ProducerGroup, ProducerNode, resultMustLeaveByEdge, spoilsInto, sumOf, takesPerCraft, ZERO } from "./demand";
-import { leaks, numberOf, trappedResultIssue, trappedResultsOf } from "./traps";
+import { above, BuildView, capacityOfMembers, ceilingOf, Demand, DemandResult, exact, laneBrings, less, lowest, MachineCapacity, nodeKeyOf, ProducerGroup, spoilsInto, sumOf, ZERO } from "./demand";
+import { numberOf, trappedResultIssue, trappedResultsOf } from "./traps";
 import { textWords } from "../../names/entity-name";
 
 /** A cut: what it must carry against the most it carries */
@@ -79,10 +80,7 @@ function carriersOf(edges: readonly GraphEdge[]): FeasibilityCarriers {
     };
 }
 
-/** The most items a second edges carry: the sum of their ceilings; null where one has none (a placement, a null floor) */
 const graphTerminal = (lane: OutputLane) => lane.key.startsWith("terminal:");
-
-const ceilingOf = (edges: readonly GraphEdge[]): Fraction | null => sumOf(edges.map(edge => edge.ceiling === null ? null : exact(edge.ceiling)));
 
 /** A lane cut only charges edges that cannot use a route outside it. Credit every other edge its full ceiling. */
 function terminalCut(edges: readonly GraphEdge[], routes: ReadonlyMap<string, readonly OutputLane[]>, capacity: Fraction | null) {
@@ -110,44 +108,6 @@ function terminalCut(edges: readonly GraphEdge[], routes: ReadonlyMap<string, re
 }
 
 const laneCeiling = (view: BuildView, vertex: string): Fraction => exact((view.node.get(nodeKeyOf(vertex)) as LaneNode).lane.items_per_second_ceiling);
-
-/** What limits one machine: its crafts a second, or the edges of one input or result */
-interface MachineLimit {
-    readonly kind: "crafts" | "input" | "output";
-    readonly item: ItemRef | null;
-    readonly edges: readonly GraphEdge[];
-    readonly per_craft: Fraction | null;
-}
-
-interface MachineCapacity {
-    readonly member: ProducerNode;
-    readonly crafts: Fraction;
-    readonly limit: MachineLimit;
-}
-
-/**
- * The most crafts a second a machine (or a drill) makes: the least of its crafts a second, each input's edges over what
- * a craft takes, and each result's edges out of it over what a craft makes. An edge into a port its item never leaves
- * carries nothing for good; a result that spoils is left out (it can leave as its spoil); a bound nobody knows is left out.
- */
-function machineCapacityOf(view: BuildView, member: ProducerNode): MachineCapacity {
-    let best: MachineCapacity = { member, crafts: exact(member.production.crafts_per_second), limit: { kind: "crafts", item: null, edges: [], per_craft: null } };
-    const consider = (crafts: Fraction | null, limit: MachineLimit) => {
-        if (crafts !== null && above(best.crafts, crafts)) best = { member, crafts, limit };
-    };
-    for (const [item, per_craft] of takesPerCraft(view, member)) {
-        // what the machine holds may spoil into the input: it then comes without an edge
-        if (spoilsInto(member, item)) continue;
-        const edges = (view.into.get(member.key) ?? []).filter(edge => sameItem(edge.item, item));
-        consider(ceilingOf(edges)?.divide(per_craft) ?? null, { kind: "input", item, edges, per_craft });
-    }
-    for (const [item, made] of view.group_of.get(member.key)!.yields) {
-        if (!resultMustLeaveByEdge(member, item)) continue;
-        const edges = (view.out_of.get(member.key) ?? []).filter(edge => sameItem(edge.item, item) && leaks(view, edge, new Set()));
-        consider(ceilingOf(edges)?.divide(made) ?? null, { kind: "output", item, edges, per_craft: made });
-    }
-    return best;
-}
 
 /** The text's view of what limits a recipe's machines, one entry for the machines held back by the same thing */
 function limitsOf(capacities: readonly MachineCapacity[]): FeasibilityLimit[] {
@@ -214,7 +174,7 @@ function supplyCut(demand: DemandResult, item: ItemRef, set: readonly Demand[], 
 
 /** Every cut of the build, in rule order; `refuses` says which ones fail */
 export function cutsOf(demand: DemandResult): Cut[] {
-    const { view, crafts, basis, demands } = demand;
+    const { view, crafts, basis, parts, capacities, demands } = demand;
     const target = view.facts.target;
     const cuts: Cut[] = [];
 
@@ -250,26 +210,23 @@ export function cutsOf(demand: DemandResult): Cut[] {
     };
 
     // C1: a recipe's machines
-    const capacities = new Map(view.groups.map(group => [group.key, group.members.map(member => machineCapacityOf(view, member))]));
-    const groupCapacity = (group: ProducerGroup): Fraction => {
-        const limits = capacities.get(group.key)!.map(capacity => capacity.crafts);
-        // Each fluid producer does one base craft per cycle. Its required craft rate is the same as its peers'.
-        return group.members[0].yield.results.some(result => result.product_kind === "fluid")
-            ? limits.reduce((a, b) => above(a, b) ? b : a).multiply(limits.length)
-            : limits.reduce((sum, limit) => sum.add(limit), ZERO);
-    };
+    const groupCapacity = (group: ProducerGroup): Fraction => capacityOfMembers(capacities, group, group.members);
     const trapped = trappedResultsOf(view);
-    for (const group of view.groups) {
-        const need = crafts.get(group.key)!;
+    const needs = view.groups.flatMap(group => [
+        { group, members: group.members, need: crafts.get(group.key)!, why: basis.get(group.key), name: `C1 ${group.key}` },
+        ...parts.get(group.key)!.map(part => ({ group, members: part.members, need: part.crafts, why: part.basis,
+            name: `C1 ${group.key} of ${part.members.map(member => numberOf(member.key)).join(", ")}` })),
+    ]);
+    for (const { group, members, need, why, name } of needs) {
         if (!(need.get_numerator > 0)) continue;
-        const capacity = groupCapacity(group);
+        const capacity = capacityOfMembers(capacities, group, members);
         cuts.push({
-            rule: "C1", name: `C1 ${group.key}`, group: group.key, need, capacity,
+            rule: "C1", name, group: group.key, need, capacity,
             issues: () => {
-                const members = new Set(group.members.map(member => member.key));
-                const traps = trapped.filter(trap => members.has(trap.machine));
+                const limits = members.map(member => capacities.get(member.key)!);
+                const traps = trapped.filter(trap => members.some(member => member.key === trap.machine));
                 if (traps.length > 0) {
-                    const free = capacities.get(group.key)!.filter(it => !traps.some(trap => trap.machine === it.member.key));
+                    const free = limits.filter(it => !traps.some(trap => trap.machine === it.member.key));
                     const others = free.length === 0 ? null : {
                         ids: free.map(it => numberOf(it.member.key)),
                         crafts_per_second: free.reduce((sum, it) => sum.add(it.crafts), ZERO).toDecimal(),
@@ -277,18 +234,16 @@ export function cutsOf(demand: DemandResult): Cut[] {
                     };
                     return traps.map(trap => trappedResultIssue(view, trap, others));
                 }
-                const why = basis.get(group.key)!;
-                const limits = capacities.get(group.key)!;
                 return [{
                     rule: "C1",
-                    nodes: group.members.map(member => member.key),
+                    nodes: members.map(member => member.key),
                     edges: limits.flatMap(it => it.limit.edges.map(edge => edge.key)),
                     need: need.toDecimal(),
                     capacity: capacity.toDecimal(),
                     terms: {
-                        rule: "C1", producer: group.kind, ids: idsOf(group), recipe: recipeLabel(group.recipe),
+                        rule: "C1", producer: group.kind, ids: members.map(member => numberOf(member.key)), recipe: recipeLabel(group.recipe),
                         crafts_per_second: capacity.toDecimal(), limits: limitsOf(limits), need_crafts_per_second: need.toDecimal(),
-                        need: { item: why.item, per_second: why.per_second.toDecimal(), per_craft: why.per_craft.toDecimal(), how: why.how },
+                        need: { item: why!.item, per_second: why!.per_second.toDecimal(), per_craft: why!.per_craft.toDecimal(), how: why!.how },
                     },
                 }];
             },
