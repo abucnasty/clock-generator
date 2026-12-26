@@ -31,20 +31,6 @@ async function factsOf(file: string): Promise<Facts.PlannerFacts> {
     return toPlannerFacts(await loadConfigFromFile(file) as Config);
 }
 
-/**
- * Of each sample, the edges whose drop spot (`sink.drop.lane`) is not the lane the trait rounds their hand to.
- * The simulator drops on the spot (BeltHandDrop) with a hand rounded to the other lane (inserterHands),
- * and the facts count the drop floor on the spot, so a sample that has one changes the graph and the floors: list it
- * here on purpose, as "<edge>: <rounding lane> -> <drop lane>".
- */
-const MOVED_DROPS: Readonly<Record<string, readonly string[]>> = {
-    // the grenade build's north line side-loads onto the right lane of the output belt; both lanes carry grenades
-    GRENADE_240_FILLS_BELT_EXACTLY: [
-        "inserter:1/1: belt:1/lane:1 -> belt:1/lane:2",
-        "inserter:2/1: belt:1/lane:1 -> belt:1/lane:2",
-    ],
-};
-
 describe("the planner facts", () => {
     it("carry the traits field for field: the light types are the traits' types", () => {
         expectTypeOf<Facts.ProductionFacts>().toEqualTypeOf<ProductionTrait>();
@@ -82,7 +68,6 @@ describe("the planner facts", () => {
             }
             const inserters = Object.values(traits).filter((t): t is InserterTraits => t.kind === "inserter");
             const inserter_edges = facts.edges.filter(edge => edge.via === "inserter");
-            const moved_drops: string[] = [];
             expect(inserter_edges.map(({ key, item }) => ({ key, item })))
                 .toEqual(inserters.flatMap(t => t.hand.items.map((item, index) => ({ key: `${t.entity}/${index + 1}`, item }))));
             for (const edge of inserter_edges) {
@@ -96,15 +81,15 @@ describe("the planner facts", () => {
                     expect(edge.floor.cycle).toBe(edge.floor.pickup! + 2 * edge.rotation_ticks + edge.floor.drop!);
                     expect(edge.ceiling).toEqual(ratioOf(fraction(edge.hand.by_item * 60).divide(edge.floor.cycle)));
                 }
-                // the floor where the edge drops on the lane the trait rounds its hand to is the trait's
-                if (edge.to === (t.timing.by_item[index].sink_lane ?? edge.to)) {
-                    expect(edge.floor.drop).toBe(t.timing.by_item[index].floor.drop);
-                    expect(edge.ceiling).toEqual(t.throughput.by_item[index].items_per_second_ceiling);
-                } else {
-                    moved_drops.push(`${edge.key}: ${t.timing.by_item[index].sink_lane} -> ${edge.to}`);
+                // it drops on the lane its hand is rounded to: that of the config's drop spot, where it gives one
+                const sink = config.inserters[inserters.indexOf(t)].sink;
+                if (sink.type === "belt") {
+                    expect(edge.to, edge.key).toBe(t.timing.by_item[index].sink_lane);
+                    if (sink.drop !== undefined) expect(edge.to, edge.key).toBe(`belt:${sink.id}/lane:${sink.drop.lane ?? 1}`);
                 }
+                expect(edge.floor.drop).toBe(t.timing.by_item[index].floor.drop);
+                expect(edge.ceiling).toEqual(t.throughput.by_item[index].items_per_second_ceiling);
             }
-            expect(moved_drops, "drops on another lane than the rounding lane, listed in MOVED_DROPS").toEqual(MOVED_DROPS[key] ?? []);
             // a capacity group per inserter, its edges those of the inserter
             expect(facts.capacity_groups.map(group => group.edges.map(edge => edge.edge)))
                 .toEqual(inserters.filter(t => t.hand.items.length > 0).map(t => t.hand.items.map((_, index) => `${t.entity}/${index + 1}`)));
@@ -115,6 +100,5 @@ describe("the planner facts", () => {
         const keys = new Set(Object.keys(config_paths).map(key => `${key}.facts.json`));
         const files = fs.existsSync(SNAPSHOTS) ? fs.readdirSync(SNAPSHOTS).filter(file => file.endsWith(".facts.json")) : [];
         expect(files.filter(file => !keys.has(file))).toEqual([]);
-        expect(Object.keys(MOVED_DROPS).filter(key => !(key in config_paths))).toEqual([]);
     });
 });

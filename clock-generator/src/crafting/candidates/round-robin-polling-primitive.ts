@@ -14,10 +14,11 @@ import { TargetProductionRate } from "../generate/target-production-rate";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf, type SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
+import { alwaysEnabledInserters, clockWindowsOverWindowCycle, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { canonicalVerificationJson } from "../search/verification/verification-signature";
 import { ClockWindowCycleLimitError, periodOverBudget, SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { windowRecords } from "../installation";
+import { serializeInserterClocks, type SerializableInserterClock } from "../plan/unclocked-run-types";
 import { roundRobinPollingCycles, roundRobinPollingPlan, RoundRobinPollingHandLimitError, RoundRobinPollingNotApplicable, type RoundRobinPollingComposition, type RoundRobinPollingHandLimit, type RoundRobinPollingOptions } from "./round-robin-polling-plan";
 
 type Windows = Record<string, { start: number; end: number }[]>;
@@ -39,7 +40,7 @@ export interface PrimitiveRoundRobinPollingConstruction {
     inserters: { id: string; source: string; sink: string; items: ItemRef[];
         role: "terminal-output" | "internal-buffer-drain" | "machine-input" | "planned-transfer" | "by-product" }[];
     direct_dependencies: { source: string; target: string }[];
-    retained_clocks: Record<string, { kind: "by-product"; modulus: number; own_clock: false; window: { start: number; end: number } }>;
+    retained_clocks: Record<string, SerializableInserterClock>;
     attempts: PrimitiveRoundRobinPollingAttempt[];
 }
 
@@ -126,8 +127,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
     const clocks = unplannedInserterClocks(registry, window_cycle_ticks);
     if ([...clocks.values()].some(clock => clock.kind !== "by-product")) throw new RoundRobinPollingNotApplicable("primitive grouped construction retains by-product clocks only");
     const composition: RoundRobinPollingComposition = { ...route_facts, retained_clocks: clocks };
-    const retained_clocks = Object.fromEntries([...clocks].map(([id, clock]) => [id, { kind: "by-product" as const,
-        modulus: clock.modulus, own_clock: false as const, window: { start: clock.window.start_inclusive, end: clock.window.end_inclusive } }]));
+    const retained_clocks = serializeInserterClocks(clocks) ?? {};
     const final_output_inserter_ids = [...new Set(output_paths.flatMap(path => path.container === null ? path.feeders : path.takers).map(it => it.entity_id.id))];
     const drains = new Set(output_paths.filter(path => path.container !== null).flatMap(path => path.feeders).map(it => it.entity_id.id));
     const transfers = new Map([...cycle.entity_transfer_map].map(([id, transfer]) => [id.id, transfer]));
@@ -158,12 +158,8 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
                 }
             }
             const planned_windows = windowRecords(plan.windows);
-            const control_windows = { ...planned_windows };
-            for (const [id, clock] of clocks) {
-                control_windows[id] = [];
-                for (let start = 0; start < window_cycle_ticks; start += clock.modulus) control_windows[id].push({
-                    start: start + clock.window.start_inclusive, end: start + clock.window.end_inclusive });
-            }
+            const control_windows = { ...planned_windows,
+                ...windowRecords(new Map([...clocks].map(([id, clock]) => [id, clockWindowsOverWindowCycle(clock, window_cycle_ticks)]))) };
             const dispositions = inserters.map((inserter): Extract<PrimitiveRoundRobinPollingAttempt["result"], { kind: "constructed" }>["dispositions"][number] => {
                 const id = inserter.id;
                 if (clocks.has(id)) return { inserter_id: id, control: "clocked", basis: "computed-by-product", reason: "Existing computed by-product control retained; not verified by construction." };
