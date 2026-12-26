@@ -80,6 +80,8 @@ export interface InserterFormData {
         pickup_lane_lines?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_lane_lines'];
         splitter_feeds?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['splitter_feeds'];
         front_end_supply?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['front_end_supply'];
+        /** UI-only: the pickup before a front pickup changed it, which another pickup type starts from again */
+        _before_front?: Pick<InserterFormData['source'], 'pickup_length' | 'pickup_layout' | 'near_lane' | 'pickup_lane_lines' | 'pickup_capture'>;
         drop?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['drop'] };
     sink: { type: 'machine' | 'belt' | 'chest'; id: number;
         drop?: Extract<Config['inserters'][number]['sink'], { type: 'belt' }>['drop'];
@@ -105,7 +107,8 @@ export interface InserterFormData {
 /**
  * The lane facts a lane of the config may state; a fact the lane does not state is left out, never written as a default.
  * The supply length (`supply_tiles`) and the underground entrances (`underground_entrances`) have no field on the page:
- * a loaded lane keeps them as they are
+ * a loaded lane keeps them as they are, a duplicated belt has neither, and `formDataToConfig` leaves out the supply length
+ * of a lane that no inserter takes from
  */
 type LaneFactsFormData = Pick<Config['belts'][number]['lanes'][number], 'supply_rate' | 'lane_end' | 'sharing' | 'supply_tiles' | 'underground_entrances'>;
 
