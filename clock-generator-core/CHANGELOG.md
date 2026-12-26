@@ -128,10 +128,10 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
 - simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
 - simulation: an arm that turns and extends turns 1e-6 turn an update further than its prototype's speed, as in the game
-- simulation: a hand whose belt stack is gone looks for the next one in the update after, beside a belt and in line with it too; before, only at a bend
+- simulation: a hand over the belt's tile whose stack is gone looks for the next one in the update after, at every place and no longer only at a bend; a hand beside the tile looks at once
 - simulation: at a bend the positions of a lane share the quarter turn evenly, and a stack stands on whole 1/256 tiles
 - simulation: an arm counts its angle in whole parts of a turn, and is at its drop when less than one update is left on both movements
-- simulation: a hand beside the belt's tile whose stack is gone looks for the next one at once, and a hand that is not full does not leave while it goes for a stack
+- simulation: a hand that is not full does not leave while it goes for a stack
 - simulation: the energy an inserter uses standing still adds to what its arm can use in an update
 - simulation: the calibrated arm of the legendary stack inserter stays with the stack it goes for
 - build: every recorded belt pickup runs

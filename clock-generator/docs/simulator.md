@@ -75,7 +75,7 @@ simulation or extra search dimension is involved.
 
 Calibration: Factorio 2.1.21, legendary stack inserters, four-item belt stacks, all four belt speeds (#245), and pickups
 from both sides of an eastward belt. These captures use 16-item hands on four-item belt stacks, and hands of 8 and 12 in a
-few checks. Later recordings cover belt stacks of 1 to 4 for every electric inserter ([what is supported](game-data-and-scope.md)). Same-item probes checked 5,268 uninterrupted hands across 78 captures,
+few checks. Later recordings cover belt stacks of 1 to 4 for every electric inserter ([what is supported](game-data-and-scope.md#pickups-from-a-belt)). Same-item probes checked 5,268 uninterrupted hands across 78 captures,
 including hand sizes 8/12/16, interrupted windows and staggered turbo lanes; subsequent grabs and lane contents
 matched when seeded with the observed first grab, remaining stacks and phases. Game regressions compare actual
 simulator grabs and default-clock throughput/recovery on the [same-item fixtures](../tests/game/mechanics/belt-pickup/fixtures/same-item),
@@ -161,7 +161,8 @@ recordings match, with either arm.
 - It takes the stack when both movements have less than one more step to go. Then it swings to its drop over the side on
   which it took the stack. It is at its drop by the same rule. The game counts the angle in whole parts of a turn, 2^32 to a
   turn, and cuts off the rest.
-- A hand that is not full leaves 21 updates after its last stack, but not while it goes for another one.
+- A hand that is not full leaves 21 updates after its last stack, but not while it goes for another one. A stack inserter
+  waits for a full hand instead. A control that closes sends the hand of the other inserters away earlier.
 - A slow or long arm that turns and extends at full speed in one update can need more energy than its buffer holds. Then it
   moves less. The buffer holds 16/15 of what the inserter uses in an update for a full move and for standing.
 
@@ -201,8 +202,8 @@ withdrawals, other orientations and arbitrary relative lane phases remain unveri
 The simulator supports recorded upstream, open-side and terminal pickups from left and right turbo bends, with every
 electric inserter in every quality. The inserter must have the hand that all the research gives it, and the belt must have
 stacks of 4. Both lanes must carry the same item with the same lane end if the inserter takes from both. An item that stacks to
-less than the hand is refused, but not for the legendary stack inserter. For an upstream pickup from only physical line 2 of a
-right bend, the legendary stack inserter must be mirrored. The generator refuses other bends. It would also refuse a pickup
+less than the hand is refused, but not for the legendary stack inserter. The unmirrored legendary stack inserter opposite the
+outflow of a right bend needs the turbo belt only. The generator refuses other bends. It would also refuse a pickup
 whose [recordings](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md) differ from the simulator, but there is none. Model version 4 records
 which physical lines the configured lanes use. See [pickup capture](belt-pickup/capture.md#physical-layout).
 
@@ -770,7 +771,7 @@ A drill mines by two progress bars, as the game's does (since 0.20.0): each tick
 ## Right bend with an upstream pickup
 
 The layout `bend-right-upstream` is a pickup one tile opposite a right-turn turbo belt's outgoing direction. In the recorded orientation the belt exits south and the inserter stands north.
-The two lanes follow quarter circles of radii 188/256 and 68/256 tile, with exposed lengths 295/256 and
+The two lanes follow quarter circles of radii 188.16/256 and 67.84/256 tile, with exposed lengths 295/256 and
 106/256 tile. The arm turns and extends to each stack's place on its arc
 ([The arm that turns and extends](#the-arm-that-turns-and-extends)). The inserter prefers physical line 1.
 
