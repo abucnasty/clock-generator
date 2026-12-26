@@ -138,6 +138,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a caster with an unwired plate arm crafts from the connected fluid stock
 - simulation: align craft starts and refills for machines fed directly by drills
 - simulation: drill drops into machines use the configured stop margin and default to 64 items
+- planning: ratios of hands, export belt demand and output swings stay exact fractions up to the window cycle
 - planning: made targets share whole output hands by machine speed and report cycle limits
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
