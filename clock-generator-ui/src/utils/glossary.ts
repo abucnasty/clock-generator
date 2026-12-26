@@ -260,7 +260,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'enable-rule',
         term: 'Enable Control Strategy override ("override" for short)',
         definition: 'The setting that overrides the Enable Control Strategy of one inserter or drill. Auto lets the generator '
-            + 'choose the strategy. Always on, Clocked and Conditional decide the control instead.',
+            + 'choose the strategy. Always on and Clocked decide the control instead.',
         instead_of: 'enable rule, rule, enable control, AUTO, ALWAYS, CLOCKED, CONDITIONAL',
     },
     {

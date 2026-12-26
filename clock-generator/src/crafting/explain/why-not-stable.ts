@@ -249,18 +249,21 @@ function fellShort(trial: WhyNotStableClock["assessment"]["disturbance_trial"]):
     return counts.length === 0 || counts.some(count => count.first_not_recovered.over !== true);
 }
 
+/** The window cycles the machine takes to make up one window cycle of crafting at its spare ticks a window cycle */
+const makeUpWindowCycles = (spare: SpareTime) => spare.spare_ticks > 0 ? spare.working_ticks / spare.spare_ticks : Infinity;
+
+/** Whether the machine makes up one window cycle of crafting within the window cycles a build is given to get back after a loss */
+const makesUpInTime = (spare: SpareTime) => makeUpWindowCycles(spare) <= spare.recovery_window_cycles;
+
 /**
- * The spare-time sentence, when the trials that broke the clock fell short (fellShort) and making up one window cycle of crafting
- * at the machine's spare ticks a window cycle takes it more window cycles than a build is given to get back after a loss
+ * The spare-time sentence, when the trials that broke the clock fell short (fellShort) and the machine does not make up one
+ * window cycle of crafting in time (makesUpInTime)
  */
 function spareTimeSentence(spare: SpareTime | null, fell_short: boolean): string {
-    if (spare === null || !fell_short) {
+    if (spare === null || !fell_short || makesUpInTime(spare)) {
         return "";
     }
-    const make_up_window_cycles = spare.spare_ticks > 0 ? spare.working_ticks / spare.spare_ticks : Infinity;
-    if (make_up_window_cycles <= spare.recovery_window_cycles) {
-        return "";
-    }
+    const make_up_window_cycles = makeUpWindowCycles(spare);
     const ticks = figure(spare.spare_ticks);
     const window_cycles = Number.isFinite(make_up_window_cycles) ? `${Math.ceil(make_up_window_cycles)} window cycles` : "forever";
     return ` ${spare.machine.charAt(0).toUpperCase()}${spare.machine.slice(1)} crafts ${figure(spare.working_ticks)} ticks of a window cycle and has ${ticks} ${ticks === "1" ? "tick" : "ticks"} `
@@ -268,14 +271,21 @@ function spareTimeSentence(spare: SpareTime | null, fell_short: boolean): string
         + "go back to its rate. That is too little to make up what it lost.";
 }
 
+/**
+ * A buffer or a faster machine is advised only where the clock is known not to get back, fell short, and its tightest machine is
+ * not known to make up a window cycle in time: more to craft with does not help a clock that puts down too much
+ */
 function noRecovery(clock: WhyNotStableClock): WhyNotStable {
-    const broken_by = clock.assessment.disturbance_trial?.broken_by ?? [];
+    const { spare_time, assessment: { disturbance_trial } } = clock;
+    const broken_by = disturbance_trial?.broken_by ?? [];
+    const fell_short = fellShort(disturbance_trial);
+    const more_capacity_helps = broken_by.length > 0 && fell_short && !(spare_time !== null && makesUpInTime(spare_time));
     const losses = broken_by.length > 0 ? `does not go back to it by itself after ${lossList(broken_by)}.`
         : "was off its expected output in the run the loss trials are made on, so whether it goes back to it by itself after a supply stop or an output blockage is not known.";
     return {
         cause: "no recovery",
-        message: `The recommended clock (${clock.label}) holds the setpoint, but ${losses}${notTriedSentence(clock.assessment.disturbance_trial?.not_tried)}${spareTimeSentence(clock.spare_time, fellShort(clock.assessment.disturbance_trial))}`
-            + " A buffer, or a faster machine, lets it catch up.",
+        message: `The recommended clock (${clock.label}) holds the setpoint, but ${losses}${notTriedSentence(disturbance_trial?.not_tried)}${spareTimeSentence(spare_time, fell_short)}`
+            + (more_capacity_helps ? " A buffer, or a faster machine, lets it catch up." : ""),
     };
 }
 
