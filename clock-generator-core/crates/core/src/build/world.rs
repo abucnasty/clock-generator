@@ -795,7 +795,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                             && a.hands.iter().all(|&hand| hand == 16.0)
                             && b.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| !silo.input_items.contains(item))).count() == 1
                             && b.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| a.items.contains(item)))
-                                .all(|lane| lane.stack == 4.0 && lane.stated_end == Some(true));
+                                .all(|lane| lane.stack == 4.0 && lane.judged_end == Some(true));
                         if !recorded {
                             return Err(format!("{}: This belt pickup into rocket cargo is not supported.", a.id));
                         }
@@ -1039,6 +1039,30 @@ mod tests {
     fn a_rocket_silo_beside_an_empty_lane_builds_its_world() {
         let silo = json!({"id": 3, "type": "rocket-silo", "recipe_quality": "normal"});
         assert_eq!(world_error(empty_lane_build(silo, &["iron-plate"])), None);
+    }
+
+    /// A lane that states no end is a dead end at a pickup into a rocket silo and at the front of a belt end; a front pickup
+    /// needs one on the lane it does not take from too
+    #[test]
+    fn a_pickup_from_lanes_that_state_no_end_builds_the_world_of_stated_dead_ends() {
+        let ended = |mut value: Value, ends: [Value; 2]| {
+            for (lane, end) in value["belts"][0]["lanes"].as_array_mut().unwrap().iter_mut().zip(ends) {
+                lane["lane_end"] = end;
+            }
+            value
+        };
+        let infinite = || json!({"kind": "infinite"});
+        let silo = || empty_lane_build(json!({"id": 3, "type": "rocket-silo", "recipe_quality": "normal"}), &["iron-plate"]);
+        assert_eq!(world_error(ended(silo(), [Value::Null, Value::Null])), None);
+        assert_eq!(world_error(ended(silo(), [infinite(), Value::Null])).as_deref(), Some("inserter:7: This belt pickup into rocket cargo is not supported."));
+
+        let mut front = empty_lane_build(json!({"id": 3, "type": "buffer-chest", "item_filter": {"name": "iron-plate", "quality": "normal"}, "storage_size": 48}), &["iron-plate"]);
+        front["belts"][0]["lanes"][1]["ingredient"] = json!({"name": "copper-plate", "quality": "normal"});
+        front["inserters"][0]["source"]["pickup_layout"] = json!("front-straight-end");
+        front["inserters"][0]["source"]["front_end_supply"] = json!("kept_fed");
+        assert_eq!(world_error(ended(front.clone(), [Value::Null, Value::Null])), None);
+        let refused = config_of_value(ended(front, [Value::Null, infinite()])).expect("the build parses");
+        assert_eq!(build_of(&refused, &game_data()).err().as_deref(), Some("Inserter 7, Belt 1. Both lanes must have a dead end."));
     }
 
     /// An inserter with no filters into a wagon whose slots refuse the belt's items puts in what its belt carries: the

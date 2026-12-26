@@ -140,7 +140,7 @@ pub(super) struct BeltPickup<'a> {
     pub belt_speed: f64,
     pub layout: &'a str,
     pub near_lane: Option<u8>,
-    /// The belt's lanes in the config's order: item, belt stack size, and the end the config states (true a dead end)
+    /// The belt's lanes in the config's order: item, belt stack size, and the end it is judged by (true a dead end, None unknown)
     pub lanes: Vec<(Option<&'a ItemRef>, f64, Option<bool>)>,
     /// For each lane, whether the config states its end as unknown
     pub unknown: Vec<bool>,
@@ -188,11 +188,11 @@ pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, belt: &B
     if carried.iter().any(|lane| lane.stack != 4.0) {
         return Err("This bend pickup requires belt stacks of four.");
     }
-    if terminal && carried.iter().any(|lane| lane.stated_end != Some(true)) {
+    if terminal && carried.iter().any(|lane| lane.judged_end != Some(true)) {
         return Err("A terminal bend needs a dead end on each pickup lane.");
     }
     if let [first, second] = carried.as_slice() {
-        if first.item != second.item || first.stated_end != second.stated_end || first.stated_unknown != second.stated_unknown {
+        if first.item != second.item || first.judged_end != second.judged_end || first.stated_unknown != second.stated_unknown {
             return Err("Both bend lanes must carry the same item with matching lane ends.");
         }
     }
@@ -202,10 +202,9 @@ pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, belt: &B
 /// Why the core does not run a belt pickup, None for one it runs. The legendary stack inserter is never refused: it
 /// keeps every layout, lane use and hand it ran before the other inserters were recorded. A hand that was not recorded
 /// runs where the same pickup is admitted at a recorded hand (the generator warns); a recorded hand runs only where it
-/// was recorded. A lane that states no end may be moving or backed up, so the pickup must be admitted with both
-/// supplies. Two lanes whose ends differ were not recorded: the end is the one the lane states, an infinite end for a
-/// lane with a consumption that states none, and a dead end beside an infinite end for a lane that gives neither. An
-/// end stated as unknown runs only beside another unknown end. Of two items, one on each lane, each must be admitted
+/// was recorded. A lane that states no end is judged as a dead end, and one with a consumption as an infinite end. A lane
+/// whose end is stated as unknown may be moving or backed up, so the pickup must be admitted with both supplies. Two lanes
+/// whose ends differ were not recorded. An end stated as unknown runs only beside another unknown end. Of two items, one on each lane, each must be admitted
 /// with its own hand, and both hands must be recorded ones.
 pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if p.kind == "stack-inserter" && p.quality == "legendary" {
@@ -261,7 +260,7 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
             }
         }
     }
-    // no recording has one lane backed up and the other moving; a lane that states no end is built as a dead end
+    // no recording has one lane backed up and the other moving
     if carried.iter().any(|l| l.2 == Some(false)) && carried.iter().any(|l| l.2 != Some(false)) {
         return refused();
     }

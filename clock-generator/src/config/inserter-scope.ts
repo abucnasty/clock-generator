@@ -17,7 +17,7 @@ import type { BeltConfig, ChestConfig } from "./schema";
 import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
-import { frontEndPickupProblem, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
+import { frontEndPickupProblem, pickupLaneEnds, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
 
 /** What the scope checks read of an inserter of a config or a capture */
 interface ScopedInserter {
@@ -50,7 +50,7 @@ export interface BeltPickupFacts {
     layout: string;
     near_lane: number | undefined;
     pickup_lane_lines?: readonly PickupLaneLine[];
-    /** The lanes of the belt in the config's order, each with the end it states (null for none, or an unknown one) */
+    /** The lanes of the belt in the config's order, each with the end it is judged by (null where the caller does not know it, read as an unknown one) */
     lanes: readonly { item: ItemRef | null; stack: number; end: "dead_end" | "infinite" | "unknown" | null }[];
     /** The items the inserter carries */
     items: readonly ItemRef[];
@@ -120,13 +120,12 @@ const carriedLanes = (facts: BeltPickupFacts): FactLane[] => facts.lanes.filter(
 const laneUseOf = (facts: BeltPickupFacts, carried: readonly FactLane[]): BeltPickupKey["lanes"] => carried.length === 2 ? sameItem(carried[0].item, carried[1].item) ? "both" : "two-items"
     : facts.lanes.indexOf(carried[0]) === (facts.near_lane ?? 1) - 1 ? "near" : "far";
 
-/** The supplies the lanes may have: a lane that states no end, or an unknown one, may be moving or backed up */
+/** The supplies the lanes may have: a lane of an unknown end may be moving or backed up */
 const suppliesOf = (carried: readonly FactLane[]): BeltPickupSupply[] =>
     [...new Set(carried.flatMap((lane): BeltPickupSupply[] => lane.end === "dead_end" ? ["backed"] : lane.end === "infinite" ? ["moving"] : ["moving", "backed"]))];
 
 /**
- * Whether the two lanes are built with different ends. A lane that states no end is built as a dead end, and an end
- * stated as unknown as an infinite one, which is known to be the same only beside another unknown end.
+ * Whether the two lanes are built with different ends. An end stated as unknown is built as an infinite one, which is known to be the same only beside another unknown end.
  */
 const laneEndsDiffer = (carried: readonly FactLane[]): boolean => (["infinite", "unknown"] as const)
     .some(end => carried.some(lane => lane.end === end) && carried.some(lane => lane.end !== end));
@@ -137,11 +136,9 @@ const laneEndsDiffer = (carried: readonly FactLane[]): boolean => (["infinite", 
  * the game, and `places` holds what was recorded; a test gives its own.
  *
  * An inserter that carries nothing off the belt never picks up: it is admitted with no key. A lane that states no end
- * (or an unknown one) may be moving or backed up, so the pickup must be admitted with both supplies; a lane with a
- * consumption that states no end has an infinite end. An end stated as unknown runs only beside another unknown end.
- * Two lanes of which
- * one has an infinite end and the other has not (a dead end, or no stated end, which is built as a dead end) were not
- * recorded: refused. Of two items, one on each lane, each must be admitted with its own hand, and both hands must be
+ * is judged as a dead end, and one with a consumption as an infinite end (pickupLaneEnds). A lane whose end is stated as
+ * unknown may be moving or backed up, so the pickup must be admitted with both supplies, and it runs only beside another
+ * unknown end. Two lanes of which one has an infinite end and the other a dead end were not recorded: refused. Of two items, one on each lane, each must be admitted with its own hand, and both hands must be
  * recorded ones.
  */
 export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED, places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupCell {
@@ -235,13 +232,11 @@ function factsOf(config: BeltPickupCellConfig, inserter: ScopedInserter): BeltPi
     const belt = config.belts?.find(it => it.id === inserter.source.id);
     const whitelist = inserter.filter_mode !== "blacklist" && (inserter.filters?.length ?? 0) > 0;
     const items = beltPickupItemsOf(config, inserter).filter(item => whitelist || sinkMayTake(config, inserter, item));
+    const ends = pickupLaneEnds(belt?.lanes ?? []);
     return {
         prototype, quality, hand: configuredHandSize(inserter), belt: belt?.type ?? null,
         layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane, pickup_lane_lines: inserter.source.pickup_lane_lines,
-        lanes: (belt?.lanes ?? []).map(lane => ({ item: lane.ingredient, stack: lane.stack_size,
-            // a lane with a consumption that states no end has an infinite end (lane-facts.ts)
-            end: lane.lane_end?.kind === "dead_end" || lane.lane_end?.kind === "infinite" || lane.lane_end?.kind === "unknown" ? lane.lane_end.kind
-                : lane.lane_end === undefined && "consumption_per_second" in lane && lane.consumption_per_second !== undefined ? "infinite" : null })),
+        lanes: (belt?.lanes ?? []).map((lane, index) => ({ item: lane.ingredient, stack: lane.stack_size, end: ends[index] })),
         items,
     };
 }
@@ -629,13 +624,14 @@ function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedIns
     const silo = RocketSiloChest.fromConfig(chest);
     if (items.some(item => silo.toInput(item))) return "silo-recipe";
     const belt = config.belts?.find(it => it.id === inserter.source.id);
+    const ends = pickupLaneEnds(belt?.lanes ?? []);
     const recorded = (inserter.prototype ?? InserterType.STACK_INSERTER) === "stack-inserter"
         && (inserter.quality ?? DEFAULT_INSERTER_QUALITY) === "legendary"
         && configuredHandSize(inserter) === 16
         && (inserter.source.pickup_layout ?? "side-straight") === "side-straight"
         && belt?.type === "turbo-transport-belt"
         && belt.lanes.filter(lane => lane.ingredient !== null && !silo.toInput(lane.ingredient)).length === 1
-        && belt.lanes.every(lane => !items.some(entry => sameItem(entry, lane.ingredient)) || (lane.stack_size === 4 && lane.lane_end?.kind === "dead_end"))
+        && belt.lanes.every((lane, index) => !items.some(entry => sameItem(entry, lane.ingredient)) || (lane.stack_size === 4 && ends[index] === "dead_end"))
         && items.every(item => pickupHandOf(16, item) === 16);
     return recorded ? null : "silo-cargo-unproven";
 }

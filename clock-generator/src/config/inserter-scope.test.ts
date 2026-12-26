@@ -151,12 +151,12 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(() => validateConfig(fed({ prototype: "long-handed-inserter", quality: "rare" }, [lane("iron-plate", 2, "dead_end"), lane("iron-plate", 2, "dead_end")]))).not.toThrow();
     });
 
-    it("admits unstated lane ends when both supplies are recorded and refuses mixed ends", () => {
+    it("admits unstated lane ends as dead ends and refuses mixed ends", () => {
         const unstated = [lane("iron-plate", 2, null), lane("iron-plate", 2, null)];
         const long_handed = fed({ prototype: "long-handed-inserter", quality: "rare" }, unstated);
-        expect(cellOf(long_handed, long_handed.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ supply: "moving" }, { supply: "backed" }] });
+        expect(cellOf(long_handed, long_handed.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ supply: "backed" }] });
         const bulk = fed({ prototype: "bulk-inserter" }, unstated);
-        expect(cellOf(bulk, bulk.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ supply: "moving" }, { supply: "backed" }] });
+        expect(cellOf(bulk, bulk.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ supply: "backed" }] });
         // two lanes whose stated ends differ were not recorded, also for a pickup that runs with each supply
         for (const feeder of [{ prototype: "long-handed-inserter", quality: "rare" }, { prototype: "bulk-inserter" }]) {
             const opposite = fed(feeder, [lane("iron-plate", 2, "dead_end"), lane("iron-plate", 2, "infinite")]);

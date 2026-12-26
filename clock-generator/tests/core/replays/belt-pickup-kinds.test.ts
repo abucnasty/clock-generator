@@ -529,13 +529,13 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect([generatorRuns(made), coreRuns(made)]).toEqual([runs, runs]);
         });
 
-        test("a lane that states no end: the generator judges both supplies, and the core gets the end that the lane's role gives", () => {
+        test("a lane that states no end: the generator and the core judge it as a dead end, and the core gets the end that the lane's role gives", () => {
             const unstated = (fields: Partial<KindKey>) => config(fields, made => { made.belts[0].lanes.forEach(lane => { delete lane.lane_end; }); });
             for (const fields of [{}, { kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }]) {
                 const runs = unstated(fields);
                 expect(generatorRuns(runs)).toBe(true);
-                // the raw build has no end for the lane; the config the core is sent states it (configForSimulator)
-                expect(() => coreRuns(runs)).toThrow("whose end the config does not state");
+                // the core finds the end of the raw build by itself; the config it is sent states it (configForSimulator)
+                expect(coreRuns(runs)).toBe(true);
                 const resolved = configForSimulator(runs);
                 expect(resolved.belts[0].lanes.every(lane => lane.lane_end !== undefined)).toBe(true);
                 expect(coreRuns(resolved)).toBe(true);

@@ -435,6 +435,9 @@ leave the filters empty and enable `remove_unfiltered_items`:
 { "type": "infinity-chest", "id": 1, "item_filter": [], "remove_unfiltered_items": true }
 ```
 
+To remove one item only, give it a filter with a `request_count` of 0. The chest then takes this item away and supplies
+none.
+
 With filters and removal enabled, configured items remain constant supplies and other incoming items are discarded.
 With removal omitted or false, the existing filtered-supply model is unchanged; unfiltered items are not accepted,
 except from a belt pickup. The model does not implement Factorio's separate at-least/at-most filter modes. An empty

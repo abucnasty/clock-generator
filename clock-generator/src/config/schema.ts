@@ -169,7 +169,7 @@ export const InfinityFilterConfigSchema = z.object({
     /**
      * The count of items to request from the infinity chest each time.
      */
-    request_count: z.number().int().nonnegative().describe("The number of items that the chest keeps.")
+    request_count: z.number().int().nonnegative().describe("The number of items that the chest keeps. With 0 the chest removes the item.")
 });
 
 
