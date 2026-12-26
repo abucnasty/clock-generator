@@ -23,7 +23,7 @@ import { readSavedConfig, serializeConfig } from '@/features/configuration/build
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
-import { removeInserter } from '@/utils/configForm/edits';
+import { addBelt, duplicateEntity, removeInserter } from '@/utils/configForm/edits';
 import { updateInserter, updateSetpoint } from '@/features/configuration/editor';
 import { applyPaste } from '@/utils/pastePreview';
 import { targetToFill } from '@/utils/pasteTarget';
@@ -2499,5 +2499,48 @@ if (part === 'main') describe('the engine\'s refusals reach the user at Check', 
         const form = automationForm();
         const config = formDataToConfig({ ...form, belts: [{ ...form.belts[0], flow_direction: 0 }, ...form.belts.slice(1)] });
         expect((await refusalOf(8, config)).message).toMatch(/^Belt 1 states flow_direction 0 \(north\), and the copies share both lanes of belt 1\. That is across the copy spacing/);
+    });
+});
+
+if (part === 'main') describe('the supply length of a lane, which has no field on the page', () => {
+    const start = () => configToFormData(sampleConfig(automationSample));
+    const supplies = (config: Pick<Config, 'belts'>) => config.belts.map(belt => belt.lanes.map(lane => lane.supply_tiles));
+    /** All that Check answers to a form, as text */
+    const checked = async (form: ConfigFormData) => JSON.stringify(await validate(94, formDataToConfig(form)));
+
+    it('is not copied with a belt, nor are the underground entrances, so Check asks nothing about them', async () => {
+        const before = start();
+        const after = duplicateEntity(before, 'belts', 0);
+        expect(await checked(after)).not.toContain('supply_tiles');
+        const { belts } = formDataToConfig(after);
+        expect(belts[0]).toEqual(sampleConfig(automationSample).belts[0]);
+        for (const lane of belts[2].lanes) {
+            expect(lane).not.toHaveProperty('supply_tiles');
+            expect(lane).not.toHaveProperty('underground_entrances');
+        }
+        expect(belts[2].lanes.map(lane => lane.ingredient)).toEqual(belts[0].lanes.map(lane => lane.ingredient));
+    });
+
+    it('is left out for Check while no inserter takes from the lane, and counts again when one does', async () => {
+        const before = addBelt(start());
+        const to = (form: ConfigFormData, id: number) => updateInserter(form, 0, { source: { type: 'belt', id } });
+        const moved = to(before, 3);
+        const copper_only = updateInserter(before, 0, { filters: [fixtureItem('copper-plate')] });
+        for (const [form, left] of [[removeInserter(before, 0), [undefined, undefined]], [moved, [undefined, undefined]], [copper_only, [undefined, 11]]] as const) {
+            expect(await checked(form)).not.toContain('supply_tiles');
+            expect(supplies(formDataToConfig(form))[0]).toEqual(left);
+            expect(await openFile({ format: 2, ...formDataToConfig(form) })).toBeDefined();
+        }
+        expect(supplies(formDataToConfig(to(moved, 1)))[0]).toEqual([11, 11]);
+        // the build saved in the meantime opens again with the value
+        const reopened = await openSaved(readSavedBuild(serializeConfig(moved)));
+        expect(reopened.problem).toBeNull();
+        expect(supplies(formDataToConfig(to(reopened.form as ConfigFormData, 1)))[0]).toEqual([11, 11]);
+    });
+
+    it('is refused in an imported file with no inserter that takes from the lane', async () => {
+        const file = JSON.parse(automationSample);
+        file.inserters.shift();
+        expect(await queryWorker(95, { kind: 'config-file', config: file })).toMatchObject({ type: 'query-failed', message: expect.stringContaining('Remove supply_tiles.') });
     });
 });

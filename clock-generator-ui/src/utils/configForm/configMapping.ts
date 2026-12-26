@@ -1,9 +1,11 @@
 import { canonicalRate } from 'clock-generator/light';
 import type { Config, RuleSet } from 'clock-generator/browser';
 import { ChestType, type ItemRef } from 'clock-generator/light';
+import { takesItem } from '../laneTakers';
 import { withDefaultPickupType } from '../pickupGeometry';
-import { isContainerChest, sanitizePickupPathPositions } from './formData';
+import { isContainerChest, laneFieldUpdate, sanitizePickupPathPositions } from './formData';
 import type {
+    BeltFormData,
     BeltLaneFormData,
     ChestFormData,
     ConfigFormData,
@@ -19,6 +21,8 @@ function mapEnableControlOverride(ec: {
     mode: string;
     ranges?: { start: number; end: number }[];
     window_cycle_ticks?: number;
+    decider_build_order?: number;
+    latency_ticks?: number;
     rule_set?: RuleSet;
     latch?: LatchConfig;
 }): EnableControlOverride {
@@ -32,6 +36,9 @@ function mapEnableControlOverride(ec: {
                 mode: 'CLOCKED',
                 ranges: ec.ranges?.map(r => ({ start: r.start, end: r.end })) ?? [],
                 window_cycle_ticks: ec.window_cycle_ticks,
+                // these two have no field on the page: they stay with the windows they came with
+                ...(ec.decider_build_order !== undefined && { decider_build_order: ec.decider_build_order }),
+                ...(ec.latency_ticks !== undefined && { latency_ticks: ec.latency_ticks }),
             };
         case 'CONDITIONAL':
             return {
@@ -138,8 +145,9 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
                     speed_bonus: d.speed_bonus,
                     productivity: d.productivity,
                     target: d.target,
-                    overrides: d.overrides?.enable_control ? {
-                        enable_control: mapEnableControlOverride(d.overrides.enable_control),
+                    overrides: d.overrides?.enable_control || d.overrides?.extra_window_ticks !== undefined ? {
+                        ...(d.overrides.enable_control && { enable_control: mapEnableControlOverride(d.overrides.enable_control) }),
+                        ...(d.overrides.extra_window_ticks !== undefined && { extra_window_ticks: d.overrides.extra_window_ticks }),
                     } : undefined,
                     ...(d.position !== undefined && { position: d.position }),
                     ...(d.direction !== undefined && { direction: d.direction }),
@@ -186,6 +194,16 @@ function containerConfig(chest: ContainerChestFormData): ContainerChestFormData 
     return config;
 }
 
+/**
+ * A belt as the config takes it: without the supply length of a lane that no inserter takes from, which the schema refuses
+ * and the page has no field for. The form keeps it for when an inserter takes from the lane again.
+ */
+function beltConfig(belt: BeltFormData, inserters: ConfigFormData['inserters']) {
+    const from_belt = inserters.filter(({ source }) => source.type === 'belt' && source.id === belt.id);
+    return toConfig({ ...belt, lanes: belt.lanes.map(lane => lane.supply_tiles === undefined
+        || from_belt.some(inserter => takesItem(inserter, lane.ingredient)) ? lane : laneFieldUpdate(lane, 'supply_tiles', undefined)) });
+}
+
 /** The connections with each profile at the speed and productivity that its machine has now */
 export function withMachineValues(topology: NonNullable<Config['fluid_topology']>,
     machines: readonly { id: number; crafting_speed: number; productivity: number }[]): NonNullable<Config['fluid_topology']> {
@@ -217,10 +235,12 @@ export function formDataToConfig(form: ConfigFormData): Config {
         ...(fluid_topology !== undefined && { fluid_topology }),
         machines: config.machines.map(({ _prototype_source: _s, ...machine }) => { void _s; return toConfig(machine); }),
         inserters: config.inserters.map(ins => {
-            const listed = ins.source.type === 'belt' && config.belts.some(belt => belt.id === ins.source.id);
-            return toConfig({ ...ins, source: withDefaultPickupType(ins.source, listed) });
+            const { _before_front, ...source } = ins.source;
+            void _before_front;
+            const listed = source.type === 'belt' && config.belts.some(belt => belt.id === source.id);
+            return toConfig({ ...ins, source: withDefaultPickupType(source, listed) });
         }),
-        belts: config.belts.map(toConfig),
+        belts: config.belts.map(belt => beltConfig(belt, config.inserters)),
         chests: config.chests.map(({ _chest_settings: memory, ...chest }) => {
             void memory;
             if (chest.type === ChestType.INFINITY_CHEST) {

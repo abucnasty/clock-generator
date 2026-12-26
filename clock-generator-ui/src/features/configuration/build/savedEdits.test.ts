@@ -91,11 +91,12 @@ describe('a saved build after one edit', () => {
         const { problem, form: opened } = await openSaved(serializeConfig(form));
         expect(problem).toBeNull();
         expect((opened as ConfigFormData).inserters[index].source).toEqual(source);
-        // nothing is filled in on the way to Check
-        expect(formDataToConfig(opened as ConfigFormData).inserters[index].source).toEqual(source);
-        // a front pickup also needs its lane, which the user chooses
-        expect(checkedWords(opened as ConfigFormData).filter(([path]) => path.includes('.source.')).map(([, words]) => words))
-            .toEqual(type === 'front-straight-end' ? ['Choose lane 1 or 2 for a front pickup at a straight belt end.'] : []);
+        // nothing is filled in on the way to Check, and the form's memory of the pickup before a front pickup stays out
+        const sent = formDataToConfig(opened as ConfigFormData).inserters[index].source;
+        expect(sent).toEqual({ ...source, _before_front: undefined });
+        expect(sent).not.toHaveProperty('_before_front');
+        // a front pickup starts with lane 1, so Check asks for no lane
+        expect(checkedWords(opened as ConfigFormData).filter(([path]) => path.includes('.source.')).map(([, words]) => words)).toEqual([]);
     });
 });
 
