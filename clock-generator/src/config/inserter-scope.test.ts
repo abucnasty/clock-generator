@@ -220,15 +220,14 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         });
 
         it.each([
-            { layout: "side-entrance", belt: "transport-belt", quality: "normal", stack: 4, end: "infinite", nearest: "a normal inserter with hand 4 on belt stack 3 of a transport-belt" },
-            { layout: "side-exit", belt: "fast-transport-belt", quality: "normal", stack: 1, end: "infinite", nearest: "a normal inserter with hand 4 on belt stack 2 of a fast-transport-belt" },
-            { layout: "side-exit", belt: "fast-transport-belt", quality: "epic", stack: 1, end: "dead_end", nearest: "an epic inserter with hand 1 on belt stack 1 of a fast-transport-belt" },
-            { layout: "side-straight", belt: "express-transport-belt", quality: "normal", stack: 1, end: "dead_end", nearest: "a normal inserter with hand 1 on belt stack 1 of an express-transport-belt" },
+            { layout: "over-hood-exit", belt: "fast-transport-belt", quality: "rare", stack: 1, end: "infinite", nearest: "a rare inserter with hand 1 on belt stack 1 of a fast-transport-belt" },
+            { layout: "front-entrance", belt: "transport-belt", quality: "epic", stack: 1, end: "infinite", lanes: "both", nearest: "an epic inserter with hand 1 on belt stack 1 of a transport-belt" },
             { layout: "side-exit", belt: "transport-belt", quality: "normal", stack: 1, end: "infinite", lanes: "both", nearest: "a normal inserter with hand 1 on belt stack 1 of a transport-belt" },
-        ] as { layout: string; belt: string; quality: string; stack: number; end: "infinite" | "dead_end"; lanes?: "both"; nearest: string }[])("names the nearest one that runs where a recording does not match: $quality, $layout, $belt", ({ layout, belt: type, quality, stack, end, lanes, nearest }) => {
-            const made = beside(layout, 2, { prototype: "inserter", quality }, [lane("iron-plate", stack, end), lanes === "both" ? lane("iron-plate", stack, end) : lane("", 4, null)]);
+            { layout: "front-entrance", belt: "transport-belt", prototype: "bulk-inserter", hand: 12, quality: "uncommon", stack: 1, end: "dead_end", lanes: "both", nearest: "an uncommon bulk-inserter with hand 12 on belt stack 2 of a transport-belt" },
+        ] as { layout: string; belt: string; prototype?: string; hand?: number; quality: string; stack: number; end: "infinite" | "dead_end"; lanes?: "both"; nearest: string }[])("names the nearest one that runs where a recording does not match: $quality, $layout, $belt", ({ layout, belt: type, prototype = "inserter", hand = 4, quality, stack, end, lanes, nearest }) => {
+            const made = beside(layout, 2, { prototype, quality }, [lane("iron-plate", stack, end), lanes === "both" ? lane("iron-plate", stack, end) : lane("", 4, null)]);
             const config = ConfigSchema.parse({ ...made, belts: made.belts.map(belt => ({ ...belt, type })) });
-            const text = `Inserter 1: picking up from a belt with ${quality === "epic" ? "an" : "a"} ${quality} inserter (hand 4, belt stack ${stack}, ${type}) is not supported yet: `
+            const text = `Inserter 1: picking up from a belt with ${/^[eu]/.test(quality) ? "an" : "a"} ${quality} ${prototype} (hand ${hand}, belt stack ${stack}, ${type}) is not supported yet: `
                 + `this combination does not match the game recordings. The nearest supported combination: ${nearest}`;
             expect(insertersScopeProblem(config)).toBe(text);
             expect(() => validateConfig(config)).toThrow(new Error(text));
@@ -351,9 +350,10 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(cellOf(near, near.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "near" }] });
         const far = fed({ prototype: "long-handed-inserter", source: { type: "belt", id: 1, near_lane: 2 } }, [lane("iron-plate"), lane("copper-plate")]);
         expect(cellOf(far, far.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far" }] });
-        // an admission on both lanes, or on the near one, does not stand in for the far lane
+        // an admission on both lanes, or on the near one, does not stand in for the far lane, which this list refuses
+        const far_differs = [beltPickupKeyText({ kind: "inserter", quality: "normal", hand: 4, belt: "transport-belt", stack: 4, supply: "moving", layout: "side-straight", lanes: "far" })];
         const plate = { item: itemRef("iron-plate"), stack: 4, end: "infinite" as const }, none = { item: null, stack: 4, end: null };
-        const basic = (near_lane: number, other = none as BeltPickupFacts["lanes"][number]) => refusedAs(cellOfFacts(facts({ prototype: "inserter", hand: 4, belt: "transport-belt", near_lane, lanes: [plate, other] })))[0];
+        const basic = (near_lane: number, other = none as BeltPickupFacts["lanes"][number]) => refusedAs(cellOfFacts(facts({ prototype: "inserter", hand: 4, belt: "transport-belt", near_lane, lanes: [plate, other] }), far_differs))[0];
         expect([basic(1, plate), basic(1), basic(2)]).toEqual(["admitted", "admitted", "not matched"]);
     });
 

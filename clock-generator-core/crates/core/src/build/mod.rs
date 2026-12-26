@@ -895,7 +895,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         };
         let reach = length("pickup_position")?;
         Some(Turning {
-            turn: speed,
+            turn: speed + crate::world::belts::ADDED_TURN,
             extension: proto["extension_speed"].as_f64().ok_or("no extension speed")? * factor,
             reach,
             drop: length("insert_position")?,

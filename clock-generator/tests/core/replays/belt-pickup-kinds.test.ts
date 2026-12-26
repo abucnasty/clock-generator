@@ -1,12 +1,14 @@
 import { execFileSync, spawnSync } from "child_process";
 import fs from "fs";
+import path from "path";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import { BELT_PICKUP_LAYOUTS } from "../../../src/common/belt-pickup-layout";
 import { python } from "../../scripts/python";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 import {
-    configOfKey, DEPARTURE_OFFSET, expectedSwings, filesToReplay, KIND_SETS, keyText, kindTraces, RECORDED_SETS, RECORDER_LAYOUTS, REPLAY_ALL, replayKindTrace, type KindKey, type KindTrace,
+    committedTraces, configOfKey, DEPARTURE_OFFSET, expectedSwings, filesToReplay, KIND_SETS, keyText, kindTraces, RECORDED_SETS, RECORDER_LAYOUTS, REPLAY_ALL, replayKindTrace, type KindKey, type KindTrace,
 } from "./belt-pickup-kinds";
 import { ADMISSION_SETS, all, BELT_FILES, BELT_TIERS, expectMatches, is, isLegacy, keyAdmitted, knownMismatchOf, REPORT_HEADER, reportRow, testTraces, tracesOfFile, type BeltFile, type KindBelt } from "./belt-pickup-kinds-of-belt";
 import type { Config } from "../../../src/config";
@@ -330,8 +332,6 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const only_moving = beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))
             .map(key => ({ ...key, supply: "backed" as const })).filter(key => !beltPickupKeyAdmitted(key));
         expect(only_moving.map(beltPickupKeyText)).toEqual([
-            "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far", "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
-            "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, two-items", "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
             ...[["bulk-inserter", 10], ["bulk-inserter", 12], ["stack-inserter", 15], ["stack-inserter", 16]].map(([kind, hand]) => `uncommon ${kind} hand ${hand}, transport-belt stack 1, backed, front-entrance, both`),
             ...["bend-right-upstream, both", "bend-left-upstream, both", "bend-right-upstream, near", "bend-left-upstream, far"].map(place => `rare inserter hand 4, turbo-transport-belt stack 4, backed, ${place}`),
         ]);
@@ -392,9 +392,11 @@ describe("the table of the belt pickups that the simulator runs", () => {
 
         test("a static blacklist uses the non-legacy belt pickup cell", () => {
             const fast = machineFed("fast-inserter", "normal", undefined, excludes_copper);
-            // the far lane of a transport belt: one of the recordings that differ
-            const basic = machineFed("inserter", "normal", ["copper-plate", "iron-plate"], excludes_copper);
-            basic.belts[0].type = "transport-belt";
+            // over the hood of a fast belt's exit, with single items: one of the recordings that differ
+            const basic = machineFed("inserter", "rare", ["copper-plate", "iron-plate"], excludes_copper);
+            basic.belts[0].type = "fast-transport-belt";
+            basic.belts[0].lanes.forEach(lane => { lane.stack_size = 1; });
+            basic.inserters[0].source = { type: "belt", id: 1, near_lane: 1, pickup_length: 0.5, pickup_layout: "over-hood-exit" };
             expect(generatorRuns(fast)).toBe(true);
             expect(() => askPartsOfConfig(fast, [])).not.toThrow();
             expect(cellOf(basic, basic.inserters[0])).toMatchObject({ outcome: "refused", reason: "not matched" });
@@ -539,8 +541,9 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 (made.chests![0] as { item_filter: ItemRef }).item_filter = itemRef("water-barrel");
                 made.setpoint.item = { name: "water-barrel", quality: "normal" };
             }), true, "admitted"],
-            ["a hand not recorded where no recorded hand is admitted", config({ kind: "inserter", hand: 2, belt: "transport-belt", lanes: "far" }), false, "refused"],
-            ["the far lane alone, where the recording differs", config({ kind: "inserter", hand: 4, belt: "transport-belt", lanes: "far" }), false, "refused"],
+            ["a hand not recorded where no recorded hand is admitted", config({ quality: "uncommon", hand: 11, belt: "transport-belt", stack: 1, supply: "backed", layout: "front-entrance" }), false, "refused"],
+            ["the far lane alone, where the recording differs", config({ kind: "inserter", quality: "rare", hand: 4, belt: "fast-transport-belt", stack: 1, layout: "over-hood-exit", lanes: "far" }), false, "refused"],
+            ["the far lane alone of a straight transport belt with a normal basic inserter", config({ kind: "inserter", hand: 4, belt: "transport-belt", lanes: "far" }), true, "admitted"],
             ["both lanes at an underground exit, where the recording differs", config({ kind: "inserter", hand: 4, belt: "transport-belt", stack: 1, layout: "side-exit" }), false, "refused"],
             ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1]!.stack_size = 2; }), false, "refused"],
             ["a moving belt in front of an underground exit", config({}, made => { inserter(made).source.pickup_layout = "front-exit"; inserter(made).source.pickup_length = 0.5; }), false, "refused"],
@@ -709,6 +712,30 @@ describe("regressions, each tied to the held counts and departure samples of its
     test("normal basic inserter on a sparse lane", () => {
         // exactly one delivery at feed intervals 21, 22 and 25, none at the others and at belt stack 1
         expectMatches(all("sparse", is({ kind: "inserter", quality: "normal", hand: 4 })));
+    });
+    /** The traces of these ids, read whether or not the everyday tests replay their files */
+    const tracesOf = (ids: string[]) => ids.map(id => {
+        const file = path.join(game_fixture_paths.KINDS, `${path.dirname(id)}.json.zst`);
+        return committedTraces(file).find(trace => trace.id === id)!;
+    });
+    test("the arm turns a millionth of a turn an update further than its prototype says", () => {
+        expectMatches(tracesOf([
+            // the basic inserter comes to its drop an update earlier
+            "underground-one-lane/transport-s4-moving-l1-entrance/0", "straight-one-lane/express-s3-moving-l1/0", "underground-one-lane/fast-s1-backed-l1-exit/0",
+            // it comes back from its drop to the next stack an update earlier
+            "two-items-keep/express-s3-moving-ltwo-k2of240in480/0",
+            // the epic one is at the stack in time to take a third item
+            "underground-one-lane/fast-s1-backed-l1-exit/6",
+            // a bulk inserter that would come back too early if the arm turned 3.2 millionths further
+            "straight-one-lane/express-s4-moving-l1/30",
+        ]));
+    });
+    test("a hand whose stack is gone looks for the next one in the update after", () => {
+        // the sink stops taking the item that the hand goes for, or takes it again
+        expectMatches(tracesOf([
+            "two-items-keep/fast-s3-moving-ltwo-exit-k2of240in480/2", "two-items-keep/turbo-s4-moving-ltwo-exit-k2of240in480/12",
+            "in-line-two-items-keep/turbo-s4-moving-ltwo-over-hood-exit-k1of240in480/6", "in-line-two-items-keep/turbo-s4-moving-ltwo-over-hood-exit-k1of240in480/10",
+        ]));
     });
 });
 

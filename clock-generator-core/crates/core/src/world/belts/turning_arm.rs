@@ -12,6 +12,10 @@ const TAU: f64 = std::f64::consts::TAU;
 const PICKUP_HALF_WIDTH: f64 = 153.0;
 /// The electric buffer holds this multiple of the energy for one full move.
 const MOTION_BUFFER_FACTOR: f64 = 16.0 / 15.0;
+/// What the game adds to an arm's turning speed, in turns an update. The normal basic inserter needs over 30 updates for
+/// half a turn, so there this decides whether the last step still reaches a stack or the drop. Of the values tried on
+/// every belt pickup recording, 8e-7 to 2.9e-6 agree with them; 5e-7 is too small and 3.2e-6 too large.
+pub const ADDED_TURN: f64 = 1e-6;
 /// The updates a hand that is not full waits after its last grab before it leaves (not the stack inserter, which waits
 /// for a full hand)
 pub const PART_HAND_WAIT: i64 = 21;
@@ -19,7 +23,7 @@ pub const PART_HAND_WAIT: i64 = 21;
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct TurningArm {
-    /// Turns an update
+    /// Turns an update, `ADDED_TURN` included
     pub turn: f64,
     /// Tiles an update
     pub extension: f64,
@@ -173,6 +177,17 @@ mod tests {
         (a.angle, a.radius) = crate::belts::PickupRadius::of_layout("side-straight", 1, a.reach).unwrap().place(0, 192.0);
         assert_eq!(a.swing_out(2), 10);
         assert_eq!((a.angle, a.radius, a.at), (-0.5, 1.2, Some(12)));
+    }
+
+    #[test]
+    fn the_added_turn_saves_the_normal_basic_inserter_the_last_update_of_its_swing_out() {
+        // from a recorded stack: 34 turns of 0.014 end 8 millionths of a turn short of the drop
+        let swing_out = |turn| {
+            let mut a = arm(turn, 0.035);
+            (a.angle, a.radius) = (0.023992032, 1.0);
+            a.swing_out(0)
+        };
+        assert_eq!([swing_out(0.014), swing_out(0.014 + ADDED_TURN)], [33, 32]);
     }
 
     #[test]

@@ -152,9 +152,12 @@ has it beside an underground exit, in front of an underground entrance, in front
 at a bend. At the other places it keeps its calibrated arm. With the calibrated arm, its
 recordings match in front of an exit, over the hood of an exit and beside an entrance. On a straight belt all but two match.
 
-- In each update the arm turns and extends together, each at the speed of its prototype and quality.
+- In each update the arm turns and extends together, each at the speed of its prototype and quality. The game adds a
+  millionth of a turn to each update's turn. This saves a slow arm an update now and then: the normal basic inserter needs
+  more than 30 updates for half a turn.
 - It goes straight to the stack furthest upstream in reach on the preferred lane, or on the other lane when the preferred
-  lane has none. It stays with this stack while the stack is in reach.
+  lane has none. It stays with this stack while the stack is in reach. When the stack is gone, the arm stands still for
+  that update and looks for the next stack in the one after.
 - It takes the stack when both movements have less than one more step to go. Then it swings to its drop over the side on
   which it took the stack.
 

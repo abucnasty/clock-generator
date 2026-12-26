@@ -41,7 +41,7 @@ import { generatedClocks, rebuildSelection, startWorker, withCoreBackend } from 
 import { automationRow, mergeable_automation_period, mergeable_automation_row, mergeableAutomationWindows, separatedAutomationWindows } from 'clock-generator/test-data';
 import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
-import { farLanePickup, straightTurboPickup } from '@/test/straightTurboPickup';
+import { undergroundExitPickup, straightTurboPickup } from '@/test/straightTurboPickup';
 import type { LaneRoleOfLane, PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
 import { byProductForm } from '../test/byProductBuild';
 import type { ClockAlternativeView } from './resultTypes';
@@ -1102,14 +1102,14 @@ if (part === 'main') describe('a build from before a right bend named its physic
 
 if (part === 'main') describe('engine verdicts for the editor pickup fixtures', () => {
     const lines = async (config: Config) => listed(await coverageOf(config), config.machines).map(({ text, blocks_generation }) => ({ text, blocks_generation: blocks_generation }));
-    const refusal = 'Inserter 1: picking up from a belt with a normal inserter (hand 4, belt stack 4, transport-belt) is not supported yet';
+    const refusal = 'Inserter 1: picking up from a belt with a normal inserter (hand 4, belt stack 1, transport-belt) is not supported yet';
 
-    it('refuses a Normal inserter with a hand of 4 on the far lane of a transport belt and allows Automatic', async () => {
-        const automatic = farLanePickup();
+    it('refuses a Normal inserter with a hand of 4 beside the exit of an underground transport belt and allows Automatic', async () => {
+        const automatic = undergroundExitPickup();
         expect([automatic.inserters[0].prototype, automatic.inserters[0].quality]).toEqual([undefined, undefined]);
         expect(await lines(automatic)).toEqual([]);
-        expect(await lines(farLanePickup({ prototype: 'long-handed-inserter', quality: 'epic' }))).toEqual([]);
-        const refused = farLanePickup({ prototype: 'inserter', quality: 'normal' });
+        expect(await lines(undergroundExitPickup({ prototype: 'long-handed-inserter', quality: 'epic' }))).toEqual([]);
+        const refused = undergroundExitPickup({ prototype: 'inserter', quality: 'normal' });
         expect(refused.inserters[0]).toMatchObject({ prototype: 'inserter', quality: 'normal' });
         expect(refused.inserters[0].stack_size).toBeUndefined();
         expect(await lines(refused)).toEqual([{ text: expect.stringContaining(refusal), blocks_generation: true }]);

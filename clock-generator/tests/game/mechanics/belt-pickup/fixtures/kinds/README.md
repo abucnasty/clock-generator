@@ -28,29 +28,20 @@ is still held against its recording; the table of the keys that run is `inserter
 | start phase | `start-phase/` | 4,240 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts, belt stack 4: a straight belt of each of the four tiers with the item on both lanes, and a turbo belt with the item on one lane and with two items, straight, entrance and exit, and with the item on both lanes, entrance and exit; and in front of an entrance and over the hood of an exit, each with the item on both lanes, on one lane and with two items; and at an upstream and an open-side bend, with the item on both lanes and on one lane |
 | sparse | `sparse/` | 120 | 0 to 3,000 | one stack on each lane every 20 to 60 ticks (a lane that is not saturated); moving turbo belt, belt stacks 1 and 4 |
 
-20 keys of `BELT_PICKUP_NOT_ADMITTED` are of the set underground one lane: the basic inserter that takes from the
-far lane. 19 are of the normal quality: 11 at the entrance, on transport and express belts, and 8 at the exit, on fast and
-express belts. In each of these the first difference is a delivery: the game has made it on a tick on which the
-simulator still holds the hand. The last one is of the epic quality, at the exit of a fast belt under backpressure with single items and
-a hand of 4: at sample 10 the game's hand holds 3 and the simulator's 2. The everyday tests replay 440 traces of this set,
-its turbo belts with stacks of 4.
+Every key of the sets straight one lane and underground one lane matches. The everyday tests replay 440 traces of the set
+underground one lane, its turbo belts with stacks of 4.
 
-10 keys of the list are of the set straight one lane: the basic inserter of normal quality that takes from the far lane.
-On a moving transport belt they are the hand of 1 with every belt stack and the hand of 4 with stacks of 4; with the hand of 4 they are also
-a moving fast belt with single items, a moving express belt with stacks of 1 to 3, and an express belt under
-backpressure with single items. In each of them the simulator still holds the hand when the game has made the delivery.
-
-One key is of the set underground both lanes: the basic inserter of normal quality with a hand of 4 at the exit of a moving
+One key of `BELT_PICKUP_NOT_ADMITTED` is of the set underground both lanes: the basic inserter of normal quality with a hand of 4 at the exit of a moving
 transport belt with single items. At sample 27 the game's hand holds 3 and the simulator's 2. The everyday tests replay 220 traces of each of these two sets, turbo belts with stacks of 4.
 
-103 keys are of the sets in line: 7 in front of an entrance and 96 over the hood of an exit. None is in front of an exit. In front of
+84 keys are of the sets in line: 7 in front of an entrance and 77 over the hood of an exit. None is in front of an exit. In front of
 an entrance they have single items on both lanes: on a transport belt the epic basic inserter with a hand of 4 (moving), and the uncommon
 bulk inserter and stack inserter with hands of 10, 12, 15 and 16 (backpressure); on a moving fast belt the normal fast inserter and the
 epic long-handed one with a hand of 4. Over the hood every one is on a moving belt: 28 with the item on both lanes, 14 on
-the near lane, 14 on the far lane and 40 of two items. Most are the rare and the epic basic and long-handed inserters with a hand of 4 on a fast
+the near lane, 14 on the far lane and 21 of two items. Most are the rare and the epic basic and long-handed inserters with a hand of 4 on a fast
 belt with stacks of 1 to 3. In most of them the simulator's hand takes a stack that the game's hand does not get.
-The keys of two items that differ only in their recording with one item kept differ about sample 241, where the item is
-no longer kept. The mirrored games differ in the same samples as the others. The everyday tests replay 825, 275 and 440 traces of
+7 keys of two items differ only in their recording with one item kept: the uncommon basic inserter on a turbo belt, with a hand of 1
+and every belt stack and with a hand of 4 and stacks of 4, and the epic one with a hand of 4 on a transport belt with stacks of 2 and 3. The mirrored games differ in the same samples as the others. The everyday tests replay 825, 275 and 440 traces of
 the three sets, turbo belts with stacks of 4.
 
 42 keys are of the set bends. The outer lane is the longer one: line 1 of a right bend, line 2 of a left one. In each of these keys the held
@@ -75,14 +66,11 @@ straight fast belt under backpressure, with stacks of 2 on both lanes. They stan
 The 50 games of the sets in line on a transport belt with stacks of 2 and on an express belt with stacks of 3 were recorded on another
 machine than the other games, with the same recorder and game.
 
-The other 41 keys of the list are of two items beside the belt. In the set two items no hand takes the far lane's item; in the set with
+The other 4 keys of the list are of two items beside the belt: the rare long-handed inserter with a hand of 1 at the exit of a
+moving transport belt, with every belt stack. They differ in their recording with one item kept, and match with one item
+on the far lane. In the set two items no hand takes the far lane's item; in the set with
 one item kept every inserter does. A key of two items is admitted only when both of its recordings match and the recording
-of the same pickup with one item on the far lane matches too. 30 keys, all of the basic inserter, are refused because that
-last one differs; 27 of them also differ in their own recording with one item kept. 11 differ only there: the basic
-inserter of normal quality with a hand of 1 on a moving express belt with every belt stack; the one of uncommon quality with
-a hand of 4 at the exit of a moving fast belt with stacks of 2 and 3; and at the exit of a moving belt the rare long-handed
-inserter with a hand of 1 (transport belt, every belt stack) and the uncommon one with a hand of 4 (turbo belt, stacks
-of 4). The everyday tests replay 330 traces of each of the two sets, turbo belts with stacks of 4.
+of the same pickup with one item on the far lane matches too. The everyday tests replay 330 traces of each of the two sets, turbo belts with stacks of 4.
 
 **Complete traces.** A trace of 600 ticks holds at least five deliveries. It needs fewer where full lanes bring less than
 five hands: one lane of single items on a transport belt brings 75 items, so a stack inserter with a hand of 16 or 15

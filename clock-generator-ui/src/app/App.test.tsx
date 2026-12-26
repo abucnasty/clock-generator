@@ -14,7 +14,7 @@ import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { core_assets } from '@/test/coreWasm';
 import { belt, build, containerChest, drill, infinityChest, inserter, machine } from '@/test/fixtures';
-import { farLanePickup, straightTurboPickup } from '@/test/straightTurboPickup';
+import { undergroundExitPickup, straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
@@ -665,7 +665,7 @@ if (part === 'edits') describe('the Build check after an inserter edit', () => {
     const type = 'Type, Inserter 1';
     const quality = 'Quality, Inserter 1';
     const override = 'Override stack size, Inserter 1';
-    const refusal = /picking up from a belt with a normal inserter \(hand 4, belt stack 4, transport-belt\) is not supported yet/;
+    const refusal = /picking up from a belt with a normal inserter \(hand 4, belt stack 1, transport-belt\) is not supported yet/;
     const advisory = 'Belt pickup not tested';
     const buildCheck = () => document.getElementById('build-validation');
     const issue = (name: string | RegExp) => {
@@ -701,8 +701,8 @@ if (part === 'edits') describe('the Build check after an inserter edit', () => {
         expect(issue("Items can't pass on an output belt lane")).not.toBeNull();
     });
 
-    it('shows and clears the refusal of a Normal inserter\'s far-lane pickup and blocks Generate while it is present', async () => {
-        await opened({ format: 2, ...farLanePickup() });
+    it('shows and clears the refusal of a Normal inserter\'s pickup beside an underground exit and blocks Generate while it is present', async () => {
+        await opened({ format: 2, ...undergroundExitPickup() });
         const { fields, commit } = await openEditor('list');
         await pick(fields, type, 'Inserter');
         await pick(fields, quality, 'Normal');

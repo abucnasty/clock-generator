@@ -401,10 +401,11 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
 }
 
 /// One update of a turning arm at the belt, after the lanes moved: the stack it goes for is kept from update to update
-/// while it stands in reach (when it left, the hand stands still for this update). A returning hand outside the
-/// pickup area goes to its pickup position first. On arrival it can spend the rest of the update's movement budget
-/// on a stack, the furthest upstream in reach on the nearest lane that has one. `may_take(item)`: the sink takes
-/// the item now; an empty lane holds no item, so nothing is taken from it. Returns the item and quantity taken.
+/// while it stands in reach (when it left, the hand stands still for this update and searches again in the next). A
+/// returning hand outside the pickup area goes to its pickup position first. On arrival it can spend the rest of the
+/// update's movement budget on a stack, the furthest upstream in reach on the nearest lane that has one.
+/// `may_take(item)`: the sink takes the item now; an empty lane holds no item, so nothing is taken from it. Returns the
+/// item and quantity taken.
 fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool) -> Option<(Item, f64)> {
     let Pickup::Belt { belt, stocks, lane_order, radius, .. } = &ins.pickup else { unreachable!() };
     let tick = env.tick;
@@ -426,7 +427,6 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     let mut reach = Vec::new();
     // the locked stack, where it still stands in reach: a stack moves at most half a stack's spacing an update
     let mut found: Option<(usize, f64, f64)> = None;
-    let mut lost = false;
     if let Some((index, before)) = arm.lock {
         let item = lanes[belt_lanes[index]].item;
         let stock = &mut all_stocks[stocks[index]];
@@ -438,10 +438,7 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         }
         if found.is_none() {
             arm.lock = None;
-            if radius.is_mapped_bend() {
-                return None;
-            }
-            lost = true;
+            return None;
         }
     }
     let search_lane = radius.bend_search_lane();
@@ -462,9 +459,6 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         found = furthest(lanes, all_stocks, shared_lanes);
     }
     arm.lock = found.map(|(index, position, _)| (index, position));
-    if lost {
-        return None;
-    }
     let Some((index, position, count)) = found else {
         arm.step_with_budget(0.0, arm.reach, false, &mut budget);
         return None;

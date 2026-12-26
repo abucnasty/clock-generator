@@ -13,7 +13,7 @@ mod turning_arm;
 #[cfg(test)]
 pub(crate) mod recorded_landings;
 pub use pickup_geometry::{PickupRadius, RadiusTable};
-pub use turning_arm::{TurningArm, PART_HAND_WAIT};
+pub use turning_arm::{TurningArm, ADDED_TURN, PART_HAND_WAIT};
 
 use crate::keys::word;
 use crate::world::repeat_key::{inventory_words_with, json_word};
