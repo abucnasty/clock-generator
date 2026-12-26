@@ -91,7 +91,7 @@ tick 440, and the belt runs from tick 451 to tick 474. Both machines start a cra
   `empty-runs-*`, `empty-alone`, `empty-never-slept`, `part-stopped` and the builds at a container were played once, in `hands`.
 - A build is not counted when a line in front of `W` is split or joined before the contest, or the running lane is split between the taker
   and `W`. That is so in 15 of 104 copies, and in `hands` in `part-alone`, `off-before-run-alone` and `off-no-run-m-first`.
-- 21 builds of `hands` end in `-early`: their cables come a tick earlier. They were for a machine that starts its craft a tick after the
+- 21 builds of `hands` have `-early` in the name: their cables come a tick earlier. They were for a machine that starts its craft a tick after the
   cables come. It starts in the same tick, so they are not counted either.
 
 ## Not recorded
