@@ -262,6 +262,20 @@ if (part === 'main') describe('the page\'s blueprint of a selected clock with no
     });
 });
 
+if (part === 'main') it.each(['Clear item', 'a right-click'])('keeps the page and its clock when %s empties the setpoint item', async way => {
+    await generated(clock(false));
+    const itemField = () => document.querySelector<HTMLElement>(`#${ELEMENT_IDS.targetItem}`)!;
+    if (way === 'Clear item') {
+        await click(itemField());
+        await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear item' }));
+    } else {
+        await act(async () => { fireEvent.contextMenu(itemField()); });
+    }
+    expect(savedBuild().setpoint.item).toBeNull();
+    expect(clockName()).not.toBeNull();
+    expect(document.querySelector('[data-build-view="results"]')!.textContent).toContain('Since then you changed Item (iron gear wheel → none).');
+});
+
 async function switchBuild(label: string) {
     await click(header().getByLabelText(/^Build: /));
     await click(within(openMenu()).getByText(label));
