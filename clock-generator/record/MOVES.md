@@ -8,6 +8,21 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: wake an inserter that sleeps on two lists with the outputs
+
+An inserter that waits with part of a hand between two machines sleeps on the output list of the one and the input list of the other. When both are told in one tick, it now wakes with the outputs, as recorded in the game, and so takes before an inserter that has slept less long. Two jobs select a clock with other windows. Both make the full rate and wake their inserters less often. The other jobs keep their selected clock and its windows.
+
+- config-AGRICULTURAL_SCIENCE_250: `coordinated_sources` stays selected and gets other windows, 2,373.6 -> 2,360.25 wakeups a minute. The windows of inserters 9 and 10 (pentapod eggs into the science biochamber) begin 8 ticks later, and those of inserters 1 and 2 (bioflux) open five times a window cycle instead of three. In 16 simulated runs of 600 window cycles the clock lost 0.02% of the packs, because now and then a hand of bioflux for fuel takes the place of one for the packs. The clock from before lost 0.002% in the same runs. Not selected: `euclidean_swings`, other windows, stable -> unstable, 250 -> 248.46 packs a second, 2,843.25 -> 4,637.961 wakeups a minute; `takt_batches_observed`, other windows, 2,689.275 -> 2,636.925; `time_study_windows` 2,693.25 -> 2,691.525; `takt_batches_observed_swings_2`, unstable before and after, 230.53 -> 235.97 packs a second.
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN: `euclidean_swings` stays selected and gets other windows, 4,938.843 -> 2,387.603 wakeups a minute. Not selected and unstable: `takt_batches_observed` 202.98 -> 203.02 circuits a second, and `takt_batches_observed_swings_4` is new in the list.
+- config-GRENADE_240_FILLS_BELT_EXACTLY: `time_study_windows`, not selected, other windows, 1,912.5 -> 2,309.062 wakeups a minute.
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: `takt_batches_observed`, not selected, other windows, 1,575 -> 1,350 wakeups a minute. The results hash of `time_division_windows` moved too.
+- config-IRON_BACTERIA_380_CULTIVATION: `euclidean_swings_subtick`, not selected, other windows. The results hash of two more clocks moved.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT and variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP, not selected: `round_robin_polling` 6,062.812 -> 6,197.812 wakeups a minute, `round_robin_polling_shared` 8,140.312 -> 8,137.5, `round_robin_polling_swings_1` 5,718.75 -> 5,726.25. The results hash of two more clocks moved.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP: `takt_batches_observed`, not selected, the same windows, 920.391 -> 775.547 wakeups a minute.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: `euclidean_swings`, not selected, 240.99 -> 241.19 packs a second.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: `time_study_windows`, not selected, 430 -> 440 packs a second. The results hash of `round_robin_polling` moved too.
+- Only the results hash of clocks: config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN and variants-SUPERCAPACITOR_960_11_WITNESS.
+
 ## feature: count the wakeups at containers
 
 Clocks are now also ranked by the wakeups of inserters that wait at a chest, a car, a tank, a wagon or a rocket silo. Before, only wakeups at machines counted. Three jobs select another clock and two more select a clock with other windows. Every verdict, rate and hold is as before. Where a figure is higher with the same windows, the clock is not worse: its wakeups at containers were not counted before.
