@@ -84,6 +84,7 @@ fn first_difference(build: &Build) -> Option<String> {
         }
         drill
     }).collect();
+    world.sched.set_drills(vec![None; world.drills.len()]);
     let end = build.tiles * 256.0;
     for (tick, rows) in (1..).zip(build.rows.windows(2)) {
         let [before, Row(drills, stacks, _, on, compared, _)] = rows else { unreachable!() };

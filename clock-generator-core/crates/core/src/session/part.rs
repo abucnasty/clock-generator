@@ -884,7 +884,7 @@ impl Parts {
                 }
             }
             if args.member("drills").as_bool() == Some(true) {
-                for d in 0..world.drills.len() { world.run_drill(d)?; }
+                for d in world.sched.drill_order.clone() { world.run_drill(d)?; }
             }
             if let Some(timeline) = &mut self.timeline { timeline.record(world); }
             return Ok(json!(at));

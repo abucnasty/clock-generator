@@ -139,8 +139,11 @@ pub struct Scheduling {
     pub leaves_next_update: bool,
     /// The members a notice wakes, collected here and used again by the next notice (no list made a notice)
     notified: Vec<usize>,
-    /// The drills that notices woke, in the order they act in: of one list the one longest in sleep first
-    pub woken_drills: Vec<usize>,
+    /// The drills in the order they act in, one a place. The drills of one container change places only among themselves
+    /// (`drill_joins_in_front`); every other drill keeps its place in the configuration
+    pub drill_order: Vec<usize>,
+    /// Of each place in `drill_order` the list for room of the container that its drill fills
+    drill_rooms: Vec<Option<usize>>,
     /// The events told to an observer, in order, where somebody observes (None: nobody, and no event is kept)
     pub events: Option<Vec<Event>>,
     pub(crate) fluid_timeline: Option<Box<crate::fluid::timeline::Timeline>>,
@@ -172,7 +175,7 @@ impl Scheduling {
         use crate::world::clone_bytes::slice_bytes;
         slice_bytes(&self.nodes) + slice_bytes(&self.walk) + slice_bytes(&self.channels) + slice_bytes(&self.sleepers)
             + slice_bytes(&self.links) + slice_bytes(&self.members) + slice_bytes(&self.member_of)
-            + slice_bytes(&self.notified) + slice_bytes(&self.woken_drills) + slice_bytes(&self.held_inputs)
+            + slice_bytes(&self.notified) + slice_bytes(&self.drill_order) + slice_bytes(&self.drill_rooms) + slice_bytes(&self.held_inputs)
             + slice_bytes(&self.held_outputs)
             + self.events.as_deref().map_or(0, slice_bytes)
             + self.members.iter().map(|m| slice_bytes(&m.waits_for_source) + slice_bytes(&m.waits_for_both)
@@ -208,7 +211,7 @@ impl Scheduling {
         let mut scheduling = Scheduling {
             nodes, front: None, walk: Vec::new(), cursor: 0, open: false, phase, same_tick,
             channels: vec![Channel::default(); channel_count], sleepers: Vec::new(), links: Vec::new(), members, member_of,
-            updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(), woken_drills: Vec::new(), events: None,
+            updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(), drill_order: Vec::new(), drill_rooms: Vec::new(), events: None,
             fluid_timeline: None, holding: false, visits: 0, held_inputs: Vec::new(), held_outputs: Vec::new(),
         };
         for member in 0..scheduling.members.len() {
@@ -430,6 +433,50 @@ impl Scheduling {
         self.members[member].links.push(link);
     }
 
+    /// The build's drills, each by the list for room of the container it fills (`Sleepers::for_room`). Nothing sleeps yet:
+    /// of several drills at one container the last one listed acts first
+    pub fn set_drills(&mut self, rooms: Vec<Option<usize>>) {
+        self.drill_order = (0..rooms.len()).collect();
+        self.drill_rooms = rooms;
+        for drill in 0..self.drill_rooms.len() {
+            if let Some(room) = self.drill_rooms[drill] {
+                self.drill_joins_in_front(drill, room);
+            }
+        }
+    }
+
+    /// The drill takes the first of its container's places, and those before it move one place back
+    fn drill_joins_in_front(&mut self, drill: usize, room: usize) {
+        let mut moving = drill;
+        for (place, of) in self.drill_order.iter_mut().zip(&self.drill_rooms) {
+            if *of == Some(room) {
+                std::mem::swap(place, &mut moving);
+                if moving == drill {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Who fills next, for each container that several drills fill: those in sleep, the longest in sleep first, then the
+    /// others in the order they act in. A drill alone at its container has no turn to wait for
+    pub fn drill_turns(&self) -> Vec<(Vec<usize>, Vec<usize>)> {
+        let mut turns = Vec::new();
+        for (place, room) in self.drill_rooms.iter().enumerate() {
+            let Some(room) = *room else { continue };
+            if self.drill_rooms[..place].contains(&Some(room)) || !self.drill_rooms[place + 1..].contains(&Some(room)) {
+                continue;
+            }
+            let mut asleep: Vec<usize> = self.sleepers_on(room).into_iter()
+                .filter_map(|s| if let Sleeper::Drill(drill) = s { Some(drill) } else { None }).collect();
+            asleep.reverse();
+            let awake = self.drill_order.iter().zip(&self.drill_rooms)
+                .filter(|(drill, of)| **of == Some(room) && !asleep.contains(drill)).map(|(&drill, _)| drill).collect();
+            turns.push((asleep, awake));
+        }
+        turns
+    }
+
     /// A drill put first in a channel's list. A drill already in it keeps its place
     pub fn drill_sleeps(&mut self, drill: usize, channel: usize) {
         let named = self.links.iter().position(|l| l.sleeper == Sleeper::Drill(drill) && l.channel == channel);
@@ -496,7 +543,7 @@ impl Scheduling {
     }
 
     /// The members of the update list that wait on a channel, the first to be told first. The repeat key and the records
-    /// read these. A drill's place in the list changes nothing, as the drills act in the order of the configuration
+    /// read these; the drills' part of the key is `drill_turns`
     pub fn waiters(&self, channel: usize) -> Vec<usize> {
         self.sleepers_on(channel).into_iter().filter_map(|s| if let Sleeper::Member(member) = s { Some(member) } else { None }).collect()
     }
@@ -560,19 +607,18 @@ impl Scheduling {
         let mut taken = std::mem::take(&mut self.notified);
         taken.clear();
         let mut link = self.channels[channel].first;
-        let drills = self.woken_drills.len();
         while let Some(l) = link {
             link = self.links[l].next;
             match self.links[l].sleeper {
                 Sleeper::Member(member) => taken.push(member),
                 Sleeper::Drill(drill) => {
                     self.unlink(l);
-                    self.woken_drills.push(drill);
+                    self.drill_joins_in_front(drill, channel);
                 }
             }
         }
-        // told from the front, the last one to go to sleep comes first; a woken member joins in front of it, a drill is turned here
-        self.woken_drills[drills..].reverse();
+        // told from the front, the last one to go to sleep comes first; each joins in front of it, so the longest in sleep
+        // acts first, of the members and of the drills
         for &member in &taken {
             self.clear_entry(member);
         }
@@ -806,6 +852,8 @@ mod tests {
     #[test]
     fn a_wake_list_can_name_a_drill_beside_inserters() {
         let mut s = scheduler(2, &[]);
+        s.set_drills((0..8).map(|drill| [4, 6, 7].contains(&drill).then_some(1)).collect());
+        assert_eq!(s.drill_order, vec![0, 1, 2, 3, 7, 5, 6, 4]);
         s.drill_sleeps(7, 1);
         s.register_entry(0, &[1]);
         s.drill_sleeps(4, 1);
@@ -815,10 +863,22 @@ mod tests {
         s.notify(1);
         // of each kind the one longest in sleep is first
         assert_eq!(s.active_order(), vec![0, 1]);
-        assert_eq!(s.woken_drills, vec![7, 4]);
+        assert_eq!(s.drill_order, vec![0, 1, 2, 3, 7, 5, 4, 6]);
         assert_eq!(s.channels[1].size, 0);
         s.drill_sleeps(4, 1);
         assert_eq!(s.sleepers_on(1), vec![Sleeper::Drill(4)]);
+        assert_eq!(s.drill_turns(), vec![(vec![4], vec![7, 6])]);
+    }
+
+    #[test]
+    fn a_drill_alone_at_its_container_has_no_turn() {
+        let mut s = scheduler(0, &[]);
+        s.set_drills(vec![Some(0), None, Some(1)]);
+        s.drill_sleeps(0, 0);
+        s.drill_sleeps(2, 1);
+        assert_eq!(s.drill_turns(), vec![]);
+        s.notify(0);
+        assert_eq!(s.drill_order, vec![0, 1, 2]);
     }
 
     #[test]

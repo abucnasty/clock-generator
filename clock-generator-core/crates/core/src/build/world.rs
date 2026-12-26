@@ -952,6 +952,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     sched.sleepers = chests.iter().map(|(_, c)| if keeps_sleepers(c) {
         Sleepers { for_items: list(c.items_channel()), for_room: list(c.room_channel()) }
     } else { Sleepers::default() }).collect();
+    let rooms = drill_states.iter().map(|d| if let Target::Container { container } = d.target { sched.sleepers[container].for_room } else { None }).collect();
+    sched.set_drills(rooms);
     let world = World {
         casting: None,
         tick: 0,
