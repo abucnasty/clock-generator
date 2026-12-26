@@ -243,7 +243,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     }
     const build = buildToNameOf(config);
     const { windows, window_cycles, ends, output_ids } = ladderInputsOf(config, clock_windows, window_cycle);
-    // the target rates, worked out once and only where a taker's shortfall is a loss
+    // the target rates, worked out once and only where a taker's shortfall is a loss or the config states its output belt or output lines
     let rates: TargetRates | null | undefined;
     /** A loss and what the run shows beside it */
     type Judged = JudgedLoss;
