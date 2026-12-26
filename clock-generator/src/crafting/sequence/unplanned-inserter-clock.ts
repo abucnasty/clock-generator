@@ -320,17 +320,16 @@ export function sharedFuelClockTicks(
 /**
  * How many of a by-product the machine may make between two windows of its inserter and still go on.
  *
- * From its output block on the machine takes no ingredients. Where that is less than a stack, the machine may make a hand,
- * and no more than what stays a craft's amount under the block. Else its stack stops it: the hand takes what is there when
- * the window opens, but the machine can still hold what it did not take, and a by-product made by chance (a probability per
- * craft) comes in streaks, so only the room the stack has over a hand is counted on.
+ * Never more than a hand: a window takes one hand, and what is over adds up from window to window until the machine stops.
+ * From its output block on the machine takes no ingredients. Where that is less than a stack, the machine may make no more
+ * than what stays a craft's amount under the block. Else its stack stops it: the hand takes what is there when the window
+ * opens, but the machine can still hold what it did not take, and a by-product made by chance (a probability per craft) comes
+ * in streaks, so only the room the stack has over a hand is counted on.
  */
 function roomForByProduct({ output_block, ingredient }: MachineOutput, hand: number): number {
     const { ingredients_blocked_at, max_stack_size } = output_block;
-    const room = ingredients_blocked_at < max_stack_size
-        ? Math.min(hand, ingredients_blocked_at - ingredient.amount)
-        : max_stack_size - hand;
-    return Math.max(room, 1);
+    const room = ingredients_blocked_at < max_stack_size ? ingredients_blocked_at - ingredient.amount : max_stack_size - hand;
+    return Math.max(Math.min(hand, room), 1);
 }
 
 /**
