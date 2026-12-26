@@ -159,12 +159,23 @@ it('follows in the dialog the fuel of the list, and the machine of the draft unt
     expect((await openDialog(page)).fuel()).toBe('0.02/s Coal');
 });
 
+/** The furnace, with wood that comes through two chests */
+const woodThroughChests = () => furnaceWith({ chests: [{ id: 3, type: 'car' }, { id: 4, type: 'tank' }], inserters: [
+    { id: 3, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 3 } },
+    { id: 4, source: { type: 'chest', id: 3 }, sink: { type: 'chest', id: 4 } },
+    { id: 5, source: { type: 'chest', id: 4 }, sink: { type: 'machine', id: 1 }, filters: [itemRef('wood')] },
+] });
+
+it('calls no inserter unassigned that can bring the fuel through two chests, before the automatic fuel arrives', async () => {
+    waiting.add('machine-row-fuels');
+    const start = woodThroughChests();
+    const page = await openPage({ ...start, inserters: [...start.inserters, { id: 6, source: { type: 'chest', id: 4 }, sink: { type: 'machine', id: 1 }, filters: [itemRef('copper-plate')] }] });
+    expect(unassigned(page)).toContain('Inserter 6');
+    expect(unassigned(page)).not.toContain('Inserter 5');
+});
+
 it('names the wood that the engine traces through two chests in every place', async () => {
-    const page = await openPage(furnaceWith({ chests: [{ id: 3, type: 'car' }, { id: 4, type: 'tank' }], inserters: [
-        { id: 3, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 3 } },
-        { id: 4, source: { type: 'chest', id: 3 }, sink: { type: 'chest', id: 4 } },
-        { id: 5, source: { type: 'chest', id: 4 }, sink: { type: 'machine', id: 1 }, filters: [itemRef('wood')] },
-    ] }));
+    const page = await openPage(woodThroughChests());
     expect.soft(listed(page)).toContain('Fuel: Wood, ');
     expect.soft(routeOf(page, 'Wood')).toBe('WoodFrom Tank 4Inserter 5');
     expect.soft(unassigned(page)).not.toContain('Wood');

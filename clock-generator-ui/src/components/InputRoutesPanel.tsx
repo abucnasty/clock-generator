@@ -1,4 +1,4 @@
-import { ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
+import { isItemRef, ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import { Box, Button, Typography } from '@mui/material';
 import type { OutputTransferSummary } from 'clock-generator/browser';
@@ -89,7 +89,9 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, fue
         }
         const itemsFrom = (source: InserterFormData['source']) => sourceItemsOf(source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
         const source = itemsFrom(inserter.source);
-        if (fuel && !source.some(item => sameItem(item, fuel)) && takesFuelThroughChests(inserter, fuel, itemsFrom, build.inserters)) source.push(fuel);
+        // While the fuel is not known, each item of the filter that can be it is traced as the fuel would be.
+        for (const item of fuel ? [fuel] : (inserter.filters ?? []).filter(isItemRef).filter(entry => mayBeFuel?.(entry)))
+            if (!source.some(entry => sameItem(entry, item)) && takesFuelThroughChests(inserter, item, itemsFrom, build.inserters)) source.push(item);
         if (source.length === 0) {
             unassigned.push({ item: null, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machine_id)} · source items unavailable or none inferred`, inserter_id: inserter.id });
             continue;
