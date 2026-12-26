@@ -191,6 +191,9 @@ describe('the blueprint paste\'s words', () => {
         expect(entityName({ entity_number: 4, name: 'stack-inserter', row: { list: 'inserters', id: 7 } }, name)).toBe('Inserter 7');
         expect(entityName({ entity_number: 6, name: 'rocket-silo', row: { list: 'chests', id: 1 } }, name)).toBe('Rocket silo 1');
         expect(entityName({ entity_number: 7, name: 'steel-chest', row: { list: 'chests', id: 2 } }, name)).toBe('Chest 2');
+        expect(entityName({ entity_number: 8, name: 'infinity-chest', row: { list: 'chests', id: 3 } }, name)).toBe('Chest 3');
+        const vehicles = ['car', 'tank', 'cargo-wagon'].map((vehicle, index) => entityName({ entity_number: 9 + index, name: vehicle, row: { list: 'chests', id: 1 } }, name));
+        expect(vehicles).toEqual(['Car 1', 'Tank 1', 'Cargo wagon 1']);
         expect(entityName({ entity_number: 5, name: 'beacon' }, name)).toBe('Beacon');
         expect(entityName(undefined, name)).toBe('The build');
         expect(idsText([1, 2, 3, 5, 7, 8])).toBe('1 to 3, 5, 7 and 8');

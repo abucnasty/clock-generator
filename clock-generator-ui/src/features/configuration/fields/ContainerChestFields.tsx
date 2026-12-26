@@ -103,11 +103,10 @@ function SiloFields({ chest, item_names, onChange, name, field_sx }: {
                 onValueChange={value => set({ productivity: value ?? undefined })} sx={field_sx} />
         </Box>
         <Typography variant="caption" color="textSecondary">
-            The rocket part&apos;s ingredients go into the input slots, up to the insertion limit its crafting speed sets; any other
-            item, and all of them at another recipe quality, goes into the rocket, up to the weight it lifts. No rocket is
-            built, so productivity changes nothing yet.
+            Items go into the rocket, up to the weight it lifts. The silo cannot take the rocket part&apos;s ingredients at the
+            quality of the recipe. No rocket is built, so productivity changes nothing yet.
         </Typography>
-        <RowList title="Contents" note="What it holds when the build starts, placed as an inserter would place it."
+        <RowList title="Contents" note="Not supported yet: the silo must start empty."
             add_label="Add contents" onAdd={() => setContents([...contents, { item: null, count: 1 }])}>
             {contents.map((row, index) => <Row key={index} remove_label={`Remove contents ${index + 1}, ${name}`}
                 onRemove={() => setContents(contents.filter((_, i) => i !== index))}>

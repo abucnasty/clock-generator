@@ -138,7 +138,7 @@ export function outputBeltSummary(output_belt: NonNullable<Config['output_belt']
 
 /**
  * What the build does with a belt, under its name: "input belt · the 9 copies share it", "input belt · each copy has its
- * own", "input belt" for one copy, "output belt · the output inserters drop on it", "buffer belt · inserters drop on it and
+ * own", "input belt · the 9 copies share lane 1, each copy has its own lane 2", "input belt" for one copy, "output belt · the output inserters drop on it", "buffer belt · inserters drop on it and
  * take from it", "lane 1 input, lane 2 output" where its lanes differ; null where no lane has a role or the engine cannot
  * tell. Interim words.
  */
@@ -152,6 +152,8 @@ export function beltRoleLine(lanes: readonly (Pick<FormLaneFact, 'role' | 'shari
     if (role === 'output') return 'output belt · the output inserters drop on it';
     if (role === 'buffer') return 'buffer belt · inserters drop on it and take from it';
     if (copies <= 1) return 'input belt';
-    return known.every(lane => lane.sharing === 'per_copy') ? 'input belt · each copy has its own'
-        : `input belt · the ${copiesText(copies)} share it`;
+    const own = known.filter(lane => lane.sharing === 'per_copy'), shared = known.filter(lane => lane.sharing !== 'per_copy');
+    if (shared.length === 0) return 'input belt · each copy has its own';
+    if (own.length === 0) return `input belt · the ${copiesText(copies)} share it`;
+    return `input belt · the ${copiesText(copies)} share lane ${shared[0].lane}, each copy has its own lane ${own[0].lane}`;
 }

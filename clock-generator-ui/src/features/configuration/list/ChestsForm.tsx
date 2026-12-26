@@ -71,9 +71,9 @@ function ChestsFormComponent({ chests, item_names }: ChestsFormProps) {
                                 A wagon is taken as standing still: moving trains are not simulated.
                             </Typography>
                             <Typography variant="body2">
-                                <strong>A rocket silo</strong> takes the rocket part's ingredients into its input slots and
-                                any other item into its rocket, up to the weight the rocket lifts. No rocket is built or
-                                launched.
+                                <strong>A rocket silo</strong> takes items into its rocket, up to the weight the rocket
+                                lifts. The silo must start empty, and it cannot take the rocket part's ingredients at the
+                                quality of the recipe. No rocket is built or launched.
                             </Typography>
                         </>,
                     }}

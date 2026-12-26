@@ -71,8 +71,8 @@ describe('a machine row and its machine', () => {
         expect(machineIconText(row({}), name)).toBe('No machine set: simulated as an assembling machine');
     });
 
-    it('says that quality is a label only', () => {
-        expect(MACHINE_QUALITY_HELP).toMatch(/label only.*changes neither/);
+    it('says that quality changes neither typed number, and what the generator reads it for', () => {
+        expect(MACHINE_QUALITY_HELP).toMatch(/does not change the Crafting Speed or Productivity you typed.*looks for an exact speed/);
     });
 });
 
