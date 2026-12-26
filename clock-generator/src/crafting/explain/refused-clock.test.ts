@@ -32,6 +32,11 @@ describe("a clock that the check of the selected clock refused", () => {
             .toBe("Driven only by its enable windows, the build moved 15.84 of 16 items a window cycle on average over a long run.");
     });
 
+    it("counts a fluid setpoint in fluid", () => {
+        const fluid = withLongerRun({ ...clock, assessment: { ...clock.assessment, product_kind: "fluid" as const } }, { answer: "falls_short", loss: { ...loss, start: "judged" } });
+        expect(fluid.insights[0].what).toBe("Driven only by its enable windows, the build moved 15.84 of 16 fluid a window cycle on average over a long run.");
+    });
+
     it("is the closest where no clock holds", () => {
         const refused = withLongerRun(clock, { answer: "falls_short", loss });
         const listed = whyNotStableClockOf({ ...refused, as_built: { holds: true, actual_output_items: 16, start_phases_checked: 12 }, expected_output_items: 16 });

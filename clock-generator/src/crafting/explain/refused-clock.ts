@@ -8,9 +8,12 @@ import type { LongerRunResult, RatedClockLoss } from "../trial/selected-clock-ch
  * clocks of a script and those of the page.
  */
 
+/** What the numbers of a clock's output count: a fluid setpoint is not in items */
+export const unitOf = (product_kind: "fluid" | undefined): "fluid" | "items" => product_kind ?? "items";
+
 /** What an unstable clock moved, "in a window cycle" or on average over a long run, without the full stop */
-export const movedText = (items: number, expected_items: number, over_a_long_run: boolean): string =>
-    `Driven only by its enable windows, the build moved ${items} of ${expected_items} items `
+export const movedText = (items: number, expected_items: number, over_a_long_run: boolean, unit: "fluid" | "items"): string =>
+    `Driven only by its enable windows, the build moved ${items} of ${expected_items} ${unit} `
     + (over_a_long_run ? "a window cycle on average over a long run" : "in a window cycle");
 
 const STARTED_FULL = "The run started with the build full and its output blocked.";
@@ -30,8 +33,8 @@ export function unstableClockInsight(what: string, underproduces: boolean): Cloc
     };
 }
 
-function refusedInsight({ start, output_items_per_window_cycle, expected_output_items }: RatedClockLoss): ClockInsight {
-    const moved = `${movedText(Number(output_items_per_window_cycle.toFixed(2)), expected_output_items, true)}.`;
+function refusedInsight({ start, output_items_per_window_cycle, expected_output_items }: RatedClockLoss, product_kind: "fluid" | undefined): ClockInsight {
+    const moved = `${movedText(Number(output_items_per_window_cycle.toFixed(2)), expected_output_items, true, unitOf(product_kind))}.`;
     return unstableClockInsight(start === "full" ? `${moved} ${STARTED_FULL}` : moved, true);
 }
 
@@ -42,7 +45,7 @@ interface ListedClock {
     ranking: ClockRanking;
     qualification?: FindQualification;
     verdict?: ClockVerdict;
-    assessment: { holds: boolean; items_per_second?: number; longer_run?: LongerRunResult };
+    assessment: { holds: boolean; items_per_second?: number; longer_run?: LongerRunResult; product_kind?: "fluid" };
     insights?: readonly ClockInsight[];
 }
 
@@ -61,6 +64,6 @@ export function withLongerRun<T extends ListedClock>(clock: T, longer_run: Longe
         ...clock, ranking, verdict: "unstable",
         assessment: { ...clock.assessment, holds: false, items_per_second: loss.items_per_second, longer_run },
         ...(clock.qualification && { qualification: { ...clock.qualification, qualifies: false, failed_clause: "stability" as const } }),
-        ...(clock.insights && { insights: [refusedInsight(loss), ...clock.insights.filter(it => !OF_A_CLOCK_THAT_HOLDS.includes(it.id))] }),
+        ...(clock.insights && { insights: [refusedInsight(loss, clock.assessment.product_kind), ...clock.insights.filter(it => !OF_A_CLOCK_THAT_HOLDS.includes(it.id))] }),
     };
 }
