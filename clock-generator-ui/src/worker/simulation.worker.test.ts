@@ -2506,6 +2506,24 @@ if (part === 'main') describe("the format key at the site's doors", () => {
         expect(Object.keys(shared as object)[0]).toBe('format');
         expect((await openFile(readConfigFile(JSON.stringify(shared)))).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
     });
+
+    it('opens and saves a build with a Conditional rule unchanged, and refuses it in Check and Generate', async () => {
+        const enable_control = { mode: 'CONDITIONAL' as const, rule_set: { operator: 'AND' as const, rules: [
+            { left: { type: 'CONSTANT' as const, value: 1 }, operator: '>' as const, right: { type: 'CONSTANT' as const, value: 0 } }] } };
+        const form = automationForm();
+        form.inserters[0].overrides = { enable_control };
+        const saved = await openSaved(readSavedBuild(serializeConfig(form)));
+        expect(saved).toMatchObject({ problem: null });
+        const reopened = formDataToConfig(saved.form as ConfigFormData);
+        expect(reopened.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        const file = await openFile(readConfigFile(JSON.stringify({ format: 2, ...reopened })));
+        expect(file.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        const config = formDataToConfig(configToFormData(file));
+        expect(config.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        const refusal = /inserter:1: an explicit CONDITIONAL rule_set is unsupported/;
+        expect(await validate(96, config)).toMatchObject({ type: 'validation-failed', message: expect.stringMatching(refusal) });
+        expect(await send({ type: 'plan', runId: 97, config, streamLogs: false })).toMatchObject({ type: 'error', message: expect.stringMatching(refusal) });
+    });
 });
 
 const automationForm = () => configToFormData(JSON.parse(automationSample) as Config);
