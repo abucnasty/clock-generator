@@ -786,11 +786,11 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     let source_chest = f.labels.containers.iter().position(|(c, _)| *c == a.source);
     if let (Some(c), Some(_)) = (source_chest, sink_chest) {
         // fromChestToChest (the factory 406-467): the source chest holds a stack of the inserter's (`metadata.stack_size`)
-        // in all, its items summed (`getCurrentQuantity()`). With more than one inserter taking from the chest the rule
-        // adds every such inserter's hand to the chest's count (`fromChestToChestMultipleInserters`), which a node does not
-        // read: refused by name, as no run reaches it
+        // in all, its items summed (`getCurrentQuantity()`). An infinity chest never runs out, so its other takers change
+        // nothing. With more than one inserter taking from a chest that can run out the rule adds every such inserter's
+        // hand to the chest's count (`fromChestToChestMultipleInserters`), which a node does not read: refused by name
         let takers = f.b.inserters.iter().filter(|o| o.source == a.source).count();
-        if takers != 1 {
+        if takers != 1 && !matches!(f.world.containers[c].kind, ContainerKind::Constant) {
             return Err(format!("{}: a planner control from a chest to a chest that {takers} inserters take from (the hands of the others, not ported)", a.key));
         }
         return Ok(tree.push(Node::ChestHoldsInAll { container: c, at_least: a.stack_size }));
