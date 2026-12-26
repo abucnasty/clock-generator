@@ -297,11 +297,14 @@ describe('belt-fed buffer chests', () => {
                 expect(chestConfigItems(config.chests![0], config)).toEqual([fixtureItem("iron-plate")]);
             });
 
-            it('are the filter rows of an infinity chest that no belt arm fills, as before', () => {
+            it('are the filter rows above 0 of an infinity chest that no belt arm fills, not a row that removes its item', () => {
                 const config = beltBufferConfig();
-                const kept = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: fixtureItem("copper-plate"), request_count: 0 }] } as NonNullable<Config['chests']>[number];
+                const kept = { type: 'infinity-chest', id: 1, item_filter: [
+                    { item_name: fixtureItem("copper-plate"), request_count: 0 },
+                    { item_name: fixtureItem("iron-gear-wheel"), request_count: 5 },
+                ] } as NonNullable<Config['chests']>[number];
                 const idle = { ...config, inserters: config.inserters.filter(it => it.id !== 1), chests: [kept] };
-                expect(chestConfigItems(kept, idle)).toEqual([fixtureItem("copper-plate")]);
+                expect(chestConfigItems(kept, idle)).toEqual([fixtureItem("iron-gear-wheel")]);
             });
         });
 

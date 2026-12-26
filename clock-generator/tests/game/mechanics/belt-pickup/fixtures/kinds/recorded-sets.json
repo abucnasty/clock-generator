@@ -1,5 +1,10 @@
 {
-  "layouts": { "belt": "side-straight", "entrance": "side-entrance", "exit": "side-exit" },
+  "layouts": {
+    "belt": "side-straight", "entrance": "side-entrance", "exit": "side-exit",
+    "front-entrance": "front-entrance", "front-exit": "front-exit", "over-hood-exit": "over-hood-exit", "front-straight-end": "front-straight-end",
+    "bend-right-upstream": "bend-right-upstream", "bend-right-open-side": "bend-right-open-side", "bend-right-terminal": "bend-right-terminal",
+    "bend-left-upstream": "bend-left-upstream", "bend-left-open-side": "bend-left-open-side", "bend-left-terminal": "bend-left-terminal"
+  },
   "sets": [
     {
       "name": "matrix", "recordings": "full", "traces": 1760, "last": 600, "decides_admission": true, "everyday": null,
@@ -7,11 +12,21 @@
     },
     {
       "name": "underground", "recordings": "underground", "traces": 40, "last": 600, "decides_admission": true, "everyday": null,
-      "places": [{ "layout": "side-entrance", "lanes": "both" }, { "layout": "side-exit", "lanes": "both" }]
+      "places": []
     },
     {
       "name": "one-lane", "recordings": "lanes", "traces": 40, "last": 600, "decides_admission": true, "everyday": null,
+      "places": []
+    },
+    {
+      "name": "straight-one-lane", "recordings": "straight-lanes", "traces": 3520, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 220 },
       "places": [{ "layout": "side-straight", "lanes": "near" }, { "layout": "side-straight", "lanes": "far" }]
+    },
+    {
+      "name": "underground-both-lanes", "recordings": "underground-both", "traces": 3520, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 220 },
+      "places": [{ "layout": "side-entrance", "lanes": "both" }, { "layout": "side-exit", "lanes": "both" }]
     },
     {
       "name": "underground-one-lane", "recordings": "underground-lanes", "traces": 7040, "last": 600, "decides_admission": true,
@@ -32,9 +47,47 @@
       "name": "two-items-keep", "recordings": "two-items-keep", "traces": 5280, "last": 600, "decides_admission": true,
       "everyday": { "files": "turbo-s4-", "traces": 330 }, "places": []
     },
+    {
+      "name": "in-line-one-item", "recordings": "in-line", "traces": 13200, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 825 },
+      "places": [
+        { "layout": "front-entrance", "lanes": "both" }, { "layout": "front-exit", "lanes": "both" }, { "layout": "over-hood-exit", "lanes": "both" },
+        { "layout": "front-entrance", "lanes": "near" }, { "layout": "front-exit", "lanes": "near" }, { "layout": "over-hood-exit", "lanes": "near" },
+        { "layout": "front-entrance", "lanes": "far" }, { "layout": "front-exit", "lanes": "far" }, { "layout": "over-hood-exit", "lanes": "far" }
+      ]
+    },
+    {
+      "name": "in-line-two-items", "recordings": "in-line-two-items", "traces": 4400, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 275 },
+      "places": [
+        { "layout": "front-entrance", "lanes": "two-items" }, { "layout": "front-exit", "lanes": "two-items" }, { "layout": "over-hood-exit", "lanes": "two-items" }
+      ]
+    },
+    {
+      "name": "in-line-two-items-keep", "recordings": "in-line-two-items-keep", "traces": 4565, "last": 600, "decides_admission": true,
+      "everyday": { "files": "turbo-s4-", "traces": 440 }, "places": []
+    },
+    {
+      "name": "bends", "recordings": "bends", "traces": 900, "last": 600, "decides_admission": true, "everyday": null,
+      "places": [
+        { "layout": "bend-right-upstream", "lanes": "both" }, { "layout": "bend-right-open-side", "lanes": "both" }, { "layout": "bend-right-terminal", "lanes": "both" },
+        { "layout": "bend-left-upstream", "lanes": "both" }, { "layout": "bend-left-open-side", "lanes": "both" }, { "layout": "bend-left-terminal", "lanes": "both" },
+        { "layout": "bend-right-upstream", "lanes": "near" }, { "layout": "bend-right-open-side", "lanes": "near" }, { "layout": "bend-right-terminal", "lanes": "near" },
+        { "layout": "bend-left-upstream", "lanes": "near" }, { "layout": "bend-left-open-side", "lanes": "near" }, { "layout": "bend-left-terminal", "lanes": "near" },
+        { "layout": "bend-right-upstream", "lanes": "far" }, { "layout": "bend-right-open-side", "lanes": "far" }, { "layout": "bend-right-terminal", "lanes": "far" },
+        { "layout": "bend-left-upstream", "lanes": "far" }, { "layout": "bend-left-open-side", "lanes": "far" }, { "layout": "bend-left-terminal", "lanes": "far" }
+      ]
+    },
+    {
+      "name": "straight-end", "recordings": "straight-end", "traces": 150, "last": 600, "decides_admission": true, "everyday": null,
+      "places": [
+        { "layout": "front-straight-end", "lanes": "both" }, { "layout": "front-straight-end", "lanes": "near" },
+        { "layout": "front-straight-end", "lanes": "far" }, { "layout": "front-straight-end", "lanes": "two-items" }
+      ]
+    },
     { "name": "window", "recordings": "window", "traces": 12, "last": 600, "decides_admission": true, "everyday": null, "places": [] },
     {
-      "name": "start-phase", "recordings": "phases", "traces": 880, "last": { "after_first_delivery": 10, "at_most": 400 },
+      "name": "start-phase", "recordings": "phases", "traces": 4240, "last": { "after_first_delivery": 10, "at_most": 400 },
       "decides_admission": true, "everyday": null, "places": []
     },
     { "name": "sparse", "recordings": "sparse", "traces": 120, "last": 3000, "decides_admission": false, "everyday": null, "places": [] }

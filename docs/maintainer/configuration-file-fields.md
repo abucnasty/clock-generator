@@ -173,9 +173,10 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].source{type=belt}.pickup_capture` | one of 2 objects | no | What the blueprint import recorded about the belt at the pickup; a manual configuration does not have it. |
 | `inserters[].source{type=belt}.pickup_capture{1}.status` | `supported` | yes | The generator supports this pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.model` | `belt` | yes | The model of the pickup: belt. |
-| `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `3` or `4` | yes | The version of the pickup model. |
+| `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `4` | yes | The version of the pickup model. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_type` | one of `transport-belt`, `underground-belt` | yes | The type of the belt at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_name` | string | no | The prototype name of the belt at the pickup. |
+| `inserters[].source{type=belt}.pickup_capture{1}.mirrored` | `true` | no | The inserter that takes from the upstream side of a right bend is mirrored. |
 | `inserters[].source{type=belt}.pickup_capture{2}.status` | one of `unsupported`, `unclassified` | yes | The generator does not support this pickup, or the capture did not classify it. |
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_type` | string | no | The type of the entity at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_name` | string | no | The prototype name of the entity at the pickup. |
@@ -303,11 +304,11 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=buffer-chest}.position.y` | number | yes | The y coordinate, in tiles. |
 | `chests[]{type=buffer-chest}.entity_number` | integer > 0 | no | The number of the chest in the blueprint of pasted_build. |
 | `chests[]{type=infinity-chest}.id` | integer > 0 | yes | The number that identifies the chest in the configuration. |
-| `chests[]{type=infinity-chest}.item_filter` | array of objects, default `[]` | no | The items that the chest supplies. |
-| `chests[]{type=infinity-chest}.item_filter[].item_name` | object | yes | The name of the item that the chest supplies. |
+| `chests[]{type=infinity-chest}.item_filter` | array of objects, default `[]` | no | The items that the chest supplies or, with a request_count of 0, removes. |
+| `chests[]{type=infinity-chest}.item_filter[].item_name` | object | yes | The name of the item that the filter is for. |
 | `chests[]{type=infinity-chest}.item_filter[].item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
 | `chests[]{type=infinity-chest}.item_filter[].item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
-| `chests[]{type=infinity-chest}.item_filter[].request_count` | integer ≥ 0 | yes | The number of items that the chest keeps. |
+| `chests[]{type=infinity-chest}.item_filter[].request_count` | integer ≥ 0 | yes | The number of items that the chest keeps. With 0 the chest removes the item. |
 | `chests[]{type=infinity-chest}.remove_unfiltered_items` | boolean | no | Whether the chest removes the items that are not in its filters. |
 | `chests[]{type=infinity-chest}.position` | object | no | Where the chest is in the game, in tiles, from the blueprint. |
 | `chests[]{type=infinity-chest}.position.x` | number | yes | The x coordinate, in tiles. |

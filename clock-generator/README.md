@@ -370,7 +370,7 @@ swing from machine to machine is 8 ticks for a legendary stack inserter, 24 for 
 normal inserter. Belt pickup supports recorded combinations of electric inserter kind, quality, hand, belt tier, stack
 size, pickup layout and lane use. The legendary stack inserter also keeps its earlier belt pickup support. Pickups
 outside the timing measurements that the generator can run appear as warnings in the log, clock insights and the
-web form's Build check. [Game data and scope](docs/game-data-and-scope.md)
+web form's Build check. [Pickups from a belt](docs/game-data-and-scope.md#pickups-from-a-belt)
 
 Basic, fast, long-handed and bulk inserters swing with part of a hand and drop one item at a time onto a belt.
 Stack inserters wait for a full hand and can drop stacks. See the single-copy belt-to-belt samples for
@@ -435,7 +435,11 @@ leave the filters empty and enable `remove_unfiltered_items`:
 { "type": "infinity-chest", "id": 1, "item_filter": [], "remove_unfiltered_items": true }
 ```
 
-With filters and removal enabled, configured items remain constant supplies and other incoming items are discarded.
+To remove one item only, give it a filter with a `request_count` of 0. The chest then takes this item away and supplies
+none.
+
+With filters and removal enabled, configured items with a `request_count` above 0 remain constant supplies and other
+incoming items are discarded.
 With removal omitted or false, the existing filtered-supply model is unchanged; unfiltered items are not accepted,
 except from a belt pickup. The model does not implement Factorio's separate at-least/at-most filter modes. An empty
 receiving chest with removal disabled produces a configuration error instead of a failed simulation, except where a belt

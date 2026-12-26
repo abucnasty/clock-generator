@@ -298,6 +298,8 @@ export function buildFlowGraph(
     chests.forEach(chest => {
         let icon_name: string;
         let filter_icons: ItemRef[] | undefined;
+        // a row of 0 names an item that the chest removes: it is a row of the filter, but no icon and no "holds"
+        let has_rows = false;
         if (isBufferChest(chest)) {
             icon_name = 'steel-chest';
             filter_icons = chest.item_filter ? [chest.item_filter] : undefined;
@@ -305,7 +307,8 @@ export function buildFlowGraph(
             icon_name = 'infinity-chest';
             // an empty one that a belt pickup fills holds the belt's one item
             const held = beltBufferItemOf(chest, { inserters, belts });
-            const items = held ? [held] : chest.item_filter.map(f => f.item_name).filter(isItemRef);
+            has_rows = held !== null || chest.item_filter.some(filter => isItemRef(filter.item_name));
+            const items = held ? [held] : chest.item_filter.filter(filter => filter.request_count > 0).map(f => f.item_name).filter(isItemRef);
             filter_icons = items.length > 0 ? items : undefined;
         } else {
             icon_name = chest.type;
@@ -318,7 +321,7 @@ export function buildFlowGraph(
             label: chestLabel(chest),
             icon_name,
             filter_icons,
-            ...(isInfinityChest(chest) && chest.remove_unfiltered_items && { sublabel: filter_icons?.length ? 'Removes unfiltered items' : 'Removes all incoming items' }),
+            ...(isInfinityChest(chest) && chest.remove_unfiltered_items && { sublabel: has_rows ? 'Removes unfiltered items' : 'Removes all incoming items' }),
         }, isInfinityChest(chest) && chest.remove_unfiltered_items ? 'removes unfiltered incoming items' : filter_icons ? `holds ${listText(filter_icons, inSentence)}` : undefined);
     });
 

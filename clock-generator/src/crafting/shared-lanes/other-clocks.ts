@@ -18,7 +18,7 @@ export function figure(value: number): string {
  * "Another clock of this build holds with all 9: <its name>, window cycle 216 ticks." For a full join: "Another clock of
  * this build has no full join: ...".
  */
-export function withOtherClocks<T extends { id: string; label: string; verdict: string; checked_lanes?: CheckedLanes; result: { simulation_duration: { ticks: number } } }>(
+export function withOtherClocks<T extends { id: string; label: string; verdict: string; checked_lanes?: CheckedLanes; result: { simulation_duration: { ticks: number } }; rounded?: { window_cycle_ticks: number } }>(
     alternatives: readonly T[], selected_index: number, copies: number): T[] {
     const holding = (it: T) => it.verdict === "stable" && it.checked_lanes !== undefined && it.checked_lanes.line.run_with_copies
         && it.checked_lanes.rows.every(row => row.state.kind !== "short" && row.state.kind !== "join_full");
@@ -29,7 +29,8 @@ export function withOtherClocks<T extends { id: string; label: string; verdict: 
         const other = order.find(it => it !== alternative && holding(it));
         if (other === undefined) return alternative;
         const name = other.label.split(":")[0];
-        const window_cycle_ticks = other.result.simulation_duration.ticks;
+        // a clock rounded down runs the whole ticks its combinator counts
+        const window_cycle_ticks = other.rounded?.window_cycle_ticks ?? other.result.simulation_duration.ticks;
         const text = cause.kind === "join" ? `Another clock of this build has no full join: ${name}, window cycle ${figure(window_cycle_ticks)} ticks.`
             : `Another clock of this build holds with all ${figure(copies)}: ${name}, window cycle ${figure(window_cycle_ticks)} ticks.`;
         const changes = { text, data: { fewer_copies: null, other_clock: { id: other.id, label: other.label, window_cycle_ticks } } };

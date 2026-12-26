@@ -180,6 +180,9 @@ function checkDrills(config: Config, registry: ReadableEntityRegistry, traits: C
     }
 }
 
+/** The places where the legendary stack inserter has the arm of every other inserter (BeltSource::keeps_calibrated_arm in the core) */
+const TURNING_ARM_PLACES = ["side-exit", "front-entrance", "front-straight-end"];
+
 /** Check the static traits against the decisions on each native inserter. */
 function checkInserters(config: Config, registry: ReadableEntityRegistry, traits: ConfigTraits): void {
     const built = askCorePart(configForSimulator(config), []).build;
@@ -211,12 +214,13 @@ function checkInserters(config: Config, registry: ReadableEntityRegistry, traits
             pickup: inserter.animation.pickup.ticks, drop: inserter.animation.drop.ticks,
             cycle: inserter.animation.total.ticks, pickup_to_drop: inserter.animation.pickup_to_drop.ticks,
         }, `${id} planned timing`);
-        // the calibration row gives what the arm gate (belt-hand-pickup.ts) and the scope check gave by name
+        // the calibration row gives what the scope check gave by name; the calibrated arm stands at some places only
         const belt_arm = decided.get(id)!.belt_arm;
         if (belt_arm !== null) {
             checked.belt_pickups += 1;
-            same(belt_arm, BEFORE.belt_arm(type, quality), `${id} belt pickup arm by the old gate`);
-            same(t.timing.belt_pickup_calibrated, belt_arm, `${id} belt pickup calibrated`);
+            const from = config.inserters.find((it, index) => `inserter:${it.id ?? index + 1}` === id)!.source;
+            const turns = from.type === "belt" && TURNING_ARM_PLACES.includes(from.pickup_layout ?? "side-straight");
+            same(belt_arm, BEFORE.belt_arm(type, quality) && !turns, `${id} calibrated belt pickup arm`);
         }
         same(t.timing.belt_pickup_calibrated, BEFORE.belt_arm(type, quality), `${id} belt pickup scope`);
         same(t.throughput.capacity_group, id, `${id} capacity group`);

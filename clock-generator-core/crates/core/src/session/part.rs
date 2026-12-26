@@ -36,8 +36,8 @@
 //!   `Stock::moving_snapshot`), and a moving one's taken counts (`taken`)
 //! - `seed_stock {inserter, lane, head_offset}`: the lane's stock set to a backpressure stock of the built one's
 //!   length, speed and stack, its head at the offset (a recording's full stock); null
-//! - `seed_phase {inserter, lane, phase}`: the phase of the lane's moving stock written as `seed_moving_phases` writes
-//!   it (phase x 8); null
+//! - `seed_phase {inserter, lane, phase}`: the place of the lane's moving stock written as it was recorded (phase x 8,
+//!   whatever the lane's own start); null
 //! - `seed_moving {inserter, lane, phase, stack_size}`: the lane's moving stock made anew (seedPickups' new
 //!   BeltPickupLane) of the built one's speed and length, the stack size and the phase given (phase x 8), nothing taken;
 //!   null
@@ -1013,7 +1013,8 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
         .zip(&labels.inserters)
         .map(|(ins, (id, _))| {
             let hands: Vec<Value> = ins.items.iter().map(|&i| json!({"item": world.items[i], "hand": ins.hand_size_of[i]})).collect();
-            // a belt pickup's lanes as built: each stock's length (1/256 tile), and the arm's target radius by whole position
+            // a belt pickup's lanes as built: each stock's length (1/256 tile), and the arm's target radius by whole
+            // position (empty for an arm that turns and extends, but at a bend that names its lines)
             let belt_pickup = match &ins.pickup {
                 Pickup::Belt { stocks, radius, .. } => {
                     let lengths: Vec<Value> = stocks
@@ -1023,7 +1024,8 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
                             Stock::Reach { length, .. } => json!(length),
                         })
                         .collect();
-                    json!({"lengths": lengths, "radius": radius.rows(stocks.len())})
+                    let measured = ins.arm.is_some() || radius.is_mapped_bend();
+                    json!({"lengths": lengths, "radius": if measured { radius.rows(stocks.len()) } else { Default::default() }})
                 }
                 _ => Value::Null,
             };

@@ -27,7 +27,7 @@ import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_AD
 import { outputLineDropKey } from '../../entities/belt/join/output-line';
 import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
 import type { ClockInsight } from './insights-core';
-import { movedText, unstableClockInsight } from './refused-clock';
+import { movedText, unitOf, unstableClockInsight } from './refused-clock';
 
 
 /**
@@ -55,14 +55,15 @@ function unstableInsight(result: BlueprintGenerationResult): ClockInsight {
     const as_built = check.as_built;
     // a long-run mean is not a whole number of items: shown to two decimals
     const actual = round(as_built?.actual_output_items ?? check.actual_output_items, 2);
+    const unit = unitOf(result.output_cycle_plan.fluid_per_cycle === undefined ? undefined : "fluid");
     const repeats = as_built?.repeat_window_cycles !== undefined && as_built.repeat_output_items !== undefined
         ? ` The build repeats every ${as_built.repeat_window_cycles} window cycles and moves ${as_built.repeat_output_items} of `
-            + `${check.expected_output_items * as_built.repeat_window_cycles} items over them.`
+            + `${check.expected_output_items * as_built.repeat_window_cycles} ${unit} over them.`
         : "";
     const offset = as_built?.failed_start_offset;
     // by the judged output against the expected output: below, it underproduces; above, it overproduces
     const judged = as_built?.actual_output_items ?? check.actual_output_items;
-    const what = movedText(actual, check.expected_output_items, as_built?.output_basis === "long-run mean")
+    const what = movedText(actual, check.expected_output_items, as_built?.output_basis === "long-run mean", unit)
         + (offset ? ` when the clock started ${offset} ticks later relative to the machines` : "") + `.${repeats}`;
     // above the expected output only what was measured is said: the reason below is of a clock that falls behind
     if (judged > check.expected_output_items) {
@@ -91,11 +92,11 @@ export function startDependenceInsight(note: string, dependence: StartDependence
 
 /** The insights for one potential clock, the ones about the whole build first */
 /** Why a clock that holds its expected output is still not listed as stable (GOALS.md, "Backpressure Loss") */
-export function disturbanceTrialInsight(verdict: DisturbanceTrialVerdict, expected_output_items: number): ClockInsight {
+export function disturbanceTrialInsight(verdict: DisturbanceTrialVerdict, expected_output_items: number, product_kind?: "fluid"): ClockInsight {
     const what = verdict.broken_by.length > 0
-        ? `This clock moves its ${expected_output_items} items every window cycle for as long as nothing runs out and nothing backs up. `
+        ? `This clock moves its ${expected_output_items} ${unitOf(product_kind)} every window cycle for as long as nothing runs out and nothing backs up. `
             + `It does not go back to them by itself after a supply stop or an output blockage: ${verdict.broken_by.join("; ")}.${notTriedSentence(verdict.not_tried)}`
-        : `The run the losses are tried on did not hold ${expected_output_items} items a window cycle with nothing cut, so no supply stop or output blockage says `
+        : `The run the losses are tried on did not hold ${expected_output_items} ${unitOf(product_kind)} a window cycle with nothing cut, so no supply stop or output blockage says `
             + "anything about this clock.";
     return {
         id: "backpressure-loss",
@@ -124,7 +125,7 @@ export function deadlockRiskInsight(risks: readonly SharedItemDeadlockRisk[], bu
         what: risks.map(risk => describeSharedItem(risk, build)).join(" "),
         why: "An inserter that starts picking an item up after the other has already put it in finds the item at its insertion "
             + "limit by the time its hand is ready, and holds the hand until the machine has used enough for it to drop. While it "
-            + "holds it, it takes nothing else off the belt. If the machine then runs out of what only that inserter brings while "
+            + "holds it, it takes nothing else. If the machine then runs out of what only that inserter brings while "
             + "the shared item is still at its limit, the machine cannot craft, the item never goes down, and the inserter never "
             + "lets go.",
         explanation: "The build then stops for good, whatever the clock does afterwards, and has to be cleared by hand. Whether it "
@@ -436,7 +437,7 @@ export function clockInsights(result: BlueprintGenerationResult, holds: boolean,
             id: "splitter-route-unchecked", scope: "build", title: "Clock unchecked across the splitter",
             what: result.splitter_route_note, why: "", explanation: "",
         },
-        loopingRecipeInsight(result, entities, kick_start_items, nameOf),
+        loopingRecipeInsight(result, entities, kick_start_items, machines, nameOf),
         holds ? spareTimeInsight(result, run, nameOf) : null,
         insertionLimitsInsight(result, entities, nameOf),
         outputHandInsight(result, entities, nameOf),

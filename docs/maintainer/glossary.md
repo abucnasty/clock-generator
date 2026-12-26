@@ -348,13 +348,13 @@ The setting that overrides the Enable Control Strategy of one inserter or drill 
 _Avoid_: enable rule, enable control
 
 **Tuning method**:
-How the generator finds the enable windows. Calculated: the windows come from the numbers of the build. Observed: the windows are drawn around a planning run of the build. In that run, the output inserters, the drills and the inserters that take from belt-filled chests keep their windows. In control theory this is tuning (Åström and Murray 10.3, p.302). Calculated is tuning from a model (feedforward, IEC 351-47-09). Observed is tuning from the response of the plant with no controller: the process reaction curve (Janert 2013, p.82).
+How the generator finds the enable windows. Calculated: the windows come from the numbers of the build. Observed: the windows are drawn around what a simulator run of the build moves: the planning run, or for Time-Study Windows a run with the output windows active. In control theory this is tuning (Åström and Murray 10.3, p.302). Calculated is tuning from a model (feedforward, IEC 351-47-09). Observed is tuning from the response of the plant with no controller: the process reaction curve (Janert 2013, p.82).
 
 **Selection**:
 How the generator gets the clock of a strategy. One version: it makes one clock. Best of N versions: it makes N clocks. The simulation keeps the one with the fewest wakeups that holds. Found by search: it moves the windows through many placements in the simulator. It keeps the best one that holds.
 
 **Unclocked run**:
-A run of the build with no clock: all inserters and drills stay enabled. The generator watches what they do. Time-Study Windows are drawn around a planning run, not around this run (**Tuning method**).
+A run of the build with no clock: all inserters and drills stay enabled. The generator watches what they do.
 
 **Planning run**:
 The run of the build that the generator plans a clock on. The controls of the plan enable the inserters and drills from the state of the machines, and the enable windows are read from what the run moves. No source has the word for this: it is the project's own technical noun.
@@ -552,10 +552,11 @@ _Avoid_: warm-up (for the startup period of the build)
 ## Wakeups
 
 **Sleep**:
-The condition of an inserter that the game does not update until an alarm reaches it. An inserter in sleep is on one or
-more wakeup lists. A noun only: the inserter goes to sleep (the engine's `goToSleep`); the inserter is in sleep. The
-game also uses "Sleep" for the keyboard's Sleep key, and "asleep" for segmented units: not this meaning.
-_Avoid_: asleep, awake, active, inactive, sleeping, idle
+The condition of an inserter that the game does not update until an alarm reaches it. An inserter in sleep is asleep. It
+is on one or more wakeup lists. "Sleep" is a noun only: the inserter goes to sleep (the engine's `goToSleep`); the
+inserter is in sleep. The game also uses "Sleep" for the keyboard's Sleep key, and "asleep" for segmented units: not
+this meaning.
+_Avoid_: awake, active, inactive, sleeping, idle
 
 **Update list**:
 The inserters the game updates every tick. An inserter leaves it when it goes to sleep, and comes back when an alarm

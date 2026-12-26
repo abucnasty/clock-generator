@@ -10,7 +10,7 @@ import { compareItems, sameItem } from "../../data/item-ref";
  */
 import { ItemName } from "../../data";
 import { Entity, EntityId, ReadableEntityRegistry } from "../../entities";
-import { machineNameOf } from "../names/machine-name";
+import { machineNameOf, theMachine } from "../names/machine-name";
 import { capitalized, insertersInSentence, NO_BUILD, textWords, type BuildToName } from "../names/entity-name";
 
 /** Two inserters that bring the same item to a machine, at least one of which brings another item too */
@@ -72,10 +72,10 @@ export function describeSharedItem(risk: SharedItemDeadlockRisk, build: BuildToN
     const [first, second] = risk.inserters;
     const named = insertersInSentence([first.inserter_id, second.inserter_id], build);
     const words = textWords();
-    if (!/^inserters? \d/.test(named.text)) return `${capitalized(named.text)} both bring ${words.item(risk.item)} to the ${risk.machine}.`;
+    if (!/^inserters? \d/.test(named.text)) return `${capitalized(named.text)} both bring ${words.item(risk.item)} to ${theMachine(risk.machine, true)}.`;
     const also = risk.inserters.filter(inserter => inserter.other_items.length > 0)
         .map((inserter, index) => `inserter ${inserter.inserter_id}${index === 0 ? " also brings" : ""} ${inserter.other_items.map(words.item).join(" and ")}`);
-    return `Inserters ${first.inserter_id} and ${second.inserter_id} both bring ${words.item(risk.item)} to the ${risk.machine}; ${also.join(", ")}.`;
+    return `Inserters ${first.inserter_id} and ${second.inserter_id} both bring ${words.item(risk.item)} to ${theMachine(risk.machine, true)}; ${also.join(", ")}.`;
 }
 
 /**
