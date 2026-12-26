@@ -52,8 +52,9 @@ fn rejects_unsupported_drill_belt_shapes_at_the_direct_entry() {
         ("/belts/0/lanes/0/ingredient", json!({"name":"stone","quality":"normal"}), "ingredient"),
         ("/belts/0/lanes/1/ingredient", json!({"name":"iron-ore","quality":"normal"}), "ingredient"),
         ("/belts/0/lanes/1/stack_size", json!(1), "stack_size"),
-        ("/belts/0/lanes/0/lane_end", Value::Null, "lane_end"),
+        ("/belts/0/lanes/0/lane_end/kind", json!("infinite"), "lane_end"),
         ("/belts/0/lanes/1/lane_end/kind", json!("infinite_end"), "lane_end"),
+        ("/belts/0/lanes/1/lane_end/kind", json!("infinite"), "lane_end"),
         ("/inserters/0/source/pickup_layout", json!("front-straight-end"), "pickup_layout"),
         ("/inserters/0/source/pickup_layout", json!("bend-right-upstream"), "pickup_layout"),
         ("/inserters/0/source/pickup_length", json!(2), "pickup_length"),
@@ -78,6 +79,9 @@ fn rejects_unsupported_drill_belt_shapes_at_the_direct_entry() {
         config.pointer_mut(pointer).unwrap()[key] = value;
         refused(config, key);
     }
+    let mut consumed = sample.clone();
+    consumed["belts"][0]["lanes"][1]["consumption_per_second"] = json!(1);
+    refused(consumed, "lane_end");
     let mut twice = sample.clone();
     let mut second = twice["drills"]["configs"][0].clone();
     second["id"] = json!(2);
@@ -87,6 +91,37 @@ fn rejects_unsupported_drill_belt_shapes_at_the_direct_entry() {
     recycler["machines"][0]["prototype"] = json!("recycler");
     recycler["machines"][0]["result_target"] = json!({"type": "belt", "id": 1});
     refused(recycler, "recycler");
+}
+
+/// Placed results of the drill and takes of its pickup over a fixed run, with the pickup on a clock.
+fn outcome_of(config: Value) -> (f64, f64) {
+    let data: FactorioGameData = serde_json::from_str(DATA).unwrap();
+    let build = build_of(&parse_config(&config.to_string()).unwrap(), &data).unwrap();
+    let mut world = world_of(&build, &data, &RadiusTable::builtin(), false).unwrap().0;
+    let pickup = world.inserters.iter().position(|arm| arm.from_belt).unwrap();
+    world.inserters[pickup].control = Control {
+        is_game_clock: true, looks_ahead: true, decider_build_order: None,
+        kind: ControlKind::Clock {
+            window_cycle_ticks: 6000, scale: 1, starts: vec![0, 2960], ends: vec![340, 6000],
+            offset: 0, dark_until: 0, memo: ClockMemo::default(),
+        },
+    };
+    world.drills[0].control = Control::always();
+    for _ in 0..2500 { world.run_tick().unwrap(); }
+    (world.drills[0].results_placed, world.inserters[pickup].items_picked_up)
+}
+
+#[test]
+fn an_omitted_lane_end_of_the_drill_belt_is_a_dead_end_with_the_same_outcome() {
+    let stated = outcome_of(sample());
+    assert!(stated.0 > 0.0, "stated: {stated:?}");
+    for lanes in [vec![0], vec![1], vec![0, 1]] {
+        let mut config = sample();
+        for lane in &lanes {
+            config["belts"][0]["lanes"][*lane].as_object_mut().unwrap().remove("lane_end");
+        }
+        assert_eq!(outcome_of(config), stated, "omitted lanes {lanes:?}");
+    }
 }
 
 #[test]

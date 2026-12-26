@@ -1,5 +1,6 @@
 import { itemRef, sameItem } from "../data/item-ref";
 import { BETWEEN_FIELDS } from "./between-fields";
+import { pickupLaneEnds } from "./pickup-capture";
 import type { Config } from "./schema";
 
 type Build = Pick<Config, "belts" | "drills" | "inserters"> & { setpoint?: Pick<Config["setpoint"], "copies"> };
@@ -41,13 +42,14 @@ export function drillBeltProblems(config: Build): Problem[] {
         const belt_path = ["belts", bi];
         if (belt.type !== "turbo-transport-belt") report([...belt_path, "type"], "A drill must feed a turbo-transport-belt.");
         if (belt.flow_direction !== 4) report([...belt_path, "flow_direction"], "The drill's belt must run east (4).");
+        const ends = pickupLaneEnds(belt.lanes);
         belt.lanes.forEach((lane, li) => {
             const lane_path = [...belt_path, "lanes", li];
             if (!sameItem(lane.ingredient, li === 0 ? null : itemRef("stone"))) {
                 report([...lane_path, "ingredient"], li === 0 ? "The left lane must be empty." : "The right lane must carry stone.");
             }
             if (li === 1 && lane.stack_size !== 4) report([...lane_path, "stack_size"], "The stone lane needs a stack size of 4.");
-            if (lane.lane_end?.kind !== "dead_end") report([...lane_path, "lane_end"], "Both lanes need an explicit dead_end.");
+            if (ends[li] !== "dead_end") report([...lane_path, "lane_end"], "Both lanes must have a dead end.");
             if (li === 1 && lane.supply_rate !== undefined) report([...lane_path, "supply_rate"], "Omit supply_rate on the drill-fed lane.");
             if (lane.underground_entrances?.length) report([...lane_path, "underground_entrances"], "The drill's belt has no underground entrances.");
         });

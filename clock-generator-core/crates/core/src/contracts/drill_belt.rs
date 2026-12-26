@@ -85,8 +85,9 @@ pub(crate) fn check(config: &Config) -> Result<(), String> {
         if right.stack_size != 4.0 {
             return Err(refuse("belt.lanes.stack_size", "the stone lane needs a stack size of 4"));
         }
-        if [left, right].iter().any(|lane| lane.lane_end.as_ref().is_none_or(|end| end.kind != "dead_end") || lane.consumption_per_second.is_some()) {
-            return Err(refuse("belt.lanes.lane_end", "both lanes need an explicit dead_end"));
+        let ends = crate::build::judged_lane_ends(&belt.lanes);
+        if ends.iter().any(|end| *end != Some(true)) || [left, right].iter().any(|lane| lane.consumption_per_second.is_some()) {
+            return Err(refuse("belt.lanes.lane_end", "both lanes must have a dead end"));
         }
         if right.supply_rate.is_some() {
             return Err(refuse("belt.lanes.supply_rate", "omit supply_rate on the drill-fed lane"));
