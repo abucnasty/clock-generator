@@ -25,7 +25,7 @@ import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterni
 import { priceClockLedger } from '../trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from '../clock/clock-strategy';
 import { exploredClocksOf, isExplored } from './explore';
-import type { NotMadeClock } from '../explain/why-not-stable';
+import { closedWindowsRefusal, type NotMadeClock } from '../explain/why-not-stable';
 import { currentLaneFeeders, isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, withBuildRegions } from '../graph/build-regions';
@@ -222,8 +222,13 @@ export function generateStageAlternatives(model: PreferenceModel, original: Conf
 
 function generateAlternativesWithOptions(model: PreferenceModel, config: Config, options: GenerateClockOptions, owns_options: boolean, original = config): ClockAlternativesResult {
     try {
-        const generate = (input: Config, settings: GenerateClockOptions) =>
-            withSmallerTimeStudyAllowance(input, () => verificationRequest(input, settings, () => generateWithStartPhaseProof(model, input, settings, owns_options, original)));
+        const generate = (input: Config, settings: GenerateClockOptions) => {
+            const result = withSmallerTimeStudyAllowance(input, () => verificationRequest(input, settings, () => generateWithStartPhaseProof(model, input, settings, owns_options, original)));
+            // Find can end with no clock: the stage after it may make one of a longer window cycle
+            const refusal = result.alternatives.length === 0 && settings.search_stage !== "find" ? closedWindowsRefusal(result.not_made) : undefined;
+            if (refusal !== undefined) throw new Error(refusal);
+            return result;
+        };
         if (options.search_stage !== undefined || config.overrides?.search_for_fewer_wake_ups !== true || currentRunMemo() !== undefined) {
             return generate(config, options);
         }

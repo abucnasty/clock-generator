@@ -91,6 +91,7 @@ export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFul
 // the facts of each lane of a config, its end and its role among them, as the engine reads them
 export { laneFactsOfConfig } from '../entities/traits/build-traits';
 export { copyGapNeededNote } from '../config/drop-spacing';
+export { beltsReadForSharing } from '../config/drop-spacing-lines';
 export { dropRoomNote } from '../crafting/explain/drop-room-note';
 export { sideLoadedDrops, sideLoadedDropWarning } from '../config/side-loaded-drop';
 export type { UncalibratedBeltPickup } from '../config/pickup-calibration';
@@ -105,7 +106,7 @@ export { machineFuelOf } from '../config/supplied-fuel';
 export type { ClockStrategy, StrategyId, StrategyRef } from "../crafting/clock/clock-strategy";
 export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/clock/strategy-catalog";
 export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategyRouter, EnableControl, SourceControl, ClockRouting, ClockSettings, SettingChip, OutputCountSetting, WindowCycleSetting, SharedWindowsSetting, LoopsSetting, DrillWindowsSetting, BeltPickupSetting } from "../crafting/clock/strategy-catalog";
-export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate/generate-clock';
+export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate/single-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives/alternatives-plan';
 export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
