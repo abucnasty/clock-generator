@@ -38,17 +38,17 @@ the main result of these machines, and no machine of the build takes it in. The 
 
 ## The end of a lane that states none
 
-The generator finds the role of each lane from the inserters, item by item
+The generator finds the role of each lane from the inserters and drills, item by item
 ([lane role](../../../docs/maintainer/glossary.md)):
 
-| Lane role | What the inserters do | End when the lane states none |
+| Lane role | What the inserters and drills do | Lane end when the lane states none |
 | --- | --- | --- |
-| Input | An inserter takes the item of the lane from it. No inserter drops that item on it. | Dead end |
-| Buffer | Inserters drop the item of the lane on it and take it from it. | Dead end |
-| Output | An inserter drops the item of the lane on it. No inserter takes that item from it. | Infinite end |
+| Input | An inserter takes the item of the lane from it. No inserter or drill drops that item on it. | Dead end |
+| Buffer | Inserters or drills drop the item of the lane on it, and inserters take it from it. | Dead end |
+| Output | An inserter or a drill drops the item of the lane on it. No inserter takes that item from it. | Infinite end |
 
 A lane with no item (`"ingredient": null`, or no `ingredient`) has the role and the lane end of the other lane of its belt. A lane that no
-inserter takes from or drops on has no role, and its end is an infinite end. The generator never gives an unknown end.
+inserter takes from and no inserter or drill drops on has no role. It has an infinite end. The generator never gives an unknown end.
 
 Thus a build that states no lane end has dead ends on its input lanes: the generator makes
 its clocks for pickups with backpressure. A stated `lane_end` is always the end of the lane.

@@ -16,7 +16,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { useAnnounce } from '@/hooks/useMessages';
 import { entityOptionsOf, findOption, type EntityOption } from '@/utils/inserterOptions';
 import { inferInserterItems, sourceItemsOf } from '@/utils/inferInserterItems';
-import { BLACKLIST_NOTE, filtersLabel, removeFilterSlot, setFilterSlot, usesAutomaticFilters, usesBlacklist } from '@/utils/inserterFilters';
+import { BLACKLIST_NOTE, filtersLabel, filtersUpdate, removeFilterSlot, setFilterSlot, usesAutomaticFilters, usesBlacklist } from '@/utils/inserterFilters';
 import { DROP_ROUTE_READ_ONLY, endpointUpdate } from '@/utils/inserterMetadata';
 import { InserterKindFields } from './InserterKindFields';
 import { FilterSlotSelector } from '@/components/FilterSlotSelector';
@@ -70,7 +70,7 @@ export const InserterEditor = memo(function InserterEditor({ focus, value, label
     const inferred = useMemo(() => inferInserterItems(value, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills), [value, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
     const priority = useMemo(() => ({ label: `From ${findOption(own_options, value.source.type, value.source.id)?.label ?? 'source'}`, ids: sourceItemsOf(value.source, machines, belts, chests, getRecipeInfo, inserters, drills) }), [own_options, value.source, machines, belts, chests, getRecipeInfo, inserters, drills]);
     const filterChange = (result: ReturnType<typeof setFilterSlot>) => {
-        onChange({ filters: result.filters });
+        onChange(filtersUpdate(result.filters));
         if (result.becameExplicit) announce(`${label}'s filters are now set by hand.`);
     };
     const routeOption = (side: 'source' | 'sink') => {
@@ -108,7 +108,7 @@ export const InserterEditor = memo(function InserterEditor({ focus, value, label
                     <Button size="small" color="inherit" onClick={() => {
                         // The return action disappears; slot zero survives the switch back to Automatic.
                         filters_ref.current?.focus();
-                        onChange({ filters: undefined });
+                        onChange(filtersUpdate(undefined));
                         announce(`${label}'s filters follow its source and destination again.`);
                     }}>Use automatic filters</Button>
                 </Box>}

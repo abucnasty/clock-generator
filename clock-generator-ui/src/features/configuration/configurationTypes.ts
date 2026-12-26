@@ -91,7 +91,7 @@ export interface ConfigurationActions extends FormActions, ReturnType<typeof use
     dismissIntro: () => void;
     reviewPickup: (id: number) => void;
     editOutputInserter: (id: number) => void;
-    applyResearchProfile: (next: ConfigFormData, message: string) => void;
+    applyResearchProfile: (next: ConfigFormData, message: string, asked: ConfigFormData) => void;
     setConfigView: (view: BuildView) => void;
     chooseSection: (next: BuildSection) => void;
     setAdvancedOpen: (open: boolean) => void;
