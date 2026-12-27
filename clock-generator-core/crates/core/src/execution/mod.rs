@@ -2,6 +2,7 @@
 
 pub(crate) mod drill_warmup;
 pub(crate) mod exports;
+mod filled_silo;
 pub(crate) mod history;
 pub(crate) mod loss;
 mod next_repeat;

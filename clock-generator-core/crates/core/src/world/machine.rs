@@ -207,7 +207,7 @@ impl Machine {
         self.output_blocked_after_last_tick && self.finished_craft_in_last_tick
     }
 
-    pub(super) fn inv(&self, kind: InvKind) -> &Inventory {
+    pub(crate) fn inv(&self, kind: InvKind) -> &Inventory {
         match kind {
             InvKind::Inventory => &self.inventory,
             InvKind::SelfIngredients => &self.self_inventory,
