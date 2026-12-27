@@ -4,7 +4,8 @@ import { tickAt } from '@/utils/wakeWindows';
 import { timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { useGrouping: Number.isInteger(value) });
-const ticks = (value: number) => formatNumberText(value, { max_decimals: TICK_DECIMALS });
+/** A tick count as the notes beside the chart give it */
+export const ticks = (value: number) => formatNumberText(value, { max_decimals: TICK_DECIMALS });
 
 /** One copy's missed swings on one inserter, as the engine counts them */
 export interface MissedCopy { missed: number; swings: number; copy?: number }
@@ -44,7 +45,7 @@ const windowsText = (row: TimingRow) => row.windows_key.replace(/^[\d.]+:/, '');
 const windowsOf = (row: TimingRow) => JSON.parse(windowsText(row)) as [number, number][][];
 const ticksOn = (window: [number, number][]) => window.reduce((sum, [start, end]) => sum + end - start + 1, 0);
 
-/** Whether two rows are on at the same ticks for good: then their windows also repeat every common divisor of the two whole periods */
+/** Whether two rows are on at the same ticks for good: then their windows also repeat at the greatest common divisor of the two whole periods */
 function sameForGood(a: TimingRow, period_a: number, b: TimingRow, period_b: number): boolean {
     if (!Number.isInteger(period_a) || !Number.isInteger(period_b)) return false;
     let repeat = period_a;
