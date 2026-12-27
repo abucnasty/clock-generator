@@ -117,10 +117,10 @@
     },
     "lithium-silo-selected-staged": {
       "recorded": {
-        "pr": 0,
+        "pr": 1550,
         "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
         "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
-        "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. Set pr when the pull request opens.",
+        "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
         "clock_sha256": "d0c09aaa470c7a484cc53cb539004598079a5fbff0a21e403469f93dfa48b4e9",
         "clock_basis": "capture"
       },

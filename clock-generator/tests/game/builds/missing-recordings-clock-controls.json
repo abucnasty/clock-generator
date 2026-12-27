@@ -1642,10 +1642,10 @@
   },
   "logistic-science-240-direct-insert": {
    "recorded": {
-    "pr": 0,
+    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on one of the six copies. Set pr when the pull request opens.",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on one of the six copies.",
     "clock_sha256": "b52a541bd524781c346a6ff8a1fd43b2482033aaf13bfea6651333a9da3c81ca",
     "clock_basis": "capture"
    },
@@ -1791,10 +1791,10 @@
   },
   "military-science-240": {
    "recorded": {
-    "pr": 0,
+    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
     "clock_sha256": "97f24116c43e5d6069ee49ead0b5f0895e8721298eb0b0fb128e74512784b4f9",
     "clock_basis": "capture"
    },
@@ -2259,10 +2259,10 @@
   },
   "rocket-fuel-60-jelly-hands-15-backed-up": {
    "recorded": {
-    "pr": 0,
+    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
     "clock_sha256": "d8aa22b0c53ca85dd639cdab577654834ec8edaf9bc4adb00e2afd19f954a7f3",
     "clock_basis": "capture"
    },
@@ -2337,10 +2337,10 @@
   },
   "rocket-fuel-60-jelly-hands-15-backed-up-nutrients": {
    "recorded": {
-    "pr": 0,
+    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
     "clock_sha256": "d8aa22b0c53ca85dd639cdab577654834ec8edaf9bc4adb00e2afd19f954a7f3",
     "clock_basis": "capture"
    },

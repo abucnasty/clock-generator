@@ -108,10 +108,10 @@
     },
     "ore-voider-overbeaconed": {
       "recorded": {
-        "pr": 0,
+        "pr": 1550,
         "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
         "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
-        "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. Set pr when the pull request opens.",
+        "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
         "clock_sha256": "fa0d547cf3cc262b184a66fcedd525ed214597cbdc4638d317b6dbd8327c4b2f",
         "clock_basis": "capture"
       },

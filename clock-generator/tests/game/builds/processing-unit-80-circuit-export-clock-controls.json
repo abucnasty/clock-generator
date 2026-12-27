@@ -3,10 +3,10 @@
  "cases": {
   "generated-as-is": {
    "recorded": {
-    "pr": 0,
+    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The build with backed-up belts is the same build and the same clock, so both cases hold this one run. Set pr when the pull request opens.",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
     "clock_sha256": "6bcebb98387aa8566b9115ea39ba5794264d98d38e013862d08e3de6886a9892",
     "clock_basis": "capture"
    },
@@ -74,10 +74,10 @@
   },
   "generated-backed-up": {
    "recorded": {
-    "pr": 0,
+    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The build with backed-up belts is the same build and the same clock, so both cases hold this one run. Set pr when the pull request opens.",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
     "clock_sha256": "6bcebb98387aa8566b9115ea39ba5794264d98d38e013862d08e3de6886a9892",
     "clock_basis": "capture"
    },
