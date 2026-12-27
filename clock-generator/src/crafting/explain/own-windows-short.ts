@@ -1,13 +1,17 @@
 import { roundedDownWindowCycleTicks, subtickClockForWindowCycle, wholeBounds } from "../../common/subtick-window-cycle";
 import { itemLabel, sameItem, type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
+import { MiningDrill } from "../../entities";
 import { EntityId } from "../../entities/entity-id";
 import type { ConfigTraits, InserterTraits, MachineTraits } from "../../entities/traits/build-traits";
 import { decimalOf } from "../../entities/traits/ratio";
 import { traitsOf } from "../../entities/traits/traits-of";
 import { computeMachineTargetRates } from "../generate/machine-target-rates";
-import { capitalized, insertersInSentence, type BuildToName } from "../names/entity-name";
+import { graphOf } from "../plan/feasibility/assert-feasible";
+import { buildViewOf, destroyedPerSecondOf, destroyersOf, exact } from "../plan/feasibility/demand";
+import { capitalized, drillNameInText, insertersInSentence, listedInText, theName, type BuildToName } from "../names/entity-name";
 import { ownWindowClocks, windowsOfClock, type InserterClock } from "../sequence/unplanned-inserter-clock";
+import { minedInTicks } from "./mined-in-ticks";
 import type { OwnWindowsText } from "./refused-clock";
 
 /** A figure below another by less than this part of it is a rounding of the same figure */
@@ -16,7 +20,7 @@ const SAME = 1e-9;
 /** An inserter that brings an item to a machine or a chest, or that takes one out of a machine, or a drill that mines into one */
 interface Mover {
     id: string;
-    /** The most items it moves in one repeat of the clock; null where no sound limit is known, as for every drill */
+    /** The most items it moves in one repeat of the clock; null where no sound limit is known */
     limit: number | null;
     /** The same with no enable windows */
     unlimited: number | null;
@@ -33,13 +37,18 @@ interface Shortage {
     need: number;
 }
 
-/** Machines that give the same for the same, and the crafts a second that the target needs of them together at least */
-interface AlikeMachines {
+/**
+ * Machines that can stand in for each other, and what the target needs of them together a second at least: their "crafts" where
+ * they give the same for the same, and only the "items" of their product where they do not, since a craft of one is not worth
+ * a craft of another
+ */
+interface NeededMachines {
     machines: readonly MachineTraits[];
-    crafts_per_second: number;
+    counted: "crafts" | "items";
+    per_second: number;
 }
 
-/** The swings an inserter can start in its windows in one repeat of the clock */
+/** The swings an inserter can start in its windows in one repeat of the clock, or the ticks a drill is enabled in it */
 interface Starts {
     /** On average, over as many repeats as there are */
     lasting: number;
@@ -133,6 +142,16 @@ function inserterMover(traits: InserterTraits, clock: InserterClock | undefined,
     return moverOf(traits.entity, hand, cycle / swing, clock && startsInWindows(clock, swing, cycle));
 }
 
+/** The most a drill mines in one repeat: what both its bars make in every open tick. What an open tick mines drops in the next one. */
+function drillMover(drill: MiningDrill, clock: InserterClock | undefined, cycle: number): Mover {
+    const id = drill.entity_id.id, mined = minedInTicks(drill), open = clock && startsInWindows(clock, 1, cycle);
+    if (mined === null) return unknownMover(id);
+    const held_back = open !== undefined && open.lasting < cycle * (1 - SAME);
+    const { lasting, single } = held_back ? open : { lasting: cycle, single: Number.isInteger(cycle) ? cycle : Infinity };
+    const limit = lasting * mined.per_tick;
+    return { id, limit, unlimited: cycle * mined.per_tick, held_back, mean: mined.most(single) > limit * (1 + SAME) };
+}
+
 const makes = (machine: MachineTraits, item: ItemRef) => machine.yield.results.some(result => sameItem(result.item, item));
 
 /** Whether two machines give the same for the same, so that a craft of the one stands for a craft of the other */
@@ -145,8 +164,8 @@ const alike = (a: MachineTraits, b: MachineTraits) => a.yield.results.length ===
  * The machines that the target needs crafts of, those that can stand in for each other together. A machine is left out where
  * the target can be made with fewer crafts than planned: its product can come from another recipe or from a belt, or goes elsewhere.
  */
-function neededMachines(config: Config, traits: ConfigTraits): AlikeMachines[] {
-    // an item that is destroyed can be brought to any machine that takes it
+function neededMachines(config: Config, traits: ConfigTraits): NeededMachines[] {
+    // the target is what comes in, not what is made (`destroyedShort`)
     if (config.setpoint.counts === "destroyed") return [];
     let planned: Map<string, number>;
     try {
@@ -159,17 +178,22 @@ function neededMachines(config: Config, traits: ConfigTraits): AlikeMachines[] {
     const machines = nodes.filter(it => it.kind === "machine");
     const inserters = config.inserters.map((it, index) => ({ config: it, traits: traits[EntityId.forInserter(it.id ?? index + 1).id] as InserterTraits }));
     const placed_into = new Set(nodes.flatMap(it => (it.kind === "machine" || it.kind === "drill") && it.placement?.target ? [it.placement.target] : []));
-    const visited = new Map<string, boolean>();
-    /** Whether the crafts of the machines like this one, together, follow from the target */
-    const follows = (machine: MachineTraits): boolean => {
+    const visited = new Map<string, NeededMachines["counted"] | null>();
+    const mined = (item: ItemRef) => nodes.some(it => it.kind === "drill" && sameItem(it.yield.results[0].item, item));
+    /** What of the machines like this one, together, follows from the target: null for nothing */
+    const follows = (machine: MachineTraits): NeededMachines["counted"] | null => {
         const known = visited.get(machine.entity);
         if (known !== undefined) return known;
-        // a loop of machines asks for itself: its other ends decide
-        visited.set(machine.entity, true);
-        const product = machine.yield.results[0].item;
+        const product = machine.yield.results[0].item, is_target = sameItem(product, config.setpoint.item);
         const like = machines.filter(it => it.yield.results.some(result => makes(machine, result.item)));
-        const answer = like.every(it => alike(machine, it)) && (sameItem(product, config.setpoint.item)
-            || (like.every(it => it.placement === null) && !nodes.some(it => it.kind === "drill" && sameItem(it.yield.results[0].item, product)) && onlyFromThese(product, like)));
+        const counted = like.every(it => alike(machine, it)) ? "crafts" : "items";
+        // a loop of machines asks for itself: its other ends decide
+        visited.set(machine.entity, counted);
+        const goesOnlyFromThem = () => like.every(it => it.placement === null) && !mined(product) && onlyFromThese(product, like);
+        // where the crafts are not known, nor is what the build itself uses of the target's item, as an ingredient or as fuel
+        const itemsAreKnown = () => like.every(it => sameItem(it.yield.results[0].item, product) && it.placement === null) && !mined(product)
+            && !(is_target && inserters.some(it => it.config.sink.type === "machine" && it.traits.hand.items.some(item => sameItem(item, product))));
+        const answer = (counted === "crafts" || itemsAreKnown()) && (is_target || goesOnlyFromThem()) ? counted : null;
         visited.set(machine.entity, answer);
         return answer;
     };
@@ -185,15 +209,17 @@ function neededMachines(config: Config, traits: ConfigTraits): AlikeMachines[] {
                     && carrying.some(it => it.config.source.type === "chest" && it.config.source.id === sink.id);
             }
             const taker = machines.find(it => sink.type === "machine" && it.entity === EntityId.forMachine(sink.id).id);
-            return taker !== undefined && taker.production.inputs.some(it => sameItem(it.item, product)) && follows(taker);
+            return taker !== undefined && taker.production.inputs.some(it => sameItem(it.item, product)) && follows(taker) === "crafts";
         });
     };
     const seen = new Set<string>();
-    return machines.filter(follows).flatMap(machine => {
-        if (seen.has(machine.entity)) return [];
+    return machines.flatMap(machine => {
+        const counted = follows(machine);
+        if (counted === null || seen.has(machine.entity)) return [];
         const like = machines.filter(it => makes(it, machine.yield.results[0].item));
         like.forEach(it => seen.add(it.entity));
-        return [{ machines: like, crafts_per_second: like.reduce((sum, it) => sum + (planned.get(it.entity) ?? 0), 0) / machine.yield.results[0].expected_per_craft }];
+        const items = like.reduce((sum, it) => sum + (planned.get(it.entity) ?? 0), 0);
+        return [{ machines: like, counted, per_second: counted === "items" ? items : items / machine.yield.results[0].expected_per_craft }];
     });
 }
 
@@ -208,7 +234,8 @@ interface Passage {
 const sumOf = (movers: readonly Mover[], of: "limit" | "unlimited") => movers.reduce((total, it) => total + (it[of] ?? Infinity), 0);
 
 /**
- * Where machines that are alike cannot make the crafts needed of them, since the user's windows hold back what serves them.
+ * Where machines that stand in for each other cannot make the crafts needed of them, since the user's windows hold back what
+ * serves them. Crafts stand for items where a passage counts one item a craft.
  * Each machine makes at most what its own crafting speed and its passages let through, and is asked for what the others
  * cannot make up. First each kind of passage on its own; where none is short alone, the narrowest of each machine together.
  */
@@ -237,9 +264,23 @@ function shortPassages(machines: readonly { most_crafts: number; passages: reado
 }
 
 /**
- * The inserters whose own enable windows (the user's, `overrides.enable_control` CLOCKED) cannot move what the
+ * Where the inserters that bring the target from outside cannot bring what is to be destroyed of it. Those that bring back what
+ * the machines give back are not among them: the planner's graph tells them apart, for the plan of the target too.
+ */
+function destroyedShort(config: Config, inserters: readonly Mover[], cycle: number): Shortage[] {
+    const built = graphOf(config);
+    if (built === null) return [];
+    const view = buildViewOf(built.facts, built.graph), { item, per_copy } = view.facts.target, key = `in ${itemLabel(item)}`;
+    return shortPassages(destroyersOf(view).map(it => ({
+        most_crafts: destroyedPerSecondOf([it]).toDecimal() * cycle / 60,
+        passages: [{ key, movers: inserters.filter(({ id }) => it.edges.some(edge => edge.entity === id)), per_craft: 1 }],
+    })), exact(per_copy).toDecimal() * cycle / 60);
+}
+
+/**
+ * The inserters and drills whose own enable windows (the user's, `overrides.enable_control` CLOCKED) cannot move what the
  * target needs through them in a clock that repeats every `cycle` ticks, whatever else the clock does. It compares a limit
- * that no run can pass with a need that no run can go below; where either is not known, nothing is said. A drill's two progress bars are not counted, so nothing is said of a place it serves.
+ * that no run can pass with a need that no run can go below; where either is not known, nothing is said.
  */
 function shortagesOf(config: Config, cycle: number): Shortage[] {
     // read from the config, which holds only what the user set, not from the clocks of a result, where the generator adds its own
@@ -253,7 +294,7 @@ function shortagesOf(config: Config, cycle: number): Shortage[] {
     });
     const drills = (config.drills?.configs ?? []).flatMap(it => {
         const id = EntityId.forDrill(it.id).id, node = traits[id];
-        return node?.kind !== "drill" ? [] : [{ source: null, sink: it.target, items: [node.yield.results[0].item], mover: unknownMover(id) }];
+        return node?.kind !== "drill" ? [] : [{ source: null, sink: it.target, items: [node.yield.results[0].item], mover: drillMover(MiningDrill.fromConfig(it), clocks.get(id), cycle) }];
     });
     const movers = [...inserters, ...drills];
     const machines = Object.values(traits).filter(it => it.kind === "machine");
@@ -273,11 +314,18 @@ function shortagesOf(config: Config, cycle: number): Shortage[] {
         }
         return [...passages.values()];
     };
-    const found: Shortage[] = [];
+    const found: Shortage[] = config.setpoint.counts === "destroyed" ? destroyedShort(config, inserters.map(it => it.mover), cycle) : [];
     const chest_needs = new Map<number, { item: ItemRef; amount: number }[]>();
-    for (const { machines: like, crafts_per_second } of neededMachines(config, traits)) {
-        const crafts = crafts_per_second * cycle / 60;
+    for (const { machines: like, counted, per_second } of neededMachines(config, traits)) {
+        const crafts = per_second * cycle / 60;
         if (crafts === 0) continue;
+        if (counted === "items") {
+            found.push(...shortPassages(like.map(machine => {
+                const [product] = machine.yield.results, taking = movers.filter(it => at(it.source, "machine", machineId(machine)));
+                return { most_crafts: decimalOf(product.per_second) * cycle / 60, passages: product.product_kind === "fluid" ? [] : passagesOf(taking, [{ item: product.item, amount: 1 }], "out") };
+            }), crafts));
+            continue;
+        }
         const inputs = like[0].production.inputs;
         const ends = like.map(machine => ({ machine, most_crafts: decimalOf(machine.yield.results[0].per_second) / machine.yield.results[0].expected_per_craft * cycle / 60,
             bringing: movers.filter(it => at(it.sink, "machine", machineId(machine))) }));
@@ -323,7 +371,7 @@ function figuresOf({ limit, need }: Shortage): { limit: string; need: string } {
 
 /**
  * What the `unstable` note says where the user's own enable windows are the cause (`shortagesOf`), naming the inserters
- * that have them; undefined where they are not known to be. `cycle` is the clock's length in ticks as it is listed: a clock rounded down repeats sooner.
+ * and drills that have them; undefined where they are not known to be. `cycle` is the clock's length in ticks as it is listed: a clock rounded down repeats sooner.
  */
 export function ownWindowsShort(config: Config, cycle: number, build: BuildToName): OwnWindowsText | undefined {
     // the same inserters can fall short of one item and of several: said once, for the widest gap
@@ -334,18 +382,22 @@ export function ownWindowsShort(config: Config, cycle: number, build: BuildToNam
         if (before === undefined || shortage.limit / shortage.need < before.limit / before.need) by_names.set(key, { ...shortage, own });
     }
     if (by_names.size === 0) return undefined;
+    const numbers = (own: readonly string[], kind: string) => own.filter(id => id.startsWith(kind)).map(id => Number(id.slice(kind.length))).sort((a, b) => a - b);
     const why = [...by_names.values()].map(shortage => {
         const { own, movers } = shortage, { limit, need } = figuresOf(shortage);
-        const names = insertersInSentence(own.map(id => Number(id.slice("inserter:".length))).sort((a, b) => a - b), build).text;
+        const inserters = numbers(own, "inserter:"), drills = numbers(own, "drill:");
+        const names = listedInText([...(inserters.length > 0 ? [insertersInSentence(inserters, build).text] : []), ...drills.map(id => theName(drillNameInText(id, build)))]);
         const others = movers.length > own.length ? ", together with what else moves the same items there," : "";
         const on_average = movers.some(it => it.mean) ? " on average" : "";
         return `Your own enable windows give ${names} too little time in this clock. In the ${figure(cycle)} ticks of the clock, `
             + `${own.length > 1 ? "they" : "it"}${others} can move at most ${limit} item${limit === "1" ? "" : "s"}${on_average}, and the target needs ${need}.`;
     }).join(" ");
     const all = new Set([...by_names.values()].flatMap(it => it.own));
+    const kinds = new Set([...all].map(id => id.split(":")[0]));
+    const who = kinds.size > 1 ? "these inserters and drills" : all.size > 1 ? `these ${[...kinds][0]}s` : `this ${[...kinds][0]}`;
     return {
         why: capitalized(why),
-        explanation: `Give ${all.size > 1 ? "these inserters" : "this inserter"} more time: make the enable windows wider, add another window, or remove them so that the generator sets them. `
+        explanation: `Give ${who} more time: make the enable windows wider, add another window, or remove them so that the generator sets them. `
             + "A clock marked Stable, where there is one, holds with your windows as they are.",
     };
 }

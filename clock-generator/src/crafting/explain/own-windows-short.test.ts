@@ -172,28 +172,79 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         expect([noteOf(row({ 1: user(0, 32) }), 153.6).why, noteOf(row({ 1: user(0, 33) }), 153).why]).toEqual([EXAMPLE, expect.stringMatching(OLD_WHY)]);
     });
 
-    it("judges no drill, and no place that a drill mines into", async () => {
+    it("names a drill whose windows are too short, and counts what both its bars mine", async () => {
+        const DRILL = "the drill that mines stone";
         for (const path of [STONE_BRICK, config_paths.IRON_PLATE_80_CAR_CHEST]) {
             const short = generated(await withDrillWindows(path, user(0, 0, 5000))).alternatives.filter(it => it.verdict === "unstable");
             expect(short.length).toBeGreaterThan(0);
-            for (const clock of short) expect(unstableOf(clock)!.why).toMatch(OLD_WHY);
+            for (const clock of short) {
+                expect(unstableOf(clock)!.why).toContain(blamed(path === STONE_BRICK ? DRILL : "the drill that mines iron ore"));
+                expect(unstableOf(clock)!.explanation).toContain("Give this drill more time: ");
+            }
         }
-        // the bonus bar pays a little early (63 items, not 62.99), and the two bars do not give the same in each repeat (5, then 7)
-        for (const [productivity, end] of [[799.928, 55], [1100, 3]]) {
-            const config = await withDrillWindows(STONE_BRICK, user(0, end));
-            Object.assign(config.drills!.configs[0], { speed_bonus: 14, productivity });
-            expect(noteOf(config, 72).why).toMatch(OLD_WHY);
-        }
-        // an inserter brings the stone too: named on its own, not beside the drill
+        const drilled = async (productivity: number, ranges: [number, number], speed_bonus = 14) => {
+            const config = await withDrillWindows(STONE_BRICK, user(...ranges));
+            Object.assign(config.drills!.configs[0], { speed_bonus, productivity });
+            return config;
+        };
+        const said = async (...args: Parameters<typeof drilled>) => noteOf(await drilled(...args), 72).why;
+        // 7 stone from the mining bar and one from the bonus bar in each of 56 ticks, which pays a little early: 63 items, not 62.99
+        const why = await said(799.928, [0, 55]);
+        expect(why).toBe(`${blamed(DRILL)}. In the 72 ticks of the clock, it can move at most 63 items, and the target needs 64.`);
+        // the two bars do not give the same in each repeat: 5, then 7
+        expect(await said(1100, [0, 3])).toContain("it can move at most 6 items on average, and the target needs 64.");
+        // the tick more that brings the 64th item: another cause
+        expect(await said(799.928, [0, 56])).toMatch(OLD_WHY);
+    });
+
+    it("counts a drill beside an inserter that brings the same item", async () => {
         const config = await loadConfigFromFile(STONE_BRICK), [out] = config.inserters, stone = { name: "stone", quality: "normal" };
         const fed = (more: object, enable_control = user(0, 0)) => ConfigSchema.parse({ ...config, ...more, chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: stone, request_count: 100 }], position: { x: -503.5, y: -1072.5 } }],
             inserters: [out, { ...out, id: 2, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, filters: [stone], position: { x: -503.5, y: -1071.5 }, overrides: { enable_control } }] });
+        const drills = (enable_control?: EnableControlOverrideConfig) => ({ drills: { configs: [{ ...config.drills!.configs[0], speed_bonus: 14, productivity: 0, ...(enable_control && { overrides: { enable_control } }) }] } });
         const why = (it: Config) => ownWindowsShort(it, 72, buildToNameOf(it))?.why;
         expect(why(fed({ drills: undefined }))).toContain("too little time in this clock. In the 72 ticks of the clock, it can move at most 16 items, and the target needs 64.");
+        // the drill of the sample mines enough alone; one of 9 items a repeat does not
         expect(why(fed({}))).toBeUndefined();
+        expect(why(fed(drills()))).toMatch(/^Your own enable windows give the inserter that takes stone out of a chest too little .* it, together with what else moves the same items there, can move at most 25 items, and the target needs 64\.$/);
+        expect(why(fed(drills(user(0, 7))))).toMatch(/^Your own enable windows give the inserter that takes stone out of a chest and the drill that mines stone too little .* they can move at most 17 items, and the target needs 64\.$/);
         // the output of the furnace is another place, which no drill serves
         out.overrides = { enable_control: user(0, 0) };
         expect(why(ConfigSchema.parse(config))).toContain("it can move at most 16 items, and the target needs 48.");
+    });
+
+    it("counts what machines of one item with different productivity give out, and leaves what goes into them", () => {
+        const mixed = (controls: Controls, items_per_second = 25) => {
+            const config = row(controls, { machines: 2, items_per_second });
+            config.machines[1].productivity = 0;
+            return config;
+        };
+        const short = generated(mixed({ 2: user(0, 24), 4: user(0, 24) })).alternatives.filter(it => it.result.simulation_duration.ticks === 460.8 && it.verdict === "unstable");
+        expect(short.length).toBeGreaterThan(0);
+        for (const clock of short) {
+            expect(unstableOf(clock)!.why).toBe(`${blamed("the inserters (2 and 4) that drop automation science pack")}. In the 460.8 ticks of the clock, they can move at most 96 items, and the target needs 192.`);
+        }
+        // the other machine makes 105.82 at most in this time, so it makes up for the first at 13 a second and not at 25
+        const why = (config: Config) => ownWindowsShort(config, 460.8, buildToNameOf(config))?.why;
+        expect(why(mixed({ 2: user(0, 24) }))).toContain("it can move at most 48 items, and the target needs 86.18.");
+        expect(why(mixed({ 2: user(0, 24) }, 13))).toBeUndefined();
+        // how much goes into each is not known
+        expect(why(mixed({ 1: user(0, 0), 3: user(0, 0) }))).toBeUndefined();
+    });
+
+    it("compares what comes from outside with a target whose items are destroyed", async () => {
+        const voider = async (ids: number[], enable_control: EnableControlOverrideConfig) => {
+            const config = structuredClone(await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED));
+            for (const it of config.inserters) if (ids.includes(it.id!)) it.overrides = { enable_control };
+            return ConfigSchema.parse(config);
+        };
+        const short = generated(await voider([3, 4, 5, 6], user(0, 0))).alternatives.filter(it => it.result.simulation_duration.ticks === 144 && it.verdict === "unstable");
+        expect(short.length).toBeGreaterThan(0);
+        for (const clock of short) expect(unstableOf(clock)!.why).toMatch(/^Your own enable windows give the inserters \(3, 4, 5 and 6\) that .* too little time in this clock\. In the 144 ticks of the clock, they can move at most 64 items, and the target needs 960\.$/);
+        // ore that comes back does not count toward the target
+        const why = (config: Config) => ownWindowsShort(config, 144, buildToNameOf(config))?.why;
+        expect(why(await voider([1, 2], user(0, 0)))).toBeUndefined();
+        expect(why(await voider([3, 4, 5, 6], user(0, 142)))).toBeUndefined();
     });
 
     it("shows as many decimals as tell the limit from the need and from 0", () => {
