@@ -110,6 +110,15 @@ function checkedMerge(result: BlueprintGenerationResult, clock_windows: Serializ
     return { ...attempt.candidate, stability_check: { ...result.stability_check, as_built: check }, clock_only_run: attempt.clock_only_run };
 }
 
+/**
+ * Whether two window deciders of the clock are close enough for `mergeCloseWindows` to try them. The merged clock may have fewer
+ * wakeups. It asks for less than the merge does, so it can be true where no merge is tried, never false where one is.
+ */
+export function hasCloseWindows(clock_windows: SerializableClockWindows, wired: readonly number[]): boolean {
+    const deciders = deciderGroupsOf(clock_windows, wired).map(([id]) => [...clock_windows[id]].sort((a, b) => a.start - b.start || a.end - b.end));
+    return deciders.some((first, i) => deciders.slice(i + 1).some(second => commonWindows(first, second) !== null));
+}
+
 /** Try independent pairs in the original decider order, keeping each only after the normal listing checks accept it. */
 export function mergeCloseWindows<T>(config: Config, result: BlueprintGenerationResult, logger: Logger, verify: MergeVerify,
     confirm: (candidate: BlueprintGenerationResult) => T | null): T | null {

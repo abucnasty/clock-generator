@@ -40,6 +40,11 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     checked_as?: FinishedClock;
     /** What the maker of the clock says of it, for a description with what is measured of the shortened clock. Without it the description stays */
     described_as?: string;
+    /**
+     * The wakeups of the clock this one has to beat, as a cost key: one that ends with as many is of no use. Where no narrower clock
+     * screens with fewer, none is confirmed (`passesOf`).
+     */
+    fewer_wake_ups_than?: number;
 }
 
 /** Protocols with their own clock controls keep the windows their maker checked. */
