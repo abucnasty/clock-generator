@@ -8,7 +8,7 @@ usage:
                                                     files of jobs <jobs> does not have (a folder of job files made by
                                                     blast.sh run with BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid);
                                                     refuses to remove any when <jobs> is a shard or a run under
-                                                    BLAST_ONLY or BLAST_SKIP. A run of fewer groups is not refused:
+                                                    BLAST_ONLY or BLAST_SKIP (joined shards too). A run of fewer groups is not refused:
                                                     it removes the records of the groups it leaves out
   record.py check [--dir record/] [--map renames.txt] [--summary file] [--allow-unchecked] <jobs>
                                                     regenerates the records from <jobs> and compares them with <dir> field by
