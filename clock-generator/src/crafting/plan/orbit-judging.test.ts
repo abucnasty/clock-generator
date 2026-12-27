@@ -5,6 +5,9 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import { seamOptionsOf } from "./unclocked-run-build";
 import { withTickPurpose } from "../run-log/tick-ledger";
 import { runAsBuiltCheck } from "../trial/trial-as-built";
+import { automationRow } from "../../test-data/automation-row";
+import { copiesLossSeamInput, copiesSpanSeamInput, ladderSeamInput } from "../shared-lanes/shared-lane-model";
+import { sharedLaneRunsOf } from "../shared-lanes/shared-lane-verdict";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -39,3 +42,20 @@ it.each(["planning", "margin_check", "window_derivation", "pitch_pickups", "fuel
         });
     },
 );
+
+it("judges whole repeats in the loss trials on the copies, and not in the runs that the shared-lane check reads for its rate", () => {
+    const { under, layouts } = sharedLaneRunsOf(automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 } })).readings[0];
+    const windows = new Map([["inserter:1", [OpenRange.from(1, 60)]]]);
+    const optionsOf = () => ({
+        ladder: ladderSeamInput(under, windows, 240, layouts[0], 4, quiet, { window_cycles: [1, 2], stop_at: null }).options,
+        span: copiesSpanSeamInput(under, windows, 240, layouts[0], 1, quiet).options,
+        loss: copiesLossSeamInput(under, windows, 240, layouts[0], 1, quiet, { loss: { kind: "none" }, window_cycle_ticks: 240, expected_output_items: 96 }).options,
+    });
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
+    for (const options of Object.values(optionsOf())) expect(options).not.toHaveProperty("orbit_judging");
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
+    const whole = optionsOf();
+    expect(whole.loss.orbit_judging).toBe(true);
+    expect(whole.ladder.orbit_judging).toBe(false);
+    expect(whole.span.orbit_judging).toBe(false);
+});

@@ -30,7 +30,7 @@ export interface WorkerParity {
 }
 
 /** Runs a CLI generation once and snapshots the untightened selection and serialized worker input handed to tightening before it runs. */
-export function captureTightenSelectedInput<T>(run: () => T): {
+export function captureTightenSelectedInput<T>(run: () => T, onUntightened?: (untightened: ClockAlternative) => void): {
     result: T;
     untightened: ClockAlternative | undefined;
     input: TightenSelectedInput | undefined;
@@ -51,6 +51,7 @@ export function captureTightenSelectedInput<T>(run: () => T): {
         if (task !== null) {
             untightened = owners.get(args[0]!.tightenInput!);
             input = JSON.parse(JSON.stringify(task.input)) as TightenSelectedInput;
+            if (untightened) onUntightened?.(untightened);
         }
         return task;
     });
@@ -60,6 +61,22 @@ export function captureTightenSelectedInput<T>(run: () => T): {
         projection.mockRestore();
         taskSpy.mockRestore();
     }
+}
+
+/** The selected clock before its tightening, from a CLI generation that ends there: the tightening and what follows it are not simulated */
+export function selectedBeforeTightening(run: () => unknown): ClockAlternative {
+    const reached = new Error("The generation reached the tightening");
+    let untightened: ClockAlternative | undefined;
+    try {
+        captureTightenSelectedInput(run, clock => {
+            untightened = clock;
+            throw reached;
+        });
+    } catch (error) {
+        if (error !== reached) throw error;
+        return untightened!;
+    }
+    throw new Error("The generation did not end at a tightening");
 }
 
 /** Checks that the stateless worker task matches the CLI's tightened selection on an existing generation; on "accumulator" also checks refusals. */

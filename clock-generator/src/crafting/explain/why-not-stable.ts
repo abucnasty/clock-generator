@@ -458,6 +458,14 @@ function sharedLaneShort(clock: WhyNotStableClock): WhyNotStable | null {
                 + "A clock needs output swings that the side belt takes in time, or the side belt needs more room before its join.",
         };
     }
+    if ("copies" in loss && loss.copies === 1) {
+        // the inserters of the build itself take from the lane together
+        return {
+            cause: "shared lane short",
+            message: `The recommended clock (${clock.label}) holds the setpoint when each inserter has the belt to itself, but not when the inserters take from it together. ${loss.text} `
+                + "A clock needs enable windows that give the lane more time, or the inserters need more lanes.",
+        };
+    }
     return {
         cause: "shared lane short",
         message: `The recommended clock (${clock.label}) holds the setpoint on one copy, but not on a lane its copies share. ${loss.text} `

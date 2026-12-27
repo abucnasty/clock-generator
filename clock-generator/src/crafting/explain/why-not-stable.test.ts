@@ -458,6 +458,25 @@ describe("why the selected clock does not meet goal 1 where a copy's side belt i
     });
 });
 
+describe("a loss on a lane that the inserters of the build take from", () => {
+    const text = "Inserter 31 does not get sufficient items.";
+    const messageOf = (copies: number) => {
+        const loss = { copies, copy: 1, text } as unknown as NonNullable<WhyNotStableClock["assessment"]["shared_lane_losses"]>[number];
+        const short = clock({ verdict: "unstable", meets_target_rate: false,
+            assessment: { holds: true, items_per_second: 48, disturbance_trial: null, shared_lane_losses: [loss] } });
+        return whyNotStable([short], 0, { target_items_per_second: 48, not_made: [] })?.message;
+    };
+
+    it("speaks of no copies in a build of one copy", () => {
+        expect(messageOf(1)).toBe("The recommended clock (Takt Batches: 2 output swings each output cycle) holds the setpoint when each inserter has the belt "
+            + `to itself, but not when the inserters take from it together. ${text} A clock needs enable windows that give the lane more time, or the inserters need more lanes.`);
+    });
+
+    it("names the lane the copies share in a build of more", () => {
+        expect(messageOf(2)).toContain("but not on a lane its copies share.");
+    });
+});
+
 describe("a clock not made because its planning run moved nothing", () => {
     const refused_reason = "Its planning run moved no items in 5324 ticks. No enable window came from it.";
     const other: NotMadeClock = { id: "a", label: "A", reason: "R." };

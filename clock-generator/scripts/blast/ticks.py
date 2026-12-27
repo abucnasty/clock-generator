@@ -63,8 +63,8 @@ def percent(before, after):
     return (after - before) / before * 100
 
 
-def report(run, path, renames, left, left_text):
-    """(the text for the summary, the warnings). `run`: load_run; `renames`: the rename map; `left`: the jobs the run was told to leave out"""
+def report(run, path, renames):
+    """(the text for the summary, the warnings). `run`: load_run; `renames`: the rename map"""
     try:
         base, before = load_file(path)
     except (OSError, ValueError) as e:
@@ -92,9 +92,8 @@ def report(run, path, renames, left, left_text):
             widths = [max(len(r[i]) for r in rows) for i in range(3)]
             lines.append('The builds that gained the most ticks:\n\n```\n' + '\n'.join('  '.join(r[i].rjust(widths[i]) for i in range(3)) + '  ' + r[3] for r in rows) + '\n```')
     outside = [('New', sorted(set(run) - set(before) - mapped)),
-               ('Removed', sorted(set(before) - set(run) - set(left) - mapped)),
-               ('Renamed', [f'{a} to {b}' for a, b in sorted(renames.items()) if {a, b} & (set(before) | set(run))]),
-               ('Left out by this run', [left_text] if left else [])]
+               ('Removed', sorted(set(before) - set(run) - mapped)),
+               ('Renamed', [f'{a} to {b}' for a, b in sorted(renames.items()) if {a, b} & (set(before) | set(run))])]
     lines += [f"{what}, not in the totals: {', '.join(names)}" for what, names in outside if names]
     return '\n\n'.join(lines), warnings
 

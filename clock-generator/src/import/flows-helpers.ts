@@ -572,6 +572,28 @@ function loaderFeed(world: BuildWorld, loader: PlacedEntity, type: string | unde
 
 
 /**
+ * What puts items straight onto the belts other than an inserter whose drop is known: a drill, a recycler, a loader beside
+ * a belt, and an inserter whose place of drop is not known. An entity with no game data is left out: most are electric poles
+ */
+export function directFeedsOf(
+    world: BuildWorld, ends: BuildGeometry["ends"], reads: ReadonlyMap<number, BlueprintEntityRead>,
+    resultDrop: (entity: PlacedEntity) => Point | null,
+): DirectFeed[] {
+    const feeds: DirectFeed[] = [];
+    for (const end of ends) if (end.sink === null) for (const n of end.sink_candidates) {
+        const piece = world.piece(n);
+        if (piece !== undefined) feeds.push({ piece, lanes: PHYSICAL_LANES });
+    }
+    for (const entity of world.entities) {
+        for (const feed of [resultFeed(world, resultDrop(entity)), loaderFeed(world, entity, reads.get(entity.entity_number)?.type)]) {
+            if (feed !== null) feeds.push(feed);
+        }
+    }
+    return feeds;
+}
+
+
+/**
  * The lanes that something reaches which the flows give no item for: a belt from outside the blueprint, a drill, a
  * recycler or a loader beside the belt, an entity with no game data, an inserter whose place or lane of drop is not known
  */
@@ -583,17 +605,12 @@ export function unprovenLanes(
     const seed = (piece: BeltPiece | undefined, lanes: readonly PhysicalLane[] = PHYSICAL_LANES) => {
         if (piece !== undefined) for (const lane of lanes) walkBeltLane(world, piece, lane, unproven, () => {});
     };
+    const comesFromOutside = comesFromOutsideOf(world);
     const without_data = new Set(geometry.problems.map(problem => problem.entity_number));
     const unknown = world.entities.filter(e => e.prototype === null || without_data.has(e.entity_number)).map(e => tileOf(e.position));
-    const comesFromOutside = comesFromOutsideOf(world);
     for (const piece of world.pieces) if (comesFromOutside(piece) || nearUnknownFeeder(world, piece, unknown)) seed(piece);
-    for (const end of geometry.ends) if (end.sink === null) for (const n of end.sink_candidates) seed(world.piece(n));
     for (const drop of geometry.drops) if (drop.line.value === null) seed(world.piece(drop.piece));
-    for (const entity of world.entities) {
-        for (const feed of [resultFeed(world, resultDrop(entity)), loaderFeed(world, entity, reads.get(entity.entity_number)?.type)]) {
-            if (feed !== null) seed(feed.piece, feed.lanes);
-        }
-    }
+    for (const { piece, lanes } of directFeedsOf(world, geometry.ends, reads, resultDrop)) seed(piece, lanes);
     return unproven;
 }
 

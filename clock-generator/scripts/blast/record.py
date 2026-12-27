@@ -6,8 +6,9 @@ what blast.sh computes and nothing else: no seconds, no path, no machine.
 usage:
   record.py write [--dir record/] <jobs>            writes <dir>/<job>.json for every job of <jobs>; removes the record
                                                     files of jobs <jobs> does not have (a folder of job files made by
-                                                    blast.sh run with BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid)
-  record.py check [--dir record/] [--map renames.txt] [--summary file] [--allow-unchecked] [--builds all|pull-request|after-merge] <jobs>
+                                                    blast.sh run with BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid);
+                                                    refuses to remove any when <jobs> is a run of a part of the jobs
+  record.py check [--dir record/] [--map renames.txt] [--summary file] [--allow-unchecked] <jobs>
                                                     regenerates the records from <jobs> and compares them with <dir> field by
                                                     field; prints a table of job, field, before (the committed record) and
                                                     after (<jobs>); then the properties of <jobs> (below); exit 1 on any
@@ -28,11 +29,6 @@ alternative then compare under the new id). A run from an engine from before has
 --map: the blast's rename map (`old-job-key new-job-key` a line, '#' starts a comment): the committed record's jobs are
 renamed through it before the join, so a renamed job compares with its new name; the config hash of a renamed job is
 a field like another (a pure rename keeps it; a config_sha256 row says it did not). --summary: the table is also appended to this file (GITHUB_STEP_SUMMARY).
-
---builds: which jobs of the record <jobs> holds (shard.py). `pull-request` accepts that the jobs of ci/after-merge-builds.json are missing, when the
-job list of <jobs> says that the run left out exactly those, and names them. `after-merge` compares those jobs alone, as CI does on master. Any
-other job that is missing is a difference. `write` refuses a run that left jobs out, because it would delete their records.
-`worse` reads no run, so it covers every job of both records.
 
 The never-worse rule (`worse`): a change may move a selected clock, and a selected clock that gets worse fails unless the change says
 why. For each job in both records, the selected alternative of the base is set against the selected alternative of the change, and
@@ -72,7 +68,6 @@ import glob, hashlib, json, os, re, sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import shard
 import ticks
 
 FORMAT = 'clock-record-4'
@@ -144,9 +139,12 @@ def load_jobs(path):
     return records
 
 
-def load_left_out(path):
-    """the jobs that the run of a jobs folder says it left out (shard.py --builds)"""
-    return json.load(open(os.path.join(path, '_jobs.json'))).get('left_out', [])
+def is_part(path):
+    """whether the job list of a jobs folder says that the run did not make every job: a shard, a run under BLAST_ONLY, or one that
+    left jobs out (`left_out`, which only runs from before 2026-12-28 have)"""
+    with open(os.path.join(path, '_jobs.json')) as f:
+        listing = json.load(f)
+    return bool(listing.get('only') or listing.get('left_out'))
 
 
 def load_makers(path):
@@ -520,8 +518,6 @@ def main_ticks(jobs, directory, opts):
     if len(made_on) != 1 or not ticks.made_on(opts):
         die('ticks takes --release x.y.z or --commit <the full hash>')
     load_jobs(jobs)  # refuses an incomplete run
-    if load_left_out(jobs):
-        die(f"{jobs} is a run that left out {', '.join(load_left_out(jobs))}: the file holds every recorded build")
     recorded, run = set(load_record(directory)), ticks.load_run(jobs)
     if set(run) != recorded:
         die(f"the run is not of exactly the recorded builds; in one of the two only: {', '.join(sorted(recorded ^ set(run)))}")
@@ -538,7 +534,7 @@ def parse(argv):
     while i < len(argv):
         if argv[i] == '--allow-unchecked':
             opts['allow-unchecked'] = True; i += 1
-        elif argv[i] in ('--dir', '--map', '--summary', '--module', '--checks-module', '--base', '--moves', '--builds', '--after-merge-file', '--ticks-file', '--release', '--commit'):
+        elif argv[i] in ('--dir', '--map', '--summary', '--module', '--checks-module', '--base', '--moves', '--ticks-file', '--release', '--commit'):
             if i + 1 >= len(argv):
                 die(f'{argv[i]} takes an argument')
             opts[argv[i][2:]] = argv[i + 1]; i += 2
@@ -564,11 +560,12 @@ def main(argv):
         return main_ticks(pos[0], directory, opts)
     after = load_jobs(pos[0])
     if argv[0] == 'write':
-        if load_left_out(pos[0]):
-            die(f"{pos[0]} is a run that left out {len(load_left_out(pos[0]))} jobs: their records would be deleted")
         os.makedirs(directory, exist_ok=True)
-        for stale in set(load_record(directory)) - set(after):
-            os.remove(os.path.join(directory, stale + '.json'))
+        stale = sorted(set(load_record(directory)) - set(after))
+        if stale and is_part(pos[0]):
+            die(f'{pos[0]} is a run of a part of the jobs: {len(stale)} records of the other jobs would be deleted')
+        for key in stale:
+            os.remove(os.path.join(directory, key + '.json'))
         for key, record in after.items():
             with open(os.path.join(directory, key + '.json'), 'w') as out:
                 out.write(render(record))
@@ -580,18 +577,6 @@ def main(argv):
     if not before:
         die(f'no records in {directory}')
     renames = load_map(opts['map']) if 'map' in opts else {}
-    # the jobs of the record, by their names in the run, that this run does not have to hold
-    builds = opts.get('builds', 'all')
-    left = shard.left_out(sorted({renames.get(k, k) for k in before}), builds, opts.get('after-merge-file'))
-    if builds == 'pull-request' and load_left_out(pos[0]) != left:
-        die(f"the run left out {', '.join(load_left_out(pos[0])) or 'no job'}, and --builds pull-request leaves out {', '.join(left)}")
-    before = {k: r for k, r in before.items() if renames.get(k, k) not in left}
-    if builds == 'pull-request':
-        text = f"Not generated here, checked on master after the merge: {', '.join(left)}"
-        print(f'record.py: {text}')
-        if opts.get('summary'):
-            with open(opts['summary'], 'a') as out:
-                out.write(f'{text}\n\n')
     before, derived = with_derived_ids(before, load_makers(pos[0]))
     if derived:
         print(f'record.py: {derived} alternative ids of the record read as the derived ids of the clocks the same makers made (the run\'s `maker` fields)')
@@ -648,8 +633,7 @@ def main(argv):
     if not_checked and not allowed:
         print('record.py: the per-job checks did not run on these jobs: rerun them (blast.sh run --full), or pass --allow-unchecked')
     # the simulated ticks against the last release: a warning at most, so `failed` stays as it is
-    text, warnings = ticks.report(ticks.load_run(pos[0]), opts.get('ticks-file') or ticks.FILE, renames, left,
-                                  f'the other {len(left)} builds' if builds == 'after-merge' else ', '.join(left))
+    text, warnings = ticks.report(ticks.load_run(pos[0]), opts.get('ticks-file') or ticks.FILE, renames)
     print(f'\n{text}')
     for warning in warnings:
         print(f'::warning::{warning}')
