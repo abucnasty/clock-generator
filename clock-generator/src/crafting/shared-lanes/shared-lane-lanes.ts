@@ -1,3 +1,4 @@
+import { laneEndsBeforePickup } from "../../common/belt-pickup-layout";
 import type { Config } from "../../config/schema";
 import { FlowAcrossCopySpacingError, FlowAcrossCopySpacingIssue } from "../../config/errors";
 import { feedersFromOutside } from "../../config/outside-supply";
@@ -36,11 +37,14 @@ type Takers = ReturnType<typeof beltTakersOf>;
 
 /**
  * The inserters of the config that take the item of a lane of a belt from it (its takers), each with its place in the
- * config's list: none where the lane has no item
+ * config's list: none where the lane has no item. An inserter with a path position on the other lane alone is no taker of
+ * this one: the lane ends before it.
  */
 export function takersOf(config: Config, belt_id: number, lane: 1 | 2): Takers {
     const item = config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1]?.ingredient;
-    return item === undefined || item === null ? [] : beltTakersOf(config, belt_id, item);
+    return item === undefined || item === null ? []
+        : beltTakersOf(config, belt_id, item).filter(({ inserter: { source } }) =>
+            source.type !== "belt" || !laneEndsBeforePickup(source, lane));
 }
 
 /** The stated midpoint of an inserter's reach, along the configured lane. */

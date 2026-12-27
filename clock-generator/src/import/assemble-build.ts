@@ -20,7 +20,7 @@ import { modeledFluidProducts } from '../config/setpoint-refusal';
 import { flowsOf } from './flows';
 import { decodedItemRef, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
-import { foldedLaneTiesOf, pickupPathOf, type Based, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
+import { foldedLaneTiesOf, laneAtHeadOf, pathPositionsOf, pickupPathOf, type PlaceOnPath, type Based, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
@@ -289,12 +289,13 @@ export function assemble(
     }
 
     // ------------------------------------------------ inserters (b, e)
-    const paths = new Map<number, [number, number]>();
+    const paths = new Map<number, PlaceOnPath>();
     const folded_ties = new Set<number>();
     if ((inputs.setpoint?.copies ?? 1) <= 1) {
         for (const line of geometry.lines) {
             if (line.pickups.length === 0) continue;
-            const path = pickupPathOf(world, line);
+            const lanes = ids.belts.find(belt => belt.lines.includes(line.first))?.lanes;
+            const path = pickupPathOf(world, line, sameItem(lanes?.[0]?.ingredient, lanes?.[1]?.ingredient));
             if (path !== null) {
                 for (const { piece } of line.pickups) paths.set(piece, path.get(piece)!);
             } else {
@@ -319,21 +320,21 @@ export function assemble(
             const physical_lines = source_belt?.lane_lines ?? null;
             const at_bend = isBendPickup(layout ?? undefined);
             // where the lanes are not known, the pickup without the limits of a bend takes lane 1 as the bend's line 1
-            const lines = !at_bend ? null : physical_lines ?? (runsWithoutBendLimits({ prototype: e.name, quality: e.quality, layout: layout!, mirrored: e.mirror })
+            const bend_lines = !at_bend ? null : physical_lines ?? (runsWithoutBendLimits({ prototype: e.name, quality: e.quality, layout: layout!, mirrored: e.mirror })
                 ? ([1, 2] as const).slice(0, source_belt?.lanes.length) : null);
-            if (at_bend && lines === null) {
+            if (at_bend && bend_lines === null) {
                 refusal ??= "bend";
                 layout = null;
             }
-            const midpoint = pickup === undefined ? undefined : paths.get(pickup.piece);
-            const path_position = refusal === null && midpoint !== undefined && physical_lines?.length
-                ? Object.fromEntries(physical_lines.map((line, index) => [index + 1, midpoint[line - 1]])) : undefined;
+            const place = pickup === undefined ? undefined : paths.get(pickup.piece);
+            const path_position = refusal === null && place !== undefined && physical_lines?.length ? pathPositionsOf(place, physical_lines) : undefined;
+            const near_lane = laneAtHeadOf(place, pickup?.near_lane.value ?? null);
             source = {
                 ...source,
                 ...(splitter_feeds.has(i.entity_number) && { splitter_feeds: splitter_feeds.get(i.entity_number) }),
                 ...(path_position !== undefined && { path_position }),
-                ...(refusal === null && lines !== null && { pickup_lane_lines: lines }),
-                ...(pickup?.near_lane.value != null && { near_lane: pickup.near_lane.value }),
+                ...(refusal === null && bend_lines !== null && { pickup_lane_lines: bend_lines.map(line => place?.lanes[line - 1] ?? line) }),
+                ...(near_lane !== null && { near_lane }),
                 ...(length !== null && { pickup_length: length }),
                 ...(layout !== null && { pickup_layout: layout }),
                 pickup_capture: refusal === null
@@ -453,7 +454,7 @@ export function assemble(
                     if (asksRate(n, lane)) continue;
                     const { basis, value } = p.lane_ends[lane - 1];
                     const cut_end = cut !== undefined && value === "dead_end" && basis === "game"
-                        && hasRemovedDownstreamActorOnEdgeEnd(world, world.piece(p.piece)!, cut.removed_belt_pieces);
+                        && hasRemovedDownstreamActorOnEdgeEnd(world, world.piece(p.piece)!, lane, cut.removed_belt_pieces);
                     notes.based(cut_end ? "default" : basis, "lane-end", n, lane);
                 }
             }

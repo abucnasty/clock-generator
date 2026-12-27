@@ -5,7 +5,7 @@ import type { BlueprintEntityRead, FilterRead } from './blueprint-entities';
 import { burnerFuelsOf } from './burner-fuels';
 import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
-import { type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from './geometry-paths';
+import { hoodLoadOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from './geometry-paths';
 import type { BuildIds, IdsData } from './ids';
 import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutLeftOutDrill, LayoutNotClocked, LeftOutDrillCode, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
 import { isPleaseCheck } from './outcome';
@@ -515,8 +515,8 @@ export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
 };
 
 
-/** A cut leaves an edge end unproved when an arm it removed touches the in-line path to that end. */
-export function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: BeltPiece, removed_belt_pieces: ReadonlySet<number>): boolean {
+/** A cut leaves an edge end of a pickup's lane unproved when an arm it removed touches the lane's path to that end. */
+export function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: BeltPiece, pickup_lane: 1 | 2, removed_belt_pieces: ReadonlySet<number>): boolean {
     if (removed_belt_pieces.size === 0) return false;
     // Match laneEnds: a curved belt takes items in from a different direction than it sends them.
     const incomingOf = (piece: BeltPiece): number => {
@@ -527,6 +527,7 @@ export function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: Be
     const seen = new Set<number>();
     let touched = false;
     let piece = pickup;
+    let lane = pickup_lane;
     while ((piece.kind === "belt" || piece.kind === "underground") && !seen.has(piece.entity_number)) {
         seen.add(piece.entity_number);
         touched ||= removed_belt_pieces.has(piece.entity_number);
@@ -541,8 +542,10 @@ export function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: Be
             if (next.kind === "belt") {
                 if (piece.direction !== incomingOf(next)) return false;
             } else if (next.kind !== "underground" || next.end !== "input" || next.direction !== piece.direction) {
-                // This includes a side load into a hood, even though the hood stops one lane.
-                return false;
+                // A hood ends the lane that it holds back, whatever the cut removed. The other lane goes on.
+                const hood = hoodLoadOf(world, piece, next);
+                if (hood?.passing !== lane) return false;
+                lane = hood.landing;
             }
             if (world.inputsOf(next).some(input => input.entity_number !== piece.entity_number)) return false;
         }

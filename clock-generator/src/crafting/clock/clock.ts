@@ -172,7 +172,7 @@ export function backpressureHandTicks(entity_registry: ReadableEntityRegistry): 
         if (!Entity.isBelt(source)) {
             continue;
         }
-        const order = entity.near_lane === 2 ? [1, 0] : [0, 1];
+        const order = entity.only_lane !== undefined ? [entity.only_lane - 1] : entity.near_lane === 2 ? [1, 0] : [0, 1];
         let ticks = 0;
         for (const item of entity.filtered_items) {
             const lanes = order.filter(index => sameItem(source.lanes[index]?.ingredient_name, item)).map(index => ({

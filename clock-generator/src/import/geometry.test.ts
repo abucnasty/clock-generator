@@ -848,9 +848,10 @@ describe("the lane ends and flow of the Sidecar's own lane-end game test, writte
         "runs-on-into-a-loader-that-fills-a-chest": { ends: ["unknown", "unknown"], flow: E, make: (s) => {
             const a = s.line(0, 0, E, 4); s.put("turbo-loader", 5, 0.5, E, { type: "input" }); s.put("steel-chest", 6.5, 0.5); s.picker(a[1], 0, 1); return a[0]; } },
         "entrance-without-exit": { ends: ["dead_end", "dead_end"], flow: E, make: (s) => { const a = s.line(0, 0, E, 3); s.put("turbo-underground-belt", 3.5, 0.5, E, { type: "input" }); s.picker(a[1], 0, 1); return a[0]; } },
-        "side-load-into-an-entrance-from-the-north": { ends: ["dead_end", "unknown"], flow: S, make: (s) => {
+        // the Sidecar reads no end for the lane that goes on past the hood. It is followed here: the belt behind the exit stops
+        "side-load-into-an-entrance-from-the-north": { ends: ["dead_end", "dead_end"], flow: S, make: (s) => {
             const a = s.line(0, -4, S, 4); s.put("turbo-underground-belt", 0.5, 0.5, E, { type: "input" }); s.put("turbo-underground-belt", 3.5, 0.5, E, { type: "output" }); s.line(4, 0, E, 3); s.picker(a[0], 1, 0); return a[0]; } },
-        "side-load-into-an-entrance-from-the-south": { ends: ["unknown", "dead_end"], flow: N, make: (s) => {
+        "side-load-into-an-entrance-from-the-south": { ends: ["dead_end", "dead_end"], flow: N, make: (s) => {
             const a = s.line(0, 4, N, 4); s.put("turbo-underground-belt", 0.5, 0.5, E, { type: "input" }); s.put("turbo-underground-belt", 3.5, 0.5, E, { type: "output" }); s.line(4, 0, E, 3); s.picker(a[0], 1, 0); return a[0]; } },
         "side-load-into-an-exit-from-the-north": { ends: ["unknown", "dead_end"], flow: S, make: (s) => {
             const a = s.line(0, -4, S, 4); s.put("turbo-underground-belt", 0.5, 0.5, E, { type: "output" }); s.line(1, 0, E, 3); s.picker(a[0], 1, 0); return a[0]; } },

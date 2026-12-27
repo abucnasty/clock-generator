@@ -528,7 +528,7 @@ const InserterBeltSourceConfigSchema = z.object({
     pickup_length: z.union([z.literal(0.5), z.literal(1)]).default(1).describe("The length of belt from which the inserter can take items, in tiles. It is 1 on a straight belt or a bend, 0.5 at an underground belt end."),
     /** Physical approach and endpoint; required for manual underground pickups. */
     pickup_layout: z.enum(BELT_PICKUP_LAYOUTS).optional().describe("The layout of the belt at the pickup, which a manual underground pickup must have."),
-    path_position: BeltPathPositionSchema.optional().describe("Pickup midpoints in tiles along the belt path, by configured lane."),
+    path_position: BeltPathPositionSchema.optional().describe("Pickup midpoints in tiles along the belt path, by configured lane. A position on one of two lanes says that the other lane ends before the pickup and gives it no items."),
     pickup_lane_lines: z.array(z.union([z.literal(1), z.literal(2)])).optional()
         .describe("The physical lines of the bend, in the configured lanes’ order."),
     splitter_feeds: z.array(SplitterFeedSchema).optional()

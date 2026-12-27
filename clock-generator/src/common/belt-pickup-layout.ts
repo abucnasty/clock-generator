@@ -76,6 +76,14 @@ export function pickupLaneLength(layout: BeltPickupLayout, lane: number, exposed
     return exposed_length;
 }
 
+/**
+ * Whether a lane of the belt ends before the pickup, so that the inserter takes nothing from it: the pickup's path position
+ * names the other lane alone
+ */
+export function laneEndsBeforePickup(source: { path_position?: { "1"?: number; "2"?: number } }, lane: number): boolean {
+    return source.path_position !== undefined && source.path_position[lane === 1 ? "1" : "2"] === undefined;
+}
+
 /** The configured lane's full path, measured on the physical line it represents. */
 export function configuredPickupLaneLength(source: PickupGeometry, lane: number): number {
     return pickupLaneLength(source.pickup_layout ?? "side-straight", source.pickup_lane_lines?.[lane - 1] ?? lane, source.pickup_length);

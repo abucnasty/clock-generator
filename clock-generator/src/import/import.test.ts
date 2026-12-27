@@ -742,8 +742,9 @@ describe("input lane ends at the blueprint edge", () => {
             ...independent,
         ], {}, [12]);
         expect(build.selection?.units).toEqual([12]);
-        expect(ends(build, 1)).toEqual([dead_end, { kind: "unknown" }]);
-        expect(laneEndNotes(build)).toEqual([]);
+        // the hood proves the end of the lane that it holds back; the taker that was cut stood on the way of the other lane
+        expect(ends(build, 1)).toEqual([dead_end, dead_end]);
+        expect(laneEndNotes(build).map(n => n.lane)).toEqual([2]);
     });
 });
 

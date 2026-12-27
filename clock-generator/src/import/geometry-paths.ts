@@ -453,9 +453,52 @@ function nextPiece(world: BuildWorld, piece: BeltPiece): BeltPiece | null {
 }
 
 
-/** Pickup midpoints by physical line, measured from the head of a single uninterrupted belt path. */
-export function pickupPathOf(world: BuildWorld, line: BeltLine): Map<number, [number, number]> | null {
-    return beltPathOf(world, line.pieces);
+/** The one lane of a belt that goes on where the belt runs from the side into an underground entrance with no other input */
+type HoodLoad = { passing: 1 | 2; landing: 1 | 2 };
+
+
+/** The hood holds one lane of `from` back; the other one lands on a lane of `entrance`. Null for any other way on, and where something else runs into the entrance */
+export function hoodLoadOf(world: BuildWorld, from: BeltPiece, entrance: BeltPiece): HoodLoad | null {
+    const load = from.side_loads.length === 1 ? from.side_loads[0] : undefined;
+    if (load?.receiver !== entrance.entity_number || load.mark !== null || load.passing.length !== 1
+        || entrance.kind !== "underground" || entrance.end !== "input" || hasOtherInput(world, entrance, from)) return null;
+    return { passing: load.passing[0], landing: load.lane };
+}
+
+
+/**
+ * A piece's place on the path of its line, for each lane of the path's first piece: the midpoint of the piece in tiles from
+ * the head, null for a lane that a hood held back before this piece, and the lane of this piece that it is on. A lane held
+ * back has the lane that is left over, which is empty.
+ */
+export type PlaceOnPath = { midpoints: [number | null, number | null]; lanes: [1 | 2, 1 | 2] };
+
+
+/**
+ * The place of each piece of a line on its one belt path, which may run from the side into an underground entrance; null
+ * where there is no one path. Behind a hood the items may lie on the lane of the other number. The belt's row names one
+ * item for each number, so such a path counts only where both lanes hold the `same_item`.
+ */
+export function pickupPathOf(world: BuildWorld, line: BeltLine, same_item = true): Map<number, PlaceOnPath> | null {
+    const places = placesOnPath(world, line.pieces, { follow_hoods: true });
+    const renumbered = places !== null && line.pickups.some(({ piece }) => places.get(piece)!.lanes[0] !== 1);
+    return renumbered && !same_item ? null : places;
+}
+
+
+/** The number that a lane of a pickup's piece has at the head of the path */
+export function laneAtHeadOf(place: PlaceOnPath | undefined, lane: 1 | 2 | null): 1 | 2 | null {
+    return place === undefined || lane === null ? lane : place.lanes[0] === lane ? 1 : 2;
+}
+
+
+/** A pickup's path position for each configured lane, whose number is its lane at the head of the path: none for a lane that ends before it, and undefined where every lane does */
+export function pathPositionsOf(place: PlaceOnPath, configured: readonly (1 | 2)[]): Record<string, number> | undefined {
+    const positions = configured.flatMap((lane, index) => {
+        const midpoint = place.midpoints[lane - 1];
+        return midpoint === null ? [] : [[index + 1, midpoint] as const];
+    });
+    return positions.length === 0 ? undefined : Object.fromEntries(positions);
 }
 
 
@@ -463,10 +506,22 @@ export function pickupPathOf(world: BuildWorld, line: BeltLine): Map<number, [nu
 export function beltPathOf(
     world: BuildWorld,
     piece_numbers: readonly number[],
-    { allow_tail_side_load = false, reject_splitter_output = false }: { allow_tail_side_load?: boolean; reject_splitter_output?: boolean } = {},
+    options: { allow_tail_side_load?: boolean; reject_splitter_output?: boolean } = {},
 ): Map<number, [number, number]> | null {
+    const places = placesOnPath(world, piece_numbers, options);
+    // without `follow_hoods` no lane is held back
+    return places && new Map([...places].map(([piece, { midpoints }]) => [piece, midpoints as [number, number]]));
+}
+
+
+function placesOnPath(
+    world: BuildWorld,
+    piece_numbers: readonly number[],
+    { allow_tail_side_load = false, reject_splitter_output = false, follow_hoods = false }: { allow_tail_side_load?: boolean; reject_splitter_output?: boolean; follow_hoods?: boolean },
+): Map<number, PlaceOnPath> | null {
     const members = new Set(piece_numbers);
     const heads: BeltPiece[] = [];
+    const followed = (from: BeltPiece, to: BeltPiece) => follow_hoods ? hoodLoadOf(world, from, to) : null;
     for (const number of members) {
         const piece = world.piece(number);
         if (!piece || piece.kind === "splitter") return null;
@@ -477,10 +532,10 @@ export function beltPathOf(
         if (inputs > 1 || outputs.length > 1
             || (!beltPiece(piece) && inputs > 0 && outputs.length > 0)
             || (tunnel !== null && !members.has(tunnel))
-            || feeders.some(feeder => !members.has(feeder.entity_number) || feeder.direction !== incomingOf(piece)
-                || feeder.side_loads.some(load => load.receiver === number))
+            || feeders.some(feeder => !members.has(feeder.entity_number) || (followed(feeder, piece) === null
+                && (feeder.direction !== incomingOf(piece) || feeder.side_loads.some(load => load.receiver === number))))
             || (reject_splitter_output && outputs.some(out => out.kind === "splitter"))) return null;
-        if (piece.side_loads.length > 0) {
+        if (piece.side_loads.length > 0 && !(outputs[0] && members.has(outputs[0].entity_number) && followed(piece, outputs[0]))) {
             const load = piece.side_loads[0];
             const receiver = outputs[0];
             if (!allow_tail_side_load || piece.side_loads.length !== 1 || load.mark !== null
@@ -490,22 +545,30 @@ export function beltPathOf(
     }
     if (heads.length !== 1) return null;
 
-    const midpoints = new Map<number, [number, number]>();
-    let distance1 = 0, distance2 = 0;
+    const places = new Map<number, PlaceOnPath>();
+    let distances: [number | null, number | null] = [0, 0];
+    let lanes: [1 | 2, 1 | 2] = [1, 2];
     let piece: BeltPiece | null = heads[0];
-    while (piece !== null && members.has(piece.entity_number) && !midpoints.has(piece.entity_number)) {
+    while (piece !== null && members.has(piece.entity_number) && !places.has(piece.entity_number)) {
         const number = piece.entity_number;
-        const length1 = lineLengthOf(world, number, 1);
-        const length2 = lineLengthOf(world, number, 2);
+        const length1 = lineLengthOf(world, number, lanes[0]);
+        const length2 = lineLengthOf(world, number, lanes[1]);
         if (length1 === null || length2 === null) return null;
-        midpoints.set(number, [distance1 + length1 / 2, distance2 + length2 / 2]);
+        const [start1, start2] = distances;
+        places.set(number, { midpoints: [start1 === null ? null : start1 + length1 / 2, start2 === null ? null : start2 + length2 / 2], lanes });
         const next = nextPiece(world, piece);
         const tunnel = piece.kind === "underground" && piece.end === "input" && next !== null ? stepTiles(world, piece, next) : 0;
-        distance1 += length1 + tunnel;
-        distance2 += length2 + tunnel;
+        distances = [start1 === null ? null : start1 + length1 + tunnel, start2 === null ? null : start2 + length2 + tunnel];
+        const hood = next === null ? null : followed(piece, next);
+        if (hood !== null) {
+            const { passing, landing } = hood;
+            const other = (3 - landing) as 1 | 2;
+            distances = [lanes[0] === passing ? distances[0] : null, lanes[1] === passing ? distances[1] : null];
+            lanes = lanes[0] === passing ? [landing, other] : [other, landing];
+        }
         piece = next;
     }
-    return (piece === null || !members.has(piece.entity_number)) && midpoints.size === members.size ? midpoints : null;
+    return (piece === null || !members.has(piece.entity_number)) && places.size === members.size ? places : null;
 }
 
 
@@ -577,11 +640,11 @@ export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, Bluepri
 
 /**
  * The end of each lane of the line a pickup piece belongs to, followed downstream over the whole blueprint. A lane that
- * stops at the blueprint's edge or at an unpaired underground entrance is a dead end with basis game (R081/R082).
+ * stops at the blueprint's edge or at an unpaired underground entrance is a dead end with basis game (R081/R082). `seen`
+ * holds the pieces already followed, so that a loop is found across a side load too.
  */
-export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, pickup: BeltPiece): EndCase {
+export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, pickup: BeltPiece, seen = new Set<number>()): EndCase {
     let piece: BeltPiece | undefined = pickup;
-    const seen = new Set<number>();
     while (true) {
         if (!beltPiece(piece)) return both("unknown", "unread");
         // a loop
@@ -607,12 +670,18 @@ export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintE
                 if (next.end !== "input") return both("unknown", "unread");
                 if (hasOtherInput(world, next, piece)) return both("unknown", "game");
             } else if (((next.direction - piece.direction) % 8 + 8) % 8 === 4) {
-                // a side load into an underground piece: the lane that reaches the hood stops, the other goes on
+                // a side load into an underground piece: the lane that reaches the hood stops, the other goes on. Its end is
+                // followed past an entrance that nothing else runs into
                 const downstream = next.direction === (piece.direction + 4) % 16 ? 2 : 1;
                 const blocked = next.end === "input" ? downstream : 3 - downstream;
-                const ends: [LaneEnd, LaneEnd] = ["unknown", "unknown"];
+                const hood = hoodLoadOf(world, piece, next);
+                const on = hood === null ? both("unknown", "game") : laneEnds(world, read, data, next, seen);
+                const landing = (hood?.landing ?? 1) - 1;
+                const ends: [LaneEnd, LaneEnd] = [on.ends[landing], on.ends[landing]];
+                const bases: [Basis, Basis] = [on.bases[landing], on.bases[landing]];
                 ends[blocked - 1] = "dead_end";
-                return { ends, bases: ["game", "game"] };
+                bases[blocked - 1] = "game";
+                return { ends, bases };
             } else {
                 return both("unknown", "unread");
             }
