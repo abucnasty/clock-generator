@@ -529,14 +529,15 @@ from the hand's first stack. With the drops of furnaces 3 and 5 on the middle of
 earlier at the side load and the run had no hand late. `tunnel_tiles` in `drop_tile` gives the tiles between an entrance
 and its exit. Without it the hand drops at `0,1,2,4`.
 
-An output inserter that drops onto a belt curve (`drop_tile` with `curve`, on a point or on a side belt) puts its stacks
-down at 53 from the downstream end of the curve's inner lane (106 long) and at 147 from the downstream end of its outer lane
-(295 long). The lane decides, not where the inserter stands: the left lane of a left curve and the right lane of a right
-curve are the inner lanes. In line with a straight belt (`drop_tile` with `belt`), the spot is 77 from the downstream end of the
-tile's lane from upstream and 179 from downstream. On an empty turbo lane that flows on, the first stack lands a step of 32
-further on, and the four stacks go down at ticks 0, 1, 2 and 4 (`bends-turbo`, `lanes-turbo` and `stack-1` to `stack-4` of
-[the belt drop timing family](../tests/game/mechanics/belt-drop-timing/README.md)). Not recorded: a long-handed inserter in
-line over a straight belt that flows on.
+An output inserter that drops onto a belt curve (`drop_tile` with `curve`, on a point or on a side belt) has its drop spot
+in the middle of the curve's lane: 53 from the downstream edge on the inner lane (106 long), and 147 from it on the outer
+lane (295 long). The lane decides, not where the inserter stands: the left lane of a left curve and the right lane of a
+right curve are the inner lanes. In line with a straight belt (`drop_tile` with `belt`), the spot is 77 from the downstream
+edge of the tile where the inserter is upstream, and 179 where it is downstream. On an empty turbo lane that flows on, the
+first stack lands a step of 32 past the spot, and the four stacks go down at ticks 0, 1, 2 and 4 (`bends-turbo`,
+`lanes-turbo` and `stack-1` to `stack-4` of
+[the belt drop timing family](../tests/game/mechanics/belt-drop-timing/README.md)). Not recorded: a long-handed inserter
+downstream of a straight belt that flows on.
 
 A config whose section is of one copy (each number an output inserter of the config's own build) has its output belt in
 every run of a clock's windows (`runClockOnBuild`), from the run's start, also a run seeded from a recording. A section of
