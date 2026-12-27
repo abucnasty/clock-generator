@@ -1,6 +1,6 @@
 use super::*;
 use crate::config::{self, RadiusTable};
-use crate::execution::prepare::{prepare, prepare_controls};
+use crate::execution::prepare::{prepare, prepare_controls, prepare_ticks};
 use crate::world::CraftNeed;
 use serde_json::{Value, json};
 
@@ -10,6 +10,11 @@ fn item(name: &str) -> Value {
 
 /// Iron ore by a drill, and the second cargo by a drill or from a chest, into silo 1, which machine 1 and 2 take them from
 fn world_of(second: &str, by_drill: bool, recipe: &str) -> (World, Labels) {
+    world_with(second, by_drill, recipe, |_| {})
+}
+
+/// The same with a change of its configuration
+fn world_with(second: &str, by_drill: bool, recipe: &str, change: impl Fn(&mut Value)) -> (World, Labels) {
     let at = |kind: &str, id: u32| json!({"type": kind, "id": id});
     let arm = |source: Value, sink: Value| json!({"source": source, "sink": sink, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16});
     let machine = |id: u32, recipe: &str, kind: &str| json!({"id": id, "recipe": item(recipe), "crafting_speed": 86.18, "productivity": 50, "prototype": kind});
@@ -29,6 +34,7 @@ fn world_of(second: &str, by_drill: bool, recipe: &str) -> (World, Labels) {
         build["chests"].as_array_mut().unwrap().push(json!({"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": item(second), "request_count": 200}]}));
         build["inserters"].as_array_mut().unwrap().push(arm(at("chest", 2), at("chest", 1)));
     }
+    change(&mut build);
     let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
     let build = config::build_of(&config::config_of_value(build).unwrap(), &data).unwrap();
     config::world_of_in(&build, &data, &RadiusTable::builtin(), false, config::TakerOrder::of(None).unwrap(), &[]).unwrap()
@@ -120,4 +126,49 @@ fn a_silo_names_its_items_by_weight() {
     };
     assert_eq!(named(&mut world.clone(), 20.0, 30.0), json!([item("iron-ore"), item("copper-plate")]));
     assert_eq!(named(&mut world, 20.0, 50.0), json!([item("copper-plate"), item("iron-ore")]));
+}
+
+/// One more cable machine, 3, at silo 1
+fn cables_too(build: &mut Value, crafting_speed: f64) {
+    let mut third = build["machines"][1].clone();
+    third["id"] = json!(3);
+    third["crafting_speed"] = json!(crafting_speed);
+    build["machines"].as_array_mut().unwrap().push(third);
+    let arms = build["inserters"].as_array_mut().unwrap();
+    let (mut takes, mut gives) = (arms[1].clone(), arms[3].clone());
+    takes["sink"]["id"] = json!(3);
+    gives["source"]["id"] = json!(3);
+    arms.extend([takes, gives]);
+}
+
+#[test]
+fn of_two_starved_machines_the_first_is_named() {
+    let (mut world, labels) = world_with("copper-plate", false, "copper-cable", |build| cables_too(build, 86.18));
+    let text = prepare(&mut world, &labels).unwrap_err();
+    let named: Value = serde_json::from_str(text.strip_prefix("silo_filled: ").unwrap()).unwrap();
+    assert_eq!((&named["machine"], &named["missing"]), (&json!("machine:2"), &item("copper-plate")));
+    // the other one is starved too
+    assert_eq!(starved(&world).unwrap().machine, 1);
+    world.machines[1].output_item = None;
+    assert_eq!(starved(&world).unwrap().machine, 2);
+}
+
+#[test]
+fn a_slow_build_that_waits_for_room_in_the_silo_gets_ready() {
+    // two furnaces take ore, so that a hand of plates finds room now and then, and a slow machine makes cable of them
+    let (mut world, labels) = world_with("copper-plate", false, "iron-plate", |build| {
+        cables_too(build, 0.1);
+        build["machines"][2]["recipe"] = item("copper-cable");
+        build["belts"].as_array_mut().unwrap().push(json!({"id": 3, "type": "turbo-transport-belt", "lanes": [{"ingredient": item("copper-cable"), "stack_size": 4}, {"ingredient": null, "stack_size": 4}]}));
+        build["inserters"][6]["sink"]["id"] = json!(3);
+    });
+    prepare_controls(&mut world).unwrap();
+    let (mut kept, mut times, mut before) = (0, 0, false);
+    let ticks = prepare_ticks(&mut world, &labels, |world| {
+        let now = starved(world).is_some();
+        (kept, times, before) = (kept + i32::from(now), times + i32::from(now && !before), now);
+    });
+    // states were compared, more than once in a row, and none came back
+    assert!(kept > times && times > 0, "{kept} ticks, {times} times");
+    assert!(ticks.unwrap() > 1000);
 }

@@ -211,6 +211,7 @@ describe('two cargoes that share the weight of one silo', () => {
     it.each([
         { name: 'two ores', fills: 'Copper ore fills', starves: 'machine 1 gets no iron ore', config: ownBelts({ drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore')], machines: [furnace(1), furnace(2, 'copper-plate')] }) },
         { name: 'ore and plates', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ chests: [plates], more: [PLATES_IN], machines: [furnace(1), cables(2)] }) },
+        { name: 'two machines without their plates, the first named', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ chests: [plates], more: [PLATES_IN], machines: [furnace(1), cables(2), cables(3)] }) },
         { name: 'no drill', fills: 'Iron ore fills', starves: 'machine 3 gets no copper plate', config: ownBelts({ drills: [], chests: [plates, ore], more: [ORE_IN, slowly(chest(2))], machines: [furnace(1), furnace(2), cables(3)] }) },
         { name: 'ore from a belt', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ drills: [], chests: [plates], belts: [deadEnd('iron-ore')],
             more: [stack(belt(9), chest(1), { filters: [itemRef('iron-ore')] }), slowly(chest(2))], machines: [furnace(1), cables(2)] }) },
