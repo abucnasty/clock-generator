@@ -101,6 +101,9 @@ fn a_machine_is_starved_only_where_every_condition_holds() {
     assert_eq!(after(&|w| w.containers[0].take(ore, 500.0).unwrap()), None);
     assert_eq!(after(&|w| { w.containers[0].take(ore, 100.0).unwrap(); w.containers[0].insert(plate, 1.0).unwrap(); }), None);
     assert_eq!(after(&|w| w.containers[0].take(ore, 100.0).unwrap()), None);
+    let weighs = |weight: f64| after(&|w| if let ContainerKind::Weight(silo) = &mut w.containers[0].kind { silo.weights[plate] = Some(weight * silo.lift); });
+    // an item that is too heavy for an empty silo is not kept out by what is in it
+    assert_eq!((weighs(1.0), weighs(1.5)), (found, None));
     // 5: the item waits in the place that an inserter takes it from, in a hand or in a drill
     let empty = |w: &mut World| w.containers[1].inventory.records.clear();
     assert_eq!(after(&empty), None);

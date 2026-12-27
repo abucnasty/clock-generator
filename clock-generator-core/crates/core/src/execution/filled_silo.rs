@@ -26,7 +26,9 @@ fn starved(world: &World) -> Option<Starved> {
         let hub = &world.containers[silo];
         // whether it waits comes before the room: only an item that something puts in is sure to have a weight
         let kept_out = !hub.is_empty() && hub.inventory.get(need.item) == 0.0
-            && waits_to_go_in(world, silo, need.item) && hub.is_full_for(need.item);
+            && waits_to_go_in(world, silo, need.item) && hub.is_full_for(need.item)
+            // else a silo of its own would not take it either
+            && matches!(&hub.kind, ContainerKind::Weight(empty) if empty.weights[need.item].is_some_and(|weight| weight <= empty.lift));
         kept_out.then_some(Starved { machine, silo, item: need.item })
     })
 }

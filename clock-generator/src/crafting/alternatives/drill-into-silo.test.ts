@@ -204,6 +204,7 @@ describe('two cargoes that share the weight of one silo', () => {
     const cables = (id: number) => ({ ...furnace(id, 'copper-cable'), prototype: 'assembling-machine-3' }), ore = supply(3, 'iron-ore'), ORE_IN = stack(chest(3), chest(1));
     const slowly = (source: object) => ({ source, sink: chest(1), prototype: 'inserter', quality: 'normal', stack_size: 1 });
     const deadEnd = (item: string) => ({ id: 9, type: 'turbo-transport-belt', lanes: [{ ingredient: itemRef(item), stack_size: 4, lane_end: { kind: 'dead_end' } }, { ingredient: null, stack_size: 4 }] });
+    const inCopies = (copies: number, config: Config): Config => ({ ...config, setpoint: { ...config.setpoint, copies } });
     const TICK_LIMIT = 'Simulation exceeded 1,000,000 ticks without reaching ready state';
     const errorOf = (run: () => unknown) => { try { run(); } catch (error) { return (error as Error).message; } return undefined; };
 
@@ -211,6 +212,7 @@ describe('two cargoes that share the weight of one silo', () => {
     it.each([
         { name: 'two ores', fills: 'Copper ore fills', starves: 'machine 1 gets no iron ore', config: ownBelts({ drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore')], machines: [furnace(1), furnace(2, 'copper-plate')] }) },
         { name: 'ore and plates', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ chests: [plates], more: [PLATES_IN], machines: [furnace(1), cables(2)] }) },
+        { name: 'ore and plates in 3 copies', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: inCopies(3, ownBelts({ chests: [plates], more: [PLATES_IN], machines: [furnace(1), cables(2)] })) },
         { name: 'two machines without their plates, the first named', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ chests: [plates], more: [PLATES_IN], machines: [furnace(1), cables(2), cables(3)] }) },
         { name: 'no drill', fills: 'Iron ore fills', starves: 'machine 3 gets no copper plate', config: ownBelts({ drills: [], chests: [plates, ore], more: [ORE_IN, slowly(chest(2))], machines: [furnace(1), furnace(2), cables(3)] }) },
         { name: 'ore from a belt', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ drills: [], chests: [plates], belts: [deadEnd('iron-ore')],
@@ -232,6 +234,8 @@ describe('two cargoes that share the weight of one silo', () => {
     it.each([
         { name: 'a machine lacks two items', config: ownBelts({ chests: [{ ...plates, item_filter: ['copper-cable', 'iron-plate'].map(item => ({ item_name: itemRef(item), request_count: 200 })) }], more: [slowly(chest(2))],
             machines: [furnace(1), { ...cables(2), recipe: itemRef('electronic-circuit') }] }) },
+        { name: 'the item is too heavy for an empty silo', config: { ...ownBelts({ chests: [supply(2, 'atomic-bomb')], more: [slowly(chest(2))],
+            machines: [furnace(1), { ...cables(2), recipe: itemRef('atomic-bomb-recycling'), prototype: 'recycler' }] }), belts: ownBelts({ machines: [furnace(1), furnace(2, 'processing-unit')] }).belts } },
         ...[{ type: 'car', slots: 80 }, { type: 'cargo-wagon', slots: 40 }].map(({ type, slots }) => ({ name: `a ${type} with two free slots takes both`,
             config: ownBelts({ drills: [], chests: [plates, ore], more: [ORE_IN, slowly(chest(2))], machines: [furnace(1), cables(2)] },
                 { id: 1, type, slot_filters: Array.from({ length: slots - 2 }, (_, k) => ({ slot: k + 3, blocked: true })) }) })),
