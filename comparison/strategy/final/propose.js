@@ -86,8 +86,8 @@ function propose(config) {
     for (const place of placesOf(b, config, size, notes)) {
         if (found.filter(free).length >= ENOUGH) break;
         const two = [WINDOW, 1].map(len => judge(place, len, 0)).filter(Boolean);
-        if (!two.some(free)) for (const len of [WINDOW, 1]) for (const k of SPARE_CYCLES * T <= LONGEST ? [SPARE_CYCLES, 1] : [1]) judge(place, len, k);
-        if (T > LONG && !two.some(x => x.holds && x.back)) for (const len of [WINDOW, 1]) judge(place, len, 0, true);
+        if (!DROP.has("spare") && !two.some(free)) for (const len of [WINDOW, 1]) for (const k of SPARE_CYCLES * T <= LONGEST ? [SPARE_CYCLES, 1] : [1]) judge(place, len, k);
+        if (!DROP.has("spare") && T > LONG && !two.some(x => x.holds && x.back)) for (const len of [WINDOW, 1]) judge(place, len, 0, true);
     }
     const rank = (x, y) => (y.holds && y.back) - (x.holds && x.back) || y.holds - x.holds || (x.holds && x.back ? Math.round(x.idle) - Math.round(y.idle) : y.ok - x.ok) || x.order - y.order, passed = [];
     for (const x of [...found].sort(rank)) { if (passed.length >= OFFER || !x.holds || !x.back) break; if (closed(x)) { x.passed = true; passed.push(x); } }
@@ -104,7 +104,7 @@ function propose(config) {
     for (const source of ["formula", "demand", "latest", "raw"]) take(all.find(x => x.source === source && x.passed && !out.includes(x))); all.forEach(take);
     if (!passed.length) diagnostics.hand_over = "no clock holds in the arithmetic";
     if (out[0] && out[0].passed && !DROP.has("signals")) { let held = null; const price = Math.round(out[0].idle), level = out.filter(x => x.passed && Math.round(x.idle) === price && (!x.lane || x.lane.holds && x.returns) && count.ticks < limit && safe(x));
-        const y = level.length && level[0].env ? level.map(x => x.env && judge({ env: joined(b, x.env), how: x.how + ", hands joined", source: x.source }, x.len, x.k, x.every)).filter(y => y && good(y) && Math.round(y.idle) <= price && safe(y) && (!shared || (held ??= lanes.onCopies(config, b))(y))) : [];
+        const y = !DROP.has("joined") && level.length && level[0].env ? level.map(x => x.env && judge({ env: joined(b, x.env), how: x.how + ", hands joined", source: x.source }, x.len, x.k, x.every)).filter(y => y && good(y) && Math.round(y.idle) <= price && safe(y) && (!shared || (held ??= lanes.onCopies(config, b))(y))) : [];
         y.forEach(x => x.passed = true); const best = [...level, ...y].sort((p, q) => opens(p) - opens(q)); out = [...best, ...out.filter(x => !level.includes(x))].slice(0, OFFER); }
     let clocks = out.map(x => { const k = x.L === T || (x.L / T) % engine ? engine : 1, windows = Object.fromEntries(Object.entries(x.windows).map(([id, l]) => [id, id.startsWith("drill") ? [[0, k * x.L - 1]] : merged(Array.from({ length: k }, (_, i) => l.map(([s, e]) => [s + i * x.L, e + i * x.L])).flat())]));
         return { window_cycle_ticks: k * x.L, windows, always_on: model.arms.filter(a => !windows[a.id]).map(a => a.id), why: `${x.how}; windows of ${x.len}${x.k ? `, one spare start an inserter every ${x.k} cycles` : ""}; arithmetic: ${x.ok} starts, ${x.passed ? "back from every stop" : x.back ? "back from the long stops" : "not back"}, ${Math.round(x.idle)} idle looks${x.safe === undefined ? "" : x.safe ? ", margin" : ", no margin"}` }; });
