@@ -149,6 +149,17 @@ describe('the shared timing workspace', () => {
         expect(document.body.textContent).toContain('othing takes copper plate out of rocket silo 1, so it may fill the silo and stop the build.');
     }, 60_000);
 
+    it('shows the same sentence under Underproduces in Diagnostics where every clock falls short', async () => {
+        const made = (await generate(siloWithoutDrill(20, { source: { type: 'chest', id: 2 }, sink: { type: 'chest', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 }), core_assets)).results[0];
+        vi.unstubAllGlobals();
+        const clocks = generatedClocks(made), { user } = results(clocks, null, 0);
+        expect(clocks.some(clock => clock.assessment.holds)).toBe(false);
+        expect(within(document.querySelector<HTMLElement>('[data-clock-header]')!).getByText('Underproduces')).toBeTruthy();
+        const dialog = await diagnostics(user);
+        expect(within(dialog).getByText('This clock underproduces')).toBeTruthy();
+        expect(dialog.textContent).toContain('Deadlock risk: nothing takes copper plate out of rocket silo 1, so it may fill the silo and stop the build.');
+    }, 60_000);
+
     it('shows the current generation total once under the clock list, outside clock details', async () => {
         const clocks = [
             { ...views[index], madeBy: [{ ticks: { prepare: 2, warm_up: 40, judged: 370 }, ms: 1000, clocks: 1 }] },

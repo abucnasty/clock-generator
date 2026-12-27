@@ -28,10 +28,13 @@ describe('a rocket silo that no drill fills and in which copper plates stay', ()
     });
 
     it('says so too where a stack inserter brings the plates and no clock holds the setpoint, before the clocks that were not made', () => {
-        const { why_not_stable } = clocksOf(siloWithoutDrill(20, PLATES_IN));
+        const { alternatives, why_not_stable } = clocksOf(siloWithoutDrill(20, PLATES_IN));
         expect(why_not_stable?.cause).toBe('nothing holds');
         expect(why_not_stable?.message).toMatch(/^No clock holds the setpoint of 20 a second\. The closest, [^.]*, 20 under the target\. Deadlock risk: /);
         expect(why_not_stable?.message).toContain(` ${UNTAKEN} Not made: `);
+        // the page shows the note of each clock, not the reason of the generation
+        expect(alternatives.map(clock => unstableNoteOf(clock)?.what)).toEqual(alternatives.map(() => expect.stringMatching(/^Driven only by its enable windows, .*\. Deadlock risk: /)));
+        expect(alternatives.every(clock => unstableNoteOf(clock)!.what.endsWith(UNTAKEN))).toBe(true);
     });
 
     it('keeps the risk as the cause and the note of a clock that keeps up, where the own enable windows are too short in others', () => {
@@ -43,10 +46,14 @@ describe('a rocket silo that no drill fills and in which copper plates stay', ()
     });
 
     it('says both, the own enable windows first, where these are too short in every clock', () => {
-        const { why_not_stable } = clocksOf(withOwnWindows(siloWithoutDrill(20), { 2: 10, 3: 10 }));
+        const { selected, why_not_stable } = clocksOf(withOwnWindows(siloWithoutDrill(20), { 2: 10, 3: 10 }));
         expect(why_not_stable?.cause).toBe('nothing holds');
         expect(why_not_stable?.message).toMatch(/ under the target\. Your own enable windows give [^.]* too little time in this clock\. In the [^.]*, and the target needs [\d.]+\. Deadlock risk: /);
         expect(why_not_stable?.message).toContain(` ${UNTAKEN} Not made: `);
+        const note = unstableNoteOf(selected)!;
+        expect(note.own_windows_short).toMatch(/^Your own enable windows give /);
+        expect(note.why).toBe(`${note.own_windows_short} ${UNTAKEN}`);
+        expect(note.what).not.toContain('Deadlock risk');
     });
 });
 
