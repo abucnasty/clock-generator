@@ -37,6 +37,7 @@ import { timelineRequestFor } from '@/utils/timelineRequest';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { withDeeperSearch } from '@/utils/deeperSearch';
 import { generate } from '@/test/coreGeneration';
+import { selectedClockView } from '@/test/lowerCounts';
 import { generatedClocks, rebuildSelection, startWorker, withCoreBackend } from '@/test/simulationWorker';
 import { automationRow, mergeable_automation_period, mergeable_automation_row, mergeableAutomationWindows, separatedAutomationWindows } from 'clock-generator/test-data';
 import { engineSeams } from 'clock-generator/testing';
@@ -1365,11 +1366,10 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
         });
 
         async function selectedClock(config: Config) {
-            const { results: [messages] } = await generate(config, core_assets, 1, undefined, undefined, sendAll);
-            const selection = messages.at(-1) as { selected: string | null } | undefined;
-            const clock = generatedClocks(messages).reverse().find(alternative => alternative.id === selection?.selected);
-            if (clock === undefined) throw new Error('No selected clock');
-            return clock;
+            const { results: [messages], taken_neighbours: [taken] } = await generate(config, core_assets, 1, undefined, undefined, sendAll);
+            const { selected } = messages.at(-1) as { selected: string | null };
+            if (selected === null) throw new Error('No selected clock');
+            return selectedClockView(messages, selected, taken);
         }
 
         async function stableClock(config: Config) {
