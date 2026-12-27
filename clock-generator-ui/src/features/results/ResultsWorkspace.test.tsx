@@ -377,7 +377,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect(military[recommended].beltLabel).toBe('backed-up');
         results(military, recommended, recommended);
         const row = rowOf(military[recommended].id);
-        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 in a row · [\d.,]+t$/);
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 in a row, every [\d.,]+t$/);
         expect(row.querySelector('[data-rail-counts]')!.textContent).toContain('634 wk');
         expect(row.getAttribute('aria-label')).toMatch(/^Rank 1:/);
         expect(document.querySelector('[data-clock-rail]')!.textContent).not.toMatch(/Backed up|Moving/);
@@ -398,7 +398,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect(tile.getAttribute('title')).toContain('Each output machine makes 18 output swings a period, 2 in a row. Each output inserter has 18 enable windows a period, one every 54 ticks.');
         expect(card.textContent).not.toContain('enable windows a period');
         const rail = rowOf(clock.id).querySelector('[data-rail-swings]')!;
-        expect(rail.textContent).toBe('2 in a row · 972t');
+        expect(rail.textContent).toBe('2 in a row, every 108t');
         expect(rail.parentElement!.textContent).toContain(strategyNameOf(clock));
     });
 
@@ -439,7 +439,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
     it('shows the stable label alongside its mark and swings', () => {
         results(military, recommended, 0);
         const row = rowOf(military[0].id);
-        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 in a row · [\d.,]+t$/);
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 in a row, every [\d.,]+t$/);
         expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe('stable');
         expect(row.querySelector('[data-rail-status]')!.textContent).toBe('Stable');
     });
