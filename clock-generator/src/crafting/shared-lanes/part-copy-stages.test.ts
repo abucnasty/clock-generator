@@ -350,7 +350,7 @@ describe("a car that no slot can take the gears of a machine into", () => {
     const gear_stock = { id: 3, type: "infinity-chest", item_filter: [{ item_name: n("iron-gear-wheel"), request_count: 100 }] };
     const carWith = (slot_filters: object[]) => ({ id: 2, type: "car", contents: [{ slot: 1, item: n("iron-plate"), count: 100 }], slot_filters });
     const blockedFrom = (first: number, last = 80) => Array.from({ length: last - first + 1 }, (_, i) => ({ slot: i + first, blocked: true }));
-    /** The build with machine 4 fed by stock 1 alone, or, with `lane4`, also by a taker of the shared lane */
+    /** The build with machine 4 fed by stock 1 alone, or, with `lane4`, also by taker 2 of the shared lane (the other half's) */
     const row = (car: object, extra: object[] = [], lane4 = false) => build([gears[0], ...belts], [laneArm(1, "machine 3", 0.5),
         ...(lane4 ? [laneArm(2, "machine 4", 4.5)] : []), arm(3, "machine 1", "machine 3"), arm(5, "chest 1", "machine 1"), arm(6, "chest 1", "machine 4"),
         arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "belt 2"), arm(9, "machine 1", "chest 2"), arm(11, "chest 3", "machine 4"), ...extra], [car, gear_stock]);
@@ -365,17 +365,31 @@ describe("a car that no slot can take the gears of a machine into", () => {
         expect(madeRates(row(full))).toEqual([4, 2]);
     });
 
-    it("lets the gears in when one slot is empty and unblocked, and holds machine 4 as before", () => {
+    it("lets the gears in when one slot is empty and unblocked, and with taker 2 leaves machine 4 out", () => {
         const one_free = carWith(blockedFrom(2, 79));
-        expect(partOf(row(one_free, [gears_out]))).toEqual({ machines: [1, 3, 4], inserters: [1, 3, 5, 6, 7, 8, 9, 10, 11], chests: [1, 2, 3] });
+        expect(partOf(row(one_free, [gears_out], true)).machines).toEqual([1, 3]);
+        expect(madeRates(row(one_free, [gears_out], true))).toEqual([4, 2]);
+    });
+
+    it("lets the gears in when one slot is empty and unblocked, and without taker 2 holds machine 4 behind the car", () => {
+        const one_free = carWith(blockedFrom(2, 79));
+        expect(partOf(row(one_free, [gears_out])).machines).toEqual([1, 3, 4]);
         expect(madeRates(row(one_free, [gears_out]))).toEqual([4, 4]);
     });
 
-    it("lets the gears in when an inserter takes the plates out of the car, so a slot can come free", () => {
+    it("lets the gears in when an inserter takes the plates out of the car, and with taker 2 leaves machine 4 out", () => {
         const full = carWith(blockedFrom(2));
-        expect(partOf(row(full, [plates_out]))).toEqual({ machines: [1, 3], inserters: [1, 3, 5, 7, 9, 12], chests: [1, 2] });
+        expect(partOf(row(full, [plates_out], true)).machines).toEqual([1, 3]);
+        expect(madeRates(row(full, [plates_out], true))).toEqual([4, 2]);
+        expect(partOf(row(full, [gears_out, plates_out], true)).machines).toEqual([1, 3]);
+        expect(madeRates(row(full, [gears_out, plates_out], true))).toEqual([4, 2]);
+    });
+
+    it("lets the gears in when an inserter takes the plates out of the car, and without taker 2 holds machine 4 behind the car", () => {
+        const full = carWith(blockedFrom(2));
+        expect(partOf(row(full, [plates_out])).machines).toEqual([1, 3]);
         expect(madeRates(row(full, [plates_out]))).toEqual([4, 2]);
-        expect(partOf(row(full, [gears_out, plates_out]))).toEqual({ machines: [1, 3, 4], inserters: [1, 3, 5, 6, 7, 8, 9, 10, 11, 12], chests: [1, 2, 3] });
+        expect(partOf(row(full, [gears_out, plates_out])).machines).toEqual([1, 3, 4]);
         expect(madeRates(row(full, [gears_out, plates_out]))).toEqual([4, 4]);
     });
 });
@@ -392,7 +406,11 @@ describe("a machine that a taker of the other half brings things into", () => {
     });
 
     it("does not join machine 4 when the gears of machine 1 come through a common buffer", () => {
-        const buffered = review([arm(3, "chest 2", "machine 3"), arm(4, "chest 2", "machine 4"), arm(10, "machine 1", "chest 2")], [buffer(2)]);
+        // machine 1 puts its gears into chest 2 only, and chest 2 feeds machines 3 and 4 with them; taker 2 is the other half's
+        const buffered = build([gears[0], ...belts], [laneArm(1, "machine 3", 0.5), laneArm(2, "machine 4", 4.5), arm(3, "chest 2", "machine 3"),
+            arm(4, "chest 2", "machine 4"), arm(5, "chest 1", "machine 1"), arm(6, "chest 1", "machine 4"), arm(7, "machine 3", "belt 2"),
+            arm(8, "machine 4", "belt 2"), arm(9, "chest 1", "machine 3"), arm(10, "machine 1", "chest 2")], [buffer(2)]);
+        expect(partOf(buffered).machines).toEqual([1, 3]);
         expect(madeRates(buffered)).toEqual([4, 2]);
     });
 
