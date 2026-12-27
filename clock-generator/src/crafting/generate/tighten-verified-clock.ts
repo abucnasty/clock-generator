@@ -18,7 +18,7 @@ import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from '../trial/trial-core';
 import { FREE_RUNNING_CHECK_TICKS } from '../trial/trial-long-run';
 import { EntityRouteError } from '../clock/enable-control-router';
-import { deciderGroupsOf, keepsDeciderGroups, windowMap } from '../installation';
+import { deciderGroupsOf, hasCloseWindows, keepsDeciderGroups, windowMap } from '../installation';
 import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
 import { hasStockTheClockDoesNotSet } from '../wake-ups/wake-ups-from-starts';
 import { ordinaryTightening, screenTightening, tighteningScreen, type KeepTightening } from '../search/ordinary/tightening';
@@ -80,6 +80,8 @@ interface ConfirmedClock {
 interface ScreenedPass {
     /** The clock with the fewest wake-ups and the run of its screen, where the pass keeps it */
     best?: { windows: SerializableClockWindows; run: RecordedCapture; uses_slice_three: boolean };
+    /** The fewest wake-ups, as a cost key, that a clock of the pass can have: those of its screen, or 0 where a merge of close windows may lower them */
+    fewest_wake_ups: number;
     /** The counters of the clock the pass started from */
     counted_before: InserterCounters | undefined;
     /** Every clock that `confirm` gives has a proven long run */
@@ -213,6 +215,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
         edgeIsSafe(candidate, run, cost === 0) && (cost !== 0 || marginOf(proven, candidate, period) !== null) && holdsMargin(candidate);
     // the runs of the cheapest screened clocks: more than one only on a tie
     const best_runs = new Map<SerializableClockWindows, { cost: number; run: RecordedCapture }>();
+    const costs = new Map<SerializableClockWindows, number>();
     const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
         const discardOnCost = tighteningScreen(below, keep);
@@ -236,6 +239,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
             for (const [windows, it] of best_runs) if (cost < it.cost) best_runs.delete(windows);
             best_runs.set(candidate, { cost, run: { stock: run.stock, check: run.check } });
         }
+        costs.set(candidate, cost);
         return cost;
     }, keep);
     if (checkpoints.length === 0) return null;
@@ -297,7 +301,8 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     };
     const [cheapest] = checkpoints;
     const best = best_runs.get(cheapest);
-    return { counted_before: capture.check.counters, needs_proven_long_run, confirm,
+    const fewest_wake_ups = checkpoints.some(it => hasCloseWindows(it, selected.wired_inserters)) ? 0 : costs.get(cheapest)!;
+    return { fewest_wake_ups, counted_before: capture.check.counters, needs_proven_long_run, confirm,
         ...(best !== undefined && { best: { windows: cheapest, run: best.run, uses_slice_three: usesSliceThree(cheapest) } }) };
 }
 
@@ -342,6 +347,9 @@ export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recor
  * clock is held to the selected clock on every count, since nothing else compared the first pass's clock with it, and it needs fewer
  * wake-ups than the first pass's clock. Where the second pass gives none, the clocks of the first are confirmed. If another of them
  * than the cheapest is taken, the second pass starts again from that one.
+ *
+ * With `fewer_wake_ups_than`, nothing is confirmed where no clock of either pass can have fewer. This gives up a clock that only a
+ * second pass from another clock than the cheapest would reach. A clock whose wake-ups are the mean of several starts is not judged so.
  */
 function passesOf<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
     acceptOf: AcceptTightening<T>,
@@ -377,12 +385,16 @@ function passesOf<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "origin
     if (first === null) return null;
     // the proof of the selected clock's long run, which the clock a later pass starts from may lack
     const { best, needs_proven_long_run } = first;
+    const canWin = (pass: ScreenedPass) => selected.fewer_wake_ups_than === undefined || pass.fewest_wake_ups < selected.fewer_wake_ups_than;
+    let hopeless = false;
     const wake_ups = best?.run.check.wake_ups?.wake_ups_per_minute ?? 0;
     if (best !== undefined && wake_ups > 0) {
         const last = orNoRoute(() => {
             const second = screen({ ...selected, clock_windows: best.windows, wake_ups }, best.run, { inherits_slice_three: best.uses_slice_three, needs_proven_long_run });
-            return second && take(second, { ...selected, wake_ups }, first.counted_before);
+            hopeless = !canWin(first) && (second === null || !canWin(second));
+            return hopeless ? null : second && take(second, { ...selected, wake_ups }, first.counted_before);
         });
+        if (hopeless) return null;
         if (last !== null) return { value: last.value, wake_ups: last.wake_ups };
     }
     const taken = take(first, selected);

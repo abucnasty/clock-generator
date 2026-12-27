@@ -58,7 +58,8 @@ function beside(): State {
 
 describe("when the settings next to Coordinated Sources are tried", () => {
     it("is once the selected clock has passed its longer run, with what that clock was shortened from only where another strategy has it", () => {
-        expect(own().pending).toMatchObject([{ id: STEP, neighbours: { end } }]);
+        expect(own().pending).toMatchObject([{ id: STEP, neighbours: { end, selected_wake_ups: 10_000 } }]);
+        expect(beside().pending[0].neighbours!.selected_wake_ups).toBe(10_000);
         expect(own().pending[0].neighbours!.beside).toBeUndefined();
         expect(beside().pending[0].neighbours!.beside).toEqual({ shortened: { period: 120, clock_windows: windows } });
     });

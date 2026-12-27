@@ -245,7 +245,7 @@ After the check of the selected clock, the generator shortens the enable windows
 | Field | Meaning |
 | --- | --- |
 | `source`, `part` | the source whose setting is another, and the part that gives it; both null for the clock where the search stopped |
-| `count`, `wake_ups` | the wakeups a minute before and after its windows were shortened; `wake_ups` is null where it was dropped before that |
+| `count`, `wake_ups` | the wakeups a minute before and after its windows were shortened; `wake_ups` is null where it was dropped before that. Where the shortening could not give fewer wakeups than the selected clock has, it is the number of the clock as it was made |
 | `outcome`, `reason` | `made`, or `dropped` with the code of the check that refused it |
 
 `neighbour_outcome` is one for each clock made, in the order the generator tried them, the fewest wakeups first:

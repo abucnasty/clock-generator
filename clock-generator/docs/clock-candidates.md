@@ -107,6 +107,11 @@ its place. The others first go through the same steps as the clock of the search
 it, and passes the same longer run. The generator tries the clock with the fewest wakeups first. Otherwise the selected clock stays as it
 was. The new clock is in the list in the place of the clock of Coordinated Sources.
 
+The generator first gives each version of a clock with shorter windows a short check, then the best versions the full check. When no
+version has fewer wakeups than the selected clock in the short check, the generator leaves out the full check. It always makes the full
+check in two cases, because the count can still become lower: the wakeups are a mean over several starts, or two inserters have almost
+the same enable windows and could share one decider.
+
 This step does not run when the selected clock has no wakeups, when no source had another setting, or when the selected clock is that of
 Coordinated Sources and its enable windows could not be shortened. It does not run in a search that leaves the enable windows as they are,
 such as Improve and the setting for fewer wakeups (`overrides.search_for_fewer_wake_ups`).
