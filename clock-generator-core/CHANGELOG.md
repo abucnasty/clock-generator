@@ -104,6 +104,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- contracts: an end of `go_on_at` may lie at or after the run's recorded end, up to the last tick of the repeat; a run no longer ends in an error there
 - planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
 - planning: an inserter with enable windows from the config is no longer refused where no fuel or by-product clock could keep up
 - simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs

@@ -8,8 +8,10 @@ import { SerializableClockWindows } from "../clock/clock";
 import { automationRow } from "../../test-data/automation-row";
 import { judgeSharedLanes, ladderInputsOf, rateOpenCaseOfBuild, sharedLaneRunsOf } from "./shared-lane-verdict";
 import { BehindTarget, CopyMade } from "./shared-lane-verdict-types";
-import { copiesSpanOf, ladderRunOf, rateBehind, runAlone, RunOfCopies, shortfallsSpanOf, TargetRates } from "./shared-lane-verdict-runs";
+import { CopiesSpan, copiesSpanOf, ladderRunOf, rateBehind, runAlone, RunOfCopies, shortfallsSpanOf, TargetRates } from "./shared-lane-verdict-runs";
 import { growing, rateBehindSince } from "./shared-lane-rate-growth";
+import { ladderSeamInput } from "./shared-lane-model";
+import { ladderLaneRun } from "../plan/run-backend";
 import { withTickLedger } from "../run-log/tick-ledger";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
@@ -238,6 +240,67 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
         const { alone: four_alone, whole, ...four } = read.four!;
         expect(four_alone).toBe(alone);
         expect(four).toStrictEqual(shortfallsSpanOf(under, lanes, layouts[0], alone, windows, window_cycle_ticks, 4 * window_cycles, quiet, ends));
+    });
+
+    // Two assemblers, one a copy, each with one open window a window cycle for its input. The productivity bonus and the
+    // output hands decide after how many window cycles the state is back.
+    const bonusRow = (productivity: number, items_per_second = 2): Config => {
+        const row = automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second });
+        return { ...row, machines: row.machines.map(machine => ({ ...machine, productivity })) };
+    };
+
+    // The run of 4 times the window cycles ends its repeat `repeat - 1` window cycles after its recorded end. The end of
+    // twice the window cycles comes before that recorded end up to a repeat of twice the window cycles, then at it or later.
+    it.each([
+        { window_cycles: 1, repeat: 2, productivity: 125, open: 60 },
+        { window_cycles: 1, repeat: 3, productivity: 100 + 100 / 3, open: 60 },
+        { window_cycles: 1, repeat: 4, productivity: 112.5, open: 60 },
+        { window_cycles: 1, repeat: 6, productivity: 100 + 100 / 3, open: 24 },
+        { window_cycles: 2, repeat: 4, productivity: 112.5, open: 60 },
+        { window_cycles: 2, repeat: 5, productivity: 120, open: 60 },
+        { window_cycles: 2, repeat: 6, productivity: 100 + 100 / 3, open: 24 },
+    ])("with a state that is back after $repeat window cycles, on a long run of $window_cycles", ({ window_cycles, repeat, productivity, open }) => {
+        // its own window cycle for each long run, so that no run made here is one an earlier case made
+        const ticks = 240 * window_cycles;
+        const row = bonusRow(productivity);
+        const { lanes, windows, ends, output_ids } = ladderInputsOf(row, { "inserter:1": [{ start: 1, end: open }] }, ticks);
+        const { under, layouts } = sharedLaneRunsOf(row).readings[0];
+        const made = [1, 2].map(multiple => counted(() => copiesSpanOf(under, layouts[0], windows, ticks, multiple * window_cycles, quiet, ends)));
+        // each run made is its recorded window cycles and the rest of the repeat
+        expect(made.map(it => it.ticks)).toEqual([1, 2].map(multiple => (multiple * window_cycles + repeat - 1) * ticks));
+
+        // a run of so many window cycles that it is asked long before its recorded end
+        const long: CopiesSpan[] = ladderLaneRun<CopiesSpan, never>({
+            input: () => ladderSeamInput(under, windows, ticks, layouts[0], 40, quiet, { window_cycles: [window_cycles, 2 * window_cycles], stop_at: null }),
+            window_cycles: [window_cycles, 2 * window_cycles],
+            spanOf: (counts, last_tick) => ({ run: { ...made[0].given.run, made: counts }, last_tick }),
+            fourOf: goesNoFurther,
+        }, (_, count) => count === window_cycles).spans;
+        expect(long.map(it => it.last_tick)).toEqual(made.map(it => it.given.last_tick));
+        expect(long.map(it => it.run.made)).toStrictEqual(made.map(it => it.given.run.made));
+
+        for (const multiple of [1, 2] as const) {
+            const read = ladderRunOf(under, lanes, layouts[0], windows, ticks, window_cycles, quiet, ends, null, (_, at) => at < multiple, goesNoFurther);
+            expect(read.four).toBeUndefined();
+            expect(read.spans).toStrictEqual(made.slice(0, multiple).map(it => it.given));
+        }
+        const taker_ids = [...new Set(layouts[0].rows.flatMap(it => it.takers.map(taker => taker.inserter_id)))];
+        const alone = runAlone(under, taker_ids, windows, ticks, 4 * window_cycles, quiet, output_ids);
+        const read = ladderRunOf(under, lanes, layouts[0], windows, ticks, window_cycles, quiet, ends, null, () => true, () => alone);
+        expect(read.spans).toStrictEqual(made.map(it => it.given));
+        const { alone: _alone, whole, ...four } = read.four!;
+        // read up to its own end too, as a run made for them, whatever the run of one copy alone covers
+        expect(whole).toStrictEqual(copiesSpanOf(under, layouts[0], windows, ticks, 4 * window_cycles, quiet, ends).run);
+        expect(four).toStrictEqual(shortfallsSpanOf(under, lanes, layouts[0], alone, windows, ticks, 4 * window_cycles, quiet, ends));
+    });
+
+    // a long run of one window cycle, and a state that is back after 3: each copy makes 112 in them
+    it("judges a clock of ten minutes a window cycle whose state is back after three", () => {
+        const ticks = 36_000;
+        const row = bonusRow(100 + 100 / 3, 112 / 3 * 60 / ticks);
+        const judged = judgeSharedLanes(row, { "inserter:1": [{ start: 1, end: 60 }] }, ticks, quiet, { by_rate: true });
+        expect(judged.lanes).not.toHaveLength(0);
+        expect(judged.losses).toEqual([]);
     });
 });
 
