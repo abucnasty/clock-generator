@@ -14,6 +14,7 @@ import { nodeAttempt, nodePass } from "../search/node-host";
 import { openOrdinaryModel } from "../search";
 import type { RatedClockLoss } from "../trial/selected-clock-check";
 import { clockInsights } from "./insights";
+import { ownWindowsShort } from "./own-windows-short";
 
 const user = (start: number, end: number, window_cycle_ticks?: number) =>
     ({ mode: "CLOCKED", ranges: [{ start, end }], ...(window_cycle_ticks !== undefined && { window_cycle_ticks }) }) satisfies EnableControlOverrideConfig;
@@ -70,13 +71,50 @@ describe("the note of an unstable clock whose cause is the user's own enable win
             .toBe(`${blamed("the inserters (1 and 3) that take iron gear wheel and copper plate")}. In the 153.6 ticks of the clock, they can move at most 32 items, and the target needs 64.`);
     });
 
+    it("names only the windows that take time from their inserter", () => {
+        const config = row({ 1: user(0, 0, 5000), 3: user(0, 59, 60) }, { second_input: true });
+        config.inserters[2].stack_size = 1;
+        const long = generated(config).alternatives.find(it => it.result.simulation_duration.ticks === 153.6 && it.verdict === "unstable")!;
+        // inserter 3 is on at every tick, so its windows are no cause; what it moves counts
+        expect(unstableOf(long)!.why).toMatch(/^Your own enable windows give the inserter \(inserter 1\) that takes iron gear wheel and copper plate too little time in this clock\. In the 153\.6 ticks of the clock, it, together with what else moves the same items there, can move at most [\d.]+ items on average, and the target needs 64\.$/);
+        expect(unstableOf(long)!.explanation).toContain("Give this inserter more time: ");
+    });
+
+    it("names the inserters of machines that cannot make up for each other", () => {
+        const both = generated(row({ 1: user(0, 24), 3: user(0, 24) }, { machines: 2 })).alternatives.filter(it => it.result.simulation_duration.ticks === 307.2 && it.verdict === "unstable");
+        expect(both.map(it => it.assessment.items_per_second)).toContain(12.5);
+        for (const clock of both) {
+            expect(unstableOf(clock)!.why).toBe(`${blamed("the inserters (1 and 3) that take iron gear wheel and copper plate")}. In the 307.2 ticks of the clock, they can move at most 96 items, and the target needs 128.`);
+        }
+        // one is short at its input and the other at its output: 24 and 24 of 64 crafts
+        const mixed = noteOf(row({ 1: user(0, 24), 4: user(0, 24) }, { machines: 2 }), 307.2).why;
+        expect(mixed).toContain(blamed("the inserter (inserter 1) that takes iron gear wheel and copper plate"));
+        expect(mixed).toContain("it can move at most 48 items, and the target needs 80.");
+        expect(mixed.match(/Your own enable windows/g)).toHaveLength(2);
+    });
+
+    it("asks an inserter into a chest for what all the machines that take from the chest need", () => {
+        const base = automationRow({ machines: 2, pitch: 9, items_per_second: 25 });
+        const [into, out] = base.inserters, copper = { name: "copper-plate", quality: "normal" as const }, chest = { type: "chest" as const, id: 1 };
+        const machine = (id: number, x: number) => [{ ...into, source: chest, sink: { type: "machine", id }, filters: [copper], position: { x, y: -1.5 } },
+            { ...into, sink: { type: "machine", id }, filters: [{ name: "iron-gear-wheel", quality: "normal" }], position: { x: x + 1, y: -1.5 } },
+            { ...out, source: { type: "machine", id }, position: { x, y: 2.5 } }];
+        const why = (enable_control?: EnableControlOverrideConfig) => {
+            const config = ConfigSchema.parse({ ...base, chests: [{ type: "buffer-chest", id: 1, storage_size: 48, item_filter: copper, position: { x: 14.5, y: -2.5 } }],
+                inserters: [...machine(1, 10.5), ...machine(2, 19.5), { ...into, sink: chest, filters: [copper], position: { x: 14.5, y: -3.5 }, ...(enable_control && { overrides: { enable_control } }) }] });
+            return ownWindowsShort(config, 153.6, buildToNameOf(config))?.why;
+        };
+        expect(why(user(0, 10))).toMatch(/too little time in this clock\. In the 153\.6 ticks of the clock, it can move at most 16 items, and the target needs 32\.$/);
+        expect([why(user(0, 11)), why()]).toEqual([undefined, undefined]);
+    });
+
     it("blames no windows that the user did not give, and counts the user's by their own length", () => {
         const made = generateClockForConfig(row({ 1: user(0, 24) }), { logger: quiet, verify_as_built: false });
         const own_counter = { ...made, unplanned_inserter_clocks: { "inserter:1": { kind: "own-windows" as const, modulus: 400, own_clock: true, window: { start: 0, end: 24 } } } };
         expect(noteOf(row({}), 153.6, own_counter).why).toMatch(OLD_WHY);
         // the same window opens twice as often where it repeats every 76 ticks
         expect(noteOf(row({ 1: user(0, 24, 76) }), 153.6).why).toMatch(OLD_WHY);
-        expect(noteOf(row({ 1: user(0, 24, 400) }), 153.6).why).toContain(`${blamed(INPUT)}. In the 153.6 ticks of the clock, it can move at most 18.43 items`);
+        expect(noteOf(row({ 1: user(0, 24, 400) }), 153.6).why).toContain(`${blamed(INPUT)}. In the 153.6 ticks of the clock, it can move at most 18.43 items on average, and the target needs 64.`);
     });
 
     it("blames no windows that open for long enough where the clock is unstable for another reason", () => {

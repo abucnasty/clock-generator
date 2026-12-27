@@ -1,4 +1,4 @@
-import { sameItem, type ItemRef } from "../../data/item-ref";
+import { itemLabel, sameItem, type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
 import { EntityId } from "../../entities/entity-id";
 import type { ConfigTraits, DrillTraits, InserterTraits, MachineTraits } from "../../entities/traits/build-traits";
@@ -19,7 +19,10 @@ interface Mover {
     limit: number | null;
     /** The same with no enable windows */
     unlimited: number | null;
-    own_windows: boolean;
+    /** Windows of the user's keep it from moving as much as it could: windows that are open all the time do not */
+    held_back: boolean;
+    /** The limit is a mean over many repeats, of which a single one can hold more: its windows repeat after other ticks than the clock */
+    mean: boolean;
 }
 
 /** Movers that the target needs more of than they can move in one repeat of the clock */
@@ -27,6 +30,18 @@ interface Shortage {
     movers: readonly Mover[];
     limit: number;
     need: number;
+}
+
+/** Machines that give the same for the same, and the crafts a second that the target needs of them together at least */
+interface AlikeMachines {
+    machines: readonly MachineTraits[];
+    crafts_per_second: number;
+}
+
+/** What a mover with this limit is, its clock's windows counted `repeats` times in one repeat of the clock */
+function moverOf(id: string, in_windows: number, unlimited: number, repeats: number): Mover {
+    const held_back = in_windows * repeats < unlimited * (1 - SAME);
+    return { id, limit: held_back ? in_windows * repeats : unlimited, unlimited, held_back, mean: held_back && Math.abs(repeats - Math.round(repeats)) > SAME };
 }
 
 const ticksOf = (clock: InserterClock) => windowsOfClock(clock).map(window => window.end_inclusive - window.start_inclusive);
@@ -46,17 +61,17 @@ function swingTicks({ hand, timing }: InserterTraits): number | null {
 function inserterMover(traits: InserterTraits, clock: InserterClock | undefined, cycle: number): Mover {
     const swing = swingTicks(traits), hand = Math.max(...traits.hand.by_item.map(it => it.hand));
     const unlimited = swing === null ? null : cycle / swing * hand;
-    if (clock === undefined || swing === null || unlimited === null) return { id: traits.entity, limit: unlimited, unlimited, own_windows: clock !== undefined };
+    if (clock === undefined || swing === null || unlimited === null) return { id: traits.entity, limit: unlimited, unlimited, held_back: false, mean: false };
     const swings = ticksOf(clock).reduce((sum, ticks) => sum + Math.floor(ticks / swing + SAME) + 1, 0);
-    return { id: traits.entity, limit: Math.min(unlimited, swings * hand * cycle / clock.modulus), unlimited, own_windows: true };
+    return moverOf(traits.entity, swings * hand, unlimited, cycle / clock.modulus);
 }
 
 /** The most a drill mines in one repeat: its rate in every open tick */
 function drillMover(traits: DrillTraits, clock: InserterClock | undefined, cycle: number): Mover {
     const a_tick = decimalOf(traits.yield.results[0].per_second) / 60, unlimited = a_tick * cycle;
-    if (clock === undefined) return { id: traits.entity, limit: unlimited, unlimited, own_windows: false };
+    if (clock === undefined) return { id: traits.entity, limit: unlimited, unlimited, held_back: false, mean: false };
     const open = ticksOf(clock).reduce((sum, ticks) => sum + Math.floor(ticks + SAME) + 1, 0);
-    return { id: traits.entity, limit: Math.min(unlimited, open * a_tick * cycle / clock.modulus), unlimited, own_windows: true };
+    return moverOf(traits.entity, open * a_tick, unlimited, cycle / clock.modulus);
 }
 
 const makes = (machine: MachineTraits, item: ItemRef) => machine.yield.results.some(result => sameItem(result.item, item));
@@ -68,19 +83,18 @@ const alike = (a: MachineTraits, b: MachineTraits) => a.yield.results.length ===
     && a.production.inputs.every(it => b.production.inputs.some(other => sameItem(other.item, it.item) && other.per_craft === it.per_craft));
 
 /**
- * The crafts a second that each machine makes at least where the build makes its target, by entity id. What the machines
- * like it can make at full speed is taken off, since they can make up for it. A machine is left out where the target can be
- * made with fewer of its crafts than planned: its product can come from another recipe or from a belt, or goes elsewhere.
+ * The machines that the target needs crafts of, those that can stand in for each other together. A machine is left out where
+ * the target can be made with fewer crafts than planned: its product can come from another recipe or from a belt, or goes elsewhere.
  */
-function neededCrafts(config: Config, traits: ConfigTraits): Map<string, number> {
+function neededMachines(config: Config, traits: ConfigTraits): AlikeMachines[] {
     // an item that is destroyed can be brought to any machine that takes it
-    if (config.setpoint.counts === "destroyed") return new Map();
+    if (config.setpoint.counts === "destroyed") return [];
     let planned: Map<string, number>;
     try {
         planned = new Map(computeMachineTargetRates(config).map(it => [EntityId.forMachine(it.machine_id).id, it.output_rate_per_second]));
     } catch {
         // a build whose rates cannot be planned on their own: what it needs is not known
-        return new Map();
+        return [];
     }
     const nodes = Object.values(traits);
     const machines = nodes.filter(it => it.kind === "machine");
@@ -115,12 +129,52 @@ function neededCrafts(config: Config, traits: ConfigTraits): Map<string, number>
             return taker !== undefined && taker.production.inputs.some(it => sameItem(it.item, product)) && follows(taker);
         });
     };
-    return new Map(machines.filter(follows).flatMap(machine => {
+    const seen = new Set<string>();
+    return machines.filter(follows).flatMap(machine => {
+        if (seen.has(machine.entity)) return [];
         const like = machines.filter(it => makes(it, machine.yield.results[0].item));
-        const total = like.reduce((sum, it) => sum + (planned.get(it.entity) ?? 0), 0);
-        const others = like.reduce((sum, it) => it === machine ? sum : sum + decimalOf(it.yield.results[0].per_second), 0);
-        return total > others ? [[machine.entity, (total - others) / machine.yield.results[0].expected_per_craft] as const] : [];
-    }));
+        like.forEach(it => seen.add(it.entity));
+        return [{ machines: like, crafts_per_second: like.reduce((sum, it) => sum + (planned.get(it.entity) ?? 0), 0) / machine.yield.results[0].expected_per_craft }];
+    });
+}
+
+/** A place where items go into a machine or out of it, with what moves them there and how many of them a craft takes or makes */
+interface Passage {
+    /** The items, which tell the same place at machines that are alike */
+    key: string;
+    movers: readonly Mover[];
+    per_craft: number;
+}
+
+const sumOf = (movers: readonly Mover[], of: "limit" | "unlimited") => movers.reduce((total, it) => total + (it[of] ?? Infinity), 0);
+
+/**
+ * Where machines that are alike cannot make the crafts needed of them, since the user's windows hold back what serves them.
+ * Each machine makes at most what its own crafting speed and its passages let through, and is asked for what the others
+ * cannot make up. First each kind of passage on its own; where none is short alone, the narrowest of each machine together.
+ */
+function shortPassages(machines: readonly { most_crafts: number; passages: readonly Passage[] }[], crafts: number): Shortage[] {
+    const most = (passage: Passage | undefined, of: "limit" | "unlimited", most_crafts: number) =>
+        passage === undefined ? most_crafts : Math.min(most_crafts, sumOf(passage.movers, of) / passage.per_craft);
+    const total = (values: readonly number[]) => values.reduce((sum, it) => sum + it, 0);
+    /** The shortages where each machine is held to one of its passages, if to any */
+    const shortOf = (held: readonly (Passage | undefined)[]): Shortage[] => {
+        const made = machines.map((it, index) => most(held[index], "limit", it.most_crafts));
+        const with_no_windows = machines.map((it, index) => most(held[index], "unlimited", it.most_crafts));
+        // inserters that are too slow with no enable windows are another cause
+        if (total(made) >= crafts * (1 - SAME) || total(with_no_windows) < crafts * (1 - SAME)) return [];
+        const blamed = held.map((it, index) => it !== undefined && made[index] < with_no_windows[index] * (1 - SAME) ? it : undefined);
+        return [...new Set(blamed.flatMap(it => it?.key ?? []))].map(key => {
+            const here = blamed.flatMap(it => it?.key === key ? [it] : []);
+            const others = total(made.filter((_, index) => blamed[index]?.key !== key));
+            const movers = here.flatMap(it => it.movers);
+            return { movers, limit: sumOf(movers, "limit"), need: (crafts - others) * here[0].per_craft };
+        });
+    };
+    const keys = new Set(machines.flatMap(it => it.passages.map(passage => passage.key)));
+    const alone = [...keys].flatMap(key => shortOf(machines.map(it => it.passages.find(passage => passage.key === key))));
+    return alone.length > 0 ? alone : shortOf(machines.map(({ passages, most_crafts }) => passages.reduce<Passage | undefined>((narrowest, it) =>
+        most(it, "limit", most_crafts) < most(narrowest, "limit", most_crafts) ? it : narrowest, undefined)));
 }
 
 /**
@@ -133,7 +187,6 @@ function shortagesOf(config: Config, cycle: number): Shortage[] {
     const clocks = ownWindowClocks(config, cycle);
     if (clocks.size === 0) return [];
     const traits = traitsOf(config);
-    const crafts = neededCrafts(config, traits);
     const inserters = config.inserters.flatMap((it, index) => {
         const id = EntityId.forInserter(it.id ?? index + 1).id, node = traits[id];
         return node?.kind !== "inserter" || node.hand.by_item.length === 0 ? []
@@ -150,40 +203,51 @@ function shortagesOf(config: Config, cycle: number): Shortage[] {
     const carries = (it: typeof movers[number], item: ItemRef) => it.items.some(other => sameItem(other, item));
     const placed = (target: string, item: ItemRef) => machines.some(it => it.placement?.target === target && makes(it, item));
 
-    const found: Shortage[] = [];
-    /** Compares what an end needs of its items, one by one and as each mover carries them together, with what brings them or takes them away */
-    const compare = (there: typeof movers, needs: readonly { item: ItemRef; amount: number }[]) => {
+    /** The passages of an end for its items: one by one, and as each mover carries them together */
+    const passagesOf = (there: typeof movers, needs: readonly { item: ItemRef; amount: number }[], side: string): Passage[] => {
+        const passages = new Map<string, Passage>();
         for (const set of [...needs.map(it => [it]), ...there.map(it => needs.filter(need => carries(it, need.item)))]) {
             const group = there.filter(it => set.some(need => carries(it, need.item))).map(it => it.mover);
-            const sum = (of: "limit" | "unlimited") => group.reduce((total, it) => total + (it[of] ?? Infinity), 0);
-            const need = set.reduce((total, it) => total + it.amount, 0), limit = sum("limit");
-            // inserters that are too slow with no enable windows are another cause
-            if (group.some(it => it.own_windows) && limit < need * (1 - SAME) && sum("unlimited") >= need * (1 - SAME)) found.push({ movers: group, limit, need });
+            const key = `${side} ${set.map(it => itemLabel(it.item)).join()}`;
+            // what nothing brings, such as a fluid, is not known to be short
+            if (group.length > 0) passages.set(key, { key, movers: group, per_craft: set.reduce((sum, it) => sum + it.amount, 0) });
         }
+        return [...passages.values()];
     };
+    const found: Shortage[] = [];
     const chest_needs = new Map<number, { item: ItemRef; amount: number }[]>();
-    for (const machine of machines) {
-        const made = (crafts.get(machine.entity) ?? 0) * cycle / 60, id = machineId(machine);
-        if (made === 0) continue;
-        const bringing = movers.filter(it => at(it.sink, "machine", id));
-        const needs = machine.production.inputs.map(it => ({ item: it.item, amount: it.per_craft * made })).filter(it => !placed(machine.entity, it.item));
-        compare(bringing, needs);
-        for (const need of needs) {
-            const from = bringing.filter(it => carries(it, need.item)).map(it => it.source);
-            const chest = from[0];
-            if (chest?.type !== "chest" || !from.every(it => at(it, "chest", chest.id))) continue;
-            const held = chest_needs.get(chest.id) ?? [], same = held.find(it => sameItem(it.item, need.item));
-            if (same === undefined) chest_needs.set(chest.id, [...held, { ...need }]);
-            else same.amount += need.amount;
-        }
-        const [product] = machine.yield.results;
-        if (product.product_kind !== "fluid" && machine.placement === null) {
-            compare(movers.filter(it => at(it.source, "machine", id)), [{ item: product.item, amount: product.expected_per_craft * made }]);
+    for (const { machines: like, crafts_per_second } of neededMachines(config, traits)) {
+        const crafts = crafts_per_second * cycle / 60;
+        if (crafts === 0) continue;
+        const inputs = like[0].production.inputs;
+        const ends = like.map(machine => ({ machine, most_crafts: decimalOf(machine.yield.results[0].per_second) / machine.yield.results[0].expected_per_craft * cycle / 60,
+            bringing: movers.filter(it => at(it.sink, "machine", machineId(machine))) }));
+        found.push(...shortPassages(ends.map(({ machine, most_crafts, bringing }) => {
+            const [product] = machine.yield.results;
+            // in the order of one machine's inputs at each of them, for the keys
+            const needs = inputs.filter(it => !placed(machine.entity, it.item)).map(it => ({ item: it.item, amount: it.per_craft }));
+            return { most_crafts, passages: [...passagesOf(bringing, needs, "in"), ...(product.product_kind === "fluid" || machine.placement !== null ? []
+                : passagesOf(movers.filter(it => at(it.source, "machine", machineId(machine))), [{ item: product.item, amount: product.expected_per_craft }], "out"))] };
+        }), crafts));
+        for (const input of inputs) {
+            // the chest that a machine gets all of the item from, if it gets it from one
+            const chests = ends.map(({ machine, bringing }) => {
+                const from = bringing.filter(it => carries(it, input.item)).map(it => it.source), chest = from[0];
+                return !placed(machine.entity, input.item) && chest?.type === "chest" && from.every(it => at(it, "chest", chest.id)) ? chest.id : null;
+            });
+            for (const chest of new Set(chests.filter(it => it !== null))) {
+                const others = ends.reduce((sum, it, index) => chests[index] === chest ? sum : sum + it.most_crafts, 0);
+                const amount = Math.max(0, crafts - others) * input.per_craft;
+                const held = chest_needs.get(chest) ?? [], same = held.find(it => sameItem(it.item, input.item));
+                if (same === undefined) chest_needs.set(chest, [...held, { item: input.item, amount }]);
+                else same.amount += amount;
+            }
         }
     }
     for (const [id, needs] of chest_needs) {
         if (config.chests?.find(it => it.id === id)?.type === "infinity-chest") continue;
-        compare(movers.filter(it => at(it.sink, "chest", id)), needs.filter(it => !placed(EntityId.forChest(id).id, it.item)));
+        const passages = passagesOf(movers.filter(it => at(it.sink, "chest", id)), needs.filter(it => it.amount > 0 && !placed(EntityId.forChest(id).id, it.item)), "in");
+        found.push(...shortPassages([{ most_crafts: Infinity, passages }], 1));
     }
     return found;
 }
@@ -198,7 +262,7 @@ export function ownWindowsShort(config: Config, cycle: number, build: BuildToNam
     // the same inserters can fall short of one item and of several: said once, for the widest gap
     const by_names = new Map<string, Shortage & { own: readonly string[] }>();
     for (const shortage of shortagesOf(config, cycle)) {
-        const own = [...new Set(shortage.movers.filter(it => it.own_windows).map(it => it.id))].sort();
+        const own = [...new Set(shortage.movers.filter(it => it.held_back).map(it => it.id))].sort();
         const key = own.join(), before = by_names.get(key);
         if (before === undefined || shortage.limit / shortage.need < before.limit / before.need) by_names.set(key, { ...shortage, own });
     }
@@ -208,8 +272,9 @@ export function ownWindowsShort(config: Config, cycle: number, build: BuildToNam
         const inserters = numbers(own, "inserter:"), drills = numbers(own, "drill:");
         const names = listedInText([...(inserters.length > 0 ? [insertersInSentence(inserters, build).text] : []), ...drills.map(id => theName(drillNameInText(id, build)))]);
         const others = movers.length > own.length ? ", together with what else moves the same items there," : "";
+        const on_average = movers.some(it => it.mean) ? " on average" : "";
         return `Your own enable windows give ${names} too little time in this clock. In the ${figure(cycle)} ticks of the clock, `
-            + `${own.length > 1 ? "they" : "it"}${others} can move at most ${figure(limit)} items, and the target needs ${figure(need)}.`;
+            + `${own.length > 1 ? "they" : "it"}${others} can move at most ${figure(limit)} items${on_average}, and the target needs ${figure(need)}.`;
     }).join(" ");
     const all = new Set([...by_names.values()].flatMap(it => it.own));
     const kinds = new Set([...all].map(id => id.split(":")[0]));
