@@ -4,7 +4,7 @@
   "group": "fluid",
   "name": "iron-sweep-110-standard-plate-arm",
   "config_sha256": "21ea2badc6889ad4d7bd6a4d70e7c4393f497938e384d85a176e5ce67dc1589d",
-  "job_results_sha256": "4fbb4894b285e06ab0e558577290e054233536c9ef154568346bdcdb06c3c09c",
+  "job_results_sha256": "87b01dff5d372373eb3acf8e8afd2ede6afa77c9e1d9dffc9aed155038e2e758",
   "selected": "takt_batches_observed",
   "selected_windows": {
     "inserter:2": "2-15,1802-1815,3602-3615,5402-5415",
@@ -12,6 +12,6 @@
     "inserter:3": "1-7172"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "unstable", "holds": false, "rate": 22.833333333333332, "supply": null, "window_cycle_ticks": 7200, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "614e97b387f161b91a5975d612ef8e77063f1e37d1c589243a5ee1942db5ed03", "windows_sha256": "2bd62cb926201713099a7fd1f434739d604a89189809b32b0f51be4569785f64", "results_sha256": "6f3d17751e8c8c39d0a7b463b67fcf45a3d421ca754cbcfa11fd6d23c31b8caa"}
+    {"id": "takt_batches_observed", "verdict": "unstable", "holds": false, "rate": 22.833333333333332, "supply": null, "window_cycle_ticks": 7200, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "614e97b387f161b91a5975d612ef8e77063f1e37d1c589243a5ee1942db5ed03", "windows_sha256": "2bd62cb926201713099a7fd1f434739d604a89189809b32b0f51be4569785f64", "results_sha256": "39fe67b12a4a1e86d565b1a9b0f6bfd19c1aed3116ea7ca1bcafbc71a2d8c2aa"}
   ]
 }

@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: name the period of a clock and its output swings in a row (#1557)
+
+The names, the descriptions and the other texts of the clocks have new words. The results hash of a clock covers its texts. So all 106 jobs have a new `results_sha256` for each of their 524 clocks, and no selected clock moved. The clock hash, the windows, the verdict, the rate and the wakeups of every clock are the same.
+
+- All 106 jobs: only `results_sha256`, by the new words.
+- fluid-iron-sweep-110-standard-plate-arm and variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: also `job_results_sha256`, since it covers the text that says why the build is not stable, and that text has the new words.
+
 ## fix: choose the clock by its wakeups after the windows are shortened
 
 After it shortens the enable windows of the selected clock, the generator also shortens a few similar clocks of Coordinated Sources and takes the one with the fewest wakeups that passes the same checks. Seven jobs select another clock. Each has fewer wakeups a minute, is stable and keeps its rate. In each, one source got another setting. No other clock moved.
