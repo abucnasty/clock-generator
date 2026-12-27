@@ -112,12 +112,23 @@ export function ownWindowsOf(config: Pick<Config, 'inserters' | 'drills'>): { ty
     return [
         ...config.inserters.map(({ id, overrides }, index) => ({ type: 'inserter' as const, number: id ?? index + 1, control: overrides?.enable_control })),
         ...(config.drills?.configs ?? []).map(({ id, overrides }) => ({ type: 'drill' as const, number: id, control: overrides?.enable_control })),
-    ].flatMap(({ control, ...entity }) => control?.mode === EnableControlMode.CLOCKED ? [{ ...entity, control }] : []);
+    ].flatMap(({ control, ...entity }) => control?.mode === EnableControlMode.CLOCKED && !isClockOffControl(control) ? [{ ...entity, control }] : []);
 }
 
 const closedWindowsText = ({ type, number }: { type: 'inserter' | 'drill'; number: number }, window_cycle_ticks: number): string =>
     `${type === 'drill' ? 'Drill' : 'Inserter'} ${number} has its own enable windows, but none of them can open in the window cycle of ${formatRate(window_cycle_ticks)} ticks: `
     + `set a window within ticks 0 to ${Math.ceil(window_cycle_ticks) - 1}, or remove the enable windows.`;
+
+/** Marks the off form of a control that a clock makes for an inserter or drill of an unused machine: the clock keeps it off, the user did not give it */
+export const clock_off_control = Symbol("clockOffControl");
+
+/** A control of the clock's off form (`clock_off_control`) */
+export type ClockOffControl = EnableControlOverrideConfig & { readonly [clock_off_control]?: true };
+
+/** Whether a control is the clock's own off form, which no user's control can be */
+export function isClockOffControl(control: EnableControlOverrideConfig | undefined): boolean {
+    return (control as ClockOffControl | undefined)?.[clock_off_control] === true;
+}
 
 /** Refuses a build with an inserter or drill whose own enable windows never open in the window cycle that the user gives with them */
 export function assertOwnWindowsOpen(config: Pick<Config, 'inserters' | 'drills'>): void {

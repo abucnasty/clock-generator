@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "../data/item-ref";
 import type { Config } from "./schema";
 import type { SplitterFeed } from "./schema-entities";
 
@@ -19,4 +20,19 @@ export function remapSplitterFeeds<End extends { type: string; id: number }>(
         return inserter === undefined || belt === undefined ? [] : [{ ...feed, inserter, belt }];
     });
     return { ...source, ...(feeds.length > 0 && { splitter_feeds: feeds }) } as End;
+}
+
+/**
+ * Whether a splitter feed counts, as the core reads it (build/mod.rs `splitter_feeds`): the lane it names of the belt that its
+ * inserter takes from carries the item, and the feeder drops onto the other belt it names. `source_lanes` are the items of the
+ * lanes of the belt the inserter takes from, `feeder_sink` is the id of the feeder's sink ("belt:3").
+ */
+export function splitterFeedCounts(
+    feed: SplitterFeed,
+    source_belt_id: number,
+    source_lanes: readonly (ItemRef | null | undefined)[],
+    feeder_sink: string | undefined,
+): boolean {
+    const item = source_lanes[feed.lane - 1];
+    return item != null && sameItem(item, feed.item) && feed.belt !== source_belt_id && feeder_sink === `belt:${feed.belt}`;
 }

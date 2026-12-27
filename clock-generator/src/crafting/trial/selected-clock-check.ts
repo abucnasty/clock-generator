@@ -1,3 +1,4 @@
+import type { UnusedMachine } from '../sequence/unplanned-inserter-clock';
 import type { Config } from '../../config';
 import type { ChestConfig } from '../../config/schema';
 import type { Logger } from '../../common/logger';
@@ -90,6 +91,8 @@ export type LongerRunResult = Exclude<SelectedClockCheck<RatedClockLoss>, { answ
 export interface FinishedClock extends Omit<CheckedClock, "config" | "windows"> {
     clock_windows: SerializableClockWindows;
     wired_inserters: number[];
+    /** The machines that the target does not need; absent where there are none */
+    unused_machines?: UnusedMachine[];
     /** The output swings and crafting cycles the clock is verified on (`verificationPlanningConfigOf`) */
     planned: { terminal_swing_count?: number; lcm?: number };
 }
@@ -112,6 +115,7 @@ export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "res
         expected_output_items: result.stability_check.expected_output_items,
         swings: fractionalSwingsOf(result.output_cycle_plan, rounded === undefined ? exact_ticks : undefined),
         wired_inserters: (subtick ?? result).schedule.inserter_combinators.flatMap(decider => decider.inserter_ids),
+        ...(result.unused_machines !== undefined && { unused_machines: result.unused_machines }),
         planned: { ...(terminal_swing_count !== undefined && { terminal_swing_count }), ...(lcm !== undefined && { lcm }) },
         ...(result.output_witness !== undefined && { witness_decider_order: true }),
     };
@@ -122,9 +126,9 @@ export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "res
  * answer; an error of the generator itself is thrown.
  */
 export function checkFinishedClock(config: Config, clock: FinishedClock, logger: Logger, report?: (done: number, of: number) => void): SelectedClockCheck<RatedClockLoss> {
-    const { clock_windows, wired_inserters, planned, ...rest } = clock;
+    const { clock_windows, wired_inserters, unused_machines, planned, ...rest } = clock;
     const wired = new Set(wired_inserters.map(id => `inserter:${id}`));
-    const build = withTrialWiring({ ...config, overrides: { ...config.overrides, ...planned } }, () => wired);
+    const build = withTrialWiring({ ...config, overrides: { ...config.overrides, ...planned } }, () => wired, unused_machines);
     let check: SelectedClockCheck;
     try {
         check = checkSelectedClock({ ...rest, config: build, windows: windowMap(clock_windows) }, logger, report);
