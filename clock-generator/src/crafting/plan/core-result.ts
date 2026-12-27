@@ -58,12 +58,13 @@ export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: 
 /**
  * The output belt of a run of the copies as its readers read it (shared-lane-verdict.ts `joinFullOf`, `joinWaitsOf`,
  * `outputSwingsOf`: `hands` and `held`), from the core's `copies.output_belt` (`{hands: [[copy, [{arrival,
- * last, stacks}, ...]], ...]}`, copies in the order each first had a hand done). `up_to`: only the hands done by that tick (the
+ * last, stacks, free_span?}, ...]], ...]}`, copies in the order each first had a hand done). `up_to`: only the hands done by that tick (the
  * belt as it stood at an end of a ladder run, which the core runs on past); a copy with none then is left out, as TypeScript's
- * Map has no copy before its first hand. `held` is `OutputBeltRun.held` on the hand's stacks (`freeSpanOf`).
+ * Map has no copy before its first hand. `held` is `OutputBeltRun.held` on the hand's own `free_span`, or on its stacks (`freeSpanOf`)
+ * where it has none.
  */
 export function outputBeltOf(member: unknown, up_to?: number): OutputBeltRun {
-    const hand = z.object({ arrival: z.coerce.number(), last: z.coerce.number(), stacks: z.coerce.number() });
+    const hand = z.object({ arrival: z.coerce.number(), last: z.coerce.number(), stacks: z.coerce.number(), free_span: z.coerce.number().optional() });
     const rows = z.object({ hands: z.array(z.tuple([z.coerce.number(), z.array(hand)])) }).parse(member);
     const hands = new Map<number, OutputHand[]>();
     for (const [copy, list] of rows.hands) {
@@ -72,7 +73,7 @@ export function outputBeltOf(member: unknown, up_to?: number): OutputBeltRun {
     }
     const free_spans = new Map<number, number>();
     const held = (hand: OutputHand): boolean => {
-        let free = free_spans.get(hand.stacks);
+        let free = hand.free_span ?? free_spans.get(hand.stacks);
         if (free === undefined) {
             free = freeSpanOf(hand.stacks);
             free_spans.set(hand.stacks, free);

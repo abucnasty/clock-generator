@@ -74,8 +74,11 @@ const DropTileSchema = strictObject({
     underground: z.enum(["entrance", "exit"]).describe("The underground belt entity the output inserter drops onto: entrance or exit."),
     inserter: z.enum(["beside", "upstream", "downstream"]).describe("Where the output inserter stands: beside the entity, or in line with the belt, "
         + "upstream or downstream of it."),
+    tunnel_tiles: z.number().int().nonnegative().optional().describe("The tiles between the underground entrance and its exit, 0 where they stand next to each other. "
+        + "With 2 tiles or more, a hand that drops from beside or from upstream onto an empty lane puts its first four stacks down after 0, 1, 3 and 5 ticks. "
+        + "With fewer tiles, or without this value, the ticks are 0, 1, 2 and 4."),
 });
-/** The underground end that an output inserter drops onto, and where the inserter stands */
+/** The underground end that an output inserter drops onto, where the inserter stands, and the length of an entrance's tunnel */
 export type DropTile = z.infer<typeof DropTileSchema>;
 
 const PointSchema = strictObject({
@@ -532,6 +535,9 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
             }
             if (point.drop === undefined && point.drop_tile !== undefined) {
                 shape.push({ ...BETWEEN_FIELDS, path, message: "`drop_tile` is the underground entrance or exit a copy's output inserter drops onto: state it with `drop` only." });
+            }
+            if (point.drop_tile?.underground === "exit" && point.drop_tile.tunnel_tiles !== undefined) {
+                shape.push({ ...BETWEEN_FIELDS, path, message: "`tunnel_tiles` is the number of tiles between an underground entrance and its exit: state it with an `underground` of \"entrance\" only." });
             }
             if (point.side_load === undefined && point.layout !== undefined) {
                 shape.push({ ...BETWEEN_FIELDS, path, message: "`layout` is the tile that takes a side load: state it with `side_load` only." });

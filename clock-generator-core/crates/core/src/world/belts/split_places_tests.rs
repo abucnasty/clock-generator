@@ -263,3 +263,11 @@ fn the_build_of_output_lines_has_the_places_of_its_lanes() {
     assert_eq!(splits(&["b", "b", "b+d", "b", "b", "b", "b", "loader"]), Some(vec![2 * BELTS + 128]));
     assert_eq!(splits(&["b", "b", "b+d", "b", "b", "in", "b", "loader"]), None);
 }
+
+/// Recorded for a drop: 0 and 1 (no split at the entrance), 2, 3, 4, 6, 8 and 9. 5, 7 and 10 are a conclusion, not a recording
+#[test]
+fn a_drop_splits_an_entrance_from_the_shortest_recorded_length_on() {
+    assert_eq!([0, 1].map(drop_splits_entrance), [false; 2]);
+    assert_eq!([2, 3, 4, 6, 8, 9].map(drop_splits_entrance), [true; 6], "recorded");
+    assert_eq!([5, 7, 10].map(drop_splits_entrance), [true; 3], "a conclusion");
+}
