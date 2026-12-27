@@ -103,6 +103,58 @@ describe('the previews of an inserter on a clock of its own', () => {
     });
 });
 
+describe('an inserter that the blueprint gives no combinator', () => {
+    const lineAt = (tick: number) => {
+        fireEvent.change(screen.getByLabelText('Tick'), { target: { value: String(tick) } });
+        return text('[data-on-now]');
+    };
+    it('is on at every tick, in the chart, the line and the previews, and the chart says why', () => {
+        const clock = clockOf({ install: { book: false, wiring: [], drills: [], lines: {} } });
+        show(page([clock]));
+        expect(bars()).toEqual(['Always on, ticks 0–119']);
+        expect(text('[data-row="inserter:1"]')).toContain('Not on the clock, so not wired.');
+        for (const tick of [5, 30]) expect(lineAt(tick)).toContain('Inserters 1');
+    });
+    it('is in the count of enabled inserters at every tick', () => {
+        const two: Config = { ...build, inserters: [build.inserters[0], { ...build.inserters[0], id: 2, ...position(9.5) }] };
+        const windows = [{ start: 0, end: 9 }];
+        const enabledAt = (wiring: number[][]) => {
+            const { unmount } = show(page([clockOf({ clockWindows: { 'inserter:1': windows, 'inserter:2': windows },
+                install: { book: false, wiring, drills: [], lines: {} } })], { config: two }));
+            const counts = [5, 30].map(tick => { lineAt(tick); return screen.getByText(/^\d+ enabled$/).textContent!.trim(); });
+            unmount();
+            return counts;
+        };
+        expect(enabledAt([[1, 2]])).toEqual(['2 enabled', '0 enabled']);
+        expect(enabledAt([[1]])).toEqual(['2 enabled', '1 enabled']);
+    });
+    it('has the windows of the plan in a recording of the plan', async () => {
+        vi.spyOn(client, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
+        show(page([clockOf({ install: { book: false, wiring: [], drills: [], lines: {} } })]));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Activity' })); });
+        expect(lineAt(30)).toContain('Inserters 1');
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Plan' })); });
+        expect(lineAt(30)).toBe('On at tick 30: none');
+    });
+    it('names the compared clock that leaves it on', () => {
+        show(page([clockOf({ id: 'a' }), clockOf({ id: 'b', install: { book: false, wiring: [], drills: [], lines: {} } })]));
+        fireEvent.click(document.querySelector('[data-rail-compare]')!);
+        expect(text('[data-always-on-reason]')).toBe('#2: Not on the clock, so not wired.');
+    });
+    it('keeps its own row beside another that is always on for another reason', () => {
+        const two: Config = { ...build, inserters: [build.inserters[0], { ...build.inserters[0], id: 2, ...position(9.5) }] };
+        show(page([clockOf({ install: { book: false, wiring: [], drills: [], lines: {} } })], { config: two }));
+        expect(text('[data-row="inserter:1"]')).toContain('Not on the clock, so not wired.');
+        expect(text('[data-row="inserter:2"]')).not.toContain('Not on the clock');
+    });
+    it('keeps its windows in a saved clock without a wiring list', () => {
+        show(page([clockOf({ install: undefined })]));
+        expect(bars()).toEqual(['On (window 0–9), ticks 0–9']);
+        expect(lineAt(30)).toBe('On at tick 30: none');
+        expect(document.body.textContent).not.toContain('Not on the clock');
+    });
+});
+
 describe('mining drills in the enabled entities', () => {
     const clock = clockOf({ clockWindows: { 'inserter:1': [{ start: 0, end: 9 }], 'drill:1': [{ start: 5, end: 19 }] } });
     const at = (tick: number) => {

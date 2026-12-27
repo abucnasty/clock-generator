@@ -44,7 +44,7 @@ type OutputCount = Pick<ClockAlternativeView, 'counts' | 'terminalSwingCount' | 
 /** The equal parts of the period, one for each group of output swings in a row */
 const partsOf = (clock: Pick<OutputCount, 'cycleTicks' | 'simulationDurationTicks'>) => Math.round(clock.simulationDurationTicks / clock.cycleTicks);
 
-/** "4 output swings", or "4–10 output swings" where the machines differ */
+/** "4", or "4–10" where the machines differ */
 function countRangeText(counts: readonly number[]): string {
     const min = Math.min(...counts), max = Math.max(...counts);
     return min === max ? formatNumberText(max) : `${formatNumberText(min)}–${formatNumberText(max)}`;
@@ -54,7 +54,7 @@ function countRangeText(counts: readonly number[]): string {
  * The output swings in a row of every output machine, from its swings in one period and the parts of the period: "3", "4–10"
  * for machines of unequal speed, and "3–4" for a machine that makes 25/8 in a part on average
  */
-export function swingsInARowRange(by_machine: readonly number[], parts: number): string {
+function swingsInARowRange(by_machine: readonly number[], parts: number): string {
     return countRangeText(by_machine.flatMap(swings => {
         const in_a_part = Number((swings / parts).toFixed(6));
         return [Math.max(1, Math.floor(in_a_part)), Math.max(1, Math.ceil(in_a_part))];

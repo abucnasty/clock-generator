@@ -66,10 +66,10 @@ function Results({ alternatives, recommended_index, initial_index, swing_backoff
     return <ResultsProvider {...props}>{children}</ResultsProvider>;
 }
 
-/** With nothing to wire: the install dialog, closed, reads it */
+/** With its one inserter wired, as the timeline reads it, and nothing else for the install dialog, closed */
 const withInstall = (clock: ClockAlternativeView): ClockAlternativeView => ({
     ...clock, stateTransitionHistory: { total_duration_ticks: clock.simulationDurationTicks, entities: [], reasons: [] },
-    clockWindows: { 'inserter:1': [{ start: 2, end: 4 }] }, install: { book: false, wiring: [], drills: [], lines: {} } });
+    clockWindows: { 'inserter:1': [{ start: 2, end: 4 }] }, install: { book: false, wiring: [[1]], drills: [], lines: {} } });
 
 function results(alternatives: ClockAlternativeView[], recommended_index: number | null, initial_index: number,
     swing_backoff_report: Simulation['swing_backoff_report'] = null, judged_start?: 'cold', fixture?: FixtureProps) {

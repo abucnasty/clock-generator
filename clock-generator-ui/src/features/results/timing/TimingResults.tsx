@@ -51,6 +51,7 @@ import { ticks as ticksText, tiledRows, type CompareTags, type Missed } from './
 import { diagnosticsNoteOf } from '@/utils/diagnostics';
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
 import { outputSwingDetail, outputSwingText, outputSwingTile, windowCycleTicksOf } from '@/utils/swingCounts';
+import { wiredWindowsOf } from '@/utils/wiredWindows';
 import { enabledNumbers, enabledText, groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { max_decimals: 2 });
@@ -230,9 +231,9 @@ interface TimingResultsProps {
 
 const swatch = (background: string, extra: object = {}) => <Box sx={{ width: 18, height: 10, borderRadius: '2px', background, flexShrink: 0, ...extra }} />;
 
-function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { start: number; end: number }) {
+function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { start: number; end: number }, mode: 'clock' | 'plan') {
     const ids = rows.filter(row => row.kind !== 'machine').map(row => row.id);
-    return enableChanges(ids, clock.clockWindows, windowCycleTicksOf(clock), range, clock.inserterClocks);
+    return enableChanges(ids, wiredWindowsOf(clock, mode), windowCycleTicksOf(clock), range, clock.inserterClocks);
 }
 
 function currentAt(changes: EnableChange[], tick: number) {
@@ -301,12 +302,12 @@ export function TimingResults(props: TimingResultsProps) {
     const data_view = view === 'cycles' || view === 'flow' ? 'windows' : view;
     const rows_a = useMemo(() => {
         if (!A) return [];
-        return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a), windowCycleTicksOf(A), domain);
-    }, [A, data_view, config, styles, rec_a, itemLabel, known, no_rec_a, domain]);
+        return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a, mode), windowCycleTicksOf(A), domain);
+    }, [A, data_view, config, styles, rec_a, itemLabel, known, no_rec_a, mode, domain]);
     const rows_b = useMemo(() => {
         if (!B) return null;
-        return new Map(tiledRows(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known, no_rec_b), windowCycleTicksOf(B), domain).map(row => [row.id, row]));
-    }, [B, data_view, config, styles, rec_b, itemLabel, known, no_rec_b, domain]);
+        return new Map(tiledRows(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known, no_rec_b, mode), windowCycleTicksOf(B), domain).map(row => [row.id, row]));
+    }, [B, data_view, config, styles, rec_b, itemLabel, known, no_rec_b, mode, domain]);
     const groups = useMemo(() => groupRows(rows_a, group_by, itemLabel), [rows_a, group_by, itemLabel]);
     const missed = useMemo(() => missedOf(A), [A]);
     const missed_b = useMemo(() => missedOf(B), [B]);
@@ -352,8 +353,8 @@ export function TimingResults(props: TimingResultsProps) {
         return () => window.removeEventListener('keydown', keys);
     }, [active, compare_id, end]);
 
-    const changes = useMemo(() => A ? changesFor(rows_a, A, domain) : [], [A, domain, rows_a]);
-    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain) : [], [B, domain, rows_b]);
+    const changes = useMemo(() => A ? changesFor(rows_a, A, domain, mode) : [], [A, domain, rows_a, mode]);
+    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain, mode) : [], [B, domain, rows_b, mode]);
     const pin = useCallback((entity: typeof pinned) => { setPinned(entity); setHover(null); }, [setPinned, setHover]);
     // stable across renders, so the memoized rail keeps its cards while the playhead moves
     const selectClock = useEventCallback((index: number) => {
@@ -390,7 +391,8 @@ export function TimingResults(props: TimingResultsProps) {
     const drills = rows_a.some(row => row.kind === 'drill');
     const overview = { changes, current, drills, tag: tags?.a };
     const on_now = current?.on ?? NONE_ON;
-    const always_on = on_now.filter(id => A.clockWindows[id] === undefined && !A.inserterClocks?.[id]?.own_clock);
+    const wired_windows = wiredWindowsOf(A, mode);
+    const always_on = on_now.filter(id => wired_windows[id] === undefined && !A.inserterClocks?.[id]?.own_clock);
     const on_now_b = currentAt(changes_b, tick)?.on ?? NONE_ON;
     const failing = tests.filter(box => box.state === 'failed' || box.state === 'error');
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
