@@ -317,8 +317,9 @@ impl OutputBelt {
             Some(near) if front.is_some() && front == near.stands => return false,
             _ => {}
         }
-        // no recording shows a near stack behind one that a loader takes: from where it can be taken in this tick, the lane moves line by line
-        if self.lines[last].end == End::Loader && self.front_on_path(last).is_some_and(|front| front.position < LOADER_TAKE_POSITION + STEP) {
+        // no recording shows a near stack behind one that a loader takes: from where it can be taken in this tick, also by a loader that opens,
+        // the lane moves line by line
+        if matches!(self.lines[last].end, End::Loader | End::Opening) && self.front_on_path(last).is_some_and(|front| front.position < LOADER_TAKE_POSITION + STEP) {
             return false;
         }
         let splits = std::sync::Arc::clone(&self.ends.splits);

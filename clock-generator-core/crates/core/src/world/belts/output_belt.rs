@@ -286,9 +286,8 @@ impl OutputBelt {
         if !self.move_close_path(self.order[k]) {
             return k;
         }
-        // a lane's lines stand one after the other in the order, its last line first
-        let lines = self.order[k + 1..].iter().take_while(|&&l| self.lines[l].feeds.is_some()).count();
-        k + 1 + lines
+        // a lane's lines stand one after the other in the order, its last line first; behind them can stand another feeder of its receiver
+        k + std::iter::successors(Some(self.order[k]), |&l| self.lines[l].ups.first().copied()).count()
     }
 
     fn move_event_line(&mut self, l: usize) {

@@ -37,13 +37,13 @@ impl OutputBelt {
             }
             insert(&mut self.lines[line], JoinStack { id, position });
         }
-        let mut moved = false;
+        let mut moved = vec![];
         for k in 0..self.order.len() {
             let line = self.order[k];
             if self.lines[line].feeds.is_none() {
-                moved = self.oracle_move_pieces(line);
+                moved.extend(self.oracle_move_pieces(line));
             }
-            if !moved {
+            if !moved.contains(&line) {
                 self.oracle_move_line(line);
             }
         }
@@ -60,10 +60,10 @@ impl OutputBelt {
         }
     }
 
-    /// The whole lane that ends with line `last` by its pieces, where a piece has a near gap; else false, and it moves line by line.
+    /// The whole lane that ends with line `last` by its pieces, where a piece has a near gap; else it moves line by line. Gives the lines it moved.
     /// It asks no list of lanes and leaves out no piece, so that it holds the movement of close_stacks.rs to the rule
-    fn oracle_move_pieces(&mut self, last: usize) -> bool {
-        let Some(Some(places)) = self.ends.splits.get(last).cloned() else { return false };
+    fn oracle_move_pieces(&mut self, last: usize) -> Vec<usize> {
+        let Some(Some(places)) = self.ends.splits.get(last).cloned() else { return vec![] };
         let receiver = self.lines[last].side.map(|(receiver, _)| receiver);
         // every stack with its line, at its way to the lane's end
         let mut stacks: Vec<(usize, JoinStack)> = vec![];
@@ -71,7 +71,7 @@ impl OutputBelt {
         loop {
             let line = path[path.len() - 1];
             if receiver == Some(line) || self.lines[line].ups.len() > 1 {
-                return false;
+                return vec![];
             }
             stacks.extend(self.lines[line].stacks.iter().map(|s| (line, JoinStack { position: s.position + offset, ..s })));
             offset += self.lines[line].length;
@@ -81,17 +81,17 @@ impl OutputBelt {
         let piece_of = |position: i64| places.iter().filter(|&&place| place <= position).count();
         let near = |w: &[(usize, JoinStack)]| w[1].1.position - w[0].1.position < GAP && piece_of(w[0].1.position) == piece_of(w[1].1.position);
         if !stacks.windows(2).any(near) || stacks[0].1.position < 0 {
-            return false;
+            return vec![];
         }
         let head = stacks[0].1;
         let loader = self.lines[last].end == End::Loader;
         // a near stack behind one that the loader may take in this tick is not recorded
-        if loader && head.position < LOADER_TAKE_POSITION + STEP {
-            return false;
+        if (loader || self.lines[last].end == End::Opening) && head.position < LOADER_TAKE_POSITION + STEP {
+            return vec![];
         }
         let leaves = !loader && receiver.is_some() && head.position < STEP && self.land(last, head);
         if !loader && !leaves && stacks.iter().enumerate().all(|(i, s)| s.1.position <= if i == 0 { 0 } else { stacks[i - 1].1.position + GAP }) {
-            return false;
+            return vec![];
         }
         let end = (!loader).then_some(0);
         let mut moved: Vec<JoinStack> = vec![];
@@ -123,7 +123,7 @@ impl OutputBelt {
             }
             self.lines[path[at]].stacks.push(JoinStack { position: to.position - start, ..to });
         }
-        true
+        path
     }
 
     /// join-model.ts `move`

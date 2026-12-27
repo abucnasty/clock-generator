@@ -370,21 +370,23 @@ export class JoinModel {
 
     /** The lines of a lane stand one after the other in the order, its last line first */
     private moveAll(): void {
-        let moved = false;
+        // how many of the next lines have moved with their lane
+        let moved = 0;
         for (const line of this.order) {
             if (!line.feeds) moved = this.moveNearStacks(line);
-            if (!moved) this.move(line);
+            if (moved > 0) moved--;
+            else this.move(line);
         }
     }
 
-    /** Moves the lane that ends with line `last` as a whole, where a piece of it has two stacks nearer than GAP; else false */
-    private moveNearStacks(last: Line): boolean {
+    /** Moves the lane that ends with line `last` as a whole, where a piece of it has two stacks nearer than GAP. Gives how many lines it moved, 0 where the lane moves line by line */
+    private moveNearStacks(last: Line): number {
         const cuts = this.pieces.get(last);
-        if (!cuts) return false;
+        if (!cuts) return 0;
         const lane: Line[] = [];
         for (let line: Line | undefined = last; line; line = line.ups[0]) {
             // a lane with two lines before one, or that leads back onto itself, moves line by line
-            if (line.ups.length > 1 || line === last.side?.receiver) return false;
+            if (line.ups.length > 1 || line === last.side?.receiver) return 0;
             lane.push(line);
         }
         const stacks: Stack[] = [];
@@ -394,9 +396,10 @@ export class JoinModel {
             offset += line.length;
         }
         const places = stacks.map(stack => stack.position);
-        if (!hasNearStacks(places, cuts) || places[0] < 0) return false;
-        // no recording shows a near stack behind one that a loader takes: from where it can be taken in this tick, the lane moves line by line
-        if (last.end === "loader" && places[0] < LOADER_TAKE_POSITION + STEP) return false;
+        if (!hasNearStacks(places, cuts) || places[0] < 0) return 0;
+        // no recording shows a near stack behind one that a loader takes: from where it can be taken in this tick, also by a loader that opens,
+        // the lane moves line by line
+        if ((last.end === "loader" || last.end === "opening") && places[0] < LOADER_TAKE_POSITION + STEP) return 0;
         const front: LaneFront = last.end === "loader" ? "free" : last.side && places[0] < STEP && this.land(last, stacks[0]) ? "leaves" : "stops";
         if (front === "leaves") stacks.shift();
         movedLane(places, front, cuts).forEach((position, index) => { stacks[index].position = position; });
@@ -406,7 +409,7 @@ export class JoinModel {
             line.stacks = stacks.filter(({ position }) => position >= from && position < to).map(({ id, position }) => ({ id, position: position - from }));
             start = to;
         });
-        return true;
+        return lane.length;
     }
 
     /**
