@@ -1619,6 +1619,10 @@ mod preflight_tests;
 #[path = "output_lines_model_tests.rs"]
 mod model_tests;
 
+#[cfg(test)]
+#[path = "output_belt_join_cells_tests.rs"]
+mod join_cells_tests;
+
 #[path = "output_swing_limit.rs"]
 pub(crate) mod swing_limit;
 
