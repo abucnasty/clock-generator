@@ -1,4 +1,4 @@
-import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
+import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
@@ -18,6 +18,7 @@ export type WorkerRequest =
     | TaskRequest
     | TightenSelectedRequest
     | CheckSelectedRequest
+    | NeighbourClocksRequest
     | TaktWitnessRequest
     | PricedProofRequest
     | QueryRequest
@@ -149,6 +150,13 @@ export interface TightenSelectedRequest extends GenerationRequest {
 export interface CheckSelectedRequest extends GenerationRequest {
     type: 'check-selected';
     clock: FinishedClock;
+}
+
+
+/** The step after that check: the clocks next to the settings Coordinated Sources ended on, with their windows shortened */
+export interface NeighbourClocksRequest extends GenerationRequest {
+    type: 'neighbour-clocks';
+    input: NeighbourClocksInput;
 }
 
 
@@ -310,6 +318,10 @@ export interface TaskCompletedResponse extends Completion {
     taskId: string;
     run: ClockAlternativeRunView | null;
     compositionParts?: CheckedGroupedPart[];
+    /** The settings the search of the per-branch clock's task ended on, for the step after the check of the selected clock */
+    sourcesEnd?: SourcesEnd;
+    /** The clocks of that step, in the order the planner names them by */
+    neighbours?: ClockAlternativeRunView[];
     /** Smaller Time Study trial produced by the `derived` task, placed after ordinary definitions and before composition. */
     smallerTimeStudy?: {
         run: ClockAlternativeRunView | null;

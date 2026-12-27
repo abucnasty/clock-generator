@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-15`
+## Format `maker-log-16`
+
+`maker-log-16` adds the events `neighbour` and `neighbour_outcome` and one key of `seconds.makers`, `neighbour-clocks`. The other events of `maker-log-15` are as they were.
 
 `maker-log-15` adds `belt` to `input` and `output` of a `ledger` row, and counts the wakeups by a belt. The other events of `maker-log-14` are as they were.
 
@@ -59,7 +61,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-15","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-16","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -234,6 +236,26 @@ A way that failed its margin check before it was offered is a `refused` part of 
 ```json
 {"job":"config-ACCUMULATOR_320","event":"part","part":"takt_batches_observed_swings_2","kind":"clock","window_cycle_ticks":972,"wake_ups":null,"verdict":"unstable","outcome":"excluded","reasons":[{"code":"not_stable","verdict":"unstable"}]}
 ```
+
+### `neighbour`, `neighbour_outcome`: the settings next to the end of Coordinated Sources
+
+After the check of the selected clock, the generator shortens the enable windows of the clocks next to the settings Coordinated Sources ended on
+([Clock candidates](../../docs/clock-candidates.md#coordinated-sources)). `neighbour` is one for each clock it tried, in the order it made them:
+
+| Field | Meaning |
+| --- | --- |
+| `source`, `part` | the source whose setting is another, and the part that gives it; both null for the end itself |
+| `count`, `wake_ups` | the wakeups a minute before and after its windows were shortened; `wake_ups` is null where it was dropped before that |
+| `outcome`, `reason` | `made`, or `dropped` with the code of the check that refused it |
+
+`neighbour_outcome` is one for each clock made, in the order the generator tried them, the fewest wakeups first:
+
+| Field | Meaning |
+| --- | --- |
+| `index` | its place among the clocks made |
+| `wake_ups` | its wakeups a minute with its windows shortened |
+| `outcome` | `taken`, `not_stable`, `not_fewer`, `falls_short` or `unanswered` (its longer run), or `ranked_after`: it is stable and has fewer wakeups, and only the ranking keeps the selected clock before it |
+| `reason` | with `ranked_after`: the key of the ranking that decided |
 
 ### `region_stagger`: the stagger proposals of a repeated group of machines, judged on the whole build
 

@@ -155,7 +155,7 @@ export function sourceObservations<T>(
         trials.set(key, trial);
         return trial;
     };
-    return { trialOf, get size() { return trials.size; } };
+    return { trialOf, known: (windows: SerializableClockWindows) => trials.get(partKey({ window_cycle_ticks, windows })), get size() { return trials.size; } };
 }
 
 /** The strategy of a way: the grouped hands rule makes every way, so each is Round-Robin Polling by the grouped hands construction */

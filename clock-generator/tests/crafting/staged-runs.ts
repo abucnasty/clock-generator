@@ -59,7 +59,7 @@ export function expectStagedParts(staged: StagedResult) {
     for (const entry of staged.pool) {
         const first = entry.provenance[0];
         expect(staged.manifest.some(row => row.pass === first.pass && row.slot === first.slot)
-            || ["per-branch", "region-layer", "takt-witness", "tighten-selected"].includes(first.slot), `a row for ${first.slot} in ${first.pass}`).toBe(true);
+            || ["per-branch", "region-layer", "takt-witness", "tighten-selected", "neighbour-clocks"].includes(first.slot), `a row for ${first.slot} in ${first.pass}`).toBe(true);
     }
     for (const row of staged.manifest) if (row.status !== "attempted") expect(row.reason, `${row.slot}'s reason`).toBeTruthy();
     // both views of the ticks sum to the maker log's total

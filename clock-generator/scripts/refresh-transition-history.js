@@ -175,6 +175,7 @@ function diffHistories(oldRuns, newRuns) {
 function trackUnarchivedRequests() {
     const makers = dist('crafting/run-log/maker-log.js');
     const { TIGHTEN_SELECTED_MAKER } = dist('crafting/generate/tighten-selected-task.js');
+    const { NEIGHBOUR_CLOCKS_MAKER } = dist('crafting/search/index.js');
 
     let unarchived = false;
     function outsideArchive(work) {
@@ -185,7 +186,7 @@ function trackUnarchivedRequests() {
 
     const origTimedMaker = makers.timedMaker;
     makers.timedMaker = (id, work) =>
-        id === TIGHTEN_SELECTED_MAKER ? outsideArchive(() => origTimedMaker(id, work)) : origTimedMaker(id, work);
+        id === TIGHTEN_SELECTED_MAKER || id === NEIGHBOUR_CLOCKS_MAKER ? outsideArchive(() => origTimedMaker(id, work)) : origTimedMaker(id, work);
 
     return {
         active: () => unarchived,
