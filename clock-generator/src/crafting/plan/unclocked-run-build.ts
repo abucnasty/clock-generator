@@ -486,6 +486,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     for (const entity of [
         ...fuelOnlyInserters(entity_registry),
         ...byProductOnlyInserters(entity_registry),
+        ...entity_registry.getAll().filter(Entity.isInserter).filter(inserter => run.inserter_clocks.get(inserter.entity_id.id)?.kind === "off"),
         ...ownWindowsOf(config).map(({ type, number }) => entity_registry.getEntityByIdOrThrow(type === "drill" ? EntityId.forDrill(number) : EntityId.forInserter(number))),
     ]) {
         if (Entity.isInserter(entity)) item_names.set(entity.entity_id.id, Array.from(entity.filtered_items).sort(compareItems));
@@ -502,7 +503,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
             .flatMap(id => [id, ...(history.merged_entities.get(id.id) ?? [])]).map(id => id.id));
         for (const [id, clock] of clocks) if (clock.own_clock) wired.add(id);
         return wired;
-    });
+    }, run.unused_machines);
     return { config: trial_config, logger, run, unslacked_windows, item_names, entity_ids, planning_inputs };
 }
 

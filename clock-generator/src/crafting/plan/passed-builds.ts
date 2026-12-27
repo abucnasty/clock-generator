@@ -1,5 +1,5 @@
 import type { Config } from "../../config";
-import { windowsNeverOpen } from "../../config/outside-supply";
+import { isClockOffControl, windowsNeverOpen } from "../../config/outside-supply";
 import type { EnableControlOverrideConfig } from "../../config/schema-entities";
 import { outputLinesPreflightRegistrations } from "../../config/output-lines-plan";
 import { FactorioDataService } from "../../data/factorio-data-service";
@@ -32,6 +32,9 @@ function withoutTicks<T extends { overrides?: { enable_control?: EnableControlOv
  */
 export function checkedBuildKey(config: Config, cold_start: boolean): string | null {
     const { inserters, drills } = config;
+    // a clock's off form reads as a user's `[]` in the key: a config with one has no key, so it is checked each time
+    if (inserters.some(it => isClockOffControl(it.overrides?.enable_control))
+        || drills?.configs.some(it => isClockOffControl(it.overrides?.enable_control))) return null;
     return canonicalKey([FactorioDataService.data_revision, outputLinesPreflightRegistrations(), cold_start, {
         ...config,
         inserters: inserters.map(withoutTicks),

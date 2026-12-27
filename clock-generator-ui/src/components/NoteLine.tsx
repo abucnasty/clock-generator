@@ -21,8 +21,8 @@ export function NoteLine({ mark, mark_label, title, chips, details, max_width = 
     title: string;
     /** The entities the note is about, after its title */
     chips?: ReactNode;
-    /** The label of the button that opens the window */
-    details: string;
+    /** The label of the button that opens the window; none where the title says it all */
+    details?: string;
     max_width?: DialogProps['maxWidth'];
     /** The window's content: the rest of the note */
     children: ReactNode;
@@ -38,7 +38,7 @@ export function NoteLine({ mark, mark_label, title, chips, details, max_width = 
             </Box>
             {chips}
             <Box sx={{ flexGrow: 1 }} />
-            <Button size="small" color="inherit" variant="outlined" onClick={() => setOpen(true)}>{details}</Button>
+            {details !== undefined && <Button size="small" color="inherit" variant="outlined" onClick={() => setOpen(true)}>{details}</Button>}
         </Box>
         <AppDialog open={open} onClose={() => setOpen(false)} title={title} close_button max_width={max_width}>
             {children}

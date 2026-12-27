@@ -87,6 +87,9 @@ impl PlanMarks {
         if self.has_output_shares {
             o.insert("has_output_shares".into(), json!(true));
         }
+        if !self.unused_machines.is_empty() {
+            o.insert("unused_machines".into(), self.unused_machines.iter().map(|m| json!({"machine": m.machine, "off": m.off, "kept": m.kept})).collect());
+        }
         o.insert(
             "transfer_counts".into(),
             Value::Array(self.transfer_counts.iter().map(|(id, total, needed)| json!([id, pair(total), needed.as_ref().map_or_else(unset, pair)])).collect()),
