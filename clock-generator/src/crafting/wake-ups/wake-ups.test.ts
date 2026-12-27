@@ -4,6 +4,10 @@ import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import { describe, expect, it } from "vitest";
 import { ghostWakeUps, wakeUps } from "./wake-ups";
 import { returnTicksOf, WatchedMachine, WatchingInserter } from "./wake-ups-types";
+import { HANDS } from "../../../tests/game/mechanics/waiting-hands/cases";
+import { loadRecording, seriesOf, statusOf } from "../../../tests/game/mechanics/waiting-hands/recording";
+
+const hands = loadRecording("hands");
 
 const WORKING = "working";
 const SOURCE = "waiting_for_source_items";
@@ -635,6 +639,111 @@ describe("the rule \"kept-lists\" at a container", () => {
         const at_work = states(WORKING), by = (arms: WatchingInserter[]) => wakeUps(arms, [], 0, TICKS).inserters.map(it => it.alarms_per_minute / (3600 / 7));
         expect(by([taker(1, at_work, takesAt(3, 6)), loader(2)])).toEqual([expect.closeTo(0), expect.closeTo(2)]);
         expect(by([loader(1, at_work, dropsAt(3, 6)), taker(2, at_work, still(0), { drill_drops: [0, 0, 0, 1, 2, 2, 2, 2] })])).toEqual([expect.closeTo(0), expect.closeTo(3)]);
+    });
+});
+
+/**
+ * Inserters over a turbo belt of iron plates and copper plates in stacks of 4, into machine:1. inserter:9 takes a stack of the plates in
+ * the ticks of `takes`, or what `taken` says, and the line closes the gap of an emptied stack in the two ticks after it
+ */
+describe("an inserter that waits for items at a belt", () => {
+    const TICKS = 24, EMPTY = new Array<number>(TICKS).fill(0), PART = EMPTY.map(() => 1), ASLEEP = EMPTY.map(() => SOURCE);
+    const line = (index: number, takers: string[], flows = false) => ({ line_id: `belt:1:${index}`, speed: 32, stack_size: 4,
+        item: itemRef(index === 0 ? "iron-plate" : "copper-plate"), takers, flows });
+    const wakesOf = ({ takes = [], taken = Object.fromEntries(takes.map(tick => [tick, 4])), starts = [], waiting = [withHand(ASLEEP, EMPTY)], lane = 0, flows = false, hand_size = 4 }: {
+        takes?: number[]; taken?: Record<number, number>; hand_size?: number; starts?: number[]; waiting?: WatchingInserter[]; lane?: number; flows?: boolean }) => {
+        const belt_lines = [0, 1].map(index => line(index, index === lane ? ["inserter:9"] : [], flows && index === lane));
+        const ends = { source_machine_id: null, sink_machine_id: "machine:1", belt_lines };
+        // its hand has what it took until it takes nothing for a tick
+        let hand = 0;
+        const held = EMPTY.map((_, tick) => hand = tick in taken ? hand + taken[tick] : 0);
+        const taker = withHand(held.map(() => WORKING), held, { ...ends, inserter_id: "inserter:9", sink_machine_id: null, handSizeOf: () => hand_size,
+            held_item: held.map(count => count > 0 ? itemRef(lane === 0 ? "iron-plate" : "copper-plate") : null) });
+        const arms = waiting.map((it, index) => ({ ...it, ...ends, inserter_id: `inserter:${index + 1}` }));
+        const woken: [string, number, string, string][] = [];
+        const machines = [placing(machine("machine:1", TICKS, [], starts))];
+        wakeUps([...arms, taker], machines, 0, TICKS, (id, tick, end, by) => woken.push([id, tick, end, by]));
+        return { woken, ghosts: ghostWakeUps([...arms, taker], machines, 0, TICKS) };
+    };
+    const byBelt = (tick: number, id = "inserter:1") => [id, tick, "source", "belt"], byMachine = (tick: number) => ["inserter:1", tick, "sink", "machine"];
+
+    it.each([["an empty hand", SOURCE, EMPTY], ["a part of a hand", MORE, PART]])("wakes with the first step of either lane, the tick after the take: %s", (_, state, held) => {
+        for (const lane of [0, 1]) {
+            const waiting = [withHand(ASLEEP.map(() => state), held)];
+            expect(wakesOf({ waiting, lane, takes: [5] }).woken).toEqual([byBelt(6)]);
+            // takes one after another are one run of the belt, and one after it has stopped starts another
+            expect(wakesOf({ waiting, lane, takes: [5, 7] }).woken).toEqual([byBelt(6)]);
+            expect(wakesOf({ waiting, lane, takes: [5, 15] }).woken).toEqual([byBelt(6), byBelt(16)]);
+        }
+    });
+
+    it.each<[string, number, Record<number, number>, number[]]>([
+        ["a take that leaves a part of a stack", 3, { 5: 3 }, []],
+        ["the next hand takes the part left, and a part of the next stack", 3, { 5: 3, 10: 1, 11: 2 }, [11]],
+        ["hands of 3 one after another", 3, { 5: 3, 10: 1, 11: 2, 15: 2, 16: 1, 20: 3 }, [11, 16, 21]],
+        ["a stack taken in four takes", 1, { 5: 1, 8: 1, 11: 1, 14: 1 }, [15]],
+        ["a whole stack and a part of the next, then what is left of it", 7, { 5: 4, 6: 3, 15: 1 }, [6, 16]],
+        ["a part from before the recording, which leaves room in the hand", 3, { 5: 2, 6: 1, 10: 3 }, [6, 11]],
+    ])("wakes with the first step after a stack is emptied: %s", (_, hand_size, taken, wakes) => {
+        expect(wakesOf({ taken, hand_size }).woken).toEqual(wakes.map(tick => byBelt(tick)));
+    });
+
+    it("never sleeps at a lane that flows without a stop, so neither the belt nor its machine wakes it", () => {
+        expect(wakesOf({ flows: true, takes: [5, 15], starts: [10] }).woken).toEqual([]);
+    });
+
+    it("wakes together with every other one that waits there", () => {
+        expect(wakesOf({ takes: [5], waiting: [1, 2, 3].map(() => withHand(ASLEEP, EMPTY)) }).woken)
+            .toEqual([1, 2, 3].map(id => byBelt(6, `inserter:${id}`)));
+    });
+
+    it("stays awake while the belt runs, so a craft of its machine wakes it only before the run or after it", () => {
+        for (const [state, held] of [[SOURCE, EMPTY], [MORE, PART]] as const) {
+            const waiting = [withHand(ASLEEP.map(() => state), held)];
+            expect(wakesOf({ waiting, takes: [5], starts: [7] }).woken).toEqual([byBelt(6)]);
+            expect(wakesOf({ waiting, takes: [5], starts: [3, 7, 12] }).woken).toEqual([byMachine(3), byBelt(6), byMachine(12)]);
+            // both in one tick are one wakeup
+            expect(wakesOf({ waiting, takes: [5], starts: [6] }).woken).toEqual([byBelt(6)]);
+        }
+    });
+
+    it("is not woken by the belt where its machine takes nothing at all: it then sleeps without a look at the belt", () => {
+        expect(wakesOf({ waiting: [withHand(ASLEEP.map(() => SPACE), EMPTY)], takes: [5], starts: [7] }).woken).toEqual([byMachine(7)]);
+    });
+
+    it.each([["an empty hand", SOURCE, EMPTY], ["a part of a hand", MORE, PART]])("switched off in its sleep, is woken once by the belt and not by its machine afterwards: %s", (_, state, held) => {
+        const waiting = [withHand(ASLEEP.map((_, tick) => tick < 4 ? state : OFF), held)];
+        const run = wakesOf({ waiting, takes: [5, 15], starts: [12] });
+        expect(run.woken).toEqual([byBelt(6)]);
+        expect(run.ghosts).toMatchObject([{ inserter_id: "inserter:1", tick: 6, end: "source", at_belt: true, switched_off: 4 }]);
+        expect(wakesOf({ waiting, starts: [12, 14] }).woken).toEqual([byMachine(12)]);
+    });
+
+    it("switched off with a full hand asleep at its machine, has a ghost wakeup there and none at the belt", () => {
+        const full = withHand(ASLEEP.map((_, tick) => tick < 4 ? SPACE : OFF), EMPTY.map(() => 4));
+        const { ghosts } = wakesOf({ waiting: [full], takes: [5], starts: [12] });
+        expect(ghosts).toEqual([{ inserter_id: "inserter:1", tick: 12, end: "sink", switched_off: 4, asleep_from: expect.any(Number) }]);
+    });
+
+    // the games of tests/game/mechanics/waiting-hands: X begins to take in tick 450 and the belt first moves in 451. Row t + 1 is the state after tick t
+    it.each<[string, [number, string][]]>([
+        ["empty-still", [[460, "machine"]]], ["part-still", [[460, "machine"]]],
+        ["empty-runs-8", [[451, "belt"]]], ["part-runs-8", [[451, "belt"]]],
+        ["empty-stopped", [[451, "belt"], [490, "machine"]]], ["part-stopped", [[451, "belt"], [490, "machine"]]],
+        ["off-no-run-n-first", [[490, "machine"]]], ["off-before-run-n-first", [[451, "belt"]]],
+    ])("reads the wakeup off the rows of the game in the tick the game has it: %s", (what, expected) => {
+        const cell = HANDS.belts.find(it => it.what === what)!, until = cell.craft + 1;
+        const after = <T,>(rows: T[]) => rows.slice(1, until + 1);
+        const armOf = (id: string): WatchingInserter => {
+            const held = after(seriesOf(hands, cell.name, `${id}.hand`)), arm = cell.arms.find(it => it.id === id)!;
+            return { inserter_id: id, source_machine_id: null, sink_machine_id: id === "W" ? "M" : null, states: after(statusOf(hands, cell.name, id)),
+                held, held_item: held.map(count => count > 0 ? itemRef(arm.filter!) : null), handSizeOf: () => arm.stack,
+                belt_lines: [{ line_id: "belt:1:1", speed: 32, stack_size: 1, takers: ["X"] }, { line_id: "belt:1:0", speed: 32, stack_size: 1, takers: [] }] };
+        };
+        const woken: [number, string][] = [];
+        wakeUps(cell.arms.filter(({ id }) => id === "W" || id === "X").map(({ id }) => armOf(id)), [machine("M", until, [], [cell.craft])], 440, until,
+            (id, tick, _, by) => { if (id === "W") woken.push([tick, by]); });
+        expect(woken).toEqual(expected);
     });
 });
 

@@ -1,4 +1,4 @@
-import { compareItems } from "../../data/item-ref";
+import { compareItems, type ItemRef } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { OpenRange } from "../../data-types";
 import { Entity, ReadableEntityRegistry } from "../../entities";
@@ -31,13 +31,16 @@ export function deciderBuildOrder(
     entity_registry: ReadableEntityRegistry,
     inserter_clocks: ReadonlyMap<string, InserterClock> = new Map(),
 ): Map<string, number> {
-    const filters = new Map(entity_registry.getAll().filter(Entity.isInserter)
-        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems)] as const));
+    const filters = new Map<string, ItemRef[]>();
+    for (const entity of entity_registry.getAll()) {
+        if (Entity.isInserter(entity)) filters.set(entity.entity_id.id, Array.from(entity.filtered_items).sort(compareItems));
+        else if (Entity.isDrill(entity)) filters.set(entity.entity_id.id, [entity.item.name]);
+    }
     const representative_of = new Map<string, string>();
     const by_signature = new Map<string, string>();
     for (const [key, ranges] of windows) {
         // the entities of the plan share a decider whatever they carry; one outside it (a by-product inserter) by its items
-        const items = inserter_clocks.has(key) ? filters.get(key) ?? key : null;
+        const items = inserter_clocks.has(key) ? [key.startsWith("drill:"), filters.get(key) ?? key] : null;
         const ordered = ranges.map(range => [range.start_inclusive, range.end_inclusive]).sort(([a, b], [c, d]) => a - c || b - d);
         const signature = JSON.stringify([items, ordered]);
         const representative = by_signature.get(signature) ?? key;

@@ -1,5 +1,5 @@
 //! Whole-hand output allocation, mirrored by sequence/cycle/output-shares.ts.
-use super::{Fraction, MadeBalance, PlanBuild, PlanMachine, PlanOverrides, Res, Transfer, exact_period, gcd, lcm_of, parse, per_craft, safe_positive};
+use super::{Fraction, MadeBalance, PlanBuild, PlanMachine, PlanOverrides, Res, exact_period, gcd, lcm_of, parse, per_craft, safe_positive};
 use crate::execution::{repeat::subtick_period, run::SIMULATION_BUDGET_TICKS};
 use crate::RecipeRef;
 use std::collections::HashMap;
@@ -261,14 +261,14 @@ pub(super) fn check_equal_transfers(
 
 pub(super) fn allocate_output_transfers<'a>(
     groups: &[RecipeShare<'a>], swings: &Fraction, ticks: &Fraction, hand: f64, exact: Option<(f64, f64)>, overrides: &PlanOverrides,
-    fractional_swings: bool, balance: impl Fn(&HashMap<&'a str, Fraction>) -> Res<Vec<Transfer>>,
-) -> Res<Vec<Transfer>> {
+    fractional_swings: bool, balance: impl Fn(&HashMap<&'a str, Fraction>) -> Res<MadeBalance>,
+) -> Res<MadeBalance> {
     let legacy = balance(&HashMap::new())?;
     if groups.is_empty() {
         return Ok(legacy);
     }
     let forced = overrides.lcm;
-    let first = match forced { Some(cycles) => cycles, None => lcm_of(&legacy, exact)? };
+    let first = match forced { Some(cycles) => cycles, None => lcm_of(&legacy.transfers, exact)? };
     let period_of = |cycles| match exact {
         Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "window cycle"),
         None => ticks.mul(&parse(cycles)?),
@@ -309,15 +309,15 @@ pub(super) fn allocate_output_transfers<'a>(
             if shares.len() != attempts.iter().map(|attempt| attempt.limits.len()).sum::<usize>() {
                 continue;
             }
-            let transfers = balance(&shares)?;
-            let computed = lcm_of(&transfers, exact)?;
+            let balanced = balance(&shares)?;
+            let computed = lcm_of(&balanced.transfers, exact)?;
             let fits = if forced.is_some() {
                 cycles % computed == 0.0
             } else {
                 computed == cycles
             };
             if fits {
-                return Ok(transfers);
+                return Ok(balanced);
             }
         }
         let mut too_slow = false;

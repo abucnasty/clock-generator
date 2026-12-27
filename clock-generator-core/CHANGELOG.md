@@ -23,6 +23,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: a session counts a compact answer toward its bounds as the same answer in the ordinary form
 - contracts: the run option `wake_count` counts the wake-ups and working times of the inserters in the recorded stock, given in the answer member `wake_count`; a session counts such a run toward its bounds as the same run without it
 - contracts: an inserter of `wake_count` has the optional `source_container_id` and `sink_container_id`, and the takes and drops at that container count as wake-ups; with `source_container_wakes_all` or `sink_container_wakes_all` (a car, a tank) each of them wakes all that wait there; `source_placer_ids` and `sink_placer_ids` name all machines that place their results into the one it takes from and into the one it puts into; the recorded series `drill_drops` and `sink_drill_drops` give what drills put into the container an inserter takes from and into the one it puts into; the recorded series `waits_for_room` says when an empty hand from a container waits for room at a car, a tank, a wagon or a silo, which its shown state does not say
+- contracts: `wake_count` counts the wakeups by a belt, and a line of `belt_lines` needs `item` and `flows`
 - contracts: the run option `stop_off_output` ends a run at the first bin whose output is off, for a caller that reads only whether the build keeps up
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
@@ -53,6 +54,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - docs: added a contributor guide to host requests, simulator modules and recording order
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 - contracts: an entry of `inserter_clocks` carries `windows` where the inserter has several
+- build: a drill can place into a rocket silo, alone or with a second drill or one inserter
 
 ### Changed
 
@@ -102,6 +104,9 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
+- planning: an inserter with enable windows from the config is no longer refused where no fuel or by-product clock could keep up
+- simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs
 - build: accept an infinity chest filter of count 0, which removes the item
 - build: judge a pickup lane that states no lane end as a dead end, and give each open lane the lane end of its role
 - planning: count a target that goes through a chest onto an export belt once, not again as an export of the belt

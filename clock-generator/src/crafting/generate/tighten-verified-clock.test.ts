@@ -59,7 +59,7 @@ function sleepySeries(inserter_id: string, period: number, ranges: readonly { st
 }
 
 const ledgerRow = (inserter_id: string, input = { machine: 1, inserter: 0 }) => ({
-    inserter_id, input, output: { machine: 0, inserter: 0 }, ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
+    inserter_id, input: { belt: 0, ...input }, output: { machine: 0, inserter: 0, belt: 0 }, ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
 });
 
 const wakeUpsOf = (ticks: number, wake_ups_per_minute: number) =>
@@ -1186,8 +1186,9 @@ describe("second stock pass", () => {
     const period = 32;
     const original = [{ start: 1, end: 12 }, { start: 17, end: 28 }];
     // one inserter: no late openings on two groups, so the passes run once, without them
-    const run = async (accepts: (pass: number, offer: number) => boolean, { decisions = {}, zero = false, proven }: {
+    const run = async (accepts: (pass: number, offer: number) => boolean, { decisions = {}, zero = false, proven, refuses }: {
         decisions?: Partial<TightenSelectedInput>; zero?: boolean;
+        /** Whether a step with this many enabled ticks is refused */ refuses?: (enabled: number) => boolean;
         /** Whether the long run of a clock with this many enabled ticks is proven */ proven?: (enabled: number) => boolean } = {}) => {
         const fixture = await machineInput(period, 0);
         const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
@@ -1217,7 +1218,8 @@ describe("second stock pass", () => {
             return selectedOf(ranges, costOf(ranges));
         });
         try {
-            const result = tightenInPasses({ config, selected: first, options: {}, logger: quiet }, (made, selected) => {
+            const result = tightenInPasses({ config, selected: first, options: {}, logger: quiet,
+                ...(refuses && { refuses: windows => refuses(enabledOf(windows[id])) }) }, (made, selected) => {
                 if (!passes.includes(selected)) passes.push(selected);
                 offered.push({ pass: passes.indexOf(selected), clock_windows: made.clock_windows });
                 if (!accepts(passes.indexOf(selected), offered.length - 1)) return null;
@@ -1283,6 +1285,22 @@ describe("second stock pass", () => {
         const { result: usual, id } = await run(() => true);
         const { result } = await run(() => true, { proven: () => false });
         expect(result!.clock_windows[id]).toEqual(usual!.clock_windows[id]);
+    });
+
+    it("takes no refused step in either pass, and still finds a clock between the refused one and the selected one", async () => {
+        const { result: usual, passes, id } = await run(() => true);
+        const [middle, fewest] = [passes[0].wake_ups / 5, enabledOf(usual!.clock_windows[id])];
+        const asked: number[] = [];
+        const { result, offered } = await run(() => true, { refuses: enabled => {
+            asked.push(enabled);
+            return enabled === middle || enabled === fewest;
+        } });
+        const taken = enabledOf(result!.clock_windows[id]);
+        expect(asked).toEqual(expect.arrayContaining([middle, taken]));
+        expect(offered.map(it => enabledOf(it.clock_windows[id]))).not.toContain(fewest);
+        expect(taken).toBeGreaterThan(fewest);
+        expect(taken).toBeLessThan(enabledOf(original));
+        expect((await run(() => true, { refuses: () => true })).result).toBeNull();
     });
 
     it("gives no clock when none of either pass is accepted", async () => {

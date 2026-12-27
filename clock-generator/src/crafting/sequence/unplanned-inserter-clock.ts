@@ -1,57 +1,81 @@
 import { itemLabel } from "../../data/item-ref";
-import { ItemSet, sameItem } from "../../data/item-ref";
+import { ItemSet, sameItem, sameRecipe } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
-import { ownWindowFeeders, windowsThatOpen } from "../../config/outside-supply";
+import { ownWindowsOf, windowsThatOpen } from "../../config/outside-supply";
+import { splitterFeedCounts } from "../../config/splitter-feeds";
 import { OpenRange } from "../../data-types";
 import { Belt, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
+import { reachesMachine, type ItemStep } from "../../entities/inserter/item-route";
 import type { MachineOutput } from "../../entities/machine/output";
 
 /** Ticks added to the end of a window, so a late pickup from a busy belt or a machine still fills the hand */
 const WINDOW_SLACK_TICKS = 4;
 
 /**
- * An inserter whose windows do not come from the transfer plan is enabled by a window that repeats every `modulus` ticks. Its
- * machine's inventory is only looked at inside the window: the rest of the time the inserter ignores it.
+ * An inserter, or a drill in windows of the user's, whose windows do not come from the transfer plan is enabled by a window that
+ * repeats every `modulus` ticks. A machine's inventory is only looked at inside the window: the rest of the time the inserter ignores it.
  *
  * - "fuel": fills the fuel slot of a burner machine. Nothing in the plan depends on when it swings, so it runs on a
  *   clock of its own that counts `modulus` ticks, whatever the window cycle is: the fewer windows, the less often the
  *   inserter is woken up to find the fuel slot full.
- * - "by-product": takes a by-product, which no machine in the config uses, off its machine. Its `modulus` is a divisor
+ * - "by-product": takes a by-product, that the build has no use for (`isByProductOnlyInserter`), off its machine. Its `modulus` is a divisor
  *   of the window cycle, so the clock of the window cycle holds a whole number of repeats. Where no divisor fits, it is
  *   the window cycle, with several windows in it (`severalWindowStarts`).
- * - "own-windows": brings items onto a belt from a chest that nothing fills, in the windows that the user gives it
- *   (outside-supply.ts). It has a clock of its own where the window cycle does not hold a whole number of its repeats.
+ * - "own-windows": an inserter or a drill in the windows that the user gives it, wherever it takes from and drops. The
+ *   generator changes none of them. It has a clock of its own where the window cycle does not hold a whole number of its repeats.
+ * - "off": serves only machines that the plan gives no work (`UnusedMachine`), and is never enabled: `windows` is empty and
+ *   `window` holds no tick. An empty list of windows without such a clock does not say so.
  */
 export interface InserterClock {
+    /** The inserter, or the drill that "own-windows" may be of */
     inserter_id: EntityId;
-    kind: "fuel" | "by-product" | "own-windows";
+    kind: "fuel" | "by-product" | "own-windows" | "off";
     /** Ticks between the starts of two windows; divides the window cycle unless the inserter has a clock of its own */
     modulus: number;
     /** The window is on a clock of its own that counts `modulus` ticks, not on the clock of the window cycle */
     own_clock: boolean;
     /** The window within the first `modulus` ticks */
     window: OpenRange;
-    /** Every window within the first `modulus` ticks, where there are several (never "fuel"); `window` is the first */
+    /** Every window within the first `modulus` ticks, where there are several (never "fuel") or, for "off", none; `window` is the first */
     windows?: readonly OpenRange[];
+}
+
+/** A machine the plan gives no work, by id, with the ids of the inserters that serve only machines like it */
+export interface UnusedMachine {
+    machine: string;
+    /** Those the clock keeps off */
+    off: string[];
+    /** Those with a control of the user's, which they keep */
+    kept: string[];
+}
+
+/** The clocks of the inserters that serve only unused machines: those the clock keeps off, and those in windows of the user's */
+export function unusedMachineClocks(config: Config, unused: readonly UnusedMachine[], window_cycle_ticks: number): Map<string, InserterClock> {
+    const kept = new Set(unused.flatMap(it => it.kept));
+    return new Map([...ownWindowClocks(config, window_cycle_ticks).entries()].filter(([id]) => kept.has(id)).concat(
+        unused.flatMap(it => it.off).map(id => [id, { inserter_id: EntityId.forInserter(Number(id.slice("inserter:".length))), kind: "off", modulus: window_cycle_ticks,
+            own_clock: false, window: OpenRange.from(0, -1), windows: [] }] as const)));
 }
 
 /** The windows of a clock within its first `modulus` ticks */
 export const windowsOfClock = (clock: InserterClock): readonly OpenRange[] => clock.windows ?? [clock.window];
 
+/** The user's windows, joined where they overlap; touching ones only on a whole cycle: a fractional one also comes by the parts of a tick between them */
+export const joinedOwnWindows = (ranges: OpenRange[], window_cycle_ticks: number): OpenRange[] => OpenRange.reduceRanges(ranges, Number.isInteger(window_cycle_ticks) ? 1 : 0);
+
 /**
- * The clocks of the inserters that bring items onto a belt in windows of the user's (`ownWindowFeeders`), by inserter id.
+ * The clocks of the inserters and drills in windows of the user's (`ownWindowsOf`), by entity id. They take the place of whatever
+ * windows or clock the generator made for the entity, in the checks of a clock and in its blueprint.
  * The windows are the user's, less what is past the end of their window cycle, which is the clock's where none is given.
  */
 export function ownWindowClocks(config: Config, window_cycle_ticks: number): Map<string, InserterClock> {
-    return new Map(ownWindowFeeders(config).flatMap(index => {
-        const inserter = config.inserters[index], control = inserter.overrides?.enable_control;
-        if (control?.mode !== "CLOCKED") return [];
+    return new Map(ownWindowsOf(config).flatMap(({ type, number, control }) => {
         const modulus = control.window_cycle_ticks ?? window_cycle_ticks;
         const ranges = windowsThatOpen(control.ranges, modulus);
         if (ranges.length === 0) return [];
-        const windows = OpenRange.reduceRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)));
-        const inserter_id = EntityId.forInserter(inserter.id ?? index + 1);
+        const windows = joinedOwnWindows(ranges.map(({ start, end }) => OpenRange.from(start, end)), modulus);
+        const inserter_id = type === "drill" ? EntityId.forDrill(number) : EntityId.forInserter(number);
         return [[inserter_id.id, { inserter_id, kind: "own-windows", modulus, own_clock: window_cycle_ticks % modulus !== 0, window: windows[0],
             ...(windows.length > 1 && { windows }) }] as const];
     }));
@@ -123,18 +147,40 @@ export function alwaysEnabledInserters(entity_registry: Pick<ReadableEntityRegis
 /**
  * An inserter that only takes by-products no machine in the config uses just clears them out of the machine,
  * whatever it puts them on. Nothing in the chain depends on its rate, so it is not part of the plan.
+ *
+ * A by-product that only machines of the same recipe take in, as uranium enrichment does its uranium-238, counts too: their
+ * ingredient is planned in full, and what comes out has to leave. Not where a machine gets the item from where the
+ * inserter puts it: then the inserter is a supply.
  */
 export function isByProductOnlyInserter(entity_registry: Pick<ReadableEntityRegistry, "getAll" | "getEntityById">, inserter: Inserter): boolean {
     const source = entity_registry.getEntityById(inserter.source.entity_id);
     if (!source || !Entity.isMachine(source) || inserter.filtered_items.size === 0) {
         return false;
     }
-    const machines = entity_registry.getAll().filter(Entity.isMachine);
+    const inserters = entity_registry.getAll().filter(Entity.isInserter);
+    const belts = entity_registry.getAll().filter(Entity.isBelt);
     const by_products = new ItemSet(source.outputs.slice(1).map(it => it.item_name));
-    return Array.from(inserter.filtered_items).every(item_name =>
-        by_products.has(item_name) && !machines.some(machine => machine.inputs.has(item_name))
-    );
+    return Array.from(inserter.filtered_items).every(item_name => {
+        if (!by_products.has(item_name)) return false;
+        const takers = entity_registry.getAll().filter(Entity.isMachine).filter(machine => machine.inputs.has(item_name));
+        return takers.every(machine => sameRecipe(machine.metadata.recipe.ref, source.metadata.recipe.ref))
+            && (takers.length === 0 || !reachesMachine(itemStepOf(inserter, belts, inserters), item_name, inserters.map(other => itemStepOf(other, belts, inserters))));
+    });
 }
+
+const itemStepOf = (inserter: Inserter, belts: readonly Belt[], inserters: readonly Inserter[]): ItemStep => {
+    const lanes = belts.find(belt => belt.entity_id.number === inserter.source.entity_id.number)?.lanes.map(lane => lane.ingredient_name) ?? [];
+    return {
+        id: inserter.entity_id.id, source: inserter.source.entity_id.id, sink: inserter.sink.entity_id.id,
+        carries: item => inserter.filtered_items.has(item),
+        fedThroughSplitters: (id, item) => inserter.splitter_feeds?.some(feed => {
+            const feeder = inserters.find(other => other.entity_id.number === feed.inserter);
+            const feeder_sink = feeder && EntityId.isBelt(feeder.sink.entity_id) ? `belt:${feeder.sink.entity_id.number}` : undefined;
+            return EntityId.forInserter(feed.inserter).id === id && sameItem(feed.item, item)
+                && splitterFeedCounts(feed, inserter.source.entity_id.number, lanes, feeder_sink);
+        }) === true,
+    };
+};
 
 export function byProductOnlyInserters(entity_registry: ReadableEntityRegistry): Inserter[] {
     return entity_registry.getAll().filter(Entity.isInserter).filter(inserter => isByProductOnlyInserter(entity_registry, inserter));
@@ -418,8 +464,17 @@ export function unplannedInserterClocks(
     measured_fuel_intervals: ReadonlyMap<string, number> = new Map(),
     /** Ids of the inserters the config sets to always enabled, which are on no clock */
     always_enabled_ids: ReadonlySet<string> = new Set(),
+    /** Ids of those the user gives enable windows, which take the place of the clock: none is made for one that no clock keeps up for */
+    own_window_ids: ReadonlySet<string> = new Set(),
 ): Map<string, InserterClock> {
     const clocks = new Map<string, InserterClock>();
+    const add = ({ entity_id: { id } }: Inserter, make: () => InserterClock) => {
+        try {
+            clocks.set(id, make());
+        } catch (error) {
+            if (!own_window_ids.has(id)) throw error;
+        }
+    };
     const used_per_machine = new Map<string, number>();
     const nextIndex = (machine: Machine) => {
         const index = used_per_machine.get(machine.entity_id.id) ?? 0;
@@ -445,14 +500,14 @@ export function unplannedInserterClocks(
         swing_ticks: inserter.animation.total.ticks + 1,
     })));
     for (const { inserter, machine, crafting_share } of fuel_inserters) {
-        clocks.set(inserter.entity_id.id, fuelClockFor(
+        add(inserter, () => fuelClockFor(
             inserter, machine, entity_registry, nextIndex(machine), crafting_share, shared_clock_ticks, measuredInterval(inserter, machine),
         ));
     }
     for (const inserter of byProductOnlyInserters(entity_registry)) {
         const machine = entity_registry.getEntityByIdOrThrow(inserter.source.entity_id);
         if (Entity.isMachine(machine) && !always_enabled_ids.has(inserter.entity_id.id)) {
-            clocks.set(inserter.entity_id.id, byProductClockFor(inserter, machine, entity_registry, window_cycle_ticks, nextIndex(machine)));
+            add(inserter, () => byProductClockFor(inserter, machine, entity_registry, window_cycle_ticks, nextIndex(machine)));
         }
     }
     return clocks;
@@ -462,9 +517,9 @@ export function unplannedInserterClocks(
  * The several windows of the by-product clocks of a window cycle that is not whole and is rounded down to `whole_ticks`, by
  * inserter id. The intervals are whole ticks, so every such window cycle has the same windows: they are made for half a tick more.
  */
-export function roundedByProductWindows(entity_registry: ReadableEntityRegistry, whole_ticks: number, always_enabled_ids?: ReadonlySet<string>): Map<string, readonly OpenRange[]> {
+export function roundedByProductWindows(entity_registry: ReadableEntityRegistry, whole_ticks: number, always_enabled_ids?: ReadonlySet<string>, own_window_ids?: ReadonlySet<string>): Map<string, readonly OpenRange[]> {
     try {
-        const clocks = unplannedInserterClocks(entity_registry, whole_ticks + 0.5, undefined, undefined, always_enabled_ids);
+        const clocks = unplannedInserterClocks(entity_registry, whole_ticks + 0.5, undefined, undefined, always_enabled_ids, own_window_ids);
         return new Map(Array.from(clocks).flatMap(([id, { kind, windows }]) => kind === "by-product" && windows !== undefined ? [[id, windows] as const] : []));
     } catch {
         // an inserter that cannot keep up on such a window cycle: no clock of one can be rounded down to these ticks

@@ -1,6 +1,7 @@
 import type { ClockAlternative, ClockAlternativeRun } from "../alternatives/alternatives-types";
 import type { BlueprintGenerationResult, FractionalSwings } from "../plan/unclocked-run-types";
 import type { StrategyRef } from "../clock/clock-strategy";
+import type { FinishedClock } from "../trial/selected-clock-check";
 
 export const TIGHTEN_SELECTED_MAKER = "tighten-selected";
 const LABEL = "Tighten enable windows";
@@ -17,7 +18,7 @@ export interface WindowMergeCost {
 
 export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "maker" | "label" | "description" | "verdict" | "strategy" | "belt">,
     Pick<BlueprintGenerationResult, "clock_windows" | "used_terminal_swing_count" | "used_lcm" | "always_on_reasons" | "coordinated_sources"
-        | "region_layer" | "search" | "fuel_hand_room_ticks" | "chest_drills" | "unplanned_inserter_clocks" | "derived_clock_windows"
+        | "region_layer" | "search" | "fuel_hand_room_ticks" | "chest_drills" | "unplanned_inserter_clocks" | "unused_machines" | "derived_clock_windows"
         | "metered_takers" | "metered_input_windows" | "metered_output_windows" | "staggered_input_windows" | "region_copies"
         | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
     period: number;
@@ -32,6 +33,11 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     baseline_blueprint?: string;
     /** The verified merge that would ship if the selected clock were left alone. */
     merged_baseline?: WindowMergeCost;
+    /**
+     * Set where this clock is tightened a second time, since its tightened clock fell short in the check of the selected clock: the
+     * clock as that check reads it. Each step gets the same check with its own windows, and one that does not pass is refused.
+     */
+    checked_as?: FinishedClock;
 }
 
 /** Protocols with their own clock controls keep the windows their maker checked. */

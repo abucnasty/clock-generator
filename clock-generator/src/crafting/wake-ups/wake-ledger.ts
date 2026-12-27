@@ -12,7 +12,7 @@ import { armAwayOf } from "./wake-ups-types";
 
 const TICKS_PER_MINUTE = 3600;
 
-/** Wakeups by what alarmed the list: the machine or a drill at the container, or another inserter (`WakeCause`) */
+/** Wakeups by what alarmed the list: the machine or a drill at the container, another inserter, or the belt (`WakeCause`) */
 export type WakeupsByCause = Record<WakeCause, number>;
 
 /** One inserter of the ledger */
@@ -20,7 +20,7 @@ export interface LedgerRow {
     inserter_id: string;
     /** Wakeups from the list of the machine or the container it puts into */
     input: WakeupsByCause;
-    /** Wakeups from the list of the machine or the container it takes from */
+    /** Wakeups from the list of the machine, the container or the belt it takes from */
     output: WakeupsByCause;
     /** Of those, the ghost wakeups: the clock had switched it off while it was asleep on the list, by list */
     ghost: { input: number; output: number };
@@ -49,7 +49,7 @@ export function ledgerOfStock(stock: StockRecording, ends: readonly InserterEnds
     const rowOf = (inserter_id: string): LedgerRow => {
         let row = rows.get(inserter_id);
         if (row === undefined) {
-            row = { inserter_id, input: { machine: 0, inserter: 0 }, output: { machine: 0, inserter: 0 }, ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } };
+            row = { inserter_id, input: { machine: 0, inserter: 0, belt: 0 }, output: { machine: 0, inserter: 0, belt: 0 }, ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } };
             rows.set(inserter_id, row);
         }
         return row;

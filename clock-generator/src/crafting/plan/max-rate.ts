@@ -75,7 +75,7 @@ function between(facts: PlannerFacts, holds: Fraction, refused: Load): Fraction 
  * cut until it holds (one round where every need is in proportion to the target). Where a need is not in proportion,
  * scaling gives a target that holds and one that is refused, and the search closes in between them. Null where the config's facts or
  * graph cannot be built, nothing bounds the target, or the figures cannot be worked out exactly: the config is then
- * checked where it is today. Null too where a machine or a drill drops straight into a rocket silo: no target makes that build run.
+ * checked where it is today. Null too where something drops straight into a rocket silo that the simulator does not run: no target makes that build run.
  */
 export function targetRateMaxOf(config: Config): TargetRateMax | null {
     if (siloDropRefusals(config).length > 0) return null;

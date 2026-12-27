@@ -1189,10 +1189,15 @@ fn assert_steel_chest_blacklists(config: &Config, inserters: &[Inserter], belts:
     Ok(())
 }
 
-/// Trace one fuel back from the machine's input hands. Finite chests need stock or an
-/// incoming transfer; the items a slot or hand allows only constrain that transfer.
 fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, item: &ItemRef) -> bool {
-    fn carries(config: &Config, data: &FactorioGameData, arm: &InserterConfig, item: &ItemRef, visited: &mut BTreeSet<u64>) -> bool {
+    item_reaches(config, data, ("machine", machine), item, false)
+}
+
+/// Trace one item back from the hands into a sink, a machine's fuel or an ingredient into a rocket silo. Finite chests
+/// need stock or an incoming transfer; the items a slot or hand allows only constrain that transfer. `whole_chain`: also
+/// what an unfiltered hand would bring from a chest whose own feeders carry nothing in the run (`items_put_into`).
+fn item_reaches(config: &Config, data: &FactorioGameData, sink: (&str, u64), item: &ItemRef, whole_chain: bool) -> bool {
+    fn carries(config: &Config, data: &FactorioGameData, arm: &InserterConfig, item: &ItemRef, whole_chain: bool, visited: &mut BTreeSet<u64>) -> bool {
         let filters = arm.filters.as_deref().unwrap_or_default();
         if filters_exclude(arm, item) {
             return false;
@@ -1227,7 +1232,7 @@ fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, 
             if slots.contents.iter().any(|(_, name, count)| name == item && *count > 0) {
                 return true;
             }
-            if filters.is_empty() {
+            if filters.is_empty() && !whole_chain {
                 slots.put_in = items_put_into(config, source, &outputs, &mined);
                 if !slots.item_filters().contains(&item) {
                     return false;
@@ -1238,10 +1243,10 @@ fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, 
         config.drills.iter().flat_map(|d| &d.configs).any(|d| d.target.kind == "chest" && d.target.id == source && mined(d).as_ref() == Some(item))
             || config.machines.iter().any(|m| m.result_target.as_ref().is_some_and(|t| t.member("type") == "chest" && t.member("id").as_u64() == Some(source))
                 && outputs(m.id).iter().any(|result| result == item))
-            || config.inserters.iter().any(|a| a.sink.kind == "chest" && a.sink.id == source && carries(config, data, a, item, visited))
+            || config.inserters.iter().any(|a| a.sink.kind == "chest" && a.sink.id == source && carries(config, data, a, item, whole_chain, visited))
     }
     let mut visited = BTreeSet::new();
-    config.inserters.iter().any(|a| a.sink.kind == "machine" && a.sink.id == machine && carries(config, data, a, item, &mut visited))
+    config.inserters.iter().any(|a| a.sink.kind == sink.0 && a.sink.id == sink.1 && carries(config, data, a, item, whole_chain, &mut visited))
 }
 
 /// The entities of a config and the game data, built as fromConfig builds them
@@ -1463,10 +1468,18 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
     for (n, c) in &chests {
         let Some(silo) = c.slots.as_ref().and_then(|s| s.silo.as_ref()) else { continue };
         let put_in = &c.slots.as_ref().expect("a slot chest").put_in;
-        if machines.iter().any(|(_, m)| m.chest_target == Some(*n)) || drills.iter().any(|d| d.target.0 == "chest" && d.target.1 == *n) {
-            return Err(format!("{}: a machine or a drill placing into a rocket silo (not ported)", c.id));
+        if machines.iter().any(|(_, m)| m.chest_target == Some(*n)) {
+            return Err(format!("{}: a machine placing into a rocket silo (not ported)", c.id));
         }
-        if let Some(item) = put_in.iter().find(|i| silo.input_items.contains(i)) {
+        let drills_in = drills.iter().filter(|d| d.target.0 == "chest" && d.target.1 == *n).count();
+        let arms_in = config.inserters.iter().filter(|a| a.sink.kind == "chest" && a.sink.id == *n).count();
+        // recorded: a drill alone, two drills, or a drill and an inserter (tests/game/mechanics/rocket-silo-fillers)
+        if drills_in > 0 && drills_in + arms_in > 2 {
+            return Err(format!("{}: a drill placing into a rocket silo with other fillers than one drill or one inserter (not ported)", c.id));
+        }
+        // beside a drill also an ingredient that comes through a chain of chests, as the config's check refuses it (inserter-scope.ts)
+        let through_chests = || silo.input_items.iter().find(|i| drills_in > 0 && item_reaches(config, &data, ("chest", *n), i, true));
+        if let Some(item) = put_in.iter().find(|i| silo.input_items.contains(i)).or_else(through_chests) {
             return Err(format!("{}: {} into a rocket silo's input slots (not ported)", c.id, item_label_in_error(data, item)));
         }
         if let Some(item) = put_in.iter().find(|i| data.weight(i).is_none()) {
@@ -1625,6 +1638,8 @@ impl Build {
                     pickup_ticks: if a.source.0 == "belt" { 4.0 } else { 1.0 },
                     drop_ticks: self.drop_ticks_of(a),
                     always_by_config: a.control.as_ref().is_some_and(|c| c.mode == "ALWAYS"),
+                    set_by_config: a.control.as_ref().is_some_and(|c| c.mode != "AUTO"),
+                    clocked_by_config: a.control.as_ref().is_some_and(|c| c.mode == "CLOCKED"),
                     waits_for_full_hand: a.waits_for_full_hand,
                 })
                 .collect(),
@@ -2057,6 +2072,40 @@ mod tests {
                 run(&ItemRef::normal("iron-plate"), &ItemRef::normal("iron-gear-wheel"), from_chest),
             );
         }
+    }
+
+    #[test]
+    fn a_drill_fills_a_silo_alone_or_beside_one_drill_or_one_cargo_inserter() {
+        // chest 2 gives the item an inserter brings; with `through`, by the cars 3 and 4
+        let refusal = |drills: u64, loaders: u64, item: &str, through: bool| {
+            let arm = |id: u64, from: u64, to: u64| json!({"id": id, "source": {"type": "chest", "id": from}, "sink": {"type": "chest", "id": to},
+                "prototype": "fast-inserter", "stack_size": 1, "overrides": {"enable_control": {"mode": "ALWAYS"}}});
+            let mut inserters: Vec<Value> = (0..loaders).map(|k| arm(k + 1, if through { 4 } else { 2 }, 1)).collect();
+            if through {
+                inserters.extend([arm(8, 2, 3), arm(9, 3, 4)]);
+            }
+            let iron = ItemRef::normal("iron-gear-wheel");
+            cargo_world(&config_of_value(json!({
+                "setpoint": {"item": iron, "items_per_second": 1, "copies": 1}, "belts": [],
+                "machines": [{"id": 1, "recipe": iron, "crafting_speed": 1, "productivity": 0}],
+                "drills": {"configs": (0..drills).map(|k| json!({"id": k + 1, "type": "big-mining-drill", "mined_item_name": ItemRef::normal("iron-ore"),
+                    "speed_bonus": 0, "productivity": 0, "target": {"type": "chest", "id": 1}, "overrides": {"enable_control": {"mode": "ALWAYS"}}})).collect::<Vec<_>>()},
+                "chests": [{"type": "rocket-silo", "id": 1}, {"type": "infinity-chest", "id": 2, "item_filter": [{"item_name": ItemRef::normal(item), "request_count": 50}]},
+                    {"type": "car", "id": 3}, {"type": "car", "id": 4}],
+                "inserters": inserters
+            })).unwrap()).err()
+        };
+        let too_many = Some("chest:1: a drill placing into a rocket silo with other fillers than one drill or one inserter (not ported)".to_owned());
+        let ingredient = Some(r#"chest:1: Item "Rocket fuel" (normal quality) into a rocket silo's input slots (not ported)"#.to_owned());
+        for (drills, loaders) in [(1, 0), (2, 0), (1, 1), (0, 3)] {
+            assert_eq!(refusal(drills, loaders, "iron-plate", false), None, "{drills} drills, {loaders} inserters");
+        }
+        for (drills, loaders) in [(3, 0), (2, 1), (1, 2)] {
+            assert_eq!(refusal(drills, loaders, "iron-plate", false), too_many, "{drills} drills, {loaders} inserters");
+        }
+        assert_eq!(refusal(1, 1, "rocket-fuel", false), ingredient);
+        assert_eq!(refusal(1, 1, "rocket-fuel", true), ingredient, "through two cars");
+        assert_eq!(refusal(1, 1, "iron-plate", true), None, "cargo through two cars");
     }
 
     #[test]

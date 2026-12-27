@@ -413,9 +413,9 @@ export function plannedDescriptionLines(
     });
 }
 
-/** The description of an inserter in windows of the user's: "1 enable window per 120-tick window cycle: open 1–10", without the plan's swing counts */
+/** The description of the inserters or drills in windows of the user's, or of one the clock keeps off, which has none: "1 enable window per 120-tick window cycle: open 1–10", without the plan's swing counts */
 export function ownWindowsDescriptionLines(
-    inserter_ids: EntityId[],
+    entity_ids: EntityId[],
     registry: ReadableEntityRegistry,
     item_names: Iterable<ItemRef>,
     windows: DeciderWindows,
@@ -423,7 +423,7 @@ export function ownWindowsDescriptionLines(
     turn_line?: string,
     letter?: string,
 ): string[] {
-    return enablingDescription(inserter_ids, registry, itemIcons(item_names), {
+    return enablingDescription(entity_ids, registry, itemIcons(item_names), {
         timing: windowsText(windows, window_cycle_text), repeat: windows.repeat, turn: turn_line, letter,
     });
 }
@@ -435,7 +435,7 @@ export function ownWindowsDescriptionLines(
  */
 function windowsText(windows: DeciderWindows, window_cycle_text: string): string {
     const unit = windows.subtick_scale ? `in 1/${windows.subtick_scale} ticks` : null;
-    const listed = windows.listed === null
+    const listed = windows.count === 0 ? "" : windows.listed === null
         ? unit === null ? "" : `; enable windows ${unit}`
         : `: open ${windows.listed.map(rangeText).join(", ")}${unit === null ? "" : ` (${unit})`}`;
     return `${windows.count} ${plural(windows.count, "enable window")} per ${window_cycle_text}-tick window cycle${listed}`;

@@ -105,7 +105,42 @@ function baseNamingRules({ isTsx = false } = {}) {
   return rules
 }
 
-export default defineConfig([
+// Two runs of one set of rules. `npm run lint` leaves the types out, which keeps ESLint small; `npm run lint:types`
+// loads them, and GitHub's check runs that one. Naming-convention reads types through its options with `types`, and the
+// feature-entry rule reads the symbols an import resolves to: both run only in the types run.
+// npm sets `npm_lifecycle_event` to the name of the script it runs, on every system, so `npm run lint:types` is the types run.
+// `lint:types` runs the same command as `lint`; only its name differs.
+const withTypes = process.env.npm_lifecycle_event === 'lint:types'
+// The light run also reports no unused eslint-disable directives: a directive for a typed fault has nothing to suppress without types,
+// so it would be reported as unused. The types run reports them as before.
+
+// Without types a name that may hold a function cannot be told from another. So every rule that a function-typed option
+// could cover (same selector, no filter) also accepts the formats of that option. Options with a filter keep their own.
+// Only the names of those selectors change: no other option of the list does.
+function withoutTypes(rules) {
+  const typedFormats = new Map()
+  for (const rule of rules.filter(rule => rule.types)) {
+    for (const selector of [rule.selector].flat()) {
+      typedFormats.set(selector, [...new Set([...(typedFormats.get(selector) ?? []), ...rule.format])])
+    }
+  }
+  return rules.filter(rule => !rule.types).flatMap(rule => {
+    if (!rule.format || rule.filter) return [rule]
+    return [rule.selector].flat().map(selector => typedFormats.has(selector)
+      ? { ...rule, selector, format: [...new Set([...rule.format, ...typedFormats.get(selector)])] }
+      : { ...rule, selector })
+  })
+}
+
+// The same rule block with the types taken out: every option of naming-convention goes through withoutTypes.
+function lightBlock(block) {
+  const rule = block.rules?.['@typescript-eslint/naming-convention']
+  if (!rule) return block
+  const [level, ...options] = rule
+  return { ...block, rules: { ...block.rules, '@typescript-eslint/naming-convention': [level, ...withoutTypes(options)] } }
+}
+
+const config = defineConfig([
   globalIgnores(['dist']),
   {
     files: ['**/*.{ts,tsx}'],
@@ -121,7 +156,7 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: {
         // the types come from the nearest tsconfig.json. With references in it, ESLint opens each file by itself, which is slower
-        projectService: true,
+        ...(withTypes ? { projectService: true } : {}),
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -134,7 +169,7 @@ export default defineConfig([
       '@typescript-eslint/no-import-type-side-effects': 'error',
       '@typescript-eslint/naming-convention': ['error', ...baseNamingRules({ isTsx: false })],
       'standard/no-history': 'error',
-      'standard/feature-entry': 'error',
+      ...(withTypes ? { 'standard/feature-entry': 'error' } : {}),
     },
   },
   {
@@ -419,3 +454,7 @@ export default defineConfig([
     },
   },
 ])
+
+export default withTypes
+  ? config
+  : [{ linterOptions: { reportUnusedDisableDirectives: 'off' } }, ...config.map(lightBlock)]

@@ -69,6 +69,13 @@ it('merges inserter notes of any kind by reason, including in the build section'
         .toEqual(['Review inserter 1', 'Review inserter 2', 'Review inserter 3']);
 });
 
+it('shows a note that its title says in full, with no button for more', () => {
+    const title = 'Machine 2 (automation science pack) is not needed for this setpoint. Inserter 6 keeps the enable rule that you set; the clock keeps its other inserters off.';
+    show(<InsightsPanel insights={[{ id: 'unused-machine-2', scope: 'clock', title, what: '', why: '', explanation: '' }]} />);
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+});
+
 it('groups missed swings and hides waits in saved diagnostics from an earlier worker', () => {
     const note: ClockInsight = { id: 'output-line-wait-1', scope: 'clock', title: 'Held hand on the output lines', what: '', why: '', explanation: '' };
     show(<InsightsPanel insights={[

@@ -1,8 +1,11 @@
-import { formatNumberText } from '@/utils/numberText';
+import { formatNumberText, TICK_DECIMALS } from '@/utils/numberText';
 import { shortSwingCount, swingCountText } from '@/utils/swingCounts';
+import { tickAt } from '@/utils/wakeWindows';
 import { timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { useGrouping: Number.isInteger(value) });
+/** A tick count as the notes beside the chart give it */
+export const ticks = (value: number) => formatNumberText(value, { max_decimals: TICK_DECIMALS });
 
 /** One copy's missed swings on one inserter, as the engine counts them */
 export interface MissedCopy { missed: number; swings: number; copy?: number }
@@ -15,14 +18,15 @@ export function missedText(miss: Missed): string {
     return `✕ misses ${parts.join(' · ')}${swings.size === 1 ? ` of ${n([...swings][0])}` : ''}`;
 }
 
-/** Programmed bars repeated over the domain: a clock's enable windows repeat every window cycle */
+/** Programmed bars repeated over the domain, each at the whole ticks that come by in it: a clock's enable windows repeat every window cycle */
 function tiled(bars: Bar[], period: number, domain: { start: number; end: number }): Bar[] {
     if (period <= 0) return bars;
     const out: Bar[] = [];
     const first = Math.floor(domain.start / period) - 1, last = Math.ceil(domain.end / period);
+    const inCycle = (bar: Bar, k: number) => ({ start: tickAt(bar.start, k, period), end: tickAt(bar.end, k, period) });
     for (let k = first; k <= last; k++) for (const bar of bars) {
-        const start = bar.start + k * period, end = bar.end + k * period;
-        if (end > domain.start && start < domain.end) out.push({ ...bar, start, end, own: k === 0 ? undefined : { start: bar.start, end: bar.end } });
+        const { start, end } = inCycle(bar, k);
+        if (end > start && end > domain.start && start < domain.end) out.push({ ...bar, start, end, own: k === 0 ? undefined : inCycle(bar, 0) });
     }
     return out;
 }
@@ -36,6 +40,24 @@ export interface CompareTags { a: string; b: string; period_a: number; period_b:
 
 /** A row's windows as text, without the period that `windows_key` has in front for a clock of its own */
 const windowsText = (row: TimingRow) => row.windows_key.replace(/^[\d.]+:/, '');
+
+/** The windows of one period: [window][segment] = [first tick, last tick] */
+const windowsOf = (row: TimingRow) => JSON.parse(windowsText(row)) as [number, number][][];
+const ticksOn = (window: [number, number][]) => window.reduce((sum, [start, end]) => sum + end - start + 1, 0);
+
+/** Whether two rows are on at the same ticks for good: then their windows also repeat at the greatest common divisor of the two whole periods */
+function sameForGood(a: TimingRow, period_a: number, b: TimingRow, period_b: number): boolean {
+    if (!Number.isInteger(period_a) || !Number.isInteger(period_b)) return false;
+    let repeat = period_a;
+    for (let rest = period_b; rest > 0;) [repeat, rest] = [rest, repeat % rest];
+    const [in_a, in_b] = [[a, period_a] as const, [b, period_b] as const].map(([row, period]) => {
+        const windows = windowsOf(row);
+        if (windows.some(window => ticksOn(window) === period)) return 'on';
+        const places = new Set(windows.map(window => `${window[0][0] % repeat}+${ticksOn(window)}`));
+        return places.size * period === windows.length * repeat ? [...places].sort().join() : null;
+    });
+    return in_a !== null && in_a === in_b;
+}
 
 export function recordedSwingText(row: TimingRow, compact = false): string {
     if (row.recorded_end === undefined) return '';
@@ -79,20 +101,21 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
     const period_a = a.own_cycle ?? tags.period_a, period_b = b.own_cycle ?? tags.period_b;
     if (windowsText(a) === windowsText(b) && period_a === period_b) return 'Same windows';
     if (b.windows_key === 'always') return `${B} leaves it always on`;
-    if (a.windows_key === 'always') return `${B} opens ${b.window_count} ${b.window_count === 1 ? 'window' : 'windows'} per ${period_b} ticks; ${A} leaves it on`;
+    const uncounted = a.uncounted || b.uncounted;
+    if (a.windows_key === 'always') return uncounted ? '' : `${B} opens ${b.window_count} ${b.window_count === 1 ? 'window' : 'windows'} per ${ticks(period_b)} ticks; ${A} leaves it on`;
     if (b.window_count === 0) return `${B} never switches it on`;
-    // cross-multiplied, so that equal rates and whole counts are found with whole numbers
-    const a_over_both = a.window_count * period_b, b_over_both = b.window_count * period_a;
+    if (uncounted) return '';
+    if (sameForGood(a, period_a, b, period_b)) return 'Same windows';
+    // the windows of A in one period of B, whole but for the rounding of a fractional period
+    const exact = a.window_count * period_b / period_a, a_count = Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : exact;
     const plural = (count: number) => count === 1 ? 'window' : 'windows';
-    if (a_over_both !== b_over_both) {
-        if (period_a === period_b) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} opens ${a.window_count}`;
-        if (a_over_both % period_a === 0) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} opens ${n(a_over_both / period_a)} in the same span`;
-        return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} ${a.window_count} per ${period_a}`;
+    if (a_count !== b.window_count) {
+        if (period_a === period_b) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${ticks(period_b)} ticks; ${A} opens ${a.window_count}`;
+        if (Number.isInteger(a_count)) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${ticks(period_b)} ticks; ${A} opens ${n(a_count)} in the same span`;
+        return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${ticks(period_b)} ticks; ${A} ${a.window_count} per ${ticks(period_a)}`;
     }
-    // the windows of one period: [window][segment] = [first tick, last tick]
-    const windows = (row: TimingRow) => JSON.parse(windowsText(row)) as [number, number][][];
-    const on = (row: TimingRow) => windows(row).flat().reduce((sum, [start, end]) => sum + end - start + 1, 0) / Math.max(1, row.window_count);
-    const first = (row: TimingRow) => windows(row)[0]?.[0]?.[0] ?? 0;
+    const on = (row: TimingRow) => ticksOn(windowsOf(row).flat()) / Math.max(1, row.window_count);
+    const first = (row: TimingRow) => windowsOf(row)[0]?.[0]?.[0] ?? 0;
     const shift = first(b) - first(a), longer = Math.round(on(b) - on(a));
     const parts = [
         shift ? `opens ${Math.abs(shift)} ticks ${shift > 0 ? 'later' : 'earlier'}` : '',

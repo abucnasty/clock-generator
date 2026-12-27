@@ -15,6 +15,7 @@ import { filtersExclude } from "./inserter-filters";
 import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities";
+import { itemsPutInto } from "../entities/chest/items-put-into";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
 import { frontEndHandProblem, frontEndPickupProblem, isMirroredPickup, pickupLaneEnds, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
@@ -366,15 +367,55 @@ export interface SiloDropRefusal {
     text: string;
 }
 
-/** The refusals of what drops straight into a rocket silo, which the simulator does not run: the machines, then the drills, each by id */
-export function siloDropRefusals(config: Pick<BeltPickupSinkConfig, "machines" | "drills" | "chests">): SiloDropRefusal[] {
+/**
+ * The refusals of what drops straight into a rocket silo and the simulator does not run: every machine, then the drills
+ * beside other fillers than the recorded ones, each by id. Recorded are a drill alone, two drills, and a drill with one
+ * inserter that brings cargo (tests/game/mechanics/rocket-silo-fillers). The engine's build refuses the same (build/mod.rs).
+ */
+export function siloDropRefusals(config: BeltPickupSinkConfig): SiloDropRefusal[] {
     const drills = config.drills === undefined ? [] : "configs" in config.drills ? config.drills.configs : config.drills;
-    const refusalsOf = (kind: SiloDropRefusal["entity"]["kind"], rows: readonly { id: number; target?: { type: string; id: number } }[]) => rows
-        .filter(({ target }) => target?.type === "chest" && config.chests?.find(chest => chest.id === target.id)?.type === "rocket-silo")
-        .sort((a, b) => a.id - b.id)
-        .map(({ id, target }) => ({ entity: { kind, id },
-            text: `${kind === "machine" ? "Machine" : "Drill"} ${id} drops straight into rocket silo ${target!.id}. The clock generator cannot clock that yet.` }));
-    return [...refusalsOf("machine", (config.machines ?? []).map(({ id, result_target }) => ({ id, target: result_target }))), ...refusalsOf("drill", drills)];
+    const intoSilos = <Row extends { id: number; target?: { type: string; id: number } }>(rows: readonly Row[]) => rows.flatMap(({ id, target }) => {
+        const silo = target?.type === "chest" ? config.chests?.find(chest => chest.id === target.id) : undefined;
+        return silo?.type === "rocket-silo" ? [{ id, silo }] : [];
+    }).sort((a, b) => a.id - b.id);
+    const at_silos = intoSilos(drills);
+    return [
+        ...intoSilos((config.machines ?? []).map(({ id, result_target }) => ({ id, target: result_target }))).map(({ id, silo }): SiloDropRefusal => (
+            { entity: { kind: "machine", id }, text: `Machine ${id} drops straight into rocket silo ${silo.id}. The clock generator cannot clock that yet.` })),
+        ...at_silos.flatMap(({ id, silo }): SiloDropRefusal[] => {
+            const beside = drillBesideProblem(config, silo, at_silos.filter(other => other.silo.id === silo.id).length);
+            return beside === null ? [] : [{ entity: { kind: "drill", id },
+                text: `Drill ${id} drops straight into rocket silo ${silo.id}, which ${beside}. The clock generator cannot clock that yet.` }];
+        }),
+    ];
+}
+
+type SiloConfig = Extract<ChestConfig, { type: "rocket-silo" }>;
+
+/** What fills a silo beside its drills that was not recorded, null where each filler was. A machine is refused for itself */
+function drillBesideProblem(config: BeltPickupSinkConfig, silo: SiloConfig, drills: number): string | null {
+    const fillers = config.inserters.map((inserter, index) => ({ id: inserter.id ?? index + 1, inserter }))
+        .filter(({ inserter: { sink } }) => sink.type === "chest" && sink.id === silo.id).sort((a, b) => a.id - b.id);
+    const loader = fillers.find(({ inserter }) => bringsIngredients(config, inserter, silo));
+    if (loader !== undefined) return `Inserter ${loader.id} fills with rocket part ingredients`;
+    if (drills > 2) return "more than two drills fill";
+    if (drills === 2 && fillers.length > 0) return "another drill and an inserter also fill";
+    return fillers.length > 1 ? "more than one inserter also fills" : null;
+}
+
+/** Whether an item the inserter can bring goes into the silo's input slots */
+function bringsIngredients(config: BeltPickupSinkConfig, inserter: ScopedInserter, { type, id, recipe_quality }: SiloConfig): boolean {
+    // the silo's contents say nothing here, and an editor's may name an unknown item
+    const silo = RocketSiloChest.fromConfig({ type, id, recipe_quality });
+    // a blacklist names what an inserter leaves out
+    if (inserter.filter_mode !== "blacklist") try {
+        // the engine refuses an ingredient that a whitelist or a chest's filter names, also where nothing gives it
+        const alone = { ...config, inserters: [inserter], machines: [], drills: undefined } as unknown as Parameters<typeof itemsPutInto>[0];
+        if (itemsPutInto(alone, id, { machineOutputs: () => [], beltItems: () => [] }).some(item => silo.toInput(item))) return true;
+    } catch {
+        // a chest of the editor without an item yet names none
+    }
+    return [...silo.input_limits.keys()].some(item => givesItem(config, inserter, item));
 }
 
 /**
@@ -465,7 +506,13 @@ function oneItemProblem(config: BeltPickupSinkConfig, inserter: ScopedInserter, 
 }
 
 /** Whether another configured transfer can put this item into the chest. Filters only restrict what the source gives. */
-function hasChestFeed(config: BeltPickupSinkConfig, chest: number, item: ItemRef): boolean {
+const hasChestFeed = (config: BeltPickupSinkConfig, chest: number, item: ItemRef): boolean => feedsOf(config, item).chestIsFed(chest);
+
+/** Whether the inserter's source can give it the item through its filters: a chest also what others put into it */
+const givesItem = (config: BeltPickupSinkConfig, inserter: ScopedInserter, item: ItemRef): boolean => feedsOf(config, item).armGives(inserter);
+
+/** The trace of one item back through the inserters and the chests they take from. */
+function feedsOf(config: BeltPickupSinkConfig, item: ItemRef) {
     const drills = config.drills && ("configs" in config.drills ? config.drills.configs : config.drills);
     const machineGives = (machine: NonNullable<BeltPickupSinkConfig["machines"]>[number] | undefined) => {
         try {
@@ -476,34 +523,35 @@ function hasChestFeed(config: BeltPickupSinkConfig, chest: number, item: ItemRef
             return false;
         }
     };
-    const feeds = (id: number, visited: ReadonlySet<number>): boolean => {
+    // one set for a whole trace: a chest that was asked once gives the same answer on every other way to it
+    const armGives = (arm: ScopedInserter, visited = new Set<number>()): boolean => {
+        if (arm.source.type === "belt") return beltPickupItemsOf(config, arm).some(entry => sameItem(entry, item));
+        if (arm.filters?.length && (arm.filter_mode === "blacklist" || !arm.filters.some(filter => sameItem(filter, item)))) return false;
+        if (arm.source.type === "machine") return machineGives(config.machines?.find(machine => machine.id === arm.source.id));
+        const source = config.chests?.find(chest => chest.id === arm.source.id);
+        if (arm.source.type !== "chest" || source === undefined) return false;
+        if (source.type === "infinity-chest") {
+            const verdict = infinityBeltVerdict(config, source);
+            return (verdict?.kind === "buffer" && sameItem(verdict.item, item))
+                || filterRowsOf(source).some(row => sameItem(row.item_name, item) && row.request_count > 0);
+        }
+        if (!chestAcceptsItem(source, item)) return false;
+        if (source.type !== "buffer-chest" && source.type !== "rocket-silo"
+            && source.contents?.some(content => sameItem(content.item, item) && content.count > 0)) return true;
+        return feeds(source.id, visited);
+    };
+    const feeds = (id: number, visited: Set<number>): boolean => {
         if (visited.has(id)) return false;
-        const upstream = new Set(visited).add(id);
+        visited.add(id);
         return drills?.some(drill => {
             if (drill.target.type !== "chest" || drill.target.id !== id) return false;
             try { return sameItem(itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality), item); }
             catch { return false; }
         }) === true || config.machines?.some(machine => machine.result_target?.type === "chest"
             && machine.result_target.id === id && machineGives(machine)) === true
-            || config.inserters.some(arm => {
-                if (arm.sink.type !== "chest" || arm.sink.id !== id) return false;
-                if (arm.source.type === "belt") return beltPickupItemsOf(config, arm).some(entry => sameItem(entry, item));
-                if (arm.filters?.length && (arm.filter_mode === "blacklist" || !arm.filters.some(filter => sameItem(filter, item)))) return false;
-                if (arm.source.type === "machine") return machineGives(config.machines?.find(machine => machine.id === arm.source.id));
-                const source = config.chests?.find(chest => chest.id === arm.source.id);
-                if (arm.source.type !== "chest" || source === undefined) return false;
-                if (source.type === "infinity-chest") {
-                    const verdict = infinityBeltVerdict(config, source);
-                    return (verdict?.kind === "buffer" && sameItem(verdict.item, item))
-                        || filterRowsOf(source).some(row => sameItem(row.item_name, item) && row.request_count > 0);
-                }
-                if (!chestAcceptsItem(source, item)) return false;
-                if (source.type !== "buffer-chest" && source.type !== "rocket-silo"
-                    && source.contents?.some(content => sameItem(content.item, item) && content.count > 0)) return true;
-                return feeds(source.id, upstream);
-            });
+            || config.inserters.some(arm => arm.sink.type === "chest" && arm.sink.id === id && armGives(arm, visited));
     };
-    return feeds(chest, new Set());
+    return { armGives, chestIsFed: (chest: number) => feeds(chest, new Set()) };
 }
 
 /** A steel chest's item was present before filtering, and removing its exclusion can restore the feed. */
@@ -683,7 +731,7 @@ function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedIns
 }
 
 /**
- * What of a build is out of scope, or null when nothing is: each machine and drill that drops straight into a rocket silo,
+ * What of a build is out of scope, or null when nothing is: what `siloDropRefusals` refuses at a rocket silo,
  * then the refusal of the inserters. The live editor shows it in place of the coverage check, as Check does.
  */
 export function insertersScopeProblem(config: BeltPickupSinkConfig): string | null {

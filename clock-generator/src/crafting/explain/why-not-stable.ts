@@ -16,6 +16,8 @@ import { itemLabel } from "../../data/item-ref";
  *   (`assessment.shared_lane_losses`), or those lanes could not be checked: the message then says so, and why.
  * - **Join full:** it holds the rate on one copy, and the side belt of the outputs has no room for them at its join.
  * - **No recovery:** it holds the rate, and does not get back to it after the losses it names.
+ * - **Deadlock risk:** the clock moves the target in every run, and the build does not show that it uses up every item a rocket
+ *   silo gets (`siloDeadlockRiskText`).
  * - **Nothing holds:** it does not hold the rate; the nearest clock is selected, and the clocks that could not be made
  *   are listed with their reasons.
  *
@@ -35,7 +37,7 @@ import type { ClockInsight } from "./insights-core";
 import { distanceFromSetpointKey, nearerWithoutWindows, type ClockRanking } from "../search";
 import type { AsBuiltStabilityCheck, ClockAssessment, ClockVerdict } from "../assessment";
 
-export type WhyNotStableCause = "moving lane phases" | "output chest full" | "export belt short" | "results not taken out" | "shared lane short" | "join full" | "no recovery" | "nothing holds";
+export type WhyNotStableCause = "moving lane phases" | "output chest full" | "export belt short" | "results not taken out" | "shared lane short" | "join full" | "no recovery" | "deadlock risk" | "nothing holds";
 
 export interface WhyNotStable {
     cause: WhyNotStableCause;
@@ -103,6 +105,8 @@ export interface WhyNotStableClock {
     export_shortfalls: readonly ExportShortfall[];
     /** For a machine that places its results into a container: what was taken of them over the clock's long run */
     results_taken?: readonly ResultsTaken[];
+    /** What says that a rocket silo of the build may fill, where only that refuses the clock */
+    silo_deadlock_risk?: string;
 }
 
 /**
@@ -135,6 +139,7 @@ export function whyNotStableClockOf(clock: {
         spare_time: clock.insights.find(it => it.spare_time !== undefined)?.spare_time ?? null,
         full_output_chests: as_built?.full_output_chests ?? [],
         export_shortfalls: as_built?.export_shortfalls ?? [],
+        ...(as_built?.silo_deadlock_risk !== undefined && { silo_deadlock_risk: as_built.silo_deadlock_risk }),
         ...(as_built?.results_taken !== undefined && { results_taken: as_built.results_taken }),
     };
 }
@@ -249,18 +254,21 @@ function fellShort(trial: WhyNotStableClock["assessment"]["disturbance_trial"]):
     return counts.length === 0 || counts.some(count => count.first_not_recovered.over !== true);
 }
 
+/** The window cycles the machine takes to make up one window cycle of crafting at its spare ticks a window cycle */
+const makeUpWindowCycles = (spare: SpareTime) => spare.spare_ticks > 0 ? spare.working_ticks / spare.spare_ticks : Infinity;
+
+/** Whether the machine makes up one window cycle of crafting within the window cycles a build is given to get back after a loss */
+const makesUpInTime = (spare: SpareTime) => makeUpWindowCycles(spare) <= spare.recovery_window_cycles;
+
 /**
- * The spare-time sentence, when the trials that broke the clock fell short (fellShort) and making up one window cycle of crafting
- * at the machine's spare ticks a window cycle takes it more window cycles than a build is given to get back after a loss
+ * The spare-time sentence, when the trials that broke the clock fell short (fellShort) and the machine does not make up one
+ * window cycle of crafting in time (makesUpInTime)
  */
 function spareTimeSentence(spare: SpareTime | null, fell_short: boolean): string {
-    if (spare === null || !fell_short) {
+    if (spare === null || !fell_short || makesUpInTime(spare)) {
         return "";
     }
-    const make_up_window_cycles = spare.spare_ticks > 0 ? spare.working_ticks / spare.spare_ticks : Infinity;
-    if (make_up_window_cycles <= spare.recovery_window_cycles) {
-        return "";
-    }
+    const make_up_window_cycles = makeUpWindowCycles(spare);
     const ticks = figure(spare.spare_ticks);
     const window_cycles = Number.isFinite(make_up_window_cycles) ? `${Math.ceil(make_up_window_cycles)} window cycles` : "forever";
     return ` ${spare.machine.charAt(0).toUpperCase()}${spare.machine.slice(1)} crafts ${figure(spare.working_ticks)} ticks of a window cycle and has ${ticks} ${ticks === "1" ? "tick" : "ticks"} `
@@ -268,14 +276,21 @@ function spareTimeSentence(spare: SpareTime | null, fell_short: boolean): string
         + "go back to its rate. That is too little to make up what it lost.";
 }
 
+/**
+ * A buffer or a faster machine is advised only where the clock is known not to get back, fell short, and its tightest machine is
+ * not known to make up a window cycle in time: more to craft with does not help a clock that puts down too much
+ */
 function noRecovery(clock: WhyNotStableClock): WhyNotStable {
-    const broken_by = clock.assessment.disturbance_trial?.broken_by ?? [];
+    const { spare_time, assessment: { disturbance_trial } } = clock;
+    const broken_by = disturbance_trial?.broken_by ?? [];
+    const fell_short = fellShort(disturbance_trial);
+    const more_capacity_helps = broken_by.length > 0 && fell_short && !(spare_time !== null && makesUpInTime(spare_time));
     const losses = broken_by.length > 0 ? `does not go back to it by itself after ${lossList(broken_by)}.`
         : "was off its expected output in the run the loss trials are made on, so whether it goes back to it by itself after a supply stop or an output blockage is not known.";
     return {
         cause: "no recovery",
-        message: `The recommended clock (${clock.label}) holds the setpoint, but ${losses}${notTriedSentence(clock.assessment.disturbance_trial?.not_tried)}${spareTimeSentence(clock.spare_time, fellShort(clock.assessment.disturbance_trial))}`
-            + " A buffer, or a faster machine, lets it catch up.",
+        message: `The recommended clock (${clock.label}) holds the setpoint, but ${losses}${notTriedSentence(disturbance_trial?.not_tried)}${spareTimeSentence(spare_time, fell_short)}`
+            + (more_capacity_helps ? " A buffer, or a faster machine, lets it catch up." : ""),
     };
 }
 
@@ -462,5 +477,6 @@ export function whyNotStable(clocks: readonly WhyNotStableClock[], selected_inde
         ?? resultsNotTaken(clock, at_target, build)
         ?? sharedLaneShort(clock)
         ?? movingLanePhases(clock, build)
+        ?? (clock.silo_deadlock_risk !== undefined && at_target ? { cause: "deadlock risk", message: clock.silo_deadlock_risk } satisfies WhyNotStable : null)
         ?? (clock.verdict === "no recovery" && at_target ? noRecovery(clock) : nothingHolds(clock, build, nearer_without_windows));
 }

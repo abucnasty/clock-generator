@@ -7,7 +7,7 @@ import { DeciderCombinatorEntity } from "../../blueprints/entity/decider-combina
 import { ArithmeticCombinatorEntity } from "../../blueprints/entity/arithmetic-combinator";
 import { ConstantCombinatorEntity } from "../../blueprints/entity/constant-combinator";
 import { Duration, OpenRange } from "../../data-types";
-import { ReadableEntityRegistry, Inserter, EntityId, Entity } from "../../entities";
+import { ReadableEntityRegistry, EntityId, Entity } from "../../entities";
 import { InventoryTransfer } from "../sequence/inventory-transfer";
 import type { WindowTransferHistory } from "../sequence/inventory-transfer-history";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
@@ -32,13 +32,13 @@ function notClocked(entity_registry: ReadableEntityRegistry, clocked: EntityId[]
     return { inserters: numbers(Entity.isInserter), drills: numbers(Entity.isDrill) };
 }
 
-/** Independent own-clock inserters grouped by ascending modulus, then by window in ascending inserter id order. */
+/** Independent own-clock inserters, and drills in windows of the user's, grouped by ascending modulus, then by kind and window in ascending id order. */
 export function ownClockGroups(inserter_clocks: ReadonlyMap<string, InserterClock>): { modulus: number; groups: { inserter_clock: InserterClock; clocks: InserterClock[] }[] }[] {
     const own_clocks = Array.from(inserter_clocks.values()).filter(clock => clock.own_clock).sort((a, b) => a.inserter_id.number - b.inserter_id.number);
     return Array.from(new Set(own_clocks.map(clock => clock.modulus))).sort((a, b) => a - b).map(modulus => {
         const by_window = new Map<string, { inserter_clock: InserterClock; clocks: InserterClock[] }>();
         for (const clock of own_clocks.filter(it => it.modulus === modulus)) {
-            const key = [clock.kind, ...windowsOfClock(clock).map(window => `${window.start_inclusive}-${window.end_inclusive}`)].join();
+            const key = [clock.inserter_id.type, clock.kind, ...windowsOfClock(clock).map(window => `${window.start_inclusive}-${window.end_inclusive}`)].join();
             const shared = by_window.get(key) ?? { inserter_clock: clock, clocks: [] };
             shared.clocks.push(clock);
             by_window.set(key, shared);
@@ -47,10 +47,16 @@ export function ownClockGroups(inserter_clocks: ReadonlyMap<string, InserterCloc
     });
 }
 
-function fuelWindowGroups(clocks: readonly { inserter_clock: InserterClock; clocks: InserterClock[] }[], entity_registry: ReadableEntityRegistry) {
+/** The inserters or the drills of each group of `ownClockGroups`, with the items they carry or mine */
+function ownWindowGroups(clocks: readonly { inserter_clock: InserterClock; clocks: InserterClock[] }[], entity_registry: ReadableEntityRegistry) {
     return clocks.flatMap(({ inserter_clock, clocks }) => {
-        const inserters = clocks.map(clock => entity_registry.getEntityById(clock.inserter_id)).filter((entity): entity is Inserter => entity !== null && Entity.isInserter(entity));
-        return inserters.length > 0 ? [{ inserter_clock, inserters }] : [];
+        const entities = clocks.flatMap(clock => {
+            const entity = entity_registry.getEntityById(clock.inserter_id);
+            return entity === null ? [] : Entity.isInserter(entity) ? [{ id: entity.entity_id, items: [...entity.filtered_items] }]
+                : Entity.isDrill(entity) ? [{ id: entity.entity_id, items: [entity.item.name] }] : [];
+        });
+        const kind = EntityId.isDrill(inserter_clock.inserter_id) ? "drill" as const : "inserter" as const;
+        return entities.length > 0 ? [{ inserter_clock, kind, entities }] : [];
     });
 }
 
@@ -107,7 +113,8 @@ function createDeciderCombinatorForTransfers(
 
     const repeat = modulo ? { modulus: modulo.split.modulus, signal: modulo.signal } : undefined;
     const windows = deciderWindows(ranges, clockValueRanges, repeat, window_cycle.subtick_scale);
-    if (inserter_clock?.kind === "own-windows") {
+    const off = inserter_clock?.kind === "off";
+    if (inserter_clock?.kind === "own-windows" || off) {
         description_lines = ownWindowsDescriptionLines(entity_ids, entity_registry, items, windows, window_cycle.ticks, turn_line, letter);
     } else if (swing_counts) {
         description_lines = plannedDescriptionLines(
@@ -125,7 +132,7 @@ function createDeciderCombinatorForTransfers(
         );
     }
 
-    if (!swing_counts && inserter_clock && inserter_clock.kind !== "own-windows" && Entity.isInserter(entity)) {
+    if (!swing_counts && inserter_clock && inserter_clock.kind !== "own-windows" && !off && Entity.isInserter(entity)) {
         // the window repeats every modulus ticks on the clock, or on the modulo the decider reads when that is its length
         const signal = modulo && modulo.split.modulus === inserter_clock.modulus ? modulo.signal : SignalId.clock;
         // several windows show the values the decider reads, with their unit and the window cycle as the other lines show it
@@ -135,14 +142,14 @@ function createDeciderCombinatorForTransfers(
             several ? window_cycle : undefined);
     }
 
-    if (!swing_counts && Entity.isDrill(entity)) {
+    if (!swing_counts && inserter_clock?.kind !== "own-windows" && Entity.isDrill(entity)) {
         // a drill into a chest: its windows are made from the takes out of the chest, outside the swing counts
         description_lines = chestDrillDescriptionLines(entity_ids, entity_registry, items, windows, window_cycle.ticks, turn_line, letter);
     }
 
     const outputs = Array.from(items).map(item_name => SignalId.item(item_name));
 
-    const decider = (modulo
+    const decider = (off ? DeciderCombinatorEntity.never(outputs) : modulo
         ? DeciderCombinatorEntity.fromSignalRanges([
             { signal: modulo.signal, ranges: clockValueRanges(modulo.split.repeating) },
             { signal: SignalId.clock, ranges: clockValueRanges(modulo.split.remaining) },
@@ -522,8 +529,8 @@ export function createSignalPerInserterBlueprint(
             (Entity.isInserter(entity) ? groups.inserters : groups.drills).push(numbers);
         }
         for (const { groups: window_groups } of own_groups) {
-            for (const { inserters } of fuelWindowGroups(window_groups, entity_registry)) {
-                groups.inserters.push(inserters.map(it => it.entity_id.number));
+            for (const { kind, entities } of ownWindowGroups(window_groups, entity_registry)) {
+                (kind === "drill" ? groups.drills : groups.inserters).push(entities.map(it => it.id.number));
             }
         }
         return groups;
@@ -551,7 +558,7 @@ export function createSignalPerInserterBlueprint(
     const metadata = blueprintMetadata(final_output_item_name, cycle, entity_registry, window_cycle_line, [
         ...sorted_entity_ids.flatMap(entity_id => [entity_id, ...(history.merged_entities.get(entity_id.id) ?? [])]),
         ...fuel_inserter_clocks.map(inserter_clock => inserter_clock.inserter_id),
-    ], window_cycle_desc, { fluid, drills: sorted_entity_ids.some(entity_id => EntityId.isDrill(entity_id)), modulo });
+    ], window_cycle_desc, { fluid, drills: sorted_entity_ids.concat(fuel_inserter_clocks.map(it => it.inserter_id)).some(entity_id => EntityId.isDrill(entity_id)), modulo });
 
     // The clock's network carries the count and every modulo of it, which count from 1 as well; the subtick clock is
     // on a network of its own
@@ -630,11 +637,11 @@ export function createSignalPerInserterBlueprint(
     own_groups.forEach(({ modulus, groups }) => {
         const fuel_clock_signal = merged_clock_ticks === null ? undefined : modulo_signals.get(modulus)!;
         const window_deciders: DeciderCombinatorEntity[] = [];
-        for (const { inserter_clock, inserters } of fuelWindowGroups(groups, entity_registry)) {
+        for (const { inserter_clock, kind, entities } of ownWindowGroups(groups, entity_registry)) {
             const own_windows = inserter_clock.kind === "own-windows";
-            const items = new ItemSet(inserters.flatMap(it => [...it.filtered_items]));
+            const items = new ItemSet(entities.flatMap(it => it.items));
             const window = wholeRanges([...windowsOfClock(inserter_clock)]);
-            const ids = inserters.map(it => it.entity_id), letter = letters.get(combinatorKey("inserter", ids.map(it => it.number)))?.letter;
+            const ids = entities.map(it => it.id), numbers = ids.map(it => it.number), letter = letters.get(combinatorKey(kind, numbers))?.letter;
             const window_decider = DeciderCombinatorEntity
                 .fromRanges(
                     fuel_clock_signal ?? SignalId.clock,
@@ -646,10 +653,10 @@ export function createSignalPerInserterBlueprint(
                     ? ownWindowsDescriptionLines(ids, entity_registry, items, { ...deciderWindows(window, clockValueRanges),
                         ...(fuel_clock_signal && { repeat: { modulus, signal: fuel_clock_signal } }) }, String(modulus), undefined, letter)
                     : unplannedDescriptionLines(ids, entity_registry, items, inserter_clock, clockValueRanges(window)[0], fuel_clock_signal ?? null, undefined, letter))
-                .setTags({ inserters: inserters.map(it => it.entity_id.number).sort((a, b) => a - b) })
+                .setTags({ [kind === "drill" ? "drills" : "inserters"]: numbers.slice().sort((a, b) => a - b) })
                 .build();
             window_deciders.push(window_decider);
-            inserters_of.set(window_decider, inserters.map(it => it.entity_id.number));
+            if (kind === "inserter") inserters_of.set(window_decider, numbers);
         }
         if (fuel_clock_signal) {
             // wired with the other deciders, to the network that carries every modulo of the clock

@@ -91,6 +91,9 @@ function withLoss(base: SummaryClock, code?: 'belt_gaps'): SummaryClock {
         checkedLanes: { cause: { ...(code !== undefined && { reason: { code, data: { missed: 6, with_gap: 3 } } }) } } as never };
 }
 
+/** A clock that only the rule on a rocket silo's cargo refuses */
+const deadlockRisk = (base: SummaryClock): SummaryClock => ({ ...base, asBuilt: { silo_deadlock_risk: 'Rocket silo 1 gets two items.' } as never });
+
 /** A clock whose shared lanes were not checked: its one loss, of kind `not_checked`, with the code of a missing feature where given */
 function notChecked(base: SummaryClock, code?: 'missing_feature'): SummaryClock {
     return { ...base, assessment: { ...base.assessment,
@@ -118,6 +121,10 @@ describe('outputTermOf', () => {
                 withLoss(clock('a', { verdict: 'unstable' })), { term: 'Underproduces' }],
             ['is No lane check at the setpoint where the generator cannot do the check of the shared lanes yet (the code of the loss)',
                 notChecked(clock('a', { verdict: 'unstable' }), 'missing_feature'), { term: 'No lane check', detail: 'the generator cannot do this check at this time' }],
+            ['is Deadlock risk at the setpoint where only the rule on a rocket silo\'s cargo refuses the clock',
+                deadlockRisk(clock('a', { verdict: 'unstable' })), { term: 'Deadlock risk' }],
+            ['is Underproduces, not Deadlock risk, for a clock of such a build that falls short',
+                deadlockRisk(clock('a', { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48 })), { term: 'Underproduces', detail: 'makes 192/s of 240/s' }],
             ['is No lane check at the setpoint where the check of the shared lanes stopped with an error',
                 notChecked(clock('a', { verdict: 'unstable' })), { term: 'No lane check', detail: 'the lanes could not be checked' }],
             ['is Overproduces at the setpoint with no shared-lane loss where the judged output is above the expected output',
@@ -340,6 +347,8 @@ describe('statusOf: the one status the chip, the Status column and the full tabl
                 { kind: 'underproduces', text: 'Underproduces', detail: 'Missed pickups due to belt gaps' }],
             ['says No lane check, not Underproduces, of a clock whose shared lanes the generator cannot check yet',
                 notChecked(clock('b', { verdict: 'unstable' }), 'missing_feature'), { kind: 'no-lane-check', text: 'No lane check', detail: 'the generator cannot do this check at this time' }],
+            ['says Deadlock risk, not Underproduces, of a clock that only the rule on a rocket silo\'s cargo refuses',
+                deadlockRisk(clock('b', { verdict: 'unstable' })), { kind: 'deadlock-risk', text: 'Deadlock risk' }],
             ['says No lane check, not Underproduces, of a clock whose check of the shared lanes stopped with an error',
                 notChecked(clock('b', { verdict: 'unstable' })), { kind: 'no-lane-check', text: 'No lane check', detail: 'the lanes could not be checked' }],
             ['says No recovery of a clock that does not recover', clock('a', { verdict: 'no recovery' }), { kind: 'no-recovery', text: 'No recovery' }],
@@ -372,11 +381,11 @@ describe('statusOf: the one status the chip, the Status column and the full tabl
 describe('the help of the Status column', () => {
     it('names every status the column can show, each once', () => {
         const help = SUMMARY_COPY.statusHelp.map(([word, meaning]) => `${word}: ${meaning}`).join(' ');
-        for (const word of ['Stable', 'Underproduces', 'Overproduces', 'Oscillates', 'No recovery', 'Error', 'Start-dependent', 'No lane check']) {
+        for (const word of ['Stable', 'Underproduces', 'Overproduces', 'Oscillates', 'No recovery', 'Error', 'Start-dependent', 'No lane check', 'Deadlock risk']) {
             expect(help.split(word).length - 1, word).toBe(1);
         }
         expect(SUMMARY_COPY.statusHelp.map(([word]) => word)).toEqual([SUMMARY_COPY.stable, SUMMARY_COPY.underproduces, SUMMARY_COPY.overproduces,
-            SUMMARY_COPY.oscillates, SUMMARY_COPY.noRecovery, SUMMARY_COPY.error, SUMMARY_COPY.startDependent, SUMMARY_COPY.noLaneCheck]);
+            SUMMARY_COPY.oscillates, SUMMARY_COPY.noRecovery, SUMMARY_COPY.error, SUMMARY_COPY.startDependent, SUMMARY_COPY.noLaneCheck, SUMMARY_COPY.deadlockRisk]);
     });
 });
 

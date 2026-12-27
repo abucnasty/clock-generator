@@ -105,6 +105,6 @@ test("counts the settled whole-bin samples at every start of an iron-bacteria lo
     expect(made.result.clock_windows).toEqual(windows);
     const from_starts = wakeUpsFromStartsOf(config, windows, 96, 576, 7200, quiet);
     expect(from_starts?.places).toEqual([0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88]);
-    expect(from_starts?.wake_ups_per_minute).toEqual([462, 462, 466.5, 534, 525, 525, 525, 525, 525, 525, 463.5, 462]);
-    expect(from_starts?.mean).toBe(500);
+    expect(from_starts?.wake_ups_per_minute).toEqual([355.5, 355.5, 357, 534, 525, 525, 525, 525, 525, 525, 357, 355.5]);
+    expect(from_starts?.mean).toBe(455.375);
 });

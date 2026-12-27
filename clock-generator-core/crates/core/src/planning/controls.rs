@@ -194,6 +194,19 @@ impl<'a> Factory<'a> {
         })
     }
 
+    /// The windows of an output inserter: the one of `computeEnableRangeFromMachine`; or, where a machine does the work of
+    /// one the plan leaves without any, one a hand spread over the window cycle, as it cannot hold its hands at once
+    fn output_ranges(&self, a: &PlanInserter, mi: usize, m: &PlanMachine) -> Res<Vec<Range>> {
+        let hands = self.transfer(a)?.total.to_decimal().ceil();
+        // with no time to spare a hand is ready only as its window closes
+        let spare = self.ticks_to_produce_stack(m, a.hand_for(m.main()))? * hands < self.cycle;
+        if self.plan.unused.is_empty() || hands < 2.0 || !spare || self.output_mode(a, mi, m)? != Mode::PreventDesyncs {
+            return Ok(vec![self.range_from_machine(a, mi, m)?]);
+        }
+        let ticks = animation_total(a)? + 4.0;
+        Ok((0..hands as usize).map(|k| from_start_and_duration((k as f64 * self.cycle / hands).floor(), ticks)).collect())
+    }
+
     /// A planner clock uses its own base or extended duration, including the exact pair of a rate-derived plan.
     fn clock(&self, ranges: &[Range]) -> Res<Node> {
         let duration = match (self.fractional, self.plan.cycle_multiplier) {
@@ -221,7 +234,7 @@ impl<'a> Factory<'a> {
             if o.source != m.key || crate::plan::by_product_only(self.b, o) {
                 continue;
             }
-            ranges.push(self.range_from_machine(o, mi, m)?);
+            ranges.extend(self.output_ranges(o, mi, m)?);
         }
         let mapped: Vec<Range> = reduce_ranges(&ranges).into_iter().map(after).collect();
         Ok(reduce_ranges(&mapped))
@@ -515,6 +528,11 @@ pub fn controls_of(
             inserters.push(control.clone());
             continue;
         }
+        // an inserter the clock keeps off, before the output inserters: it serves only machines with no work
+        if let Some(c) = unplanned.iter().find(|c| c.inserter == *id && c.kind == "off") {
+            inserters.push(unplanned_clock(c)?);
+            continue;
+        }
         let a = f.inserter(id)?;
         // Terminal fluid feeders and inserters at a destroyed target move their planned hands and no more.
         if let Some(budget) = planned_hands_and_no_more(&f, a, relative_start)? {
@@ -709,7 +727,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
                 return Ok(tree.push(f.clock(&ranges)?));
             }
         }
-        let clock = tree.push(f.clock(&[f.range_from_machine(a, mi, m)?])?);
+        let clock = tree.push(f.clock(&f.output_ranges(a, mi, m)?)?);
         // transferCountFromMachine: in the normal mode a hand ready at the source too (sourceIsGreaterThanStackSize)
         let by_clock = if mode == Mode::Normal {
             let (item, hand) = (f.world.machines[mi].output_item.ok_or("no item product")?, a.hand_for(m.main()));

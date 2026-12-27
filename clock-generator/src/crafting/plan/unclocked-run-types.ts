@@ -10,7 +10,7 @@ import type { SwingWindowCyclePruning } from './clock-window-cycle-limit';
 import type { NotMadeClock } from '../explain/why-not-stable';
 import type { ClockAlternativeRun } from '../alternatives/alternatives-types';
 import type { MakerLogSink } from '../run-log/maker-log';
-import type { InserterClock } from '../sequence/unplanned-inserter-clock';
+import type { InserterClock, UnusedMachine } from '../sequence/unplanned-inserter-clock';
 import type { ConfirmationCutEvent } from '../trial/confirmation-cut';
 import type { MovingPickupPhases } from '../trial/moving-pickup-phase-starts';
 import type { Duration, OpenRange } from '../../data-types';
@@ -52,13 +52,13 @@ export const trial_wiring = Symbol("trialWiring");
 
 type TrialWiring = (windows: ReadonlyMap<string, OpenRange[]>, clocks: ReadonlyMap<string, InserterClock>) => ReadonlySet<string> | undefined;
 
-export type TrialConfig = Config & { [trial_wiring]?: { resolve: TrialWiring; memo_key: number } };
+export type TrialConfig = Config & { [trial_wiring]?: { resolve: TrialWiring; unused: readonly UnusedMachine[]; memo_key: number } };
 
 let next_trial_wiring_key = 0;
 
-/** Where the candidate comes from an export or its plan, the build runs only the inserter windows it wires. */
-export function withTrialWiring(config: Config, wiring: TrialWiring): TrialConfig {
-    return { ...config, [trial_wiring]: { resolve: wiring, memo_key: next_trial_wiring_key++ } };
+/** Where the candidate comes from an export or its plan, the build runs only the inserter windows it wires, and never those `unused` has off. */
+export function withTrialWiring(config: Config, wiring: TrialWiring, unused: readonly UnusedMachine[] = []): TrialConfig {
+    return { ...config, [trial_wiring]: { resolve: wiring, unused, memo_key: next_trial_wiring_key++ } };
 }
 
 
@@ -167,6 +167,8 @@ export interface SimulationStabilityCheck {
     full_output_chests?: FullOutputChest[];
     /** The export belts that received less than their consumers take over the window cycle judged; absent when none did */
     export_shortfalls?: ExportShortfall[];
+    /** The run kept up, and does not hold only because a rocket silo of the build may fill: the text that says so (`siloDeadlockRiskText`) */
+    silo_deadlock_risk?: string;
 }
 
 
@@ -279,6 +281,8 @@ export interface BlueprintGenerationResult {
      * the window repeats every `modulus` ticks of the clock. Absent when there are none.
      */
     unplanned_inserter_clocks?: Record<string, SerializableInserterClock>;
+    /** The machines that the target does not need; absent when there are none */
+    unused_machines?: UnusedMachine[];
     /** What the burner machines use and the fuel clocks exported to refill them; absent when no inserter only fills a fuel slot */
     fuel_plan?: FuelPlan;
     /**
@@ -742,8 +746,10 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     swing_counts: EntityTransferCountMap;
     crafting_shares: Map<string, number>;
     always_enabled_by_config: Set<string>;
-    /** The clocks of the inserters outside the plan (fuel and by-product), as the plan made them */
+    /** The clocks of the inserters outside the plan (fuel, by-product and off), as the plan made them */
     inserter_clocks: Map<string, InserterClock>;
+    /** The machines that the target does not need, as the plan found them */
+    unused_machines?: UnusedMachine[];
     /** The window cycle of the clock */
     duration: Duration;
     /** What was recorded: `simulate_window_cycles` window cycles, or less when `detect_repeat` ended the run at a repeat */

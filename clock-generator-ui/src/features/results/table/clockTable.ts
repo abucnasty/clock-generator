@@ -101,7 +101,7 @@ export function clockTableOf(alternatives: ClockAlternativeView[], held?: readon
             continue;
         }
         unstable.push(entry);
-        if (status.kind === 'no-recovery' || status.kind === 'start-dependent' || status.kind === 'no-lane-check') {
+        if (status.kind === 'no-recovery' || status.kind === 'start-dependent' || status.kind === 'no-lane-check' || status.kind === 'deadlock-risk') {
             holds.push(entry);
             if (status.kind !== 'no-recovery') recovery_only = false;
         } else {

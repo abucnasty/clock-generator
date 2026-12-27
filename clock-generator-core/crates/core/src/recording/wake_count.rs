@@ -64,7 +64,11 @@ pub struct BeltLine {
     pub line_id: String,
     pub speed: f64,
     pub stack_size: f64,
+    /// The item on the line: a take of another item is one from the other line of the belt
+    pub item: Option<ItemRef>,
     pub takers: Vec<String>,
+    /// Whether it flows on without a stop: it is taken as moving in every tick
+    pub flows: bool,
 }
 
 /// The counts over the ticks `from_tick` to `to_tick`, exclusive
@@ -120,6 +124,16 @@ impl Bits {
 
     fn or(&mut self, other: &Bits) {
         self.0.iter_mut().zip(&other.0).for_each(|(a, b)| *a |= b);
+    }
+
+    /// The bits whose tick before is not set, tick 0 left out
+    fn starts(&self) -> Bits {
+        let mut before = 1;
+        Bits(self.0.iter().map(|&word| {
+            let started = word & !(word << 1 | before);
+            before = word >> 63;
+            started
+        }).collect())
     }
 
     /// Every bit also in the tick after it
@@ -319,7 +333,12 @@ struct Hand<'a> {
     sink_takers: Vec<usize>,
     source_takers: Vec<usize>,
     source_feeders: Vec<usize>,
-    lines: Vec<(usize, f64, Vec<usize>)>,
+    /// The other takers of the belt lines it takes from, each with its place in `Recorded::emptied`
+    line_takers: Vec<(usize, usize)>,
+    /// The ticks in which a belt line it takes from is moving after the belt's part of the tick, and those in which the belt starts
+    /// to: none where it takes from no belt that is known
+    belt_moving: Option<Bits>,
+    belt_started: Option<Bits>,
     /// The ticks in which another inserter took from the machine it puts into
     taken_by: Bits,
     /// The others that take from the container it puts into, and that put into the one it takes from
@@ -351,6 +370,43 @@ impl Hand<'_> {
         self.held.at(tick) - self.held.at(tick - 1)
     }
 
+    /// The stacks of a belt line that it emptied, by tick. A take of less than a stack leaves the rest standing, and the take of that
+    /// rest empties the stack. A take that leaves room in the hand emptied its stack too, also a rest from before the recording.
+    /// Which stack another take is from the hand does not say: it is taken to be the rest of just that size which this inserter left,
+    /// else the last one it left that has more, else a whole stack. A take of another item is one from the other line
+    fn stacks_emptied(&self, line: &BeltLine, items: &[ItemRef], to_tick: usize) -> Vec<(usize, f64)> {
+        let mut rests: Vec<f64> = Vec::new();
+        self.held.changes().filter_map(|(tick, before, after)| {
+            let taken = after - before;
+            let other_item = matches!((&line.item, self.item.at(tick)), (Some(item), Some(own)) if items[own] != *item);
+            if tick >= to_tick || taken <= 0.0 || other_item {
+                return None;
+            }
+            let mut stacks = (taken / line.stack_size).floor();
+            let part = taken % line.stack_size;
+            if part > 0.0 {
+                let known = rests.iter().rposition(|&rest| rest == part);
+                let room_left = self.item.at(tick).is_some_and(|own| after < self.full_at[own]);
+                match known.or_else(|| rests.iter().rposition(|&rest| rest > part)) {
+                    // a rest not known here, so the ones known are not to be trusted
+                    _ if known.is_none() && room_left => {
+                        rests.clear();
+                        stacks += 1.0;
+                    }
+                    None => rests.push(line.stack_size - part),
+                    Some(at) => {
+                        rests[at] -= part;
+                        if rests[at] == 0.0 {
+                            rests.remove(at);
+                            stacks += 1.0;
+                        }
+                    }
+                }
+            }
+            (stacks > 0.0).then_some((tick, stacks))
+        }).collect()
+    }
+
     /// Whether its arm is away after a tick, by the emptyings up to the tick `seen`
     fn away(&self, tick: usize, seen: usize) -> bool {
         if self.counted.return_ticks <= 0.0 {
@@ -367,13 +423,17 @@ const ON_SOURCE: u8 = 1;
 const ON_SINK: u8 = 2;
 /// A list nothing here alarms
 const ON_OTHER: u8 = 4;
+/// The lists of the lines of the belt it takes from
+const ON_BELT: u8 = 32;
 const ON_SOURCE_CONTAINER: u8 = 8;
 const ON_SINK_CONTAINER: u8 = 16;
 
-const JOIN_INSERTERS: i64 = 0;
-const JOIN_MACHINES: i64 = 1;
-const JOIN_DRILLS: i64 = 2;
-const JOIN_SWITCH_ON: i64 = 3;
+const JOIN_BELT: i64 = 0;
+const JOIN_INSERTERS: i64 = 1;
+const JOIN_MACHINES: i64 = 2;
+const JOIN_DRILLS: i64 = 3;
+const JOIN_SWITCH_ON: i64 = 4;
+const JOIN_PARTS: i64 = 5;
 
 #[derive(Clone, Copy, PartialEq)]
 enum End {
@@ -396,9 +456,9 @@ impl Joins {
 
 struct Recorded<'a> {
     hands: Vec<Hand<'a>>,
+    /// The ticks in which a taker of a belt line emptied a stack of it
+    emptied: Vec<Bits>,
     alarms: Vec<Alarms>,
-    /// The ticks in which each belt line is moving after the belt's part of the tick
-    moving: Vec<Bits>,
     /// Per inserter, from a first pass of the rule in which every take comes after: made where one is read
     joins: Vec<OnceCell<Joins>>,
     to_tick: usize,
@@ -481,7 +541,7 @@ impl<'a> Recorded<'a> {
                 at_pickup: Steps::of(&series.at_pickup, |at| at),
                 source: machine(&counted.source_machine_id),
                 sink: machine(&counted.sink_machine_id),
-                sink_takers: Vec::new(), source_takers: Vec::new(), source_feeders: Vec::new(), lines: Vec::new(),
+                sink_takers: Vec::new(), source_takers: Vec::new(), source_feeders: Vec::new(), line_takers: Vec::new(), belt_moving: None, belt_started: None,
                 taken_by: Bits::new(ticks),
                 room_makers: Vec::new(), item_bringers: Vec::new(), fellow_feeders: Vec::new(), fellow_takers: Vec::new(),
                 sink_changed: None, source_changed: None,
@@ -499,28 +559,43 @@ impl<'a> Recorded<'a> {
             }
             (0..hands.len()).filter(|&other| other != own && end(hands[other].counted) == machine).collect()
         };
-        let mut moving: Vec<Bits> = Vec::new();
+        let mut emptied: Vec<Bits> = Vec::new();
+        // each belt line once: when it is moving, and its takers
+        let mut line_runs: Vec<(Bits, Vec<(usize, usize)>)> = Vec::new();
         let mut line_index: HashMap<&str, usize> = HashMap::new();
         let linked = (0..hands.len()).map(|own| {
             let counted = hands[own].counted;
             let sink_takers = others(own, &counted.sink_machine_id, |it| &it.source_machine_id);
             let source_takers = others(own, &counted.source_machine_id, |it| &it.source_machine_id);
             let source_feeders = others(own, &counted.source_machine_id, |it| &it.sink_machine_id);
+            let mut line_takers = Vec::new();
             let lines = counted.belt_lines.iter().map(|line| {
-                let takers: Vec<usize> = line.takers.iter().filter_map(|id| hand_index.get(id.as_str()).copied()).collect();
-                let at = *line_index.entry(&line.line_id).or_insert_with(|| {
-                    moving.push(line_moving_of(line, &takers, &hands, to_tick, ticks));
-                    moving.len() - 1
+                let index = *line_index.entry(&line.line_id).or_insert_with(|| {
+                    let mut takes = Vec::new();
+                    let takers = line.takers.iter().filter_map(|id| hand_index.get(id.as_str()).copied()).map(|taker| {
+                        let own_takes = hands[taker].stacks_emptied(line, &stock.items, to_tick);
+                        let mut in_ticks = Bits::new(ticks);
+                        for &(tick, _) in &own_takes {
+                            in_ticks.set(tick);
+                        }
+                        takes.extend(own_takes);
+                        emptied.push(in_ticks);
+                        (emptied.len() - 1, taker)
+                    }).collect();
+                    line_runs.push((line_moving_of(line, takes, to_tick, ticks), takers));
+                    line_runs.len() - 1
                 });
-                (at, line.stack_size, takers.into_iter().filter(|&taker| taker != own).collect())
+                line_takers.extend(line_runs[index].1.iter().filter(|&&(_, taker)| taker != own));
+                index
             }).collect::<Vec<_>>();
+            let belt_moving = any_of(lines.into_iter().map(|line| &line_runs[line].0), ticks);
             let room_makers = others(own, &counted.sink_container_id, |it| &it.source_container_id);
             let item_bringers = others(own, &counted.source_container_id, |it| &it.sink_container_id);
             let fellow_feeders = if counted.sink_container_wakes_all { others(own, &counted.sink_container_id, |it| &it.sink_container_id) } else { Vec::new() };
             let fellow_takers = if counted.source_container_wakes_all { others(own, &counted.source_container_id, |it| &it.source_container_id) } else { Vec::new() };
-            (sink_takers, source_takers, source_feeders, lines, [room_makers, item_bringers, fellow_feeders, fellow_takers])
+            (sink_takers, source_takers, source_feeders, (line_takers, belt_moving), [room_makers, item_bringers, fellow_feeders, fellow_takers])
         }).collect::<Vec<_>>();
-        for (own, (sink_takers, source_takers, source_feeders, lines, [room_makers, item_bringers, fellow_feeders, fellow_takers])) in linked.into_iter().enumerate() {
+        for (own, (sink_takers, source_takers, source_feeders, (line_takers, belt_moving), [room_makers, item_bringers, fellow_feeders, fellow_takers])) in linked.into_iter().enumerate() {
             let mut taken_by = std::mem::replace(&mut hands[own].taken_by, Bits(Vec::new()));
             for &taker in &sink_takers {
                 taken_by.or(&hands[taker].grew);
@@ -533,11 +608,13 @@ impl<'a> Recorded<'a> {
             hand.taken_by = taken_by;
             (hand.room_makers, hand.item_bringers, hand.sink_changed, hand.source_changed) = (room_makers, item_bringers, sink_changed, source_changed);
             (hand.fellow_feeders, hand.fellow_takers) = (fellow_feeders, fellow_takers);
-            (hand.sink_takers, hand.source_takers, hand.source_feeders, hand.lines) = (sink_takers, source_takers, source_feeders, lines);
+            (hand.sink_takers, hand.source_takers, hand.source_feeders, hand.line_takers) = (sink_takers, source_takers, source_feeders, line_takers);
+            hand.belt_started = belt_moving.as_ref().map(Bits::starts);
+            hand.belt_moving = belt_moving;
             hand.find_events(&alarms, to_tick);
         }
         let joins = hands.iter().map(|_| OnceCell::new()).collect();
-        Recorded { hands, alarms, moving, joins, to_tick, ticks }
+        Recorded { hands, emptied, alarms, joins, to_tick, ticks }
     }
 
     /// The first pass of an inserter: every take, and all fuel put in, comes after its update
@@ -567,7 +644,7 @@ impl<'a> Recorded<'a> {
         let fuel_put_in = hand.source.and_then(|machine| self.alarms[machine].fuel_put_in.as_ref());
         let sink_alarms = hand.sink.map(|machine| &self.alarms[machine].input);
         let at_source = |tick: usize| results.is_some_and(|results| results.get(tick)) || fuel_put_in.is_some_and(|put| put.get(tick))
-            || within(&hand.source_changed, tick) || within(&hand.drill_dropped, tick);
+            || within(&hand.source_changed, tick) || within(&hand.drill_dropped, tick) || within(&hand.belt_started, tick);
         let at_sink = |tick: usize| sink_alarms.is_some_and(|input| input.get(tick) || hand.taken_by.get(tick)) || within(&hand.sink_changed, tick)
             || within(&hand.sink_drill_dropped, tick) || within(&hand.placed_at_sink, tick);
         let mut pass = Pass::new(self, index, true);
@@ -655,10 +732,12 @@ impl Tally {
 }
 
 /// The ticks in which a line is moving after the belt's part of the tick: a moving line closes its gap by its speed and stops in
-/// the first tick no gap is left, and the takes of a tick then add a stack of gap each
-fn line_moving_of(line: &BeltLine, takers: &[usize], hands: &[Hand], to_tick: usize, ticks: usize) -> Bits {
-    let mut takes: Vec<(usize, f64)> = takers.iter().flat_map(|&taker| hands[taker].held.changes().map(|(tick, before, after)| (tick, ((after - before) / line.stack_size).floor())))
-        .filter(|&(tick, stacks)| stacks > 0.0 && tick < to_tick).collect();
+/// the first tick no gap is left, and the stacks emptied in a tick (`takes`) then add a stack of gap each, so the first step comes in
+/// the tick after a stack is emptied. A line that flows moves in every tick
+fn line_moving_of(line: &BeltLine, mut takes: Vec<(usize, f64)>, to_tick: usize, ticks: usize) -> Bits {
+    if line.flows {
+        return Bits(vec![!0; ticks / 64 + 1]);
+    }
     takes.sort_by_key(|&(tick, _)| tick);
     let mut moving = Bits::new(ticks);
     let mut gap = 0.0;
@@ -687,7 +766,7 @@ impl Hand<'_> {
         events.or(&self.fell);
         events.or_next_tick();
         events.or(&self.taken_by);
-        for changed in [&self.sink_changed, &self.source_changed, &self.drill_dropped, &self.sink_drill_dropped, &self.placed_at_source, &self.placed_at_sink].into_iter().flatten() {
+        for changed in [&self.sink_changed, &self.source_changed, &self.drill_dropped, &self.sink_drill_dropped, &self.placed_at_source, &self.placed_at_sink, &self.belt_started].into_iter().flatten() {
             events.or(changed);
         }
         if let Some(sink) = self.sink {
@@ -790,7 +869,7 @@ impl<'r, 'a> Pass<'r, 'a> {
     /// Each of them asks for itself and gets the same answer, so a wakeup can be counted that is none, or one can be missed
     fn updated_after(&self, other: usize, tick: usize) -> bool {
         let join = self.recorded.joins_of(other).at(tick - 1);
-        join < self.last_join || join == self.last_join && self.last_join % 4 != JOIN_SWITCH_ON
+        join < self.last_join || join == self.last_join && self.last_join % JOIN_PARTS != JOIN_SWITCH_ON
     }
 
     fn taken_after(&self, tick: usize) -> bool {
@@ -873,16 +952,15 @@ impl<'r, 'a> Pass<'r, 'a> {
 
     /// Whether a belt line it takes from is moving when it is updated in the tick
     fn line_moving(&self, tick: usize) -> bool {
-        self.hand.lines.iter().any(|(line, stack_size, takers)| self.recorded.moving[*line].get(tick) || self.in_order && takers.iter().any(|&taker| {
-            let other = &self.recorded.hands[taker];
-            other.grew.get(tick) && other.taken(tick) >= *stack_size && !self.updated_after(taker, tick)
-        }))
+        within(&self.hand.belt_moving, tick) || self.in_order && self.hand.line_takers.iter().any(|&(emptied, taker)| {
+            self.recorded.emptied[emptied].get(tick) && !self.updated_after(taker, tick)
+        })
     }
 
     fn waiting_for_items(&self, now: Now) -> u8 {
         let (from_machine, into_machine) = (self.from_machine(), self.into_machine());
-        if !self.hand.lines.is_empty() && !from_machine && into_machine && now.held == 0.0 {
-            return if self.line_moving(now.tick) { 0 } else { ON_SINK | ON_OTHER };
+        if self.hand.belt_moving.is_some() {
+            return if self.line_moving(now.tick) { 0 } else if into_machine { ON_BELT | ON_SINK } else { ON_BELT };
         }
         let mut lists = if from_machine || !self.hand.counted.source_placer_ids.is_empty() { ON_SOURCE } else { 0 };
         if self.from_container() {
@@ -978,10 +1056,13 @@ impl<'r, 'a> Pass<'r, 'a> {
             self.awake = true;
         }
         if self.lists != 0 {
-            // asleep when the tick began: the first alarm on one of its lists wakes it, an inserter's before a machine's before a drill's
+            // asleep when the tick began: the first alarm on one of its lists wakes it, its belt's before an inserter's before a
+            // machine's before a drill's
             let (at_sink, at_source) = (self.lists & ON_SINK != 0, self.lists & ON_SOURCE != 0);
             let (room, items) = (self.lists & ON_SINK_CONTAINER != 0, self.lists & ON_SOURCE_CONTAINER != 0);
-            woke = if at_sink && self.hand.taken_by.get(tick) || room && within(&self.hand.sink_changed, tick) {
+            woke = if self.lists & ON_BELT != 0 && within(&self.hand.belt_started, tick) {
+                Some((End::Source, JOIN_BELT))
+            } else if at_sink && self.hand.taken_by.get(tick) || room && within(&self.hand.sink_changed, tick) {
                 Some((End::Sink, JOIN_INSERTERS))
             } else if at_source && self.fuel_put_in(tick) || items && within(&self.hand.source_changed, tick) {
                 Some((End::Source, JOIN_INSERTERS))
@@ -1025,9 +1106,9 @@ impl<'r, 'a> Pass<'r, 'a> {
         if updated_off && !off {
             self.lists = 0;
             self.awake = true;
-            self.last_join = tick as i64 * 4 + JOIN_SWITCH_ON;
+            self.last_join = tick as i64 * JOIN_PARTS + JOIN_SWITCH_ON;
         } else if let Some((_, part)) = woke {
-            self.last_join = tick as i64 * 4 + part;
+            self.last_join = tick as i64 * JOIN_PARTS + part;
         }
         let to = self.recorded.to_tick;
         let next = if self.lists != 0 || !self.awake || now.shown == Shown::Active { self.hand.events.next(tick + 1, to) } else { tick + 1 };
@@ -1129,6 +1210,70 @@ mod tests {
             (at("4", None, Some("chest:2")), series(FOR_ROOM, full)),
             (at("5", Some("chest:1"), None), series(FOR_ITEMS, [0.0; TICKS])),
         ]), [(0, 0, 0), (2, 0, 2), (2, 0, 2), (0, 0, 0), (0, 0, 0)]);
+    }
+
+    /// `woken_beside_takes` of a stack of 4 in each tick of `takes`: the line moves in the two ticks after a take
+    fn woken_at_belt(takes: &[usize], starts: &[usize], flows: bool, waits: &[InserterSeries]) -> Vec<(u64, u64, u64)> {
+        woken_beside_takes(4.0, std::array::from_fn(|tick| if takes.contains(&tick) { 4.0 } else { 0.0 }), starts, flows, waits)
+    }
+
+    /// The wake-ups of each hand but the last, over the two lanes of a belt of stacks of 4 into "machine:1", whose last taker has
+    /// the hand `held`, of at most `hand_size`, from the first lane
+    fn woken_beside_takes(hand_size: f64, held: [f64; TICKS], starts: &[usize], flows: bool, waits: &[InserterSeries]) -> Vec<(u64, u64, u64)> {
+        let line = |lane: usize| BeltLine {
+            line_id: format!("belt:1:{lane}"), speed: 32.0, stack_size: 4.0, item: Some(ItemRef::normal(["iron-plate", "copper-plate"][lane])),
+            takers: if lane == 0 { vec!["9".into()] } else { Vec::new() }, flows: flows && lane == 0,
+        };
+        let over = |id: &str, sink: Option<&str>| Counted { sink_machine_id: sink.map(Into::into), belt_lines: vec![line(0), line(1)], ..at(id, None, None) };
+        let mut arms: Vec<_> = waits.iter().enumerate().map(|(index, series)| (over(&(index + 1).to_string(), Some("machine:1")), series.clone())).collect();
+        arms.push((Counted { stack_size: hand_size, ..over("9", None) }, series(WORKING, held)));
+        let mut woken = woken_beside(starts, arms);
+        woken.pop();
+        woken
+    }
+
+    #[test]
+    fn the_first_step_of_a_belt_wakes_every_hand_that_waits_there_for_items() {
+        let (empty, part) = (series(FOR_ITEMS, [0.0; TICKS]), series(FOR_MORE, [1.0; TICKS]));
+        assert_eq!(woken_at_belt(&[2], &[], false, &[empty.clone(), part.clone(), empty.clone()]), [(0, 1, 1); 3]);
+        // one wakeup for a run, however many takes make it, and none at a lane that flows on
+        assert_eq!(woken_at_belt(&[1, 3], &[], false, &[empty.clone()]), [(0, 1, 1)]);
+        assert_eq!(woken_at_belt(&[1, 5], &[], false, &[empty.clone()]), [(0, 2, 2)]);
+        assert_eq!(woken_at_belt(&[1, 5], &[4], true, &[empty.clone()]), [(0, 0, 1)]);
+        // a craft while the belt runs finds it awake, and one after that asleep again
+        for waits in [empty, part] {
+            assert_eq!(woken_at_belt(&[1], &[3], false, &[waits.clone()]), [(0, 1, 2)]);
+            assert_eq!(woken_at_belt(&[1], &[3, 6], false, &[waits]), [(1, 1, 3)]);
+        }
+    }
+
+    #[test]
+    fn a_belt_starts_only_when_a_stack_on_it_is_emptied() {
+        let woken = |hand_size: f64, takes: &[(usize, f64)]| {
+            let mut hand = 0.0;
+            // its hand has what it took until it takes nothing for a tick
+            let held = std::array::from_fn(|tick| {
+                hand = takes.iter().find(|take| take.0 == tick).map_or(0.0, |take| hand + take.1);
+                hand
+            });
+            woken_beside_takes(hand_size, held, &[], false, &[series(FOR_ITEMS, [0.0; TICKS])])[0].1
+        };
+        // a part of a stack leaves the rest standing, and the take of the rest starts the belt
+        assert_eq!(woken(3.0, &[(1, 3.0)]), 0);
+        assert_eq!(woken(3.0, &[(1, 3.0), (3, 1.0), (4, 2.0)]), 1);
+        assert_eq!(woken(1.0, &[(0, 1.0), (2, 1.0), (4, 1.0)]), 0);
+        // a whole stack beside a part that still lies there
+        assert_eq!(woken(7.0, &[(1, 4.0), (2, 3.0), (6, 1.0)]), 2);
+        // a take that leaves room in the hand emptied its stack: a part from before the recording
+        assert_eq!(woken(3.0, &[(1, 2.0), (2, 1.0), (5, 3.0)]), 2);
+    }
+
+    #[test]
+    fn the_belt_ends_the_sleep_of_a_hand_that_is_switched_off() {
+        let off = std::array::from_fn(|tick| if tick < 2 { GAME_WAITING_FOR_SOURCE_ITEMS } else { GAME_DISABLED });
+        let waits = [series(off, [0.0; TICKS])];
+        assert_eq!(woken_at_belt(&[2], &[6], false, &waits), [(0, 1, 2)]);
+        assert_eq!(woken_at_belt(&[], &[6], false, &waits), [(1, 0, 1)]);
     }
 
     #[test]

@@ -9,31 +9,31 @@
   "selected_windows": {
     "inserter:23": "0-0",
     "inserter:24": "0-0",
-    "inserter:12": "5-8",
+    "inserter:12": "5-7",
     "inserter:16": "0-0",
     "inserter:17": "0-0",
-    "inserter:21": "5-8",
+    "inserter:21": "5-7",
     "inserter:5": "4-4,12-12,20-20",
     "inserter:6": "4-4,12-12,20-20",
-    "inserter:2": "5-5",
-    "inserter:9": "5-5",
-    "inserter:11": "5-6",
+    "inserter:2": "0-3,21-23",
+    "inserter:9": "0-3,21-23",
+    "inserter:11": "0-5,21-23",
     "inserter:13": "5-5,13-13,21-21",
     "inserter:14": "5-5,13-13,21-21",
     "inserter:15": "5-5,13-13,21-21",
     "inserter:18": "5-5,13-13,21-21",
     "inserter:19": "5-5,13-13,21-21",
     "inserter:20": "5-5,13-13,21-21",
-    "inserter:22": "5-6",
-    "inserter:1": "21-23,0-13",
-    "inserter:10": "21-23,0-13"
+    "inserter:22": "0-5,21-23",
+    "inserter:1": "5-21",
+    "inserter:10": "5-21"
   },
   "alternatives": [
-    {"id": "round_robin_polling", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 48, "wake_ups": 6062.812, "descriptions_cut": 0, "clock_sha256": "771b5e204b8961f8362a2ff318af2324284f9549f8d1f87574f7cefd2ea347ce", "windows_sha256": "2a6c78a73ae38663fab964e1c33ac353d1270b0a595ceff9c1525455fec58748", "results_sha256": "ef9d3a225bfd1c25a940b567601abe3b43b2c6617df7a00782eaeef00285cc23"},
-    {"id": "round_robin_polling_shared", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 48, "wake_ups": 8140.312, "descriptions_cut": 1, "clock_sha256": "595939f5329766e41942f7b430a5e62a174d0a501459841bc5c0cf2e90956360", "windows_sha256": "ccc05297f541281caae8fbd265b45b9a994ad749d88a7afc52212ae1a3381897", "results_sha256": "77b37b4a5659911551600ad0987e5e074908fbf6eb9cbfb123dfe30590f6a75d"},
-    {"id": "time_study_windows", "verdict": "unstable", "holds": false, "rate": 50.90909090909091, "supply": "backed_up", "window_cycle_ticks": 1056, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "7c4bed024c05c58788288c43e76c72266de4e08ede30611ef09d9dfea73cc1cd", "windows_sha256": "ac5219dab96f141ac2414c4ff35676f1df8bb8f4111a0f8dd34578088668a8ed", "results_sha256": "7c2bc35f4f03a3ef4e1c4021b6092e6da2c490d085da61b5a705fb5c9c2b3107"},
-    {"id": "round_robin_polling_swings_1", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 24, "wake_ups": 5718.75, "descriptions_cut": 0, "clock_sha256": "dc4d9a5670ea26296a802f96c9307355dabee218ca1c862b06cc4e0d88c2373b", "windows_sha256": "d0b287df3a1878651be80e4e75e0ac104d81e809fb7bcfb592ede9fc2d70045d", "results_sha256": "1450d62a0360548f87128431934c123192949d8649afb1a0731988c49358c062"},
-    {"id": "round_robin_polling_swings_1_per_hand", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 24, "wake_ups": 3601.875, "descriptions_cut": 0, "clock_sha256": "43257fa620149f7bbca51a29f825dd93aaddaca25240ba1bfeffab4722ba4ff3", "windows_sha256": "5c2c227ad23c767231d9239567519b85cc623861ecb085383afbb10fd8d1c8b4", "results_sha256": "534275d5494aab06a28a84b88b72bd1e0abe7ae24ba4d10bdf87bf75137319f7"},
-    {"id": "coordinated_sources", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 24, "wake_ups": 1777.5, "descriptions_cut": 0, "clock_sha256": "77a11859919cfe245d999a7a86ce5bea52f057f50b9b9951871fc5fc16c16e6f", "windows_sha256": "9a667c638ac71dddb48ab7b9de9a2170a74e6bffeafea063d7aaa6363230a1f5", "results_sha256": "e2555d95e3933077bd9a967c1a3219652eb7312321660df006505379601187de"}
+    {"id": "round_robin_polling", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 48, "wake_ups": 6330.938, "descriptions_cut": 0, "clock_sha256": "771b5e204b8961f8362a2ff318af2324284f9549f8d1f87574f7cefd2ea347ce", "windows_sha256": "2a6c78a73ae38663fab964e1c33ac353d1270b0a595ceff9c1525455fec58748", "results_sha256": "c1b6317e33e59e9fafd15082cfaca56d0c5c77aecc2129b88004350cb3d2517b"},
+    {"id": "round_robin_polling_shared", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 48, "wake_ups": 8248.125, "descriptions_cut": 1, "clock_sha256": "595939f5329766e41942f7b430a5e62a174d0a501459841bc5c0cf2e90956360", "windows_sha256": "ccc05297f541281caae8fbd265b45b9a994ad749d88a7afc52212ae1a3381897", "results_sha256": "b20eb162eec46fba15b6a360b27dae707d8c91500a99e4b40afd4746ec44c3a5"},
+    {"id": "time_study_windows", "verdict": "unstable", "holds": false, "rate": 50.90909090909091, "supply": "backed_up", "window_cycle_ticks": 1056, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "7c4bed024c05c58788288c43e76c72266de4e08ede30611ef09d9dfea73cc1cd", "windows_sha256": "ac5219dab96f141ac2414c4ff35676f1df8bb8f4111a0f8dd34578088668a8ed", "results_sha256": "3a3e059f9d436abcd1112819a8fcb690d93696ac422058d309d9acd46bbb8c09"},
+    {"id": "round_robin_polling_swings_1", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 24, "wake_ups": 5994.375, "descriptions_cut": 0, "clock_sha256": "dc4d9a5670ea26296a802f96c9307355dabee218ca1c862b06cc4e0d88c2373b", "windows_sha256": "d0b287df3a1878651be80e4e75e0ac104d81e809fb7bcfb592ede9fc2d70045d", "results_sha256": "000fe09c1c71ad70196412c4d770ce718bc9c00f641d65dc4f2d35142ab36613"},
+    {"id": "round_robin_polling_swings_1_per_hand", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 24, "wake_ups": 3871.875, "descriptions_cut": 0, "clock_sha256": "43257fa620149f7bbca51a29f825dd93aaddaca25240ba1bfeffab4722ba4ff3", "windows_sha256": "5c2c227ad23c767231d9239567519b85cc623861ecb085383afbb10fd8d1c8b4", "results_sha256": "69f1ed5a773b5ab733c5316208a5a672362a2108242bccf5e101cdf8bc3625fb"},
+    {"id": "coordinated_sources", "verdict": "stable", "holds": true, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 24, "wake_ups": 3000, "descriptions_cut": 0, "clock_sha256": "bb035c09a30745055a0756d9fc8f7fd457b283baa07df142aaada46aeb87f2be", "windows_sha256": "7e4e5181214a492de2bc2632a69e133ea397fbea38d67d92912d7ad99120edfa", "results_sha256": "355659fbddd9ba431f1a86cb86d44e7e051731307096fa631f18b6c66f08f202"}
   ]
 }

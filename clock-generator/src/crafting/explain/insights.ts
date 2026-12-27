@@ -12,7 +12,7 @@ import { OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBel
 import type { Config } from '../../config/schema';
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from '../../config/side-loaded-drop';
 import { chestName } from '../../common/entity-types';
-import { chestDrillBecause } from '../generate/chest-drill-windows';
+import { chestDrillBecause, ownWindowsText } from '../generate/chest-drill-windows';
 import { describeDropSpacing, dropSpacing, dropSpacingTable } from '../../config/drop-spacing';
 import { partUncheckedText, uncheckedPartDrops } from '../../config/drop-spacing-lines';
 import { describeOnePerCopyFeed, lanesExactlyFull, lanesExactlyFullNote, onePerCopyFeeds } from '../../config/lane-capacity-validator';
@@ -20,7 +20,7 @@ import type { MachineToName } from '../names/machine-name';
 import { buildToNameOf } from '../names/build-names';
 import type { BuildRegions } from '../graph/build-regions';
 import { joinedRegionsOfConfig } from '../graph/regions';
-import { beltNameInText, capitalized, chestNameInText, drillNameInText, lanesInSentence, listedInText, NO_BUILD, theName, type BuildToName } from '../names/entity-name';
+import { beltNameInText, capitalized, chestNameInText, drillNameInText, lanesInSentence, listedInText, NO_BUILD, textWords, theName, type BuildToName } from '../names/entity-name';
 import { carriedItemsOf } from '../../entities/traits/build-traits';
 import type { OutputLinesEvidence } from '../plan/core-result';
 import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from '../../config/output-line-advisories';
@@ -28,6 +28,7 @@ import { outputLineDropKey } from '../../entities/belt/join/output-line';
 import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
 import type { ClockInsight } from './insights-core';
 import { movedText, unitOf, unstableClockInsight } from './refused-clock';
+import { underItsTitle } from './silo-deadlock-risk';
 
 
 /**
@@ -53,6 +54,8 @@ export function withWakeUpsFromStarts(insights: readonly ClockInsight[], from_st
 function unstableInsight(result: BlueprintGenerationResult): ClockInsight {
     const check = result.stability_check;
     const as_built = check.as_built;
+    const silo_deadlock_risk = (as_built ?? check).silo_deadlock_risk;
+    if (silo_deadlock_risk !== undefined) return { id: "unstable", scope: "clock", title: "Deadlock risk", what: underItsTitle(silo_deadlock_risk), why: "", explanation: "" };
     // a long-run mean is not a whole number of items: shown to two decimals
     const actual = round(as_built?.actual_output_items ?? check.actual_output_items, 2);
     const unit = unitOf(result.output_cycle_plan.fluid_per_cycle === undefined ? undefined : "fluid");
@@ -421,6 +424,22 @@ export function onePerCopyFeedInsights(config: Config): ClockInsight[] {
 }
 
 
+/** A machine that the target does not need, whose inserters the clock keeps off but for those with an enable rule of the user's */
+function unusedMachineInsights(result: BlueprintGenerationResult, machines: readonly MachineToName[]): ClockInsight[] {
+    return (result.unused_machines ?? []).flatMap(({ machine: key, off, kept }) => {
+        const machine = machines.find(it => `machine:${it.id}` === key);
+        if (machine === undefined || off.length + kept.length === 0) return [];
+        const name = `Machine ${machine.id} (${textWords().recipe(machine.recipe)}) is not needed for this setpoint`;
+        const set = kept.map(id => Number(id.slice("inserter:".length))).sort((a, b) => a - b).map(String);
+        const [keep, rule] = set.length === 1 ? [`Inserter ${set[0]} keeps`, "rule"] : [`Inserters ${listedInText(set)} keep`, "rules"];
+        const title = kept.length === 0 ? `${name}, so the clock keeps its inserters off.`
+            : off.length === 0 ? `${name}. Its inserters keep the enable rules that you set.`
+                : `${name}. ${keep} the enable ${rule} that you set; the clock keeps its other inserters off.`;
+        return [{ id: `unused-machine-${machine.id}`, scope: "clock" as const, title, what: "", why: "", explanation: "" }];
+    });
+}
+
+
 /**
  * The insights of a clock; `machines`, the config's, name the machines in them (machine-name.ts), and `build` the belts,
  * inserters, chests and drills (entity-name.ts)
@@ -437,6 +456,7 @@ export function clockInsights(result: BlueprintGenerationResult, holds: boolean,
             id: "splitter-route-unchecked", scope: "build", title: "Clock unchecked across the splitter",
             what: result.splitter_route_note, why: "", explanation: "",
         },
+        ...unusedMachineInsights(result, machines),
         loopingRecipeInsight(result, entities, kick_start_items, machines, nameOf),
         holds ? spareTimeInsight(result, run, nameOf) : null,
         insertionLimitsInsight(result, entities, nameOf),
@@ -459,11 +479,20 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
         return [];
     }
     const clocked = drills.filter(drill => drill.enabled_ticks !== null);
+    const others = drills.filter(drill => drill.own_windows === undefined);
+    const own = "The generator changes none of your enable windows. A clock that does not hold with them is listed as unstable.";
+    const planned = "enable window ends the tick before an inserter takes from the chest, and is as long as the drill needs to mine "
+        + "what is taken until its next enable window, checked by running the drill against the takes. The enable windows are not part of "
+        + "the swing counts and do not change the inserters' enable windows; the clock-only check and the loss trials are run "
+        + "with them. A clock that does not hold with them is made again with them a tick longer, then with the drill always "
+        + "enabled. A drill stays always enabled where nothing times it: no inserter of the plan takes its item out of the "
+        + "chest, something else fills the chest with the same item, or the configuration sets it so.";
     const window_cycle_ticks = Number(result.simulation_duration.ticks.toFixed(2));
     return [{
         id: "chest-drill-windows",
         scope: "clock",
-        title: clocked.length === drills.length ? "The drills into containers are enabled just in time"
+        title: others.length === 0 ? "The drills into containers use your enable windows"
+            : clocked.length === drills.length ? others.length < drills.length ? "Some drills into containers use your enable windows" : "The drills into containers are enabled just in time"
             : clocked.length === 0 ? "The drills into containers are always enabled" : "Some drills into containers are always enabled",
         what: drills.map(drill => {
             // a drill by what it mines and its chest by its kind (entity-name.ts) where the build names them, else by their numbers
@@ -475,17 +504,13 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
             if (drill.enabled_ticks === null) {
                 return `${into} and is always enabled: ${drill.always_enabled_because === undefined ? "nothing times it" : chestDrillBecause(drill.always_enabled_because, build)}.`;
             }
+            if (drill.own_windows) return `${into} and is ${ownWindowsText(drill.own_windows)}.`;
             const ticks = Number(drill.enabled_ticks.toFixed(2));
-            return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick window cycle, in ${drill.window_count} enable window${drill.window_count === 1 ? "" : "s"}.`;
+            return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick window cycle, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}.`;
         }).join(" "),
         why: "A drill mines into a hold of its own and, each tick it is enabled, first drops what it holds into the chest, as far "
             + "as the chest has room. What it mines in its last enabled tick stays in the hold while it is disabled and drops "
             + "first in its next enable window. Disabled, it keeps its hold and its progress.",
-        explanation: "Each enable window ends the tick before an inserter takes from the chest, and is as long as the drill needs to mine "
-            + "what is taken until its next enable window, checked by running the drill against the takes. The enable windows are not part of "
-            + "the swing counts and do not change the inserters' enable windows; the clock-only check and the loss trials are run "
-            + "with them. A clock that does not hold with them is made again with them a tick longer, then with the drill always "
-            + "enabled. A drill stays always enabled where nothing times it: no inserter of the plan takes its item out of the "
-            + "chest, something else fills the chest with the same item, or the configuration sets it so.",
+        explanation: others.length === drills.length ? `Each ${planned}` : others.length === 0 ? own : `${own} For the other drills, each ${planned}`,
     }];
 }

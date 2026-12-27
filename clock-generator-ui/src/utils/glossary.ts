@@ -69,6 +69,7 @@ export type GlossaryId =
     | 'steady-state'
     | 'oscillates'
     | 'no-lane-check'
+    | 'deadlock-risk'
     | 'signal';
 
 /**
@@ -76,9 +77,9 @@ export type GlossaryId =
  * switched-off inserter is provisional; edit it here, and only here.
  */
 const WAKEUP_DEFINITION: string = 'One time the game checks an inserter that is waiting. This happens because a machine it waits on started a '
-    + 'craft (inputs), or finished a craft or paid out productivity (outputs), or because items or room came at the container it waits on. Each is a small check that moves little or nothing. '
+    + 'craft (inputs), or finished a craft or paid out productivity (outputs), because items or room came at the container it waits on, or because the belt where it waits for items began to move. Each is a small check that moves little or nothing. '
     + 'Fewer wakeups cost less UPS. It counts also when the clock has switched the inserter off. The clock switching an '
-    + 'inserter on is not a wakeup: it is counted apart, as a signal. Not counted yet: what wakes an inserter that waits at a '
+    + 'inserter on is not a wakeup: it is counted apart, as a signal. Not counted yet: what wakes an inserter that waits for room at a '
     + 'belt, and the crafts and launches of a rocket silo. The switched-off case is provisional: seen at machines on three '
     + 'builds in Factorio 2.1.24, at a container only in part. Not measured: the cost of that case, and of a wakeup at a '
     + 'container.';
@@ -260,7 +261,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'enable-rule',
         term: 'Enable Control Strategy override ("override" for short)',
         definition: 'The setting that overrides the Enable Control Strategy of one inserter or drill. Auto lets the generator '
-            + 'choose the strategy. Always on, Clocked and Conditional decide the control instead.',
+            + 'choose the strategy. Always on and Clocked decide the control instead.',
         instead_of: 'enable rule, rule, enable control, AUTO, ALWAYS, CLOCKED, CONDITIONAL',
     },
     {
@@ -344,6 +345,13 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         definition: 'The status of a clock with no result from the check of the lanes its copies share. The copies were not run '
             + 'together, so the clock is not stable. The reason is next to the status.',
         instead_of: 'Underproduces, for a clock whose shared lanes were not checked',
+    },
+    {
+        id: 'deadlock-risk',
+        term: 'Deadlock risk',
+        definition: 'The status of a clock that makes the setpoint, on a build whose rocket silo gets items from different '
+            + 'sources. If the build does not use up one of them, it may fill the silo and stop the build, so the clock is not stable.',
+        instead_of: 'Underproduces, for a clock that makes the setpoint',
     },
     {
         id: 'strategy',

@@ -17,12 +17,14 @@ import type { TightenSelectedInput } from "./tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock-proposals";
 import type { AsBuiltRun } from "../trial/trial-as-built";
 import { disturbanceTrialOf } from "../trial/trial-long-run";
+import { finishedClockOf } from "../trial/selected-clock-check";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
 const pricing = requireBuilt("../../../dist/crafting/trial/priced-proof.js") as typeof import("../trial/priced-proof");
 const proposals = requireBuilt("../../../dist/crafting/generate/tighten-verified-clock-proposals.js") as typeof import("./tighten-verified-clock-proposals");
 const routing = requireBuilt("../../../dist/crafting/clock/enable-control-router.js") as typeof import("../clock/enable-control-router");
+const checks = requireBuilt("../../../dist/crafting/trial/selected-clock-check.js") as typeof import("../trial/selected-clock-check");
 const trials = requireBuilt("../../../dist/crafting/trial/trial.js") as typeof import("../trial/trial");
 const trial_core = requireBuilt("../../../dist/crafting/trial/trial-core.js") as typeof import("../trial/trial-core");
 const verification = requireBuilt("../../../dist/crafting/trial/trial-as-built.js") as typeof import("../trial/trial-as-built");
@@ -41,7 +43,7 @@ describe("tightening of a selected Coordinated Sources clock", () => {
     let priced: Parameters<typeof pricing.priceClockLedger>[];
 
     beforeAll(async () => {
-        config = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END);
+        config = await loadConfigFromFile(config_paths.LDS_240);
         const price = vi.spyOn(pricing, "priceClockLedger").mockReturnValue(undefined);
         try {
             const captured = captureTightenSelectedInput(() => generateClockAlternatives(config, { ...options, prove_selected_clock: true }));
@@ -66,6 +68,50 @@ describe("tightening of a selected Coordinated Sources clock", () => {
         expect(selected.assessment.proof_ledger).toBeDefined();
         expect(priced).toHaveLength(1);
         expect(priced[0][0]).toBe(selected.assessment.proof_ledger);
+    });
+
+    it("goes on to the next clock where one falls short from some start, in a second tightening only", () => {
+        const again = { ...input, checked_as: finishedClockOf(untightened)! };
+        const asked: string[] = [];
+        const answers: boolean[] = [];
+        // No small build with a clock that passes the check of the selected clock and falls short from another start was found: 647 such
+        // clocks on small gear builds held from every start. So the answer is given here. The check itself is tried on a clock that does
+        // so in selected-clock-check.test.ts.
+        const every = vi.spyOn(checks, "everyStartCheck").mockImplementation(() => clock => {
+            asked.push(JSON.stringify(clock.clock_windows));
+            return answers.shift() ?? true;
+        });
+        try {
+            runTightenSelectedTask(config, input, options);
+            expect(asked).toEqual([]);
+
+            const shipped = (run: ReturnType<typeof runTightenSelectedTask>) => JSON.stringify((run!.merged_windows?.[0] ?? run!.alternatives[0]).result.clock_windows);
+            const usual = shipped(runTightenSelectedTask(config, again, options));
+            expect(asked.at(-1)).toBe(usual);
+
+            asked.length = 0;
+            answers.push(false);
+            const next = runTightenSelectedTask(config, again, options);
+            expect(new Set(asked).size).toBe(asked.length);
+            if (next !== null) expect(shipped(next)).not.toBe(asked[0]);
+
+            every.mockImplementation(() => () => false);
+            expect(runTightenSelectedTask(config, again, options)).toBeNull();
+        } finally {
+            every.mockRestore();
+        }
+    });
+
+    it("takes no step that the check of the selected clock gives no answer to, in a second tightening", () => {
+        const check = vi.spyOn(checks, "checkFinishedClock").mockReturnValue({ answer: "none" });
+        try {
+            expect(runTightenSelectedTask(config, { ...input, checked_as: finishedClockOf(untightened)! }, options)).toBeNull();
+            // the steps are refused before a clock is confirmed, so the check is asked with its own sample of starts only
+            expect(check).toHaveBeenCalled();
+            expect(check.mock.calls.every(args => args[4] === undefined)).toBe(true);
+        } finally {
+            check.mockRestore();
+        }
     });
 
     it("keeps the clock where the narrowed one fails a check", () => {

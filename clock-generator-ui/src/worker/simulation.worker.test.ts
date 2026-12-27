@@ -393,7 +393,7 @@ if (part === 'main') describe('belt-fed rocket cargo', () => {
     });
 });
 
-if (part === 'main') describe('a machine and a drill that drop straight into a rocket silo', () => {
+if (part === 'main') describe('a machine that drops straight into a rocket silo beside a drill', () => {
     const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
         { entity_number: 1, name: 'rocket-silo', position: { x: 0.5, y: 0.5 }, recipe: 'rocket-part' },
         { entity_number: 10, name: 'recycler', position: { x: 1, y: 7 }, direction: 0 },
@@ -401,8 +401,7 @@ if (part === 'main') describe('a machine and a drill that drop straight into a r
         { entity_number: 12, name: 'infinity-chest', position: { x: 0.5, y: 10.5 }, infinity_settings: { filters: [{ index: 1, name: 'scrap', count: 50, mode: 'at-least' }] } },
         { entity_number: 30, name: 'electric-mining-drill', position: { x: 6.5, y: 0.5 }, direction: 12 },
     ] } } as unknown as Parameters<typeof encodeBlueprintFileBrowser>[0]);
-    const says = 'Machine 1 drops straight into rocket silo 1. The clock generator cannot clock that yet. '
-        + 'Drill 1 drops straight into rocket silo 1. The clock generator cannot clock that yet.';
+    const says = 'Machine 1 drops straight into rocket silo 1. The clock generator cannot clock that yet.';
     const imported = async () => {
         const build = await ask({ kind: 'pasted-blueprint', text, inputs: { research: JSON.parse(allResearchJson), answers: { 'drill-ore:30': fixtureItem('iron-ore') } } });
         if (build.kind !== 'build') throw new Error('Expected the imported build');
@@ -410,7 +409,7 @@ if (part === 'main') describe('a machine and a drill that drop straight into a r
         return ConfigSchema.parse({ setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines, drills: { configs: drills }, inserters, belts, chests });
     };
 
-    it('are named in the live editor, at Build check and at Generate, in one error and with no highest setpoint', async () => {
+    it('is named alone in the live editor, at Build check and at Generate, in one error and with no highest setpoint', async () => {
         const config = await imported();
         const live = await coverageOf(config);
         expect(live).toMatchObject({ issues: [], refusal: says, refusal_inserters: [] });
@@ -421,7 +420,7 @@ if (part === 'main') describe('a machine and a drill that drop straight into a r
         expect(await ask({ kind: 'target-rate-max', config })).toBeNull();
     });
 
-    it('name no inserter for a text that begins with them, where the build also has an inserter from a belt onto a belt', async () => {
+    it('names no inserter for a text that begins with it, where the build also has an inserter from a belt onto a belt', async () => {
         const config = await imported();
         const lanes = [{ ingredient: fixtureItem('scrap'), stack_size: 4 }, { ingredient: null, stack_size: 4 }];
         const both = ConfigSchema.parse({ ...config, belts: [1, 2].map(id => ({ id, type: 'turbo-transport-belt', lanes })),
@@ -2505,6 +2504,24 @@ if (part === 'main') describe("the format key at the site's doors", () => {
         const shared = (decoded as { config: unknown }).config;
         expect(Object.keys(shared as object)[0]).toBe('format');
         expect((await openFile(readConfigFile(JSON.stringify(shared)))).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
+    });
+
+    it('opens and saves a build with a Conditional rule unchanged, and refuses it in Check and Generate', async () => {
+        const enable_control = { mode: 'CONDITIONAL' as const, rule_set: { operator: 'AND' as const, rules: [
+            { left: { type: 'CONSTANT' as const, value: 1 }, operator: '>' as const, right: { type: 'CONSTANT' as const, value: 0 } }] } };
+        const form = automationForm();
+        form.inserters[0].overrides = { enable_control };
+        const saved = await openSaved(readSavedBuild(serializeConfig(form)));
+        expect(saved).toMatchObject({ problem: null });
+        const reopened = formDataToConfig(saved.form as ConfigFormData);
+        expect(reopened.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        const file = await openFile(readConfigFile(JSON.stringify({ format: 2, ...reopened })));
+        expect(file.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        const config = formDataToConfig(configToFormData(file));
+        expect(config.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        const refusal = /inserter:1: an explicit CONDITIONAL rule_set is unsupported/;
+        expect(await validate(96, config)).toMatchObject({ type: 'validation-failed', message: expect.stringMatching(refusal) });
+        expect(await send({ type: 'plan', runId: 97, config, streamLogs: false })).toMatchObject({ type: 'error', message: expect.stringMatching(refusal) });
     });
 });
 

@@ -9,7 +9,7 @@ import type { WitnessProgram } from './witness-feed-gates';
 import { corePrepare } from './core-check';
 import type { Config } from '../../config';
 import { splitterRouteNoteOf } from '../../config/splitter-feeds';
-import { InserterClock, fuelOnlyInserters, ownWindowClocks, unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, fuelOnlyInserters, ownWindowClocks, unplannedInserterClocks, unusedMachineClocks } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, ReadableEntityRegistry, handSizeFor } from '../../entities';
@@ -234,8 +234,8 @@ interface ClockExportExtras {
 
 export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, OpenRange[]>,
     options: Pick<GenerateClockOptions, "fuel_consumption_view" | "modulo_blueprint">, report_drills = false) {
-    const ticks = plan.run.duration.ticks;
-    const chest_drill_clock = chestDrillWindows(plan.config, windows, ticks);
+    const { ticks, exact_ticks } = plan.run.duration;
+    const chest_drill_clock = chestDrillWindows(plan.config, windows, ticks, exact_ticks);
     if (report_drills) for (const drill of chest_drill_clock.drills) plan.logger.log(chestDrillClockLine(drill));
     const fuel = settledFuelClocks(plan, chest_drill_clock.windows, options);
     return { ...fuel, chest_drill_clock, clock_windows: withInserterClocks(chest_drill_clock.windows, fuel.inserter_clocks, ticks) };
@@ -400,6 +400,7 @@ export function exportClock(
         clock_only_run: extras.clock_only_run,
         fuel_consumption_view,
         unplanned_inserter_clocks: serializeInserterClocks(inserter_clocks),
+        ...(plan.run.unused_machines !== undefined && { unused_machines: plan.run.unused_machines }),
         fuel_plan,
         used_lcm: recipe_lcm,
         used_terminal_swing_count,
@@ -545,8 +546,10 @@ function settledFuelClocks(
     const measured_intervals = limit_lasted;
     let measured_clocks: Map<string, InserterClock>;
     try {
-        measured_clocks = new Map([...unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals, always_enabled_by_config),
-            ...ownWindowClocks(config, duration.ticks)]);
+        const unused = unusedMachineClocks(config, plan.run.unused_machines ?? [], duration.ticks);
+        measured_clocks = new Map([...unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals,
+            new Set([...always_enabled_by_config, ...Array.from(unused).filter(([, { kind }]) => kind === "off").map(([key]) => key)]), clockedByConfig(config)),
+            ...ownWindowClocks(config, duration.ticks), ...unused]);
     } catch (error) {
         logger.log(`Fuel clocks: kept from the plan, the measured ones cannot be made (${error instanceof Error ? error.message : error})`);
         return keptFromThePlan(planned_view);

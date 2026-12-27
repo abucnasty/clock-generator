@@ -344,7 +344,7 @@ The clock that a local choice ends at. The local choice begins from an initial c
 _Avoid_: end clock, end, improved clock
 
 **Enable Control Strategy override** (short form: **override**):
-The setting that overrides the Enable Control Strategy of one inserter or drill (the configuration's `overrides.enable_control`). Auto lets the generator choose the strategy. Always on, Clocked and Conditional decide the control instead: the router then gives no strategy.
+The setting that overrides the Enable Control Strategy of one inserter or drill (the configuration's `overrides.enable_control`). Auto lets the generator choose the strategy. Always on and Clocked decide the control instead: the router then gives no strategy.
 _Avoid_: enable rule, enable control
 
 **Tuning method**:
@@ -580,17 +580,18 @@ programmable speaker's **Alarms** or the virtual signal **Alarm**.
 **Wakeup**:
 One time an alarm reaches an inserter in sleep. The game then checks whether the inserter can do something. This is
 also true when the clock has switched the inserter off. The clock switching an inserter on is not a wakeup: it is counted
-apart, as a signal. The generator does not yet count what wakes an inserter that waits at a belt, nor the crafts and
-launches of a rocket silo.
+apart, as a signal. At a belt, the first step of the belt wakes an inserter that waits for items. The generator does not
+yet count what wakes an inserter that waits for room at a belt, nor the crafts and launches of a rocket silo.
 _Provisional_ (the switched-off case): observed at machines on three builds in Factorio 2.1.24, at a container only in
 part; cost not measured. The cost of a wakeup at a container is not measured either.
 _Avoid_: wake-up, wake up (as a noun)
 
 **Ghost wakeup**:
-A wakeup that does nothing. The clock switched the inserter off while it was in sleep on a wakeup list of a machine or a
-container. The next alarm there reaches it, the inserter finds that it is disabled, and it goes to sleep again.
+A wakeup that does nothing. The clock switched the inserter off while it was in sleep on a wakeup list of a machine, a
+container or a belt. The next alarm there reaches it, the inserter finds that it is disabled, and it goes to sleep again.
 Over a container, an inserter that holds the part its drop left does drop again, also switched off.
-_Provisional_: observed at machines on three builds in Factorio 2.1.24, at containers not checked; cost not measured. Name kept until that is measured.
+_Provisional_: observed at machines on three builds in Factorio 2.1.24, at containers not checked,
+at a belt only with an empty hand; cost not measured. Name kept until that is measured.
 _Avoid_: ghost wake-up
 
 ## Recovery
@@ -654,6 +655,13 @@ copy. The copies were not run together, so no rate is known for them. Next to th
 the generator cannot do this check at this time (a missing feature), or the check stopped with an error. The clock is
 not stable. A project technical noun (STE rule 1.6).
 _Avoid_: Underproduces (as the status of a clock whose shared lanes were not checked)
+
+**Deadlock risk**:
+The status of a clock that makes its setpoint in the simulator, on a build whose rocket silo gets items from different
+sources, where the generator cannot tell whether every item is used up. An item that is not used up may fill the silo and
+stop the build. The clock is not stable. The boundary with the note of the same name on two inserters that bring the same
+item: that note does not change the status of a clock. A project technical noun (STE rule 1.6).
+_Avoid_: Underproduces (as the status of a clock that makes its setpoint)
 
 **No recovery**:
 The status of a clock that holds its setpoint at steady state. After one or more disturbance trials, the clock has no

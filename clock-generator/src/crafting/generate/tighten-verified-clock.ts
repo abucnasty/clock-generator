@@ -50,6 +50,8 @@ interface TightenVerifiedClockInput {
     keeps_best_run?: boolean;
     /** Take only a clock with a proven long run, though the clock this pass starts from may have a sampled one */
     needs_proven_long_run?: boolean;
+    /** Refuses a narrower clock that passed every other check of its screen */
+    refuses?: (windows: SerializableClockWindows) => boolean;
 }
 
 
@@ -155,7 +157,7 @@ export function tightenWithRetention(input: TightenVerifiedClockInput, keep: Kee
 
 /** Screens the narrower clocks of one pass and confirms none of them; null where no narrower clock screens well. */
 function screenPass({ config, selected, options, logger, recorded, original, legacy_export, late_openings = true, onLateOpenings,
-    onCapture, inherits_slice_three = false, keeps_best_run = false,
+    onCapture, inherits_slice_three = false, keeps_best_run = false, refuses,
     needs_proven_long_run: asked_for_proof = false }: Omit<TightenVerifiedClockInput, "accept">, keep: KeepTightening): ScreenedPass | null {
     const { period, clock_windows } = selected;
     const proven = original ?? clock_windows;
@@ -166,7 +168,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     const planned: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false,
         terminal_swing_count: selected.used_terminal_swing_count, lcm: planningPeriodOf(config) ?? selected.used_lcm } };
     const wired = new Set(selected.wired_inserters.map(id => `inserter:${id}`));
-    const build = withTrialWiring(planned, () => wired);
+    const build = withTrialWiring(planned, () => wired, selected.unused_machines);
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";
     const input = (windows: SerializableClockWindows, phases: number) =>
         [build, windowMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
@@ -229,6 +231,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
             const proof = verifiedCheck("screen", ...input(margin, screen_phases));
             if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
         }
+        if (refuses?.(candidate)) return null;
         if (keeps_best_run && run.stock !== undefined && [...best_runs.values()].every(it => cost <= it.cost)) {
             for (const [windows, it] of best_runs) if (cost < it.cost) best_runs.delete(windows);
             best_runs.set(candidate, { cost, run: { stock: run.stock, check: run.check } });
