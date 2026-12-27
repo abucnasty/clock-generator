@@ -287,8 +287,8 @@ pub fn fields_as_codec(f: &Fields) -> Value {
     let mut clocks = serde_json::Map::new();
     for c in &f.inserter_clocks {
         let windows: Vec<Value> = c.windows.iter().map(|&(start, end)| json!({"start": number(start), "end": number(end)})).collect();
-        let mut clock = json!({"kind": c.kind, "modulus": number(c.modulus), "own_clock": c.own_clock, "window": windows[0]});
-        if windows.len() > 1 {
+        let mut clock = json!({"kind": c.kind, "modulus": number(c.modulus), "own_clock": c.own_clock, "window": windows.first().cloned().unwrap_or_else(|| json!({"start": 0, "end": -1}))});
+        if windows.len() != 1 {
             clock["windows"] = json!(windows);
         }
         clocks.insert(c.inserter.clone(), clock);
