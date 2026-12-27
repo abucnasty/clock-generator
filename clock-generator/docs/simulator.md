@@ -331,7 +331,7 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
   receiving belt has never held a stack. This is recorded. What the hand does when that belt has run empty again is not
   recorded. The simulator lets it wait there too. On a lane whose split places are not known the hand always waits
   for that stack.
-- The split places and the movement of close stacks are recorded on turbo belts only.
+- The split places are recorded on turbo belts only.
 
 To share this queue between output inserters, give every sink on that belt a `drop`, for example
 `{"lane": 1, "position": 12.5}`. Lane numbers follow the belt config's lane order; positions are tiles along the

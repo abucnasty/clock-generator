@@ -350,6 +350,7 @@
  "tests/game/mechanics/splitter/recordings.test.ts",
  "tests/game/mechanics/splitter/shut-priority.test.ts",
  "tests/game/mechanics/splitter/side-load.test.ts",
+ "tests/game/mechanics/splitter/split-places.test.ts",
  "tests/game/mechanics/stop-between-hands/recordings.test.ts",
  "tests/game/mechanics/trains/recordings.test.ts",
  "tests/game/mechanics/vehicles/recordings.test.ts",
