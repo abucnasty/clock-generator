@@ -1,11 +1,10 @@
-import { isItemRef, ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
+import { ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import { Box, Button, Typography } from '@mui/material';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { RecipeLookup } from '../worker/types';
 import { useGameNames } from '../hooks/useGameNames';
-import { sourceItemsOf, takesFuelThroughChests } from '../utils/inferInserterItems';
-import type { InserterFormData } from '@/utils/configForm/formData';
+import { sourceItemsOf } from '../utils/inferInserterItems';
 import type { ResultTargetBuild } from '../utils/resultTarget';
 import { entityLabelIn } from '../utils/entityLabel';
 import { GameName } from '@/controls/GameName';
@@ -17,8 +16,6 @@ interface InputRoutesPanelProps {
     getRecipeInfo?: RecipeLookup;
     /** Recipe ingredients plus fuel, when known. */
     inputs: readonly ItemRef[];
-    /** The fuel among the inputs, when known */
-    fuel?: ItemRef;
     /** While the machine's fuel is not known: whether it can be this item, which is then not called unassigned */
     mayBeFuel?: (item: ItemRef) => boolean;
     /** Null means route evidence has not been provided; an unavailable summary stays unavailable. */
@@ -29,7 +26,7 @@ interface InputRoutesPanelProps {
 
 type Route = { item: ItemRef | null; label: string; detail: string; inserter_id?: number; inferred?: boolean };
 
-export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, fuel, mayBeFuel, transfers, loading = false, onEditInserter }: InputRoutesPanelProps) {
+export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, mayBeFuel, transfers, loading = false, onEditInserter }: InputRoutesPanelProps) {
     const { itemLabel } = useGameNames();
     const labelTarget = (target: { type: 'machine' | 'belt' | 'chest'; id: number }) => entityLabelIn(build.chests, target.type, target.id);
     const known_items = new ItemSet(inputs);
@@ -90,11 +87,7 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, fue
             if (!routes_asked) unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · item route unavailable`, inserter_id: inserter.id });
             continue;
         }
-        const itemsFrom = (source: InserterFormData['source']) => sourceItemsOf(source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
-        const source = itemsFrom(inserter.source);
-        // While the fuel is not known, each item of the filter that can be it is traced as the fuel would be.
-        for (const item of fuel ? [fuel] : (inserter.filters ?? []).filter(isItemRef).filter(entry => mayBeFuel?.(entry)))
-            if (!source.some(entry => sameItem(entry, item)) && takesFuelThroughChests(inserter, item, itemsFrom, build.inserters)) source.push(item);
+        const source = sourceItemsOf(inserter.source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
         if (source.length === 0) {
             unassigned.push({ item: null, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machine_id)} · source items unavailable or none inferred`, inserter_id: inserter.id });
             continue;

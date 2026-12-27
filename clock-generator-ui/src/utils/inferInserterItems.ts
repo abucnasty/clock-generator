@@ -7,11 +7,13 @@ import {
     isRocketSilo,
     type BeltFormData,
     type ChestFormData,
+    type ContainerChestFormData,
     type DrillFormData,
     type InserterFormData,
     type MachineFormData,
 } from '@/utils/configForm/formData';
 import type { CraftingMachineData, RecipeLookup } from '../worker/types';
+import { containerSlotCount, slotCounts } from './containerSlotFilters';
 import { fuelsOf, NO_CRAFTING_MACHINES } from './machinePrototype';
 
 type EntityRef = { type: 'machine' | 'belt' | 'chest'; id: number };
@@ -62,39 +64,84 @@ export function sourceItemsOf(
                 const held = beltBufferItemOf(c, { inserters, belts });
                 return held ? [held] : c.item_filter.filter(filter => filter.request_count > 0).map(f => f.item_name).filter(isItemRef);
             }
-            if (!isBufferChest(c)) {
-                // Match the engine's container supply: configured items plus what incoming inserters, drills and machines can bring.
-                const items = new ItemSet([...containerItems(c), ...drillItemsInto(c.id, drills), ...machineItemsInto(c.id, machines, getRecipeInfo)].filter(isItemRef));
-                for (const incoming of inserters) {
-                    if (incoming.sink.type !== 'chest' || incoming.sink.id !== c.id) continue;
-                    if (incoming.filters?.length) {
-                        if (incoming.filter_mode !== 'blacklist') {
-                            // an infinity chest that lists an item with 0 removes it, so this inserter takes none of it (items-put-into.ts)
-                            const removed = removedBy(incoming.source, chests);
-                            incoming.filters.filter(isItemRef).filter(item => !removed.some(gone => sameItem(gone, item))).forEach(item => items.add(item));
-                        }
-                        else if (incoming.source.type === 'belt') {
-                            sourceItemsOf(incoming.source, machines, belts, chests)
-                                .filter(item => !incoming.filters?.some(entry => sameItem(entry, item))).forEach(item => items.add(item));
-                        }
-                    } else {
-                        // Container-to-container supply uses the source's starting contents, as the engine does.
-                        const source_chest = incoming.source.type === 'chest' ? chests.find(chest => chest.id === incoming.source.id) : undefined;
-                        const supplied = source_chest && !isBufferChest(source_chest) && !isInfinityChest(source_chest)
-                            ? (source_chest.contents ?? []).map(content => content.item)
-                            : sourceItemsOf(incoming.source, machines, belts, chests, getRecipeInfo, inserters);
-                        supplied.filter(isItemRef).forEach(item => items.add(item));
-                    }
-                }
-                if (!isRocketSilo(c)) return [...items];
-                const recipe_quality = c.recipe_quality ?? 'normal';
-                const inputs = getRecipeInfo?.({ name: 'rocket-part', quality: recipe_quality })?.ingredients
-                    .filter(item => item.quality === recipe_quality) ?? [];
-                return [...items].filter(item => !inputs.some(input => sameItem(input, item)));
-            }
+            if (!isContainer(c)) return [];
+            // Match the engine's container supply: configured items plus what incoming inserters, drills and machines can bring.
+            const items = [...new ItemSet([...containerItems(c).filter(isItemRef), ...itemsPutInto(c, { machines, belts, chests, getRecipeInfo, inserters, drills })])];
+            return leavesSilo(items, c, getRecipeInfo);
         }
     }
     return [];
+}
+
+/** The parts of the build that bring items into a container */
+interface Suppliers {
+    machines: MachineFormData[];
+    belts: BeltFormData[];
+    chests: ChestFormData[];
+    getRecipeInfo?: RecipeLookup;
+    inserters: InserterFormData[];
+    drills: readonly DrillFormData[];
+}
+
+const isContainer = (chest: ChestFormData): chest is ContainerChestFormData => !isBufferChest(chest) && !isInfinityChest(chest);
+
+/** What the build puts into a container, also through other containers, as the engine's `itemsPutInto` follows them */
+function itemsPutInto(container: ContainerChestFormData, suppliers: Suppliers): ItemRef[] {
+    const { machines, chests, getRecipeInfo, inserters, drills } = suppliers;
+    const sourceContainer = ({ source, filters }: InserterFormData) => filters?.length || source.type !== 'chest' ? undefined
+        : chests.find((chest): chest is ContainerChestFormData => chest.id === source.id && isContainer(chest));
+    const into = (id: number) => inserters.filter(({ sink }) => sink.type === 'chest' && sink.id === id);
+    // the container and those that inserters without filters take from on the way to it
+    const on_the_way = new Set([container]);
+    for (const { id } of on_the_way) {
+        for (const incoming of into(id)) {
+            const source = sourceContainer(incoming);
+            if (source) on_the_way.add(source);
+        }
+    }
+    // the nearest last; those in a ring give each other items until no list grows
+    const containers = [...on_the_way].reverse();
+    const put_into = new Map(containers.map(({ id }) => [id, new ItemSet([...drillItemsInto(id, drills), ...machineItemsInto(id, machines, getRecipeInfo)].filter(isItemRef))]));
+    const count = () => containers.reduce((sum, { id }) => sum + put_into.get(id)!.size, 0);
+    let before: number;
+    do {
+        before = count();
+        for (const { id } of containers) {
+            for (const incoming of into(id)) {
+                const source = sourceContainer(incoming);
+                const brought = source ? [...(source.contents ?? []).map(content => content.item).filter(isItemRef),
+                    ...leavesSilo([...put_into.get(source.id)!].filter(item => hasSlotFor(source, item)), source, getRecipeInfo)] : broughtBy(incoming, suppliers);
+                brought.forEach(item => put_into.get(id)!.add(item));
+            }
+        }
+    } while (count() > before);
+    return [...put_into.get(container.id)!];
+}
+
+/** What an inserter into a container brings: its filters' items, or else those of its source, which is no other container */
+function broughtBy({ source, filters, filter_mode }: InserterFormData, { machines, belts, chests, getRecipeInfo, inserters }: Suppliers): ItemRef[] {
+    if (!filters?.length) return sourceItemsOf(source, machines, belts, chests, getRecipeInfo, inserters).filter(isItemRef);
+    if (filter_mode !== 'blacklist') {
+        // an infinity chest that lists an item with 0 removes it, so this inserter takes none of it (items-put-into.ts)
+        const removed = removedBy(source, chests);
+        return filters.filter(isItemRef).filter(item => !removed.some(gone => sameItem(gone, item)));
+    }
+    return source.type === 'belt' ? sourceItemsOf(source, machines, belts, chests).filter(item => !filters.some(entry => sameItem(entry, item))) : [];
+}
+
+/** Whether a container has a slot that the item may go into; a rocket silo takes any item */
+function hasSlotFor(container: ContainerChestFormData, item: ItemRef): boolean {
+    if (isRocketSilo(container)) return true;
+    const filters = container.slot_filters ?? [];
+    return filters.some(filter => sameItem(filter.item, item)) || slotCounts(filters, containerSlotCount(container)).free > 0;
+}
+
+/** The items that come out of a container again: a rocket silo keeps the ingredients of its recipe */
+function leavesSilo(items: ItemRef[], container: ContainerChestFormData, getRecipeInfo?: RecipeLookup): ItemRef[] {
+    if (!isRocketSilo(container)) return items;
+    const recipe_quality = container.recipe_quality ?? 'normal';
+    const inputs = getRecipeInfo?.({ name: 'rocket-part', quality: recipe_quality })?.ingredients.filter(item => item.quality === recipe_quality) ?? [];
+    return items.filter(item => !inputs.some(input => sameItem(input, item)));
 }
 
 /** The items that an infinity chest lists with a count of 0: it removes them, and no inserter from it takes them */
@@ -108,23 +155,6 @@ function removedBy(source: EntityRef, chests: ChestFormData[]): ItemRef[] {
 function filtersTake(inserter: InserterFormData, item: ItemRef): boolean {
     const filters = inserter.filters?.filter(isItemRef) ?? [];
     return filters.length === 0 || filters.some(entry => sameItem(entry, item)) === (inserter.filter_mode !== 'blacklist');
-}
-
-/**
- * Whether an inserter whose filter names the fuel can take it from a container that other chests supply: the engine follows
- * a fuel back through any number of them, while `sourceItemsOf` lists only the starting contents of the last one
- */
-export function takesFuelThroughChests(inserter: InserterFormData, fuel: ItemRef, itemsFrom: (source: EntityRef) => ItemRef[],
-    inserters: readonly InserterFormData[]): boolean {
-    const named = inserter.filter_mode !== 'blacklist' && inserter.filters?.some(entry => sameItem(entry, fuel));
-    const visited = new Set<number>();
-    const holds = (source: EntityRef): boolean => {
-        if (itemsFrom(source).some(item => sameItem(item, fuel))) return true;
-        if (source.type !== 'chest' || visited.has(source.id)) return false;
-        visited.add(source.id);
-        return inserters.some(it => it.sink.type === 'chest' && it.sink.id === source.id && filtersTake(it, fuel) && holds(it.source));
-    };
-    return Boolean(named) && holds(inserter.source);
 }
 
 /**

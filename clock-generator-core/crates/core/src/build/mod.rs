@@ -1056,12 +1056,59 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
     })
 }
 
-/// itemsPutInto a slot chest (items-put-into.ts 16-49), each item once in this order: per inserter whose sink it is, its
+/// itemsPutInto a slot chest (items-put-into.ts), each item once in this order: per inserter whose sink it is, its
 /// filters, else what its source gives (a machine's outputs, `outputs_of`, a belt's lanes' items, a buffer chest's item,
-/// an infinity chest's stocked items, a slot chest's contents' items), without an item that an infinity chest removes;
-/// then each machine whose result target it is, its outputs; then each drill into it, what it mines (`mined_of`)
-fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<ItemRef>, mined_of: &dyn Fn(&DrillConfig) -> Option<ItemRef>) -> Vec<ItemRef> {
-    let mut items: Vec<ItemRef> = Vec::new();
+/// an infinity chest's stocked items, a slot chest's contents' items and then what is put into it), without an item that an
+/// infinity chest removes; then each machine whose result target it is, its outputs; then each drill into it, what it
+/// mines (`mined_of`)
+fn items_put_into(config: &Config, data: &FactorioGameData, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<ItemRef>, mined_of: &dyn Fn(&DrillConfig) -> Option<ItemRef>) -> Vec<ItemRef> {
+    let mut put_into: Vec<(u64, Vec<ItemRef>)> = Vec::new();
+    slot_chests_before(config, chest, &mut BTreeSet::new(), &mut put_into);
+    // slot chests in a ring give each other items until no list grows
+    loop {
+        let mut grows = false;
+        for k in 0..put_into.len() {
+            let mut items = std::mem::take(&mut put_into[k].1);
+            let before = items.len();
+            add_items_put_into(config, data, put_into[k].0, &put_into, &mut items, outputs_of, mined_of);
+            grows |= items.len() > before;
+            put_into[k].1 = items;
+        }
+        if put_into.len() == 1 || !grows {
+            return put_into.pop().expect("the chest itself comes last").1;
+        }
+    }
+}
+
+/// The chest, after each slot chest that an inserter without filters takes from on the way to it, those first that fill
+/// others; each with an empty list (`containersBefore`)
+fn slot_chests_before(config: &Config, chest: u64, visited: &mut BTreeSet<u64>, found: &mut Vec<(u64, Vec<ItemRef>)>) {
+    if !visited.insert(chest) {
+        return;
+    }
+    let into = config.inserters.iter().filter(|a| a.sink.kind == "chest" && a.sink.id == chest && a.source.kind == "chest");
+    for a in into.filter(|a| a.filters.as_ref().is_none_or(|f| f.is_empty())) {
+        if config.chests.iter().flatten().find(|c| c.id == a.source.id).is_some_and(|c| c.kind != "buffer-chest" && c.kind != "infinity-chest") {
+            slot_chests_before(config, a.source.id, visited, found);
+        }
+    }
+    found.push((chest, vec![]));
+}
+
+/// The items put into a slot chest that come out again: a rocket silo keeps the ingredients of its recipe (`passedOn`).
+/// The build's chest reader refuses a chest that it cannot read.
+fn passed_on(data: &FactorioGameData, source: &ChestConfig, put_in: &[ItemRef]) -> Vec<ItemRef> {
+    if put_in.is_empty() {
+        return vec![];
+    }
+    let Ok(chest) = chest_of(data, source) else { return vec![] };
+    let silo = chest.slots.as_ref().and_then(|s| s.silo.as_ref());
+    put_in.iter().filter(|item| chest.accepts(item) && !silo.is_some_and(|s| s.input_items.contains(item))).cloned().collect()
+}
+
+/// Adds the items put into one chest to its list; `put_into` says what the slot chests before it get
+fn add_items_put_into(config: &Config, data: &FactorioGameData, chest: u64, put_into: &[(u64, Vec<ItemRef>)], items: &mut Vec<ItemRef>,
+    outputs_of: &dyn Fn(u64) -> Vec<ItemRef>, mined_of: &dyn Fn(&DrillConfig) -> Option<ItemRef>) {
     let silo = config.chests.iter().flatten().any(|c| c.id == chest && c.kind == "rocket-silo");
     let mut add = |item: &ItemRef| {
         if !items.iter().any(|i| i == item) {
@@ -1098,6 +1145,10 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<I
                     // a slot chest's contents (a rocket silo's are refused by name: `silo_chest_of`)
                     _ => {
                         source.contents.iter().flatten().for_each(|content| add(&content.item));
+                        // a chest that fills itself gets nothing new from itself
+                        if let Some((_, put_in)) = put_into.iter().find(|(id, _)| *id == source.id) {
+                            passed_on(data, source, put_in).iter().for_each(&mut add);
+                        }
                     }
                 }
             }
@@ -1114,7 +1165,6 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<I
             add(&item);
         }
     }
-    items
 }
 
 fn has_blacklist(arm: &InserterConfig) -> bool {
@@ -1189,16 +1239,10 @@ fn assert_steel_chest_blacklists(config: &Config, inserters: &[Inserter], belts:
     Ok(())
 }
 
+/// Trace a machine's fuel back from the hands into it. Finite chests need stock or an incoming transfer; the items a slot
+/// or hand allows only constrain that transfer.
 fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, item: &ItemRef) -> bool {
-    item_reaches(config, data, ("machine", machine), item, false)
-}
-
-/// Trace one item back from the hands into a sink, a machine's fuel or an ingredient into a rocket silo. Finite chests
-/// need stock or an incoming transfer; the items a slot or hand allows only constrain that transfer. `whole_chain`: also
-/// what an unfiltered hand would bring from a chest whose own feeders carry nothing in the run (`items_put_into`).
-fn item_reaches(config: &Config, data: &FactorioGameData, sink: (&str, u64), item: &ItemRef, whole_chain: bool) -> bool {
-    fn carries(config: &Config, data: &FactorioGameData, arm: &InserterConfig, item: &ItemRef, whole_chain: bool, visited: &mut BTreeSet<u64>) -> bool {
-        let filters = arm.filters.as_deref().unwrap_or_default();
+    fn carries(config: &Config, data: &FactorioGameData, arm: &InserterConfig, item: &ItemRef, visited: &mut BTreeSet<u64>) -> bool {
         if filters_exclude(arm, item) {
             return false;
         }
@@ -1221,32 +1265,26 @@ fn item_reaches(config: &Config, data: &FactorioGameData, sink: (&str, u64), ite
                 if filters.iter().any(|filter| &filter.item_name == item && filter.request_count > 0.0));
         }
         // Invalid or unsupported chest configurations are refused by the build's chest reader.
-        let Ok(mut chest) = chest_of(data, c) else { return false };
+        let Ok(chest) = chest_of(data, c) else { return false };
         if !chest.accepts(item) {
             return false;
         }
-        if let Some(slots) = &mut chest.slots {
+        if let Some(slots) = &chest.slots {
             if slots.silo.as_ref().is_some_and(|s| s.input_items.iter().any(|input| input == item)) {
                 return false;
             }
             if slots.contents.iter().any(|(_, name, count)| name == item && *count > 0) {
                 return true;
             }
-            if filters.is_empty() && !whole_chain {
-                slots.put_in = items_put_into(config, source, &outputs, &mined);
-                if !slots.item_filters().contains(&item) {
-                    return false;
-                }
-            }
         }
         visited.insert(source);
         config.drills.iter().flat_map(|d| &d.configs).any(|d| d.target.kind == "chest" && d.target.id == source && mined(d).as_ref() == Some(item))
             || config.machines.iter().any(|m| m.result_target.as_ref().is_some_and(|t| t.member("type") == "chest" && t.member("id").as_u64() == Some(source))
                 && outputs(m.id).iter().any(|result| result == item))
-            || config.inserters.iter().any(|a| a.sink.kind == "chest" && a.sink.id == source && carries(config, data, a, item, whole_chain, visited))
+            || config.inserters.iter().any(|a| a.sink.kind == "chest" && a.sink.id == source && carries(config, data, a, item, visited))
     }
     let mut visited = BTreeSet::new();
-    config.inserters.iter().any(|a| a.sink.kind == sink.0 && a.sink.id == sink.1 && carries(config, data, a, item, whole_chain, &mut visited))
+    config.inserters.iter().any(|a| a.sink.kind == "machine" && a.sink.id == machine && carries(config, data, a, item, &mut visited))
 }
 
 /// The entities of a config and the game data, built as fromConfig builds them
@@ -1429,7 +1467,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         if c.slots.is_none() {
             continue;
         }
-        put_into.push((*n, items_put_into(config, *n, &outputs_of, &mined_of)));
+        put_into.push((*n, items_put_into(config, &data, *n, &outputs_of, &mined_of)));
     }
     for (n, items) in put_into {
         let slots = chests.iter_mut().find(|(k, _)| *k == n).and_then(|(_, c)| c.slots.as_mut()).expect("a slot chest");
@@ -1477,9 +1515,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         if drills_in > 0 && drills_in + arms_in > 2 {
             return Err(format!("{}: a drill placing into a rocket silo with other fillers than one drill or one inserter (not ported)", c.id));
         }
-        // beside a drill also an ingredient that comes through a chain of chests, as the config's check refuses it (inserter-scope.ts)
-        let through_chests = || silo.input_items.iter().find(|i| drills_in > 0 && item_reaches(config, &data, ("chest", *n), i, true));
-        if let Some(item) = put_in.iter().find(|i| silo.input_items.contains(i)).or_else(through_chests) {
+        if let Some(item) = put_in.iter().find(|i| silo.input_items.contains(i)) {
             return Err(format!("{}: {} into a rocket silo's input slots (not ported)", c.id, item_label_in_error(data, item)));
         }
         if let Some(item) = put_in.iter().find(|i| data.weight(i).is_none()) {
@@ -2728,12 +2764,73 @@ mod tests {
         let plate = ItemRef::normal("iron-plate");
         for filters in [vec![], vec![gear(), plate.clone()]] {
             let made = config(&[(gear(), 0), (plate.clone(), 100)], &filters);
-            assert_eq!(items_put_into(&made, 3, &|_| vec![], &|_| None), [plate.clone()]);
+            assert_eq!(items_put_into(&made, &game_data(), 3, &|_| vec![], &|_| None), [plate.clone()]);
             assert_eq!(build_of(&made, &game_data()).err(), None);
         }
         let refusal = |rows: &[(ItemRef, i64)]| build_of(&config(rows, &[]), &game_data()).err().expect("a refusal");
         assert_eq!(refusal(&[(gear(), 0), (gear(), 5)]), "chest:2: Item \"Iron gear wheel\" (normal quality) is listed twice in the infinity chest's filters");
         assert_eq!(refusal(&[(gear(), -1)]), "chest:2: the count of Item \"Iron gear wheel\" (normal quality) in the infinity chest's filters is below 0");
+    }
+
+    /// Chests by id; `arms`: source chest, sink chest and the item its filter names
+    fn chest_chain(chests: serde_json::Value, arms: &[(u64, u64, Option<&str>)]) -> Config {
+        config_of_value(json!({
+            "setpoint": {"item": ItemRef::normal("iron-gear-wheel"), "items_per_second": 1, "copies": 1}, "machines": [], "belts": [], "chests": chests,
+            "inserters": arms.iter().enumerate().map(|(k, (from, to, item))| json!({"id": k + 1, "source": {"type": "chest", "id": from}, "sink": {"type": "chest", "id": to},
+                "filters": item.iter().map(|item| ItemRef::normal(*item)).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+        })).expect("the config parses")
+    }
+
+    fn gives(id: u64, items: &[&str]) -> serde_json::Value {
+        json!({"id": id, "type": "infinity-chest", "item_filter": items.iter().map(|item| json!({"item_name": ItemRef::normal(*item), "request_count": 100})).collect::<Vec<_>>()})
+    }
+
+    fn put_into(config: &Config, chest: u64) -> Vec<String> {
+        items_put_into(config, &game_data(), chest, &|_| vec![], &|_| None).into_iter().map(|item| item.name).collect()
+    }
+
+    #[test]
+    fn a_slot_chest_gets_what_goes_through_another_one_without_a_filter() {
+        let plates = || gives(1, &["iron-plate", "copper-plate"]);
+        let car = |id: u64| json!({"id": id, "type": "car"});
+        let through = |second: serde_json::Value| put_into(&chest_chain(json!([plates(), second, car(3), gives(4, &["stone"])]), &[(2, 3, None), (4, 3, None), (1, 2, None)]), 3);
+        assert_eq!(through(car(2)), ["iron-plate", "copper-plate", "stone"]);
+        // what it holds at the start comes first
+        assert_eq!(through(json!({"id": 2, "type": "car", "contents": [{"slot": 1, "item": ItemRef::normal("coal"), "count": 1}]})), ["coal", "iron-plate", "copper-plate", "stone"]);
+        // an item without a slot there does not get through, and each of two ways lets another one through
+        let only = |id: u64, item: &str| json!({"id": id, "type": "car", "slot_filters": (1..=80)
+            .map(|slot| if slot == 1 { json!({"slot": slot, "item": ItemRef::normal(item)}) } else { json!({"slot": slot, "blocked": true}) }).collect::<Vec<_>>()});
+        assert_eq!(through(only(2, "copper-plate")), ["copper-plate", "stone"]);
+        let two_ways = chest_chain(json!([plates(), only(2, "copper-plate"), car(3), only(4, "iron-plate"), car(5)]), &[(1, 5, None), (5, 2, None), (5, 4, None), (2, 3, None), (4, 3, None)]);
+        assert_eq!(put_into(&two_ways, 3), ["copper-plate", "iron-plate"]);
+        // a rocket silo keeps the ingredients of its recipe
+        for (quality, passed_on) in [("normal", vec!["iron-plate"]), ("rare", vec!["rocket-fuel", "iron-plate"])] {
+            let silo = json!({"id": 2, "type": "rocket-silo", "recipe_quality": quality});
+            assert_eq!(put_into(&chest_chain(json!([gives(1, &["rocket-fuel", "iron-plate"]), silo, car(3)]), &[(1, 2, None), (2, 3, None)]), 3), passed_on);
+        }
+    }
+
+    #[test]
+    fn the_items_of_a_ring_of_slot_chests_end() {
+        let chests = || json!([gives(1, &["iron-plate"]), {"id": 2, "type": "car"}, {"id": 3, "type": "car"}, {"id": 4, "type": "car"}, gives(5, &["copper-plate"])]);
+        let two = chest_chain(chests(), &[(1, 2, None), (2, 3, None), (3, 2, None)]);
+        assert_eq!([2, 3].map(|id| put_into(&two, id)), [["iron-plate"], ["iron-plate"]]);
+        let three = chest_chain(chests(), &[(1, 2, None), (2, 3, None), (3, 4, None), (4, 2, None), (5, 4, None)]);
+        for id in [2, 3, 4] {
+            let mut items = put_into(&three, id);
+            items.sort();
+            assert_eq!(items, ["copper-plate", "iron-plate"]);
+        }
+        assert!(put_into(&chest_chain(chests(), &[(2, 2, None)]), 2).is_empty());
+        assert!(put_into(&chest_chain(chests(), &[(2, 3, None), (3, 2, None)]), 3).is_empty());
+    }
+
+    #[test]
+    fn an_ingredient_that_reaches_a_rocket_silo_through_a_car_is_refused_as_with_a_filter() {
+        for filter in [Some("rocket-fuel"), None] {
+            let config = chest_chain(json!([gives(1, &["rocket-fuel"]), {"id": 2, "type": "car"}, {"id": 3, "type": "rocket-silo"}]), &[(1, 2, None), (2, 3, filter)]);
+            assert_eq!(build_of(&config, &game_data()).err().as_deref(), Some("chest:3: Item \"Rocket fuel\" (normal quality) into a rocket silo's input slots (not ported)"));
+        }
     }
 
     #[test]
@@ -2761,10 +2858,10 @@ mod tests {
         })).unwrap();
         let data = game_data();
         let allowed = config("stone");
-        assert_eq!(items_put_into(&allowed, 3, &|_| vec![], &|_| None), [ItemRef::normal("nutrients")]);
+        assert_eq!(items_put_into(&allowed, &data, 3, &|_| vec![], &|_| None), [ItemRef::normal("nutrients")]);
         assert!(fuel_reaches_machine(&allowed, &data, 1, &ItemRef::normal("nutrients")));
         let excluded = config("nutrients");
-        assert!(items_put_into(&excluded, 3, &|_| vec![], &|_| None).is_empty());
+        assert!(items_put_into(&excluded, &data, 3, &|_| vec![], &|_| None).is_empty());
         assert!(!fuel_reaches_machine(&excluded, &data, 1, &ItemRef::normal("nutrients")));
         assert_eq!(build_for_run(&excluded, &data).err().as_deref(),
             Some("Inserter 1's blacklist excludes every item on Belt 1. No item reaches Chest 3."));

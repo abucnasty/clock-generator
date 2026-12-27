@@ -231,7 +231,7 @@ function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeI
             {placesResults(machine, crafting_machines) && <ResultTargetField machine={machine} machine_label={label} build={build}
                 getRecipeInfo={getRecipeInfo} onChange={result_target => onPatch(index, { result_target })} />}
             <EntitySettings action_container_id={settingsSlotId('machine', machine.id)} label={label} tabs={[
-                { label: 'Input Routes', content: <InputRoutesPanel machine_id={machine.id} build={build} getRecipeInfo={getRecipeInfo} inputs={inputs} fuel={burned} mayBeFuel={mayBeFuel}
+                { label: 'Input Routes', content: <InputRoutesPanel machine_id={machine.id} build={build} getRecipeInfo={getRecipeInfo} inputs={inputs} mayBeFuel={mayBeFuel}
                     transfers={all_output_transfers} loading={output_transfers_loading || updating} onEditInserter={onEditInserter} /> },
                 { label: 'Output Routes', content: <OutputTransferPanel summary={output_transfer} chests={build.chests} inserters={build.inserters} belts={build.belts} facts={updating ? null : facts}
                     fallback_items={recipe?.results ?? []} target_rate={at_target ? target_rate : undefined} at_target={at_target}

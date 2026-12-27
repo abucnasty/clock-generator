@@ -308,8 +308,7 @@ export function beltTakersOf(config: Config, belt_id: number, item: ItemRef): { 
 
 /**
  * Whether the inserter at a place in the config's list moves the item in the simulator: it carries it (carriedItems), and its
- * source is known to give it. Not so for an item that enters a chest only through an inserter without filters from an empty
- * car: the chest does not give it then, to an inserter whose filters name it either.
+ * source is known to give it. Filters that name an item its source never gets do not make it so.
  */
 export function inserterMoves(config: Config, index: number, item: ItemRef): boolean {
     const { carried, gets } = carriedOfBuild(config);
