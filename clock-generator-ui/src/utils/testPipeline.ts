@@ -2,8 +2,8 @@ import { itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/lig
 import type { TrialCount } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/resultTypes';
 import { formatNumberText } from './numberText';
-import { isOffTarget, notTriedReasonOf, SUMMARY_COPY, targetOf } from './clockSummary';
-import { shownRateOf } from './shownRate';
+import { notTriedReasonOf, SUMMARY_COPY, targetOf } from './clockSummary';
+import { isOffTarget, shownRateOf, siloDeadlockRiskOf } from './shownRate';
 import { rateVerbs } from './targetCounts';
 
 /**
@@ -128,16 +128,20 @@ function rateResult(clock: PipelineClock, rate: number): string {
 
 /**
  * Test 1: one copy alone, the clock-only check (`assessment.holds`). Failed off the setpoint, its rate; at it, the status
- * Oscillates where the engine gives its reason (`as_built.output_reason`, as the status reads it), else that it does not hold
+ * Oscillates where the engine gives its reason (`as_built.output_reason`, as the status reads it) or Deadlock risk, else that it does not hold
  */
 function oneCopyBox(clock: PipelineClock): TestBox {
     const box = { test: 'one-copy' as const, name: TEST_PIPELINE_COPY.oneCopy(clock.copies), detail: TEST_PIPELINE_COPY.steadyState };
     const rate = clock.assessment.items_per_second;
     if (clock.assessment.holds) return { ...box, state: 'passed', result: rateResult(clock, rate) };
     const result = isOffTarget(clock) ? rateResult(clock, rate)
-        : clock.asBuilt?.output_reason?.code === 'oscillation' ? SUMMARY_COPY.oscillates : TEST_PIPELINE_COPY.doesNotHold;
+        : siloDeadlockRiskOf(clock) !== undefined ? SUMMARY_COPY.deadlockRisk : clock.asBuilt?.output_reason?.code === 'oscillation' ? SUMMARY_COPY.oscillates : TEST_PIPELINE_COPY.doesNotHold;
     return { ...box, state: 'failed', result };
 }
+
+/** Why the tests after the first are not run, where one copy alone does not pass it */
+const whyNotRunOf = (clock: PipelineClock): string =>
+    siloDeadlockRiskOf(clock) !== undefined ? `${SUMMARY_COPY.deadlockRisk}.` : TEST_PIPELINE_COPY.oneCopyFails(clock.copies);
 
 /**
  * Whether the run of the copies stopped with an error: a loss of kind `not_checked`, with its reason, and whether it is a
@@ -163,7 +167,7 @@ function allCopiesBox(clock: PipelineClock): TestBox {
     if ((checked === undefined || checked === null) && clock.copies <= 1) {
         return { ...box, state: 'does-not-apply', result: TEST_PIPELINE_COPY.doesNotApply, detail: TEST_PIPELINE_COPY.oneCopyBuild(clock.copies) };
     }
-    if (!clock.assessment.holds) return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: TEST_PIPELINE_COPY.oneCopyFails(clock.copies) };
+    if (!clock.assessment.holds) return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: whyNotRunOf(clock) };
     const stopped = lanesNotChecked(clock);
     if (stopped) {
         return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: stopped.missing_feature
@@ -188,7 +192,7 @@ function lossesBox(clock: PipelineClock, copies_fail: boolean, itemLabel: ItemLa
     const box = { test: 'losses' as const, name: TEST_PIPELINE_COPY.losses };
     const counts = trialCountsOf(clock).map(count => trialCountText(count, itemLabel));
     const counted = counts.length > 0 ? { counts } : {};
-    if (!clock.assessment.holds) return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: TEST_PIPELINE_COPY.oneCopyFails(clock.copies) };
+    if (!clock.assessment.holds) return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: whyNotRunOf(clock) };
     const trial = clock.assessment.disturbance_trial;
     if (trial === null || trial === undefined) {
         const reason = notTriedReasonOf(clock);

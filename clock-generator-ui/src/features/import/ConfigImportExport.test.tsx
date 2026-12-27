@@ -3115,7 +3115,7 @@ describe('a pasted blueprint', () => {
         const supply = (n: number, x: number, y: number, name: string) =>
             at(n, 'infinity-chest', x, y, { infinity_settings: { filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } });
 
-        it('says that a machine and a drill drop straight into a rocket silo, and still imports the build', async () => {
+        it('says that a machine drops straight into a rocket silo, not the drill beside it, and still imports the build', async () => {
             await answerWithRealWorker();
             refusals.answer = config => pasteRefusals(config as Parameters<typeof pasteRefusals>[0]);
             const { user, dialog } = await openPreview(blueprintOf([
@@ -3125,9 +3125,9 @@ describe('a pasted blueprint', () => {
             ]));
             await user.click(inEditor(dialog).getByRole('button', { name: /iron.ore/i }));
             const alert = await screen.findByRole('alert', { name: 'After import, the clock generator refuses this build:' });
-            const sentences = ['Machine 1', 'Drill 1'].map(name => `${name} drops straight into rocket silo 1. The clock generator cannot clock that yet.`);
+            const sentences = ['Machine 1 drops straight into rocket silo 1. The clock generator cannot clock that yet.'];
             await vi.waitFor(() => expect(within(alert).getAllByRole('listitem').map(row => row.textContent)).toEqual(sentences));
-            expect(dialog.textContent!.match(/into (a )?rocket silo/g)).toHaveLength(2);
+            expect(dialog.textContent!.match(/into (a )?rocket silo/g)).toHaveLength(1);
             const applied = formDataToConfig(await appliedWhenReady(user));
             expect(applied.machines[0].result_target).toEqual({ type: 'chest', id: 1 });
             expect(applied.drills!.configs[0].target).toEqual({ type: 'chest', id: 1 });

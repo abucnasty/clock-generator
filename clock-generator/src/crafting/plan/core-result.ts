@@ -20,6 +20,8 @@ import { TargetProductionRate } from '../generate/target-production-rate';
 import { EntityTransferCountMap, type EntityTransferCount } from '../sequence/cycle/swing-counts';
 import type { SwingDistributionMap } from '../sequence/cycle/swing-distribution';
 import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from '../sequence/cycle/output-cycle';
+import { siloFillsWithUntakenCargo } from '../../config/used-up';
+import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
 import { composedPeriod } from '../../config/setpoint-rate';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
@@ -421,8 +423,10 @@ function durationOf(window_cycle_ticks: number, options: RunOptions): Duration {
 const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
 
 
-function stabilityOf(registry: EntityRegistry, value: z.infer<typeof wire_stability>): BuildRun["stability_check"] {
-    const { full_output_chests, ...stability } = value;
+/** The core's check of a run. A build whose silo may fill does not hold, though no run is long enough to show it (`silo_deadlock_risk`) */
+function stabilityOf(config: Config, registry: EntityRegistry, value: z.infer<typeof wire_stability>): BuildRun["stability_check"] {
+    const { full_output_chests, ...measured } = value;
+    const stability = { ...measured, ...(measured.holds && siloFillsWithUntakenCargo(config) && { holds: false, silo_deadlock_risk: siloDeadlockRiskText(config) }) };
     if (full_output_chests === undefined) return stability;
     return {
         ...stability,
@@ -578,7 +582,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         ...(options.record_timetable && { timetable: timetableRecordsOf(answer.timetable) }),
         clock_tick_at_start: fields.clock_tick_at_start,
         every_clock_runs_through: fields.every_clock_runs_through,
-        ...(answer.first_cycle_stability !== undefined && { first_cycle_stability: stabilityOf(registry, wire_stability.parse(decoded(answer.first_cycle_stability))) }),
+        ...(answer.first_cycle_stability !== undefined && { first_cycle_stability: stabilityOf(config, registry, wire_stability.parse(decoded(answer.first_cycle_stability))) }),
         ...(options.final_hand_drops && typeof drops === "number" && { final_hand_drops: drops }),
         entity_registry: registry,
         target_production_rate,
@@ -610,7 +614,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         ...(options.raw_transfers === true && { raw_transfers: rawTransfersOf(answer.transfers) }),
         timeline_recording: options.timeline_recording === undefined ? undefined
             : timelineOf(registry, options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
-        stability_check: stabilityOf(registry, fields.stability_check),
+        stability_check: stabilityOf(config, registry, fields.stability_check),
         total_expected_output: fields.total_expected_output,
         used_terminal_swing_count: fields.used_terminal_swing_count,
         disturbance_trial: fields.disturbance_trial,

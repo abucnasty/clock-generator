@@ -51,7 +51,7 @@ rust() {
   flock 8
   # a second call changes nothing: cargo may be reading rustup's settings by then
   if [ -e "$STATE/rust${target:+-wasm}.installed" ]; then exec 8>&-; return; fi
-  rustup toolchain install "${RUST_VERSION:?}" --profile minimal "${target[@]}" --no-self-update
+  rustup toolchain install "${RUST_VERSION:?}" --profile minimal ${target[@]+"${target[@]}"} --no-self-update
   rustup default "$RUST_VERSION"
   rustup override set "$RUST_VERSION" --path "$ROOT/clock-generator-core"
   touch "$STATE/rust.installed" "$STATE/rust${target:+-wasm}.installed"

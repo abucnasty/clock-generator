@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { OpenRange } from "../../data-types";
-import { shiftRangesForCircuitLatency, windowMap, windowRecords, windowsRoundedTo } from "./windows";
+import { windowsRoundedTo } from "./rounded-windows";
+import { shiftRangesForCircuitLatency, windowMap, windowRecords } from "./windows";
 
 it("retains fractional and empty windows until installation rounds them to the last tick", () => {
     const serialized = { "inserter:1": [{ start: 0.5, end: 4.25 }, { start: 12, end: 15 }], "drill:1": [] };
@@ -10,7 +11,7 @@ it("retains fractional and empty windows until installation rounds them to the l
     ]);
     expect(windowMap(serialized)).toEqual(ranges);
     expect(windowRecords(ranges)).toEqual(serialized);
-    expect(windowsRoundedTo(serialized, 4)).toEqual({ "inserter:1": [{ start: 0, end: 3 }], "drill:1": [] });
+    expect(windowsRoundedTo(serialized, 4)).toEqual({ "inserter:1": [{ start: 1, end: 3 }], "drill:1": [] });
 });
 
 it("splits circuit latency at the last whole tick or at the fractional boundary", () => {

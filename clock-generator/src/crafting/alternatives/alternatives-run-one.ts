@@ -662,6 +662,7 @@ export function runAlternativeOfWithModel(
             const listed = alternativeOf(trial, { id, label, description_suffix: "", result: candidate });
             if (!acceptsWindowMerge(kept, listed, model)) return null;
             if (definition.keep_merge_cost && !keepsWindowMergeCost(windowMergeCostOf(kept), windowMergeCostOf(listed))) return null;
+            if (definition.refusesMerge?.(candidate.clock_windows)) return null;
             kept = listed;
             const step = taktStepOf(result.clock_windows);
             if (step !== undefined) noteTaktStep(candidate.clock_windows, step);

@@ -27,8 +27,9 @@ refuses to start (exit 1). Only --no-guard starts the jobs directly, -j lanes at
 environment a job needs (FACTORIO_PATH, FACTORIO_HARNESS_SAVE, CLOCK_RECORDING_CACHE_DIR) is passed on the command line,
 because the guard's systemd unit does not inherit yours; the rest comes from clock-generator/.env as for any game test.
 A test that needs a capture folder of its own gets one per job, capture/<job> under the run's folder:
-MISSING_RECORDINGS_CAPTURE_DIR for tests/game/builds/missing-recordings-clock.game.test.ts (JOB_CAPTURE_ENV below). A
-caller's own value of it never reaches a job, with the guard or with --no-guard.
+MISSING_RECORDINGS_CAPTURE_DIR for tests/game/builds/missing-recordings-clock.game.test.ts, CHEST_CHAIN_CAPTURE_DIR for
+tests/game/mechanics/chest-chain-clock (JOB_CAPTURE_ENV below). A caller's own value of one never reaches a job, with the
+guard or with --no-guard.
 
   file filter        only cases of the test files whose path contains one of these (e.g. iron-plate-80-car-chest-clock, tests/game/mechanics/drills)
   -o, --out DIR      a new folder for the run (default .scratch/game-suite/<time>): list.json, jobs.tsv, json/ (vitest's
@@ -47,6 +48,8 @@ caller's own value of it never reaches a job, with the guard or with --no-guard.
   --no-guard         start the jobs directly, with no memory check; refused together with --guard-dir
   --owner NAME       the guard's owner label (default game-suite)
 """
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -78,13 +81,15 @@ PASS_ENV = ["FACTORIO_PATH", "FACTORIO_HARNESS_SAVE", "CLOCK_RECORDING_CACHE_DIR
 # environment that would change what a case does or where it writes: cleared for every job
 CLEAR_ENV = ["FACTORIO_HARNESS_WATCH", "CLOCK_PROOF_PHASES", "BELT_CLOCK_GENERATION_DIR", "BELT_CLOCK_GENERATION_ONLY",
              "BELT_CLOCK_REPLAY_DIR", "BELT_CLOCK_EXPECTATIONS", "BELT_CLOCK_TRACE_PICKUPS", "BELT_CLOCK_CALIBRATE",
-             "BELT_SPEED_CAPTURE_DIR", "SCAFFOLD_CAPTURE_DIR", "MISSING_RECORDINGS_CAPTURE_DIR"]
+             "BELT_SPEED_CAPTURE_DIR", "SCAFFOLD_CAPTURE_DIR", "MISSING_RECORDINGS_CAPTURE_DIR", "CHEST_CHAIN_CAPTURE_DIR"]
 
 # the capture folders a calibrating pass sets (--calibrate), one per job
 CAPTURE_ENV = ["BELT_SPEED_CAPTURE_DIR", "ORE_VOIDER_CAPTURE_DIR", "RECYCLER_ORIGINAL_CAPTURE_DIR"]
 # test files that ask for a capture folder on every run (the test fails without it): file -> its variable, set for each job
 # of the file to capture/<job> under the run's folder
-JOB_CAPTURE_ENV = {"tests/game/builds/missing-recordings-clock.game.test.ts": "MISSING_RECORDINGS_CAPTURE_DIR"}
+JOB_CAPTURE_ENV = {"tests/game/builds/missing-recordings-clock.game.test.ts": "MISSING_RECORDINGS_CAPTURE_DIR",
+                   "tests/game/mechanics/chest-chain-clock/long-run.game.test.ts": "CHEST_CHAIN_CAPTURE_DIR",
+                   "tests/game/mechanics/chest-chain-clock/losses.game.test.ts": "CHEST_CHAIN_CAPTURE_DIR"}
 
 
 def js_escape(text: str) -> str:

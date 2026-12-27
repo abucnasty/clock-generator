@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { hasNearStacks, movedLane } from "./close-stacks";
+import { JoinModel } from "./join-model";
 
 describe("a lane with stacks nearer than a gap", () => {
     // the rule of tests/game/mechanics/belt-drop-timing/lane.ts (`movedAtEnd`), which its tests hold against the recordings
@@ -42,5 +43,30 @@ describe("a lane with stacks nearer than a gap", () => {
             expect(movedLane([], front, [128])).toEqual([]);
             expect(movedLane([200, 240], front, [128])).toEqual([168, 232]);
         }
+    });
+
+    // no recording shows a near stack behind one that a loader takes, so that tick is as without the rule for near stacks
+    test("lets the stack behind one that a loader takes move line by line", () => {
+        const putOns = (...positions: number[]) => positions.map(position => ({ line: "a", position, time: "before-movement" as const }));
+        const open = new JoinModel({ lines: [{ id: "a", length: 400, end: "loader" }] });
+        open.tick({ put_ons: putOns(40, 76, 200) });
+        expect(open.positionsOn("a")).toEqual([44, 168]);
+
+        // a shut loader that opens takes its front stack at the end of the tick
+        const opening = new JoinModel({ lines: [{ id: "a", length: 400, end: "shut" }] });
+        opening.changeEnd({ line: "a", end: "loader" });
+        opening.tick({ put_ons: putOns(0, 53, 200) });
+        expect(opening.positionsOn("a")).toEqual([53, 168]);
+    });
+
+    test("leaves the next feeder of a line to move when the lane before it in the order moves by its pieces", () => {
+        const model = new JoinModel({
+            lines: [{ id: "end", length: 256, end: "shut" }, { id: "a", length: 256, feeds: "end" }, { id: "b", length: 256, feeds: "end" }, { id: "sender", length: 106 }],
+            side_loads: [{ sender: "sender", receiver: "a", entity: "belt", lane: "downstream" }],
+        });
+        model.tick({ put_ons: [["sender", 21], ["sender", 54], ["b", 160]].map(([line, position]) => ({ line: line as string, position: position as number, time: "before-movement" })) });
+        expect(model.positionsOn("b")).toEqual([128]);
+        expect(model.positionsOn("a")).toEqual([56]);
+        expect(model.positionsOn("sender")).toEqual([43]);
     });
 });

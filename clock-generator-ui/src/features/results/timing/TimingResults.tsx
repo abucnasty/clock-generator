@@ -20,7 +20,7 @@ import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useTimelineRecording } from './useTimelineRecording';
-import { timelineRequestFor } from '@/utils/timelineRequest';
+import { recordedTicksOf, timelineRequestFor } from '@/utils/timelineRequest';
 import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COPY, wakeUpsText } from '@/utils/clockSummary';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 import { nameIdsInText } from '@/utils/gameNames';
@@ -47,7 +47,7 @@ import { FlowReplay } from './FlowReplay';
 import { SelectField } from '@/controls/SelectField';
 import { DEFAULT_INSPECTION, type TimelineInspection } from '@/utils/timelineInspection';
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
-import { tiledRows, type CompareTags, type Missed } from './chartLogic';
+import { ticks as ticksText, tiledRows, type CompareTags, type Missed } from './chartLogic';
 import { diagnosticsNoteOf } from '@/utils/diagnostics';
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
 import { outputSwingDetail, outputSwingText, shortSwingCount, windowCycleTicksOf } from '@/utils/swingCounts';
@@ -121,6 +121,7 @@ const STATUS_PILL = {
     stable: { bg: 'color-mix(in srgb, var(--studio-success) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 42%, transparent)' },
     'start-dependent': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
     'no-recovery': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
+    'deadlock-risk': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
     'no-lane-check': { bg: 'color-mix(in srgb, var(--studio-quiet) 10%, transparent)', border: 'color-mix(in srgb, var(--studio-quiet) 35%, transparent)' },
 } as const;
 
@@ -285,9 +286,9 @@ export function TimingResults(props: TimingResultsProps) {
 
     const WA = Math.max(1, Math.ceil(A ? windowCycleTicksOf(A) : 1));
     const WB = Math.max(1, Math.ceil(B ? windowCycleTicksOf(B) : WA));
-    // a recording is a run of the exact clock, so a view of it runs to the end of the exact window cycle
+    // a view of a recording runs to the end of the recording: in planning mode that is the end of the exact ticks
     const endOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => is_flow && recording ? recording.end_tick + 1
-        : needs_recording ? Math.max(1, Math.ceil(clock.simulationDurationTicks)) : ticks;
+        : needs_recording ? Math.max(1, Math.ceil(recordedTicksOf(clock, mode))) : ticks;
     const end = Math.max(A ? endOf(A, WA, rec_a) : WA, B ? endOf(B, WB, rec_b) : 0);
     const longest_tick_time = useMemo(() => secondsText(end - 1, { fixed_decimals: true }), [end]);
     // a rounded clock fits the same number of output cycles into its shorter window cycle
@@ -447,7 +448,7 @@ export function TimingResults(props: TimingResultsProps) {
         {unrecorded && <Box component="li" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }} data-legend-unrecorded="">{swatch(UNRECORDED_PAINT, { borderLeft: '2px solid var(--studio-control)' })}<Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}>Not recorded</Typography></Box>}
         {B && tags && <Box component="li" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}>{swatch(ghost ? 'var(--studio-neutral)' : 'transparent', { [ghost ? 'borderTop' : 'border']: `2px dashed ${OTHER}`, boxSizing: 'border-box' })}<Typography variant="caption" sx={{ color: OTHER, fontSize: 11.5, fontWeight: 600 }}>{tags.b} {ghost ? 'ghost' : 'outline'}: {strategyNameOf(B)}</Typography></Box>}
         {(missed.size > 0 || (B && missed_b.size > 0)) && <Box component="li" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}>{swatch('var(--studio-stripe)', { outline: `2px solid ${MISS}` })}<Typography variant="caption" sx={{ color: 'var(--studio-danger)', fontSize: 11.5 }}>misses swings</Typography></Box>}
-        {B && tags && WA !== WB && windows_view && <Box component="li"><Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontFamily: MONO, fontSize: 11 }}>{tags.a} {WA}t · {tags.b} {WB}t</Typography></Box>}
+        {B && tags && ticksText(tags.period_a) !== ticksText(tags.period_b) && windows_view && <Box component="li"><Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontFamily: MONO, fontSize: 11 }}>{tags.a} {ticksText(tags.period_a)}t · {tags.b} {ticksText(tags.period_b)}t</Typography></Box>}
     </Box>;
 
     const tall_build = (() => {
@@ -466,9 +467,9 @@ export function TimingResults(props: TimingResultsProps) {
         return <Box sx={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', border: tag ? `2px solid ${color}` : undefined, borderRadius: '4px', p: tag ? 0.75 : 0 }} data-flow-clock={tag ?? 'A'}>
             {tag && <Typography variant="subtitle2" sx={{ fontWeight: 700, color, mb: 0.5 }}>{tag}: {strategyNameOf(clock)}</Typography>}
             {past && recording && <Typography variant="body2" role="status" data-flow-unrecorded="" sx={{ mb: 0.5, px: 1, py: 0.25, background: UNRECORDED_PAINT, borderLeft: '2px solid var(--studio-control)' }}>
-                <b>Not recorded at tick {tick}.</b> This clock’s recording ends at tick {recording.end_tick} (one window cycle of {clock.simulationDurationTicks} ticks); it shows its last recorded tick.
+                <b>Not recorded at tick {tick}.</b> This clock’s recording ends at tick {recording.end_tick} (one window cycle of {recordedTicksOf(clock, mode)} ticks); it shows its last recorded tick.
             </Typography>}
-            {recording && config ? <FlowReplay config={config} recording={recording} tick={Math.min(recording.end_tick, tick)} inspection={flow_inspection} cycle_ticks={clock.cycleTicks}
+            {recording && config ? <FlowReplay config={config} recording={recording} tick={Math.min(recording.end_tick, tick)} inspection={flow_inspection} cycle_ticks={clock.cycleTicks * (recordedTicksOf(clock, mode) / clock.simulationDurationTicks)}
                 onTick={seek} onChange={patchFlow} highlight={flow_highlight} />
                 : <Typography role="status" sx={{ p: 2 }}>{error ?? (!config ? 'This recording needs the saved build.' : not_recorded ? 'Not recorded' : 'Recording this clock’s activity…')}</Typography>}
         </Box>;

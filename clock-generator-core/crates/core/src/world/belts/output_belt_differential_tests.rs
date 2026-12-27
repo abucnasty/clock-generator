@@ -15,10 +15,13 @@ impl Rng {
     }
 }
 
+/// The layout of `random_belt` in which a lane that side-loads onto the first of two feeders stands before the second one in the order
+const TWO_FEEDERS: i64 = 4;
+
 fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
     let mut lines: Vec<_> = (0..match layout {
         0 => 3,
-        1 => 5,
+        1 | TWO_FEEDERS => 5,
         2 => 12,
         _ => 14,
     })
@@ -59,6 +62,14 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
             order.extend(lines[2].senders.iter().copied());
             order.extend(lines[1].senders.iter().copied());
             (order, vec![0])
+        }
+        TWO_FEEDERS => {
+            feed(1, 0);
+            feed(2, 0);
+            feed(4, 3);
+            lines[3].side = Some((1, 35 + rng.below(lines[1].length - 35)));
+            lines[1].senders.push(3);
+            (vec![0, 1, 3, 4, 2], vec![0])
         }
         _ => {
             for lane in 0..4 {
@@ -106,7 +117,8 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
         let mut places: Vec<_> = (0..rng.below(4)).map(|_| GAP + rng.below(900)).collect();
         places.sort_unstable();
         places.dedup();
-        (line.splitter_input.is_none() && l % 5 != 4).then_some(places)
+        // a lane with two feeders has no known places (split_places.rs)
+        (line.splitter_input.is_none() && l % 5 != 4 && !(layout == TWO_FEEDERS && l == 0)).then_some(places)
     }).collect();
     let mut belt = OutputBelt {
         closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops,
@@ -162,10 +174,10 @@ fn assert_same(belt: &OutputBelt, oracle: &OutputBelt, seed: u64) {
 
 #[test]
 fn computed_movement_matches_the_tick_model() {
-    for seed in 1..=256 {
+    for (seed, layout) in (1..=256).map(|seed| (seed, (seed % 4) as i64)).chain((1..=96).map(|seed| (seed, TWO_FEEDERS))) {
         for evidence in [false, true] {
             let mut rng = Rng(seed * 0x9e37_79b9);
-            let mut belt = random_belt(&mut rng, (seed % 4) as i64, evidence);
+            let mut belt = random_belt(&mut rng, layout, evidence);
             let mut oracle = belt.clone();
             let mut tick = 0;
             for _ in 0..220 {
@@ -345,4 +357,194 @@ fn the_two_neighbors_give_the_same_landings_as_the_whole_line() {
         assert_eq!(OutputBelt::landing_among(point, &near), OutputBelt::landing_among(point, &positions));
         assert_eq!(side_load_spot(point, head, &near), side_load_spot(point, head, &positions));
     }
+}
+
+fn belt_of(lines: Vec<JoinLine>, order: Vec<usize>, ends: Ends) -> OutputBelt {
+    OutputBelt {
+        closing: vec![], done: 0, resting: false, next_id: 100, put: vec![], put_cap: 0, order, lines, splitters: vec![], drops: vec![], ends, hands: Default::default(),
+    }
+}
+
+/// A belt of these lines, moved one tick by the engine and by the tick model
+fn after_a_tick(lines: Vec<JoinLine>, order: Vec<usize>, ends: Ends) -> OutputBelt {
+    let mut belt = belt_of(lines, order, ends);
+    let mut oracle = belt.clone();
+    belt.advance_to(1);
+    oracle.advance_tick_oracle(1);
+    assert_same(&belt, &oracle, 0);
+    belt
+}
+
+fn put_all(line: &mut JoinLine, positions: &[i64]) {
+    for &position in positions {
+        line.stacks.push(JoinStack { id: position, position });
+    }
+}
+
+fn positions(belt: &OutputBelt, line: usize) -> Vec<i64> {
+    belt.lines[line].stacks.iter().map(|s| s.position).collect()
+}
+
+/// No recording shows a near stack behind one that a loader takes, so the lane moves line by line in that tick, as join-model.ts
+#[test]
+fn a_near_stack_behind_one_that_a_loader_takes_moves_line_by_line() {
+    let mut line = new_line(400);
+    line.end = End::Loader;
+    put_all(&mut line, &[40, 76, 200]);
+    let belt = after_a_tick(vec![line], vec![0], Ends { loaders: vec![0], splits: vec![Some(vec![])].into(), ..Ends::default() });
+    assert_eq!(positions(&belt, 0), [44, 168]);
+
+    // a shut loader that opens takes its front stack at the end of the tick
+    let mut line = new_line(400);
+    line.end = End::Shut;
+    put_all(&mut line, &[0, 53, 200]);
+    let belt = after_a_tick(vec![line], vec![0], Ends { loaders: vec![0], splits: vec![Some(vec![])].into(), pending: vec![(0, End::Loader)], ..Ends::default() });
+    assert_eq!(positions(&belt, 0), [53, 168]);
+}
+
+/// Two lines feed the same one, and a lane that side-loads onto the first stands between them in the order
+#[test]
+fn a_lane_that_moves_by_its_pieces_leaves_the_next_feeder_to_move() {
+    let mut lines: Vec<_> = [256, 256, 106, 256].into_iter().map(new_line).collect();
+    lines[0].end = End::Shut;
+    lines[0].ups = vec![1, 3];
+    lines[1].feeds = Some(0);
+    lines[3].feeds = Some(0);
+    lines[1].senders = vec![2];
+    lines[2].side = Some((1, 67));
+    put_all(&mut lines[2], &[21, 54]);
+    put_all(&mut lines[3], &[160]);
+    let belt = after_a_tick(lines, vec![0, 1, 2, 3], Ends { splits: vec![None, None, Some(vec![]), None].into(), ..Ends::default() });
+    assert_eq!(positions(&belt, 3), [128]);
+    assert_eq!(positions(&belt, 1), [56]);
+    assert_eq!(positions(&belt, 2), [43]);
+}
+
+/// Whether a drop lands before a side load behind a stack near the lane's end, with one stack elsewhere: on line `at`, there already or put
+/// there in this tick. Lines 1 and 3 feed line 0, in the order `ups`; line 4 and 5 feed line 1, which takes the side load of line 2
+fn lands_with_a_stack_on(at: Option<usize>, put: bool, ups: [usize; 2], before: [usize; 2]) -> bool {
+    let mut lines: Vec<_> = [256, 256, 106, 256, 256, 256].into_iter().map(new_line).collect();
+    lines[0].end = End::Shut;
+    lines[0].ups = ups.to_vec();
+    lines[1].ups = before.to_vec();
+    for (line, next) in [(1, 0), (3, 0), (4, 1), (5, 1)] {
+        lines[line].feeds = Some(next);
+    }
+    lines[1].senders = vec![2];
+    lines[2].side = Some((1, 67));
+    put_all(&mut lines[2], &[60]);
+    if let (Some(at), false) = (at, put) {
+        put_all(&mut lines[at], &[160]);
+    }
+    let mut belt = belt_of(lines, vec![0, 1, 2, 3, 4, 5], Ends { splits: vec![None, None, Some(vec![]), None, None, None].into(), ..Ends::default() });
+    belt.drops = vec![(0, 2, 53)];
+    if let (Some(at), true) = (at, put) {
+        belt.put.push((at, 160));
+    }
+    belt.has_room(0, 0)
+}
+
+/// The drop asks for a stack on the lane it side-loads onto: the receiver, the lines after it and all before it, in whatever order they
+/// are listed. Another feeder of a line after the receiver is not on that lane
+#[test]
+fn a_drop_before_a_side_load_looks_at_the_lane_that_takes_it() {
+    for ups in [[1, 3], [3, 1]] {
+        for before in [[4, 5], [5, 4]] {
+            assert!(!lands_with_a_stack_on(None, false, ups, before));
+            for put in [false, true] {
+                for (at, lands) in [(0, true), (1, true), (3, false), (4, true), (5, true)] {
+                    assert_eq!(lands_with_a_stack_on(Some(at), put, ups, before), lands, "line {at}, put {put}, feeders {ups:?} and {before:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The last lines of the lanes that the next tick may move otherwise than line by line: two stacks nearer than a gap in one piece of a
+/// lane with known places, and no loader that can take the front stack in that tick. Written out here, not asked of the engine
+fn lanes_with_near_stacks(belt: &OutputBelt) -> Vec<usize> {
+    let mut next = belt.clone();
+    for (line, end) in std::mem::take(&mut next.ends.pending) {
+        next.lines[line].end = end;
+    }
+    for (k, (line, position)) in std::mem::take(&mut next.put).into_iter().enumerate() {
+        insert(&mut next.lines[line], JoinStack { id: next.next_id + k as i64, position });
+    }
+    (0..next.lines.len()).filter(|&last| {
+        let line = &next.lines[last];
+        let Some(Some(places)) = next.ends.splits.get(last) else { return false };
+        if line.feeds.is_some() || line.splitter_input.is_some() {
+            return false;
+        }
+        let lane: Vec<i64> = line.stacks.iter().chain(next.stacks_before(last)).map(|s| s.position).collect();
+        let near = lane.windows(2).any(|w| w[1] - w[0] < GAP && !places.iter().any(|&place| w[0] < place && place <= w[1]));
+        near && (matches!(line.end, End::None | End::Shut) || lane[0] >= LOADER_TAKE_POSITION + STEP)
+    }).collect()
+}
+
+/// The lines that can end the tick otherwise because the lanes `near` move by their pieces: those lanes, and in the order of the movement each
+/// line that looks at one of these lines ahead of it or takes a stack from one
+fn lines_that_can_differ(belt: &OutputBelt, near: &[usize]) -> Vec<bool> {
+    let up = |l: &usize| belt.lines[*l].ups.first().copied();
+    let feeds = |l: &usize| belt.lines[*l].feeds;
+    let mut differs: Vec<bool> = (0..belt.lines.len()).map(|l| near.contains(&belt.last_line(l))).collect();
+    for &l in &belt.order {
+        let line = &belt.lines[l];
+        let mut looks_at: Vec<usize> = std::iter::successors(line.feeds, feeds).collect();
+        let mut gives_to = vec![];
+        if let Some((receiver, _)) = line.side {
+            looks_at.extend(std::iter::successors(Some(receiver), feeds));
+            gives_to.extend(std::iter::successors(Some(receiver), up));
+        }
+        if let Some((splitter, _)) = line.splitter_input {
+            gives_to.extend(belt.splitters[splitter].outputs.iter().flatten().copied());
+            looks_at.extend(gives_to.iter().flat_map(|&output| std::iter::successors(Some(output), feeds)));
+        }
+        differs[l] |= looks_at.iter().chain(&gives_to).any(|&l| differs[l]);
+        if differs[l] {
+            gives_to.into_iter().for_each(|l| differs[l] = true);
+        }
+    }
+    differs
+}
+
+/// Everything that is not recorded moves as it did before there was a rule for near stacks: with no places known every lane moves line by line
+#[test]
+fn every_other_lane_moves_line_by_line() {
+    let (mut whole, mut beside, mut taken) = (0, 0, 0);
+    for (seed, layout) in (1..=640).map(|seed| (seed, (seed % 5) as i64)) {
+        let mut rng = Rng(seed * 0x9e37_79b9);
+        let mut belt = random_belt(&mut rng, layout, false);
+        for tick in 1..400 {
+            let mut plain = belt.clone();
+            plain.ends.splits = Default::default();
+            plain.ends.near.clear();
+            let near = lanes_with_near_stacks(&belt);
+            let differs = lines_that_can_differ(&belt, &near);
+            belt.advance_to(tick);
+            plain.advance_tick_oracle(tick);
+            for l in 0..belt.lines.len() {
+                if differs[l] {
+                    continue;
+                }
+                assert_eq!(belt.lines[l].stacks, plain.lines[l].stacks, "line {l}, seed {seed}, layout {layout}, tick {tick}");
+                beside += usize::from(!near.is_empty());
+                taken += usize::from(matches!(plain.lines[plain.last_line(l)].end, End::Loader) && belt.lines[l].stacks.first().is_some());
+            }
+            whole += usize::from(near.is_empty());
+            match rng.below(24) {
+                0 => belt.shut_infinite_end(tick),
+                1 => belt.open_infinite_end(tick),
+                2..=11 => drop(belt.put_down(rng.below(belt.drops.len() as i64), tick)),
+                // near stacks as a hand cannot always make them
+                12..=14 => {
+                    let line = rng.below(belt.lines.len() as i64) as usize;
+                    let position = rng.below(belt.lines[line].length);
+                    belt.put.push((line, position));
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(whole > 10_000 && beside > 10_000 && taken > 10_000, "{whole} ticks without near stacks, {beside} lines beside them, {taken} before a loader");
 }

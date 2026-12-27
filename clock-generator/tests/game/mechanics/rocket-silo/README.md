@@ -86,7 +86,10 @@ The simulator takes a rocket silo as a chest that is always open and launches no
   simulator, tick by tick.
 - **`take-out` is equal in every row up to the order.** A loader waits at a full cargo and a taker makes room: the loader drops a
   tick later.
-- **Not compared:** the cells with both lanes of a belt filled, with ingredients or with a drill, which the simulator refuses for
+- **`drill-waiting` and `drill-dropping`** run too. With the cargo taken out by hand at the order, `drill-waiting` is equal in every
+  row until the second order; `drill-dropping` is equal from two ticks after the
+  drill's start until the script changes the cargo.
+- **Not compared:** the cells with both lanes of a belt filled, or with ingredients, which the simulator refuses for
   a silo, and `take-only`, whose taker gets nothing in the simulator as no inserter loads that silo.
 
 ## Not recorded

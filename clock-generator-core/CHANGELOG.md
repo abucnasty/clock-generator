@@ -55,6 +55,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - docs: added a contributor guide to host requests, simulator modules and recording order
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 - contracts: an entry of `inserter_clocks` carries `windows` where the inserter has several
+- build: a drill can place into a rocket silo, alone or with a second drill or one inserter
 
 ### Changed
 
@@ -178,6 +179,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: an inserter at a bend searches the preferred lane from its first grab on
 - planning: a belt lane without an item no longer refuses a fluid setpoint with copies
 - simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
+- belts: close stacks on an output belt move apart again on lanes whose split places are recorded
 
 ### Removed
 

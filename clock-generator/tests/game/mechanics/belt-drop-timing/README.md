@@ -166,6 +166,9 @@ Distances count from the lane end.
   The same stream on lines 600 ticks older gives the same hands.
 - Belt stacks of 2 and 3 follow the same rules (six cells).
 
+The core runs every kept scenario of `joins-turbo` and `close-turbo` (`join-cells.ts`, `output_belt_join_cells_tests.rs` in the core's `build/`) and its hands are set against all of the game's:
+the tick of each pickup, and the tick, line, place and count of each stack. The eight scenarios without items have no hand, so only their stacks near the drop spot are compared.
+
 An inserter one tile away drops on the inner lane, a long-handed one two tiles away on the inner lane or on the outer one, there only over the receiving belt or behind a feed that turns.
 
 **Left out.** These scenarios are built, so that every other line stands where it was recorded, but are neither kept nor compared (`left_out` in cases.ts): eight

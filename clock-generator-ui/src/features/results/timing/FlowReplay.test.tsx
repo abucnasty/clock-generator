@@ -170,6 +170,30 @@ it('shares one playhead across clocks and holds the shorter replay at its last r
     for (const pane of [long, short]) expect(within(pane).getByText('Craft 35%')).toBeDefined();
 });
 
+it.each([
+    { mode: 'clock', ends: 76, cycle: '0–38 ticks', until: '76 ticks' },
+    { mode: 'plan', ends: 77, cycle: '0–38.38 ticks', until: '76.769 ticks' },
+] as const)('names the ticks that the recording of a rounded clock has: $mode', ({ mode, ends, cycle, until }) => {
+    vi.mocked(useTimelineRecording).mockImplementation(request => request
+        ? { status: 'ready', data: { ...recording, mode: request.mode, end_tick: Math.ceil(request.window_cycle_ticks), window_cycle_ticks: request.window_cycle_ticks }, error: null }
+        : { status: 'idle', data: null, error: null });
+    const clocks = viewsOf(AUTOMATION_240).slice(0, 2).map((clock, index) => ({
+        ...clock, stateTransitionHistory: { total_duration_ticks: 120, entities: [], reasons: [] },
+        clockWindows: { 'inserter:1': [{ start: 0, end: 4 }] },
+        ...(index ? { cycleTicks: 38.3845, simulationDurationTicks: 76.769, roundedWindowCycleTicks: 76 } : { cycleTicks: 120, simulationDurationTicks: 120 }),
+    }));
+    show(<TimingResults active config={config} alternatives={clocks} selected_index={0} onSelect={() => {}}
+        recommended_index={0} running={false} details={null} search={null} pending={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare…' }));
+    fireEvent.click(screen.getByRole('menuitem'));
+    fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
+    if (mode === 'plan') fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
+    const short = screen.getAllByRole('region', { name: 'Flow replay' })[1];
+    expect(short.textContent).toContain(`Output cycle 1 of 2 · ${cycle}`);
+    fireEvent.change(screen.getByLabelText('Tick'), { target: { value: '100' } });
+    expect(screen.getByText('Not recorded at tick 100.').parentElement?.textContent).toContain(`ends at tick ${ends} (one window cycle of ${until})`);
+});
+
 it('leaves transport to the surrounding pane and opens and closes the flow legend', async () => {
     const { container, user } = show(replay());
     for (const name of ['Play', '−1 tick', '+1 tick']) expect(screen.queryByRole('button', { name })).toBeNull();

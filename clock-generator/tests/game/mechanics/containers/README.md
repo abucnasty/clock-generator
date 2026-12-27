@@ -1,9 +1,9 @@
 # Containers as chests
 
-`containers.game.test.ts` records twelve builds in the game, unclocked, and compares each inserter by inserter. Nine are compared
-with the simulator. `silo-sink-normal`, `silo-source` and `drill-into-silo` are compared with saved results of the earlier
+`containers.game.test.ts` records twelve builds in the game, unclocked, and compares each inserter by inserter. Ten are compared
+with the simulator. `silo-sink-normal` and `silo-source` are compared with saved results of the earlier
 TypeScript simulator (`historical-silo-observations.json.zst`), because the simulator now refuses these builds. A pass of those
-three does not show that the simulator supports them. The test compares the hand each inserter carried at its fullest, what it holds in the
+two does not show that the simulator supports them. The test compares the hand each inserter carried at its fullest, what it holds in the
 last tick, the container's slots, or the silo's rocket inventory and input slots. The probe ([probe.lua](probe.lua)) puts a container's starting contents in.
 
 | Build | What it checks |

@@ -268,6 +268,19 @@ describe('warnings on a selected No clock card', () => {
         expect(cardWarningOf(withNoWindows(windowed))).toBe('The unclocked run makes the setpoint on average, but not in every period measured by the simulator.');
     });
 
+    it('says why the silo may fill, and not that the clock does not hold, unless it is off the setpoint too', () => {
+        const text = 'Deadlock risk: rocket silo 1 gets iron ore and copper ore from different sources.';
+        const view = { ...windowed, asBuilt: { ...windowed.asBuilt!, output_reason: undefined, silo_deadlock_risk: text } };
+        expect(cardWarningOf(view)).toBe(text);
+        // the risk of two inserters that bring the same item is another text, with its own first words
+        const what = 'Inserters 1 and 2 both bring iron plate.', both = { ...view, deadlockRisk: `Deadlock risk: ${what} More.` };
+        expect(cardWarningOf(both)).toBe(`${text} ${both.deadlockRisk}`);
+        expect(cardWarningOf({ ...both, insights: [{ id: 'deadlock-risk', scope: 'build', title: 'This build has a deadlock risk', what, why: '', explanation: '' }] }))
+            .toBe(`${text} Deadlock risk: ${what}`);
+        expect(cardWarningOf({ ...view, ranking: { ...view.ranking, rate_off_target: -48 }, assessment: { ...view.assessment, items_per_second: 192 } }))
+            .toContain('This clock does not hold its expected output');
+    });
+
     it('omits a stable-over comparison when the summary shows the gap', () => {
         const view = { ...windowed, assessment: { ...windowed.assessment, holds: true, items_per_second: 252 },
             ranking: { ...windowed.ranking, rate_off_target: 12, stable_above_target: true as const } };

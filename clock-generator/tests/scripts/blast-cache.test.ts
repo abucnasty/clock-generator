@@ -20,7 +20,8 @@ let dir: string;
 let count = 0;
 const fresh = (name: string) => path.join(dir, `${name}${count++}`);
 
-beforeAll(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blast-cache-')); });
+// realpath: the scripts print the folders they resolve, and on a Mac the temporary folder is a link (/var is /private/var)
+beforeAll(() => { dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'blast-cache-'))); });
 afterAll(() => {
     fs.chmodSync(path.join(dir, 'locked'), 0o755);
     fs.rmSync(dir, { recursive: true, force: true });
