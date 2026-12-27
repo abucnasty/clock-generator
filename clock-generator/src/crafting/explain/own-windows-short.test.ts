@@ -161,7 +161,7 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         expect(noteOf(row({}), 153.6, own_counter).why).toMatch(OLD_WHY);
         // the same window opens twice as often where it repeats every 76 ticks
         expect(noteOf(row({ 1: user(0, 24, 76) }), 153.6).why).toMatch(OLD_WHY);
-        expect(noteOf(row({ 1: user(0, 24, 400) }), 153.6).why).toContain(`${blamed(INPUT)}. In the 153.6 ticks of the clock, it can move at most 18.43 items on average, and the target needs 64.`);
+        expect(noteOf(row({ 1: user(0, 24, 400) }), 153.6).why).toContain(`${blamed(INPUT)}. In the 153.6 ticks of the clock, it can move at most 18.44 items on average, and the target needs 64.`);
     });
 
     it("blames no windows that open for long enough where the clock is unstable for another reason", () => {
@@ -172,16 +172,37 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         expect([noteOf(row({ 1: user(0, 32) }), 153.6).why, noteOf(row({ 1: user(0, 33) }), 153).why]).toEqual([EXAMPLE, expect.stringMatching(OLD_WHY)]);
     });
 
-    it("names a drill that cannot mine enough in its open ticks", async () => {
-        for (const [path, mines] of [[STONE_BRICK, "stone"], [config_paths.IRON_PLATE_80_CAR_CHEST, "iron ore"]]) {
+    it("judges no drill, and no place that a drill mines into", async () => {
+        for (const path of [STONE_BRICK, config_paths.IRON_PLATE_80_CAR_CHEST]) {
             const short = generated(await withDrillWindows(path, user(0, 0, 5000))).alternatives.filter(it => it.verdict === "unstable");
             expect(short.length).toBeGreaterThan(0);
-            for (const clock of short) {
-                expect(unstableOf(clock)!.why).toContain(`${blamed(`the drill that mines ${mines}`)}. In the `);
-                expect(unstableOf(clock)!.explanation).toContain("Give this drill more time: ");
-            }
+            for (const clock of short) expect(unstableOf(clock)!.why).toMatch(OLD_WHY);
         }
-        expect(noteOf(await withDrillWindows(STONE_BRICK, user(0, 70)), 72).why).toMatch(OLD_WHY);
+        // the bonus bar pays a little early (63 items, not 62.99), and the two bars do not give the same in each repeat (5, then 7)
+        for (const [productivity, end] of [[799.928, 55], [1100, 3]]) {
+            const config = await withDrillWindows(STONE_BRICK, user(0, end));
+            Object.assign(config.drills!.configs[0], { speed_bonus: 14, productivity });
+            expect(noteOf(config, 72).why).toMatch(OLD_WHY);
+        }
+        // an inserter brings the stone too: named on its own, not beside the drill
+        const config = await loadConfigFromFile(STONE_BRICK), [out] = config.inserters, stone = { name: "stone", quality: "normal" };
+        const fed = (more: object, enable_control = user(0, 0)) => ConfigSchema.parse({ ...config, ...more, chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: stone, request_count: 100 }], position: { x: -503.5, y: -1072.5 } }],
+            inserters: [out, { ...out, id: 2, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, filters: [stone], position: { x: -503.5, y: -1071.5 }, overrides: { enable_control } }] });
+        const why = (it: Config) => ownWindowsShort(it, 72, buildToNameOf(it))?.why;
+        expect(why(fed({ drills: undefined }))).toContain("too little time in this clock. In the 72 ticks of the clock, it can move at most 16 items, and the target needs 64.");
+        expect(why(fed({}))).toBeUndefined();
+        // the output of the furnace is another place, which no drill serves
+        out.overrides = { enable_control: user(0, 0) };
+        expect(why(ConfigSchema.parse(config))).toContain("it can move at most 16 items, and the target needs 48.");
+    });
+
+    it("shows as many decimals as tell the limit from the need and from 0", () => {
+        const said = (config: Config, cycle = 153.6) => noteOf(config, cycle).why.match(/at most .*$/)?.[0];
+        expect(said(row({ 1: user(0, 44, 192) }, { items_per_second: 25.001 }))).toBe("at most 64 items on average, and the target needs 64.003.");
+        expect(said(row({ 1: user(0, 0, 1_000_000) }))).toBe("at most 0.0025 items on average, and the target needs 64.");
+        const one = row({ 1: user(0, 0) }, { items_per_second: 5 });
+        one.inserters[0].stack_size = 1;
+        expect(said(one, 153)).toBe("at most 1 item, and the target needs 12.75.");
     });
 
     it("names an inserter that takes the output out, and leaves a machine that another can make up for", () => {
