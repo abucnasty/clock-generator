@@ -448,6 +448,20 @@ describe("an item that nothing takes out of a rocket silo", () => {
         expect(textWords().item(rare)).not.toBe(textWords().item(ore));
     });
 
+    /** Normal and legendary nutrients go into the silo, and an inserter takes them to the biochamber that makes the target */
+    const bothNutrients = (more = {}) => configOf({ fillers: ["nutrients", "nutrients"], change: config => ({ ...nutrientsOnly(config), inserters: rowsOf(config, 1, more),
+        chests: config.chests!.map(row => row.id === 22 ? { ...row, item_filter: [{ item_name: itemRef("nutrients", "legendary"), request_count: 100 }] } : row) }) });
+
+    it("is not told of legendary nutrients that a biochamber gets beside normal ones: it burns fuel of every quality", () => {
+        expect(siloDeadlockRiskText(bothNutrients())).toBe("");
+        expect(siloFillsWithUntakenCargo(bothNutrients())).toBe(false);
+    });
+
+    it("is told of the legendary nutrients that a filter for normal ones leaves", () => {
+        const text = siloDeadlockRiskText(bothNutrients(only(itemRef("nutrients"))));
+        expect(text).toBe(`Deadlock risk: n${says(textWords().item(itemRef("nutrients", "legendary")))}`);
+    });
+
     it("names several items of a silo, and several silos, with today's doubt about another silo after them", () => {
         const items = ["iron-ore", "copper-plate", "coal", "stone"], they = (list: string) => PLATES.replace("copper plate", list).replace("it may", "they may");
         expect(siloDeadlockRiskText(configOf({ fillers: items.slice(0, 3) }))).toBe(they("copper plate or coal"));

@@ -21,8 +21,8 @@ function burnerOf(machine: Pick<MachineConfiguration, "prototype">) {
     return modelledBurnerOf(machine.prototype === undefined ? null : FactorioDataService.findCraftingMachine(machine.prototype));
 }
 
-/** Whether the item is one of the fuels that a machine's burner burns, also where the machine burns another one now */
-export const burns = (machine: Pick<MachineConfiguration, "prototype">, item: ItemRef): boolean => burnerOf(machine)?.fuels.some(fuel => sameItem(fuel.item_name, item)) === true;
+/** Whether the item is one of the fuels that a machine's burner burns, also where the machine burns another one now. The burner takes each fuel in every quality; its list names the normal one alone */
+export const burns = (machine: Pick<MachineConfiguration, "prototype">, item: ItemRef): boolean => burnerOf(machine)?.fuels.some(fuel => fuel.item_name.name === item.name) === true;
 
 /** The results of a recipe; none for a recipe the data does not hold */
 function recipeResults(machine: MachineConfiguration | undefined): ItemRef[] {
