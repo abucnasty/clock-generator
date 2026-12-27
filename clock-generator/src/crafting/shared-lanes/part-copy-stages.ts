@@ -2,8 +2,6 @@ import { type ItemRef, sameItem } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { filterRowsOf } from "../../config/belt-buffer";
 import { filtersExclude } from "../../config/inserter-filters";
-import { chestAsModelled } from "../../config/modelled-chest";
-import { chestAcceptsItem } from "../../config/output-transfer";
 import { EntityId } from "../../entities";
 import { traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
 
@@ -14,7 +12,7 @@ const endId = (end: { type: string; id: number }) => end.type === "machine" ? En
 /**
  * A part copy of a config (`first`: its takers, `chosen`, with the machines at them) with the later stages it needs to make
  * the setpoint's item. It stays `first` where a machine of it makes that item already (takes it in, for a destroyed setpoint),
- * and where the later stages do not make it either.
+ * where the later stages do not make it either, and where one of them would stop in the part copy: a result of it has no way out there.
  *
  * The later stages are the machines that make that item and that the items of the chosen takers reach: straight or through
  * chests, then with the results of each machine reached, item by item. They come with all that brings their ingredients, so
@@ -34,14 +32,19 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
     if ([...first].some(delivers)) return first;
 
     const lane_items = new Map(config.belts.map(belt => [EntityId.forBelt(belt.id).id, belt.lanes.flatMap(lane => lane.ingredient ?? [])]));
-    // what a chest gives of its own, whether it gives on what is put into it (an infinity chest gives only what its rows supply), and whether
-    // an item can be put into it: a buffer or a chest with filtered slots may refuse it
-    const chests = new Map((config.chests ?? []).map(chest => {
-        const infinity = chest.type === "infinity-chest", rows = infinity ? filterRowsOf(chest) : [];
-        const contents = "contents" in chest ? (chest.contents ?? []).map(content => content.item) : [];
-        const stock = [...rows.filter(row => row.request_count > 0).map(row => row.item_name), ...contents];
-        const modelled = chestAsModelled(config, chest), accepts = (item: ItemRef) => modelled.type === "infinity-chest" || chestAcceptsItem(modelled, item);
-        return [EntityId.forChest(chest.id).id, { stock, passes_on: rows.length === 0 && !(infinity && chest.remove_unfiltered_items), accepts }] as const;
+    // what a chest gives without end (`supplies`: an infinity chest gives only that) and has at the start (`stock`), what an inserter can take
+    // from it at all (`gives`), and what each slot has room for: one that starts with an item has none for another
+    const chests = new Map((config.chests ?? []).flatMap(chest => {
+        const id = EntityId.forChest(chest.id).id, node = traits[id];
+        if (node?.kind !== "chest") return [];
+        const { gives, accepts, slots } = node.storage, infinity = chest.type === "infinity-chest", rows = infinity ? filterRowsOf(chest) : [];
+        const contents = "contents" in chest ? chest.contents ?? [] : [], filters = "slot_filters" in chest ? chest.slot_filters ?? [] : [];
+        const in_slot = new Map([...contents, ...filters].flatMap(it => "slot" in it ? [[it.slot, it.item ? [it.item] : []] as const] : []));
+        // the item that each slot takes, or null for every item
+        const room: readonly (ItemRef | null)[] = slots !== null ? Array.from({ length: slots }, (_, index) => in_slot.get(index + 1) ?? [null]).flat() : Array.isArray(accepts) ? accepts : [null];
+        const hasRoom = (item: ItemRef) => room.some(it => it === null || sameItem(it, item));
+        const supplies = rows.filter(row => row.request_count > 0).map(row => row.item_name), stock = [...supplies, ...contents.map(content => content.item)];
+        return [[id, { supplies, stock, gives, hasRoom, passes_on: rows.length === 0 && !(infinity && chest.remove_unfiltered_items) }] as const];
     }));
     // what moves items: the inserters, and by their own ids the machines that place their results and the drills
     const placing = (id: string, target: { type: string; id: number }) => ({ id, from: id, to: endId(target), filters: {} });
@@ -52,11 +55,11 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
     ];
     type Move = typeof moves[number];
     const carries = ({ from, to, filters }: Move, item: ItemRef) => !filtersExclude(filters, item) && (!isMachine(to) || includes(takes(to), item))
-        && (chests.has(from) || includes(lane_items.get(from) ?? makes(from), item)) && (chests.get(to)?.accepts(item) ?? true);
-    /** The moves that bring `item` to a machine or a chest without the entities in `without`: from a chest only where it has the item or gets it from elsewhere than `to` */
-    const bringing = (to: string, item: ItemRef, without: ReadonlySet<string>): Move[] => {
+        && includes(chests.get(from)?.gives ?? lane_items.get(from) ?? makes(from), item) && (chests.get(to)?.hasRoom(item) ?? true);
+    /** The moves that bring `item` to a machine or a chest without the entities in `without`: from a chest only where it has the item or gets it from elsewhere than `to`; with `lasting`, what it starts with does not count, which runs out */
+    const bringing = (to: string, item: ItemRef, without: ReadonlySet<string>, lasting = false): Move[] => {
         const able = moves.filter(move => !without.has(move.id) && !without.has(move.from) && carries(move, item));
-        const having = new Set([...chests].filter(([id, { stock }]) => id !== to && includes(stock, item)).map(([id]) => id));
+        const having = new Set([...chests].filter(([id, { supplies, stock }]) => id !== to && includes(lasting ? supplies : stock, item)).map(([id]) => id));
         const fill = (move: Move) => { if (move.to !== to && chests.get(move.to)?.passes_on) having.add(move.to); };
         for (const move of able) if (!chests.has(move.from)) fill(move);
         // a set gives the chests added while it is read, so this goes on from chest to chest
@@ -77,7 +80,7 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
         .flatMap(taker => (lane_items.get(taker.from) ?? []).flatMap(item => route(taker, item))).map(move => move.to).filter(isMachine));
     const reached = broughtInto(chosen), others = new Set([...broughtInto(out)].filter(id => !reached.has(id)));
     // what a machine gives back to itself does not keep it going
-    const lacks = (id: string) => takes(id).some(item => bringing(id, item, new Set([id])).length > 0 && bringing(id, item, new Set([...out, id])).length === 0);
+    const lacks = (id: string) => takes(id).some(item => bringing(id, item, new Set([id]), true).length > 0 && bringing(id, item, new Set([...out, id]), true).length === 0);
     for (let size = -1; size < out.size;) {
         size = out.size;
         for (const id of config.machines.map(machine => EntityId.forMachine(machine.id).id)) if (lacks(id)) out.add(id);
@@ -111,6 +114,13 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
         hold(machine);
         for (const { to } of resultsOf(machine)) if (chests.has(to)) held.add(to);
     }
+    // a machine stops where one of its results has no way out, and one that places its results needs its target. One of `first` may stop where no result of it is used
+    const isHeld = ({ to }: Move) => held.has(to) || lane_items.has(to);
+    const stops = (machine: string) => {
+        const ways = makes(machine).map(item => moves.filter(move => move.from === machine && carries(move, item)));
+        return ways.some(of_item => of_item.length > 0 && !of_item.some(isHeld)) && (!first.has(machine) || ways.some(of_item => of_item.some(isHeld)));
+    };
+    if (last.size > 0 && ([...held].some(id => isMachine(id) && stops(id)) || moves.some(move => move.id === move.from && held.has(move.id) && !isHeld(move)))) return first;
     // the inserters that the results of the held machines leave by
     for (const machine of [...held].filter(isMachine)) for (const { id, from, to } of resultsOf(machine)) if (held.has(from) && (held.has(to) || lane_items.has(to))) held.add(id);
     return held;

@@ -265,6 +265,44 @@ describe("the part copy of a build of two stages", () => {
         expect(partOf(config(cableCar(one_free))).machines).toEqual([1, 3, 4]);
     });
 
+    describe("with circuits from a machine at the taker left out", () => {
+        /** Machine 1 gives gears, and machine 4 circuits, to inserter machine 3; taker 2, which is left out, and `more` bring plates to machine 4 */
+        const circuits = (more: object[], chests: object[] = [], machines: object[] = [], copies = 1.5) => build([gears[0], machine(3, "inserter"), machine(4, "electronic-circuit"), ...machines],
+            [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5), shared_gears[0], plate_arms[0], arm(4, "machine 4", "machine 3"), arm(6, "chest 2", "machine 4"), outs[0], ...more],
+            [infinity(2, "copper-cable"), ...chests], copies, { product: "inserter" });
+        /** Plates from stock to machine 4 through cars 5 and 6, the first inserter without a filter */
+        const cars = (second: object) => circuits([arm(20, "chest 1", "chest 5"), arm(21, "chest 5", "chest 6", second), arm(22, "chest 6", "machine 4", second)], [car(5), car(6)]);
+        /** Plates from stock to machine 4 through car 5, whose one open slot starts with `item` */
+        const oneSlot = (item: string) => circuits([arm(20, "chest 1", "chest 5"), arm(21, "chest 5", "machine 4", plates)],
+            [car(5, item, 100, 1, { slot_filters: Array.from({ length: 79 }, (_, i) => ({ slot: i + 2, blocked: true })) })]);
+        const rare = { id: 5, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "rare" }, request_count: 100 }] };
+
+        it.each([
+            { name: "a car that an inserter without a filter fills from a car that starts empty", config: () => cars({}), holds: false },
+            { name: "the same cars with filters", config: () => cars(plates), holds: true },
+            { name: "a car whose one open slot starts with gears", config: () => oneSlot("iron-gear-wheel"), holds: false },
+            { name: "a car whose one open slot starts with plates", config: () => oneSlot("iron-plate"), holds: true },
+            { name: "a buffer that nothing fills", config: () => circuits([arm(20, "chest 5", "machine 4")], [buffer(5, "iron-plate")]), holds: false },
+            { name: "a car that starts with plates and runs out", config: () => circuits([arm(20, "chest 5", "machine 4")], [car(5, "iron-plate", 1)]), holds: false },
+            { name: "a stock of rare plates", config: () => circuits([arm(20, "chest 5", "machine 4")], [rare]), holds: false },
+        ])("counts plates as a supply only where the simulator moves them: $name", ({ config, holds }) => {
+            expect(partOf(config()).machines).toEqual(holds ? [1, 3, 4] : [1]);
+            expect(madeRates(config())[1]).toBe(holds ? 2 : 0);
+        });
+
+        it.each([
+            { name: "a recycler that places its results into a chest that gives nothing", chest: buffer(6, "iron-plate"), item: "iron-gear-wheel", more: { result_target: at("chest 6") }, way_out: [] },
+            { name: "a recycler with cables that only a chest takes", chest: { id: 6, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, item: "electronic-circuit", more: {},
+                way_out: [arm(22, "machine 7", "chest 6", only("copper-cable"))] },
+        ])("holds no later machine where one would stop, its results without a way out: $name", ({ chest, item, more, way_out }) => {
+            const recycler = machine(7, `${item}-recycling`, { prototype: "recycler", crafting_speed: 5, ...more });
+            const config = (copies: number) => circuits([arm(20, "chest 5", "machine 7"), arm(21, "machine 7", "machine 4", plates), ...way_out], [infinity(5, item), chest], [recycler], copies);
+            expect(partOf(config(1.5))).toEqual({ machines: [1], inserters: [1], chests: [] });
+            expect(madeRates(config(1.5))[1]).toBe(0);
+            expect(madeRates(config(2))[1]).toBeGreaterThan(0);
+        });
+    });
+
     it("follows a long row of chests with two inserters between each pair", () => {
         const row = Array.from({ length: 30 }, (_, i) => i + 2);
         const links = row.flatMap(id => [0, 100].map(more => arm(more + id + 10, id === 2 ? "chest 1" : `chest ${id - 1}`, `chest ${id}`)));
