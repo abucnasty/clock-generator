@@ -80,6 +80,8 @@ pub enum SideLoadConfig {
 pub struct DropTile {
     pub underground: String,
     pub inserter: String,
+    /// The free tiles between an entrance and its exit
+    pub tunnel_tiles: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -566,6 +568,8 @@ struct Join {
     side_loads: Vec<LayoutSideLoad>,
     splitters: Vec<LayoutSplitter>,
     drops: Vec<(i64, String, i64)>,
+    /// The numbers of the drops that `drop_tile` puts at the edge of an entrance apart from its tunnel (`Ends::apart`)
+    apart: Vec<i64>,
     /// The lines of belts that end at an underground entrance that takes a side load or a drop, on both lanes
     entrances: Vec<(String, EntranceEnd)>,
     infinite_end_lines: Vec<String>,
@@ -581,10 +585,17 @@ fn drop_spot_on(tile: &DropTile) -> Res<i64> {
     };
     match tile.underground.as_str() {
         "entrance" => Ok(spot.max(TILE_MIDDLE)),
+        "exit" if tile.tunnel_tiles.is_some() => Err("output_belt: a drop tile's tunnel_tiles on an underground exit".into()),
         // recorded: 1/256 into the exit's half, not at its edge
         "exit" => Ok(spot.min(TILE_MIDDLE - 1)),
         other => Err(format!("output_belt: a drop tile's underground \"{other}\"")),
     }
+}
+
+/// Whether a drop on the tile makes its entrance stand apart from its tunnel; without `tunnel_tiles` it is one line with it
+fn drops_apart(tile: &DropTile) -> bool {
+    tile.underground == "entrance" && tile.inserter != "downstream"
+        && tile.tunnel_tiles.is_some_and(crate::output_belt::drop_splits_entrance)
 }
 
 /// The line of one lane of a stretch, and the other lane's line on the same belts
@@ -686,6 +697,7 @@ fn join_of(g: &Geometry) -> Res<Join> {
         };
         set_drop(drop.copy, lines.0[line].id.clone(), spot);
     }
+    let apart = g.drops.iter().filter(|drop| drop.drop_tile.as_ref().is_some_and(drops_apart)).map(|drop| drop.copy).collect();
     let pair = |kind: &str, side: &str| [0, 1].map(|lane| format!("the splitter's {side} {kind}, {} lane", LANES[lane]));
     let splitters = g
         .splitter
@@ -697,7 +709,7 @@ fn join_of(g: &Geometry) -> Res<Join> {
             output_priority,
         })
         .collect();
-    Ok(Join { lines: lines.0, side_loads, splitters, drops, entrances, infinite_end_lines })
+    Ok(Join { lines: lines.0, side_loads, splitters, drops, apart, entrances, infinite_end_lines })
 }
 
 /// join-rules.ts `SIDE_LOAD_POINT`: the point on the receiving line, or None where the hood shuts the lane
@@ -820,7 +832,8 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
     let splits = (0..lines.len())
         .map(|l| if lines[l].feeds.is_none() && lines[l].splitter_input.is_none() { layout.split_places(l) } else { None })
         .collect();
-    let ends = crate::output_belt::Ends { loaders: loaders.clone(), splits, ..Default::default() };
+    let apart = drops.iter().filter(|&&(at, line, spot)| join.apart.contains(&at) || layout.drops_apart(line, spot)).map(|drop| drop.0).collect();
+    let ends = crate::output_belt::Ends { loaders: loaders.clone(), splits, apart, ..Default::default() };
     for l in 0..lines.len() {
         if lines[l].splitter_input.is_some() {
             lines[l].cut = crate::output_belt::cut_before(&lines, &drops, &entrances, l);
@@ -1590,7 +1603,7 @@ fn join_of_graph(graph: &OutputLinesGraph, components: &[usize], keep: &[usize],
         .collect::<Res<Vec<_>>>()?;
     let drops = graph.drops.iter().enumerate().filter(|(_, d)| kept(&d.line)).map(|(at, d)| (number_of(d.inserter, d.copy, at), d.line.clone(), d.spot)).collect();
     let infinite_end_lines = lines.iter().filter(|l| l.end == Some(End::Loader)).map(|l| l.id.clone()).collect();
-    Ok(Join { lines, side_loads, splitters, drops, entrances: vec![], infinite_end_lines })
+    Ok(Join { lines, side_loads, splitters, drops, apart: vec![], entrances: vec![], infinite_end_lines })
 }
 
 /// Replay includes every observed line, including components that carry only a scripted stream.
@@ -1606,6 +1619,10 @@ pub(crate) fn replay_output_lines(graph: &OutputLinesGraph) -> Res<(OutputBelt, 
 #[cfg(test)]
 #[path = "output_belt_entrance_tests.rs"]
 mod entrance_tests;
+
+#[cfg(test)]
+#[path = "output_belt_tunnel_tests.rs"]
+mod tunnel_tests;
 
 #[cfg(test)]
 #[path = "output_belt_form_tests.rs"]

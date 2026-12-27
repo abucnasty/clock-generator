@@ -3,6 +3,11 @@
 use super::*;
 
 impl OutputBelt {
+    /// `advance_tick_oracle` for the tests of the build
+    pub(crate) fn advance_by_tick(&mut self, tick: i64) {
+        self.advance_tick_oracle(tick);
+    }
+
     pub(super) fn advance_tick_oracle(&mut self, tick: i64) {
         assert!(tick >= self.done, "The output belt cannot move backwards in time");
         self.look_at_all_lanes_once();
@@ -51,6 +56,7 @@ impl OutputBelt {
             }
         }
         self.closing.clear();
+        self.end_settling();
         self.trace_new_holds();
         for l in 0..self.lines.len() {
             if self.lines[l].end == End::Opening {

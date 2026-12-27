@@ -324,6 +324,7 @@
  "tests/game/mechanics/belt-drop-timing/landing.test.ts",
  "tests/game/mechanics/belt-drop-timing/path-splits.test.ts",
  "tests/game/mechanics/belt-drop-timing/recordings.test.ts",
+ "tests/game/mechanics/belt-drop-timing/two-line-ticks.test.ts",
  "tests/game/mechanics/belt-join/pck-cases.test.ts",
  "tests/game/mechanics/belt-pickup/arm-travel-clips.test.ts",
  "tests/game/mechanics/belt-pickup/backed-up-hand.test.ts",

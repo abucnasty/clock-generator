@@ -48,10 +48,13 @@ pub(crate) use splitter::{cut_before, EntranceEnd, NO_CUT};
 
 #[path = "split_places.rs"]
 mod split_places;
-pub(crate) use split_places::Layout;
+pub(crate) use split_places::{drop_splits_entrance, Layout};
 
 #[path = "close_stacks.rs"]
 mod close_stacks;
+
+#[path = "output_belt_edge.rs"]
+mod edge;
 
 /// A line of the model (join-model.ts `Line`), its links as indices into the lines
 #[derive(Debug, Clone)]
@@ -128,6 +131,9 @@ pub struct Ends {
     pub(crate) near: Vec<close_stacks::Near>,
     /// Whether `near` stands: false until the first tick
     pub(crate) looked: bool,
+    /// The numbers of the drops at the edge of an entrance that the game holds apart from its tunnel (output_belt_edge.rs), by number so that
+    /// they stay with `drops` on a joined path
+    pub(crate) apart: std::sync::Arc<[i64]>,
 }
 
 /// join-model.ts `land`'s rule: where a side loader's stack, `head` along its line, lands on the receiving lane among the
@@ -247,6 +253,7 @@ impl OutputBelt {
             self.move_beside_near_lanes();
         }
         self.closing.clear();
+        self.end_settling();
         self.trace_new_holds();
         // only a loader's line opens
         for k in 0..self.ends.loaders.len() {
@@ -487,6 +494,9 @@ impl OutputBelt {
     fn landing(&mut self, at: i64, tick: i64) -> Option<(usize, i64)> {
         self.advance_to(tick);
         let (line, spot) = self.drop_of(at);
+        if self.drops_apart(at) {
+            return self.landing_at_edge(line, spot, |_| true);
+        }
         if !self.ends.sections.is_empty() && spot >= 2 * STEP {
             // As with a side load, only the two neighbors matter. Include
             // puts still waiting for the next movement. Near the front the
@@ -505,7 +515,7 @@ impl OutputBelt {
 
     /// Where a stack put down at `spot` on `line` lands among the stacks at `positions` (ascending, in `line`'s positions): the
     /// line that holds the landing and the position on it, or None where the put is refused. The one decision of a put and of
-    /// its free cadence (`refused_at_free_cadence`).
+    /// its free cadence (`refused_at_free_cadence`), but for a drop of `Ends::apart` (`landing_at_edge`).
     /// - `landing_among`.
     /// - The start of the way on: a landing within a step of the start of the last line of the way on, where that line can
     ///   hold its stacks (`start_of_way`), stands there after its next step (a landing past it stands there now). Every other stack is then behind
@@ -589,12 +599,16 @@ impl OutputBelt {
     }
 
     /// A refused put of number `at` of record `r` at free cadence: without the hand's own stacks that moved a full step every
-    /// tick since their put, the put would land
+    /// tick since their put (or settled at the edge, `Evidence::settling`), the put would land
     fn refused_at_free_cadence(&self, at: i64, r: usize) -> bool {
         let Some(e) = self.hands.evidence.as_ref() else { return false };
         let (line, spot) = self.drop_of(at);
+        let is_own_free = |id: i64| e.stack_of.get(&id).is_some_and(|o| o.0 == r) && !e.slowed.contains(&id);
+        if self.drops_apart(at) {
+            return self.landing_at_edge(line, spot, |id| !is_own_free(id)).is_some();
+        }
         let near = self.nearby(line, spot);
-        let own_free = |id: Option<i64>| id.is_some_and(|id| e.stack_of.get(&id).is_some_and(|o| o.0 == r) && !e.slowed.contains(&id));
+        let own_free = |id: Option<i64>| id.is_some_and(is_own_free);
         if !near.iter().any(|p| own_free(p.1)) {
             return false;
         }
@@ -709,9 +723,13 @@ impl OutputBelt {
         }));
     }
 
-    /// A stack moved less than a step in this tick, or stood held at a merge: a hold of its hand where it has a merge to make
+    /// A stack moved less than a step in this tick, or stood held at a merge: a hold of its hand where it has a merge to make. One that
+    /// settles is no hold
     fn note_hold(&mut self, line: usize, id: i64) {
         let Some(e) = self.hands.evidence.as_mut() else { return };
+        if e.settles(id) {
+            return;
+        }
         e.held_now.insert(id);
         e.slowed.insert(id);
         if let Some(&(r, k)) = e.stack_of.get(&id) {
@@ -724,7 +742,7 @@ impl OutputBelt {
 
     /// A stack moved less than a step in this tick, with no hold of its hand
     fn note_slow(&mut self, id: i64) {
-        if let Some(e) = self.hands.evidence.as_mut() {
+        if let Some(e) = self.hands.evidence.as_mut().filter(|e| !e.settles(id)) {
             e.held_now.insert(id);
             e.slowed.insert(id);
         }
@@ -817,12 +835,13 @@ impl OutputBelt {
     /// number `at` puts a stack down in this tick; `held` the hand's quantity before the stack leaves it, `stack` the lane's
     /// stack size
     pub fn try_place_held(&mut self, traffic: usize, at: i64, tick: i64, held: f64, stack: f64) -> bool {
+        let apart = self.drops_apart(at);
         if self.hands.evidence.is_none() {
             self.hands.arrive(traffic, tick);
             if !self.put_down(at, tick) {
                 return false;
             }
-            self.hands.placed(traffic, tick, held, stack);
+            self.hands.placed(traffic, tick, held, stack, apart);
             return true;
         }
         let new_hand = !self.hands.drops.iter().any(|d| d.traffic == traffic && d.in_hand);
@@ -835,7 +854,7 @@ impl OutputBelt {
             if !self.put_down(at, tick) {
                 return false;
             }
-            self.hands.placed(traffic, tick, held, stack);
+            self.hands.placed(traffic, tick, held, stack, apart);
             return true;
         };
         if new_hand || e.named[k].3.is_none() {
@@ -861,8 +880,9 @@ impl OutputBelt {
             }
             return false;
         };
+        self.note_settling(at, landing);
         self.put.push(landing);
-        self.hands.placed(traffic, tick, held, stack);
+        self.hands.placed(traffic, tick, held, stack, apart);
         let done = !self.hands.drops.iter().any(|d| d.traffic == traffic && d.in_hand);
         let e = self.hands.evidence.as_mut().expect("recorded");
         let s = e.records[r].stacks.len();
@@ -890,6 +910,7 @@ impl OutputBelt {
         match self.landing(at, tick) {
             None => false,
             Some(landing) => {
+                self.note_settling(at, landing);
                 self.put.push(landing);
                 if let Some(e) = self.hands.evidence.as_mut() {
                     e.put_owner.push(None);

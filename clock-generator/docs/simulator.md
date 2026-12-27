@@ -315,14 +315,20 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
 
 #### What stays different in a drop onto a belt
 
-- The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line, and
-  the simulator uses it for every drop. Only close stacks on the output belt move as in split lines (see below).
+- The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line. The
+  simulator uses it for every drop but one: a drop from beside or from upstream onto an underground entrance with a
+  longer tunnel (see the next point). Only close stacks on the output belt move as in split lines (see below).
   On a new belt the tiles are not joined yet. Later the game splits a lane again near a
-  tile that takes drops or a side load. An underground entrance with a tunnel of two to four tiles ends up apart
-  from its tunnel when an inserter keeps dropping onto it from beside or from upstream. With a tunnel of one tile this
-  happens when a second inserter drops onto the same lane, on the second or third belt before the entrance (recorded
-  from beside). A hand at the entrance then drops at `0,1,3,5` where the simulator's drops at `0,1,2,4`. The recordings
-  do not show what sets the tick in which the game joins or splits a lane.
+  tile that takes drops or a side load. The recordings do not show what sets the tick in which the game joins or
+  splits a lane.
+- An underground entrance ends up apart from its tunnel when an inserter keeps dropping onto it from beside or from
+  upstream and the tunnel has two tiles or more. A hand then drops at `0,1,3,5`, not at `0,1,2,4`. The output belt does
+  the same where it knows the length of the tunnel: from an imported blueprint, or from `tunnel_tiles` in `drop_tile`.
+  This split is recorded for tunnels of 2, 3, 4, 6, 8 and 9 tiles. For 5, 7 and 10 tiles the simulator assumes it. In
+  the game the split came 71 to 577 ticks after the first drop. The simulator has it from the start.
+- With a tunnel of one tile, the entrance ends up apart from it when a second inserter drops onto the same lane, on the
+  second or third belt before the entrance (recorded from beside). The simulator does not have this: its hand at the
+  entrance drops at `0,1,2,4`.
 - Two stacks can stand closer than a quarter tile. On the output belt the simulator moves them apart as in the game, and
   a stack can go back for that. It does this only on lanes whose split places are known. Every other lane moves line by
   line, where no stack goes back, so it can hold one stack more than in the game.
@@ -518,7 +524,8 @@ lithium plate build under the Coordinated Sources clock 660fda31 (Factorio 2.1.2
 side-loads onto its row's line. Five of its 58 hands a window cycle go down 0, 1, 3 and 5 ticks after the first: the pair
 stands full to the drop spot, held at the side load by the plates of furnaces 3 and 5, and moves on a stack every 2 ticks
 from the hand's first stack. With the drops of furnaces 3 and 5 on the middle of their tiles, those plates stand a tick
-earlier at the side load and the run had no hand late.
+earlier at the side load and the run had no hand late. `tunnel_tiles` in `drop_tile` gives the tiles between an entrance
+and its exit. Without it the hand drops at `0,1,2,4`.
 
 A config whose section is of one copy (each number an output inserter of the config's own build) has its output belt in
 every run of a clock's windows (`runClockOnBuild`), from the run's start, also a run seeded from a recording. A section of

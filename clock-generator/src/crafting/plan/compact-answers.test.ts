@@ -97,8 +97,9 @@ it("reads the takes, hands and stops of compact copies as those of whole ones, b
         takes: [{ ...row, item: rare, hands: 1 }, { ...row, item: plain, hands: 1 }, { ...row, copy: 1, item: plain, hands: 0 }],
         stops: [{ ...stop, stopped: [3, 0, "lane_empty", 7, 1, "machine_full"] }, { ...stop, copy: 1, pickups: [], stopped: [] }] };
     expect(copiesTakesOf(compact)).toStrictEqual(copiesTakesOf(whole));
-    const output_belt = { hands: [[1, [{ arrival: 1, last: 3, stacks: 2 }]]] };
+    const output_belt = { hands: [[1, [{ arrival: 1, last: 3, stacks: 2 }, { arrival: 9, free_span: 5, last: 14, stacks: 4 }]]] };
     expect(copiesTakesOf({ ...compact, output_belt }).output_belt?.hands).toStrictEqual(copiesTakesOf({ ...whole, output_belt }).output_belt?.hands);
+    expect([...copiesTakesOf({ ...compact, output_belt }).output_belt!.hands]).toStrictEqual(output_belt.hands);
     expect(() => copiesTakesOf({ ...compact, takes: [{ ...row, item: rare, hands: 2 }] })).toThrow("the core's copies give no taker at 2");
     expect(() => copiesTakesOf({ ...compact, stops: [{ ...stop, stopped: [3, 0, "unknown"] }] })).toThrow("the core's stops give no stop in [3,0,");
 });

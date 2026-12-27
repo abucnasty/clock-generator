@@ -7,7 +7,8 @@ import {KeptLane, loadRecording, TrimmedRecording, TrimmedScenario} from "./reco
 /**
  * What the game did in the runs that keep the lane, read offline (lane.ts): the rule by which a stack lands on a lane that the game holds as one
  * line, and what differs where it holds the drop line apart from its neighbours. All of it is the turbo belt at belt stack size 1. The
- * simulator is not asked here: it uses the rule for one line. See README.md.
+ * simulator is not asked here: it uses the rule for one line but at an underground entrance with a tunnel of two tiles or
+ * more. See README.md.
  */
 const run = (name: string): DropRun => NAMED_RUNS.find(it => it.name === name)!;
 const cache = new Map<string, TrimmedRecording>();

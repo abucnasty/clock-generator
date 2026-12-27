@@ -270,6 +270,7 @@ impl OutputBelt {
             }
             self.lines[l].stacks = stacks.into();
         }
+        self.end_settling();
         self.trace_new_holds();
         self.done += span;
     }
