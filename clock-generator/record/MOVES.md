@@ -8,6 +8,10 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: check each step when windows are shortened again
+
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN: `coordinated_sources` stays selected and gets other windows, 790 -> 508.75 wakeups a minute. The first shortening of its windows is still refused. The generator now shortens them once more, with the longer check at each step. The new clock holds in the simulator from all 144 starts.
+
 ## feature: count the wakeups by a belt
 
 The first step of a belt that stood still now counts as a wakeup for each inserter that sleeps there and waits for items. An inserter at a running belt does not sleep, so a craft of its machine is no wakeup for it. A clock can therefore get a higher or a lower figure with the same windows. Four jobs select another clock. No selected clock lost its verdict or its rate.
