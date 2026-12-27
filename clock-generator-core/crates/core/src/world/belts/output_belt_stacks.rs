@@ -118,6 +118,17 @@ impl LineStacks {
         self.crowded = self.entries.windows(2).any(|w| w[1].position - w[0].position < GAP);
     }
 
+    /// All stacks as they are stored, and how far each one stands before its stored position; the line holds none until `put_stored`
+    pub(super) fn take_stored(&mut self) -> (Vec<JoinStack>, i64) {
+        let Self { entries, travel, .. } = std::mem::take(self);
+        (entries, travel)
+    }
+
+    pub(super) fn put_stored(&mut self, entries: Vec<JoinStack>, travel: i64) {
+        let crowded = entries.windows(2).any(|w| w[1].position - w[0].position < GAP);
+        *self = Self { travel: if entries.is_empty() { 0 } else { travel }, entries, crowded };
+    }
+
     pub(super) fn into_vec(mut self) -> Vec<JoinStack> {
         if self.travel != 0 {
             for stack in &mut self.entries {

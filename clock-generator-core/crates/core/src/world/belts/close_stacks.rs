@@ -63,34 +63,78 @@ enum Front {
     Stops,
 }
 
-/// A lane's stacks after a tick, one that leaves still the first; `places` cut the lane into pieces
-fn step_lane(stacks: &mut [JoinStack], front: Front, places: &[i64]) {
+/// Whether no two of these stacks stand nearer than GAP
+fn spaced(stacks: &[JoinStack]) -> bool {
+    stacks.windows(2).all(|w| w[1].position - w[0].position >= GAP)
+}
+
+/// Moves a lane's stacks by a tick, one that leaves still the first; `places` cut the lane into pieces. The stacks stand at their
+/// position less `travel`, and after the tick less `travel + STEP`: a piece that goes a whole step is not written. True where one moved
+fn step_lane(stacks: &mut [JoinStack], travel: i64, front: Front, places: &[i64], notes: &mut Notes) -> bool {
+    notes.slow.clear();
     let end = (front != Front::Free).then_some(0);
-    let (mut ahead, mut rest) = (None, stacks);
+    let (mut ahead, mut at, mut moved) = (None, 0, false);
     if front == Front::Leaves {
         // up to the end the piece moves as one, then the rest of the step without the front
-        let own = rest.partition_point(|s| places.first().is_none_or(|&place| s.position < place));
-        let (own, others) = rest.split_at_mut(own);
-        let way = own[0].position;
-        move_piece(own, way, end);
-        move_piece(&mut own[1..], STEP - way, end);
-        ahead = own[1..].last().map(|s| s.position);
-        rest = others;
+        at = stacks.partition_point(|s| places.first().is_none_or(|&place| s.position - travel < place));
+        moved |= step_piece(&mut stacks[..at], 0, travel, notes, |own| {
+            let way = own[0].position;
+            move_piece(own, way, end);
+            move_piece(&mut own[1..], STEP - way, end);
+        });
+        ahead = stacks[1..at].last().map(|s| s.position - travel - STEP);
     }
     for &next in places.iter().chain([&i64::MAX]) {
-        let (piece, others) = rest.split_at_mut(rest.partition_point(|s| s.position < next));
-        move_piece(piece, STEP, ahead.map(|ahead| ahead + GAP).or(end));
-        ahead = piece.last().map(|s| s.position).or(ahead);
-        rest = others;
+        let rest = &mut stacks[at..];
+        let piece = rest.partition_point(|s| s.position - travel < next);
+        let piece = &mut rest[..piece];
+        let Some(first) = piece.first() else { continue };
+        let least = ahead.map(|ahead| ahead + GAP).or(end);
+        if least.is_none_or(|least| first.position - travel - STEP >= least) && spaced(piece) {
+            moved = true;
+        } else {
+            moved |= step_piece(piece, at, travel, notes, |piece| move_piece(piece, STEP, least));
+        }
+        ahead = piece.last().map(|s| s.position - travel - STEP);
+        at += piece.len();
     }
+    moved
+}
+
+/// Moves one piece, whose first stack is the lane's stack `at`, by `step`, which sees where the stacks stand
+fn step_piece(piece: &mut [JoinStack], at: usize, travel: i64, notes: &mut Notes, step: impl FnOnce(&mut [JoinStack])) -> bool {
+    notes.before.clear();
+    for s in piece.iter_mut() {
+        s.position -= travel;
+        notes.before.push(s.position);
+    }
+    step(piece);
+    let mut moved = false;
+    for (i, (s, &before)) in piece.iter_mut().zip(&notes.before).enumerate() {
+        moved |= s.position != before;
+        if s.position > before - STEP {
+            notes.slow.push(at + i);
+        }
+        s.position += travel + STEP;
+    }
+    moved
+}
+
+/// What `step_lane` keeps for the caller and for itself
+#[derive(Default)]
+struct Notes {
+    /// The stacks that went less than a step, by their place in the lane, the front one first
+    slow: Vec<usize>,
+    before: Vec<i64>,
 }
 
 /// The lists for one lane's move, kept for the next one
 #[derive(Default)]
 struct Scratch {
+    /// The stacks of a lane of several lines, and the line each one comes from
     stacks: Vec<JoinStack>,
-    before: Vec<JoinStack>,
     from: Vec<usize>,
+    notes: Notes,
 }
 
 std::thread_local! { static SCRATCH: std::cell::RefCell<Scratch> = std::cell::RefCell::new(Scratch::default()); }
@@ -139,8 +183,8 @@ impl OutputBelt {
         let l = &self.lines[line];
         let (Some(first), Some(last)) = (l.stacks.first(), l.stacks.last()) else { return false };
         !l.stacks.spaced()
-            || (first.position < GAP && self.ahead_on_path(line).is_some_and(|ahead| first.position - ahead < GAP))
-            || (last.position > l.length - GAP - STEP && self.stacks_before(line).next().is_some_and(|behind| behind.position - last.position < GAP))
+            || (l.feeds.is_some() && first.position < GAP && self.ahead_on_path(line).is_some_and(|ahead| first.position - ahead < GAP))
+            || (!l.ups.is_empty() && last.position > l.length - GAP - STEP && self.stacks_before(line).next().is_some_and(|behind| behind.position - last.position < GAP))
     }
 
     fn near_lane(&mut self, last: usize) -> Option<&mut Near> {
@@ -309,7 +353,7 @@ impl OutputBelt {
         if !(free || waits) {
             return true;
         }
-        let (mut lacks, mut behind_wide, mut wide) = (0, false, false);
+        let (mut lacks, mut behind_wide) = (0, false);
         let (mut at, mut offset, mut before) = (last, 0, front.position - GAP);
         loop {
             let l = &self.lines[at];
@@ -318,7 +362,9 @@ impl OutputBelt {
                 let gap = position - before;
                 before = position;
                 if gap > GAP {
-                    wide = true;
+                    if waits || !places.is_empty() {
+                        return true;
+                    }
                     behind_wide = lacks > 0;
                 } else if gap < GAP {
                     lacks += GAP - gap;
@@ -338,9 +384,6 @@ impl OutputBelt {
             let Some(&up) = l.ups.first() else { break };
             at = up;
         }
-        if wide && (waits || !places.is_empty()) {
-            return true;
-        }
         if lacks == 0 {
             self.ends.near.retain(|near| near.last != last);
         }
@@ -357,70 +400,99 @@ impl OutputBelt {
         let mut stacks: Vec<_> = self.lines[last].stacks.iter().chain(self.stacks_before(last)).collect();
         let before: Vec<i64> = stacks.iter().map(|s| s.position).collect();
         let line_by_line = line_by_line(&before[gone..], None);
-        step_lane(&mut stacks, if gone > 0 { Front::Leaves } else { Front::Free }, places);
-        assert!(stacks[gone..].iter().map(|s| s.position).eq(line_by_line.iter().copied()), "{before:?}, places {places:?}: {stacks:?} is not {line_by_line:?}");
+        step_lane(&mut stacks, 0, if gone > 0 { Front::Leaves } else { Front::Free }, places, &mut Notes::default());
+        assert!(stacks[gone..].iter().map(|s| s.position - STEP).eq(line_by_line.iter().copied()), "{before:?}, places {places:?}: {stacks:?} is not {line_by_line:?}");
         assert!(gone == 0 || line_by_line_stands(&before), "{before:?} does not stand");
     }
 
-    fn move_path(&mut self, last: usize, places: &[i64], Scratch { stacks, before, from }: &mut Scratch) -> bool {
-        stacks.clear();
-        from.clear();
+    fn move_path(&mut self, last: usize, places: &[i64], Scratch { stacks: list, from, notes }: &mut Scratch) -> bool {
         let receiver = self.lines[last].side.map(|(receiver, _)| receiver);
-        let (mut line, mut offset) = (last, 0);
-        loop {
-            // a lane that leads back onto itself moves line by line
+        // a lane that leads back onto itself moves line by line
+        let mut at = Some(last);
+        while let Some(line) = at {
             if receiver == Some(line) {
                 return false;
             }
-            for s in self.lines[line].stacks.iter() {
-                stacks.push(JoinStack { position: s.position + offset, ..s });
-                from.push(line);
-            }
-            offset += self.lines[line].length;
-            let Some(&up) = self.lines[line].ups.first() else { break };
-            line = up;
+            at = self.lines[line].ups.first().copied();
         }
-        let head = stacks[0];
+        let head = self.lines[last].stacks.first().or_else(|| self.stacks_before(last).next()).expect("a near gap has two stacks");
         if head.position < 0 {
             return false;
         }
-        before.clone_from(stacks);
         let end = self.lines[last].end;
         let front = if end == End::Loader {
             Front::Free
         } else if receiver.is_some() && head.position < STEP && self.land(last, head) {
             Front::Leaves
-        } else if stacks.iter().enumerate().all(|(i, s)| s.position <= if i == 0 { 0 } else { stacks[i - 1].position + GAP }) {
+        } else if self.packed_from_front(last) {
             // every stack stands; the movement line by line also notes the holds
             return false;
         } else {
             Front::Stops
         };
-        step_lane(stacks, front, places);
+        // a lane of one line moves where it stands, one of several in a list
+        let one_line = self.lines[last].ups.is_empty();
+        let (mut stacks, travel) = if one_line {
+            self.lines[last].stacks.take_stored()
+        } else {
+            self.list_path(last, list, from);
+            (std::mem::take(list), 0)
+        };
+        let moved = step_lane(&mut stacks, travel, front, places, notes);
+        let travel = travel + STEP;
         let mut gone = usize::from(front == Front::Leaves);
-        while end == End::Loader && gone < stacks.len() && stacks[gone].position < LOADER_TAKE_POSITION {
+        while end == End::Loader && gone < stacks.len() && stacks[gone].position - travel < LOADER_TAKE_POSITION {
             self.forget(stacks[gone].id);
             gone += 1;
         }
-        self.resting &= gone == 0 && stacks == before;
-        let (mut line, mut start, mut i) = (last, 0, gone);
+        self.resting &= gone == 0 && !moved;
+        let slow = notes.slow.iter().copied().skip_while(|&i| i < gone);
+        if one_line {
+            slow.for_each(|i| self.note_hold(last, stacks[i].id));
+            stacks.drain(..gone);
+            self.lines[last].stacks.put_stored(stacks, travel);
+        } else {
+            self.write_path(last, &stacks, gone, slow, from);
+            *list = stacks;
+        }
+        // seen here, a lane whose near gaps are gone is not looked at in the next tick
+        if self.near_on_path(last, places) == NearGap::None {
+            self.ends.near.retain(|near| near.last != last);
+        }
+        true
+    }
+
+    /// The stacks of the lane that ends with line `last`, at their way to its end, and the line of each
+    fn list_path(&self, last: usize, stacks: &mut Vec<JoinStack>, from: &mut Vec<usize>) {
+        stacks.clear();
+        from.clear();
+        let (mut at, mut offset) = (Some(last), 0);
+        while let Some(line) = at {
+            let l = &self.lines[line];
+            stacks.extend(l.stacks.iter().map(|s| JoinStack { position: s.position + offset, ..s }));
+            from.resize(stacks.len(), line);
+            offset += l.length;
+            at = l.ups.first().copied();
+        }
+    }
+
+    /// Puts the list of `list_path` back after `step_lane`, without the first `gone`; `slow` are those that went less than a step
+    fn write_path(&mut self, last: usize, stacks: &[JoinStack], gone: usize, slow: impl Iterator<Item = usize>, from: &[usize]) {
+        let mut slow = slow.peekable();
+        let (mut line, mut start, mut i) = (last, STEP, gone);
         loop {
             let up = self.lines[line].ups.first().copied();
             let end = if up.is_some() { start + self.lines[line].length } else { i64::MAX };
             let first = i;
-            while i < stacks.len() && stacks[i].position < end {
-                let s = stacks[i];
-                if s.position > before[i].position - STEP {
-                    if from[i] == line { self.note_hold(line, s.id) } else { self.note_slow(s.id) }
-                }
-                i += 1;
+            i += stacks[i..].partition_point(|s| s.position < end);
+            while let Some(k) = slow.next_if(|&k| k < i) {
+                if from[k] == line { self.note_hold(line, stacks[k].id) } else { self.note_slow(stacks[k].id) }
             }
             self.lines[line].stacks.write_over(stacks[first..i].iter().map(|s| JoinStack { position: s.position - start, ..*s }));
             start = end;
             let Some(up) = up else { break };
             line = up;
         }
-        true
     }
 
     /// Whether a drop waits for a stack that stands within GAP of the end of its way on, line `last`: at a dead end and a splitter always;
@@ -471,9 +543,17 @@ mod tests {
     use super::*;
 
     fn after(places: &[i64], front: Front, cuts: &[i64]) -> Vec<i64> {
-        let mut stacks: Vec<_> = places.iter().enumerate().map(|(i, &position)| JoinStack { id: i as i64, position }).collect();
-        step_lane(&mut stacks, front, cuts);
-        stacks[usize::from(front == Front::Leaves)..].iter().map(|s| s.position).collect()
+        let [near, far] = [0, 1000].map(|travel| {
+            let mut stacks: Vec<_> = places.iter().enumerate().map(|(i, &position)| JoinStack { id: i as i64, position: position + travel }).collect();
+            let mut notes = Notes::default();
+            let moved = step_lane(&mut stacks, travel, front, cuts, &mut notes);
+            let to: Vec<_> = stacks.iter().map(|s| s.position - travel - STEP).collect();
+            assert_eq!(moved, to != places);
+            assert!(notes.slow.iter().copied().eq((0..to.len()).filter(|&i| to[i] > places[i] - STEP)));
+            to[usize::from(front == Front::Leaves)..].to_vec()
+        });
+        assert_eq!(near, far);
+        near
     }
 
     /// The rule of clock-generator/tests/game/mechanics/belt-drop-timing/lane.ts (`movedAtEnd`), which its tests hold against the recordings

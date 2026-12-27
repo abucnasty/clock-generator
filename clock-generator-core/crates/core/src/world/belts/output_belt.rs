@@ -239,12 +239,19 @@ impl OutputBelt {
         self.assert_near_lanes();
 
         self.resting = true;
-        if self.ends.near.is_empty() {
-            for k in 0..self.order.len() {
+        // line by line up to the next lane of the list; one call of `move_event_line`, so that the compiler keeps one copy of it here
+        let (mut k, mut near) = (0, self.next_near(0));
+        loop {
+            while k < near {
                 self.move_event_line(self.order[k]);
+                k += 1;
             }
-        } else {
-            self.move_beside_near_lanes();
+            if k == self.order.len() {
+                break;
+            }
+            let after = self.pass_near_lane(k);
+            near = self.next_near(after.max(k + 1));
+            k = after;
         }
         self.closing.clear();
         self.trace_new_holds();
@@ -272,29 +279,18 @@ impl OutputBelt {
         }
     }
 
-    /// The movement of a tick with lanes on the list of those that may have near stacks
+    /// Moves the lane of the list whose last line stands at `k` of the order, and gives where the next lane starts; `k` where it moves
+    /// line by line
     #[inline(never)]
-    fn move_beside_near_lanes(&mut self) {
-        // a lane's lines stand one after the other in the order, its last line first
-        let (mut k, mut near) = (0, self.next_near(0));
-        while k < self.order.len() {
-            if k == near {
-                if self.move_close_path(self.order[k]) {
-                    k += 1;
-                    while self.order.get(k).is_some_and(|&l| self.lines[l].feeds.is_some()) {
-                        k += 1;
-                    }
-                    near = self.next_near(k);
-                    continue;
-                }
-                near = self.next_near(k + 1);
-            }
-            self.move_event_line(self.order[k]);
-            k += 1;
+    fn pass_near_lane(&mut self, k: usize) -> usize {
+        if !self.move_close_path(self.order[k]) {
+            return k;
         }
+        // a lane's lines stand one after the other in the order, its last line first
+        let lines = self.order[k + 1..].iter().take_while(|&&l| self.lines[l].feeds.is_some()).count();
+        k + 1 + lines
     }
 
-    #[inline(always)]
     fn move_event_line(&mut self, l: usize) {
         let line = &self.lines[l];
         let Some(head) = line.stacks.first() else { return };
