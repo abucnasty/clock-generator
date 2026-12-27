@@ -1642,11 +1642,11 @@
   },
   "logistic-science-240-direct-insert": {
    "recorded": {
-    "pr": 1251,
-    "commit": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
-    "frozen_head": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
-    "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, on one of the six copies.",
-    "clock_sha256": "97539db4471b398f78c2d2d18a9fd961aa979092b2b80d6f51f22e29b9b225db",
+    "pr": 0,
+    "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on one of the six copies. Set pr when the pull request opens.",
+    "clock_sha256": "b52a541bd524781c346a6ff8a1fd43b2482033aaf13bfea6651333a9da3c81ca",
     "clock_basis": "capture"
    },
    "native": {
@@ -1708,7 +1708,7 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "97539db4471b398f78c2d2d18a9fd961aa979092b2b80d6f51f22e29b9b225db"
+    "clock_sha256": "b52a541bd524781c346a6ff8a1fd43b2482033aaf13bfea6651333a9da3c81ca"
    }
   },
   "metallurgic-science-45": {
@@ -1792,10 +1792,10 @@
   "military-science-240": {
    "recorded": {
     "pr": 0,
-    "commit": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "frozen_head": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "42f29d2a37e8ec2bf033e70e9d33a7a6817ad151fb50bfee812d6476caa080fb",
+    "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. Set pr when the pull request opens.",
+    "clock_sha256": "97f24116c43e5d6069ee49ead0b5f0895e8721298eb0b0fb128e74512784b4f9",
     "clock_basis": "capture"
    },
    "native": {
@@ -1864,7 +1864,7 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "42f29d2a37e8ec2bf033e70e9d33a7a6817ad151fb50bfee812d6476caa080fb"
+    "clock_sha256": "97f24116c43e5d6069ee49ead0b5f0895e8721298eb0b0fb128e74512784b4f9"
    }
   },
   "processing-unit-15-chest-fed": {
@@ -2260,10 +2260,10 @@
   "rocket-fuel-60-jelly-hands-15-backed-up": {
    "recorded": {
     "pr": 0,
-    "commit": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "frozen_head": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "e2c382331360df7b369e43cf8398b8e59d5ac0fdcceb0a32572e302a722176d7",
+    "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. Set pr when the pull request opens.",
+    "clock_sha256": "d8aa22b0c53ca85dd639cdab577654834ec8edaf9bc4adb00e2afd19f954a7f3",
     "clock_basis": "capture"
    },
    "native": {
@@ -2286,8 +2286,8 @@
       "ticks": 3584,
       "items": 3584,
       "expected": 3584,
-      "stock_start": 10,
-      "stock_end": 10,
+      "stock_start": 17,
+      "stock_end": 17,
       "net": 3584
      }
     },
@@ -2297,51 +2297,51 @@
       "start": 10784,
       "drop": 10912,
       "release": 10912,
-      "recovered": 14676
+      "recovered": 14612
      },
      {
       "kind": "block output",
-      "start": 14676,
-      "drop": 14872,
-      "release": 14872,
-      "recovered": 18524
+      "start": 14612,
+      "drop": 14853,
+      "release": 14853,
+      "recovered": 18523
      },
      {
       "kind": "cut nutrients",
-      "start": 18524,
-      "drop": 18796,
-      "release": 18796,
-      "recovered": 22609
+      "start": 18523,
+      "drop": 18791,
+      "release": 18791,
+      "recovered": 22887
      }
     ],
     "stock": {
-     "lowest": 2,
-     "end": 11,
+     "lowest": 0,
+     "end": 9,
      "holds": true
     },
     "result": "holds",
-    "ended": 22609
+    "ended": 22887
    },
    "generation": {
     "period": 64,
     "expected": 64,
     "verdict": "stable",
     "selection": {
-     "id": "euclidean_swings",
+     "id": "coordinated_sources",
      "holds": true,
      "rate": 60,
      "supply": "moving"
     },
-    "clock_sha256": "e2c382331360df7b369e43cf8398b8e59d5ac0fdcceb0a32572e302a722176d7"
+    "clock_sha256": "d8aa22b0c53ca85dd639cdab577654834ec8edaf9bc4adb00e2afd19f954a7f3"
    }
   },
   "rocket-fuel-60-jelly-hands-15-backed-up-nutrients": {
    "recorded": {
     "pr": 0,
-    "commit": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "frozen_head": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "e2c382331360df7b369e43cf8398b8e59d5ac0fdcceb0a32572e302a722176d7",
+    "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. Set pr when the pull request opens.",
+    "clock_sha256": "d8aa22b0c53ca85dd639cdab577654834ec8edaf9bc4adb00e2afd19f954a7f3",
     "clock_basis": "capture"
    },
    "native": {
@@ -2364,8 +2364,8 @@
       "ticks": 3584,
       "items": 3584,
       "expected": 3584,
-      "stock_start": 10,
-      "stock_end": 10,
+      "stock_start": 17,
+      "stock_end": 17,
       "net": 3584
      }
     },
@@ -2373,30 +2373,30 @@
      {
       "kind": "cut nutrients",
       "start": 10784,
-      "drop": 11031,
-      "release": 11031,
-      "recovered": 14971
+      "drop": 11241,
+      "release": 11241,
+      "recovered": 15076
      }
     ],
     "stock": {
-     "lowest": 2,
-     "end": 12,
+     "lowest": 0,
+     "end": 21,
      "holds": true
     },
     "result": "holds",
-    "ended": 14971
+    "ended": 15076
    },
    "generation": {
     "period": 64,
     "expected": 64,
     "verdict": "stable",
     "selection": {
-     "id": "euclidean_swings",
+     "id": "coordinated_sources",
      "holds": true,
      "rate": 60,
      "supply": "moving"
     },
-    "clock_sha256": "e2c382331360df7b369e43cf8398b8e59d5ac0fdcceb0a32572e302a722176d7"
+    "clock_sha256": "d8aa22b0c53ca85dd639cdab577654834ec8edaf9bc4adb00e2afd19f954a7f3"
    }
   },
   "stone-brick-120-drill-direct-insert": {
