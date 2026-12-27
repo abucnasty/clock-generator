@@ -13,7 +13,7 @@ import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helper
 import { insertersScopeProblem, siloDropRefusals } from "./inserter-scope";
 import { pasteRefusals } from "./paste-refusals";
 import { ConfigSchema, type Config } from "./schema";
-import { siloFillsWithUntakenCargo } from "./used-up";
+import { siloFillsWithUntakenCargo, silosThatMayFill } from "./used-up";
 
 const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const research = JSON.parse(readFileSync(path.join(__dirname, "../import/fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
@@ -237,6 +237,68 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         const belt = { id: 50, type: "turbo-transport-belt", lanes: [other, own].map(([item, kind]) => ({ ingredient: item && itemRef(item), stack_size: 4, ...(kind && { lane_end: { kind } }) })) };
         expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, belts: [...config.belts, belt],
             inserters: [...config.inserters, { id: 30, source: end("chest", 1), sink: { ...end("belt", 50), drop: { lane: 2, position: 0.5 } }, filters: [itemRef("copper-plate")], stack_size: 1 }] }))).toBe(fills);
+    });
+
+    /*
+     * Every way in which a second item can get into a silo that a drill fills with iron ore. Machine 1 uses the ore, and nothing takes
+     * the second item out. The filler is inserter 11, since a drill has at most one inserter beside it, or a second drill.
+     * The configuration cannot say these, so they have no row:
+     * - an item in a hand or in a machine at the start: a run starts with empty hands, and a kick start gives a machine its own product
+     * - what the silo holds at the start: the simulator refuses it (`contents` of a rocket silo)
+     * - another item in a buffer chest than its own, and items on a belt that no lane names: a lane without an item is empty
+     * - the chance of a product in a better quality: a recipe's results have its own quality
+     * - a machine that drops into the silo: refused above
+     */
+    const copper = itemRef("copper-plate"), from = (type: "chest" | "machine" | "belt", id = 50) => ({ source: end(type, id) });
+    const endless = (id: number, item: string, request_count = 100, more = {}) => ({ id, type: "infinity-chest", item_filter: [{ item_name: itemRef(item), request_count }], ...more });
+    const starts = (type: string, item = "copper-plate", id = 50) => ({ id, type, contents: [{ slot: 1, item: itemRef(item), count: 1 }] });
+    const makes = (recipe: string, more = {}) => ({ id: 50, recipe: itemRef(recipe), crafting_speed: 1, productivity: 0, ...more });
+    const ore_drill = { id: 2, type: "big-mining-drill", mined_item_name: itemRef("copper-ore"), speed_bonus: 17.5, productivity: 80000 };
+    const carries = (source: object, sink: object, more = {}) => ({ id: 12, source, sink, stack_size: 1, ...more });
+    const line = (id: number, item: string | null) => ({ id, type: "turbo-transport-belt", lanes: lanes(item) });
+    interface Way { name: string; gets: ReturnType<typeof itemRef>[]; filler?: object; chests?: object[]; machines?: object[]; belts?: object[]; drills?: object[]; more?: object[] }
+    const secondItemsOf = ({ filler, chests = [], machines = [], belts = [], drills = [], more = [] }: Way) => {
+        const base = built({});
+        const config = ConfigSchema.parse({ ...base, chests: [...base.chests!, ...chests], machines: [...base.machines, ...machines], belts: [...base.belts, ...belts],
+            drills: { configs: [...base.drills!.configs, ...drills] }, inserters: [...base.inserters, ...(filler ? [{ id: 11, sink: end("chest", 1), stack_size: 1, ...filler }] : []), ...more] });
+        const [silo] = silosThatMayFill(config).filter(({ silo_id }) => silo_id === 1);
+        expect(silo?.cargo[0] ?? itemRef("iron-ore")).toEqual(itemRef("iron-ore"));
+        return silo?.cargo.slice(1) ?? [];
+    };
+    it.each<Way>([
+        { name: "a second drill on another ore", gets: [itemRef("copper-ore")], drills: [{ ...ore_drill, target: end("chest", 1) }] },
+        { name: "an infinity chest", gets: [copper], filler: from("chest"), chests: [endless(50, "copper-plate")] },
+        { name: "an infinity chest that keeps what an inserter puts into it", gets: [copper], filler: from("chest"), chests: [endless(50, "iron-ore"), starts("car", "copper-plate", 51)], more: [carries(end("chest", 51), end("chest", 50))] },
+        { name: "what a car holds at the start", gets: [copper], filler: from("chest"), chests: [starts("car")] },
+        { name: "what a tank holds at the start", gets: [copper], filler: from("chest"), chests: [starts("tank")] },
+        { name: "what a cargo wagon holds at the start", gets: [copper], filler: from("chest"), chests: [starts("cargo-wagon")] },
+        { name: "what a car holds at the start that empties into another car", gets: [copper], filler: from("chest"), chests: [{ id: 50, type: "car" }, starts("car", "copper-plate", 51)], more: [carries(end("chest", 51), end("chest", 50))] },
+        { name: "the item of a buffer chest", gets: [copper], filler: from("chest"), chests: [{ id: 50, type: "buffer-chest", storage_size: 48, item_filter: copper }] },
+        { name: "a car that a drill on another ore fills", gets: [itemRef("copper-ore")], filler: from("chest"), chests: [{ id: 50, type: "car" }], drills: [{ ...ore_drill, target: end("chest", 50) }] },
+        { name: "a car that a machine drops into", gets: [itemRef("iron-plate")], filler: from("chest"), chests: [{ id: 50, type: "car" }], machines: [makes("iron-gear-wheel-recycling", { prototype: "recycler", result_target: end("chest", 50) })] },
+        { name: "another silo", gets: [copper], filler: from("chest"), chests: [{ id: 50, type: "rocket-silo" }, endless(51, "copper-plate")], more: [carries(end("chest", 51), end("chest", 50))] },
+        { name: "a lane of a belt", gets: [copper], filler: from("belt"), belts: [{ ...line(50, "iron-ore"), lanes: [lanes("iron-ore")[0], lanes("copper-plate")[1]] }] },
+        { name: "a belt onto which an inserter puts an item that no lane names", gets: [copper], filler: from("belt"), belts: [line(50, null)], chests: [endless(51, "copper-plate")], more: [carries(end("chest", 51), end("belt", 50))] },
+        { name: "a splitter before the belt", gets: [copper], filler: { source: { ...end("belt", 50), splitter_feeds: [{ inserter: 12, belt: 51, lane: 1, item: copper }] } }, belts: [line(50, "iron-ore"), line(51, null)],
+            chests: [endless(51, "copper-plate")], more: [carries(end("chest", 51), end("belt", 51))] },
+        { name: "a machine", gets: [itemRef("copper-cable")], filler: from("machine"), machines: [makes("copper-cable")] },
+        { name: "a by-product and a result by chance", gets: [itemRef("uranium-235"), itemRef("uranium-238")], filler: from("machine"), machines: [makes("uranium-processing", { prototype: "centrifuge" })] },
+        { name: "the same ore in another quality", gets: [itemRef("iron-ore", "rare")], filler: from("chest"), chests: [{ ...endless(50, "iron-ore"), item_filter: [{ item_name: itemRef("iron-ore", "rare"), request_count: 100 }] }] },
+        { name: "what spoils in a chest", gets: [itemRef("spoilage")], filler: { ...from("chest"), filters: [itemRef("spoilage")] }, chests: [endless(50, "nutrients")] },
+        { name: "what spoils in the silo", gets: [itemRef("nutrients"), itemRef("spoilage")], filler: { ...from("chest"), filters: [itemRef("nutrients")] }, chests: [endless(50, "nutrients")] },
+        { name: "what spoils in a machine that waits for it", gets: [itemRef("spoilage")], filler: { ...from("machine"), filters: [itemRef("spoilage")] }, machines: [makes("iron-gear-wheel")], chests: [endless(51, "nutrients")], more: [carries(end("chest", 51), end("machine", 50))] },
+        { name: "an inserter with a blacklist that names another item", gets: [copper], filler: { ...from("chest"), filters: [itemRef("iron-plate")], filter_mode: "blacklist" }, chests: [endless(50, "copper-plate")] },
+        // and what the build shows to stay out
+        { name: "nothing: the same ore from a second drill", gets: [], drills: [{ ...ore_drill, mined_item_name: itemRef("iron-ore"), target: end("chest", 1) }] },
+        { name: "nothing: the same ore from a car", gets: [], filler: from("chest"), chests: [starts("car", "iron-ore")] },
+        { name: "nothing: what spoils into the same ore, where the filter names the ore", gets: [], filler: { ...from("chest"), filters: [itemRef("iron-ore")] }, chests: [endless(50, "iron-bacteria")] },
+        { name: "nothing: a filter that names the ore", gets: [], filler: { ...from("chest"), filters: [itemRef("iron-ore")] }, chests: [starts("car")] },
+        { name: "nothing: a blacklist that names the item", gets: [], filler: { ...from("chest"), filters: [copper], filter_mode: "blacklist" }, chests: [starts("car")] },
+        { name: "nothing: a car that is empty and that nothing fills", gets: [], filler: from("chest"), chests: [{ id: 50, type: "car" }] },
+        { name: "nothing: an infinity chest that removes what an inserter puts into it", gets: [], filler: from("chest"), chests: [endless(50, "iron-ore", 100, { remove_unfiltered_items: true }), starts("car", "copper-plate", 51)], more: [carries(end("chest", 51), end("chest", 50))] },
+        { name: "nothing: an item too heavy for the rocket", gets: [], filler: from("chest"), chests: [endless(50, "rocket-silo")] },
+    ])("knows the second item that gets into the silo from $name", way => {
+        expect(secondItemsOf(way)).toEqual(way.gets);
     });
 
     it.each([{ request_count: 100, fills: true }, { request_count: 0, fills: false }])("counts a chest as a source of copper plates only where it supplies them: $request_count", ({ request_count, fills }) => {

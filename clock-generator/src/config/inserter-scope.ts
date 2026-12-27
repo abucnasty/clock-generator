@@ -511,8 +511,8 @@ const hasChestFeed = (config: BeltPickupSinkConfig, chest: number, item: ItemRef
 /** Whether the inserter's source can give it the item through its filters: a chest also what others put into it */
 const givesItem = (config: BeltPickupSinkConfig, inserter: ScopedInserter, item: ItemRef): boolean => feedsOf(config, item).armGives(inserter);
 
-/** The trace of one item back through the inserters and the chests they take from. With `goes_on`, what a chest holds at the start is no supply */
-export function feedsOf(config: BeltPickupSinkConfig, item: ItemRef, goes_on = false) {
+/** The trace of one item back through the inserters and the chests they take from. */
+function feedsOf(config: BeltPickupSinkConfig, item: ItemRef) {
     const drills = config.drills && ("configs" in config.drills ? config.drills.configs : config.drills);
     const machineGives = (machine: NonNullable<BeltPickupSinkConfig["machines"]>[number] | undefined) => {
         try {
@@ -536,7 +536,7 @@ export function feedsOf(config: BeltPickupSinkConfig, item: ItemRef, goes_on = f
                 || filterRowsOf(source).some(row => sameItem(row.item_name, item) && row.request_count > 0);
         }
         if (!chestAcceptsItem(source, item)) return false;
-        if (!goes_on && source.type !== "buffer-chest" && source.type !== "rocket-silo"
+        if (source.type !== "buffer-chest" && source.type !== "rocket-silo"
             && source.contents?.some(content => sameItem(content.item, item) && content.count > 0)) return true;
         return feeds(source.id, visited);
     };

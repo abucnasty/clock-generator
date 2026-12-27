@@ -1,24 +1,23 @@
-import { itemRef, ItemSet, sameItem, type ItemRef } from "../data/item-ref";
-import { FactorioDataService } from "../data/factorio-data-service";
+import { sameItem, type ItemRef } from "../data/item-ref";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { inserterMoves, laneFactsOfConfig } from "../entities/traits/build-traits";
-import { filterRowsOf } from "./belt-buffer";
-import { feedsOf } from "./inserter-scope";
+import { itemsChestMayHold } from "./may-hold";
 import { chestAsModelled } from "./modelled-chest";
 import { recipeForItemTransfers } from "./output-transfer";
 import type { Config } from "./schema";
 import { machineFuelOf } from "./supplied-fuel";
 
-/** A rocket silo that may fill: every cargo it gets without end, and those of them that the build does not show to be used up */
+/** A rocket silo that may fill: every cargo it may get, and those of them that the build does not show to be used up */
 interface SiloThatMayFill { silo_id: number; cargo: ItemRef[]; unproven: ItemRef[] }
 
 /** Whether a rocket silo of the build may fill (`silosThatMayFill`): no clock of the build is then called stable */
 export const siloFillsWithUntakenCargo = (config: Config): boolean => silosThatMayFill(config).length > 0;
 
 /**
- * The rocket silos that a drill fills, that get two cargoes or more without end, one of which `isUsedUp` cannot tell to be used up, and that the
- * target depends on. A cargo that stays takes the room of the other by weight, a little at each hand, until the silo is full
- * of it. No clock is then called stable: a run long enough to show it would take hours of game time. It is read off
+ * The rocket silos that a drill fills, that may get two cargoes or more (`itemsChestMayHold`), one of which `isUsedUp`
+ * cannot tell to be used up, and that the target depends on. A cargo that stays takes the room of the other by weight, a
+ * little at each hand, until the silo is full of it. A stock that is too small for that counts too: the rule does not
+ * weigh it. No clock is then called stable: a run long enough to show it would take hours of game time. It is read off
  * the build: that an inserter can take the item to its use does not say that it keeps up.
  */
 export function silosThatMayFill(config: Config): SiloThatMayFill[] {
@@ -26,13 +25,8 @@ export function silosThatMayFill(config: Config): SiloThatMayFill[] {
     return (config.chests ?? []).flatMap(silo => {
         const isSilo = (end: { type: string; id: number }) => end.type === "chest" && end.id === silo.id;
         if (silo.type !== "rocket-silo" || !drills.some(drill => isSilo(drill.target))) return [];
-        // every item a source of the build gives without end
-        const supplied = new ItemSet([...drills.map(drill => itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality)),
-            ...config.belts.flatMap(belt => belt.lanes.flatMap(lane => lane.ingredient ?? [])),
-            ...config.machines.flatMap(machine => recipeForItemTransfers(machine.recipe).results.map(result => result.name)),
-            ...(config.chests ?? []).flatMap(chest => chest.type === "infinity-chest" ? filterRowsOf(chest).map(row => row.item_name) : [])]);
         // an item that is too heavy for the rocket stays in the hand
-        const cargo = [...supplied].filter(item => feedsOf(config, item, true).chestIsFed(silo.id) && RocketSiloChest.fromConfig(silo).getCapacity(item) > 0);
+        const cargo = itemsChestMayHold(config, silo.id).filter(item => RocketSiloChest.fromConfig(silo).getCapacity(item) > 0);
         // a single cargo takes no room from another
         if (cargo.length < 2) return [];
         const unproven = cargo.filter(item => !isUsedUp(config, item, silo.id));
