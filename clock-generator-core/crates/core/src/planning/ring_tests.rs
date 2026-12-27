@@ -84,7 +84,7 @@ fn an_inserter_that_brings_plates_back_onto_a_belt_is_refused() {
     let ring = [(1, "belt:1", "chest:2"), (2, "chest:2", "belt:1")];
     for machine_from in ["belt:1", "chest:2"] {
         let refused = planned(gears(&[ring[0], ring[1], (4, machine_from, "machine:1")]), 2).unwrap_err();
-        assert!(refused.starts_with("Inserter 2 puts iron-plate onto belt 1, "), "{refused}");
+        assert_eq!(refused, "Inserter 2 only puts iron-plate back onto belt 1, where it came from. Remove this inserter or let it drop into another place.");
     }
 }
 

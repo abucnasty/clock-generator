@@ -52,8 +52,8 @@ import Fraction, { fraction, gcdNumberSigned } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
-import { ringClosersOf, sourceOf, type FillerView } from "./balance-rings";
-import { nodeKeyOf, pushTo } from "./feasibility/demand";
+import { fillerViewOf, ringClosersOf, sourceOf, type FillerView } from "./balance-rings";
+import { nodeKeyOf } from "./feasibility/demand";
 import { fractionOf } from "../../entities/traits/ratio";
 import { plannerGraphOf } from "../graph/build-graph";
 import { strongComponents } from "../graph/components";
@@ -197,32 +197,9 @@ interface BalanceView extends FillerView {
     readonly listed_output?: Pick<MadeSeed, "item" | "outputs">;
 }
 
-/** The node an edge drops into, or for a lane its belt: a belt's fillers fill it whatever lane they drop on */
-function sinkOf(view: Pick<BalanceView, "node">, edge: GraphEdge): string {
-    const node = view.node.get(nodeKeyOf(edge.to))!;
-    return node.kind === "lane" ? node.entity : node.key;
-}
-
 function viewOf(facts: PlannerFacts, graph: PlannerGraph, seed: BalanceSeed): BalanceView {
-    const node = new Map(facts.nodes.map(it => [it.key, it]));
-    const edges_of = new Map<string, GraphEdge[]>();
-    const into = new Map<string, GraphEdge[]>();
-    for (const edge of graph.edges) {
-        pushTo(edges_of, edge.entity, edge);
-    }
-    const splitter_feeders = new Map<string, ItemMap<readonly string[]>>();
-    for (const edge of facts.edges) {
-        if (edge.via !== "inserter" || edge.splitter_feeders === undefined) continue;
-        const items = splitter_feeders.get(edge.entity) ?? new ItemMap<readonly string[]>();
-        items.set(edge.item, edge.splitter_feeders);
-        splitter_feeders.set(edge.entity, items);
-    }
-    const view = { node, machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"), edges_of, into, idle_fillers: seed.idle_fillers, splitter_feeders,
+    return { ...fillerViewOf(facts, graph), machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"), idle_fillers: seed.idle_fillers,
         targets: new Set((seed.counts === "destroyed" ? seed.machines : seed.outputs).map(it => it.machine)) };
-    for (const edge of graph.edges) {
-        pushTo(into, sinkOf(view, edge), edge);
-    }
-    return view;
 }
 
 /** The distinct entities of edges, in edge order */

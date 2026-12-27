@@ -758,13 +758,15 @@ impl View<'_> {
         self.build.inserters.iter().find(|a| a.key == entity).map_or(&[], |a| a.splitter_feeds.as_slice())
     }
 
-    /// bringsFromElsewhere: whether an inserter can bring the item from somewhere other than the places in `path`: from a
+    /// onlyBringsBack: whether all that an inserter can bring of the item comes from the places in `path`: none from a
     /// machine, a drill, or a container or belt that nothing in the build fills with it
-    fn brings_from_elsewhere(&self, entity: &str, item: &ItemRef, path: &[&str]) -> bool {
+    fn only_brings_back(&self, entity: &str, item: &ItemRef, path: &[&str]) -> bool {
         let mut passed = path.to_vec();
         let mut inserters = vec![entity];
+        let mut comes_back = false;
         while let Some(inserter) = inserters.pop() {
-            let (From::Container(place) | From::Lane(place)) = self.source_of(inserter) else { return true };
+            let (From::Container(place) | From::Lane(place)) = self.source_of(inserter) else { return false };
+            comes_back |= path.contains(&place.as_str());
             if passed.contains(&place.as_str()) {
                 continue;
             }
@@ -772,23 +774,23 @@ impl View<'_> {
             let before = inserters.len();
             for edge in self.into(place).filter(|e| e.item == *item) {
                 if edge.via == Via::Placement {
-                    return true;
+                    return false;
                 }
                 inserters.push(&edge.entity);
             }
             inserters.extend(self.splitter_feeds_of(inserter).iter().filter(|(_, carried)| carried == item).map(|(filler, _)| filler.as_str()));
             if inserters.len() == before {
-                return true;
+                return false;
             }
         }
-        false
+        comes_back
     }
 
     /// ringClosersOf: of the inserters that fill the last place of `path` with the item, those that have no share, because
     /// they only bring back what the places of `path` gave. A belt that nothing else fills has the item from outside the
     /// build. A container that nothing else fills still gets it from the inserters that take from a place not in `path`.
     fn ring_closers<'s>(&self, fillers: impl Iterator<Item = &'s String>, item: &ItemRef, path: &[&str]) -> Vec<&'s String> {
-        let (others, mut closers): (Vec<_>, Vec<_>) = fillers.partition(|filler| self.brings_from_elsewhere(filler, item, path));
+        let (mut closers, others): (Vec<_>, Vec<_>) = fillers.partition(|filler| self.only_brings_back(filler, item, path));
         let place = path[path.len() - 1];
         let is_filled = !others.is_empty() || !place.starts_with("chest:") || self.into(place).any(|e| e.via == Via::Placement && e.item == *item);
         if !is_filled {
@@ -1463,7 +1465,7 @@ pub fn plan_of(
     // assertBeltFillersPlanned
     for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
         if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
-            return Err(belt_filler_refusal(a));
+            return Err(belt_filler_refusal(&view, a));
         }
     }
     let computed_lcm = lcm_of(&transfers, s.exact)?;
@@ -1857,7 +1859,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     let total_duration_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?;
     for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
         if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
-            return Err(belt_filler_refusal(a));
+            return Err(belt_filler_refusal(&view, a));
         }
     }
     let computed_lcm = lcm_of(&transfers, None)?;
@@ -2266,18 +2268,19 @@ fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) ->
 }
 
 /// assertBeltFillersPlanned (unclocked-run-helpers.ts): its refusal, in the same words
-fn belt_filler_refusal(a: &PlanInserter) -> String {
+fn belt_filler_refusal(view: &View, a: &PlanInserter) -> String {
     // itemLabel (item-ref.ts): the id, after its quality above normal
     let label = |item: &ItemRef| match item.quality.as_str() {
         "normal" => item.name.clone(),
         quality => format!("{}{} {}", quality[..1].to_uppercase(), &quality[1..], item.name),
     };
     let items = a.items.iter().map(label).collect::<Vec<_>>().join(", ");
-    format!(
-        "Inserter {} puts {items} onto belt {}, but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.",
-        a.key.trim_start_matches("inserter:"),
-        a.sink.trim_start_matches("belt:"),
-    )
+    let (inserter, belt) = (a.key.trim_start_matches("inserter:"), a.sink.trim_start_matches("belt:"));
+    let mut carried = view.edges_of(&a.key).peekable();
+    if carried.peek().is_some() && carried.all(|e| view.only_brings_back(&a.key, &e.item, &[a.sink.as_str()])) {
+        return format!("Inserter {inserter} only puts {items} back onto belt {belt}, where it came from. Remove this inserter or let it drop into another place.");
+    }
+    format!("Inserter {inserter} puts {items} onto belt {belt}, but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.")
 }
 
 /// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes, or that only

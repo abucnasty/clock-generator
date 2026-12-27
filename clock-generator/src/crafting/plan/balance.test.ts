@@ -85,6 +85,13 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
         expect(handsOf([1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, "chest:2", "machine:1"])).toEqual({ 1: 4, 4: 4 });
     });
 
+    it("is refused by Check where an inserter only puts plates back onto the belt they came from", () => {
+        for (const from of ["belt:1", "chest:2"]) {
+            expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, from, "machine:1"]])))
+                .toThrow("Inserter 2 only puts iron-plate back onto belt 1, where it came from. Remove this inserter or let it drop into another place.");
+        }
+    });
+
     it("is planned by Check: a ring of three chests that the main way does not pass", () => {
         const file = path.join(__dirname, "../../../../clock-generator-core/crates/core/tests/fixtures/ring-of-three-chests.json");
         const { transfer_plan } = validateConfig(parseConfigFromObject({ format: 2, ...JSON.parse(fs.readFileSync(file, "utf8")) }));
