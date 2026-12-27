@@ -10,6 +10,7 @@ import { warnSideLoadedDrops } from '../../config/side-loaded-drop';
 import { warnMachinePrototypes } from '../../config/machine-prototype';
 import { Logger, default_logger } from '../../common/logger';
 import { hasPlannedChestDrill } from '../generate/chest-drill-windows';
+import { PROVEN_NOT_STABLE } from '../candidates/backward-scheduling';
 import { perHandWindowsClock } from '../candidates/round-robin-polling';
 import { timeStudyWindowsClock } from '../candidates/time-study-windows';
 import { terminalCountForAlternativePlanning } from '../generate/generate-clock';
@@ -22,7 +23,7 @@ import { fractionalStartOf } from '../plan/fractional-starts';
 import { BlueprintGenerationResult, GenerateClockOptions, fractionalSwingsOf } from '../plan/unclocked-run-types';
 import { EntityTransferCountMap } from '../sequence/cycle/swing-counts';
 import { withRunMemo } from '../plan/run-memo';
-import { CodedError, emitMakerLog, heldMakerLog, reasonOf, timedMaker } from '../run-log/maker-log';
+import { CodedError, emitMakerLog, heldMakerLog, reasonOf, reasonOfError, timedMaker, type MakerReason } from '../run-log/maker-log';
 import { TaktOutputHandsError } from '../plan/takt-output-hands';
 import { notMadeEvent } from '../run-log/maker-log-events';
 import { clockVerificationSignature, fractionalSwingsChangeChecksOf } from '../trial/trial';
@@ -38,7 +39,7 @@ import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWIN
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, splitLowerSwingDefinitions, takesFuelOffABelt, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
-import { refusedClockOf, runAlternativeOfWithModel } from './alternatives-run-one';
+import { refusedClockOf, runAlternativeOfWithModel, type OnNotMade } from './alternatives-run-one';
 
 /**
  * Runs the one pending smaller Time Study trial for the open top-level allowance, if one is waiting.
@@ -126,21 +127,24 @@ export function runAlternative(
     report?: (detail: string) => void,
     assessed?: ReadonlySet<string>,
     verification_cache?: Map<string, VerificationAssessment>,
-    onNotMade?: (clock: NotMadeClock) => void,
+    onNotMade?: OnNotMade,
     settle_unstable?: boolean, model: PreferenceModel = openOrdinaryModel(),
 ): ClockAlternativeTaskResult {
+    if (definition.clocks !== undefined) {
+        return { run: runClocks(definition, definition.clocks, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable, model) };
+    }
     const runWider = definition.runWider;
     if (runWider === undefined) {
         return runWithParts(model, definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable);
     }
     const check = (trial: AlternativeDefinition, assessMerged: HandRoomComparison["assessMerged"]) => {
         const comparison: HandRoomComparison = { assessMerged };
-        const not_made: NotMadeClock[] = [];
+        const not_made: Parameters<OnNotMade>[] = [];
         const { value, events } = heldMakerLog(() => runWithParts(model, trial, config, logger, report, assessed, verification_cache,
-            onNotMade && (clock => not_made.push(clock)), settle_unstable, comparison));
+            onNotMade && ((...entry) => not_made.push(entry)), settle_unstable, comparison));
         return { value, compared: comparison.alternative, keep: () => {
             events.forEach(event => emitMakerLog(() => event));
-            not_made.forEach(clock => onNotMade?.(clock));
+            not_made.forEach(entry => onNotMade?.(...entry));
         } };
     };
     const roomInside = (result: BlueprintGenerationResult) => result.derived_clock_windows?.hand_room_inside === true;
@@ -170,6 +174,53 @@ export function runAlternative(
 }
 
 
+/**
+ * The runs of the clocks of a strategy that makes several. The first that lists a clock is the run, and the others are listed after it
+ * (`also`). A clock with the windows of one before it is not assessed again.
+ */
+function runClocks(
+    definition: AlternativeDefinition,
+    clocksOf: () => AlternativeDefinition[],
+    config: Config,
+    logger: Logger,
+    report: ((detail: string) => void) | undefined,
+    assessed: ReadonlySet<string> | undefined,
+    verification_cache: Map<string, VerificationAssessment> | undefined,
+    onNotMade: OnNotMade | undefined,
+    settle_unstable: boolean | undefined, model: PreferenceModel,
+): ClockAlternativeRun | null {
+    const note = (id: string, sentence: string, reason: MakerReason) => {
+        onNotMade?.({ id, label: definition.label, reason: sentence }, reason);
+        if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(id, reason));
+    };
+    let clocks: AlternativeDefinition[];
+    try {
+        clocks = inFindMaker(definition.id, clocksOf);
+    } catch (error) {
+        if (isInternalError(error)) throw error;
+        const sentence = error instanceof Error ? error.message : String(error), cause = error instanceof Error ? error.cause : undefined;
+        logger.log(`Clock "${definition.label}" could not be generated: ${sentence}${cause === undefined ? "" : ` (${cause instanceof Error ? cause.message : String(cause)})`}`);
+        note(definition.id, sentence, reasonOfError(error));
+        return null;
+    }
+    const known = new Set(assessed), runs: ClockAlternativeRun[] = [];
+    for (const clock of clocks) {
+        const { run } = runAlternative(clock, config, logger, report, known, verification_cache, onNotMade, settle_unstable, model);
+        if (run === null) continue;
+        for (const { signature } of eachRun([run])) known.add(signature);
+        runs.push(run);
+        const listed = run.alternatives[0];
+        if (clock.is_proven === true && listed !== undefined && listed.verdict !== "stable") {
+            note(clock.id, PROVEN_NOT_STABLE, reasonOf("proven_not_stable", { window_cycle_ticks: listed.result.simulation_duration.ticks, verdict: listed.verdict }));
+        }
+    }
+    const first = runs.find(it => it.alternatives.length > 0) ?? runs[0];
+    if (first === undefined) return null;
+    const others = runs.filter(it => it !== first && it.alternatives.length > 0);
+    return others.length === 0 ? first : { ...first, also: [...first.also ?? [], ...others] };
+}
+
+
 
 
 
@@ -196,7 +247,7 @@ function runWithParts(
     report?: (detail: string) => void,
     assessed?: ReadonlySet<string>,
     verification_cache?: Map<string, VerificationAssessment>,
-    onNotMade?: (clock: NotMadeClock) => void,
+    onNotMade?: OnNotMade,
     settle_unstable?: boolean,
     comparison?: HandRoomComparison,
 ): ClockAlternativeTaskResult {
@@ -453,7 +504,7 @@ function planPrimaryAndTasks(
     if (!fluid_setpoint && config.setpoint.counts !== "destroyed" && observedWindowCycleExceedsLimit(context.window_cycle_ticks)) {
         reportObservedWindowCycleLimit(context.window_cycle_ticks, logger, options.onNotMade);
     }
-    const definitions = fluid_setpoint ? [] : runnable(alternativeDefinitions(config, context, {}), options);
+    const definitions = fluid_setpoint ? [] : runnable(alternativeDefinitions(config, context, { explore_strategies: options.explore_strategies }), options);
     const shipped_first = definitions.filter(definition => !isExplored(definition.strategy) && !onlyWhenNeeded(definition, config, options.search_stage));
     const { first_run, deferred_lower } = splitLowerSwingDefinitions(config, shipped_first, options.search_stage);
     context.initial_task_ids = first_run.map(definition => definition.id);

@@ -78,7 +78,7 @@ export function finishedClock(
     /** A constructed schedule's margins belong to its windows, never to the planning history's windows. */
     constructed?: Pick<BlueprintGenerationResult, "random_margins">,
     /** How far the clock-only check goes, and who is given it (see checkedClock); the whole check by default */
-    check: Pick<NonNullable<Parameters<typeof checkedClock>[4]>, "through" | "onAsBuilt"> & { takt_hands?: boolean } = {},
+    check: Pick<NonNullable<Parameters<typeof checkedClock>[4]>, "through" | "onAsBuilt" | "verified"> & { takt_hands?: boolean } = {},
 ): BlueprintGenerationResult {
     // the windows carry the room for one hand themselves (see roundRobinPollingWindows); the clock names the belt they are made for
     const exported = clockOfPlan(made, { ...options, lane_hand_room: "always" });

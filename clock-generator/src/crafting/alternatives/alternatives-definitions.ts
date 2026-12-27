@@ -11,6 +11,9 @@ import { needsSampledCounterRecovery, withSampledCounterRecovery, type AsBuiltSt
 import { type DisturbanceTrialVerdict } from '../trial/disturbance-trial';
 import { chestDrillFallbackConfig, hasPlannedChestDrill } from '../generate/chest-drill-windows';
 import { delayedHandRoomTicks, fuelRoomTicks } from '../clock/clock';
+import { catalogRowOf } from '../clock/strategy-catalog';
+import { isExplored } from './explore';
+import { backwardSchedulingClocks } from '../candidates/backward-scheduling';
 import { timeDivisionWindowsClock } from '../candidates/time-division-windows';
 import { pitchPickupsClock } from '../candidates/pitch-pickups';
 import { canRoundRobinPollingShorten } from '../candidates/round-robin-polling';
@@ -188,7 +191,7 @@ export function alternativeDefinitions(
     let shared: AlternativeDefinition[] | undefined;
     let without_loop: AlternativeDefinition[] | undefined;
     let without_in_loop: AlternativeDefinition[] | undefined;
-    return definitions.map(definition => ({ ...definition, ...(definition.no_shared_windows !== true && { sharedWindows: () => {
+    const shipped = definitions.map(definition => ({ ...definition, ...(definition.no_shared_windows !== true && { sharedWindows: () => {
         shared ??= alternativeDefinitionsWithFuelHandRoom(config, context, { ...quiet, shared_windows: true });
         return shared.find(it => it.id === definition.id);
     } }), withoutLoopWindows: () => {
@@ -198,6 +201,24 @@ export function alternativeDefinitions(
         without_in_loop ??= alternativeDefinitionsWithFuelHandRoom(config, context, { ...quiet, loop_windows: "out-of-loop" });
         return without_in_loop.find(it => it.id === definition.id);
     } }));
+    // its windows are calculated as a whole, so no variant above applies to it
+    const is_offered = quiet.explore_strategies === true || !isExplored("backward_scheduling");
+    return with_chest_drill_fallbacks && is_offered ? [...shipped, backwardSchedulingDefinition(config, quiet)] : shipped;
+}
+
+
+
+const BACKWARD_SCHEDULING_ID = "backward-scheduling";
+
+/** Backward Scheduling, whose calculation makes several clocks. The clocks are calculated when it is run. */
+function backwardSchedulingDefinition(config: Config, options: GenerateClockOptions): AlternativeDefinition {
+    const label = nameOf("backward_scheduling");
+    const description = catalogRowOf({ id: "backward_scheduling", tuning_method: "calculated" }).definition;
+    const clocks = () => backwardSchedulingClocks(config, options).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => ({
+        id: index === 0 ? BACKWARD_SCHEDULING_ID : `${BACKWARD_SCHEDULING_ID}-${index + 1}`, label, description, strategy: "backward_scheduling",
+        clock_number: index + 1, ...(is_proven && { is_proven }), ...(planned_on !== undefined && { planned_on }), run,
+    }));
+    return { id: BACKWARD_SCHEDULING_ID, label, description, strategy: "backward_scheduling", clocks, run: () => clocks()[0].run() };
 }
 
 

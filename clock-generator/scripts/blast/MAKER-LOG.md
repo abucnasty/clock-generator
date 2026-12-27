@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-16`
+## Format `maker-log-17`
+
+`maker-log-17` adds the reason codes of Backward Scheduling: `no_whole_hand_period`, `copies_share_a_lane`, `open_kit`, `no_clock_proven`, `walk_limit` and `proven_not_stable`. An explore generation now gives the `not_made` events of its explored strategies. The other events of `maker-log-16` are as they were.
 
 `maker-log-16` adds the events `neighbour` and `neighbour_outcome` and one key of `seconds.makers`, `neighbour-clocks`. The other events of `maker-log-15` are as they were.
 
@@ -61,7 +63,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-16","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-17","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -458,6 +460,12 @@ The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test 
 | `metered_window_unproved` | `inserter`, `cause` (control, hand, shared_route, rotation, return, cycle_edge or overlap) | `not_made`: the metered enable window cannot be bounded for this route or turn placement |
 | `metered_plan_override` | `terminal_swing_count` (null for AUTO), `lcm` | `not_made`: an explicit planning setting lies outside the metered maker’s supported count or LCM |
 | `no_count_holds` | `swings_max` (the most output swings tried), `whole_counts` (the counts on which every taker moves whole hands and crafts), `as_built_refusals`, `margin_refusals` (the counts whose windows failed the as-built check, or the margin of a tick) | `not_made`: Round-Robin Polling with metered takers found no output swing count whose windows hold |
+| `no_whole_hand_period` | `cause` (`own_control`: the windows or the setting that the user gives an inserter do not fit; `calculation`: the plan cannot be calculated; `planning_run`: no planning run can be made on the window cycle), `inserter` (the one with that setting, else null) | `not_made`: Backward Scheduling found no clock in which every inserter moves whole hands. The log text of the generation has the error |
+| `copies_share_a_lane` | `copies`, `inserter` (one that takes from a lane) | `not_made`: Backward Scheduling makes no clock where the copies take from the same belt lane |
+| `open_kit` | `machine`, `item` (the ingredient, as name and quality), `inserter` (one that brings it) | `not_made`: a machine can stop with only a part of its ingredients while its output is less than a full hand |
+| `no_clock_proven` | `clocks_tried`, `walks`, `ticks` (of all walks through the build) | `not_made`: the calculation of Backward Scheduling accepted no clock |
+| `walk_limit` | `limit_ticks`, `walks`, `ticks` | `not_made`: the walks reached their limit of ticks before the calculation accepted a clock |
+| `proven_not_stable` | `window_cycle_ticks`, `verdict` | `not_made`: a clock that the calculation of Backward Scheduling accepted is listed, and its verdict is not `stable`. The event has the id of that clock's maker |
 | `planning_run_moved_nothing` | `window_cycle_ticks` (the ticks of the planning run's window cycle), `expected_items` (the output it was to move) | `not_made`: the planning run moved no item, so the clock exports no control |
 | `own_windows_closed` | `window_cycle_ticks` (the clock's window cycle) | `not_made`: no enable window that the user gives an inserter opens in the clock's window cycle |
 | `same_as_listed_clock` | none | `not_made`, `composition`: the clock made is one that is listed already |

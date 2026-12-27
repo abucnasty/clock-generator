@@ -17,7 +17,7 @@ import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledg
 import { inStagedSlot } from "../alternatives/staged-capture";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
-export const MAKER_LOG_FORMAT = "maker-log-16";
+export const MAKER_LOG_FORMAT = "maker-log-17";
 
 /** A reason as a code with numbers: the fields a code has are those `MAKER_REASON_CODES` lists for it */
 export interface MakerReason {
@@ -60,6 +60,13 @@ export const MAKER_REASON_CODES = {
     planning_run_moved_nothing: ["window_cycle_ticks", "expected_items"],
     // a clock in whose window cycle no enable window that the user gives an inserter opens
     own_windows_closed: ["window_cycle_ticks"],
+    // Backward Scheduling: why it made no clock, and a clock that its own calculation accepted and that is listed as another verdict than stable
+    no_whole_hand_period: ["cause", "inserter"],
+    copies_share_a_lane: ["copies", "inserter"],
+    open_kit: ["machine", "item", "inserter"],
+    no_clock_proven: ["clocks_tried", "walks", "ticks"],
+    walk_limit: ["limit_ticks", "walks", "ticks"],
+    proven_not_stable: ["window_cycle_ticks", "verdict"],
     // a clock, part or composition that was made and is not listed or taken
     not_stable: ["verdict"],
     margin_check: ["check", "shift_ticks", "group_size"],
@@ -90,8 +97,8 @@ export function reasonOf(code: MakerReasonCode, fields: Record<string, number | 
 export class CodedError extends Error {
     readonly reason: MakerReason;
 
-    constructor(message: string, reason: MakerReason) {
-        super(message);
+    constructor(message: string, reason: MakerReason, options?: ErrorOptions) {
+        super(message, options);
         this.reason = reason;
     }
 }

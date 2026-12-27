@@ -5,7 +5,7 @@ import { glossaryWithFocus } from './glossary';
 import { CHIP_SEPARATOR, clockChipsOf, distinctionsOf, familyCopyOf, fullClockName, pendingClockName, strategyNameOf, type NamedClock } from './strategyNames';
 
 const STRATEGIES: StrategyId[] = ['takt_batches', 'round_robin_polling', 'euclidean_swings', 'time_division_windows', 'time_study_windows', 'moved_output_swing',
-    'phase_shifted_batch', 'pitch_pickups', 'exhaust'];
+    'phase_shifted_batch', 'pitch_pickups', 'exhaust', 'backward_scheduling'];
 
 const plain = (output_swings = 2): ClockSettings => ({ output_count: { kind: 'output_swings', count: output_swings }, window_cycle: [], belt_pickups: [] });
 const strategy = (id: StrategyId, tuning_method: TuningMethod = 'calculated', settings: ClockSettings = plain()): ClockStrategy =>

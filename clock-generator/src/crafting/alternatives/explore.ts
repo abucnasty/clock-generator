@@ -33,6 +33,7 @@ export const STRATEGY_STATUS: Record<PrimaryStrategyId, "shipped"> & Record<Excl
     phase_shifted_batch: "shipped",
     pitch_pickups: "shipped",
     coordinated_sources: "shipped",
+    backward_scheduling: "explored",
 };
 
 /** Whether the strategy a definition stands for is explored (batched swings is Takt Batches or Round-Robin Polling, which are shipped) */
@@ -50,22 +51,30 @@ export interface ExploredClocks {
     beats_selection: boolean;
     /** The ids of the explored alternatives that made a clock a shipped run made too, so they have nothing to report */
     same_as_shipped: string[];
+    /** Why an explored strategy made no clock, or what is wrong with one that it made: the maker's id, the reason's code in the maker log and its sentence */
+    not_made: ExploredNotMade[];
+}
+
+export interface ExploredNotMade {
+    id: string;
+    code: string;
+    sentence: string;
 }
 
 /** The explored clocks of a generation: the best of the explored runs and whether it beats the clock the shipped runs selected */
 export function exploredClocksOf(
     selected: ClockAlternative | undefined,
     runs: (ClockAlternativeRun | null)[],
-    same_as_shipped: string[], model: PreferenceModel = openOrdinaryModel(),
+    same_as_shipped: string[], not_made: ExploredNotMade[], model: PreferenceModel = openOrdinaryModel(),
 ): ExploredClocks {
     const { alternatives, selected_index } = listWithModel(model, runs, it => it.ranking, true);
     if (alternatives.length === 0) {
-        return { alternatives, best_index: null, beats_selection: false, same_as_shipped };
+        return { alternatives, best_index: null, beats_selection: false, same_as_shipped, not_made };
     }
     // the same ranking the selection uses, with the shipped clock listed first so that a tie leaves it selected
     const beats_selection = selected === undefined || listWithModel(model, [
         { signature: "selected", alternatives: [selected] },
         { signature: "best", alternatives: [alternatives[selected_index]] },
     ], it => it.ranking).selected_index === 1;
-    return { alternatives, best_index: selected_index, beats_selection, same_as_shipped };
+    return { alternatives, best_index: selected_index, beats_selection, same_as_shipped, not_made };
 }
