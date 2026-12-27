@@ -39,7 +39,8 @@ hood, open half) are used here.
   already has for each kind and quality.
 - **The simulator's lane rule** (`LaneTraffic`) is the game's rule for a lane held as one transport line. On a straight line it reproduces the
   first hand of the `stack` runs on an empty lane, on a lane with a quarter or half of it taken and on a full lane. With three quarters taken it gives every tick and all but
-  one landing in 24 first hands. A turbo line that ends at the inserter stops the hand when the config states where the line ends. What stays different is on
+  one landing in 24 first hands. A turbo line that ends at the inserter stops the hand when the config states where the line ends.
+  At an underground entrance with a tunnel of two tiles or more, the output belt uses the ticks of two lines for a drop from beside or from upstream. What stays different is on
   [the simulator page](../simulator.md#what-stays-different-in-a-drop-onto-a-belt). Every kind but the stack inserter puts down one item a drop in the simulator too, at every belt stack size.
 
 Publishing remains on hold.

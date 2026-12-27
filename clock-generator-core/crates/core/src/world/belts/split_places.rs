@@ -58,6 +58,17 @@ const ENTRANCE_SIDE_LOAD: &[Shape] = &[
     (&[T(1)], Some(0)), (&[T(2)], Some(0)), (&[T(3)], Some(0)), (&[T(4)], Some(0)), (&[T(7)], Some(0)), (&[T(10)], Some(0)), (&[T(0), O, B], Some(2)),
 ];
 
+/// Whether an inserter's drop from beside or from upstream makes an entrance with so many free tiles stand apart from its tunnel: from the
+/// shortest length on that `ENTRANCE_DROP` has with that split. For 5, 7 and 10 free tiles, and for more than 10, no drop is recorded: that
+/// they split too is a conclusion, since every recorded length from the shortest on does. `split_places` does not use it and guesses none.
+pub(crate) fn drop_splits_entrance(free_tiles: i64) -> bool {
+    let split = |&(shape, split): &Shape| match (shape, split) {
+        (&[T(free)], Some(0)) => Some(free),
+        _ => None,
+    };
+    ENTRANCE_DROP.iter().filter_map(split).min().is_some_and(|shortest| free_tiles >= shortest)
+}
+
 /// A belt before its first tick, as the build has it
 pub(crate) struct Layout<'a> {
     pub(crate) lines: &'a [JoinLine],
@@ -113,6 +124,12 @@ impl Layout<'_> {
             },
             _ => Unclear,
         }
+    }
+
+    /// Whether a drop at `spot` of line `l` is at the edge of an entrance that it makes stand apart from its tunnel. A drop from downstream has
+    /// its spot further up the entrance's half. Not known, so false, for an entrance that a hand-written section states: `piece` has no tunnel for it
+    pub(crate) fn drops_apart(&self, l: usize, spot: i64) -> bool {
+        spot == 0 && self.lines[l].feeds.is_some_and(|tunnel| matches!(self.piece(&[l, tunnel], 0), I(free) if drop_splits_entrance(free)))
     }
 
     fn spots(&self, l: usize) -> impl Iterator<Item = i64> + '_ {
