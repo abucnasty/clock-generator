@@ -32,11 +32,12 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
     if ([...first].some(delivers)) return first;
 
     const lane_items = new Map(config.belts.map(belt => [EntityId.forBelt(belt.id).id, belt.lanes.flatMap(lane => lane.ingredient ?? [])]));
-    // what a chest gives of its own, and whether it gives on what is put into it: an infinity chest with rows does not
+    // what a chest gives of its own, and whether it gives on what is put into it: an infinity chest gives only what its rows supply
     const chests = new Map((config.chests ?? []).map(chest => {
-        const rows = chest.type === "infinity-chest" ? filterRowsOf(chest).map(row => row.item_name) : [];
+        const infinity = chest.type === "infinity-chest", rows = infinity ? filterRowsOf(chest) : [];
         const contents = "contents" in chest ? (chest.contents ?? []).map(content => content.item) : [];
-        return [EntityId.forChest(chest.id).id, { stock: [...rows, ...contents], passes_on: rows.length === 0 }] as const;
+        const stock = [...rows.filter(row => row.request_count > 0).map(row => row.item_name), ...contents];
+        return [EntityId.forChest(chest.id).id, { stock, passes_on: rows.length === 0 && !(infinity && chest.remove_unfiltered_items) }] as const;
     }));
     // what moves items: the inserters, and by their own ids the machines that place their results and the drills
     const placing = (id: string, target: { type: string; id: number }) => ({ id, from: id, to: endId(target), filters: {} });
@@ -48,10 +49,16 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
     type Move = typeof moves[number];
     const carries = ({ from, to, filters }: Move, item: ItemRef) => !filtersExclude(filters, item) && (!isMachine(to) || includes(takes(to), item))
         && (chests.has(from) || includes(lane_items.get(from) ?? makes(from), item));
-    /** The moves that bring `item` to a machine or a chest without the entities in `without`: from a chest only where it has the item or gets it */
-    const bringing = (to: string, item: ItemRef, without: ReadonlySet<string>, seen: readonly string[] = []): Move[] => seen.includes(to) ? []
-        : moves.filter(move => move.to === to && !without.has(move.id) && !without.has(move.from) && carries(move, item)
-            && (!chests.has(move.from) || includes(chests.get(move.from)!.stock, item) || bringing(move.from, item, without, [...seen, to]).length > 0));
+    /** The moves that bring `item` to a machine or a chest without the entities in `without`: from a chest only where it has the item or gets it from elsewhere than `to` */
+    const bringing = (to: string, item: ItemRef, without: ReadonlySet<string>): Move[] => {
+        const able = moves.filter(move => !without.has(move.id) && !without.has(move.from) && carries(move, item));
+        const having = new Set([...chests].filter(([id, { stock }]) => id !== to && includes(stock, item)).map(([id]) => id));
+        const fill = (move: Move) => { if (move.to !== to && chests.get(move.to)?.passes_on) having.add(move.to); };
+        for (const move of able) if (!chests.has(move.from)) fill(move);
+        // a set gives the chests added while it is read, so this goes on from chest to chest
+        for (const chest of having) for (const move of able) if (move.from === chest) fill(move);
+        return able.filter(move => move.to === to && (!chests.has(move.from) || having.has(move.from)));
+    };
     /** The moves that `item` takes from `first_move` on, through every chest that gives it on */
     const route = (first_move: Move, item: ItemRef) => {
         const taken = new Set([first_move].filter(move => carries(move, item)));

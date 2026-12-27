@@ -241,6 +241,26 @@ describe("the part copy of a build of two stages", () => {
         expect(partOf(config)).toEqual({ machines: [1], inserters: [1], chests: [] });
     });
 
+    it("counts only the rows of an infinity chest above 0 as a supply, and nothing that is put into the chest", () => {
+        // as above, but taker 2 also reaches machine 4 through a chest that gives no plates: chest 2 with a row that removes them, or chest 3 that removes all
+        const config = (plate_rows: object[], more: object[] = [], chests: object[] = []) => build([gears[0], machine(3, "inserter"), machine(4, "electronic-circuit")], [laneArm(1, "machine 1", 0.5),
+            laneArm(2, "machine 4", 4.5), shared_gears[0], plate_arms[0], arm(4, "machine 4", "machine 3"), arm(6, "chest 2", "machine 4"), outs[0], ...more],
+        [{ id: 2, type: "infinity-chest", item_filter: [{ item_name: n("copper-cable"), request_count: 100 }, ...plate_rows] }, ...chests], 1.5, { product: "inserter" });
+        const plate_row = (request_count: number) => [{ item_name: n("iron-plate"), request_count }];
+        const into = (chest: number) => arm(9, "chest 1", `chest ${chest}`);
+        expect(partOf(config(plate_row(100))).machines).toEqual([1, 3, 4]);
+        expect(partOf(config(plate_row(0))).machines).toEqual([1]);
+        expect(partOf(config(plate_row(0), [into(2)])).machines).toEqual([1]);
+        expect(partOf(config([], [into(3), arm(10, "chest 3", "machine 4")], [{ id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }])).machines).toEqual([1]);
+    });
+
+    it("follows a long row of chests with two inserters between each pair", () => {
+        const row = Array.from({ length: 30 }, (_, i) => i + 2);
+        const links = row.flatMap(id => [0, 100].map(more => arm(more + id + 10, id === 2 ? "chest 1" : `chest ${id - 1}`, `chest ${id}`)));
+        const config = build([...gears, ...belts], [...takers, ...gear_arms, arm(5, "chest 31", "machine 3"), plate_arms[1], ...outs, ...links], row.map(id => buffer(id, "iron-plate")));
+        expect(partOf(config).machines).toEqual([1, 3]);
+    });
+
     it("goes on through a machine that places its results into the next", () => {
         // recyclers 3 and 4 make plates of the gears for belt machines 5 and 6, which take their own gears from chest 2
         const recycler = (id: number, sink: End) => machine(id, "iron-gear-wheel-recycling", { prototype: "recycler", crafting_speed: 0.5, result_target: at(sink) });
