@@ -48,7 +48,7 @@ describe('a rocket silo that no drill fills and in which copper plates stay', ()
     it('says both, the own enable windows first, where these are too short in every clock', () => {
         const { selected, why_not_stable } = clocksOf(withOwnWindows(siloWithoutDrill(20), { 2: 10, 3: 10 }));
         expect(why_not_stable?.cause).toBe('nothing holds');
-        expect(why_not_stable?.message).toMatch(/ under the target\. Your own enable windows give [^.]* too little time in this clock\. In the [^.]*, and the target needs [\d.]+\. Deadlock risk: /);
+        expect(why_not_stable?.message).toMatch(/ under the target\. Your own enable windows give [^.]* too little time in this clock\. In one period of [^.]*, and the target needs [\d.]+\. Deadlock risk: /);
         expect(why_not_stable?.message).toContain(` ${UNTAKEN} Not made: `);
         const note = unstableNoteOf(selected)!;
         expect(note.own_windows_short).toMatch(/^Your own enable windows give /);

@@ -462,7 +462,7 @@ describe("a refused smaller Time Study", () => {
             expect(made.alternatives.some(clock => clock.maker === maker)).toBe(false);
             const refused = made.not_made.filter(row => row.id === maker);
             expect(refused).toHaveLength(1);
-            expect(log.mock.calls.filter(([line]) => String(line).includes("Time Study at 2 swings and a repeat of 5 output cycles could not be made"))).toHaveLength(1);
+            expect(log.mock.calls.filter(([line]) => String(line).includes("Time Study with 2 output swings in a row, 5 times a period, could not be made"))).toHaveLength(1);
             const emitted = events.filter(event => event.event === "not_made" && event.id === maker);
             expect(emitted).toEqual(log_enabled ? [expect.objectContaining({ reason: { code: "time_study_smaller_refused", terminal_swing_count: 2, lcm: 5, cause } })] : []);
             if (log_enabled) assertReasonCodesValid(events);
