@@ -40,6 +40,9 @@ it.each<[string, Config, Record<number, string>]>([
     // the chest's inserter keeps its even share of what the lane takes
     ["a car beside an inserter from a supply chest", gearsOntoExportBelt("car", 2, { inserters: [arm(4, "chest 4", "belt 1")] }),
         { ...through, 4: "1 iron-gear-wheel" }],
+    // inserter 5 puts gears of the belt back into the chest, where the machine's gears come from: no share changes
+    ["a buffer chest beside a supply chest, with gears put back into the buffer chest", gearsOntoExportBelt("buffer-chest", 2, { inserters: [arm(4, "chest 4", "belt 1"), arm(5, "belt 1", "chest 2")] }),
+        { ...through, 4: "1 iron-gear-wheel" }],
     ["a car beside sticks on the other lane", gearsOntoExportBelt("car", 2,
         { ...second_maker, inserters: [arm(4, "chest 1", "machine 2"), arm(5, "machine 2", "belt 1")] }), { ...through, ...stick_moves }],
     ["no chest beside sticks on the other lane", gearsOntoExportBelt(null, 2,

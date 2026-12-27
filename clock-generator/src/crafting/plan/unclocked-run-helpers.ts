@@ -9,6 +9,8 @@ import assert from '../../common/assert';
 import { corePrepare } from './core-check';
 import type { Config, EnableControlOverrideConfig } from '../../config';
 import { buildPlanOfConfig, ignoredLcmItemsOf } from './allocation';
+import { balanceBuildOf } from './balance';
+import { isInRing } from './balance-rings';
 import { assertLaneCapacity } from '../../config/lane-capacity-validator';
 import { InserterClock, clockWindowsOverWindowCycle, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters } from '../sequence/unplanned-inserter-clock';
 import { OpenRange } from '../../data-types';
@@ -172,7 +174,7 @@ export interface TransferPlan {
 /** The hands every inserter and drill moves per crafting cycle, and the cycles the clock needs to make them whole */
 export function transferPlanOf(config: Config, output_cycle_plan: OutputCyclePlan, entity_registry: ReadableEntityRegistry): TransferPlan {
     const swing_counts = output_cycle_plan.entity_transfer_map;
-    assertBeltFillersPlanned(entity_registry, swing_counts);
+    assertBeltFillersPlanned(config, entity_registry, swing_counts);
 
     const ignored = ignoredLcmItemsOf(output_cycle_plan);
     const ignored_ingredients = ignored.length > 0 ? ignored : undefined;
@@ -187,8 +189,8 @@ export function transferPlanOf(config: Config, output_cycle_plan: OutputCyclePla
 
 
 
-/** An inserter filling a belt nothing in the config empties has no rate to plan for */
-function assertBeltFillersPlanned(entity_registry: ReadableEntityRegistry, swing_counts: EntityTransferCountMap): void {
+/** An inserter filling a belt nothing in the config empties has no rate to plan for, nor has one that only passes items around a ring */
+function assertBeltFillersPlanned(config: Config, entity_registry: ReadableEntityRegistry, swing_counts: EntityTransferCountMap): void {
     for (const inserter of entity_registry.getAll().filter(Entity.isInserter)) {
         if (!EntityId.isBelt(inserter.sink.entity_id) || swing_counts.has(inserter.entity_id)) {
             continue;
@@ -197,6 +199,11 @@ function assertBeltFillersPlanned(entity_registry: ReadableEntityRegistry, swing
             continue;
         }
         const items = Array.from(inserter.filtered_items, item => itemLabel(item)).join(", ");
+        const { facts, graph } = balanceBuildOf(config);
+        if (isInRing(facts, graph, inserter.entity_id.id)) {
+            throw new Error(`Inserter ${inserter.entity_id.number} passes ${items} around a ring, and the clock generator cannot clock it there. `
+                + `Remove an inserter of that ring or let one drop into another place.`);
+        }
         throw new Error(
             `Inserter ${inserter.entity_id.number} puts ${items} onto belt ${inserter.sink.entity_id.number}, `
             + `but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.`

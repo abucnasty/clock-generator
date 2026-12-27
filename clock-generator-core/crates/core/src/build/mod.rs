@@ -1650,6 +1650,8 @@ impl Build {
                 .collect(),
             // Chest.isFinite: every chest but the infinity chest
             finite_chests: self.chests.iter().filter(|(_, c)| c.buffer.is_some() || c.slots.is_some()).map(|(_, c)| c.id.clone()).collect(),
+            infinity_gives: self.chests.iter().filter(|(_, c)| c.buffer.is_none() && c.slots.is_none())
+                .map(|(_, c)| (c.id.clone(), c.filters.iter().filter(|(_, count)| *count > 0.0).map(|(item, _)| item.clone()).collect())).collect(),
             // containerMeasureOf: the free slots (filter null; a blocked slot is neither free nor an item's own) and each
             // filtered item's own slots
             slot_chests: self
