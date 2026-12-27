@@ -325,3 +325,22 @@ fn the_two_neighbors_give_the_same_landings_as_the_whole_line() {
         assert_eq!(side_load_spot(point, head, &near), side_load_spot(point, head, &positions));
     }
 }
+
+/// As join-model.ts: the near gap behind a stack that a loader takes widens by the step that stack still goes
+#[test]
+fn a_near_stack_behind_one_that_a_loader_takes_falls_back() {
+    let mut line = new_line(400);
+    line.end = End::Loader;
+    for (id, position) in [(1, 40), (2, 76), (3, 200)] {
+        line.stacks.push(JoinStack { id, position });
+    }
+    let mut belt = OutputBelt {
+        closing: vec![], done: 0, resting: false, next_id: 4, put: vec![], put_cap: 0, order: vec![0], lines: vec![line], splitters: vec![],
+        drops: vec![], ends: Ends { loaders: vec![0], splits: vec![Some(vec![])].into(), ..Ends::default() }, hands: Default::default(),
+    };
+    let mut oracle = belt.clone();
+    belt.advance_to(1);
+    oracle.advance_tick_oracle(1);
+    assert_same(&belt, &oracle, 0);
+    assert_eq!(belt.lines[0].stacks.iter().map(|s| s.position).collect::<Vec<_>>(), [72, 168]);
+}

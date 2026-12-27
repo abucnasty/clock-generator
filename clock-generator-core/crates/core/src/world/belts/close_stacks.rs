@@ -13,7 +13,7 @@ use super::*;
 /// The piece falls into groups with a gap above GAP between them. While the front of a group moves, near gaps widen by at most its way:
 /// the stacks behind them fall back, up to the next such gap. Once it stands, they widen for the rest of the step, by no more than the
 /// gaps above GAP further back can still close: the stacks between go back. Without such a gap near stacks stay as they are.
-fn move_piece(stacks: &mut [JoinStack], step: i64, least: Option<i64>) {
+pub(super) fn move_piece(stacks: &mut [JoinStack], step: i64, least: Option<i64>) {
     // what the near gaps of the whole piece may still widen in this tick, the front one first
     let mut widening = step;
     // what the gaps above GAP behind the group can close
@@ -303,7 +303,8 @@ impl OutputBelt {
     fn unlike_line_by_line(&mut self, last: usize, places: &[i64]) -> bool {
         let line = &self.lines[last];
         let Some(front) = line.stacks.first() else { return true };
-        let free = front.position >= STEP || (line.end == End::Loader && front.position >= 0);
+        // line by line, the stack behind one that a loader takes in this tick sees none ahead of it
+        let free = front.position >= if line.end == End::Loader { LOADER_TAKE_POSITION + STEP } else { STEP };
         let waits = !free && front.position == 0 && line.side.is_some();
         if !(free || waits) {
             return true;
