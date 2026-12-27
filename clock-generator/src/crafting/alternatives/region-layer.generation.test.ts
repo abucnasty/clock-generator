@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives } from "./alternatives-plan";
 import { type ClockAlternativeContext, type ClockAlternativesResult } from "./alternatives-types";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import type { MakerLogEvent } from "../run-log/maker-log";
 import { quiet, withSearches } from "../generate-blueprint-test-helpers";
@@ -105,7 +107,7 @@ describe("the repeated groups of machines of a build", () => {
             .toEqual(["coordinated_sources_region", "64.00", 360]);
         // the build's own clock costs more
         const own = generated.alternatives.find(it => it.id === "coordinated_sources")!;
-        expect([own.verdict, own.assessment.wake_ups_per_minute, selected.assessment.wake_ups_per_minute]).toEqual(["stable", 1320, 600]);
+        expect([own.verdict, own.assessment.wake_ups_per_minute, selected.assessment.wake_ups_per_minute]).toEqual(["stable", 1360, 600]);
         expect(clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBe(600);
         expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
         expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks)).toBe(selected.deciders);
@@ -127,15 +129,27 @@ describe("the repeated groups of machines of a build", () => {
         for (const [from, to] of pairs) expect(windows[to], `${from} and ${to}`).toEqual(windows[from]);
     });
 
-    it("take one set of windows in the build's own clock: the copy step gives each arm its partner's", () => {
-        // the refusal of a copy that recovers slower is tested on the step itself (candidates/region-copies.test.ts)
+    it("keep their own windows in the build's own clock, where one group's windows on both are not better", () => {
+        // the other refusals are tested on the step itself (candidates/region-copies.test.ts)
         const own = generated.alternatives.find(it => it.id === "coordinated_sources")!.result;
-        for (const pair of [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16]]) {
+        for (const id of [1, 11, 2, 12, 3, 20, 4, 18, 5, 14, 6, 16]) {
+            expect(own.region_copies?.[`inserter:${id}`], `inserter ${id}`).toEqual({ kind: "retained", reason: "not_better" });
+        }
+        for (const id of [7, 8, 15]) expect(own.region_copies?.[`inserter:${id}`], `inserter ${id}`).toEqual({ kind: "retained", reason: "no_orbit" });
+    });
+
+    it("take one set of windows in the build's own clock where the copy step finds it better: each arm has its partner's", async () => {
+        const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        // before the tightening, which narrows the windows of each arm by itself
+        const { untightened } = captureTightenSelectedInput(() => generateClockAlternatives(config, { logger: quiet }));
+        expect(untightened?.id).toBe("coordinated_sources");
+        const own = untightened!.result;
+        for (const pair of [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16], [9, 17], [10, 21], [13, 19]]) {
             for (const id of pair) expect(own.region_copies?.[`inserter:${id}`]?.kind, `inserter ${id}`).toBe("copied");
             expect(own.clock_windows[`inserter:${pair[0]}`], `inserters ${pair}`).toEqual(own.clock_windows[`inserter:${pair[1]}`]);
         }
         for (const id of [7, 8, 15]) expect(own.region_copies?.[`inserter:${id}`], `inserter ${id}`).toEqual({ kind: "retained", reason: "no_orbit" });
-    });
+    }, 120_000);
 
     it("give the notice of joined groups on no clock: the groups are found", () => {
         expect(generated.alternatives.flatMap(it => it.insights).filter(it => it.id.startsWith("repeated-groups-joined"))).toEqual([]);
