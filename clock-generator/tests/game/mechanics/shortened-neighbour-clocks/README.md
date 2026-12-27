@@ -7,7 +7,7 @@ recordings without the game.
 
 | Test | Build | Copies in the game |
 | --- | --- | --- |
-| `processing-unit` | processing units with a circuit export, one run for the build as it is and with backed-up belts | the whole build |
+| `processing-unit` | processing units with a circuit export, one run for the build as it is and under backpressure | the whole build |
 | `military-science` | military science with grenades, with losses | all 5 |
 | `military-science-scaffold` | the same build without losses, each copy and each row of output inserters | all 5 |
 | `logistic-science` | logistic science with direct insertion | 1 of 6 |

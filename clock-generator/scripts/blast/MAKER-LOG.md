@@ -237,14 +237,14 @@ A way that failed its margin check before it was offered is a `refused` part of 
 {"job":"config-ACCUMULATOR_320","event":"part","part":"takt_batches_observed_swings_2","kind":"clock","window_cycle_ticks":972,"wake_ups":null,"verdict":"unstable","outcome":"excluded","reasons":[{"code":"not_stable","verdict":"unstable"}]}
 ```
 
-### `neighbour`, `neighbour_outcome`: the settings next to the end of Coordinated Sources
+### `neighbour`, `neighbour_outcome`: the settings next to those where Coordinated Sources stopped
 
 After the check of the selected clock, the generator shortens the enable windows of the clocks next to the settings Coordinated Sources ended on
 ([Clock candidates](../../docs/clock-candidates.md#coordinated-sources)). `neighbour` is one for each clock it tried, in the order it made them:
 
 | Field | Meaning |
 | --- | --- |
-| `source`, `part` | the source whose setting is another, and the part that gives it; both null for the end itself |
+| `source`, `part` | the source whose setting is another, and the part that gives it; both null for the clock where the search stopped |
 | `count`, `wake_ups` | the wakeups a minute before and after its windows were shortened; `wake_ups` is null where it was dropped before that |
 | `outcome`, `reason` | `made`, or `dropped` with the code of the check that refused it |
 

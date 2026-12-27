@@ -99,7 +99,7 @@ when the selected clock is settled, the generator also shortens clocks next to t
 
 - **Two neighbours.** A neighbour has another setting for exactly one source. The generator takes the two with the fewest wakeups before
   the shortening among those that hold the long run. Of equals it takes the first in the order of the sources, then of their settings.
-- **The end of the search itself**, only when another strategy has the selected clock and its windows were not those of the end.
+- **The clock where the search stopped**, only when another strategy has the selected clock and that clock has other windows.
 
 Each must pass the checks that the search makes of a setting it takes. A clock that fails is not shortened, and no third neighbour takes
 its place. The others first go through the same steps as the clock of the search, such as the windows of metered inputs
