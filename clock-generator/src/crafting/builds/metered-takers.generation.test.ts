@@ -157,20 +157,30 @@ const TAKER_OF: Record<number, number> = { 2: 5, 3: 6, 10: 9 };
 type Ranges = { start: number; end: number }[];
 const ticksOf = (ranges: Ranges) => new Set(ranges.flatMap(range => Array.from({ length: range.end - range.start + 1 }, (_, i) => range.start + i)));
 
-// One foundry of that build with its three assemblers (tests/configs/foundry-takers.ts), 48 packs a second. No clock made before Round-Robin
-// Polling with metered takers is stable. The worker's runs before the composition are made once, and each case composes them again.
+// One foundry of that build with its three assemblers (tests/configs/foundry-takers.ts), 48 packs a second. The worker's runs before the
+// composition are made once, and each case composes them again.
 describe("the clocks made after Round-Robin Polling with metered takers, on one foundry that feeds three assemblers", () => {
-    let configuration: Config;
-    let generated: ClockAlternativesResult;
-    let worker: { runs: (ClockAlternativeRun | null)[]; input: ReturnType<typeof coordinatedSourcesInputOf> };
-    beforeAll(async () => {
-        configuration = await oneFoundry();
-        generated = generateClockAlternatives(configuration, { logger: quiet });
+    interface Worker { configuration: Config; runs: (ClockAlternativeRun | null)[]; input: ReturnType<typeof coordinatedSourcesInputOf> }
+    function workerOf(configuration: Config, left_out: readonly string[] = []): Worker {
         const plan = planClockAlternatives(configuration, { logger: quiet });
-        const runs = [plan.primary, ...plan.tasks.filter(task => !task.coordinated_sources && !task.explored)
+        expect(plan.tasks.map(task => task.id)).toEqual(expect.arrayContaining([...left_out]));
+        const runs = [plan.primary, ...plan.tasks.filter(task => !task.coordinated_sources && !task.explored && !left_out.includes(task.id))
             .map(task => runClockAlternativeTask(configuration, plan.context, task.id, { logger: quiet }))];
         const before = combineClockAlternativeRuns(runs, alternative => alternative.ranking);
-        worker = { runs, input: coordinatedSourcesInputOf(runs, before.order.map(index => before.alternatives[index].id)) };
+        return { configuration, runs, input: coordinatedSourcesInputOf(runs, before.order.map(index => before.alternatives[index].id)) };
+    }
+    let configuration: Config;
+    let worker: Worker;
+    // Faster assemblers, on which the whole generation selects the clock composed from the metered turns.
+    let fast: Config;
+    let generated: ClockAlternativesResult;
+    beforeAll(async () => {
+        configuration = await oneFoundry();
+        // The cases test the steps of the composition from the metered turns. A generation makes those turns only while no clock is stable, and
+        // these two tasks each make a stable clock of this build with fewer wake-ups than the composed one, which would be selected instead.
+        worker = workerOf(configuration, ["derived", "uneven-output"]);
+        fast = await oneFoundry({ assembler_speed: 80 });
+        generated = generateClockAlternatives(fast, { logger: quiet });
     });
     const selectedOf = (result: Pick<ClockAlternativesResult, "alternatives" | "selected_index">) => result.alternatives[result.selected_index];
 
@@ -193,7 +203,13 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
             expect(width, `inserter ${id}`).toBeGreaterThan(0);
             expect(width, `inserter ${id}`).toBeLessThan(360);
         }
-        checkScienceExport(configuration, clock, [...SCIENCE_OUTPUTS, ...BELT_INPUTS]);
+        checkScienceExport(fast, clock, [...SCIENCE_OUTPUTS, ...BELT_INPUTS]);
+    });
+
+    it("recommends a stable clock with at most 840 wake-ups a minute where clocks made before the metered turns are stable", () => {
+        const { verdict, assessment, result } = selectedOf(generateClockAlternatives(configuration, { logger: quiet }));
+        expect([verdict, assessment.items_per_second.toFixed(2)]).toEqual(["stable", "48.00"]);
+        expect(wakeUpsOf(result)).toBeLessThanOrEqual(840);
     });
 
     type Proposed = { proposals: { form: string; changes: Record<string, Ranges> }[] };
@@ -202,7 +218,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
     /** What a case makes of the proposals of the three steps, and whether the belt-fed inputs come to the composition always enabled */
     interface Case { outputs?: (it: OutputProposals) => OutputProposals; inputs?: (it: Proposed) => Proposed; staggers?: (it: StaggerProposals) => StaggerProposals; open_inputs?: boolean }
     /** The composition from the worker's runs, with the proposals of its steps altered where the composition reads them (in dist/, as the engine runs) */
-    function compose({ outputs, inputs, staggers, open_inputs = false }: Case = {}) {
+    function compose({ outputs, inputs, staggers, open_inputs = false }: Case = {}, { configuration, runs, input: worker_input } = worker) {
         const step = (file: string) => createRequire(__filename)(path.join(__dirname, "..", "..", "..", "dist", "crafting", "candidates", file));
         const proposed = { outputs: [] as OutputProposals[], inputs: [] as Proposed[], staggers: [] as StaggerProposals[] };
         const altered = <T>(file: string, name: string, seen: T[], alter: (it: T) => T = it => it) => {
@@ -217,13 +233,13 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
         const spies = [altered("metered-output-windows.js", "meteredOutputWindows", proposed.outputs, outputs),
             altered("metered-input-windows.js", "meteredInputWindows", proposed.inputs, inputs),
             altered("staggered-input-windows.js", "staggeredInputWindows", proposed.staggers, staggers)];
-        const input = structuredClone(worker.input);
+        const input = structuredClone(worker_input);
         if (open_inputs) {
             for (const part of input.parts) for (const id of BELT_INPUTS) part.windows[`inserter:${id}`] = [{ start: 0, end: part.window_cycle_ticks - 1 }];
         }
         try {
             const composed = runCoordinatedSourcesTask(configuration, input, { logger: quiet });
-            return { selected: selectedOf(combineClockAlternativeRuns([...worker.runs, composed], alternative => alternative.ranking)), proposed };
+            return { selected: selectedOf(combineClockAlternativeRuns([...runs, composed], alternative => alternative.ranking)), proposed };
         } finally {
             for (const spy of spies) spy.mockRestore();
         }
@@ -256,8 +272,10 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
             expect(selected.result.clock_windows[`inserter:${id}`]).toEqual([0, 120, 240].map(turn => ({ start: first + turn, end: first + turn + 1 })));
         }
         // the tightening of a generation moves the starts and ends of these windows, not the turns
-        const whole = selectedOf(generated).result;
-        for (const id of [5, 6, 9, ...SCIENCE_OUTPUTS]) expect(whole.clock_windows[`inserter:${id}`]).toEqual(selected.result.clock_windows[`inserter:${id}`]);
+        const whole = selectedOf(generated);
+        const { selected: composed } = compose({}, workerOf(fast));
+        expect([whole.id, composed.id]).toEqual(["coordinated_sources", "coordinated_sources"]);
+        for (const id of [5, 6, 9, ...SCIENCE_OUTPUTS]) expect(whole.result.clock_windows[`inserter:${id}`]).toEqual(composed.result.clock_windows[`inserter:${id}`]);
         checkScienceExport(configuration, selected.result, SCIENCE_OUTPUTS);
     });
 
