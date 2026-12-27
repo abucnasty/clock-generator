@@ -47,15 +47,15 @@ describe("a lane with stacks nearer than a gap", () => {
 
     // no recording shows a near stack behind one that a loader takes, so that tick is as without the rule for near stacks
     test("lets the stack behind one that a loader takes move line by line", () => {
-        const put_ons = (...positions: number[]) => positions.map(position => ({ line: "a", position, time: "before-movement" as const }));
+        const putOns = (...positions: number[]) => positions.map(position => ({ line: "a", position, time: "before-movement" as const }));
         const open = new JoinModel({ lines: [{ id: "a", length: 400, end: "loader" }] });
-        open.tick({ put_ons: put_ons(40, 76, 200) });
+        open.tick({ put_ons: putOns(40, 76, 200) });
         expect(open.positionsOn("a")).toEqual([44, 168]);
 
         // a shut loader that opens takes its front stack at the end of the tick
         const opening = new JoinModel({ lines: [{ id: "a", length: 400, end: "shut" }] });
         opening.changeEnd({ line: "a", end: "loader" });
-        opening.tick({ put_ons: put_ons(0, 53, 200) });
+        opening.tick({ put_ons: putOns(0, 53, 200) });
         expect(opening.positionsOn("a")).toEqual([53, 168]);
     });
 

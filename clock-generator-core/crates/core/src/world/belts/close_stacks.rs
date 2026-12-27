@@ -507,14 +507,18 @@ impl OutputBelt {
         if self.places_of(last).is_none() {
             return true;
         }
-        let mut at = self.last_line(receiver);
-        loop {
-            if !self.lines[at].stacks.is_empty() || self.put.iter().any(|p| p.0 == at) {
-                return false;
-            }
-            let Some(&up) = self.lines[at].ups.first() else { return true };
-            at = up;
-        }
+        // from the receiver on, not back from its last line: another line can feed the same one
+        !std::iter::successors(self.lines[receiver].feeds, |&l| self.lines[l].feeds).any(|l| self.holds_a_stack(l)) && !self.holds_a_stack_up_to(receiver)
+    }
+
+    /// Whether a stack stands on `line` or was put on it in this tick
+    fn holds_a_stack(&self, line: usize) -> bool {
+        !self.lines[line].stacks.is_empty() || self.put.iter().any(|p| p.0 == line)
+    }
+
+    /// The same for `line` and every line that leads to it in-line
+    fn holds_a_stack_up_to(&self, line: usize) -> bool {
+        self.holds_a_stack(line) || self.lines[line].ups.iter().any(|&up| self.holds_a_stack_up_to(up))
     }
 }
 

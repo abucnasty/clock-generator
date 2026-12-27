@@ -338,11 +338,15 @@ fn the_two_neighbors_give_the_same_landings_as_the_whole_line() {
     }
 }
 
+fn belt_of(lines: Vec<JoinLine>, order: Vec<usize>, ends: Ends) -> OutputBelt {
+    OutputBelt {
+        closing: vec![], done: 0, resting: false, next_id: 100, put: vec![], put_cap: 0, order, lines, splitters: vec![], drops: vec![], ends, hands: Default::default(),
+    }
+}
+
 /// A belt of these lines, moved one tick by the engine and by the tick model
 fn after_a_tick(lines: Vec<JoinLine>, order: Vec<usize>, ends: Ends) -> OutputBelt {
-    let mut belt = OutputBelt {
-        closing: vec![], done: 0, resting: false, next_id: 100, put: vec![], put_cap: 0, order, lines, splitters: vec![], drops: vec![], ends, hands: Default::default(),
-    };
+    let mut belt = belt_of(lines, order, ends);
     let mut oracle = belt.clone();
     belt.advance_to(1);
     oracle.advance_tick_oracle(1);
@@ -393,6 +397,46 @@ fn a_lane_that_moves_by_its_pieces_leaves_the_next_feeder_to_move() {
     assert_eq!(positions(&belt, 3), [128]);
     assert_eq!(positions(&belt, 1), [56]);
     assert_eq!(positions(&belt, 2), [43]);
+}
+
+/// Whether a drop lands before a side load behind a stack near the lane's end, with one stack elsewhere: on line `at`, there already or put
+/// there in this tick. Lines 1 and 3 feed line 0, in the order `ups`; line 4 and 5 feed line 1, which takes the side load of line 2
+fn lands_with_a_stack_on(at: Option<usize>, put: bool, ups: [usize; 2], before: [usize; 2]) -> bool {
+    let mut lines: Vec<_> = [256, 256, 106, 256, 256, 256].into_iter().map(new_line).collect();
+    lines[0].end = End::Shut;
+    lines[0].ups = ups.to_vec();
+    lines[1].ups = before.to_vec();
+    for (line, next) in [(1, 0), (3, 0), (4, 1), (5, 1)] {
+        lines[line].feeds = Some(next);
+    }
+    lines[1].senders = vec![2];
+    lines[2].side = Some((1, 67));
+    put_all(&mut lines[2], &[60]);
+    if let (Some(at), false) = (at, put) {
+        put_all(&mut lines[at], &[160]);
+    }
+    let mut belt = belt_of(lines, vec![0, 1, 2, 3, 4, 5], Ends { splits: vec![None, None, Some(vec![]), None, None, None].into(), ..Ends::default() });
+    belt.drops = vec![(0, 2, 53)];
+    if let (Some(at), true) = (at, put) {
+        belt.put.push((at, 160));
+    }
+    belt.has_room(0, 0)
+}
+
+/// The drop asks for a stack on the lane it side-loads onto: the receiver, the lines after it and all before it, in whatever order they
+/// are listed. Another feeder of a line after the receiver is not on that lane
+#[test]
+fn a_drop_before_a_side_load_looks_at_the_lane_that_takes_it() {
+    for ups in [[1, 3], [3, 1]] {
+        for before in [[4, 5], [5, 4]] {
+            assert!(!lands_with_a_stack_on(None, false, ups, before));
+            for put in [false, true] {
+                for (at, lands) in [(0, true), (1, true), (3, false), (4, true), (5, true)] {
+                    assert_eq!(lands_with_a_stack_on(Some(at), put, ups, before), lands, "line {at}, put {put}, feeders {ups:?} and {before:?}");
+                }
+            }
+        }
+    }
 }
 
 /// The last lines of the lanes that the next tick may move otherwise than line by line: two stacks nearer than a gap in one piece of a
