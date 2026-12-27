@@ -499,7 +499,7 @@ describe("the judge's runs of the copies made of hands given through the run sea
      * The runs of `config`: each output inserter of each copy puts down whole hands evenly over the judged span, as many as
      * its target less `placed` hands behind (by copy and inserter, "copy/inserter"; else on target). With the lines, the last
      * `queued(window_cycles)` hands of copy 1's inserter 4 stand held at its merge past the span's end. The run without the
-     * lines puts down `reference` hands behind.
+     * lines puts down `reference` hands behind. Before the judged span each is on target, as a run counts from its first tick.
      */
     const seamRunsOf = (config: Config, spec: { placed?: Record<string, number>; reference?: Record<string, number>; queued: (window_cycles: number) => number }): SeamRuns => {
         const rates = targetRatesOf(config, ladderInputsOf(config, windows, WINDOW_CYCLE).ends!)!;
@@ -510,7 +510,7 @@ describe("the judge's runs of the copies made of hands given through the run sea
         };
         const made = (lines: boolean, _window_cycles: number, from: number, to: number): CopyMade[] => [0, 1].flatMap(copy => OUTPUTS.map(id => {
             const behind = (lines ? spec.placed : spec.reference)?.[`${copy + 1}/${id}`] ?? 0;
-            return { copy, kind: "output_inserter" as const, id, counts: putsOf(copy, id, behind, from, to).map(tick => ({ tick, amount: rates.output_inserters.get(id)!.hand })) };
+            return { copy, kind: "output_inserter" as const, id, counts: [...putsOf(copy, id, 0, 0, from), ...putsOf(copy, id, behind, from, to)].map(tick => ({ tick, amount: rates.output_inserters.get(id)!.hand })) };
         }));
         const member = (window_cycles: number, from: number, to: number) => {
             const queued = putsOf(0, 4, spec.placed?.["1/4"] ?? 0, from, to).slice(-spec.queued(window_cycles));
