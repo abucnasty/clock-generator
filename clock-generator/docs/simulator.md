@@ -327,10 +327,10 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
   a stack can go back for that. It does this only on lanes whose split places are known. Every other lane moves line by
   line, where no stack goes back, so it can hold one stack more than in the game.
 - Close stacks at a splitter's input are not recorded. A lane that ends there moves line by line.
-- A hand that drops near the end of a lane that side-loads waits for a stack just behind its drop spot as long as the
-  receiving belt has never held a stack. This is recorded. What the hand does when that belt has run empty again is not
-  recorded. The simulator lets it wait there too. On a lane whose split places are not known the hand always waits
-  for that stack.
+- A hand that drops just before the place where its lane side-loads waits for a stack just behind its drop spot as long
+  as the receiving belt has never held a stack. This is recorded. What the hand does when that belt has run empty again
+  is not recorded. The simulator lets it wait there too. On a lane whose split places are not known the hand always
+  waits for that stack.
 - The split places are recorded on turbo belts only.
 
 To share this queue between output inserters, give every sink on that belt a `drop`, for example
