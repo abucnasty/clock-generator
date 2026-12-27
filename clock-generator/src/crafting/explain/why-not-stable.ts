@@ -24,6 +24,9 @@ import { itemLabel } from "../../data/item-ref";
 import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
 import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
 import { capitalized, theName } from "../names/entity-name";
+import { theMachine } from "../names/machine-name";
+import { unitOf } from "./refused-clock";
+import type { TargetCounts } from "../../config";
 import type { ClockBelt } from "../clock/clock";
 import type { ExportShortfall } from "../trial/export-delivery";
 import type { ResultsTaken } from "./results-taken";
@@ -81,7 +84,7 @@ export interface WhyNotStableClock {
     stable_above_target?: boolean;
     /** The clock's whole ranking, as the selection reads it; absent from a clock made without it, which reads as one with enable windows */
     ranking?: ClockRanking;
-    assessment: Pick<ClockAssessment, "holds" | "items_per_second" | "shared_lane_losses"> & {
+    assessment: Pick<ClockAssessment, "holds" | "items_per_second" | "shared_lane_losses" | "product_kind"> & {
         disturbance_trial: (Pick<DisturbanceTrialVerdict, "survives" | "broken_by" | "not_tried" | "trial_counts">
             & { on_copies?: Pick<CopiesTrialVerdict, "trial_counts"> }) | null;
     };
@@ -170,10 +173,11 @@ function shortfallOf(clock: WhyNotStableClock): string {
     if (output === undefined) {
         return "";
     }
+    const unit = unitOf(clock.assessment.product_kind);
     if (output.repeat_window_cycles !== undefined && output.repeat_window_cycles > 1 && output.repeat_output_items !== undefined) {
-        return `${output.repeat_output_items} of ${clock.expected_output_items * output.repeat_window_cycles} items over ${output.repeat_window_cycles} window cycles`;
+        return `${output.repeat_output_items} of ${clock.expected_output_items * output.repeat_window_cycles} ${unit} over ${output.repeat_window_cycles} window cycles`;
     }
-    return `${figure(output.items)} of ${clock.expected_output_items} items a window cycle`;
+    return `${figure(output.items)} of ${clock.expected_output_items} ${unit} a window cycle`;
 }
 
 /** What the config says of its target, which every clock of a generation shares */
@@ -181,6 +185,8 @@ export interface WhyNotStableBuild {
     /** The target over all copies, as the clocks' rates are */
     target_items_per_second: number;
     target_rate_text?: string;
+    /** Whether the target counts the item made or destroyed; a build without it reads as one that destroys */
+    counts?: TargetCounts;
     not_made: readonly NotMadeClock[];
     /**
      * The names a sentence gives the build's belts, inserters and chests, by entity id ("inserter:3"): by their items, in
@@ -243,18 +249,21 @@ function fellShort(trial: WhyNotStableClock["assessment"]["disturbance_trial"]):
     return counts.length === 0 || counts.some(count => count.first_not_recovered.over !== true);
 }
 
+/** The window cycles the machine takes to make up one window cycle of crafting at its spare ticks a window cycle */
+const makeUpWindowCycles = (spare: SpareTime) => spare.spare_ticks > 0 ? spare.working_ticks / spare.spare_ticks : Infinity;
+
+/** Whether the machine makes up one window cycle of crafting within the window cycles a build is given to get back after a loss */
+const makesUpInTime = (spare: SpareTime) => makeUpWindowCycles(spare) <= spare.recovery_window_cycles;
+
 /**
- * The spare-time sentence, when the trials that broke the clock fell short (fellShort) and making up one window cycle of crafting
- * at the machine's spare ticks a window cycle takes it more window cycles than a build is given to get back after a loss
+ * The spare-time sentence, when the trials that broke the clock fell short (fellShort) and the machine does not make up one
+ * window cycle of crafting in time (makesUpInTime)
  */
 function spareTimeSentence(spare: SpareTime | null, fell_short: boolean): string {
-    if (spare === null || !fell_short) {
+    if (spare === null || !fell_short || makesUpInTime(spare)) {
         return "";
     }
-    const make_up_window_cycles = spare.spare_ticks > 0 ? spare.working_ticks / spare.spare_ticks : Infinity;
-    if (make_up_window_cycles <= spare.recovery_window_cycles) {
-        return "";
-    }
+    const make_up_window_cycles = makeUpWindowCycles(spare);
     const ticks = figure(spare.spare_ticks);
     const window_cycles = Number.isFinite(make_up_window_cycles) ? `${Math.ceil(make_up_window_cycles)} window cycles` : "forever";
     return ` ${spare.machine.charAt(0).toUpperCase()}${spare.machine.slice(1)} crafts ${figure(spare.working_ticks)} ticks of a window cycle and has ${ticks} ${ticks === "1" ? "tick" : "ticks"} `
@@ -262,14 +271,21 @@ function spareTimeSentence(spare: SpareTime | null, fell_short: boolean): string
         + "go back to its rate. That is too little to make up what it lost.";
 }
 
+/**
+ * A buffer or a faster machine is advised only where the clock is known not to get back, fell short, and its tightest machine is
+ * not known to make up a window cycle in time: more to craft with does not help a clock that puts down too much
+ */
 function noRecovery(clock: WhyNotStableClock): WhyNotStable {
-    const broken_by = clock.assessment.disturbance_trial?.broken_by ?? [];
+    const { spare_time, assessment: { disturbance_trial } } = clock;
+    const broken_by = disturbance_trial?.broken_by ?? [];
+    const fell_short = fellShort(disturbance_trial);
+    const more_capacity_helps = broken_by.length > 0 && fell_short && !(spare_time !== null && makesUpInTime(spare_time));
     const losses = broken_by.length > 0 ? `does not go back to it by itself after ${lossList(broken_by)}.`
         : "was off its expected output in the run the loss trials are made on, so whether it goes back to it by itself after a supply stop or an output blockage is not known.";
     return {
         cause: "no recovery",
-        message: `The recommended clock (${clock.label}) holds the setpoint, but ${losses}${notTriedSentence(clock.assessment.disturbance_trial?.not_tried)}${spareTimeSentence(clock.spare_time, fellShort(clock.assessment.disturbance_trial))}`
-            + " A buffer, or a faster machine, lets it catch up.",
+        message: `The recommended clock (${clock.label}) holds the setpoint, but ${losses}${notTriedSentence(disturbance_trial?.not_tried)}${spareTimeSentence(spare_time, fell_short)}`
+            + (more_capacity_helps ? " A buffer, or a faster machine, lets it catch up." : ""),
     };
 }
 
@@ -383,7 +399,7 @@ function exportBeltShort(clock: WhyNotStableClock, at_target: boolean, build: Wh
  * took 52 of the 107 holmium ore the crafts gave." A result made before the machine's name was kept names it by its number.
  */
 function resultsTakenSentences(taken: ResultsTaken, build: WhyNotStableBuild): string[] {
-    const machine = taken.machine_name !== undefined ? `The ${taken.machine_name}` : taken.machine_id.replace(/^machine:/, "Machine ");
+    const machine = taken.machine_name !== undefined ? capitalized(theMachine(taken.machine_name)) : taken.machine_id.replace(/^machine:/, "Machine ");
     return [
         ...(taken.waiting_ticks > 0 ? [`${machine} waited ${count(taken.waiting_ticks)} ticks with a result its container had no room for.`] : []),
         ...taken.takers.filter(it => it.short).map(it => capitalized(`${insertersNamed(it.inserter_ids, build)} took `
@@ -392,7 +408,7 @@ function resultsTakenSentences(taken: ResultsTaken, build: WhyNotStableBuild): s
 }
 
 /**
- * The failing clock brings in the target, and the results of a machine that places them into a container were not all
+ * The failing clock brings in the target (or makes it, where the build counts what it makes), and the results of a machine that places them into a container were not all
  * taken out as they came: the container fills up in the end, whatever the rate says now
  */
 function resultsNotTaken(clock: WhyNotStableClock, at_target: boolean, build: WhyNotStableBuild): WhyNotStable | null {
@@ -402,7 +418,7 @@ function resultsNotTaken(clock: WhyNotStableClock, at_target: boolean, build: Wh
     }
     return {
         cause: "results not taken out",
-        message: `The recommended clock (${clock.label}) brings in ${figure(clock.assessment.items_per_second)} a second, but its results are not all `
+        message: `The recommended clock (${clock.label}) ${build.counts === "made" ? "makes" : "brings in"} ${figure(clock.assessment.items_per_second)} a second, but its results are not all `
             + `taken out as they come: ${sentences.join(" ")}`,
     };
 }

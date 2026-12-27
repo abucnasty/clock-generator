@@ -370,7 +370,7 @@ swing from machine to machine is 8 ticks for a legendary stack inserter, 24 for 
 normal inserter. Belt pickup supports recorded combinations of electric inserter kind, quality, hand, belt tier, stack
 size, pickup layout and lane use. The legendary stack inserter also keeps its earlier belt pickup support. Pickups
 outside the timing measurements that the generator can run appear as warnings in the log, clock insights and the
-web form's Build check. [Game data and scope](docs/game-data-and-scope.md)
+web form's Build check. [Pickups from a belt](docs/game-data-and-scope.md#pickups-from-a-belt)
 
 Basic, fast, long-handed and bulk inserters swing with part of a hand and drop one item at a time onto a belt.
 Stack inserters wait for a full hand and can drop stacks. See the single-copy belt-to-belt samples for
@@ -435,7 +435,11 @@ leave the filters empty and enable `remove_unfiltered_items`:
 { "type": "infinity-chest", "id": 1, "item_filter": [], "remove_unfiltered_items": true }
 ```
 
-With filters and removal enabled, configured items remain constant supplies and other incoming items are discarded.
+To remove one item only, give it a filter with a `request_count` of 0. The chest then takes this item away and supplies
+none.
+
+With filters and removal enabled, configured items with a `request_count` above 0 remain constant supplies and other
+incoming items are discarded.
 With removal omitted or false, the existing filtered-supply model is unchanged; unfiltered items are not accepted,
 except from a belt pickup. The model does not implement Factorio's separate at-least/at-most filter modes. An empty
 receiving chest with removal disabled produces a configuration error instead of a failed simulation, except where a belt
@@ -582,11 +586,11 @@ You can override the automatic enable control logic for individual inserters and
 | `AUTO` | Use automatic control logic (default behavior) |
 | `ALWAYS` | Entity is always enabled, and gets no combinator in the blueprint |
 | `CLOCKED` | Entity is enabled during specified tick ranges |
-| `CONDITIONAL` | Entity is enabled while a rule set (`rule_set`, with an optional `latch`) holds |
+| `CONDITIONAL` | Entity is enabled while a rule set (`rule_set`, with an optional `latch`) holds. Conditional rules are not supported. |
 
 #### Inserter Override Example
 
-Both overrides are optional; `window_cycle_ticks` defaults to the output cycle duration.
+Both overrides are optional; `window_cycle_ticks` defaults to the window cycle of each clock.
 
 ```json
 {
@@ -634,7 +638,10 @@ Both overrides are optional; `window_cycle_ticks` defaults to the output cycle d
 **CLOCKED**: The entity is enabled only during specified tick ranges within the window cycle. Each range has:
 - `start`: The tick when the entity becomes enabled (inclusive)
 - `end`: The tick when the entity becomes disabled (inclusive)
-- `window_cycle_ticks` (optional): The window cycle time in ticks. If not specified, uses the output cycle duration.
+- `window_cycle_ticks` (optional): The window cycle time in ticks. If not specified, uses the window cycle of each clock.
+
+Every clock enables the entity in exactly these windows, in its checks and in its blueprint, and no search changes them. A clock that
+does not hold with them is listed as unstable. A build with windows that can never open is refused.
 
 For a moving belt input, set `pickup_length` on the inserter's `source`: `1` for the exposed line on a straight
 belt or `0.5` at either underground endpoint. Sidecar exports this automatically for inserters beside those

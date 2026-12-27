@@ -93,7 +93,7 @@ The engine supplies the value of an omitted field with a default.
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges` | array (at least 1) of objects | yes | The enable windows of the entity, as tick ranges of the window cycle. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges[].start` | integer ≥ 0 | yes | First enabled tick in the window cycle, counting from 0. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges[].end` | integer ≥ 0 | yes | Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window. |
-| `drills.configs[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The window cycle time of these enable windows, in ticks; the default is the time of the planned output cycles. |
+| `drills.configs[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The window cycle time of these enable windows, in ticks; the default is the window cycle time of each clock. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.decider_build_order` | integer ≥ 0 | no | The position, from 0, of the decider combinator for these enable windows in the order of the clock's blueprint. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.latency_ticks` | integer ≥ 0 | no | The circuit latency of these enable windows, in ticks. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | object | yes | The rule set that enables the entity when it is true. |
@@ -173,9 +173,10 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].source{type=belt}.pickup_capture` | one of 2 objects | no | What the blueprint import recorded about the belt at the pickup; a manual configuration does not have it. |
 | `inserters[].source{type=belt}.pickup_capture{1}.status` | `supported` | yes | The generator supports this pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.model` | `belt` | yes | The model of the pickup: belt. |
-| `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `3` or `4` | yes | The version of the pickup model. |
+| `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `4` | yes | The version of the pickup model. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_type` | one of `transport-belt`, `underground-belt` | yes | The type of the belt at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_name` | string | no | The prototype name of the belt at the pickup. |
+| `inserters[].source{type=belt}.pickup_capture{1}.mirrored` | `true` | no | The inserter that takes from the upstream side of a right bend is mirrored. |
 | `inserters[].source{type=belt}.pickup_capture{2}.status` | one of `unsupported`, `unclassified` | yes | The generator does not support this pickup, or the capture did not classify it. |
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_type` | string | no | The type of the entity at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_name` | string | no | The prototype name of the entity at the pickup. |
@@ -217,7 +218,7 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].overrides.enable_control{mode=CLOCKED}.ranges` | array (at least 1) of objects | yes | The enable windows of the entity, as tick ranges of the window cycle. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.ranges[].start` | integer ≥ 0 | yes | First enabled tick in the window cycle, counting from 0. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.ranges[].end` | integer ≥ 0 | yes | Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window. |
-| `inserters[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The window cycle time of these enable windows, in ticks; the default is the time of the planned output cycles. |
+| `inserters[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The window cycle time of these enable windows, in ticks; the default is the window cycle time of each clock. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.decider_build_order` | integer ≥ 0 | no | The position, from 0, of the decider combinator for these enable windows in the order of the clock's blueprint. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.latency_ticks` | integer ≥ 0 | no | The circuit latency of these enable windows, in ticks. |
 | `inserters[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | the same as `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | yes | The rule set that enables the entity when it is true. |
@@ -303,11 +304,11 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=buffer-chest}.position.y` | number | yes | The y coordinate, in tiles. |
 | `chests[]{type=buffer-chest}.entity_number` | integer > 0 | no | The number of the chest in the blueprint of pasted_build. |
 | `chests[]{type=infinity-chest}.id` | integer > 0 | yes | The number that identifies the chest in the configuration. |
-| `chests[]{type=infinity-chest}.item_filter` | array of objects, default `[]` | no | The items that the chest supplies. |
-| `chests[]{type=infinity-chest}.item_filter[].item_name` | object | yes | The name of the item that the chest supplies. |
+| `chests[]{type=infinity-chest}.item_filter` | array of objects, default `[]` | no | The items that the chest supplies or, with a request_count of 0, removes. |
+| `chests[]{type=infinity-chest}.item_filter[].item_name` | object | yes | The name of the item that the filter is for. |
 | `chests[]{type=infinity-chest}.item_filter[].item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
 | `chests[]{type=infinity-chest}.item_filter[].item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
-| `chests[]{type=infinity-chest}.item_filter[].request_count` | integer ≥ 0 | yes | The number of items that the chest keeps. |
+| `chests[]{type=infinity-chest}.item_filter[].request_count` | integer ≥ 0 | yes | The number of items that the chest keeps. With 0 the chest removes the item. |
 | `chests[]{type=infinity-chest}.remove_unfiltered_items` | boolean | no | Whether the chest removes the items that are not in its filters. |
 | `chests[]{type=infinity-chest}.position` | object | no | Where the chest is in the game, in tiles, from the blueprint. |
 | `chests[]{type=infinity-chest}.position.x` | number | yes | The x coordinate, in tiles. |

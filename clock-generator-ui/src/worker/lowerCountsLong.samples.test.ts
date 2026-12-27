@@ -51,7 +51,8 @@ describe('shortest lower swing counts first parity against Node on the same WebA
         expect(summary.selected).toBe('coordinated_sources');
         expect(worker_selected.clockWindows).toEqual(cli_selected.result.clock_windows);
         expect(worker_selected.assessment.wake_ups_per_minute).toBe(cli_selected.assessment.wake_ups_per_minute);
-        expect(worker_selected.assessment.wake_ups_per_minute).toBe(1.1538461538461537);
+        // half from the machine the ore inserter puts into, half from the belt it waits at
+        expect(worker_selected.assessment.wake_ups_per_minute).toBe(2.3076923076923075);
 
         expect(listed[0]).toEqual(cli.alternatives.map(it => it.id));
         expect(listed[0]).toEqual(stone_expected_listed);

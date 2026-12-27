@@ -168,7 +168,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     const planned: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false,
         terminal_swing_count: selected.used_terminal_swing_count, lcm: planningPeriodOf(config) ?? selected.used_lcm } };
     const wired = new Set(selected.wired_inserters.map(id => `inserter:${id}`));
-    const build = withTrialWiring(planned, () => wired);
+    const build = withTrialWiring(planned, () => wired, selected.unused_machines);
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";
     const input = (windows: SerializableClockWindows, phases: number) =>
         [build, windowMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;

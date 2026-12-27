@@ -5,8 +5,81 @@ request number, then one line for each moved job (the job key as in the file nam
 lower, a lost hold, a lower rate, more wake-ups a minute; CONTRIBUTING.md, "The record of the blast jobs") must be named here, and says why it is accepted. Many jobs that move for one reason may share
 a line that names the reason and lists the jobs. A pull request that moves no record needs no entry.
 
-CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
+CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
+
+## feature: count the wakeups by a belt
+
+The first step of a belt that stood still now counts as a wakeup for each inserter that sleeps there and waits for items. An inserter at a running belt does not sleep, so a craft of its machine is no wakeup for it. A clock can therefore get a higher or a lower figure with the same windows. Four jobs select another clock. No selected clock lost its verdict or its rate.
+
+Worse by the new count:
+
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT and variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP: `coordinated_sources` stays selected and gets other windows, 1,777.5 -> 3,000 wakeups a minute. The clock from before has 2,280 by the new count, so the new clock wakes the inserters 32% more often. It is stable at 80 a second, like the one before, and in the game it holds that rate and recovers from both losses. The clock has more than one steady state, each with its own number of wakeups: 3,000 a minute from a cold start in the simulator, which is the record's figure, and 3,107 to 3,127 in the game after the recovery, depending on which window cycles are counted. Started from that state of the game, the simulator gives the new clock 3,122.6 and the clock from before 2,304.6, each the mean of a long run. The wakeups of the clock from before were not counted in the game. The new clock therefore has about 720 wakeups a minute more from a cold start, and about 818 more from the game's state. The cause is the search: it sets the sources one at a time, and with the new count it ends on a worse clock. Accepted for now, because the old count was wrong. A clock with 2,182.5 wakeups a minute exists, found by hand. No rule that finds it is known yet. Not selected, the same windows: `round_robin_polling` 6,197.812 -> 6,330.938, `round_robin_polling_shared` 8,137.5 -> 8,248.125, `round_robin_polling_swings_1` 5,726.25 -> 5,994.375, `round_robin_polling_swings_1_per_hand` 3,601.875 -> 3,871.875.
+
+Better by the new count:
+
+- config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END: selected `coordinated_sources` -> `time_study_windows`, 60 wakeups a minute before and after. The clock from before has 67.5 by the new count. Not selected: `coordinated_sources`, other windows, 82.5, and `takt_batches_observed`, other windows, 97.5 before and after.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: `coordinated_sources` stays selected and gets other windows, 1,478.25 -> 1,470.375 wakeups a minute. The clock from before has 1,605.375 by the new count. In the game the new clock holds 240 a second and recovers from an accumulator cut and from an output block. A superconductor cut lasted one tick only, so it is no strong test. For ten of the twelve inserters of each copy, the game has 1,225.5 wakeups a minute on average over the five copies, and a long run in the simulator has 1,225.2. The two inserters at the recycler are not compared, because the recording does not hold them. Not selected: `round_robin_polling_shorter_window_cycle`, other windows, 2,029.5 -> 1,958.625.
+
+The same selected clock, only its figure moves:
+
+- config-ADVANCED_CIRCUIT_240 and variants-ADVANCED_CIRCUIT_240_BACKED_UP: `coordinated_sources` 368.182 -> 381.818 wakeups a minute. Not selected: `takt_batches_observed_swings_1`, other windows, 1,200 before and after.
+- config-AGRICULTURAL_SCIENCE_250: `coordinated_sources` 2,360.25 -> 2,361.15. Not selected: `takt_batches_observed_swings_2`, other windows, unstable -> no recovery, 235.97 -> 250 packs a second; `takt_batches_observed` 2,636.925 -> 2,639.325, `euclidean_swings` 4,637.961 -> 4,639.885, `time_study_windows` 2,691.525 -> 2,695.2.
+- config-STONE_BRICK_HALF_DRILL_BELT: `coordinated_sources` 1.154 -> 2.308. Not selected: `takt_batches_observed_swings_6` 2.452 -> 3.606.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS: `coordinated_sources` 935.417 -> 957.639. Not selected: `round_robin_polling_metered_takers` 3,651.389 -> 3,895.833.
+- config-ROCKET_FUEL_60: `takt_batches_observed` 530.156 -> 453.164. Not selected: `euclidean_swings` 1,616.836 -> 1,456.875, `time_study_windows` 1,442.812 -> 1,258.242, `phase_shifted_batch` 922.5 -> 819.844.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP: `euclidean_swings` 599.766 -> 499.922. Not selected: `takt_batches_observed` 775.547 -> 669.375, `time_study_windows` 1,270.547 -> 1,177.734.
+
+The selected clock and its figure stay. Clocks that are not selected keep their windows and get another figure:
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK and variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP: `euclidean_swings` and `euclidean_swings_per_hand` 2,295 -> 2,306.25, `round_robin_polling_swings_4` and `round_robin_polling_swings_4_per_hand` 1,890 -> 1,893.75.
+- config-IRON_BACTERIA_380_CULTIVATION: `takt_batches_observed_subtick` 1,662.922 -> 647.117, `takt_batches_observed_swings_4_subtick` 1,567.264 -> 294.471.
+- config-MILITARY_SCIENCE_240: `takt_batches_observed_swings_4` 348.75 -> 371.25, `round_robin_polling_swings_1` 1,202.727 -> 1,206.818, `round_robin_polling_swings_1_per_hand` 1,165.909 -> 1,170.
+
+Only the results hash, because it covers the changed sentence about wakeups and the figures of each inserter:
+
+- All other jobs except fluid-iron-sweep-110-standard-plate-arm and fluid-iron-sweep-208-calcite, which do not change.
+
+## fix: wake an inserter that sleeps on two lists with the outputs
+
+An inserter that waits with part of a hand between two machines sleeps on the output list of the one and the input list of the other. When both are told in one tick, it now wakes with the outputs, as recorded in the game, and so takes before an inserter that has slept less long. Two jobs select a clock with other windows. Both are called stable at the full rate and wake their inserters less often. The other jobs keep their selected clock and its windows.
+
+- config-AGRICULTURAL_SCIENCE_250: `coordinated_sources` stays selected and gets other windows, 2,373.6 -> 2,360.25 wakeups a minute. The windows of inserters 9 and 10 (pentapod eggs into the science biochamber) begin 8 ticks later, and those of inserters 1 and 2 (bioflux) open five times a window cycle instead of three. In 16 simulated runs of 600 window cycles the clock lost 0.02% of the packs, because now and then a hand of bioflux for fuel takes the place of one for the packs. The clock from before lost 0.002% in the same runs. Not selected: `euclidean_swings`, other windows, stable -> unstable, 250 -> 248.46 packs a second, 2,843.25 -> 4,637.961 wakeups a minute; `takt_batches_observed`, other windows, 2,689.275 -> 2,636.925; `time_study_windows` 2,693.25 -> 2,691.525; `takt_batches_observed_swings_2`, unstable before and after, 230.53 -> 235.97 packs a second.
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN: `euclidean_swings` stays selected and gets other windows, 4,938.843 -> 2,387.603 wakeups a minute. Not selected and unstable: `takt_batches_observed` 202.98 -> 203.02 circuits a second, and `takt_batches_observed_swings_4` is new in the list.
+- config-GRENADE_240_FILLS_BELT_EXACTLY: `time_study_windows`, not selected, other windows, 1,912.5 -> 2,309.062 wakeups a minute.
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: `takt_batches_observed`, not selected, other windows, 1,575 -> 1,350 wakeups a minute. The results hash of `time_division_windows` moved too.
+- config-IRON_BACTERIA_380_CULTIVATION: `euclidean_swings_subtick`, not selected, other windows. The results hash of two more clocks moved.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT and variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP, not selected: `round_robin_polling` 6,062.812 -> 6,197.812 wakeups a minute, `round_robin_polling_shared` 8,140.312 -> 8,137.5, `round_robin_polling_swings_1` 5,718.75 -> 5,726.25. The results hash of two more clocks moved.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP: `takt_batches_observed`, not selected, the same windows, 920.391 -> 775.547 wakeups a minute.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: `euclidean_swings`, not selected, 240.99 -> 241.19 packs a second.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: `time_study_windows`, not selected, 430 -> 440 packs a second. The results hash of `round_robin_polling` moved too.
+- Only the results hash of clocks: config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN and variants-SUPERCAPACITOR_960_11_WITNESS.
+
+## fix: explain clocks with their right items, kinds and window cycle
+
+The explanations of a clock name the right items, hands, recipe quality and units. No selection, window, clock hash, verdict, rate, hold or wakeup count moved.
+
+- Only the results hash in these 21 jobs, because it covers the changed sentences: config-AGRICULTURAL_SCIENCE_250, config-COPPER_CABLE_FAST, config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, config-ELECTRONIC_CIRCUIT_LONG_HANDED, config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-IRON_BACTERIA_380_CULTIVATION, config-IRON_GEAR_WHEEL_BULK, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-IRON_ORE_VOIDER_400_OVERBEACONED, config-LOGISTIC_SCIENCE_240_DIRECT_INSERT, config-MILITARY_SCIENCE_240, config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, config-STONE_BRICK_HALF_DRILL_BELT, config-UTILITY_SCIENCE_120, fluid-iron-sweep-110-standard-plate-arm, variants-COPPER_CABLE_FAST_PROOF_PHASES, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP, variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP, variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP.
+
+## fix: every electric inserter takes from belts as in the game
+
+No selected clock, verdict, rate, window cycle, wakeup count or window changed. Only results hashes of listed clocks and one config hash moved. In two jobs the selected clock is one of them.
+
+In front of an underground entrance the arm of the legendary stack inserter now turns and extends as every other inserter's does, and its
+recordings there match the game. Its pickups start up to 2 ticks later.
+
+- front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-different-items: the listed clock takt_batches_observed_swings_2; in the mirrored job also takt_batches_observed_swings_1.
+- front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items: the selected clock takt_batches_observed, with the same windows, rate and wakeups; in the mirrored job also takt_batches_observed_swings_1.
+- front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-moving-same-item: the listed clocks takt_batches_observed_swings_1, takt_batches_observed_swings_2 and takt_batches_observed_swings_4.
+
+The state that a run compares now holds the stack that the calibrated arm of the legendary stack inserter goes for, so some runs are found to repeat
+in an earlier window cycle, and their proofs moved.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP: the listed clocks round_robin_polling_swings_6, round_robin_polling_swings_6_per_hand and time_study_windows.
+
+The build of this job now names the physical lines of its bend, as at every other bend.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: only the config hash.
 
 ## feature: count the wakeups at containers
 

@@ -77,7 +77,7 @@ simulation or extra search dimension is involved.
 
 Calibration: Factorio 2.1.21, legendary stack inserters, four-item belt stacks, all four belt speeds (#245), and pickups
 from both sides of an eastward belt. These captures use 16-item hands on four-item belt stacks, and hands of 8 and 12 in a
-few checks. Later recordings cover belt stacks of 1 to 4 for every electric inserter ([what is supported](game-data-and-scope.md)). Same-item probes checked 5,268 uninterrupted hands across 78 captures,
+few checks. Later recordings cover belt stacks of 1 to 4 for every electric inserter ([what is supported](game-data-and-scope.md#pickups-from-a-belt)). Same-item probes checked 5,268 uninterrupted hands across 78 captures,
 including hand sizes 8/12/16, interrupted windows and staggered turbo lanes; subsequent grabs and lane contents
 matched when seeded with the observed first grab, remaining stacks and phases. Game regressions compare actual
 simulator grabs and default-clock throughput/recovery on the [same-item fixtures](../tests/game/mechanics/belt-pickup/fixtures/same-item),
@@ -139,11 +139,61 @@ history from repeat detection once the hand is empty/full, since the next hand i
 This matches all 198 side-pickup arrival phases and all 96 ordinary/reflected repeated-hand controls, including
 the normal moving entrance's four delayed phases. Sixteen fresh controls check all eight normal entrance
 phases from both physical near sides. This collection constraint is calibrated for through supply and
-legendary stack inserters; the other inserters have recordings of their own.
+legendary stack inserters. At some places these inserters, and at every place the other ones, have an
+[arm that turns and extends](#the-arm-that-turns-and-extends).
 Collection replay alone does not establish generated-clock parity; absolute arrival from placement is the startup
 contract below, for side and over-the-hood pickups (front pickups are measured from their first hand only).
 Generated clocks are checked in the game separately: the ordinary side pickups, the over-the-hood exit and the
 front entrance and exit each have native clock controls ([experiments](belt-pickup/experiments.md#generated-clocks-and-drops)).
+
+### The arm that turns and extends
+
+Every electric inserter but the legendary stack inserter has an arm that turns and extends, at every belt pickup
+([turning_arm.rs](../../clock-generator-core/crates/core/src/world/belts/turning_arm.rs)). The legendary stack inserter
+has it beside an underground exit, in front of an underground entrance, in front of the last tile of a straight belt and
+at a bend. At the other places it keeps its calibrated arm. The calibrated arm also stays with the stack it goes for. All
+recordings match, with either arm.
+
+- In each update the arm turns and extends together, each at the speed of its prototype and quality. The game adds a
+  millionth of a turn to each update's turn. This saves a slow arm an update now and then: the normal basic inserter needs
+  more than 30 updates for half a turn.
+- It goes straight to the stack furthest upstream in reach on the preferred lane, or on the other lane when the preferred
+  lane has none. It stays with this stack while the stack is in reach. When the stack is gone, a hand over the belt's tile
+  stands still for that update and looks for the next stack in the one after. A hand beside the tile looks for it at once.
+- It takes the stack when both movements have less than one more step to go. Then it swings to its drop over the side on
+  which it took the stack. It is at its drop by the same rule. The game counts the angle in whole parts of a turn, 2^32 to a
+  turn, and cuts off the rest.
+- A hand that is not full leaves 21 updates after its last stack, but not while it goes for another one. A stack inserter
+  waits for a full hand instead. A control that closes sends the hand of the other inserters away earlier.
+- A slow or long arm that turns and extends at full speed in one update can need more energy than its buffer holds. Then it
+  moves less. The buffer holds 16/15 of what the inserter uses in an update for a full move and for standing.
+
+Where a stack lies from the inserter depends on the place, not on the kind of inserter. The distances are in 1/256 tile, for
+an inserter one tile from its pickup position. The long-handed inserter stands two tiles away, so every stack lies one tile
+further ahead.
+
+| Place | To the side | Ahead |
+|---|---|---|
+| Beside a belt | Along the belt | 196 on the near lane, 316 on the far lane |
+| In front of an underground entrance | 60, each lane on its own side | 256 at the lane end, more upstream |
+| In front of an underground exit, or of the last tile of a straight belt | 60, each lane on its own side | 128 at the lane end, more upstream |
+| Over the hood of an exit | 60, each lane on its own side | 384 at the lane end, less upstream |
+| At a bend | On the lane's arc | On the lane's arc, which has a radius of 188.16 (outer lane) or 67.84 (inner lane) |
+
+The arc's middle is the corner that the belt turns about. The 295 positions of the outer lane share the quarter turn evenly,
+and so do the 106 of the inner lane. The game cuts off a stack's distances from the corner to whole 1/256 tiles.
+
+In line with the belt the preferred lane is lane 1, for a mirrored inserter lane 2. When a config names no near lane, the
+legendary stack inserter first takes the first of its items, on whichever lane it is. At a bend that states its lines it is the
+outer lane for an upstream or open-side pickup and the inner lane where the belt ends. This order holds from the first
+search of a run on.
+
+One recorded game for each kind of place [is replayed](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md#other-places-to-record).
+In front of an underground belt, over the hood of an exit, at a bend and in front of the last tile of a straight belt, the
+generator admits every electric inserter, since all recordings match. A bend and the last tile of a straight belt have
+[limits of their own](#limits-of-the-belt-model).
+
+### Limits of the belt model
 
 Scope remains one controlled through supply. Pickups from a side-loaded tile, with one side stream or two
 merging onto the pickup lane, are out of scope and refused, as are pickups from a splitter; see the
@@ -151,10 +201,28 @@ merging onto the pickup lane, are out of scope and refused, as are pickups from 
 upstream is modelled as a plain belt, which is wrong when the splitter's other output takes items: moving supply arrives slower and backed-up refill can lag. Sparse supply, shared upstream
 withdrawals, other orientations and arbitrary relative lane phases remain unverified.
 
-The simulator supports recorded upstream, open-side and terminal pickups from left and right turbo bends.
-These pickups use legendary stack inserters. An upstream pickup from only physical line 2 of a right bend
-requires a mirrored inserter. The generator refuses other bends. Model version 4 records which physical
-lines the configured lanes use. See [pickup capture](belt-pickup/capture.md#physical-layout).
+The simulator supports recorded upstream, open-side and terminal pickups from left and right turbo bends, with every
+electric inserter in every quality. The inserter must have the hand that all the research gives it, and the belt must have
+stacks of 4. Both lanes must carry the same item with the same lane end if the inserter takes from both. An item that stacks to
+less than the hand is refused, but not for the legendary stack inserter. The unmirrored legendary stack inserter opposite the
+outflow of a right bend needs the turbo belt only. The generator refuses other bends. It would also refuse a pickup
+whose [recordings](../tests/game/mechanics/belt-pickup/fixtures/kinds/README.md) differ from the simulator, but there is none. Model version 4 records
+which physical lines the configured lanes use. See [pickup capture](belt-pickup/capture.md#physical-layout).
+
+In front of the last tile of a straight belt the simulator supports every electric inserter in every quality, with one item or
+two. The belt must be a turbo belt with stacks of 4. Both lanes must have a dead end and stay fed. The inserter must
+have the hand that all the research gives it. An item that stacks to less than the hand is refused, but not for the legendary stack
+inserter. This place is chosen by hand: the blueprint import does not recognize it.
+
+At a moving bend a run starts with the stacks where they stand in the recordings of a bend after a straight belt: 7/256
+tile before the exit of the bend on the outer line and 10/256 tile on the inner line. A turbo belt moves 32/256
+tile a tick, so a stack keeps this remainder as long as the belt moves. No bend of a normal, fast or express belt was
+recorded, and the generator refuses a pickup there. At every other pickup a moving lane starts at 0. A lane phase of a
+trial counts from the start of its lane.
+
+A trial does not know what is upstream of the bend. After a side load, a second bend or a queue before the pickup, the
+stacks can stand elsewhere: in the recordings of one build at 22/256 and 25/256 tile. There a clock near the most that
+the inserter can take can still deliver less in the game than the generator says.
 
 A moving front exit cannot be built: the inserter on the exit's output tile blocks the belt. A config that says
 moving supply gets a clock for moving belts there anyway; on the backed-up exit the game holds it, with recovery
@@ -179,13 +247,14 @@ first one included, with no arm arrival, drop or later lane state taken from the
   `overrides.kick_start_items` once. The clock starts with the run, at its tick 0; there is no free run before it. Every
   inserter starts at rest with an empty hand over its pickup and goes through its phases (pickup, swing, drop, swing
   back) from the first tick.
-- **The arm.** A new hand needs no travel to its first stack: the calibrated legendary stack inserter's collection
-  reach starts each hand at the first stack it collects, and moves at the prototype's extension speed between the
-  grabs of one hand (above).
+- **The arm.** With the calibrated arm of the legendary stack inserter a new hand needs no travel to its first stack: its
+  collection reach starts each hand at the first stack it collects, and moves at the prototype's extension speed between
+  the grabs of one hand (above). An arm that turns and extends starts at its rest place and travels to its first stack.
 - **A backed-up supply** is a full queue of full stacks, a quarter tile apart, at rest at the endpoint: the same at every
   start, so it has no phase.
 - **A moving supply** has every slot of each pickup lane filled, moving at the tier's speed `u` (in 1/32 tile a tick:
-  normal 1, fast 2, express 3, turbo 4). Its phase `p` (0-7, in 1/32 tile) puts the stacks at tick `t` at `p - u·t` mod 8.
+  normal 1, fast 2, express 3, turbo 4). Its phase `p` (0-7, in 1/32 tile) puts the stacks at tick `t` at `p - u·t` mod 8,
+  counted from the lane's own start: 0, but 7/256 or 10/256 tile at a [bend](#limits-of-the-belt-model).
   A trial starts at phase 0 unless an internal run option (`moving_pickup_phases`) names others; the lane-phase checks
   sample the rest. In the game the phase is wherever the stream stands when the clock starts.
 - **The frame.** The simulator's tick `t` of a run is the clock's; its `held[i]` (after tick `i + 1`) is the
@@ -538,7 +607,7 @@ The simulator updates the inserters of a tick in one order: the update list (`cl
 - **Leaving.** An inserter that goes to sleep, or that its clock switches off, leaves the list. The others keep their order.
 - **Joining.** An inserter that an alarm wakes, or that its clock switches on, joins at the front. So the inserter that joined last is updated first ([wake-ups](wake-ups.md), "Who is updated first").
 - **Woken in the walk.** An inserter that is woken while the tick walks the list is not updated in that tick. Its first update is in the next tick, at the front.
-- **Woken by machines.** After the walk the machines take their turn, in config order. What a machine's turn wakes is held until every machine has taken its turn, in two groups: input notices (craft starts, burner fuel takes, and output removed by direct placement) and output notices (finished products and by-products placed in output). Once all machines have taken their turns, input notices are delivered first, from the last-visited machine back to the first (each machine's in the order raised); output notices are delivered second, from the first-visited machine to the last (each machine's in the order raised). Because each delivery puts its newly woken inserters at the front of the update list, output-woken inserters run before input-woken ones in the next tick; among input notices the earlier-visited machine's inserter runs first, and among output notices the later-visited machine's inserter runs first. An inserter in sleep on both an input list and an output list is woken and unlinked in the input group and is not moved again. This matches the game captures in Factorio 2.1.24 on electromagnetic science 240 direct placement (7,588 of 7,588), metallurgic science 45 input-notice reopenings (22 of 22 in two captures), metallurgic science 45 dual payouts (32 of 32 isolated pairs, plus 184 of 184 lone-payout and 43 of 43 fresh-payout controls), and agricultural science (2,792 of 2,792 wake-ups and all 720 fuel ticks). The order of the machines' own turns does not change: a machine still places its results, and draws from a casting pool, in config order. Limits: config visit order is assumed without claiming a universal game scheduler, and 27 plate-status differences remain across 3,306 aligned samples on the metallurgic science 45 dual-payout capture (all following an already-working science hand on a science-take tick; 19 where both hands rise and 8 where only science rises).
+- **Woken by machines.** After the walk the machines take their turn, in config order. What a machine's turn wakes is held until every machine has taken its turn, in two groups: input notices (craft starts, burner fuel takes, and output removed by direct placement) and output notices (finished products and by-products placed in output). Once all machines have taken their turns, input notices are delivered first, from the last-visited machine back to the first (each machine's in the order raised); output notices are delivered second, from the first-visited machine to the last (each machine's in the order raised). Because each delivery puts its newly woken inserters at the front of the update list, output-woken inserters run before input-woken ones in the next tick; among input notices the earlier-visited machine's inserter runs first, and among output notices the later-visited machine's inserter runs first. An inserter can sleep on two lists: the output list of the machine it takes from and the input list of the machine it puts into. When both are told in one tick, it is woken with the output notices, whichever machine took its turn first. So of the inserters that one output wakes, the one longest in sleep acts first, also when it waits with a part of a hand for another machine. Recorded in Factorio 2.1.24 on agricultural science in two games ([Always on during a clock stop](../tests/game/mechanics/clock-stop/README.md#against-the-simulator)). Not recorded: a container as the source, and a machine that takes fuel or loses an output to direct placement in that tick. The rest of this order matches the game captures in Factorio 2.1.24 on electromagnetic science 240 direct placement (7,588 of 7,588), metallurgic science 45 input-notice reopenings (22 of 22 in two captures), metallurgic science 45 dual payouts (32 of 32 isolated pairs, plus 184 of 184 lone-payout and 43 of 43 fresh-payout controls), and agricultural science (2,792 of 2,792 wake-ups and all 720 fuel ticks). The order of the machines' own turns does not change: a machine still places its results, and draws from a casting pool, in config order. Limits: config visit order is assumed without claiming a universal game scheduler, and 27 plate-status differences remain across 3,306 aligned samples on the metallurgic science 45 dual-payout capture (all following an already-working science hand on a science-take tick; 19 where both hands rise and 8 where only science rises).
 - **Windows that open.** The simulator tells the inserters whose window opens in the next tick after the machines have taken their turns. Each joins at the front. Where several windows open in one tick, they are told in the order their deciders were built in, so the one built last is updated first (`finish_controls` in `clock-generator-core/crates/core/src/world/update.rs`). Where the build order is not known, they are told in the order of the inserters.
 
 The observers and the shown-enabled step of a tick visit the inserters in another order: the takers of a machine before the inserters that put into it (`inserterUpdateOrder`). They do not update the inserters.
@@ -705,11 +774,10 @@ A drill mines by two progress bars, as the game's does (since 0.20.0): each tick
 
 ## Right bend with an upstream pickup
 
-Model version 3 uses `bend-right-upstream` for the unmirrored legendary stack inserter one tile opposite a right-turn turbo
-belt's outgoing direction. In the recorded orientation the belt exits south and the inserter stands north.
-The two lanes follow quarter circles of radii 188/256 and 68/256 tile, with exposed lengths 295/256 and
-106/256 tile. Collection reach is computed from each stack's position on its arc relative to the inserter
-pivot, rather than from a straight-belt radius. Preferred lane 1 is fixed for this approach.
+The layout `bend-right-upstream` is a pickup one tile opposite a right-turn turbo belt's outgoing direction. In the recorded orientation the belt exits south and the inserter stands north.
+The two lanes follow quarter circles of radii 188.16/256 and 67.84/256 tile, with exposed lengths 295/256 and
+106/256 tile. The arm turns and extends to each stack's place on its arc
+([The arm that turns and extends](#the-arm-that-turns-and-extends)). The inserter prefers physical line 1.
 
 The supplied electromagnetic science build provided 170 measured full hands from backed-up/full-lane
 starts on four-item belt stacks: 85 outer-lane hands fill in four consecutive grabs, and 85 inner-lane hands
@@ -725,7 +793,8 @@ or recovery runs. With only the original feeders and forced continuous draw, sup
 captures do not establish full moving supply. Startup, generated-clock throughput and recovery need native
 build controls as well. Other bend approaches and belt speeds are not inferred from this measurement.
 
-The blueprint import still uses model version 3 for this control. Old captures marked unsupported require a new paste.
+These hands take two items, one from each line. The unmirrored legendary stack inserter runs them, and it runs hands and
+belt stacks without a recording here with a "not tested" warning. Old captures marked unsupported require a new paste.
 See [capture and configuration](belt-pickup/capture.md).
 
 ## Counting outputs through a buffer

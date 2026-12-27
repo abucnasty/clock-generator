@@ -64,6 +64,12 @@ describe("why the selected clock does not meet goal 1", () => {
             .toContain("reach inserters 2 and 4 in another phase: from such a start it moves 160 of 176 items a window cycle.");
     });
 
+    it("counts the shortfall of a fluid setpoint in fluid", () => {
+        const fluid = clock({ verdict: "unstable", meets_target_rate: false, moving_belt: true, expected_output_items: 150, failed_pickup_phases: { "inserter:2": [3, 0] },
+            assessment: { holds: false, items_per_second: 7.5, disturbance_trial: null, product_kind: "fluid" }, as_built_output: { items: 120 } });
+        expect(whyNotStable([fluid], 0, moving)?.message).toContain("it moves 120 of 150 fluid a window cycle.");
+    });
+
     it("is no recovery for a clock that holds the target and does not get back after the losses it names", () => {
         expect(whyNotStable([noRecovery(["coal stops arriving"])], 0, moving)).toEqual({
             cause: "no recovery",
@@ -100,27 +106,28 @@ describe("why the selected clock does not meet goal 1", () => {
             + "That is too little to make up what it lost. A buffer, or a faster machine, lets it catch up.");
         expect(spare(0, 320)).toContain("making up one window cycle it lost takes it forever");
         // 146 ticks of crafting made up at 14 a window cycle take 11 window cycles: within the 40
-        expect(spare(14, 146)).not.toContain("to spare");
-        expect(spare(8, 320)).not.toContain("to spare");
+        expect(spare(14, 146)).toMatch(/after tungsten ore stops arriving\.$/);
+        expect(spare(8, 320)).toMatch(/after tungsten ore stops arriving\.$/);
     });
 
-    it("leaves the spare time out where the trial that broke the clock did not fall short: it put down more than its expected output", () => {
+    it("leaves the spare time and the advice out where the trial that broke the clock did not fall short: it put down more than its expected output", () => {
         const spare_time = { machine: "the assembling machine that makes grenade", spare_ticks: 2, working_ticks: 97, recovery_window_cycles: 40 };
         const count = (over: boolean) => ({ loss: { kind: "output" as const, items: [{ name: "grenade", quality: "normal" as const }] }, planned: 16, run: 16, recovered: 1,
             first_not_recovered: { cut_at: 0, loss_ticks: 32000, until_stopped: true, ...(over && { over: true as const }) } });
         const broken = (trial_counts: ReturnType<typeof count>[]) => whyNotStable([noRecovery(["grenade is not taken away"], {
             spare_time, assessment: { holds: true, items_per_second: 7.5, disturbance_trial: { survives: false, broken_by: ["grenade is not taken away"], trial_counts } },
         })], 0, moving)!.message;
-        expect(broken([count(true)])).toContain("after grenade is not taken away. A buffer");
+        expect(broken([count(true)])).toMatch(/after grenade is not taken away\.$/);
         expect(broken([count(false)])).toContain("has 2 ticks to spare");
         // one loss over and one short: the short one is what the spare time tells of
         expect(broken([count(true), count(false)])).toContain("has 2 ticks to spare");
+        expect(broken([count(true), count(false)])).toMatch(/lets it catch up\.$/);
     });
 
     it("says so of a clock off its expected output in the run the losses are tried on", () => {
         expect(whyNotStable([noRecovery([])], 0, moving)?.message).toBe("The recommended clock (Takt Batches: 2 output swings each output cycle) holds "
             + "the setpoint, but was off its expected output in the run the loss trials are made on, so whether it goes back to it by itself "
-            + "after a supply stop or an output blockage is not known. A buffer, or a faster machine, lets it catch up.");
+            + "after a supply stop or an output blockage is not known.");
     });
 
     it("is nothing holds where no clock holds the target, with the closest rate and the clocks that could not be made", () => {
@@ -399,6 +406,11 @@ describe("results that are not all taken out of the container a machine places t
                 + "they come: The recycler that makes scrap recycling waited 240 ticks with a result its container had no room for. Inserter 10 took 52 of the 108 processing unit "
                 + "and holmium ore the crafts gave.",
         });
+    });
+
+    it("says that the clock makes its rate where the build counts what it makes, and brings it in where it counts what it destroys", () => {
+        expect(whyNotStable([taken()], 0, { ...build, counts: "made" })?.message).toContain("output cycle) makes 2 a second, but its results are not all taken out");
+        expect(whyNotStable([taken()], 0, { ...build, counts: "destroyed" })?.message).toContain("output cycle) brings in 2 a second, but its results are not all taken out");
     });
 
     it("names the machine by its number in a result made before its name was kept", () => {

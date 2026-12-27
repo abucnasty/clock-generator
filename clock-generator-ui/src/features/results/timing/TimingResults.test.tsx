@@ -58,6 +58,16 @@ describe('the window cycle the timing view draws', () => {
     });
 });
 
+it.each([
+    { ticks: [26.25, 52.5], note: '#2 opens 1 window per 52.5 ticks; #1 opens 2 in the same span' },
+    { ticks: [27, 54], note: '#2 opens 1 window per 54 ticks; #1 opens 2 in the same span' },
+])('compares the windows of two clocks over their exact window cycles: $ticks', ({ ticks, note }) => {
+    const clocks = ticks.map((cycle, index) => clockOf({ id: `clock-${index}`, simulationDurationTicks: cycle, cycleTicks: cycle, clockWindows: { 'inserter:1': [{ start: 1, end: 9 }] } }));
+    show(page(clocks));
+    fireEvent.click(document.querySelector('[data-rail-compare]')!);
+    expect(document.body.textContent).toContain(note);
+});
+
 describe('the previews of an inserter on a clock of its own', () => {
     it.each([
         { modulus: 60, windows: [{ start: 0, end: 9 }], spans: [[0, 10], [60, 70]] },

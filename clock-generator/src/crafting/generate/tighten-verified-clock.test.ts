@@ -59,7 +59,7 @@ function sleepySeries(inserter_id: string, period: number, ranges: readonly { st
 }
 
 const ledgerRow = (inserter_id: string, input = { machine: 1, inserter: 0 }) => ({
-    inserter_id, input, output: { machine: 0, inserter: 0 }, ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
+    inserter_id, input: { belt: 0, ...input }, output: { machine: 0, inserter: 0, belt: 0 }, ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
 });
 
 const wakeUpsOf = (ticks: number, wake_ups_per_minute: number) =>

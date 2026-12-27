@@ -520,7 +520,7 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
     const lifted_windows = new Set([...lifted].map(id => JSON.stringify(clock_windows[id])));
     const groups = new Map<string, Group>();
     for (const { inserter_id: id, input, output, ghost } of ledger.rows) {
-        const wakes = input.machine + output.machine + input.inserter + output.inserter;
+        const wakes = input.machine + output.machine + input.inserter + output.inserter + output.belt;
         const windows = clock_windows[id];
         const series = records.get(id);
         const shared = lifted_windows.has(JSON.stringify(windows));

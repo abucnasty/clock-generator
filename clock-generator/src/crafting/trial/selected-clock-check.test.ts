@@ -52,8 +52,8 @@ describe("the check of the selected clock over a longer run", () => {
         const check = checkSelectedClock(clock, quiet);
         expect(check).toMatchObject({ answer: "falls_short", loss: { start: "full", clock_tick: 900 } });
         if (check.answer !== "falls_short") return;
-        // 7,040 of the 90,400 items of 113 window cycles
-        expect(check.loss.output_items_per_window_cycle).toBeCloseTo(800 - 7040 / 113, 9);
+        // 5,072 of the 90,400 items of 113 window cycles
+        expect(check.loss.output_items_per_window_cycle).toBeCloseTo(800 - 5072 / 113, 9);
     });
 
     it("keeps an agricultural science clock that holds from every one of the starts", async () => {
@@ -85,13 +85,14 @@ describe("every start of a clock", () => {
         const { falls_short, holds } = readCommittedJson<{ falls_short: FinishedClock; holds: FinishedClock["clock_windows"] }>(
             path.join(__dirname, "../fixtures/circuit-plant-chain-tightened-clocks.json.zst"));
         const config = withoutOutsideSupply(await circuitPlantChain());
-        const missed = [...Array.from({ length: 8 }, (_, index) => 283 + index), ...Array.from({ length: 7 }, (_, index) => 730 + index)];
+        // every start on a full build that falls short. The windows were shortened at random for as long as the check of the selected clock passed
+        const missed = Array.from({ length: 11 }, (_, index) => 1560 + index);
         const every = new Set(everyStartOf(falls_short.counter.ticks).filter(it => it.build === "full").map(it => it.place));
         expect(checkFinishedClock(config, falls_short, quiet)).toEqual({ answer: "holds" });
         for (const place of missed) {
             expect(every.has(place)).toBe(true);
             const start = [{ build: "full" as const, place }];
-            // for good: 9,680 of the 309,760 items of the 40 window cycles that repeat
+            // for good: 242 of the 7,744 items of a window cycle, on average
             expect(checkFinishedClock(config, falls_short, quiet, undefined, start)).toMatchObject({ answer: "falls_short",
                 loss: { start: "full", clock_tick: place, output_items_per_window_cycle: 7744 - 242, expected_output_items: 7744 } });
             expect(checkFinishedClock(config, { ...falls_short, clock_windows: holds }, quiet, undefined, start)).toEqual({ answer: "holds" });

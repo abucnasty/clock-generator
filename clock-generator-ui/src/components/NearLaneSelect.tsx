@@ -1,5 +1,5 @@
 import { Box, Tooltip } from '@mui/material';
-import type { ItemRef } from 'clock-generator/light';
+import { isBendPickup, type ItemRef } from 'clock-generator/light';
 import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '@/utils/configForm/formData';
@@ -13,8 +13,7 @@ const LABEL = 'Nearest lane of the belt';
 const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. Not set, the inserter tries lane 1 first. '
     + 'A legendary stack inserter follows the order of the items that its filters allow; into a rocket silo it follows the order on the belt.';
 const NOT_SET = 'Not set';
-const BEND_HELP = 'This bend pickup takes from lane 1 first. Its supported layout fixes the lane.';
-const MAPPED_BEND_HELP = 'The bend layout sets which physical line each lane uses.';
+const BEND_HELP = 'The bend layout sets which physical line each lane uses.';
 
 interface NearLaneSelectProps {
     source: InserterFormData['source'];
@@ -49,12 +48,12 @@ export function NearLaneSelect({ source, belts, onChange, entity_label, compact 
     const help_id = useId();
     const [tip_open, setTipOpen] = useState(false);
     const [menu_open, setMenuOpen] = useState(false);
-    const fixed_lane = source.pickup_layout?.startsWith('bend-');
+    const fixed_lane = isBendPickup(source.pickup_layout);
     const front = isFrontPickup(source);
     const lanes = nearLaneItems(source, belts);
     if (!lanes) return null;
     // the help is about a machine that takes both items and a lane not set: neither is so at a front pickup
-    const help = front ? undefined : source.pickup_lane_lines ? MAPPED_BEND_HELP : fixed_lane ? BEND_HELP : HELP;
+    const help = front ? undefined : fixed_lane ? BEND_HELP : HELP;
 
     const field = (
         <SelectField
@@ -70,7 +69,7 @@ export function NearLaneSelect({ source, belts, onChange, entity_label, compact 
             onOpen={() => { setMenuOpen(true); setTipOpen(false); }}
             onClose={() => setMenuOpen(false)}
             render={lane => lane === 0 ? NOT_SET : <LaneText lane={lane} item={lanes[lane - 1]} />}
-            disabled={lane => front ? lane === 0 : Boolean(fixed_lane) && (lane === 0 || lane !== source.near_lane)}
+            disabled={lane => front ? lane === 0 : fixed_lane && (lane === 0 || lane !== source.near_lane)}
             input_aria_label={entity_label ? `${LABEL}, ${entity_label}` : undefined}
             described_by={compact && help ? help_id : undefined}
         />

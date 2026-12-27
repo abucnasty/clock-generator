@@ -1,4 +1,4 @@
-import { pickupLengthForLayout, type BeltPickupLayout } from 'clock-generator/light';
+import { isBendPickup, pickupLengthForLayout, type BeltPickupLayout } from 'clock-generator/light';
 import type { InserterFormData } from './configForm/formData';
 
 type PickupType = BeltPickupLayout;
@@ -58,8 +58,7 @@ function withRememberedPickup({ _before_front, ...source }: Source): Source {
 }
 
 /** Whether a bend chosen in the form has no mapping yet: its belt's two lanes then lie on its two transport lines, lane 1 on line 1 */
-const needsDefaultLines = (source: Source) => !source.pickup_capture && source.pickup_layout?.startsWith('bend-')
-    && source.pickup_layout !== 'bend-right-upstream' && source.pickup_lane_lines === undefined;
+const needsDefaultLines = (source: Source) => !source.pickup_capture && isBendPickup(source.pickup_layout) && source.pickup_lane_lines === undefined;
 
 export function withPickupType(source: Source, type: PickupType): Source {
     if (source.type !== 'belt' || pickupTypeOf(source) === 'unverified') return source;
@@ -70,13 +69,10 @@ export function withPickupType(source: Source, type: PickupType): Source {
         return withPickupType(withRememberedPickup(source), type);
     }
     const length = pickupLengthForLayout(type);
-    // The upstream pickup of a right bend runs without a mapping. The one that another bend choice wrote goes, a captured one stays.
-    const by_form = type === 'bend-right-upstream' && pickupTypeOf(source) !== type && source.pickup_capture === undefined
-        && source.pickup_lane_lines?.[0] === 1 && source.pickup_lane_lines[1] === 2;
-    const mapped = type.startsWith('bend-') && source.pickup_lane_lines !== undefined && !by_form;
+    const mapped = isBendPickup(type) && source.pickup_lane_lines !== undefined;
     const preferred: 1 | 2 = mapped && source.pickup_lane_lines?.[1] === 1 ? 2 : 1;
     const updated = { ...source, pickup_length: length, pickup_layout: type,
-        ...(type.startsWith('bend-') && { near_lane: preferred }),
+        ...(isBendPickup(type) && { near_lane: preferred }),
         // the engine needs the lane of a front pickup
         ...(type === 'front-straight-end' && { near_lane: source.near_lane ?? 1 }) };
     if (!mapped) delete updated.pickup_lane_lines;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { itemRef } from "../../data/item-ref";
 import { setGameWords, type TextWords } from "./entity-name";
-import { machineNameInText, machineNameOf, type MachineToName } from "./machine-name";
+import { machineNameInText, machineNameOf, theMachine, type MachineToName } from "./machine-name";
 
 const plant = (id: number, recipe: string): MachineToName => ({ id, prototype: "electromagnetic-plant", recipe: { name: recipe, quality: "normal" } });
 
@@ -66,4 +67,14 @@ it('distinguishes machines of the same kind making different qualities of a reci
     Object.assign(uncommon, { recipe: { name: "accumulator", quality: "uncommon" } });
     expect(machineNameInText(normal, [normal, uncommon])).toBe("electromagnetic plant that makes accumulator");
     expect(machineNameInText(uncommon, [normal, uncommon])).toBe("electromagnetic plant that makes uncommon accumulator");
+});
+
+it("is named by its number in a sentence where the number is all that tells it from another, and in a table cell as before", () => {
+    const [first, , last] = [1, 2, 3].map(id => ({ id, recipe: itemRef(id < 3 ? "iron-plate" : "casting-iron") }));
+    const name = machineNameInText(first, [first, { ...first, id: 2 }, last]);
+    expect(name).toBe("machine 1 that makes iron plate");
+    expect(theMachine(name, true)).toBe("machine 1, which makes iron plate");
+    expect(`${theMachine(name)} has 9 ticks`).toBe("machine 1, which makes iron plate, has 9 ticks");
+    expect(theMachine(machineNameInText(last, [first, last]))).toBe("the machine that makes casting iron");
+    expect(theMachine("foundry (machine 2) that makes casting iron")).toBe("the foundry (machine 2) that makes casting iron");
 });

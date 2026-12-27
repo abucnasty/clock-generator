@@ -20,6 +20,7 @@ import { OpenRange } from "../data-types";
 /** The named example configs, and the Node loader that reads a config file as the engine's own tests do */
 export { config_paths } from "../config/config-paths";
 export { loadConfigFromFile, parseConfig } from "../config/loader";
+export { closedWindowsOfClock } from "../config/outside-supply";
 
 /**
  * The engine functions that the worker tests replace with spies or call directly.

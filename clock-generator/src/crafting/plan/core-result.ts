@@ -23,7 +23,7 @@ import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePl
 import { composedPeriod } from '../../config/setpoint-rate';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
-import { ownWindowClocks, type InserterClock } from '../sequence/unplanned-inserter-clock';
+import { ownWindowClocks, unusedMachineClocks, type InserterClock } from '../sequence/unplanned-inserter-clock';
 import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../run-log/tick-ledger';
 import { reportFill, type FillReport } from '../generate/fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../shared-lanes/output-belt-run';
@@ -561,7 +561,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         inserter_id: idOf(id), kind: c.kind, modulus: c.modulus, own_clock: c.own_clock, window: OpenRange.from(c.window.start, c.window.end),
         ...(c.windows !== undefined && { windows: c.windows.map(window => OpenRange.from(window.start, window.end)) }),
     }]));
-    for (const [id, clock] of ownWindowClocks(config, duration.ticks)) inserter_clocks.set(id, clock);
+    for (const [id, clock] of [...ownWindowClocks(config, duration.ticks), ...unusedMachineClocks(config, marks.unused_machines ?? [], duration.ticks)]) inserter_clocks.set(id, clock);
     // the late output hands in the order the controls were made, the context's inserters' (`orderInsertersDownstreamFirst` of the
     // registry's; the member sends them sorted as text)
     const inserter_order = new Map(orderInsertersDownstreamFirst(registry.getAll().filter(Entity.isInserter), inserter => inserter)
@@ -593,6 +593,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         crafting_shares: new Map([...shares].sort((a, b) => registry_order.get(a[0])! - registry_order.get(b[0])!)),
         always_enabled_by_config: derive.alwaysEnabledByConfig(config),
         inserter_clocks,
+        ...(marks.unused_machines !== undefined && { unused_machines: marks.unused_machines }),
         duration,
         recorded_duration: Duration.ofTicks(fields["recorded_duration.ticks"]),
         ticks_simulated: fields.ticks_simulated,
