@@ -48,8 +48,9 @@ echo "$*" >> "$STUB/checks"
 `, 0o755);
         write('bin/rustup', '#!/bin/sh\necho "$*" >> "$STUB/rustup.calls"\n[ -z "$RUSTUP_FAILS" ]\n', 0o755);
         // builds the file of its script, after the file `go` is there when HOLD is set
+        // HOLD: wait for `go`, at most 300 polls of 0.05 s (15 s); no `timeout` here, macOS has none
         write('bin/npm', `#!/bin/sh
-[ -z "$HOLD" ] || timeout 15 sh -c 'until [ -e "$STUB/go" ]; do sleep 0.05; done'
+if [ -n "$HOLD" ]; then i=0; while [ ! -e "$STUB/go" ] && [ "$i" -lt 300 ]; do sleep 0.05; i=$((i + 1)); done; fi
 [ "$NPM_FAILS" != "$2" ] || { echo "error[E0308]: mismatched types"; exit 1; }
 [ "$NPM_DIES" != "$2" ] || kill -9 $PPID
 echo "$CARGO_PROFILE_X_LTO $CARGO_PROFILE_X_CODEGEN_UNITS" > "$STUB/$2.settings"

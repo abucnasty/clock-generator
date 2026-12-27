@@ -223,7 +223,7 @@ generate() {
 }
 
 cmd=${1:-}; shift || true
-case "$cmd" in run|compare|same|record) ;; *) sed -n '2,/^set -u/{/^#/p}' "$0"; [ -z "$cmd" ] || echo "blast.sh: unknown command $cmd" >&2; exit 2 ;; esac
+case "$cmd" in run|compare|same|record) ;; *) sed -n '2,/^set -u/{/^#/p;}' "$0"; [ -z "$cmd" ] || echo "blast.sh: unknown command $cmd" >&2; exit 2 ;; esac
 # the staged generation's switches come from --stages and --coverage only, never from the caller's environment
 for v in CLOCK_STAGES CLOCK_COVERAGE CLOCK_STAGED_POLICY; do
   [ -z "${!v+x}" ] || echo "blast.sh: $v was set in the environment and is ignored; use --stages and --coverage" >&2
