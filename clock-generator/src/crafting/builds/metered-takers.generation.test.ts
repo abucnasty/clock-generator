@@ -25,20 +25,21 @@ import { CircuitReplay } from "../clock/circuit-replay";
 /** The science outputs of the assemblers, which the output step clocks */
 const SCIENCE_OUTPUTS = [1, 4, 13];
 
-/** Replay both exported circuits from the wires of their blueprints and compare what each enable combinator puts out, tick
+/** Replay the exported circuits from the wires of their blueprints and compare what each enable combinator puts out, tick
  * by tick over one window cycle once the counter runs, with the command the clock was planned to give its inserters. The
- * combinator that holds the clock on the filter's output answers the count two ticks late, as the planned command does. */
-function checkScienceExport(config: Config, clock: BlueprintGenerationResult, ids: readonly number[]) {
+ * combinator that holds the clock on the filter's output answers the count two ticks late, as the planned command does. A clock none of
+ * whose windows repeats within the window cycle has no modulo export (`repeats` false). */
+function checkScienceExport(config: Config, clock: BlueprintGenerationResult, ids: readonly number[], repeats = true) {
     const period = clock.simulation_duration.ticks;
     const windows = new Map(Object.entries(clock.clock_windows).map(([id, ranges]) =>
         [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
     const built = buildAsBuiltConfig(config, windows, period);
-    // This fixture has a whole counter and offers both the floor and the modulo export.
+    // This fixture has a whole counter and offers the floor export, and with repeating windows the modulo export too.
     expect(clock.subtick).toBeUndefined();
-    expect(clock.modulo_blueprint).toBeDefined();
-    expect(clock.modulo_schedule).toBeDefined();
+    expect(clock.modulo_blueprint !== undefined).toBe(repeats);
+    expect(clock.modulo_schedule !== undefined).toBe(repeats);
     const forms = [{ name: "floor", blueprint: clock.blueprint, schedule: clock.schedule },
-        { name: "modulo", blueprint: clock.modulo_blueprint!, schedule: clock.modulo_schedule! }];
+        ...(repeats ? [{ name: "modulo", blueprint: clock.modulo_blueprint!, schedule: clock.modulo_schedule! }] : [])];
     for (const { name, blueprint, schedule } of forms) {
         expect(schedule.counted_ticks, name).toBe(period);
         const replay = new CircuitReplay(blueprint);
@@ -208,8 +209,9 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
 
     it("recommends a stable clock with at most 840 wake-ups a minute where clocks made before the metered turns are stable", () => {
         const { verdict, assessment, result } = selectedOf(generateClockAlternatives(configuration, { logger: quiet }));
-        expect([verdict, assessment.items_per_second.toFixed(2)]).toEqual(["stable", "48.00"]);
+        expect([verdict, assessment.items_per_second.toFixed(2), result.simulation_duration.ticks]).toEqual(["stable", "48.00", 360]);
         expect(wakeUpsOf(result)).toBeLessThanOrEqual(840);
+        checkScienceExport(configuration, result, [...SCIENCE_OUTPUTS, ...BELT_INPUTS, ...Object.values(TAKER_OF)], false);
     });
 
     type Proposed = { proposals: { form: string; changes: Record<string, Ranges> }[] };
@@ -265,18 +267,19 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
     }
 
     it("carries the metered turns through the worker tasks to the selected clock and its two exports", () => {
-        expect(worker.input.parts.some(part => part.metered_takers?.length === 3)).toBe(true);
-        const { selected } = unaltered();
-        expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2)]).toEqual(["coordinated_sources", "stable", "48.00"]);
-        for (const [id, first] of [[5, 0], [6, 40], [9, 80]]) {
-            expect(selected.result.clock_windows[`inserter:${id}`]).toEqual([0, 120, 240].map(turn => ({ start: first + turn, end: first + turn + 1 })));
+        const fast_worker = workerOf(fast);
+        const { selected: fast_composed } = compose({}, fast_worker);
+        for (const [made_of, selected] of [[worker, unaltered().selected], [fast_worker, fast_composed]] as const) {
+            expect(made_of.input.parts.some(part => part.metered_takers?.length === 3)).toBe(true);
+            expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2)]).toEqual(["coordinated_sources", "stable", "48.00"]);
+            for (const [id, first] of [[5, 0], [6, 40], [9, 80]]) {
+                expect(selected.result.clock_windows[`inserter:${id}`]).toEqual([0, 120, 240].map(turn => ({ start: first + turn, end: first + turn + 1 })));
+            }
+            checkScienceExport(made_of.configuration, selected.result, SCIENCE_OUTPUTS);
         }
         // the tightening of a generation moves the starts and ends of these windows, not the turns
-        const whole = selectedOf(generated);
-        const { selected: composed } = compose({}, workerOf(fast));
-        expect([whole.id, composed.id]).toEqual(["coordinated_sources", "coordinated_sources"]);
-        for (const id of [5, 6, 9, ...SCIENCE_OUTPUTS]) expect(whole.result.clock_windows[`inserter:${id}`]).toEqual(composed.result.clock_windows[`inserter:${id}`]);
-        checkScienceExport(configuration, selected.result, SCIENCE_OUTPUTS);
+        const whole = selectedOf(generated).result;
+        for (const id of [5, 6, 9, ...SCIENCE_OUTPUTS]) expect(whole.clock_windows[`inserter:${id}`]).toEqual(fast_composed.result.clock_windows[`inserter:${id}`]);
     });
 
     it("keeps the selected and exported controls when the whole clock refuses a proposed output window", () => {
