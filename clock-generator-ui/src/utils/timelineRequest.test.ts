@@ -111,10 +111,28 @@ describe('the replay of a clock rounded down to whole ticks', () => {
         expect(enabledPositionsOf(windows).sort((a, b) => a - b)).toEqual(enabled.sort((a, b) => a - b));
     });
 
-    it('does not always enable an inserter whose only window starts after the last whole tick', () => {
-        const enabled = enabledPositionsOf([{ start: 76, end: 76 }]);
-        expect(enabled.length).toBeLessThan(76);
-        expect(enabled).toEqual([2]);
+    it('starts a window from 6 ticks before the exact end at tick 71, as the blueprint does', () => {
+        const windows = [{ start: 70.769292, end: 76.769292 }];
+        expect(timelineRequestFor(config, { ...rounded, clockWindows: { 'inserter:2': windows } }, 'clock')?.windows).toEqual({ 'inserter:2': [{ start: 71, end: 75 }] });
+        expect(enabledPositionsOf(windows).sort((a, b) => a - b)).toEqual([0, 1, 73, 74, 75]);
+    });
+
+    it.each([
+        ['starts after the last whole tick', { start: 76, end: 76 }],
+        ['holds no whole tick', { start: 20.3, end: 20.6 }],
+    ])('never enables an inserter whose only window %s', (_, window) => {
+        expect(enabledPositionsOf([window])).toEqual([]);
+    });
+
+    it('never enables a drill whose only window is cut away, and always enables one with no windows', () => {
+        FactorioDataService.initialize(JSON.parse(factorioData));
+        const drill = (id: number) => ({ id, type: 'big-mining-drill', mined_item_name: { name: 'iron-ore', quality: 'normal' }, speed_bonus: 0, productivity: 0, target: { type: 'chest', id } });
+        const row = ConfigSchema.parse({ ...automationRow({ machines: 1, pitch: 9, items_per_second: 25.01 }),
+            chests: [1, 2].map(id => ({ id, type: 'car' })), drills: { configs: [drill(1), drill(2)] } });
+        const recording = recordSimulationTimeline(timelineRequestFor(row, { ...rounded, clockWindows: { ...rounded.clockWindows, 'drill:1': [{ start: 76, end: 76 }] } }, 'clock')!);
+        const statesOf = (id: string) => recording.entities.find(entity => entity.id === id)!.signals.find(signal => signal.id === 'state')!.values;
+        expect(statesOf('drill:1')).toEqual(['DISABLED']);
+        expect(statesOf('drill:2')).toEqual(['WORKING']);
     });
 
     describe('with windows that end after the last whole tick', () => {
@@ -122,11 +140,33 @@ describe('the replay of a clock rounded down to whole ticks', () => {
         const own_clocks = { 'inserter:3': { window_cycle_ticks: exact, window: { start: 73, end: 76 }, windows: [{ start: 73, end: 76 }] } } as unknown as ClockAlternativeView['inserterClocks'];
         const past_end = { ...rounded, clockWindows: windows, inserterClocks: own_clocks };
 
-        it('cuts the windows of inserters and drills where one is left, not inserter_clocks nor the saved clock', () => {
+        const off = { kind: 'off', modulus: 76, own_clock: false, window: { start: 0, end: -1 }, windows: [] };
+
+        it('cuts the windows of inserters and drills, and keeps one off that has none left, not the other inserter_clocks nor the saved clock', () => {
             const request = timelineRequestFor(config, past_end, 'clock')!;
-            expect(request.windows).toEqual({ 'inserter:1': [{ start: 73, end: 75 }], 'inserter:2': [{ start: 76, end: 76 }], 'drill:1': [{ start: 70, end: 75 }] });
+            expect(request.windows).toEqual({ 'inserter:1': [{ start: 73, end: 75 }], 'inserter:2': [], 'drill:1': [{ start: 70, end: 75 }] });
+            expect(request.inserter_clocks).toEqual({ ...own_clocks, 'inserter:2': off });
+            expect(past_end.clockWindows).toEqual({ 'inserter:1': [{ start: 73, end: 76 }], 'inserter:2': [{ start: 76, end: 76 }], 'drill:1': [{ start: 70, end: 76 }] });
+            expect(past_end.inserterClocks).not.toHaveProperty('inserter:2');
+            const left = { 'inserter:1': windows['inserter:1'], 'drill:1': windows['drill:1'] };
+            expect(timelineRequestFor(config, { ...past_end, clockWindows: left }, 'clock')!.inserter_clocks).toBe(own_clocks);
+        });
+
+        it('keeps one off whose windows the check on the whole ticks cut away, and leaves one alone that had none before', () => {
+            const kept_empty = { 'inserter:1': [{ start: 73, end: 75 }], 'inserter:2': [] };
+            const as_tried = { ...tried({ first_judged_tick: 3040 }), clockWindows: kept_empty, inserterClocks: own_clocks };
+            expect(timelineRequestFor(config, as_tried, 'clock')).toMatchObject({ windows: kept_empty, inserter_clocks: { ...own_clocks, 'inserter:2': off } });
+            expect(timelineRequestFor(config, { ...past_end, clockWindows: kept_empty }, 'clock')).toMatchObject({ windows: kept_empty, inserter_clocks: own_clocks });
+            expect(timelineRequestFor(config, { ...past_end, clockWindows: kept_empty }, 'clock')!.inserter_clocks).toBe(own_clocks);
+        });
+
+        it('gives whole windows as they are, on a clock of whole ticks and on a rounded one', () => {
+            const whole = { 'inserter:1': [{ start: 0, end: 0 }, { start: 40, end: 52 }], 'inserter:2': [{ start: 0, end: 75 }], 'drill:1': [{ start: 74, end: 75 }] };
+            const of_76 = { ...rounded, simulationDurationTicks: 76, roundedWindowCycleTicks: undefined, clockWindows: whole, ranking: { window_cycle_ticks: 76 }, inserterClocks: own_clocks } as unknown as ClockAlternativeView;
+            const request = timelineRequestFor(config, of_76, 'clock')!;
+            expect(request.windows).toBe(whole);
             expect(request.inserter_clocks).toBe(own_clocks);
-            expect(past_end.clockWindows['inserter:1']).toEqual([{ start: 73, end: 76 }]);
+            expect(timelineRequestFor(config, { ...past_end, clockWindows: whole }, 'clock')!.windows).toStrictEqual(whole);
         });
 
         it('gives the same request as before in planning mode, and for a clock without rounded ticks', () => {

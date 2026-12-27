@@ -35,13 +35,14 @@ export function timelineRequestFor(config: Config | null | undefined, clock: Clo
         Object.entries(clock.clockWindows).filter(([id]) => !id.startsWith('inserter:') || wired.has(Number(id.slice('inserter:'.length)))),
     );
     const rounded = mode === 'clock' && clock.roundedWindowCycleTicks !== undefined ? windowsRoundedTo(windows, recorded_ticks) : null;
-    // An empty list would enable the entity on every tick. Its windows as they are enable only one wrong tick.
-    const replayed_windows = rounded === null ? windows : Object.fromEntries(
-        Object.entries(windows).map(([id, ranges]) => [id, rounded[id].length > 0 ? rounded[id] : ranges]),
-    );
+    // An empty list alone would enable the entity on every tick. The blueprint never enables one whose windows are all cut away, so
+    // it is kept off. A clock tried on its whole ticks is saved with its windows already cut.
+    const cut_away = rounded === null ? [] : Object.keys(rounded).filter(id => rounded[id].length === 0
+        && (windows[id].length > 0 || judged_ticks === recorded_ticks) && clock.inserterClocks?.[id]?.kind !== 'off');
+    const off = { kind: 'off', modulus: recorded_ticks, own_clock: false, window: { start: 0, end: -1 }, windows: [] } as const;
     return { config: replayed, mode,
         window_cycle_ticks: recorded_ticks, terminal_swing_count: clock.terminalSwingCount,
-        windows: replayed_windows,
-        inserter_clocks: clock.inserterClocks,
+        windows: rounded ?? windows,
+        inserter_clocks: cut_away.length === 0 ? clock.inserterClocks : { ...clock.inserterClocks, ...Object.fromEntries(cut_away.map(id => [id, off])) },
         ...(clock_tick !== undefined ? { settle_ticks: clock_tick } : settle > 0 ? { settle_window_cycles: settle } : {}) };
 }
