@@ -255,10 +255,10 @@ describe("the part copy of a build of two stages", () => {
     });
 
     it("counts no item as a supply that a chest on the way cannot take", () => {
-        // as above, but chest 3 has cables and plates for chest 2, which feeds machine 4: only a chest 2 that takes plates brings them
+        // as above, but chest 3 has plates for chest 2, which feeds machine 4: only a chest 2 that takes plates brings them
         const config = (chest: object) => build([gears[0], machine(3, "inserter"), machine(4, "electronic-circuit")], [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5), shared_gears[0], plate_arms[0],
             arm(4, "machine 4", "machine 3"), arm(6, "chest 2", "machine 4"), outs[0], arm(8, "chest 3", "chest 2")],
-        [chest, { id: 3, type: "infinity-chest", item_filter: ["copper-cable", "iron-plate"].map(item => ({ item_name: n(item), request_count: 100 })) }], 1.5, { product: "inserter" });
+        [chest, infinity(3, "iron-plate")], 1.5, { product: "inserter" });
         const cableCar = (slots: number) => car(2, "copper-cable", 0, 1, { slot_filters: Array.from({ length: slots }, (_, i) => ({ slot: i + 1, item: n("copper-cable") })) });
         expect(partOf(config(buffer(2, "copper-cable"))).machines).toEqual([1]);
         expect(partOf(config(cableCar(full_car))).machines).toEqual([1]);
@@ -275,6 +275,9 @@ describe("the part copy of a build of two stages", () => {
         /** Plates from stock to machine 4 through car 5, whose one open slot starts with `item` */
         const oneSlot = (item: string) => circuits([arm(20, "chest 1", "chest 5"), arm(21, "chest 5", "machine 4", plates)],
             [car(5, item, 100, 1, { slot_filters: Array.from({ length: 79 }, (_, i) => ({ slot: i + 2, blocked: true })) })]);
+        /** Plates from chest 5, which also has cables, to machine 4 through car 6, whose inserters have the filters `into` and `from` */
+        const sharedCar = (into: object, from: object) => circuits([arm(20, "chest 5", "chest 6", into), arm(21, "chest 6", "machine 4", from)],
+            [{ id: 5, type: "infinity-chest", item_filter: ["iron-plate", "copper-cable"].map(item => ({ item_name: n(item), request_count: 100 })) }, car(6)]);
         const rare = { id: 5, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "rare" }, request_count: 100 }] };
 
         it.each([
@@ -284,6 +287,9 @@ describe("the part copy of a build of two stages", () => {
             { name: "a car whose one open slot starts with plates", config: () => oneSlot("iron-plate"), holds: true },
             { name: "a buffer that nothing fills", config: () => circuits([arm(20, "chest 5", "machine 4")], [buffer(5, "iron-plate")]), holds: false },
             { name: "a car that starts with plates and runs out", config: () => circuits([arm(20, "chest 5", "machine 4")], [car(5, "iron-plate", 1)]), holds: false },
+            { name: "a car that also gets cables, which nothing takes out", config: () => sharedCar({}, plates), holds: false },
+            { name: "a car that also gets cables, more than machine 4 takes out", config: () => sharedCar({}, {}), holds: false },
+            { name: "the same car with a filter on its inserter", config: () => sharedCar(plates, plates), holds: true },
             { name: "a stock of rare plates", config: () => circuits([arm(20, "chest 5", "machine 4")], [rare]), holds: false },
         ])("counts plates as a supply only where the simulator moves them: $name", ({ config, holds }) => {
             expect(partOf(config()).machines).toEqual(holds ? [1, 3, 4] : [1]);

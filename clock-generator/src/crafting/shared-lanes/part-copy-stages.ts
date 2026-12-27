@@ -12,7 +12,8 @@ const endId = (end: { type: string; id: number }) => end.type === "machine" ? En
 /**
  * A part copy of a config (`first`: its takers, `chosen`, with the machines at them) with the later stages it needs to make
  * the setpoint's item. It stays `first` where a machine of it makes that item already (takes it in, for a destroyed setpoint),
- * where the later stages do not make it either, and where one of them would stop in the part copy: a result of it has no way out there.
+ * where the later stages do not make it either, and where one of them would stop in the part copy: a result of it has no way out there,
+ * or a chest on the way can fill with another item.
  *
  * The later stages are the machines that make that item and that the items of the chosen takers reach: straight or through
  * chests, then with the results of each machine reached, item by item. They come with all that brings their ingredients, so
@@ -66,10 +67,10 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
         for (const chest of having) for (const move of able) if (move.from === chest) fill(move);
         return able.filter(move => move.to === to && (!chests.has(move.from) || having.has(move.from)));
     };
-    /** The moves that `item` takes from `first_move` on, through every chest that gives it on */
-    const route = (first_move: Move, item: ItemRef) => {
+    /** The moves that `item` takes from `first_move` on, through every chest that gives it on, by the moves `among` */
+    const route = (first_move: Move, item: ItemRef, among = moves) => {
         const taken = new Set([first_move].filter(move => carries(move, item)));
-        for (const { to } of taken) if (chests.get(to)?.passes_on) for (const next of moves) if (next.from === to && carries(next, item)) taken.add(next);
+        for (const { to } of taken) if (chests.get(to)?.passes_on) for (const next of among) if (next.from === to && carries(next, item)) taken.add(next);
         return [...taken];
     };
     /** The moves that the results of a machine take */
@@ -123,5 +124,12 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
     if (last.size > 0 && ([...held].some(id => isMachine(id) && stops(id)) || moves.some(move => move.id === move.from && held.has(move.id) && !isHeld(move)))) return first;
     // the inserters that the results of the held machines leave by
     for (const machine of [...held].filter(isMachine)) for (const { id, from, to } of resultsOf(machine)) if (held.has(from) && (held.has(to) || lane_items.has(to))) held.add(id);
-    return held;
+    // a chest on the way that more than one item can be in can fill with one of them, which stops the others. The product may stay there
+    const holding = moves.filter(move => held.has(move.id)), has = (id: string) => chests.get(id)?.stock ?? lane_items.get(id) ?? makes(id);
+    const mixed = [...chests].some(([chest, { stock, passes_on }]) => {
+        if (!passes_on || !holding.some(move => move.from === chest)) return false;
+        const items = [...stock, ...holding.flatMap(move => has(move.from).filter(item => route(move, item, holding).some(({ to }) => to === chest)))].filter(item => !sameItem(item, product));
+        return items.some(item => !sameItem(item, items[0]));
+    });
+    return mixed ? first : held;
 }
