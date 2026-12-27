@@ -29,7 +29,7 @@
         "crafts_per_tick": 0.15062,
         "productivity": 300,
         "bonus_per_craft": 3,
-        "ticks_per_bonus": 19.917673615721682,
+        "ticks_per_bonus": 2.213074846191298,
         "inputs": [
           {
             "item": {

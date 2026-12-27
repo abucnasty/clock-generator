@@ -113,7 +113,7 @@
         "crafts_per_tick": 0.3765625,
         "productivity": 150,
         "bonus_per_craft": 1.5,
-        "ticks_per_bonus": 3.983402489626556,
+        "ticks_per_bonus": 1.7704011065006915,
         "inputs": [
           {
             "item": {
@@ -134,7 +134,7 @@
             "per_tick": 0.3765625
           }
         ],
-        "insertion_duration_ticks": 7.435684647302905,
+        "insertion_duration_ticks": 29.74273858921162,
         "crafts_per_second": {
           "numerator": 723,
           "denominator": 32
@@ -319,7 +319,7 @@
         "crafts_per_tick": 0.3765625,
         "productivity": 150,
         "bonus_per_craft": 1.5,
-        "ticks_per_bonus": 3.983402489626556,
+        "ticks_per_bonus": 1.7704011065006915,
         "inputs": [
           {
             "item": {
@@ -340,7 +340,7 @@
             "per_tick": 0.3765625
           }
         ],
-        "insertion_duration_ticks": 7.435684647302905,
+        "insertion_duration_ticks": 29.74273858921162,
         "crafts_per_second": {
           "numerator": 723,
           "denominator": 32

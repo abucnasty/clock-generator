@@ -43,7 +43,7 @@ function fromCraftingRate(
     const bonus_crafts_per_tick = crafting_rate.crafts_per_tick * productivity;
     const amount_per_bonus = crafting_rate.amount_per_craft
 
-    const ticks_per_bonus = crafting_rate.ticks_per_craft * productivity
+    const ticks_per_bonus = crafting_rate.ticks_per_craft / productivity
 
     const bonus_per_craft = productivity;
 

@@ -177,6 +177,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a burner has no energy tolerance, so what rounding leaves of its fuel finishes a craft
 - simulation: an inserter at a bend searches the preferred lane from its first grab on
 - planning: a belt lane without an item no longer refuses a fluid setpoint with copies
+- planning: the insertion time of a machine ends at the amount of its main product at which the simulated machine stops taking ingredients
 - simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
 - belts: close stacks on an output belt move apart again on lanes whose split places are recorded
 

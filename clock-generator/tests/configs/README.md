@@ -62,7 +62,7 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   that family builds its clock from it, and `src/crafting/shared-lanes/lane-check-from-positions.test.ts` checks the input lane of the row from the
   inserters' places.
 - `foundry-takers.ts` (`oneFoundry`, `twoFoundries`): parts of the utility science 320 sample, small enough to generate in seconds. One
-  foundry that hands low density structure to three assemblers is the build whose first stable clock is Round-Robin Polling with metered
+  foundry that hands low density structure to three assemblers is the build of the tests of the clocks made from metered
   takers (`src/crafting/builds/metered-takers.generation.test.ts`); two such groups about one plant are the build whose selected clock is one
   group's clock on both (`src/crafting/alternatives/region-layer.generation.test.ts`). At other speeds one foundry with two assemblers is the build of the
   Coordinated Sources tests (`src/crafting/builds/coordinated-sources.generation.test.ts`) and of the Takt draft
