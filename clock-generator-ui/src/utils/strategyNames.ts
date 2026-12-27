@@ -1,6 +1,6 @@
 import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from 'clock-generator/light';
 import type {
-    ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
+    ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
 import type { ClockAlternativeView, ClockModelAssumptions } from '../worker/resultTypes';
 import { outputSwingText, swingsInARowText } from './swingCounts';
@@ -12,15 +12,11 @@ import { outputSwingText, swingsInARowText } from './swingCounts';
  * and adds the line each chip has in its hover and its (i).
  */
 
-/** The output swings of a clock, where it carries them: the output count of the name then agrees with the counts beside it */
-type NamedSwings = Partial<Pick<ClockAlternativeView, 'outputSwingsByMachine' | 'terminalSwingCount' | 'cycleTicks' | 'simulationDurationTicks' | 'counts'>>;
-
 /** What a clock needs to be named */
-export interface NamedClock extends NamedSwings {
+export interface NamedClock extends Partial<Pick<ClockAlternativeView, 'evenOutputSwings'>> {
     id?: string;
     label: string;
     strategy?: ClockStrategy;
-    assessment?: Pick<ClockAssessment, 'product_kind'>;
     /** The names a sentence gives the build's belts, inserters, chests and drills (the engine's entityNamesInSentence) */
     assumptions?: Pick<ClockModelAssumptions, 'entityNames'>;
 }
@@ -92,23 +88,17 @@ const SELECTION_COPY: Record<Selection, Omit<ClockChip, 'id'>> = {
     },
 };
 
-/** The output count with the range of the machines; null for a clock that does not carry it, whose chip has the planned count */
-function outputCountLabelOf({ outputSwingsByMachine, terminalSwingCount, cycleTicks, simulationDurationTicks, assessment, counts }: NamedClock): string | null {
-    return outputSwingsByMachine === undefined || terminalSwingCount === undefined ? null
-        : outputSwingText({ outputSwingsByMachine, terminalSwingCount, cycleTicks, simulationDurationTicks, assessment: { product_kind: assessment?.product_kind }, counts });
-}
-
-/** The chips after the name: the tuning method (none for Coordinated Sources) and the selection, then the settings of the clock in the order of the catalog */
+/** The chips after the name: the tuning method (none for Coordinated Sources) and the selection, then the settings of the clock in the order of the catalog; its output count only where it is true of every output machine */
 export function clockChipsOf(clock: NamedClock): ClockChip[] {
     const { strategy } = clock;
     if (!strategy) return [];
     const row = strategyRowOf(strategy);
     const settings = settingChipsOf(strategy.settings)
-        .filter(chip => clock.assessment?.product_kind !== 'fluid' || chip.field !== 'output_count' || chip.value !== 'output_swings');
+        .filter(chip => chip.field !== 'output_count' || clock.evenOutputSwings !== undefined);
     return [
         ...(row.tuning_method === null ? [] : [{ id: 'tuning_method', ...TUNING_METHOD_COPY[row.tuning_method] }]),
         { id: 'selection', ...SELECTION_COPY[row.selection] },
-        ...settings.map(settingChip).map(chip => chip.id.startsWith('output_count:') ? { ...chip, label: outputCountLabelOf(clock) ?? chip.label } : chip),
+        ...settings.map(settingChip),
     ];
 }
 
@@ -166,5 +156,7 @@ export function pendingClockName(task: { id: string; label: string }): string {
     const known = names[task.id];
     if (known) return catalogRowOf(known).name;
     const swings = /^swings-(\d+)$/.exec(task.id);
-    return swings ? swingsInARowText(Number(swings[1])) : task.label;
+    if (!swings) return task.label;
+    // the engine's label says so where the output machines do not all make the same count
+    return task.label.includes('swing count') ? `Swing count ${swings[1]}` : swingsInARowText(Number(swings[1]));
 }

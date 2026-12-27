@@ -2,9 +2,10 @@ import { itemLabel } from "../../../data/item-ref";
 import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
 import { TargetCounts, type Config } from "../../../config";
+import { isFluidSetpoint } from "../../../config/setpoint-check";
 import { withoutOutsideSupply } from "../../../config/outside-supply";
 import { ItemName } from "../../../data";
-import Fraction, { fraction } from "../../../data-types/fraction";
+import { fraction } from "../../../data-types/fraction";
 import { Entity, Inserter, Machine, ReadableEntityRegistry } from "../../../entities";
 import { createEntityRegistryFromConfig } from "../config-registry";
 import type { OutputCyclePlan } from "./output-cycle";
@@ -49,26 +50,23 @@ export function outputArmsOf(config: Config, registry: Registry = createEntityRe
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
 }
 
-/** Whether two output machines give the target through one container, so the inserters that empty it count for both together */
-export function outputMachinesShareContainer(config: Config, registry: Registry = createEntityRegistryFromConfig(withoutOutsideSupply(config))): boolean {
-    const target = targetItemOf(config.setpoint);
-    const arms = targetMachinesOf(target, registry).flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id));
-    return new Set(arms).size < arms.length;
-}
-
 /**
- * The output swings of each output machine in `parts` base cycles, unrounded: machines of unequal speed have different
- * counts, and a fraction of a swing a base cycle adds up. Output machines that fill one container
- * have one count together (`outputMachinesShareContainer`). For a destroyed target, the swings that bring the item into each machine that destroys it.
+ * The output swings in a row, where every output machine makes this same whole count in each part of the period. Undefined
+ * where no one count is true of each machine: machines of unequal speed, a fraction of a swing, machines that give the target
+ * through one container, a fluid. For a destroyed target, the swings that bring the item into each machine that destroys it.
  */
-export function outputSwingsByMachine(cycle: Pick<OutputCyclePlan, "entity_transfer_map" | "production_rate">, output_arms: ReadonlySet<string>, parts: number): number[] {
-    const by_end = new Map<string, Fraction>();
-    for (const [entity_id, { entity, total_transfer_count }] of cycle.entity_transfer_map.entries()) {
-        if (!Entity.isInserter(entity) || !output_arms.has(entity_id.id)) continue;
-        const end = (cycle.production_rate.counts === "destroyed" ? entity.sink : entity.source).entity_id.id;
-        by_end.set(end, (by_end.get(end) ?? fraction(0)).add(total_transfer_count));
-    }
-    return Array.from(by_end.values(), swings => swings.multiply(parts).toDecimal());
+export function evenOutputSwings(config: Config, cycle: Pick<OutputCyclePlan, "entity_transfer_map">): number | undefined {
+    if (isFluidSetpoint(config)) return undefined;
+    const registry = createEntityRegistryFromConfig(withoutOutsideSupply(config));
+    const target = targetItemOf(config.setpoint);
+    const arms_of = targetMachinesOf(target, registry)
+        .map(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id))
+        .filter(arms => arms.length > 0);
+    const arms = arms_of.flat();
+    if (arms.length === 0 || new Set(arms).size < arms.length) return undefined;
+    const planned = new Map(Array.from(cycle.entity_transfer_map.entries(), ([id, { total_transfer_count }]) => [id.id, total_transfer_count]));
+    const [first, ...others] = arms_of.map(ids => ids.reduce((sum, id) => sum.add(planned.get(id) ?? fraction(0)), fraction(0)).toDecimal());
+    return first > 0 && Number.isInteger(first) && others.every(swings => swings === first) ? first : undefined;
 }
 
 /**

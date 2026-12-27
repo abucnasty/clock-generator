@@ -398,7 +398,7 @@ The engine supplies the value of an omitted field with a default.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `overrides` | object | no | Settings that replace what the generator chooses for the configuration. |
-| `overrides.terminal_swing_count` | integer > 0 | no | The number of output swings in a row of each output machine; without it, the generator chooses the number. |
+| `overrides.terminal_swing_count` | integer > 0 | no | The number of output swings in a row of each output machine, or the average where output machines of unequal speed get unequal shares; for an item to destroy, the number of input swings in a row of each machine that destroys it; without it, the generator chooses the number. |
 | `overrides.search_for_fewer_wake_ups` | boolean | no | Whether the generator always tries all searches that apply, the search for repeated groups included, to find a clock with fewer wakeups. |
 | `overrides.check_start_dependence` | boolean | no | Whether the generator tests each clock from more starts than the one it is judged from (judged_start). |
 | `overrides.judged_start` | one of `cold`, `backpressure` | no | The start every clock is judged from: the backpressure start (the default: the unclocked part of the build filled until it settles, then the clock), or the cold start. |

@@ -266,7 +266,8 @@ describe("machines of one recipe at their joint capacity", () => {
     ])("passes Check at speeds $speeds, and Generate's clock keeps the rate", ({ speeds, window_cycle_ticks, hands }) => {
         const config = utilityScience(speeds, 1);
         expect(checked(config)).toEqual({ window_cycle_ticks, hands });
-        expect(validateConfig(config).machine_output_swings).toEqual(hands);
+        // no one count is true of each machine
+        expect(validateConfig(config)).not.toHaveProperty("even_output_swings");
 
         const { alternatives, selected_index } = generateQuietClockAlternatives(config);
         const { verdict, result } = alternatives[selected_index];

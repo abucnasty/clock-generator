@@ -6,7 +6,7 @@ import type { ValidationState } from '../simulationWorkerState';
 import { CHECK_TEXT, type CheckStatus } from '@/utils/checkThenGenerate';
 import { ELEMENT_IDS, type Problem } from '@/utils/firstProblem';
 import { formatNumberText } from '@/utils/numberText';
-import { machineSwingsText, swingMakerText } from '@/utils/swingCounts';
+import { machineSwingsText } from '@/utils/swingCounts';
 import { TransferPlanPanel } from '@/components/TransferPlanPanel';
 
 const TICKS_PER_SECOND = 60;
@@ -84,7 +84,6 @@ export function CheckPlanSection({
     const { items_per_second, copies } = checked.config.setpoint;
     // only a fluid leaves its machines with no swing: any other setpoint is planned with one or more
     const is_fluid = plan.output_swings_per_cycle === 0;
-    const is_destroyed = plan.counts === 'destroyed';
     return (
         <>
             {running ? checking_row : is_out_of_date ? (
@@ -99,10 +98,10 @@ export function CheckPlanSection({
                         {`Period: ${ticksText(plan.window_cycle_ticks)} ticks. `}
                         {is_fluid ? `The output is a fluid, so no output inserter swings. ${copies === 1 ? 'The build' : 'Each copy'} makes `
                             + `${formatNumberText(rateDecimal(items_per_second) / copies * plan.window_cycle_ticks / TICKS_PER_SECOND)} of it in a period.`
-                            : `${swingMakerText(is_destroyed, plan.shared_output_container === true)} `
-                            + `${machineSwingsText(plan.machine_output_swings ?? [plan.output_swings_per_cycle * plan.used_lcm], plan.used_lcm,
-                                is_destroyed ? 'input swing' : 'output swing')}, shared equally across `
-                            + `${is_destroyed ? 'the inserters that bring the item in' : 'its output inserters'}. `
+                            : plan.even_output_swings === undefined ? 'The swing plan gives the swings of each inserter. '
+                                + 'Generating may still use fewer swings if this plan does not hold the rate.'
+                            : `${machineSwingsText(plan.even_output_swings, plan.used_lcm, plan.counts)}, shared equally across `
+                            + `${plan.counts === 'destroyed' ? 'the inserters that bring the item in' : 'its output inserters'}. `
                             + 'Generating may still use fewer swings in a row if this count does not hold the rate.'}
                     </Alert>
                 )}

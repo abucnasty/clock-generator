@@ -45,6 +45,13 @@ describe("the rule count of a simulated run", () => {
         expect(generated.removal.w_removed_pooled).toBe(given.removal.w_removed_pooled);
     });
 
+    it("says in the terms of the page why a clock without a long-run wakeup count has no calls", () => {
+        const { wake_ups: _counted, ...as_built } = selected.result.stability_check.as_built!;
+        const uncounted = { ...selected, result: { ...selected.result, stability_check: { ...selected.result.stability_check, as_built } } } as typeof selected;
+        expect(() => ruleCallsOfClock(config, uncounted))
+            .toThrow(/has no long-run wakeup count: its check failed before the long run, or the period is too long for one$/);
+    });
+
     const stockOf = (window_cycles: number) => simulateClockOnly(
         { ...config, overrides: { ...config.overrides, terminal_swing_count: clock.result.used_terminal_swing_count } },
         clock.result.clock_windows, clock.result.simulation_duration.ticks, window_cycles, quiet);

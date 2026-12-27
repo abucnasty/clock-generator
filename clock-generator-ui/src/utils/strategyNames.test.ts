@@ -15,7 +15,7 @@ const coordinatedSources = (sources: ClockRouting['sources'] = []): ClockStrateg
 /** The words of the output-count chip, read from the catalog (the tests do not pin them) */
 const swingsChip = (count = 2, kind: 'output_swings' | 'hands_brought_in' = 'output_swings') => settingChipsOf({ ...plain(), output_count: { kind, count } })[0].label;
 const labels = (value: NamedClock) => clockChipsOf(value).map(chip => chip.label);
-const clock = (extra: Partial<NamedClock> = {}): NamedClock => ({ label: 'Engine label', strategy: strategy('takt_batches'), ...extra });
+const clock = (extra: Partial<NamedClock> = {}): NamedClock => ({ label: 'Engine label', strategy: strategy('takt_batches'), evenOutputSwings: 2, ...extra });
 
 describe('the definitions on the page', () => {
     const { rest } = glossaryWithFocus([]);
@@ -148,7 +148,7 @@ describe('fullClockName', () => {
 describe('distinctionsOf', () => {
     type Listed = Parameters<typeof distinctionsOf>[0][number];
     const listed = (settings: Partial<ClockSettings> = {}, count = 2, id: StrategyId = 'takt_batches', tuning_method: TuningMethod = 'calculated'): Listed =>
-        ({ ...clock({ strategy: strategy(id, tuning_method, { ...plain(count), ...settings }) }), terminalSwingCount: count, assessment: {} });
+        ({ ...clock({ strategy: strategy(id, tuning_method, { ...plain(count), ...settings }) }), evenOutputSwings: count });
 
     it('gives nothing to a clock whose name is unique in the list', () => {
         expect(distinctionsOf([])).toEqual([]);
@@ -174,9 +174,10 @@ describe('distinctionsOf', () => {
             .toEqual(['shared enable windows · version 1', 'version 1', null, 'shared enable windows · version 2', 'version 2', 'version 3']);
     });
 
-    it('numbers fluid clocks that differ only in an output count the card does not show', () => {
-        const fluid = (count: number): Listed => ({ ...listed({}, count), assessment: { product_kind: 'fluid' } });
-        expect(distinctionsOf([fluid(0), fluid(1)])).toEqual(['version 1', 'version 2']);
+    it('numbers clocks that differ only in an output count the page does not show', () => {
+        const uneven = (count: number): Listed => ({ ...listed({}, count), evenOutputSwings: undefined });
+        expect(labels(uneven(7))).toEqual(['calculated', 'one version']);
+        expect(distinctionsOf([uneven(7), uneven(4)])).toEqual(['version 1', 'version 2']);
     });
 
     it('numbers clocks kept without a strategy that have one label', () => {
@@ -195,6 +196,8 @@ describe('pendingClockName', () => {
 
         expect(pendingClockName({ id: 'swings-6', label: '6 output swings in a row' })).toBe('6 output swings in a row');
         expect(pendingClockName({ id: 'swings-1', label: '1 output swing in a row' })).toBe('1 output swing in a row');
+        // the engine's label where the output machines do not all make the same count
+        expect(pendingClockName({ id: 'swings-6', label: 'Takt Batches, swing count 6' })).toBe('Swing count 6');
 
         expect(pendingClockName({ id: 'other', label: 'Other clock' })).toBe('Other clock');
     });

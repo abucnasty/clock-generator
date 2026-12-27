@@ -6,10 +6,9 @@ type OutputCount = Parameters<typeof outputSwingTile>[0];
 type OutputWindows = Parameters<typeof outputEnableWindowsText>[0];
 
 const count: OutputCount = {
-    assessment: {},
     cycleTicks: 108,
     simulationDurationTicks: 972,
-    terminalSwingCount: 2,
+    evenOutputSwings: 2,
 };
 
 const clock: OutputWindows = {
@@ -31,37 +30,13 @@ describe('swing counts', () => {
             .toBe('Period: 972 ticks. Each output machine makes 18 output swings a period, 2 in a row. Each output inserter has 18 enable windows a period, one every 54 ticks.');
     });
 
-    it('gives the range of output machines of unequal speed, not their mean', () => {
-        const unequal = { ...count, cycleTicks: 10_080, simulationDurationTicks: 10_080, terminalSwingCount: 7, outputSwingsByMachine: [4, 10] };
-        expect(outputSwingTile(unequal)).toEqual({ count: '4–10', span: 'in a row · 4–10 a period' });
-        expect(outputSwingText(unequal)).toBe('4–10 output swings in a row');
-        expect(outputSwingRailText(unequal)?.count).toBe('4–10');
-        expect(outputSwingDetail({ ...clock, ...unequal, outputInserterIds: undefined }))
-            .toBe('Period: 10080 ticks. Each output machine makes 4–10 output swings a period, 4–10 in a row.');
-    });
-
-    it('counts the fraction of a swing in the period', () => {
-        // 25/8 output swings in each of 144 parts: 450, not 3 × 144
-        const fractional = { ...count, cycleTicks: 10, simulationDurationTicks: 1440, terminalSwingCount: 3, outputSwingsByMachine: [450, 450] };
-        expect(outputSwingTile(fractional)).toEqual({ count: '3–4', span: 'in a row · 450 a period' });
-        expect(outputSwingDetail({ ...clock, ...fractional, outputInserterIds: undefined }))
-            .toBe('Period: 1440 ticks. Each output machine makes 450 output swings a period, 3–4 in a row.');
-        // 3 in a row in every part would be 432, so the rail gives the period
-        expect(outputSwingRailText(fractional)).toEqual({ count: '450', span: ' a period' });
-        // half a swing in a part is one swing in a row, every second part
-        expect(outputSwingTile({ ...count, outputSwingsByMachine: [4.5] })).toEqual({ count: '1', span: 'in a row · 4.5 a period' });
-    });
-
-    it('gives no pace to a clock that swings in only some parts of its period', () => {
-        // 3/4 of a swing in each of 8 parts of 48 ticks: 6 swings, not one every 48 ticks
-        const some_parts = { ...count, cycleTicks: 48, simulationDurationTicks: 384, terminalSwingCount: 1, outputSwingsByMachine: [6] };
-        expect(outputSwingRailText(some_parts)).toEqual({ count: '6', span: ' a period' });
-        expect(outputSwingTile(some_parts)).toEqual({ count: '1', span: 'in a row · 6 a period' });
-    });
-
-    it('counts output machines that fill one container together', () => {
-        expect(outputSwingDetail({ ...clock, ...count, outputSwingsByMachine: [18], sharedOutputContainer: true, outputInserterIds: undefined }))
-            .toBe('Period: 972 ticks. Each output machine, or group of output machines that fill one container, makes 18 output swings a period, 2 in a row.');
+    it('gives only the period and the enable windows where no one count is true of every output machine, and for a fluid', () => {
+        const uneven = { ...count, evenOutputSwings: undefined };
+        expect(outputSwingTile(uneven)).toBeNull();
+        expect(outputSwingText(uneven)).toBeNull();
+        expect(outputSwingRailText(uneven)).toBeNull();
+        expect(outputSwingDetail({ ...clock, ...uneven })).toBe('Period: 972 ticks. Each output inserter has 18 enable windows a period, one every 54 ticks.');
+        expect(outputSwingDetail({ ...clock, ...uneven, outputInserterIds: undefined })).toBeUndefined();
     });
 
     it('gives the period in the blueprint of a rounded clock', () => {
@@ -72,14 +47,10 @@ describe('swing counts', () => {
     });
 
     it('counts input swings for an item brought in to be destroyed', () => {
-        const destroyed = { ...count, counts: 'destroyed', terminalSwingCount: 1 } as const;
+        const destroyed = { ...count, counts: 'destroyed', evenOutputSwings: 1 } as const;
         expect(outputSwingText(destroyed)).toBe('1 input swing in a row');
         expect(outputSwingDetail({ ...clock, ...destroyed, outputInserterIds: undefined }))
             .toBe('Period: 972 ticks. Each machine that destroys the item gets 9 input swings a period, 1 in a row.');
-    });
-
-    it('omits the output swing count for fluids', () => {
-        expect(outputSwingText({ ...count, assessment: { ...count.assessment, product_kind: 'fluid' } })).toBeNull();
     });
 
     it('uses singular for one recorded swing', () => {

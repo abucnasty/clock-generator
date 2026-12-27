@@ -103,7 +103,7 @@ function factValues(clock: ClockAlternativeView) {
     const swings = outputSwingTile(clock);
     return {
         verdict: <><ClockStatusMark kind={status.kind} sampled={status.proof?.status === 'sampled'} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
-        swings: clock.assessment.product_kind === 'fluid' ? null : <>{swings.count}{' '}
+        swings: swings && <>{swings.count}{' '}
             <Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily, fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{swings.span}</Box>
         </>,
         rate: makesText(clock, clock.copies).value,

@@ -11,6 +11,7 @@ import {
     deeperSearchDoneOnce,
     type DeeperSearchNoticeKind,
 } from '@/utils/deeperSearch';
+import { strategyNameOf } from '@/utils/strategyNames';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 
 /**
@@ -22,7 +23,8 @@ import { ELEMENT_IDS } from '@/utils/firstProblem';
 export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
     const { recommended_index, alternatives, can_search_deeper, search_deeper_blocked_by: blocked_by } = useResultsState();
     const { onSearchDeeper } = useResultsActions();
-    const recommended_label = recommended_index === null ? null : alternatives[recommended_index]?.label ?? null;
+    const recommended = recommended_index === null ? undefined : alternatives[recommended_index];
+    const recommended_label = recommended ? strategyNameOf(recommended) : null;
     const [keep_on, setKeepOn] = useState(false);
     const [offered, setOffered] = useState(kind === 'offer');
     const message_ref = useRef<HTMLParagraphElement>(null);

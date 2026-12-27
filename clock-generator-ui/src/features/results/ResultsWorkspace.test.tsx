@@ -427,6 +427,15 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect(rail.parentElement!.textContent).toContain(strategyNameOf(clock));
     });
 
+    it('shows no swing count where none is true of every output machine', () => {
+        const { evenOutputSwings, ...uneven } = withInstall(military[recommended]);
+        expect(evenOutputSwings).toBe(2);
+        const { container } = show(<Results alternatives={[uneven]} recommended_index={0} initial_index={0} />, { names: game_names });
+        expect(rowOf(uneven.id).querySelector('[data-rail-swings]')).toBeNull();
+        expect(container.querySelector('[data-fact="swings"]')).toBeNull();
+        expect(document.body.textContent).not.toMatch(/\d output swings?|in a row/);
+    });
+
     it.each(['Underproduces', 'Overproduces', 'No recovery', 'Error', 'Start-dependent'])('%s: the row says the word once, out loud, and the mark of its status', status => {
         const clocks = withStatus(0, status);
         results(clocks, recommended, 0);
@@ -443,6 +452,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         const fluid_clock: ClockAlternativeView = {
             ...item_clock,
             terminalSwingCount: 0,
+            evenOutputSwings: undefined,
             strategy: item_clock.strategy && {
                 ...item_clock.strategy, settings: { ...item_clock.strategy.settings, output_count: { kind: 'output_swings', count: 0 } },
             },
@@ -580,6 +590,7 @@ describe('inline comparison', () => {
     it('omits output-swing counts from Compare menu items for fluid builds', async () => {
         const fluid_views = views.slice(0, 2).map(view => ({
             ...view,
+            evenOutputSwings: undefined,
             assessment: { ...view.assessment, product_kind: 'fluid' as const },
         }));
         const { user } = results(fluid_views, 0, 0);
@@ -621,7 +632,7 @@ describe('model details in diagnostics', () => {
         const fold = (await diagnostics(user)).querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
         const backoff = fold.querySelector('[data-swing-backoff]')!;
         expect(backoff.textContent).toContain('Output Swing Backoff Triggered');
-        expect(backoff.textContent).toContain('The rate holds at 3 output swings in a row, down from 4.');
+        expect(backoff.textContent).toContain('The rate holds at swing count 3, down from 4.');
         expect(backoff.closest('.MuiAlert-root')).toBeNull();
         expect(document.querySelectorAll('[data-swing-backoff]')).toHaveLength(1);
         expect(fold.open).toBe(false);
@@ -872,6 +883,13 @@ describe('enable changes and deeper search', () => {
         expect(summary.closest('details')?.open).toBe(true);
         await user.click(screen.getByRole('button', { name: 'Search deeper' }));
         expect(onSearchDeeper).toHaveBeenCalledWith(false);
+    });
+
+    it('names the recommended clock after a deeper search by its strategy, without the count in its label', () => {
+        const base = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
+        results([{ ...base, label: 'Takt Batches: 7 output swings in a row' }], 0, 0, null, undefined, { searched_deeper: true });
+        const note = [...document.querySelectorAll('[role=note]')].map(it => it.textContent).find(text => text!.includes('Recommended is now'));
+        expect(note).toContain(`Recommended is now ${strategyNameOf(base)}.`);
     });
 
     it('shows the pending rows and the search progress while waiting for the first clock', async () => {

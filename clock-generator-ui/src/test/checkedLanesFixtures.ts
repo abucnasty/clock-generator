@@ -76,7 +76,7 @@ export function viewOf(result: KeptResult, id: string): ClockAlternativeView {
         id: clock.id, label: clock.label, description: clock.description, verdict: clock.verdict, copies: clock.copies,
         assessment: clock.assessment, ranking: clock.ranking, strategy: clock.strategy, belt: clock.belt, beltLabel: clock.belt_label,
         deciders: clock.deciders, inserterWindowCount: clock.inserter_window_count, rankingWindowCount: clock.inserter_window_count,
-        terminalSwingCount: clock.terminal_swing_count, cycleTicks: clock.cycle_ticks, simulationDurationTicks: clock.window_cycle_ticks,
+        terminalSwingCount: clock.terminal_swing_count, evenOutputSwings: clock.terminal_swing_count, cycleTicks: clock.cycle_ticks, simulationDurationTicks: clock.window_cycle_ticks,
         expectedOutputItems: clock.expected_output_items, asBuilt: null, insights: clock.insights, deadlockRisk: null,
         assumptions: { lanes: result.lanes, kickStarts: [], outputDrops: [], overrides: {}, machineFuel: [] },
         ...(clock.checked_lanes !== null && { checkedLanes: clock.checked_lanes }),

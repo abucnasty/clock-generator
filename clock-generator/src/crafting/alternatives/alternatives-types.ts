@@ -524,7 +524,7 @@ export function observeTimeStudyResult(
 
 export function smallerTimeStudyRefusalError(swings: number, lcm: number, cause: string, detail: string): CodedError {
     return new CodedError(
-        `Time Study with ${swings} output swing${swings === 1 ? "" : "s"} in a row, ${lcm} time${lcm === 1 ? "" : "s"} a period, could not be made: ${detail}`,
+        `Time Study with swing count ${swings}, ${lcm} time${lcm === 1 ? "" : "s"} a period, could not be made: ${detail}`,
         reasonOf("time_study_smaller_refused", { terminal_swing_count: swings, lcm, cause }),
     );
 }
@@ -645,20 +645,26 @@ export function shouldRecordProof(config: Config, options: GenerateClockOptions)
 }
 
 
+/** The label of the clock of another output swing count; `even` where it is the count of every output machine (`evenOutputSwings`) */
+export function outputCountLabel(count: number, even: boolean): string {
+    return even ? `${TAKT_BATCHES}: ${count} output swing${count === 1 ? "" : "s"} in a row` : `${TAKT_BATCHES}, swing count ${count}`;
+}
+
+
 /**
- * The label of an alternative with the output swings in a row it ended up with, e.g. "Takt Batches: 6 output swings in a row",
+ * The label of an alternative with the output swings in a row of every output machine (`evenOutputSwings`; without them
+ * where the machines differ), e.g. "Takt Batches: 6 output swings in a row",
  * or, for a target that counts an item destroyed, the input swings in a row
  * ("Time-Division Windows: 5 input swings in a row"). The alternatives named after a swing count already say it.
  */
-export function withOutputSwings(definition: Pick<AlternativeDefinition, "label" | "strategy" | "offers_output_count">, strategy: ClockStrategy, swings: number, counts?: TargetCounts): string {
+export function withOutputSwings(definition: Pick<AlternativeDefinition, "label" | "strategy" | "offers_output_count">, strategy: ClockStrategy, swings: number | undefined, counts?: TargetCounts): string {
     // the name of the strategy the run made, in place of the one the label was written with (batched swings: Takt Batches or Round-Robin Polling)
     const label = withResolvedName(definition, definition.label, strategy);
-    if (definition.offers_output_count === true) {
+    if (definition.offers_output_count === true || swings === undefined) {
         return label;
     }
-    const count = Number.isInteger(swings) ? `${swings}` : swings.toFixed(2).replace(/0+$/, "");
-    return counts === "destroyed" ? `${label}: ${count} input swing${swings === 1 ? "" : "s"} in a row`
-        : `${label}: ${count} output swing${swings === 1 ? "" : "s"} in a row`;
+    return counts === "destroyed" ? `${label}: ${swings} input swing${swings === 1 ? "" : "s"} in a row`
+        : `${label}: ${swings} output swing${swings === 1 ? "" : "s"} in a row`;
 }
 
 

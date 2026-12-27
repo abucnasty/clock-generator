@@ -117,16 +117,14 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'output-swings',
         term: 'output swings',
         definition: 'The swings that take the item of the setpoint out of an output machine. They are counted for each output machine. '
-            + 'For an item to destroy, the page counts input swings instead: the swings that bring the item in. '
-            + 'Output machines that fill one container are counted together.',
+            + 'For an item to destroy, the page counts input swings instead: the swings that bring the item in.',
         instead_of: 'hands brought in',
     },
     {
         id: 'crafting-cycle',
         term: 'output swings in a row',
         definition: 'How many output swings the clock plans one after another for each output machine. '
-            + 'The swings of one group can start in one enable window or in several. '
-            + 'If the machines have unequal speeds or need a fraction of a swing, the number in the name of a clock is a rounded mean.',
+            + 'The swings of one group can start in one enable window or in several.',
         instead_of: 'output cycle, crafting cycle, cycle',
     },
     {

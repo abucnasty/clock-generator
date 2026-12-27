@@ -37,10 +37,11 @@ import { unitOf } from '../explain/refused-clock';
 import { notTriedSentence } from '../explain/why-not-stable';
 import { isInternalError } from '../shared-lanes/copies-verdict';
 import { confirmationCutNote } from '../trial/confirmation-cut';
+import { evenOutputSwings } from '../sequence/cycle/target-ends';
 import { buildToNameOf } from '../names/build-names';
 import { capitalized, drillNameInText, insertersInSentence, textWords } from '../names/entity-name';
 import type { CopiesTrialVerdict } from '../shared-lanes/shared-lane-trial';
-import { searchesEverywhere, BATCHED_SWINGS_DESCRIPTION, MOVED_OUTPUT_SWING_MAKER, RESULTS_IN_TURN_DESCRIPTION, RESULTS_IN_TURN_ID, SHORTER_WINDOW_CYCLE, SMALL_BATCHES_OPTIONS, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, holds, nameOf, observeTimeStudyResult, observedWindowCycleExceedsLimit, quiet_fractional_generator } from './alternatives-types';
+import { searchesEverywhere, BATCHED_SWINGS_DESCRIPTION, MOVED_OUTPUT_SWING_MAKER, RESULTS_IN_TURN_DESCRIPTION, RESULTS_IN_TURN_ID, SHORTER_WINDOW_CYCLE, SMALL_BATCHES_OPTIONS, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, holds, nameOf, observeTimeStudyResult, observedWindowCycleExceedsLimit, outputCountLabel, quiet_fractional_generator } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, QuietAlternativeOptions } from './alternatives-types';
 
 /**
@@ -358,6 +359,20 @@ export function splitLowerSwingDefinitions<D extends { lower_swing_count?: numbe
 
 
 
+/** Whether a planned output swing count is the count of every output machine, as the planning run plans it; false where the arithmetic throws */
+function isCountOfEachMachine(config: Config, count: number): boolean {
+    try {
+        const candidate = withInternalTerminalSwingCount(config, count);
+        const cycle = OutputCyclePlan.create(TargetProductionRate.fromConfig(candidate.setpoint), createEntityRegistryFromConfig(candidate), candidate,
+            fraction(count), candidate.overrides);
+        return evenOutputSwings(candidate, cycle) !== undefined;
+    } catch {
+        return false;
+    }
+}
+
+
+
 function alternativeDefinitionsFor(
     config: Config,
     context: ClockAlternativeContext,
@@ -389,6 +404,7 @@ function alternativeDefinitionsFor(
             run: () => generateClockWithSwingBackoff(base_config, quiet, timeDivisionWindowsClock),
         }];
     }
+    const even_counts = lower_counts.length + higher_counts.length > 0 && isCountOfEachMachine(base_config, swings);
     const observed_windows_over_limit = observedWindowCycleExceedsLimit(context.window_cycle_ticks);
     const observedWindows = (options: GenerateClockOptions, mode: "ordinary" | "wider") =>
         generateClockWithSwingBackoff(base_config, options, (swings_config, trial_options) => {
@@ -475,10 +491,10 @@ function alternativeDefinitionsFor(
         },
         ...higher_counts.map(higher => ({
             id: `swings-${higher}`,
-            label: `${TAKT_BATCHES}: ${higher} output swings in a row`,
+            label: outputCountLabel(higher, even_counts),
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
-            description: `${TAKT_BATCHES} with more output swings in a row: ${higher} for each output machine instead of ${swings}, shared by its output `
+            description: `${TAKT_BATCHES} with more output swings in a row, shared by the output `
                 + "inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows.",
             run: () => withSwings(higher, { ...quiet, takt_window_room: { call: "higher_swings", swings: higher } }),
             no_shared_windows: true as const,
@@ -486,10 +502,10 @@ function alternativeDefinitionsFor(
         })),
         ...lower_counts.map(lower => ({
             id: `swings-${lower}`,
-            label: `${TAKT_BATCHES}: ${lower} output swing${lower === 1 ? "" : "s"} in a row`,
+            label: outputCountLabel(lower, even_counts),
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
-            description: `${TAKT_BATCHES} with fewer output swings in a row: ${lower} for each output machine instead of ${swings}, shared by its output `
+            description: `${TAKT_BATCHES} with fewer output swings in a row, shared by the output `
                 + "inserters. The output machine buffers more between swings; useful when the higher swing count "
                 + "is unstable.",
             run: () => withSwings(lower, { ...quiet, takt_window_room: { call: "lower_swings", swings: lower } }),

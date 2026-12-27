@@ -34,10 +34,9 @@ describe("output swings each output cycle of a build on moving belts", () => {
     it("keeps the build's own count for fractional swings, which are that count rather than capped by it", () => {
         const plan = validateConfig(moving, { logger: quiet, fractional_swings: true });
         expect(plan.output_swings_per_cycle).toBe(2.75);
-        // the whole window cycle counts the fraction, not a rounded 3 a cycle
-        expect(plan.used_lcm % 4).toBe(0);
-        expect(plan.machine_output_swings?.length).toBeGreaterThan(0);
-        for (const swings of plan.machine_output_swings!) expect(swings).toBe(2.75 * plan.used_lcm);
+        // no whole count is true of a cycle, so none is given for the machines
+        expect(plan).not.toHaveProperty("even_output_swings");
+        expect(validateConfig(moving, { logger: quiet }).even_output_swings).toBe(5);
     });
 });
 
@@ -66,23 +65,21 @@ describe("output machines that fill one container", () => {
         inserters: [inserter(1, { type: "belt", id: 1 }, { type: "machine", id: 1 }), inserter(2, { type: "belt", id: 2 }, { type: "machine", id: 2 }), ...outputs.inserters],
     }) as unknown as Config;
 
-    it("have one count together, and say so", () => {
+    it("give no count of each machine: the inserter that empties the container swings for both", () => {
         const one = validateConfig(build({
             chests: [{ id: 3, type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-gear-wheel", quality: "normal" } }, infinityChest(4, ["iron-gear-wheel"])],
             inserters: [inserter(3, { type: "machine", id: 1 }, { type: "chest", id: 3 }), inserter(4, { type: "machine", id: 2 }, { type: "chest", id: 3 }),
                 inserter(5, { type: "chest", id: 3 }, { type: "chest", id: 4 })],
         }), { logger: quiet });
-        const [{ numerator, denominator }] = one.transfer_plan.entities.find(it => it.entity_id === "inserter:5")!.item_transfers;
-        expect(one.shared_output_container).toBe(true);
-        expect(one.machine_output_swings).toEqual([numerator / denominator * one.used_lcm]);
+        expect(one).not.toHaveProperty("even_output_swings");
     });
 
-    it("are counted one by one where each has a chest of its own", () => {
+    it("give the count of each machine where each has a chest of its own", () => {
         const two = validateConfig(build({
             chests: [infinityChest(3, ["iron-gear-wheel"]), infinityChest(4, ["iron-gear-wheel"])],
             inserters: [inserter(3, { type: "machine", id: 1 }, { type: "chest", id: 3 }), inserter(4, { type: "machine", id: 2 }, { type: "chest", id: 4 })],
         }), { logger: quiet });
-        expect(two.machine_output_swings).toHaveLength(2);
-        expect(two).not.toHaveProperty("shared_output_container");
+        expect(two.output_swings_per_cycle).toBeGreaterThan(0);
+        expect(two.even_output_swings).toBe(two.output_swings_per_cycle);
     });
 });

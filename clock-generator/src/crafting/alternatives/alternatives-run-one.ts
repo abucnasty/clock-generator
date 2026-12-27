@@ -60,6 +60,7 @@ import { buildToNameOf } from '../names/build-names';
 import { copiesJudged, CopiesTrialVerdict } from '../shared-lanes/shared-lane-trial';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from '../run-log/find-production-preview';
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from '../installation';
+import { evenOutputSwings } from '../sequence/cycle/target-ends';
 import { acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';
 import { SkippedWindowVariant, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
@@ -353,7 +354,7 @@ export function runAlternativeOfWithModel(
     const planned = used.planned_on ?? config;
     const clocked = clockedByConfig(planned);
     const routes = entityRoutesOf(entity_registry, result, clocked, strategy, definition.beside_sources);
-    const label = definition.tightened_listing?.label ?? withOutputSwings(definition, strategy, result.used_terminal_swing_count, config.setpoint.counts);
+    const label = definition.tightened_listing?.label ?? withOutputSwings(definition, strategy, evenOutputSwings(config, result.output_cycle_plan), config.setpoint.counts);
     const inserter_window_count = entity_registry.getAll().filter(Entity.isInserter)
         .reduce((sum, inserter) => sum + (result.clock_windows[inserter.entity_id.id]?.length ?? 0), 0);
     const ranking_window_count = rankingWindowCount(inserter_window_count, result.clock_windows, result.loop_windows);

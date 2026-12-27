@@ -412,12 +412,12 @@ A machine that makes the item of the setpoint. A build can have several output m
 **Output swings**:
 The swings that take the item of the setpoint out of an output machine, counted for each output machine. When the
 setpoint is an item to destroy, the clock counts input swings: the swings that bring the item into the machine that
-destroys it. Output machines that fill one container are counted together. A project technical noun (STE rule 1.6).
+destroys it. A project technical noun (STE rule 1.6).
 _Avoid_: hands brought in
 
 **Output swings in a row**:
 How many output swings the clock plans one after another for each output machine. The swings of one group can start in one enable window or in several.
-If the machines have unequal speeds or need a fraction of a swing, the number in the name of a clock is a rounded mean. This is the plan. The code's `terminal_swing_count`.
+This is the plan. The code's `terminal_swing_count`. The page shows the count only where it is the same whole number for every output machine.
 _Avoid_: output cycle, crafting cycle
 
 **Period**:

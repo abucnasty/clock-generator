@@ -54,10 +54,13 @@ export const FORCE_TEXT = {
     made: {
         label: 'Force Output Swings',
         helpLabel: 'About Force Output Swings',
-        help: ['Every clock plans exactly this many output swings in a row for each output machine, even if the clock does not hold the rate.',
-            'The total is divided equally among that machine\'s output inserters. Each inserter\'s count may be fractional and may span several enable windows.',
+        help: ['Every clock plans exactly this many output swings in a row for each output machine, even if the clock does not hold the rate. '
+                + 'Output machines of unequal speed get unequal shares, and this count is then their average.',
+            'The output swings of a machine are divided equally among its output inserters. Each inserter\'s count may be fractional and may span several enable windows.',
             'Leave empty to let the generator pick the count, lower it until the output holds the rate, and offer other counts as clocks.'],
-        field: 'Output swings in a row for each output machine',
+        field: 'Output swings in a row',
+        /** What the counts of the backoff report mean */
+        swing_count: 'The swing count is the output swings in a row that the clock plans for each output machine. It is an average if the machines have unequal speeds, and can be a total if they fill one container.',
         note: 'Note: Each output machine’s total output swings are divided equally among its output inserters; per-inserter counts may be fractional.',
     },
     destroyed: {
@@ -67,6 +70,7 @@ export const FORCE_TEXT = {
             'The total is divided equally among the inserters that bring it in; each inserter\'s count may be fractional.',
             'Leave empty to let the generator pick the count and lower it until the clock holds the rate.'],
         field: 'Input swings in a row for each machine that destroys the item',
+        swing_count: 'The swing count is the input swings in a row that the clock plans for each machine that destroys the item.',
         note: 'Note: Each machine’s input swings are divided equally among the inserters that bring the item in; per-inserter counts may be fractional.',
     },
 } as const;
