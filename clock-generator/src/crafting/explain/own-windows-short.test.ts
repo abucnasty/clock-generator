@@ -66,9 +66,9 @@ describe("the note of an unstable clock whose cause is the user's own enable win
 
     it("blames no windows that another inserter to the same machine makes up for", () => {
         expect(noteOf(row({ 1: user(0, 24) }, { second_input: true }), 153.6).why).toMatch(OLD_WHY);
-        // both have windows, and one tick each lets them move a hand each
+        // both have windows of one tick, which the clock of 768/5 ticks comes by once in five repeats: a hand each
         expect(noteOf(row({ 1: user(0, 0), 3: user(0, 0) }, { second_input: true }), 153.6).why)
-            .toBe(`${blamed("the inserters (1 and 3) that take iron gear wheel and copper plate")}. In the 153.6 ticks of the clock, they can move at most 32 items, and the target needs 64.`);
+            .toBe(`${blamed("the inserters (1 and 3) that take iron gear wheel and copper plate")}. In the 153.6 ticks of the clock, they can move at most 6.4 items on average, and the target needs 64.`);
     });
 
     it("names only the windows that take time from their inserter", () => {
@@ -87,19 +87,44 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         expect(at(76.8, "stable").length).toBeGreaterThan(0);
         const long = at(153.6, "unstable");
         expect(long.length).toBeGreaterThan(0);
-        for (const clock of long) expect(unstableOf(clock)!.why).toBe(EXAMPLE);
+        // three swings where the clock comes by tick 0 exactly, once in five repeats, and two in the others
+        for (const clock of long) expect(unstableOf(clock)!.why).toBe(EXAMPLE.replace("48 items", "35.2 items on average"));
+        // on a clock of whole ticks every repeat is the same
+        const short = (...ranges: [number, number][]) => noteOf(split(...ranges), 153).why;
+        const three = EXAMPLE.replace("153.6", "153").replace("64.", "63.75.");
+        expect(short([0, 0], [2, 24])).toBe(three);
         // far enough apart, each window starts a swing of its own: four in all
-        expect(noteOf(split([0, 0], [11, 33]), 153.6).why).toMatch(OLD_WHY);
-        expect(noteOf(split([0, 0], [11, 32]), 153.6).why).toBe(EXAMPLE);
+        expect([short([0, 0], [11, 33]), short([0, 0], [11, 32])]).toEqual([expect.stringMatching(OLD_WHY), three]);
         // the last window of one repeat is too close to the first of the next: one repeat can hold both, but not each repeat
-        expect(noteOf(split([0, 22], [149, 149]), 153.6).why).toBe(EXAMPLE.replace("48 items", "48 items on average"));
+        expect(short([0, 22], [149, 149])).toBe(three.replace("48 items", "48 items on average"));
     });
 
     it("says that a limit is an average where a single repeat can hold more", () => {
         const config = row({ 1: user(0, 0) }, { second_input: true });
         config.inserters[2].stack_size = 1;
         // the inserter with no windows starts 19.2 swings in 153.6 ticks: 20 in some repeats
-        expect(noteOf(config, 153.6).why).toContain("it, together with what else moves the same items there, can move at most 35.2 items on average, and the target needs 64.");
+        expect(noteOf(config, 153.6).why).toContain("it, together with what else moves the same items there, can move at most 22.4 items on average, and the target needs 64.");
+    });
+
+    it("counts the open ticks of a clock of a fraction of a tick in each of its repeats", () => {
+        const long = generated(row({ 1: user(0, 33) })).alternatives.filter(it => it.result.simulation_duration.ticks === 153.6 && it.verdict === "unstable");
+        expect(long.map(it => it.assessment.items_per_second)).toContain(12.5);
+        // four swings where the clock comes by ticks 0 and 33 exactly, once in five repeats, and three in the others
+        for (const clock of long) expect(unstableOf(clock)!.why).toBe(EXAMPLE.replace("48 items", "51.2 items on average"));
+        expect(noteOf(row({ 1: user(0, 34) }), 153.6).why).toMatch(OLD_WHY);
+    });
+
+    it("counts no swing in a window that opens before the last one is over", () => {
+        const config = (counter: number) => {
+            const made = row({ 1: user(0, 0, counter) }, { items_per_second: 20 });
+            made.inserters[0].stack_size = 4;
+            return made;
+        };
+        const short = generated(config(7)).alternatives.filter(it => it.result.simulation_duration.ticks === 96 && it.verdict === "unstable");
+        expect(short.map(it => it.assessment.items_per_second)).toContain(15);
+        // a swing takes 8 ticks, so every other window starts one: 4 items in 14 ticks
+        for (const clock of short) expect(unstableOf(clock)!.why).toContain("In the 96 ticks of the clock, it can move at most 27.43 items on average, and the target needs 32.");
+        expect(noteOf(config(8), 96).why).toMatch(OLD_WHY);
     });
 
     it("names the inserters of machines that cannot make up for each other", () => {
@@ -127,7 +152,7 @@ describe("the note of an unstable clock whose cause is the user's own enable win
             return ownWindowsShort(config, 153.6, buildToNameOf(config))?.why;
         };
         expect(why(user(0, 10))).toMatch(/too little time in this clock\. In the 153\.6 ticks of the clock, it can move at most 16 items, and the target needs 32\.$/);
-        expect([why(user(0, 11)), why()]).toEqual([undefined, undefined]);
+        expect([why(user(0, 12)), why()]).toEqual([undefined, undefined]);
     });
 
     it("blames no windows that the user did not give, and counts the user's by their own length", () => {
@@ -144,7 +169,7 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         expect(noteOf(config, 76.8).why).toMatch(OLD_WHY);
         expect(noteOf(config, 153.6).why).toBe(EXAMPLE);
         // a fourth swing starts on the last open tick
-        expect([noteOf(row({ 1: user(0, 32) }), 153.6).why, noteOf(row({ 1: user(0, 33) }), 153.6).why]).toEqual([EXAMPLE, expect.stringMatching(OLD_WHY)]);
+        expect([noteOf(row({ 1: user(0, 32) }), 153.6).why, noteOf(row({ 1: user(0, 33) }), 153).why]).toEqual([EXAMPLE, expect.stringMatching(OLD_WHY)]);
     });
 
     it("names a drill that cannot mine enough in its open ticks", async () => {
