@@ -579,6 +579,8 @@ struct BeltSource {
     near_lane: Option<u8>,
     length: f64,
     physical_lines: Option<Vec<u8>>,
+    /// For each lane of the belt, whether it ends before this pickup: the source has a path position on the other lane alone
+    lane_ended: Vec<bool>,
 }
 
 const LAYOUTS: [&str; 13] = ["side-straight", "side-entrance", "side-exit", "front-entrance", "front-exit", "over-hood-exit",
@@ -874,7 +876,10 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
                 return Err(format!("Inserter {number}, Belt {}. {problem}", c.source.id));
             }
         }
-        belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length, physical_lines });
+        let lane_ended = (0..b.lanes.len())
+            .map(|lane| c.source.path_position.as_ref().is_some_and(|path| [path.lane_1, path.lane_2].get(lane).is_some_and(Option::is_none)))
+            .collect();
+        belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length, physical_lines, lane_ended });
     }
     // inserterHands, effectiveHandSize: onto a belt, a hand of at least what the inserter puts down a drop is floored to
     // whole drops: the lane's stack for a stack inserter, one item (so the whole capacity) for every other inserter
@@ -1538,7 +1543,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             belt_speed: b.speed,
             layout: &src.layout,
             near_lane: src.near_lane,
-            lanes: b.lanes.iter().map(|l| (l.item.as_ref(), l.stack, l.judged_end)).collect(),
+            lanes: b.lanes.iter().zip(&src.lane_ended).map(|(l, ended)| (l.item.as_ref().filter(|_| !ended), l.stack, l.judged_end)).collect(),
             unknown: b.lanes.iter().map(|l| l.stated_unknown).collect(),
             physical_lines: src.physical_lines.as_deref(),
             items: a.items.iter().zip(a.hands.iter().copied()).collect(),
@@ -1681,6 +1686,8 @@ impl Build {
                 .collect(),
             // Chest.isFinite: every chest but the infinity chest
             finite_chests: self.chests.iter().filter(|(_, c)| c.buffer.is_some() || c.slots.is_some()).map(|(_, c)| c.id.clone()).collect(),
+            infinity_gives: self.chests.iter().filter(|(_, c)| c.buffer.is_none() && c.slots.is_none())
+                .map(|(_, c)| (c.id.clone(), c.filters.iter().filter(|(_, count)| *count > 0.0).map(|(item, _)| item.clone()).collect())).collect(),
             // containerMeasureOf: the free slots (filter null; a blocked slot is neither free nor an item's own) and each
             // filtered item's own slots
             slot_chests: self

@@ -26,6 +26,7 @@ import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "../run-log/t
 import * as unclocked from "../plan/unclocked-run";
 import { editedGroupsHoldMargin, marginOf, tightenInPasses, tightenVerifiedClock } from "./tighten-verified-clock";
 import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf } from "./tighten-verified-clock-proposals";
+import { costKey } from "../search";
 import { screenTightening } from "../search/ordinary/tightening";
 import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
 import * as trialCore from "../trial/trial-core";
@@ -1372,6 +1373,37 @@ describe("second stock pass", () => {
         }
     });
 
+    describe("where the clock has to have fewer wakeups than the selected one", () => {
+        it("confirms nothing when neither pass screens a clock with fewer", async () => {
+            const { offered, result, id } = await run(() => true);
+            const fewest = costKey({ wake_ups_per_minute: 5 * enabledOf(result!.clock_windows[id]) });
+            expect(offered).toHaveLength(1);
+            const skipped = await run(() => true, { decisions: { fewer_wake_ups_than: fewest } });
+            expect(skipped).toMatchObject({ result: null, confirmed: [], offered: [] });
+            // both passes were screened
+            expect(skipped.stocks).toHaveLength(2);
+        });
+
+        it("takes the same clock when only the second pass screens one with fewer", async () => {
+            const { result, passes, id } = await run(() => true);
+            const fewest = costKey({ wake_ups_per_minute: 5 * enabledOf(result!.clock_windows[id]) });
+            expect(costKey({ wake_ups_per_minute: passes[0].wake_ups })).toBeGreaterThan(fewest + 1);
+            const bounded = await run(() => true, { decisions: { fewer_wake_ups_than: fewest + 1 } });
+            expect(bounded.result!.clock_windows).toEqual(result!.clock_windows);
+        });
+
+        it("confirms all the same where the wakeups are the mean of several starts", async () => {
+            const several = vi.spyOn(wakeUpsFromStarts, "hasStockTheClockDoesNotSet").mockReturnValue(true);
+            try {
+                const { result, confirmed } = await run(() => true, { decisions: { fewer_wake_ups_than: 1 } });
+                expect(confirmed.length).toBeGreaterThan(0);
+                expect(result).not.toBeNull();
+            } finally {
+                several.mockRestore();
+            }
+        });
+    });
+
     it("keeps the decisions of the steps that made the windows on the tightened clock", async () => {
         const decisions = {
             metered_input_windows: { "inserter:9": { kind: "bounded", form: "padded", service_ticks: 108, observed_ticks: 20, items_taken: 4 } },
@@ -1438,6 +1470,36 @@ describe("late openings in the passes", () => {
             expect(costOf(usual.clock_windows)).toBe(50);
             expect(costOf(late.clock_windows)).toBe(late_cost);
             expect(result).toBe(late_cost < usual_shipped ? late : usual);
+        } finally {
+            for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
+        }
+    });
+
+    it.each([
+        { windows: "far apart", start: 17, confirms: false },
+        { windows: "close enough to be merged", start: 2, confirms: true },
+    ])("with a clock to beat and windows $windows, confirms: $confirms", async ({ start, confirms }) => {
+        const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
+        const windows: SerializableClockWindows = { "inserter:6": [{ start: 1, end: 13 }], "inserter:8": [{ start, end: start + 12 }] };
+        const ids = Object.keys(windows);
+        const costOf = (it: SerializableClockWindows) => 5 * ids.reduce((sum, id) => sum + enabledOf(it[id]), 0);
+        const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
+            from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 300, rows: ids.map(id => ledgerRow(id)),
+        });
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, candidate) => {
+            const ranges = windowRangesOf(candidate);
+            return { result: {} as checks.AsBuiltRun["result"], stock: stockFor(ranges),
+                check: { holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: period, wake_ups: wakeUpsOf(period, costOf(ranges)) } };
+        });
+        const margin = holdingShifts();
+        const stubs = stubExport(period, [[6], [8]]);
+        try {
+            // no clock screens with fewer than 1; a merge after the confirmation may still give one
+            const selected = { ...coordinatedSelected(period, windows, costOf(windows), [6, 8]), fewer_wake_ups_than: 1 };
+            const result = tightenInPasses({ config, selected, options: {}, logger: quiet }, made => made, () => undefined);
+            expect(replay.mock.calls.some(([kind]) => kind === "screen")).toBe(true);
+            expect(replay.mock.calls.some(([kind]) => kind === "confirm")).toBe(confirms);
+            expect(result !== null).toBe(confirms);
         } finally {
             for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
         }

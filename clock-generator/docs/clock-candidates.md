@@ -107,6 +107,11 @@ its place. The others first go through the same steps as the clock of the search
 it, and passes the same longer run. The generator tries the clock with the fewest wakeups first. Otherwise the selected clock stays as it
 was. The new clock is in the list in the place of the clock of Coordinated Sources.
 
+The generator first gives each version of a clock with shorter windows a short check, then the best versions the full check. When no
+version has fewer wakeups than the selected clock in the short check, the generator leaves out the full check. It always makes the full
+check in two cases, because the count can still become lower: the wakeups are a mean over several starts, or two inserters have almost
+the same enable windows and could share one decider.
+
 This step does not run when the selected clock has no wakeups, when no source had another setting, or when the selected clock is that of
 Coordinated Sources and its enable windows could not be shortened. It does not run in a search that leaves the enable windows as they are,
 such as Improve and the setting for fewer wakeups (`overrides.search_for_fewer_wake_ups`).
@@ -120,7 +125,13 @@ the configuration, not in a share link and not on the site) makes the explored s
 `explored`: the clocks of the explored strategies, the best of them by the ranking that selects, and whether that clock beats the selected
 one. Without the option the generator does what it does when every strategy is shipped, and the result has no `explored`.
 
+Backward Scheduling (`backward_scheduling`) is explored. It calculates its clocks from the output back to the input, and checks them with a walk
+through the build before the simulator runs. It makes up to six clocks, or gives the reason why it makes none. The reason is in
+`explored.not_made`: the id, the code of the reason and its sentence. A clock that this calculation accepted and that the simulator does not find stable
+is there too: only the simulator decides whether a clock is stable.
+
 To promote a strategy, change its value in `STRATEGY_STATUS` to `shipped`. To demote it, change the value to `explored`. Nothing else
 changes. The strategies of the primary clock (Takt Batches, Round-Robin Polling, exhaust) are always shipped.
 
-`blast.sh run --explore` runs the blast with the option. Each job file then holds `explored`: the shipped pick, the best explored clock and whether it wins.
+`blast.sh run --explore` runs the blast with the option. Each job file then holds `explored`: the shipped pick, the best explored clock, whether it wins, and the reason of
+each explored strategy that made no clock.

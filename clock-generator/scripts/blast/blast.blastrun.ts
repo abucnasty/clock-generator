@@ -36,8 +36,8 @@
 // the pool without its clocks and the pool key of each listed clock's result; it changes no job file, so it is not keyed; see dumpOf).
 //
 // With CLOCK_EXPLORE=1 every job file also holds `explored`: the clock the shipped strategies selected and the best clock of the explored
-// strategies, each with its strategy, verdict and wake-ups a minute, whether the best beats the selected one by the ranking, and every explored
-// clock. The job files of a normal run have no such field.
+// strategies, each with its strategy, verdict and wake-ups a minute, whether the best beats the selected one by the ranking, every explored
+// clock, and why an explored strategy made none (`not_made`). The job files of a normal run have no such field.
 import fs from 'fs'; import path from 'path';
 import { createHash } from 'crypto';
 import { zstdCompressSync } from 'node:zlib';
@@ -357,6 +357,7 @@ function clocksOf({ generateClockAlternatives, clockHash }: Engine, config: any,
         selected: generated.alternatives[generated.selected_index] === undefined ? null : picked(generated.alternatives[generated.selected_index]),
         best: generated.explored.best_index === null ? null : picked(generated.explored.alternatives[generated.explored.best_index]),
         beats_selection: generated.explored.beats_selection, same_as_shipped: generated.explored.same_as_shipped,
+        not_made: generated.explored.not_made,
         alternatives: generated.explored.alternatives.map(picked),
     };
     const job_results = digestJob(generated);

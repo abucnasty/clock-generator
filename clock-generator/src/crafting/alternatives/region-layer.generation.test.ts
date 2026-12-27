@@ -20,7 +20,7 @@ import type { TightenSelectedInput } from "../generate/tighten-selected-task";
 import { twoFoundries } from "../../../tests/configs/foundry-takers";
 import { once } from "../../../tests/crafting/once";
 import { tracePlanner } from "../../../tests/crafting/planner-trace";
-import { captureTightenSelectedInput, expectWorkerParityOn } from "../../../tests/crafting/tighten-worker-parity";
+import { captureTightenSelectedInput, expectWorkerParityOn, selectedBeforeTightening } from "../../../tests/crafting/tighten-worker-parity";
 
 /** The first orbit of a detection that is not refused */
 const firstOrbitOf = (regions: BuildRegions | undefined): RegionOrbit | undefined =>
@@ -140,10 +140,10 @@ describe("the repeated groups of machines of a build", () => {
 
     it("take one set of windows in the build's own clock where the copy step finds it better: each arm has its partner's", async () => {
         const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
-        // before the tightening, which narrows the windows of each arm by itself
-        const { untightened } = captureTightenSelectedInput(() => generateClockAlternatives(config, { logger: quiet }));
-        expect(untightened?.id).toBe("coordinated_sources");
-        const own = untightened!.result;
+        // before the tightening, which narrows the windows of each arm by itself. The record job of the build checks the clock it ends on.
+        const untightened = selectedBeforeTightening(() => generateClockAlternatives(config, { logger: quiet }));
+        expect(untightened.id).toBe("coordinated_sources");
+        const own = untightened.result;
         for (const pair of [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16], [9, 17], [10, 21], [13, 19]]) {
             for (const id of pair) expect(own.region_copies?.[`inserter:${id}`]?.kind, `inserter ${id}`).toBe("copied");
             expect(own.clock_windows[`inserter:${pair[0]}`], `inserters ${pair}`).toEqual(own.clock_windows[`inserter:${pair[1]}`]);

@@ -40,12 +40,6 @@
 #                                           runs the record check on N runners. <out> then holds the shard's job files, its
 #                                           _jobs.json and _shard.json; `shard.py merge <whole> <out of shard 1> ...` joins the N shards
 #                                           into the folder `record check` reads. `shard.py plan` prints the split
-#   blast.sh run <worktree> <out> --builds all|pull-request|after-merge [--shard I/N] [-n N] [--no-store] [--no-build]
-#                                           which of the jobs to generate: all (the default), all but the jobs that ci/after-merge-builds.json names
-#                                           (pull-request), or those jobs alone (after-merge). CI leaves them out of a pull request into master and
-#                                           checks them on master after the merge. Give `shard.py merge` and `record check` the same --builds.
-#                                           `shard.py merge <whole> <out of each part>` without --builds joins a pull-request run and an after-merge
-#                                           run into the folder of a whole run, for `record write` and `record check`
 #   blast.sh compare [--map f] <before> <after> [--json f]   compare.py (two jobs folders; --map: a rename map, `old-key new-key` a line, applied to before's jobs, with the renamed jobs' config hashes compared): the clocks, and the results digest
 #                                           (every job file's results_sha256: what the clock hash leaves out) per job and component;
 #                                           exits 1, naming the side, when either side has no jobs
@@ -55,7 +49,7 @@
 #   blast.sh record write <jobs> [--dir D]  writes the record (clock-generator/record/, one small JSON per job: the selected clock and every
 #                                           alternative, record.py) from a jobs folder of a run of all eight groups
 #                                           (BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid)
-#   blast.sh record check [--map f] [--dir D] [--summary f] [--allow-unchecked] [--builds all|pull-request|after-merge] <jobs>
+#   blast.sh record check [--map f] [--dir D] [--summary f] [--allow-unchecked] <jobs>
 #                                           regenerates the records from <jobs> and compares them with the committed ones field by field:
 #                                           a table of job, field, before, after; exits 1 on any difference (--map: a rename map as in
 #                                           `compare`, applied to the committed records); then the properties of the run (the job files'
@@ -65,7 +59,6 @@
 #                                           `checks`, tests/game/builds/record-job-checks.ts: what a test of the build used to check on the result and
 #                                           the record does not hold): a table of job, check and the expected and actual values, exit 1 on any failure, judged like the properties;
 #                                           then the simulated ticks against ci/record-ticks.json, which only warns (ticks.py; `record.py ticks` writes the file).
-#                                           --builds: the jobs the run was told to generate; only a job it was told to leave out may be missing
 #
 # The worktree may be another checkout than this script's: blast.blastrun.ts, blast.digest.ts, blast.slot.mjs and the vitest config beside this
 # script are copied into its tests/game/builds/.scratch/ (gitignored) and run there, so a worktree from before these
@@ -132,10 +125,10 @@ choose_shard() {
   mkdir -p "$CACHE" && KEYDIR=$(mktemp -d "$CACHE/.blast-key.XXXXXX") || { echo "blast.sh: could not make a folder under $CACHE" >&2; return 1; }
   trap 'rm -rf "$KEYDIR"' EXIT
   list_jobs "$KEYDIR" "$1/.logs/jobs-pass.log" || { echo "blast.sh: the job-list pass of the built engine failed ($1/.logs/jobs-pass.log)" >&2; return 1; }
-  BLAST_ONLY=$(python3 "$HERE/shard.py" select "$KEYDIR/_jobs.json" "${BLAST_DURATIONS:-$HERE/../../ci/record-durations.json}" "$SHARD" --builds "$BUILDS" \
+  BLAST_ONLY=$(python3 "$HERE/shard.py" select "$KEYDIR/_jobs.json" "${BLAST_DURATIONS:-$HERE/../../ci/record-durations.json}" "$SHARD" \
     --write "$1/_shard.json" --list "$1/_jobs.json") || return 1
   export BLAST_ONLY
-  say "shard $SHARD of the builds '$BUILDS': $(echo "$BLAST_ONLY" | tr ',' '\n' | wc -l) jobs"
+  say "shard $SHARD: $(echo "$BLAST_ONLY" | tr ',' '\n' | wc -l) jobs"
 }
 
 # generates every job of the list into $1 with $2 processes
@@ -232,7 +225,7 @@ for v in CLOCK_STAGES CLOCK_COVERAGE CLOCK_STAGED_POLICY; do
   unset "$v"
 done
 STAGES=""; COVERAGE=""
-ALLOW=""; SHARD=""; BUILDS=""; N=4; BUILD=1; MAP=""; RDIR=""; SUMMARY=""; ARGS=()
+ALLOW=""; SHARD=""; N=4; BUILD=1; MAP=""; RDIR=""; SUMMARY=""; ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -n) N=$2; shift ;;
@@ -241,7 +234,6 @@ while [ $# -gt 0 ]; do
     --stages) [ $# -ge 2 ] || die "--stages takes full or improve"; STAGES=$2; shift ;;
     --coverage) [ $# -ge 2 ] || die "--coverage takes deeper-as-today or exhaustive"; COVERAGE=$2; shift ;;
     --shard) [ $# -ge 2 ] || die "--shard takes I/N"; SHARD=$2; shift ;;
-    --builds) [ $# -ge 2 ] || die "--builds takes all, pull-request or after-merge"; BUILDS=$2; shift ;;
     --allow-unchecked) ALLOW=1 ;;
     --no-build) BUILD=0 ;;
     --log) export BLAST_LOG=1 ;;
@@ -257,9 +249,6 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$N" in ''|*[!0-9]*) die "-n takes a number" ;; esac
-case "$BUILDS" in '') BUILDS=all ;; all|pull-request|after-merge) ;; *) die "--builds takes all, pull-request or after-merge, not $BUILDS" ;; esac
-# a part of the jobs is dealt out as one shard when no shard is asked for
-[ "$BUILDS" = all ] || SHARD=${SHARD:-1/1}
 if [ "$STAGES" = improve ]; then
   # resumeStaged's fresh Improve: today's deeper run under the stage's name, at the deeper-as-today coverage only
   [ -z "$COVERAGE" ] || die "--stages improve takes no --coverage: it runs deeper-as-today"
@@ -280,7 +269,7 @@ case "$cmd" in
     mkdir -p "$out"; out=$(cd "$out" && pwd -P)
     if [ "${BLAST_LOG:-}" = 1 ] && [ ! -d "$out/maker-log" ] && ls "$out"/[!_]*.json > /dev/null 2>&1; then die "--log: $out holds jobs made without a log; use a new folder"; fi
     if [ -n "$SHARD" ]; then
-      [ -z "${BLAST_ONLY:-}" ] || die "--shard, --builds and BLAST_ONLY each choose the jobs"
+      [ -z "${BLAST_ONLY:-}" ] || die "--shard and BLAST_ONLY both choose the jobs"
     fi
     generate "$out" "$N" "$BUILD" || die "the run is incomplete; rerun the same command to resume"
     ;;
@@ -290,5 +279,5 @@ case "$cmd" in
     python3 "$HERE/cache.py" same "${ARGS[@]}" ;;
   record) sub=${ARGS[0]:-}; case "$sub" in write|check) ;; *) die "record write|check <jobs> (see the header)" ;; esac
     [ ${#ARGS[@]} -eq 2 ] || die "record $sub <jobs folder>"
-    python3 "$HERE/record.py" "$sub" ${MAP:+--map "$MAP"} ${RDIR:+--dir "$RDIR"} ${SUMMARY:+--summary "$SUMMARY"} ${ALLOW:+--allow-unchecked} --builds "$BUILDS" "$jobs" ;;
+    python3 "$HERE/record.py" "$sub" ${MAP:+--map "$MAP"} ${RDIR:+--dir "$RDIR"} ${SUMMARY:+--summary "$SUMMARY"} ${ALLOW:+--allow-unchecked} "$jobs" ;;
 esac

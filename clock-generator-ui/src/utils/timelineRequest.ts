@@ -2,6 +2,7 @@ import type { Config, RecordTimelineRequest } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { windowsRoundedTo, withEveryLaneEnd } from 'clock-generator/light';
 import { windowCycleTicksOf } from './swingCounts';
+import { wiredWindowsOf } from './wiredWindows';
 
 /** The ticks a recording of the clock runs: those the blueprint counts, or in planning mode the exact ones of the plan */
 export function recordedTicksOf(clock: ClockAlternativeView, mode: 'clock' | 'plan'): number {
@@ -30,10 +31,7 @@ export function timelineRequestFor(config: Config | null | undefined, clock: Clo
         ? Math.floor((judged_from ?? clock.asBuilt?.first_judged_tick ?? 0) / judged_ticks) : 0;
     const replayed = !clock.replayReadsConfig ? withEveryLaneEnd({ ...config, overrides: config.overrides }, backed_up ? 'dead_end' : 'infinite')
         : config;
-    const wired = mode === 'clock' && clock.install ? new Set(clock.install.wiring.flat()) : null;
-    const windows = wired === null ? clock.clockWindows : Object.fromEntries(
-        Object.entries(clock.clockWindows).filter(([id]) => !id.startsWith('inserter:') || wired.has(Number(id.slice('inserter:'.length)))),
-    );
+    const windows = wiredWindowsOf(clock, mode);
     const rounded = mode === 'clock' && clock.roundedWindowCycleTicks !== undefined ? windowsRoundedTo(windows, recorded_ticks) : null;
     // An empty list alone would enable the entity on every tick. The blueprint never enables one whose windows are all cut away, so
     // it is kept off. A clock tried on its whole ticks is saved with its windows already cut.

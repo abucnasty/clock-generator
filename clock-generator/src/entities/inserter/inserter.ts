@@ -1,6 +1,6 @@
 import { itemLabel } from "../../data/item-ref";
 import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
-import { BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
+import { BeltPickupLayout, laneEndsBeforePickup, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
 import { dropSpotLaneOf, type BeltDropSpot } from "../../common/belt-drop-spot";
 import { assertPickupCaptureSupported, isMirroredPickup } from "../../config/pickup-capture";
 import { assertInserterInScope, cellOfFacts } from "../../config/inserter-scope";
@@ -51,6 +51,8 @@ export interface Inserter extends Entity {
     belt_lane_facts?: readonly LaneFacts[];
     /** Physical input lane to try first, including when both lanes carry the same item. */
     near_lane?: 1 | 2;
+    /** The one lane that brings the inserter items, where the belt's other lane ends before the pickup */
+    only_lane?: 1 | 2;
     /** Inserters whose drops on another belt reach this pickup through splitters, absent where there are none */
     splitter_feeds?: readonly SplitterFeed[];
 }
@@ -187,7 +189,7 @@ export class InserterFactory {
                 mirrored: isMirroredPickup(source),
                 lanes: belt.lanes.map((lane, index) => {
                     const end = ends[index]?.lane_end.kind;
-                    return { item: lane.ingredient_name, stack: lane.stack_size, end: end === "dead_end" || end === "infinite" || end === "unknown" ? end : null };
+                    return { item: laneEndsBeforePickup(source, index + 1) ? null : lane.ingredient_name, stack: lane.stack_size, end: end === "dead_end" || end === "infinite" || end === "unknown" ? end : null };
                 }),
                 items: [...filtered_items],
             });
@@ -246,6 +248,8 @@ export class InserterFactory {
             if (source.near_lane !== undefined) {
                 inserter.near_lane = source.near_lane;
             }
+            const ended = ([1, 2] as const).find(lane => laneEndsBeforePickup(source, lane));
+            if (ended !== undefined && this.lane_facts.lanesOf(source.id).length === 2) inserter.only_lane = ended === 1 ? 2 : 1;
             if (source.splitter_feeds?.length) inserter.splitter_feeds = source.splitter_feeds;
             const layout_problem = pickupLayoutProblem(source, this.lane_facts.lanesOf(source.id).length);
             assert(layout_problem === null, layout_problem ?? "Invalid pickup layout");

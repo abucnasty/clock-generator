@@ -95,6 +95,8 @@ pub struct PlanBuild {
     pub inserters: Vec<PlanInserter>,
     /// Chests that are finite (`Chest.isFinite`: every chest but an infinity chest)
     pub finite_chests: Vec<String>,
+    /// The items that each infinity chest gives
+    pub infinity_gives: Vec<(String, Vec<ItemRef>)>,
     /// Each slot chest (car, tank, cargo wagon) with its slots' measure (`containerMeasureOf`)
     pub slot_chests: Vec<SlotMeasure>,
     /// Each belt's lanes: item and stated dead end
@@ -416,6 +418,11 @@ pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(
 const CONTAINER_OUTPUT_PATH_REFUSAL: &str = "a container output path the plan refuses (CONTAINER_OUTPUT_PATH_REFUSAL)";
 
 impl PlanBuild {
+    /// isConstantSupplyOf (demand.ts): whether a container is an infinity chest that gives the item
+    fn is_constant_supply_of(&self, container: &str, item: &ItemRef) -> bool {
+        self.infinity_gives.iter().any(|(key, gives)| key == container && gives.contains(item))
+    }
+
     fn is_machine(&self, key: &str) -> bool {
         self.machines.iter().any(|m| m.key == key)
     }
@@ -750,55 +757,6 @@ impl View<'_> {
         Ok(())
     }
 
-    fn source_of(&self, entity: &str) -> &From {
-        &self.edges.iter().find(|e| e.entity == entity).expect("an edge").from
-    }
-
-    fn splitter_feeds_of(&self, entity: &str) -> &[(String, ItemRef)] {
-        self.build.inserters.iter().find(|a| a.key == entity).map_or(&[], |a| a.splitter_feeds.as_slice())
-    }
-
-    /// onlyBringsBack: whether all that an inserter can bring of the item comes from the places in `path`: none from a
-    /// machine, a drill, or a container or belt that nothing in the build fills with it
-    fn only_brings_back(&self, entity: &str, item: &ItemRef, path: &[&str]) -> bool {
-        let mut passed = path.to_vec();
-        let mut inserters = vec![entity];
-        let mut comes_back = false;
-        while let Some(inserter) = inserters.pop() {
-            let (From::Container(place) | From::Lane(place)) = self.source_of(inserter) else { return false };
-            comes_back |= path.contains(&place.as_str());
-            if passed.contains(&place.as_str()) {
-                continue;
-            }
-            passed.push(place);
-            let before = inserters.len();
-            for edge in self.into(place).filter(|e| e.item == *item) {
-                if edge.via == Via::Placement {
-                    return false;
-                }
-                inserters.push(&edge.entity);
-            }
-            inserters.extend(self.splitter_feeds_of(inserter).iter().filter(|(_, carried)| carried == item).map(|(filler, _)| filler.as_str()));
-            if inserters.len() == before {
-                return false;
-            }
-        }
-        comes_back
-    }
-
-    /// ringClosersOf: of the inserters that fill the last place of `path` with the item, those that have no share, because
-    /// they only bring back what the places of `path` gave. A belt that nothing else fills has the item from outside the
-    /// build. A container that nothing else fills still gets it from the inserters that take from a place not in `path`.
-    fn ring_closers<'s>(&self, fillers: impl Iterator<Item = &'s String>, item: &ItemRef, path: &[&str]) -> Vec<&'s String> {
-        let (mut closers, others): (Vec<_>, Vec<_>) = fillers.partition(|filler| self.only_brings_back(filler, item, path));
-        let place = path[path.len() - 1];
-        let is_filled = !others.is_empty() || !place.starts_with("chest:") || self.into(place).any(|e| e.via == Via::Placement && e.item == *item);
-        if !is_filled {
-            closers.retain(|filler| matches!(self.source_of(filler), From::Container(place) | From::Lane(place) if path.contains(&place.as_str())));
-        }
-        closers
-    }
-
     /// fillersOf: a machine is asked for the items, in the hands of the first; a container's and a belt's fillers listed.
     /// `path`: the containers and belts passed on the way from the machine
     fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
@@ -862,7 +820,7 @@ impl View<'_> {
 
     /// beltFillersOf: item by item, an even share among the inserters that can feed the pickup
     fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
-        let path = &[path, &[belt]].concat();
+        let path = &[path, &[self.step_of(downstream)]].concat();
         for edge in self.into(belt).filter(|edge| edge.via == Via::Placement && self.build.is_drill(&edge.entity)) {
             let Some((item, hands)) = taken.iter().find(|(item, _)| *item == edge.item) else { continue };
             let hands = hands.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(DRILL_ITEMS_PER_SWING)?)?;
@@ -2276,9 +2234,8 @@ fn belt_filler_refusal(view: &View, a: &PlanInserter) -> String {
     };
     let items = a.items.iter().map(label).collect::<Vec<_>>().join(", ");
     let (inserter, belt) = (a.key.trim_start_matches("inserter:"), a.sink.trim_start_matches("belt:"));
-    let mut carried = view.edges_of(&a.key).peekable();
-    if carried.peek().is_some() && carried.all(|e| view.only_brings_back(&a.key, &e.item, &[a.sink.as_str()])) {
-        return format!("Inserter {inserter} only puts {items} back onto belt {belt}, where it came from. Remove this inserter or let it drop into another place.");
+    if view.is_in_ring(&a.key) {
+        return format!("Inserter {inserter} passes {items} around a ring, and the clock generator cannot clock it there. Remove an inserter of that ring or let one drop into another place.");
     }
     format!("Inserter {inserter} puts {items} onto belt {belt}, but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.")
 }
@@ -2586,6 +2543,8 @@ mod slow_results_tests;
 #[cfg(test)]
 #[path = "recycler_hands_tests.rs"]
 mod recycler_hands_tests;
+#[path = "rings.rs"]
+mod rings;
 #[cfg(test)]
 #[path = "ring_tests.rs"]
 mod ring_tests;
