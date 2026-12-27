@@ -278,8 +278,8 @@ describe("the part copy of a build of two stages", () => {
         expect(madeRates(without)).toEqual([4, 2]);
     });
 
-    it("leaves out machine 3 where the other half's taker refills the car, as on master, so the half copy makes 0 there", () => {
-        // a known limit of this change: the car's plates come from buffer 3, which the other half's taker fills; machine 3 is the other half's
+    it("leaves out machine 3 where the other half's taker refills the car, so the half copy makes 0 there", () => {
+        // a known limit: the car's plates come from buffer 3, which the other half's taker fills; machine 3 is the other half's
         const plates4 = Array.from({ length: 4 }, (_, i) => ({ slot: i + 1, item: n("iron-plate"), count: 100 }));
         const with_refill = build([...gears, ...belts], [...takers, laneArm(10, "machine 1", 2.5), laneArm(9, "chest 3", 6.5),
             arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 4"), arm(5, "chest 2", "machine 3"), arm(6, "chest 1", "machine 4"),
@@ -438,7 +438,7 @@ describe("a machine that a taker of the other half brings things into", () => {
     });
 
     it("does not join machine 4 when the other half's taker brings plates into a buffer that a car with one plate takes from", () => {
-        // the build of review 15: taker 3 is the other half's and puts plates into buffer 3; arm 11 refills car 2, which holds one plate and feeds
+        // taker 3 is the other half's and puts plates into buffer 3; arm 11 refills car 2, which holds one plate and feeds
         // machine 4 with arm 10, which takes anything; machine 1 feeds machines 3 and 4 with gears
         const config = build([gears[0], ...belts], [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(3, "chest 3", 4.5),
             arm(4, "machine 1", "machine 3"), arm(5, "machine 1", "machine 4"), arm(6, "chest 1", "machine 3"), arm(7, "chest 1", "machine 4"),
