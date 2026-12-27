@@ -201,9 +201,19 @@ def cmd_select(args):
     print(','.join(jobs[k]['name'] for k in mine))
 
 
-def one_engine(folders):
-    """dies when these folders, of more than one run, show that they were made by different engine states; returns the folders that hold no
-    `.engine-state`, of which only the job files can show it"""
+def job_summary(folder, key):
+    """what `merge` needs of a job file: its seconds, and the versions of the modules that judged it; dies when it is the result of another job"""
+    path = os.path.join(folder, key + '.json')
+    job = load_json(path, 'a job file')
+    holds = f"{job.get('group')}-{job.get('name')}"
+    if holds != key:
+        die(f'{path} holds the result of {holds}, not of {key}')
+    return {'seconds': job.get('seconds') or 0, 'versions': {part: (job.get(part) or {}).get('module_sha256') for part in ('properties', 'checks')}}
+
+
+def one_engine(results):
+    """dies when these folders ([(folder, {key: job_summary})]), of more than one run, show that they were made by different
+    engine states; returns the folders that hold no `.engine-state`, of which only the job files can show it"""
     seen, unstamped = {}, []
 
     def same(what, value, folder):
@@ -211,17 +221,15 @@ def one_engine(folders):
         if value_there != value:
             die(f'{there} and {folder} are of different engine states: {what} is {str(value_there)[:12]} and {str(value)[:12]}')
 
-    for folder in folders:
+    for folder, jobs in results:
         stamp = os.path.join(folder, '.engine-state')
         if os.path.isfile(stamp):
             with open(stamp) as f:
                 same('.engine-state', f.read().strip(), folder)
         else:
             unstamped.append(folder)
-        for file in job_files(folder):
-            job = load_json(os.path.join(folder, file + '.json'), 'a job file')
-            for part in ('properties', 'checks'):
-                version = (job.get(part) or {}).get('module_sha256')
+        for job in jobs.values():
+            for part, version in job['versions'].items():
                 if version:
                     same(f'the module version of `{part}`', version, folder)
     return unstamped
@@ -275,25 +283,25 @@ def cmd_merge(args):
         stray = sorted(set(dealt) - set(first['all']))
         die(f'the shards hold {len(dealt)} jobs ({len(set(dealt))} distinct) of the {len(first["all"])} of the list: none may be missed or run twice'
             f" (missed: {', '.join(missed) or 'none'}; twice: {', '.join(twice) or 'none'}; not of the list: {', '.join(stray) or 'none'})")
-    entries = []
+    entries, results = [], []
     for folder, info in parts:
-        listed = {e['key']: e for e in load_json(os.path.join(folder, '_jobs.json'), f'the job list of {folder}')['jobs']}
-        if sorted(listed) != sorted(info['jobs']):
+        listed = load_json(os.path.join(folder, '_jobs.json'), f'the job list of {folder}')['jobs']
+        if sorted(e['key'] for e in listed) != sorted(info['jobs']):
             die(f"{folder}: its job list ({len(listed)} jobs) is not the shard's {len(info['jobs'])} jobs")
         files = job_files(folder)
         if files != sorted(info['jobs']):
             gone = sorted(set(info['jobs']) - set(files))
             stray = sorted(set(files) - set(info['jobs']))
             die(f"{folder} (shard {info['index']} of {info['count']}) has no result for {', '.join(gone) or 'no job'}" + (f' and holds {", ".join(stray)}, which is not its job' if stray else ''))
-        entries.extend(listed.values())
-    unstamped = one_engine([folder for folder, _ in parts]) if len(runs) > 1 else []
+        entries.extend(listed)
+        results.append((folder, {key: job_summary(folder, key) for key in files}))
+    unstamped = one_engine(results) if len(runs) > 1 else []
     os.makedirs(out)
     rows = []
-    for folder, info in parts:
-        seconds = {}
-        for key in info['jobs']:
+    for (folder, info), (_, jobs) in zip(parts, results):
+        for key in jobs:
             shutil.copyfile(os.path.join(folder, key + '.json'), os.path.join(out, key + '.json'))
-            seconds[key] = load_json(os.path.join(folder, key + '.json'), 'a job file').get('seconds') or 0
+        seconds = {key: job['seconds'] for key, job in jobs.items()}
         rows.append((f"{info['index']}/{info['count']}", len(seconds), sum(seconds.values()), max(seconds, key=seconds.get), max(seconds.values())))
     entries.sort(key=lambda e: e['key'])
     body = {'format': load_json(os.path.join(parts[0][0], '_jobs.json'), 'a job list').get('format'), 'only': None, 'count': len(entries),

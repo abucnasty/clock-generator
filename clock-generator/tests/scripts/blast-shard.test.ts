@@ -314,6 +314,14 @@ describe('the builds that are checked after the merge', () => {
         const [stray] = runBuilds('after-merge', leaves('HUGE'), 1);
         changeJson(path.join(stray, '_shard.json'), json => { json.jobs.push('config-ELSE'); });
         refused([one, two, stray], 'twice: none; not of the list: config-ELSE)');
+        // a job list that names the build twice, the second time with another input
+        const [doubled] = runBuilds('after-merge', leaves('HUGE'), 1);
+        changeJson(path.join(doubled, '_jobs.json'), json => { json.jobs.push({ ...json.jobs[0], config_sha256: sha('d') }); });
+        refused([one, two, doubled], "its job list (2 jobs) is not the shard's 1 jobs");
+        // the result of another build under the name of this one
+        const [other] = runBuilds('after-merge', leaves('HUGE'), 1);
+        fs.writeFileSync(path.join(other, 'config-HUGE.json'), JSON.stringify(jobFile('BIG')));
+        refused([one, two, other], 'config-HUGE.json holds the result of config-BIG, not of config-HUGE');
         // the job file of the build is not there, or another is
         fs.renameSync(path.join(rest, 'config-HUGE.json'), path.join(rest, 'config-ELSE.json'));
         refused([one, two, rest], 'has no result for config-HUGE and holds config-ELSE, which is not its job');
