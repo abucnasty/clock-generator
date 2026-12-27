@@ -29,3 +29,15 @@ export function shownOffTargetOf(clock: RatedClock & Pick<ClockAlternativeView, 
 export function rateNotChecked(clock: Pick<ClockAlternativeView, 'ranking'> & Partial<Pick<ClockAlternativeView, 'asBuilt'>>): boolean {
     return clock.ranking.no_enable_windows === true && clock.asBuilt === null;
 }
+
+/**
+ * The smallest distance from the target rate that names a clock by its rate, as the Copy button's "below target"
+ * (1.14): less than this prints as the target itself at two decimals.
+ */
+export const MIN_OFF_TARGET = 0.005;
+
+export const isOffTarget = (clock: Pick<ClockAlternativeView, 'ranking'>) => Math.abs(clock.ranking.rate_off_target) >= MIN_OFF_TARGET;
+
+/** What the engine says of a clock at the setpoint that it does not count as stable only because a rocket silo of the build may fill */
+export const siloDeadlockRiskOf = (clock: Pick<ClockAlternativeView, 'ranking'> & Partial<Pick<ClockAlternativeView, 'asBuilt'>>): string | undefined =>
+    isOffTarget(clock) ? undefined : clock.asBuilt?.silo_deadlock_risk;

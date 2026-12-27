@@ -54,6 +54,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - docs: added a contributor guide to host requests, simulator modules and recording order
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 - contracts: an entry of `inserter_clocks` carries `windows` where the inserter has several
+- build: a drill can place into a rocket silo, alone or with a second drill or one inserter
 
 ### Changed
 

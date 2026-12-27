@@ -167,6 +167,8 @@ export interface SimulationStabilityCheck {
     full_output_chests?: FullOutputChest[];
     /** The export belts that received less than their consumers take over the window cycle judged; absent when none did */
     export_shortfalls?: ExportShortfall[];
+    /** The run kept up, and does not hold only because a rocket silo of the build may fill: the text that says so (`siloDeadlockRiskText`) */
+    silo_deadlock_risk?: string;
 }
 
 

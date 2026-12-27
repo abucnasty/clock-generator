@@ -22,8 +22,8 @@ export interface RefusedRows {
 }
 
 /**
- * The clock generator's refusals of a build, before it is made: first each machine and drill that drops straight into a
- * rocket silo, then each inserter whose belt pickup capture is refused, in the build's order, then at most one refusal of an
+ * The clock generator's refusals of a build, before it is made: first what drops straight into a rocket silo and is not run
+ * (`siloDropRefusals`), then each inserter whose belt pickup capture is refused, in the build's order, then at most one refusal of an
  * inserter that is out of scope. That one is the whole build's refusal of belt pickups that drop where a belt pickup cannot,
  * where there is one, else the first inserter with no capture refusal that is out of scope (as `insertersScopeProblem`
  * finds it). An empty list where the build is in scope. The rows of `already_refused` are said by the import for where they

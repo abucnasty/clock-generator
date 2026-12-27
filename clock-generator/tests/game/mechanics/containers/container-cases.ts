@@ -194,15 +194,15 @@ export function containerProbeInput(variant: ContainerMechanicCase, config: Conf
         recording_ticks: variant.ticks + 60, ticks: variant.ticks, fill_ticks: Number(variant.probe.fill_ticks ?? 0)};
 }
 
-const historical_names = new Set(["silo-sink-normal", "silo-source", "drill-into-silo"]);
+const historical_names = new Set(["silo-sink-normal", "silo-source"]);
 export const usesHistoricalSilo = (name: string) => historical_names.has(name);
 
-/** Source 35a53566's fixed comparison for the three silo configurations beyond native support. */
+/** Source 35a53566's fixed comparison: for the two silo configurations beyond native support, and for the drill into a silo, which runs again. */
 export function historicalSilo(input: ReturnType<typeof containerProbeInput>): Observed {
     const source = readCommittedJson<{source: string; cases: Record<string, {input: unknown; observed: Observed} | undefined>}>(path.join(__dirname, "historical-silo-observations.json.zst"));
     assert.equal(source.source, "35a53566ed59862627622ba24fae5f9d9e3e568c");
     const fixed = source.cases[input.name];
-    assert.ok(fixed && usesHistoricalSilo(input.name), `No historical silo observation for ${input.name}`);
+    assert.ok(fixed, `No historical silo observation for ${input.name}`);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(input)), fixed.input);
     return fixed.observed;
 }
@@ -225,8 +225,9 @@ export function simulateContainerMechanic(config: Config, ticks: number, fill_ti
     const silo = chests.find(c => c.type === "rocket-silo");
     const slot_read = slots ? steps.push({slots: {container: `chest:${slots.id}`}}) - 1 : undefined;
     const buffer_read = buffer ? steps.push({container: {container: `chest:${buffer.id}`, item: buffer.item_filter}}) - 1 : undefined;
-    // The supported weight-only silo has no recipe input inventory. Read every item its supplies can deliver.
-    const supplied = new ItemSet(chests.flatMap(c => c.type === "infinity-chest" ? c.item_filter.map(i => i.item_name) : []));
+    // The supported weight-only silo has no recipe input inventory. Read every item its supplies and its drills can deliver.
+    const supplied = new ItemSet([...chests.flatMap(c => c.type === "infinity-chest" ? c.item_filter.map(i => i.item_name) : []),
+        ...(config.drills?.configs ?? []).map(d => d.mined_item_name)]);
     const rocket_reads = silo ? [...supplied].map(item => ({item, read: steps.push({container: {container: `chest:${silo.id}`, item}}) - 1})) : undefined;
     const {answers} = askCorePart(config, steps);
     const changes = ids.map(() => [] as string[]), held = ids.map(() => ""), fill: number[] = [];
