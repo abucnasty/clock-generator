@@ -1006,7 +1006,8 @@ impl<'r, 'a> Pass<'r, 'a> {
         self.waiting_for_items(now)
     }
 
-    /// The part of the machines' alarms that wakes it, of the lists it is on: a result where one alarms any of them
+    /// The part of the machines' alarms that wakes it, of the lists it is on: a result where one alarms any of them. A result of
+    /// any item does, also of one its hand does not wait for (`placed_after`)
     fn machine_part(&self, on: u8, tick: usize) -> i64 {
         let by_result = on & ON_SOURCE != 0 && self.results().is_some_and(|results| results.get(tick))
             || on & ON_SINK_CONTAINER != 0 && within(&self.hand.placed_at_sink, tick);
@@ -1537,10 +1538,12 @@ mod tests {
         let machine = |starts: &[usize], placed: &[usize]| MachineSeries {
             products_finished: vec![0.0; TICKS].into(), crafts_started: so_far(starts).into(), results_placed: Some(so_far(placed).into()), ..crafting(&[], &[])
         };
-        // between machines 1 and 2, asleep on the lists of both from tick 1 on and again from tick 3 on, in which the other takes from machine 2
+        // between machines 1 and 2, asleep on the lists of both from its first take on and again from tick 3 on, in which the other takes from machine 2
+        let takes_at = std::cell::Cell::new(1);
         let woken_beside = |other: Counted, waits: u8, machines: [MachineSeries; 3]| {
             let mut stock = stock_of(vec![
-                ("1", series(std::array::from_fn(|tick| if tick < 1 { GAME_WORKING } else { GAME_WAITING_FOR_MORE_ITEMS }), [0.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0])),
+                ("1", series(std::array::from_fn(|tick| if tick < takes_at.get() { GAME_WORKING } else { GAME_WAITING_FOR_MORE_ITEMS }),
+                    std::array::from_fn(|tick| if tick < takes_at.get() { 0.0 } else if tick < 3 { 1.0 } else { 2.0 }))),
                 ("2", series(std::array::from_fn(|tick| if tick < 3 { waits } else { GAME_WORKING }), [1.0, 1.0, 1.0, 16.0, 16.0, 16.0, 16.0, 16.0])),
             ]);
             stock.machine_names = ["machine:1", "machine:2", "machine:3"].map(|id| (id.into(), "gear".into())).into();
@@ -1554,8 +1557,13 @@ mod tests {
         let taker = at("2", None, None);
         assert_eq!(woken_beside(taker.clone(), GAME_WAITING_FOR_MORE_ITEMS, [idle(), machine(&[2], &[2]), idle()]), 1);
         assert_eq!(woken_beside(taker.clone(), GAME_WAITING_FOR_MORE_ITEMS, [machine(&[], &[2]), machine(&[2], &[2]), idle()]), 2);
-        assert_eq!(woken_beside(Counted { sink_machine_id: Some("machine:3".into()), ..taker }, GAME_WAITING_FOR_SPACE, [idle(), machine(&[2], &[]), machine(&[2], &[])]), 2);
+        assert_eq!(woken_beside(Counted { sink_machine_id: Some("machine:3".into()), ..taker.clone() }, GAME_WAITING_FOR_SPACE, [idle(), machine(&[2], &[]), machine(&[2], &[])]), 2);
         let into_car = Counted { sink_placer_ids: vec!["machine:3".into()], ..at("2", None, Some("car:1")) };
         assert_eq!(woken_beside(into_car, GAME_WAITING_FOR_SPACE, [idle(), machine(&[2], &[]), machine(&[], &[2])]), 1);
+        // it goes to sleep in the tick of the alarms, and the result is of an item that its hand does not wait for
+        takes_at.set(2);
+        let another = MachineSeries { outputs: vec![(1, vec![1.0; TICKS].into())], ..machine(&[], &[2]) };
+        assert_eq!(woken_beside(taker.clone(), GAME_WAITING_FOR_MORE_ITEMS, [another, machine(&[2], &[2]), idle()]), 2);
+        assert_eq!(woken_beside(taker, GAME_WAITING_FOR_MORE_ITEMS, [idle(), machine(&[2], &[2]), idle()]), 1);
     }
 }

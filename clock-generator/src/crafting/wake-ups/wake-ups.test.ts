@@ -458,16 +458,18 @@ describe("the rule \"kept-lists\"", () => {
 
 describe("the order of the inserters that machines wake in one tick", () => {
     /**
-     * The ticks an inserter is woken in with a part of a hand, between machine 1 and machine 2. It sleeps on the lists of both from tick 1 on, craft
+     * The ticks an inserter is woken in with a part of a hand, between machine 1 and machine 2. It sleeps on the lists of both from its first take on, craft
      * starts of machine 2 wake it in tick 2, and in tick 3 it takes again and goes back to sleep on both. In tick 3 another takes from
      * machine 2: that wakes it once more when it was updated first
      */
-    function wokenBeside(other: Partial<WatchingInserter>, others_states: string, results: Record<string, number[]> = {}, starts: number[] = []): number[] {
+    function wokenBeside(other: Partial<WatchingInserter>, others_states: string, results: Record<string, number[]> = {}, starts: number[] = [],
+        first_take = 1, output_of_1?: string): number[] {
         const inserters = [
-            withHand([WORKING, MORE, MORE, MORE, MORE, MORE], [0, 1, 1, 2, 2, 2], { inserter_id: "inserter:1", sink_machine_id: "machine:2" }),
+            withHand([0, 1, 2, 3, 4, 5].map(tick => tick < first_take ? WORKING : MORE), [0, 1, 2, 3, 4, 5].map(tick => tick < first_take ? 0 : tick < 3 ? 1 : 2), { inserter_id: "inserter:1", sink_machine_id: "machine:2" }),
             withHand([others_states, others_states, others_states, WORKING, WORKING, WORKING], [1, 1, 1, 4, 4, 4], { inserter_id: "inserter:2", source_machine_id: "machine:2", ...other }),
         ];
         const machines = ["machine:1", "machine:2", "machine:3"].map(id => machine(id, 6, results[id] ?? [], id === "machine:2" ? [2] : id === "machine:3" ? starts : []));
+        if (output_of_1 !== undefined) machines[0].outputs = [{ item: itemRef(output_of_1), series: [1, 1, 1, 1, 1, 1] }];
         const woken: number[] = [];
         wakeUps(inserters, machines, 0, 6, (inserter_id, tick) => { if (inserter_id === "inserter:1") woken.push(tick); });
         return woken;
@@ -479,6 +481,11 @@ describe("the order of the inserters that machines wake in one tick", () => {
 
     it("counts one that was asleep on both lists, both alarmed in the tick, as woken by the result", () => {
         expect(wokenBeside({}, MORE, { "machine:1": [2], "machine:2": [2] })).toEqual([2, 3]);
+    });
+
+    it("takes a result of any item so, also in the tick it goes to sleep in, where its hand does not wait for that item", () => {
+        expect(wokenBeside({}, MORE, { "machine:1": [2], "machine:2": [2] }, [], 2, "copper-plate")).toEqual([2, 3]);
+        expect(wokenBeside({}, MORE, { "machine:2": [2] }, [], 2, "copper-plate")).toEqual([2]);
     });
 
     it("cannot tell two apart that craft starts woke: each counts itself as the first", () => {

@@ -447,7 +447,10 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         if (end !== null) woke_in = JOIN_DRILLS;
         return end;
     };
-    /** The part of the machines' alarms that wakes it, of the lists it is on: a result where one alarms any of them */
+    /**
+     * The part of the machines' alarms that wakes it, of the lists it is on: a result where one alarms any of them. A result of
+     * any item does, also of one its hand does not wait for (`placedAfter`)
+     */
     const machinePart = (on: number, tick: number): number => (on & ON_SOURCE) !== 0 && source_alarm?.[tick] === 1
         || (on & ON_SINK_CONTAINER) !== 0 && sink_placings?.[tick] === 1 ? JOIN_MACHINE_OUTPUTS : JOIN_MACHINE_INPUTS;
     /** The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick */
