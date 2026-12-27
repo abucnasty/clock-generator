@@ -39,9 +39,10 @@ const behind = [
     arm(54, 9.5, -6.5, EAST), at(55, "steel-chest", 8.5, -6.5),
 ];
 
-const pasteWith = (answers: ImportInputs["answers"], ...parts: Entity[][]): ImportBuild => {
+const pasteWith = (answers: ImportInputs["answers"], ...parts: Entity[][]) => section(undefined, answers, ...parts);
+const section = (selection: number[] | undefined, answers: ImportInputs["answers"], ...parts: Entity[][]): ImportBuild => {
     const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562949954076673, entities: [...AROUND, ...parts.flat()] } as unknown as FactorioBlueprint });
-    const build = importBlueprint(text, { research, answers }, DATA);
+    const build = importBlueprint(text, { research, answers, selection }, DATA);
     if (build.kind !== "build") throw new Error(build.problem);
     return build;
 };
@@ -72,6 +73,12 @@ describe("a belt that runs from the side into an underground entrance", () => {
         expect(pickup(build, 54).path_position).toEqual({ 2: 10 + 0.5 + 5 + 0.5 + 1.5 });
     });
 
+    it("reads the same beside an electric pole, which the import has no data for", () => {
+        const build = paste(first(), behind, [at(60, "medium-electric-pole", 11.5, 1.5), at(61, "medium-electric-pole", 11.5, -5.5)]);
+        expect(ends(build)).toEqual([["dead_end", "dead_end"]]);
+        expect(pickup(build, 54).path_position).toEqual({ 2: 17.5 });
+    });
+
     it("names the near lane by the lane its items come from", () => {
         // the taker stands at the left lane, where the first belt's right lane lands
         expect(pickup(paste(first(), behind), 54).near_lane).toBe(2);
@@ -84,10 +91,26 @@ describe("a belt that runs from the side into an underground entrance", () => {
         expect(pickup(build, 54).path_position).toBeUndefined();
     });
 
-    it("keeps an unknown end where an inserter drops onto the entrance, on the lane that the hood left empty", () => {
-        const build = paste(first(), behind, [arm(60, 10.5, 1.5, SOUTH), stock(61, 10.5, 2.5, "iron-plate")]);
+    it.each<[string, Entity[]]>([
+        ["an inserter", [arm(60, 10.5, 1.5, SOUTH), stock(61, 10.5, 2.5, "iron-plate")]],
+        ["a mining drill", [at(60, "electric-mining-drill", 10.5, 2.5, { direction: NORTH })]],
+        ["a recycler", [at(60, "recycler", 11, 3, { direction: NORTH })]],
+        ["a one-tile loader", [at(60, "loader-1x1", 10.5, 1.5, { direction: NORTH, type: "output" })]],
+    ])("keeps an unknown end where %s puts items onto the entrance", (_, feeder) => {
+        const build = paste(first(), behind, feeder);
         expect(ends(build)[0]).toEqual(["dead_end", "unknown"]);
         expect(pickup(build, 54).path_position).toBeUndefined();
+    });
+
+    it("keeps the end unknown in a section whose cut takes the machine at the entrance away", () => {
+        const gears = at(55, "assembling-machine-3", 7.5, -6.5, { recipe: "iron-gear-wheel" });
+        const foundry = [arm(60, 10.5, 1.5, SOUTH), at(61, "foundry", 10.5, 4.5, { recipe: "casting-iron" })];
+        const entities = [first(), behind.map(e => e.entity_number === 55 ? gears : e), foundry];
+        for (const build of [section(undefined, {}, ...entities), section([55], {}, ...entities)]) {
+            expect(ends(build)[0]).toEqual(["dead_end", "unknown"]);
+            expect(pickup(build, 54).path_position).toBeUndefined();
+        }
+        expect(section([55], {}, ...entities).selection?.units).toEqual([55]);
     });
 
     it.each([

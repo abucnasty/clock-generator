@@ -16,9 +16,10 @@
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
 import type { BlueprintEntityRead } from './blueprint-entities';
+import { directFeedsOf, resultDropOf } from './flows-helpers';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
 import { CARDINAL, READ_PICKUP_CASES, VEHICLE_TYPES, beltPathOf, beltPiece, bendLayout, byNumber, collisionBox, containsPoint, dropCase, dropRead, isNumber, laneEnds, lineAfter, nearLane, onGrid, overlapsTile, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem, targetOf } from './geometry-paths';
-import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, Corners, EndEntity, GeometryData, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
+import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, Corners, EndEntity, GeometryData, Landing, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
 
 // ---------------------------------------------------------------- copies
 
@@ -373,8 +374,11 @@ export function pathSharingOf(
 }
 
 
-/** The geometry of a blueprint: `entities` are the decoded entities the world was made of, `data` the prototype rows by name */
-export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], data: GeometryData): BuildGeometry {
+/**
+ * The geometry of a blueprint: `entities` are the decoded entities the world was made of, `data` the prototype rows by name.
+ * A section has the `whole_landings` of the paste it was cut from: what the cut removed still puts its items on the belts
+ */
+export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], data: GeometryData, whole_landings: readonly Landing[] = []): BuildGeometry {
     const read = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!read.has(e.entity_number)) read.set(e.entity_number, e);
     const rowOf = (name: string): GeometryRow | undefined => (Object.prototype.hasOwnProperty.call(data, name) ? data[name] : undefined);
@@ -609,7 +613,10 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         return proven;
     };
 
-    const dropped_onto = new Set(drops.map(d => d.piece));
+    const feeds = directFeedsOf(world, ends, read, entity => resultDropOf(entity, rowOf(entity.name)?.vector_to_place_result));
+    const landings: Landing[] = [...drops.map(({ piece, line }) => ({ piece, line: line.value })),
+        ...feeds.flatMap(({ piece, lanes }) => lanes.map(line => ({ piece: piece.entity_number, line }))), ...whole_landings];
+    const dropped_onto = new Set(landings.map(({ piece }) => piece));
     const lines: BeltLine[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([root, members]) => {
         members.sort(byNumber);
         const pieces = members.map((n) => world.piece(n)!);
@@ -662,7 +669,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     return {
         ends,
         pickups,
-        drops,
+        drops, landings,
         lines,
         copy_offset,
         vehicles,

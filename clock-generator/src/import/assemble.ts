@@ -98,7 +98,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             ...inputs, answers: { ...answers, ...inputs.answers }, product,
             ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product } }),
         }, data, worldOf(cut_entities, world_data), paste_notes.filter(note => !removed.has(note.entity_number)), inserter_filters, decoded, {
-            removed, removed_belt_pieces, whole_fluid: whole.fluid_topology, selected_inserters, outside_feed_keys, settled, singleItemFeeders, discovering_products,
+            removed, removed_belt_pieces, whole_landings: geometry.landings, whole_fluid: whole.fluid_topology, selected_inserters, outside_feed_keys, settled, singleItemFeeders, discovering_products,
             feed_conflicts: new Map(whole.questions.flatMap(q => q.feed_conflict === undefined ? [] : [[q.key, q.feed_conflict] as const])),
             supply_items: circuitCutSupply(whole, selected_inserters, removed, answers, inputs.answers),
             requester_blockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),

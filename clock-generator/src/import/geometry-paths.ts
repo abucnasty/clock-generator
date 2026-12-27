@@ -20,6 +20,8 @@ export type GeometryRow = {
     /** An inserter's pickup and drop vectors, facing north */
     pickup_position?: DataVector;
     insert_position?: DataVector;
+    /** Where a drill or a recycler places what it makes, facing north */
+    vector_to_place_result?: DataVector;
     /** An entity's collision box, facing north: [top-left, bottom-right] */
     collision_box?: readonly [DataVector, DataVector];
     /** A belt piece's speed in tiles per tick */
@@ -92,6 +94,10 @@ export type BeltDrop = {
 };
 
 
+/** Where something puts items on a belt: the piece, and its lane, null where that is not known */
+export type Landing = { piece: number; line: number | null };
+
+
 export type LaneEnd = "dead_end" | "infinite" | "unknown";
 
 export type Sharing = "shared" | "per_copy";
@@ -136,6 +142,8 @@ export type BuildGeometry = {
     pickups: BeltPickup[];
     /** By inserter entity number */
     drops: BeltDrop[];
+    /** Where anything puts items on a belt: the drops, drills, recyclers and loaders, and in a section those of the whole paste */
+    landings: Landing[];
     /** By first piece */
     lines: BeltLine[];
     copy_offset: Based<Point | null>;
@@ -478,10 +486,6 @@ export function hoodLoadOf(world: BuildWorld, from: BeltPiece, entrance: BeltPie
 export type PlaceOnPath = { midpoints: [number | null, number | null]; lanes: [1 | 2, 1 | 2] };
 
 
-/** Where something puts items on a belt: the piece, and its lane, null where that is not known */
-export type Landing = { piece: number; line: number | null };
-
-
 /**
  * The place of each piece of a line on its one belt path, which may run from the side into an underground entrance; null
  * where there is no one path. Behind a hood the items may lie on the lane of the other number. The belt's row names one
@@ -667,8 +671,8 @@ export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, Bluepri
 /**
  * The end of each lane of the line a pickup piece belongs to, followed downstream over the whole blueprint. A lane that
  * stops at the blueprint's edge or at an unpaired underground entrance is a dead end with basis game (R081/R082). `seen`
- * holds the pieces already followed, so that a loop is found across a side load too, and `dropped_onto` the pieces that an
- * inserter drops onto.
+ * holds the pieces already followed, so that a loop is found across a side load too, and `dropped_onto` the pieces that
+ * something drops onto.
  */
 export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, pickup: BeltPiece, dropped_onto: ReadonlySet<number>, seen = new Set<number>()): EndCase {
     let piece: BeltPiece | undefined = pickup;

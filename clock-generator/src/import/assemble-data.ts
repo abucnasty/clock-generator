@@ -5,7 +5,7 @@ import type { BlueprintEntityRead, FilterRead } from './blueprint-entities';
 import { burnerFuelsOf } from './burner-fuels';
 import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
-import { foldedLaneTiesOf, hoodLoadOf, pickupPathOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type Landing, type PickupProblem, type PlaceOnPath } from './geometry-paths';
+import { foldedLaneTiesOf, hoodLoadOf, pickupPathOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem, type PlaceOnPath } from './geometry-paths';
 import type { BeltId, BuildIds, IdsData } from './ids';
 import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutLeftOutDrill, LayoutNotClocked, LeftOutDrillCode, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
 import { isPleaseCheck } from './outcome';
@@ -50,6 +50,8 @@ export function geometryDataOf(data: FactorioData): GeometryData {
             row.pickup_position = inserter.pickup_position;
             row.insert_position = inserter.insert_position;
         }
+        const result = (own(data["mining-drill"], name) ?? own(data.crafting_machine, name))?.vector_to_place_result;
+        if (result) row.vector_to_place_result = result;
         const beacon = own(data.beacon, name);
         if (beacon) {
             row.supply_area_distance = beacon.supply_area_distance;
@@ -497,6 +499,8 @@ export function unknownRecipeCauses(unknown: ReadonlyMap<number, string>, world:
 export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
     removed: ReadonlySet<number>;
     removed_belt_pieces: ReadonlySet<number>;
+    /** Where anything of the whole paste puts items on its belts */
+    whole_landings: BuildGeometry["landings"];
     /** Read the manual scope before an item is chosen, without asking for non-target export rates. */
     discovering_products: boolean;
     whole_fluid: ImportBuild["fluid_topology"];
@@ -515,20 +519,14 @@ export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
 };
 
 
-/**
- * The place of each pickup piece on the path of its belt, and the inserters whose places collide where a belt has none. In a
- * section, what the cut removed may have brought items to a piece, so such a piece counts as one that something drops onto.
- */
-export function pickupPlacesOf(world: BuildWorld, geometry: BuildGeometry, belts: readonly BeltId[], drill_targets: readonly number[],
-    removed_belt_pieces: ReadonlySet<number>): { paths: Map<number, PlaceOnPath>; folded_ties: Set<number> } {
+/** The place of each pickup piece on the path of its belt, and the inserters whose places collide where a belt has none */
+export function pickupPlacesOf(world: BuildWorld, geometry: BuildGeometry, belts: readonly BeltId[]): { paths: Map<number, PlaceOnPath>; folded_ties: Set<number> } {
     const paths = new Map<number, PlaceOnPath>();
     const folded_ties = new Set<number>();
-    const landings: Landing[] = [...geometry.drops.map(({ piece, line }) => ({ piece, line: line.value })),
-        ...[...drill_targets, ...removed_belt_pieces].map(piece => ({ piece, line: null }))];
     for (const line of geometry.lines) {
         if (line.pickups.length === 0) continue;
         const lanes = belts.find(belt => belt.lines.includes(line.first))?.lanes;
-        const path = pickupPathOf(world, line, { same_item: sameItem(lanes?.[0]?.ingredient, lanes?.[1]?.ingredient), landings });
+        const path = pickupPathOf(world, line, { same_item: sameItem(lanes?.[0]?.ingredient, lanes?.[1]?.ingredient), landings: geometry.landings });
         if (path !== null) {
             for (const { piece } of line.pickups) paths.set(piece, path.get(piece)!);
             continue;

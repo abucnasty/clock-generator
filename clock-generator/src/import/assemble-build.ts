@@ -56,7 +56,7 @@ export function assemble(
         ...(cut && { supply_items: cut.supply_items, requester_blockers: cut.requester_blockers, outside_feed_keys: cut.outside_feed_keys,
             settled_lanes: cut.settled.lanes, settled_outlets: cut.settled.outlets, feed_conflicts: cut.feed_conflicts, find_section_supplies: true }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
-    const geometry: BuildGeometry = geometryOf(world, entities, geometry_data);
+    const geometry: BuildGeometry = geometryOf(world, entities, geometry_data, cut?.whole_landings);
     const flows = flowsOf(world, geometry, entities, flows_inputs, flows_data, inserter_filters);
     if (cut === undefined && flows.silo_filter_mismatch !== undefined) {
         return { kind: "problem", problem: "silo-belt-filter-quality-mismatch", entity_number: flows.silo_filter_mismatch };
@@ -192,7 +192,7 @@ export function assemble(
 
     // ------------------------------------------------ belts (d): each id is one physical line (the merge below is of that one line)
     const { paths, folded_ties } = (inputs.setpoint?.copies ?? 1) > 1 ? { paths: new Map<number, PlaceOnPath>(), folded_ties: new Set<number>() }
-        : pickupPlacesOf(world, geometry, ids.belts, flows.drills.map(d => d.target.entity_number), cut?.removed_belt_pieces ?? new Set());
+        : pickupPlacesOf(world, geometry, ids.belts);
     const beltRow = (b: BeltId): BeltConfig => {
         const lines = b.lines.map((n) => line_of.get(n)).filter((l): l is NonNullable<typeof l> => l !== undefined);
         const first = line_of.get(b.first_line) ?? lines[0];
