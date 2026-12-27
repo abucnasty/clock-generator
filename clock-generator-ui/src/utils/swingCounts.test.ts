@@ -26,14 +26,14 @@ describe('swing counts', () => {
     it('gives the period, the output swings of an output machine each period and those in a row', () => {
         expect(outputSwingTile(count)).toEqual({ count: '2', span: 'in a row · 18 a period' });
         expect(outputSwingText(count)).toBe('2 output swings in a row');
-        expect(outputSwingRailText(count)).toEqual({ count: '2 in a row', span: ', every 108t' });
+        expect(outputSwingRailText(count)).toEqual({ count: '2', span: ' in a row, every 108t' });
         expect(outputSwingDetail({ ...clock, ...count }))
             .toBe('Period: 972 ticks. Each output machine makes 18 output swings a period, 2 in a row. Each output inserter has 18 enable windows a period, one every 54 ticks.');
     });
 
     it('gives the period in the blueprint of a rounded clock', () => {
         const rounded = { ...count, cycleTicks: 108.25, simulationDurationTicks: 216.5, roundedWindowCycleTicks: 216 };
-        expect(outputSwingRailText(rounded)?.span).toBe(', every 108.25t');
+        expect(outputSwingRailText(rounded)?.span).toBe(' in a row, every 108.25t');
         expect(outputSwingDetail({ ...clock, ...rounded, outputInserterIds: undefined }))
             .toBe('Period: 216 ticks. Each output machine makes 4 output swings a period, 2 in a row.');
     });
@@ -134,7 +134,7 @@ describe('output enable windows', () => {
 it('shows how often the swings come with a shorter display precision in the rail', () => {
     const clock_period = { ...count, simulationDurationTicks: 108.125, cycleTicks: 108.125 };
     expect(outputSwingDetail({ ...clock, ...clock_period })).toContain('Period: 108.125 ticks.');
-    expect(outputSwingRailText(clock_period)?.span).toBe(', every 108.13t');
+    expect(outputSwingRailText(clock_period)?.span).toBe(' in a row, every 108.13t');
 });
 
 it('keeps the count of a recording apart from its length', () => {

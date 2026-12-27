@@ -52,10 +52,10 @@ export function outputSwingText(clock: Pick<OutputCount, 'terminalSwingCount' | 
     return swingsInARowText(clock.terminalSwingCount, clock.counts === 'destroyed' ? 'input swing' : 'output swing');
 }
 
-/** The rail's short form, "2 in a row" and ", every 108t", how often the swings come: its tooltip also gives the period */
+/** The rail's short form, "2" and " in a row, every 108t", how often the swings come: its tooltip also gives the period */
 export function outputSwingRailText(clock: OutputCount): { count: string; span: string } | null {
     if (clock.assessment.product_kind === 'fluid') return null;
-    return { count: `${formatNumberText(clock.terminalSwingCount)} in a row`, span: `, every ${shortTicks(clock.cycleTicks, 2)}` };
+    return { count: formatNumberText(clock.terminalSwingCount), span: ` in a row, every ${shortTicks(clock.cycleTicks, 2)}` };
 }
 
 /** The tile of the output swings: the swings in a row, and those of a whole period */
