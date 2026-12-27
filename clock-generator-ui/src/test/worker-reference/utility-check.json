@@ -70,9 +70,7 @@
   },
   "used_lcm": 4,
   "output_swings_per_cycle": 3,
-  "machine_output_swings": [
-    12
-  ],
+  "even_output_swings": 3,
   "counts": "made",
   "cycle_ticks": 168,
   "window_cycle_ticks": 672
