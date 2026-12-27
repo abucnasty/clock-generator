@@ -333,7 +333,7 @@ The `generateClockForConfig` function executes three distinct steps:
 - Determines the crafting cycle baseline
 
 #### 2. **Warmup Phase**
-- Runs the simulation for several periods with clock controls enabled
+- Runs the simulation for multiple periods with clock controls enabled
 - Ensures the system reaches a stable, repeating state
 - Validates that the timing windows are correct
 

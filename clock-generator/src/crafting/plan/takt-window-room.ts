@@ -277,7 +277,7 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
     }));
     if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} periods has a repeat`);
     if (!sameCyclesThrough(through.machine_stock!, stock, arms, k) || !matchesPrefix(through, k)) {
-        return refused(`the run of ${k + 1} periods parts from the recording before period ${k} ends`);
+        return refused(`the run of ${k + 1} periods differs from the recording before period ${k} ends`);
     }
     const shortfalls_of_exports = cycleExportShortfalls(plan, exported, k, through, before => before.stability_check.repeat_window_cycles === undefined
         && sameCyclesThrough(before.machine_stock!, stock, arms, k - 1) && matchesPrefix(before, k - 1));

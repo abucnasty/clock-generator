@@ -78,13 +78,13 @@ pass after the feasibility pass and before any simulation, over the facts, the g
   share no node; a loop is one member, by its key. Every sample is one group.
 - **Main period choices** per group: the output swing counts today's alternatives are listed for (the planned count, the
   counts it backs off through, the main one, the counts above and below it and fractional swings;
-  `swingCountsListed` makes the lists for both, and the alternatives leave out 3 and 5, `otherSwingCountsOffered`), each with the ticks of one part of the period and the group's crafting cycles, kept or pruned. Only
+  `swingCountsListed` makes the lists for both, and the alternatives leave out 3 and 5, `otherSwingCountsOffered`), each with the ticks of one part of the period and the group's number of parts, kept or pruned. Only
   P-limit prunes: a period of 500,000 ticks or more, or a fractional one whose whole counter has that many ticks. A count whose cycle the cycle plan refuses is listed with the
   plan's reason (`cycle-refused`), as today its run fails. The planned count is the planning run's (its prepare step);
   a count the simulator later finds unstable is not known here.
 - **Utilization**: that of each machine group (`Feasibility.utilizations`) in the group that holds its machines.
-- **Composition**: the main period, the cycle's ticks times the lcm of every hand's denominator or the config's own lcm,
-  with each group's cycles, and what is done over the limit (today's swing backoff, or refused).
+- **Composition**: the main period, the ticks of one part times the lcm of every hand's denominator or the config's own lcm,
+  with each group's number of parts, and what is done over the limit (today's swing backoff, or refused).
 - **Result windows** of a target that counts an item destroyed: whole hands, or windows of their own for results that
   come by small chances (`src/crafting/plan/allocation/exhaust.ts`).
 

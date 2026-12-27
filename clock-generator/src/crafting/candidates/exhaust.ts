@@ -437,8 +437,8 @@ function containerOf(machine: Machine, registry: Pick<ReadableEntityRegistry, "g
 /** The longest whole number of feed cycles, up to the longest window cycle, whose results the container holds at the level */
 function longestCycles(input: ExhaustInput, measure: ContainerMeasure, groups: readonly TakerGroup[], level: number): number {
     const fits = (cycles: number) => worstHeld(input, measure, groups, cycles, level).at_level_units <= measure.capacity;
-    assert(fits(1), `Machine ${input.machine.entity_id.number} places more into ${input.machine.result_target} in ${input.cycle_ticks} ticks `
-        + "than it holds in all but 1 case in 740");
+    assert(fits(1), `Machine ${input.machine.entity_id.number} places more into ${input.machine.result_target} in a stretch of ${input.cycle_ticks} ticks `
+        + "than it holds in all but 1 of 740 such stretches");
     const longest = Math.max(1, Math.floor(EXHAUST_WINDOW_CYCLE_BUDGET_TICKS / input.cycle_ticks));
     // the longest that fits: doubled while it fits, then halved back into the last step (what it holds grows with the window cycle)
     let low = 1;
