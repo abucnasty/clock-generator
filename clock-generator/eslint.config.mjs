@@ -129,7 +129,39 @@ function baseNamingRules() {
   ]
 }
 
-export default defineConfig([
+// Two runs of one set of rules. `npm run lint` leaves the types out, which keeps ESLint small; `npm run lint:types` (LINT_TYPES=1)
+// loads them, and GitHub's check runs that one. Only naming-convention reads types, through its options with `types`.
+const withTypes = process.env.LINT_TYPES === '1'
+// The light run also reports no unused eslint-disable directives: a directive for a typed fault has nothing to suppress without types,
+// so it would be reported as unused. The types run reports them as before.
+
+// Without types a name that may hold a function cannot be told from another. So every rule that a function-typed option
+// could cover (same selector, no filter) also accepts the formats of that option. Options with a filter keep their own.
+// Only the names of those selectors change: no other option of the list does.
+function withoutTypes(rules) {
+  const typedFormats = new Map()
+  for (const rule of rules.filter(rule => rule.types)) {
+    for (const selector of [rule.selector].flat()) {
+      typedFormats.set(selector, [...new Set([...(typedFormats.get(selector) ?? []), ...rule.format])])
+    }
+  }
+  return rules.filter(rule => !rule.types).flatMap(rule => {
+    if (!rule.format || rule.filter) return [rule]
+    return [rule.selector].flat().map(selector => typedFormats.has(selector)
+      ? { ...rule, selector, format: [...new Set([...rule.format, ...typedFormats.get(selector)])] }
+      : { ...rule, selector })
+  })
+}
+
+// The same rule block with the types taken out: every option of naming-convention goes through withoutTypes.
+function lightBlock(block) {
+  const rule = block.rules?.['@typescript-eslint/naming-convention']
+  if (!rule) return block
+  const [level, ...options] = rule
+  return { ...block, rules: { ...block.rules, '@typescript-eslint/naming-convention': [level, ...withoutTypes(options)] } }
+}
+
+const config = defineConfig([
   // .scratch: files that a local blast generates; Git ignores them too
   globalIgnores(['dist', 'dist-page', '**/.scratch']),
   {
@@ -143,7 +175,7 @@ export default defineConfig([
       globals: globals.node,
       parserOptions: {
         // the types come from the nearest tsconfig.json. A second one below this folder makes ESLint load the engine twice
-        projectService: true,
+        ...(withTypes ? { projectService: true } : {}),
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -271,3 +303,7 @@ export default defineConfig([
     rules: { '@typescript-eslint/no-explicit-any': 'error' },
   },
 ])
+
+export default withTypes
+  ? config
+  : [{ linterOptions: { reportUnusedDisableDirectives: 'off' } }, ...config.map(lightBlock)]

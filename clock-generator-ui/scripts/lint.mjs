@@ -14,7 +14,10 @@ const checks = {
     'package guard': ['../clock-generator/scripts/engine-boundaries.js', 'tsconfig.app.json'],
 };
 
-const passed = await Promise.all(Object.entries(checks).map(([name, args]) => new Promise(resolve => {
+// The types run (LINT_TYPES=1, GitHub's check) runs the three side by side, as it always did. The run without types runs them one
+// after another: the item-ref guard alone peaks at about 1.6 GiB, and side by side the three would add up to about 2.6 GiB on a machine.
+const parallel = process.env.LINT_TYPES === '1';
+const run = ([name, args]) => new Promise(resolve => {
     const start = Date.now();
     const child = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     const output = [];
@@ -25,5 +28,10 @@ const passed = await Promise.all(Object.entries(checks).map(([name, args]) => ne
         console.log(`${name}: ${code === 0 ? 'passed' : `failed (${signal ?? `exit ${code}`})`} (${((Date.now() - start) / 1000).toFixed(1)} s)`);
         resolve(code === 0);
     });
-})));
+});
+// every check runs to its end, also after one failed
+const entries = Object.entries(checks);
+const passed = [];
+if (parallel) passed.push(...await Promise.all(entries.map(run)));
+else for (const entry of entries) passed.push(await run(entry));
 process.exitCode = passed.every(Boolean) ? 0 : 1;

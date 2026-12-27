@@ -157,8 +157,8 @@ and its entry point cannot import the shell.
 
 Keep each feature’s components, hooks and tests together. Use `@/` for paths from the UI source root
 as you move code. Import named exports from a feature’s `index.ts` with a path such as
-`@/features/configuration`. Use relative imports for files inside the same feature. UI lint checks
-resolved imports and re-exports. Update test mocks when moving an entry point.
+`@/features/configuration`. Use relative imports for files inside the same feature. The page's types lint
+(`npm run lint:types`) checks resolved imports and re-exports. Update test mocks when moving an entry point.
 Generation, Copy and storage use [the selection rules](clock-generator-ui/src/features/results/selection.ts)
 through `@/features/results/selection` so they can match a clock without loading the screen.
 [Saved editor operations](clock-generator-ui/src/features/configuration/editor/index.ts) have
@@ -180,7 +180,7 @@ how to rank them. Keep ranking and scheduling inside Search.
 The [Node adapter](clock-generator/src/node/index.ts) opens native jobs and installs the host.
 Keep it out of browser, light, worker and coordinator graphs. The
 [engine build](clock-generator/scripts/engine-boundaries.js) checks source imports and follows emitted
-dependencies for cycles. UI lint checks resolved engine imports, including types.
+dependencies for cycles. The page's types lint (`npm run lint:types`) checks resolved engine imports, including types.
 
 A new file of `src/crafting/` goes into the folder of the part of the engine that it belongs to, and a test goes into the
 folder of the code that it checks. The build fails when a file lies directly in `src/crafting/`:
@@ -211,7 +211,7 @@ The table [engine-areas.json](clock-generator/scripts/engine-areas.json) names t
 the reason, and the files that only their own folder may import.
 
 Only a context’s `index.ts` may forward an imported name. Other callers import the definition
-directly. The engine build and UI lint check both direct exports and imported aliases.
+directly. The engine build and the page's types lint check both direct exports and imported aliases.
 Keep [file loading](clock-generator/src/config/loader.ts) out of the [configuration entry](clock-generator/src/config/index.ts)
 so browser consumers can use its values without pulling in Node.
 
@@ -247,7 +247,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
 
 ## Coding standard
 
-Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
+Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js). `npm run lint` runs them without type information, the run on a machine; `npm run lint:types` adds the types (the function options of the naming rule, and the page's feature-entry rule), and the Code checks job on GitHub runs that one, so a finding that needs types shows only there.
 
 - **Naming:** Use `snake_case` for variables, parameters, properties, accessors, enum names, and enum members (`_` and leading `_` are allowed on unused variables and parameters; `UPPER_CASE` is allowed alongside `snake_case` on `const` variables and `readonly` class properties). Use `PascalCase` for classes, interfaces, type aliases, type parameters, React components, React contexts, and in `clock-generator`, `const` Zod schemas (`*Schema`) and exported type-companion `const` values. Use `camelCase` for functions, methods, React hooks (`useX`), and callable variables, parameters, and properties.
 - **Non-owned and persisted names:** Never rename external APIs, library/DOM/Node/React/MUI/CSS option keys, wire/JSON/Lua/Sidecar/N-API/WASM boundaries, worker messages, or persisted configuration, record, export, share-link, or browser-storage keys without a dedicated migration. Exact boundary exemptions live in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
@@ -445,7 +445,7 @@ is never loosened because a job fails it.
 
 | Check name | What it does | Runs |
 | --- | --- | --- |
-| `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint of `clock-generator`, plus typecheck, lint and icons of `clock-generator-ui`, side by side in `Code checks` (`npm run checks`) | every pull request that changes more than documentation |
+| `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and types lint (`lint:types`) of `clock-generator`, plus typecheck, types lint (`lint:types`) and icons of `clock-generator-ui`, side by side in `Code checks` (`npm run checks`) | every pull request that changes more than documentation |
 | `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `prod` that change more than documentation, and releases |
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | the blast jobs (into `master` without the build that is checked after the merge), joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `prod` that change more than documentation |
 | `Master push / Rec after merge` | the build that a pull request into `master` leaves out, compared with its record in the same way | each push to `master` |
