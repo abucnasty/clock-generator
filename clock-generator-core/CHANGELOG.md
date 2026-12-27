@@ -26,6 +26,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: `wake_count` counts the wakeups by a belt, and a line of `belt_lines` needs `item` and `flows`
 - contracts: the run option `stop_off_output` ends a run at the first bin whose output is off, for a caller that reads only whether the build keeps up
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
+- simulation: a drop from beside or from upstream onto an underground entrance with two free tiles or more lands as in the game, a hand's first four stacks after 0, 1, 3 and 5 ticks; an output hand of such a drop carries `free_span`
 
 - planning: balance ingredient transfers across imported splitter routes
 
