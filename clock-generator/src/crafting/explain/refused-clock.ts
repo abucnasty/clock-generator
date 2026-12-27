@@ -18,24 +18,29 @@ export const movedText = (items: number, expected_items: number, over_a_long_run
 
 const STARTED_FULL = "The run started with the build full and its output blocked.";
 
+/** What the note says where the user's own enable windows are the cause (`ownWindowsShort`, which reads the build) */
+export type OwnWindowsText = Pick<ClockInsight, "why" | "explanation">;
+
 /** Why a clock that does not make more than it should is unstable; `what` says what it moved */
-export function unstableClockInsight(what: string, underproduces: boolean): ClockInsight {
+export function unstableClockInsight(what: string, underproduces: boolean, own_windows?: OwnWindowsText): ClockInsight {
     return {
         id: "unstable",
         scope: "clock",
         title: underproduces ? "This clock underproduces" : "This clock does not hold the setpoint",
         what,
-        why: "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start "
-            + "points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand "
-            + "does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
-        explanation: "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives "
-            + "the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new).",
+        ...(own_windows !== undefined ? { ...own_windows, own_windows_short: own_windows.why } : {
+            why: "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start "
+                + "points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand "
+                + "does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
+            explanation: "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives "
+                + "the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new).",
+        }),
     };
 }
 
-function refusedInsight({ start, output_items_per_window_cycle, expected_output_items }: RatedClockLoss, product_kind: "fluid" | undefined): ClockInsight {
+function refusedInsight({ start, output_items_per_window_cycle, expected_output_items }: RatedClockLoss, product_kind: "fluid" | undefined, own_windows?: OwnWindowsText): ClockInsight {
     const moved = `${movedText(Number(output_items_per_window_cycle.toFixed(2)), expected_output_items, true, unitOf(product_kind))}.`;
-    return unstableClockInsight(start === "full" ? `${moved} ${STARTED_FULL}` : moved, true);
+    return unstableClockInsight(start === "full" ? `${moved} ${STARTED_FULL}` : moved, true, own_windows);
 }
 
 /** The insights that are read from a clock that holds, and from no other (`clockInsights`) */
@@ -51,9 +56,10 @@ interface ListedClock {
 
 /**
  * The clock with what the check found. One that fell short is unstable, runs at the rate it fell to, and ranks by it among the
- * clocks that miss the setpoint; its other checks stay as they were. One without an answer only says so.
+ * clocks that miss the setpoint; its other checks stay as they were. One without an answer only says so. `own_windows` is for
+ * a caller that has the build at hand.
  */
-export function withLongerRun<T extends ListedClock>(clock: T, longer_run: LongerRunResult): T {
+export function withLongerRun<T extends ListedClock>(clock: T, longer_run: LongerRunResult, own_windows?: OwnWindowsText): T {
     if (longer_run.answer === "none") return { ...clock, assessment: { ...clock.assessment, longer_run } };
     const { loss } = longer_run;
     const ranking: ClockRanking = { ...clock.ranking, meets_target_rate: false, recovery_untried: false, holds_expected_output: false,
@@ -64,6 +70,6 @@ export function withLongerRun<T extends ListedClock>(clock: T, longer_run: Longe
         ...clock, ranking, verdict: "unstable",
         assessment: { ...clock.assessment, holds: false, items_per_second: loss.items_per_second, longer_run },
         ...(clock.qualification && { qualification: { ...clock.qualification, qualifies: false, failed_clause: "stability" as const } }),
-        ...(clock.insights && { insights: [refusedInsight(loss, clock.assessment.product_kind), ...clock.insights.filter(it => !OF_A_CLOCK_THAT_HOLDS.includes(it.id))] }),
+        ...(clock.insights && { insights: [refusedInsight(loss, clock.assessment.product_kind, own_windows), ...clock.insights.filter(it => !OF_A_CLOCK_THAT_HOLDS.includes(it.id))] }),
     };
 }

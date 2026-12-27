@@ -28,6 +28,7 @@ import { outputLineDropKey } from '../../entities/belt/join/output-line';
 import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
 import type { ClockInsight } from './insights-core';
 import { movedText, unitOf, unstableClockInsight } from './refused-clock';
+import { ownWindowsShort } from './own-windows-short';
 import { underItsTitle } from './silo-deadlock-risk';
 
 
@@ -50,8 +51,14 @@ export function withWakeUpsFromStarts(insights: readonly ClockInsight[], from_st
 }
 
 
+/** The config of a clock, and the ticks after which the clock repeats as it is listed: whole ones where it is rounded down */
+interface ClockOfConfig {
+    config: Config;
+    ticks: number;
+}
+
 /** Why a clock that misses the expected output, below or above it, is listed as unstable */
-function unstableInsight(result: BlueprintGenerationResult): ClockInsight {
+function unstableInsight(result: BlueprintGenerationResult, build: BuildToName, clock?: ClockOfConfig): ClockInsight {
     const check = result.stability_check;
     const as_built = check.as_built;
     const silo_deadlock_risk = (as_built ?? check).silo_deadlock_risk;
@@ -72,7 +79,7 @@ function unstableInsight(result: BlueprintGenerationResult): ClockInsight {
     if (judged > check.expected_output_items) {
         return { id: "unstable", scope: "clock", title: "This clock overproduces", what, why: "", explanation: "Use a clock marked Stable." };
     }
-    return unstableClockInsight(what, judged < check.expected_output_items);
+    return unstableClockInsight(what, judged < check.expected_output_items, clock && ownWindowsShort(clock.config, clock.ticks, build));
 }
 
 
@@ -442,10 +449,11 @@ function unusedMachineInsights(result: BlueprintGenerationResult, machines: read
 
 /**
  * The insights of a clock; `machines`, the config's, name the machines in them (machine-name.ts), and `build` the belts,
- * inserters, chests and drills (entity-name.ts)
+ * inserters, chests and drills (entity-name.ts). With the `clock` it is known whether the user's own enable windows are why it is
+ * unstable (own-windows-short.ts)
  */
 export function clockInsights(result: BlueprintGenerationResult, holds: boolean, machines: readonly MachineToName[], kick_start_items = DEFAULT_KICK_START_ITEMS,
-    build: BuildToName = NO_BUILD): ClockInsight[] {
+    build: BuildToName = NO_BUILD, clock?: ClockOfConfig): ClockInsight[] {
     // the run the blueprint follows; build-wide numbers are only read from a clock that holds the target
     const run = result.clock_only_run?.state_transition_history ?? result.serializable_state_transition_history;
     // an inserter that never moved in one run is only listed in the other
@@ -461,7 +469,7 @@ export function clockInsights(result: BlueprintGenerationResult, holds: boolean,
         holds ? spareTimeInsight(result, run, nameOf) : null,
         insertionLimitsInsight(result, entities, nameOf),
         outputHandInsight(result, entities, nameOf),
-        holds ? null : unstableInsight(result),
+        holds ? null : unstableInsight(result, build, clock),
         holds ? planVersusClockInsight(result, nameOf) : null,
         wakeUpsInsight(result, entities, nameOf),
     ];
