@@ -168,7 +168,7 @@ describe("what the rate judge reads of a run of the copies", () => {
 
     // window cycles of 60 ticks, in each of which machine 7 makes its 2 crafts, but `short` of them in those of `where`
     const readings = (short: number, where: (cycle: number) => boolean) => {
-        const made: CopyMade[] = [{ copy: 0, kind: "machine", id: 7, counts: Array.from({ length: 30 }, (_, cycle) => ({ tick: cycle * 60, amount: where(cycle) ? 2 - short : 2 })) }];
+        const made: CopyMade[] = [{ copy: 0, kind: "machine", id: 7, counts: Array.from({ length: 40 }, (_, cycle) => ({ tick: cycle * 60, amount: where(cycle) ? 2 - short : 2 })) }];
         // each reading over 13 to 15 window cycles, the last over fewer than the one before
         return [[12, 24], [15, 30], [14, 27]].map(([from, to]): RunOfCopies => ({ ...run(made), from: from * 60, to: to * 60, window_cycles: to - from }));
     };
@@ -178,6 +178,12 @@ describe("what the rate judge reads of a run of the copies", () => {
         expect([first, second, last].map(it => rateBehind(it, rates)[0].behind)).toEqual([12, 15, 13]);
         expect(rateBehindSince(first, second, rates)[0].behind).toBe(18);
         expect(growing(rateBehind(first, rates), rateBehindSince(first, second, rates))).toHaveLength(1);
+        // the last reading goes to its run's own end: cut to 27 window cycles, it would cover fewer than the second one
+        const whole = { ...last, to: 40 * 60 };
+        expect(rateBehindSince(first, last, rates)[0].behind).toBe(15);
+        expect(rateBehindSince(first, whole, rates)[0].behind).toBe(28);
+        expect(growing(rateBehindSince(first, second, rates), rateBehindSince(first, last, rates))).toEqual([]);
+        expect(growing(rateBehindSince(first, second, rates), rateBehindSince(first, whole, rates))).toHaveLength(1);
     });
 
     it("finds no growth where a shortfall has stopped by the end of the first reading", () => {
