@@ -5,8 +5,8 @@ import type { BlueprintEntityRead, FilterRead } from './blueprint-entities';
 import { burnerFuelsOf } from './burner-fuels';
 import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
-import { type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from './geometry-paths';
-import type { BuildIds, IdsData } from './ids';
+import { foldedLaneTiesOf, hoodLoadOf, pickupPathOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem, type PlaceOnPath } from './geometry-paths';
+import type { BeltId, BuildIds, IdsData } from './ids';
 import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutLeftOutDrill, LayoutNotClocked, LeftOutDrillCode, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
 import { isPleaseCheck } from './outcome';
 import type { Places } from './question-layout';
@@ -50,6 +50,8 @@ export function geometryDataOf(data: FactorioData): GeometryData {
             row.pickup_position = inserter.pickup_position;
             row.insert_position = inserter.insert_position;
         }
+        const result = (own(data["mining-drill"], name) ?? own(data.crafting_machine, name))?.vector_to_place_result;
+        if (result) row.vector_to_place_result = result;
         const beacon = own(data.beacon, name);
         if (beacon) {
             row.supply_area_distance = beacon.supply_area_distance;
@@ -497,6 +499,8 @@ export function unknownRecipeCauses(unknown: ReadonlyMap<number, string>, world:
 export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
     removed: ReadonlySet<number>;
     removed_belt_pieces: ReadonlySet<number>;
+    /** Where anything of the whole paste puts items on its belts */
+    whole_landings: BuildGeometry["landings"];
     /** Read the manual scope before an item is chosen, without asking for non-target export rates. */
     discovering_products: boolean;
     whole_fluid: ImportBuild["fluid_topology"];
@@ -515,8 +519,28 @@ export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
 };
 
 
-/** A cut leaves an edge end unproved when an arm it removed touches the in-line path to that end. */
-export function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: BeltPiece, removed_belt_pieces: ReadonlySet<number>): boolean {
+/** The place of each pickup piece on the path of its belt, and the inserters whose places collide where a belt has none */
+export function pickupPlacesOf(world: BuildWorld, geometry: BuildGeometry, belts: readonly BeltId[]): { paths: Map<number, PlaceOnPath>; folded_ties: Set<number> } {
+    const paths = new Map<number, PlaceOnPath>();
+    const folded_ties = new Set<number>();
+    for (const line of geometry.lines) {
+        if (line.pickups.length === 0) continue;
+        const lanes = belts.find(belt => belt.lines.includes(line.first))?.lanes;
+        const path = pickupPathOf(world, line, { same_item: sameItem(lanes?.[0]?.ingredient, lanes?.[1]?.ingredient), landings: geometry.landings });
+        if (path !== null) {
+            for (const { piece } of line.pickups) paths.set(piece, path.get(piece)!);
+            continue;
+        }
+        const pieces = new Set(line.pieces);
+        const pickups = geometry.pickups.filter(pickup => pieces.has(pickup.piece));
+        for (const inserter of foldedLaneTiesOf(world, line, pickups, geometry.copy_offset.value)) folded_ties.add(inserter);
+    }
+    return { paths, folded_ties };
+}
+
+
+/** A cut leaves an edge end of a pickup's lane unproved when an arm it removed touches the lane's path to that end. */
+export function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: BeltPiece, pickup_lane: 1 | 2, removed_belt_pieces: ReadonlySet<number>): boolean {
     if (removed_belt_pieces.size === 0) return false;
     // Match laneEnds: a curved belt takes items in from a different direction than it sends them.
     const incomingOf = (piece: BeltPiece): number => {
@@ -527,6 +551,7 @@ export function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: Be
     const seen = new Set<number>();
     let touched = false;
     let piece = pickup;
+    let lane = pickup_lane;
     while ((piece.kind === "belt" || piece.kind === "underground") && !seen.has(piece.entity_number)) {
         seen.add(piece.entity_number);
         touched ||= removed_belt_pieces.has(piece.entity_number);
@@ -541,8 +566,10 @@ export function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: Be
             if (next.kind === "belt") {
                 if (piece.direction !== incomingOf(next)) return false;
             } else if (next.kind !== "underground" || next.end !== "input" || next.direction !== piece.direction) {
-                // This includes a side load into a hood, even though the hood stops one lane.
-                return false;
+                // A hood ends the lane that it holds back, whatever the cut removed. The other lane goes on.
+                const hood = hoodLoadOf(world, piece, next);
+                if (hood?.passing !== lane) return false;
+                lane = hood.landing;
             }
             if (world.inputsOf(next).some(input => input.entity_number !== piece.entity_number)) return false;
         }

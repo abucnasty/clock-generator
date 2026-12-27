@@ -156,7 +156,7 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].source{type=belt}.near_lane` | `1` or `2` | no | The lane, 1 or 2, from which the inserter takes items first. |
 | `inserters[].source{type=belt}.pickup_length` | `0.5` or `1`, default `1` | no | The length of belt from which the inserter can take items, in tiles. It is 1 on a straight belt or a bend, 0.5 at an underground belt end. |
 | `inserters[].source{type=belt}.pickup_layout` | one of `side-straight`, `side-entrance`, `side-exit`, `front-entrance`, `front-exit`, `over-hood-exit`, `bend-right-upstream`, `front-straight-end`, `bend-right-open-side`, `bend-right-terminal`, `bend-left-upstream`, `bend-left-open-side`, `bend-left-terminal` | no | The layout of the belt at the pickup, which a manual underground pickup must have. |
-| `inserters[].source{type=belt}.path_position` | object | no | Pickup midpoints in tiles along the belt path, by configured lane. |
+| `inserters[].source{type=belt}.path_position` | object | no | Pickup midpoints in tiles along the belt path, by configured lane. A position on one of two lanes says that the other lane ends before the pickup and gives it no items. |
 | `inserters[].source{type=belt}.path_position.1` | number ≥ 0 | no |  |
 | `inserters[].source{type=belt}.path_position.2` | number ≥ 0 | no |  |
 | `inserters[].source{type=belt}.pickup_lane_lines` | array of `1` or `2` | no | The physical lines of the bend, in the configured lanes’ order. |

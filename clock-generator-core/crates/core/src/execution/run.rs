@@ -331,6 +331,10 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         if o.disturbance_trial.is_some() {
             return Err("go_on_at with loss trials (no caller asks both; not ported)".into());
         }
+        // a run that ends with its first whole repeat can reach several of the ends at one tick
+        if o.orbit_judging == Some(true) {
+            return Err("go_on_at with orbit_judging (no caller asks both)".into());
+        }
     }
     // a run that goes on past its span, or that is asked where to stop, would go on from a span that ended early
     if o.stop_off_output.is_some() && (o.go_on_at.is_some() || o.prove_repeat_cycles.is_some() || o.disturbance_trial.is_some() || o.orbit_judging == Some(true)) {
@@ -1153,7 +1157,7 @@ fn run_clock(
     let mut go_on = match &o.go_on_at {
         None => None,
         Some(g) => Some(GoOnStops {
-            ends: go_on_ends(&g.window_cycles, span_start as f64, w, span_end, repeat_cycles, orbit_cycles)?,
+            ends: go_on_ends(&g.window_cycles, span_start as f64, w, span_end, repeat_cycles)?,
             counts: &g.window_cycles,
             stop: g.stop_index()?,
             made: Vec::new(),
@@ -1406,10 +1410,6 @@ fn run_clock(
             while world.tick < orbit_end {
                 crate::step(&mut world)?;
                 record_orbit_bin(&world, world.tick - span_start);
-                // the orbit is judged whole, also where the answer is to stop
-                if let Some(g) = &mut go_on {
-                    g.stops_at(&world);
-                }
             }
             extra_span = Some((world.tick - extra_start) as u64);
             tell("simulate_end", &world);
@@ -1771,12 +1771,11 @@ impl GoOnStops<'_> {
 
 /// The tick at which a run from `start` is asked for each count of window cycles: where a run made for that many has run its
 /// last tick, the repeat of its stability check (`repeatCheckOf`) included; each rounded up on its own. The run asked runs its
-/// own repeat (or its orbit) on past its span, so an end may lie there, but not after it.
-fn go_on_ends(counts: &[f64], start: f64, w: f64, span_end: f64, repeat_cycles: Option<f64>, orbit_cycles: Option<f64>) -> Res<Vec<f64>> {
-    let last_tick_of = |recorded_end: f64| match (orbit_cycles, repeat_cycles) {
-        (Some(cycles), _) => recorded_end.max(start + w * cycles),
-        (None, Some(cycles)) => (recorded_end + w * (cycles - 1.0)).ceil(),
-        (None, None) => recorded_end,
+/// own repeat on past its span, so an end may lie there, but not after it.
+fn go_on_ends(counts: &[f64], start: f64, w: f64, span_end: f64, repeat_cycles: Option<f64>) -> Res<Vec<f64>> {
+    let last_tick_of = |recorded_end: f64| match repeat_cycles {
+        Some(cycles) => (recorded_end + w * (cycles - 1.0)).ceil(),
+        None => recorded_end,
     };
     let run_end = last_tick_of(span_end);
     let ends: Vec<f64> = counts.iter().map(|&n| last_tick_of((start + w * n).ceil())).collect();
@@ -2636,19 +2635,29 @@ mod tests {
     #[test]
     fn an_end_to_stop_at_may_lie_in_the_repeat_after_the_span_and_no_later() {
         // window cycles of 100 ticks, a span of 8 from tick 50; asked at 2 and at 4
-        let ends = |span: f64, repeat, orbit| super::go_on_ends(&[2.0, 4.0], 50.0, 100.0, 50.0 + 100.0 * span, repeat, orbit);
-        assert_eq!(ends(8.0, None, None), Ok(vec![250.0, 450.0]));
-        assert_eq!(ends(8.0, Some(4.0), None), Ok(vec![550.0, 750.0]));
+        let ends = |span: f64, repeat| super::go_on_ends(&[2.0, 4.0], 50.0, 100.0, 50.0 + 100.0 * span, repeat);
+        assert_eq!(ends(8.0, None), Ok(vec![250.0, 450.0]));
+        assert_eq!(ends(8.0, Some(4.0)), Ok(vec![550.0, 750.0]));
         // the later end at the span's last tick, then past it, then both past it
-        assert_eq!(ends(8.0, Some(5.0), None), Ok(vec![650.0, 850.0]));
-        assert_eq!(ends(8.0, Some(6.0), None), Ok(vec![750.0, 950.0]));
-        assert_eq!(ends(8.0, Some(9.0), None), Ok(vec![1050.0, 1250.0]));
-        // an orbit longer than the span is one end for both
-        assert_eq!(ends(8.0, Some(9.0), Some(9.0)), Ok(vec![950.0, 950.0]));
+        assert_eq!(ends(8.0, Some(5.0)), Ok(vec![650.0, 850.0]));
+        assert_eq!(ends(8.0, Some(6.0)), Ok(vec![750.0, 950.0]));
+        assert_eq!(ends(8.0, Some(9.0)), Ok(vec![1050.0, 1250.0]));
         // a run that ends before the later end, its repeat included, is refused
         for repeat in [None, Some(5.0), Some(9.0)] {
-            assert!(ends(3.0, repeat, None).is_err_and(|e| e.contains("must not come after the run's last tick")), "{repeat:?}");
+            assert!(ends(3.0, repeat).is_err_and(|e| e.contains("must not come after the run's last tick")), "{repeat:?}");
         }
+    }
+
+    #[test]
+    fn go_on_at_is_refused_with_whole_repeats_judged() {
+        let mut config = witness_build();
+        config["setpoint"]["copies"] = json!(2);
+        let copies = json!({"rows": [], "copies": {"later": ["whole"]}});
+        let run = |orbit_judging: bool| timeline_run(&config, json!({"cold_start": true, "align_fill": true, "window_cycle_ticks": 240,
+            "simulate_window_cycles": 4, "build_copies": {"later": ["whole"]}, "orbit_judging": orbit_judging,
+            "go_on_at": {"window_cycles": [1, 2], "stop_at": null}}), Some(copies.clone()));
+        assert_eq!(run(true).unwrap_err(), "go_on_at with orbit_judging (no caller asks both)");
+        assert_eq!(run(false).unwrap()["copies_at_ends"].as_array().map(Vec::len), Some(2));
     }
 
     #[test]

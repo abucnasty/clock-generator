@@ -1,13 +1,19 @@
 import type { Config } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/resultTypes';
-import type { TaskCompletedResponse } from '../worker/types';
-import { generatedClocks, withCoreBackend } from './simulationWorker';
+import { proofClocksOf, type WorkerResponse } from '../worker/types';
+import { withCoreBackend } from './simulationWorker';
 
-/** The clock a worker's generation selects: the one next to Coordinated Sources that was taken (`taken`: its place in that reply), else as its tightening left it when that made one */
-export function selectedClockView(generation: readonly unknown[], selected_id: string, taken: number | undefined): ClockAlternativeView {
-    const replyOf = (task_id: string) => (generation as TaskCompletedResponse[]).find(response => response.type === 'task-completed' && response.taskId === task_id);
-    if (taken !== undefined) return replyOf('neighbour-clocks')!.neighbours![taken].alternatives[0];
-    return replyOf('tighten-selected')?.run?.alternatives[0] ?? generatedClocks(generation, false).find(clock => clock.id === selected_id)!;
+/**
+ * The clock of the worker's replies that the planner selected (`selections` of `generate`), known by its blueprint: a clock with close
+ * windows merged is not the one it was merged from, and one that the longer check refused is in the replies but not selected.
+ */
+export function selectedClockView(replies: readonly unknown[], selected: { id: string } & Partial<Pick<ClockAlternativeView, 'blueprintString'>> | undefined): ClockAlternativeView {
+    if (selected?.blueprintString === undefined) throw new Error('No selected clock');
+    const clocks = (replies as WorkerResponse[]).flatMap(reply => reply.type === 'primary-completed' ? proofClocksOf(reply.primary)
+        : reply.type === 'task-completed' ? [reply.run, reply.smallerTimeStudy?.run ?? null, ...(reply.neighbours ?? [])].flatMap(proofClocksOf) : []);
+    const clock = clocks.find(it => it.id === selected.id && it.blueprintString === selected.blueprintString);
+    if (clock === undefined) throw new Error(`No reply of the worker has the selected clock ${selected.id}`);
+    return clock;
 }
 
 /** The engine's own generation in Node, on the page's simulator. Only a test file may load the engine. */

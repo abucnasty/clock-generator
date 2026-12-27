@@ -16,11 +16,10 @@ import { OutputCyclePlan } from '../sequence/cycle/output-cycle';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { ModelLane } from './shared-lane-lanes';
-import { copiesSpanSeamInput, HandDropped, ladderSeamInput, LaneRow, SharedLaneLayout } from './shared-lane-model';
+import { copiesSpanSeamInput, HandDropped, ladderSeamInput, LaneRow, rateRunSeamInputs, SharedLaneLayout } from './shared-lane-model';
 import type { OutputBeltRun } from './output-belt-run';
 import { claimedStacksOf, clockLaneLoadOf, CopySpacing, LoggedRun, pickupPhasesOf, SharedLanesForLog } from './shared-lane-log';
 import { TargetProductionRate } from '../generate/target-production-rate';
-import { clockSeamInputs } from '../trial/trial-core';
 import { aloneLaneRun, copiesSpanRun, ladderLaneRun } from '../plan/run-backend';
 import { lossLimitOf } from '../trial/disturbance-trial';
 import { copyLaneTakes, laneFillForLog } from './shared-lane-verdict-types';
@@ -67,13 +66,13 @@ export interface AloneRun {
  * Runs one copy alone, with a stock of each lane of its own, recording the takers named and the output inserters named
  * (`output_ids`: the copy's output swings alone, for a loss whose cause is the output belt); recorders change nothing in the run.
  * Through the run backend's hook above the seam (plan/run-backend.ts `aloneLaneRun`), given the run's seam input
- * (`clockSeamInputs`, the steps `runClockOnBuild` takes before the seam); with no backend installed, the run as it is.
+ * (`rateRunSeamInputs`, the steps `runClockOnBuild` takes before the seam); with no backend installed, the run as it is.
  */
 export function runAlone(under: Config, taker_ids: readonly string[], windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
     window_cycles: number, logger: Logger, output_ids: readonly string[] = []): AloneRun {
     const config: Config = { ...under, overrides: { ...under.overrides, derive_clock_windows: false } };
     const ids = [...new Set([...taker_ids, ...output_ids])];
-    const [seam_config, options] = clockSeamInputs(config, windows, window_cycle, logger, {
+    const [seam_config, options] = rateRunSeamInputs(config, windows, window_cycle, logger, {
         simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, align_fill: true,
     });
     return aloneLaneRun({ config: seam_config, options, ids, taker_ids });

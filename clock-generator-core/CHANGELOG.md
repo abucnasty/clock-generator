@@ -108,6 +108,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- contracts: refuse `go_on_at` with `orbit_judging`, whose whole repeat can put several ends at one tick
 - contracts: `go_on_at` may also ask a run after its recorded periods, up to the last tick of the repeat; such a run no longer gives an error
 - planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
 - planning: an inserter with enable windows from the config is no longer refused where no fuel or by-product clock could keep up

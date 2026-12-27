@@ -1366,10 +1366,8 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
         });
 
         async function selectedClock(config: Config) {
-            const { results: [messages], taken_neighbours: [taken] } = await generate(config, core_assets, 1, undefined, undefined, sendAll);
-            const { selected } = messages.at(-1) as { selected: string | null };
-            if (selected === null) throw new Error('No selected clock');
-            return selectedClockView(messages, selected, taken);
+            const { results: [messages], selections: [selected] } = await generate(config, core_assets, 1, undefined, undefined, sendAll);
+            return selectedClockView(messages, selected);
         }
 
         async function stableClock(config: Config) {

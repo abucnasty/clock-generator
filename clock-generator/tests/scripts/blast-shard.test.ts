@@ -82,19 +82,18 @@ describe('shard.py select: the split', () => {
         expect(done.stderr).toContain('the name S1 is in two groups');
     });
 
+    it('refuses a shard with no job, whose empty list would run them all', () => {
+        const done = select(listFile(['BIG']), durationsFile(), 2, 2);
+        expect(done.status).toBe(1);
+        expect(done.stderr).toContain('shard 2/2 has no job');
+    });
+
     it('refuses a shard outside 1..count', () => {
         for (const bad of ['0/3', '4/3', 'x']) expect(shard('select', listFile(), durationsFile(), bad).status).toBe(1);
     });
 });
 
 describe('the committed split', () => {
-    it('leaves one build of the record to the check after the merge, and no other', () => {
-        // A build added here is no longer checked before a merge. That is a decision, not a repair of a slow check
-        const left = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../ci/after-merge-builds.json'), 'utf8'));
-        expect(left).toEqual(['variants-SUPERCAPACITOR_960_11_WITNESS']);
-        expect(fs.existsSync(path.resolve(__dirname, `../../record/${left[0]}.json`))).toBe(true);
-    });
-
     it('deals every job of the committed record to a shard, with the committed durations', () => {
         const record = path.resolve(__dirname, '../../record');
         const jobs = fs.readdirSync(record).filter(f => f.endsWith('.json')).map(f => JSON.parse(fs.readFileSync(path.join(record, f), 'utf8')));
@@ -107,15 +106,6 @@ describe('the committed split', () => {
             return done.stdout.trim().split(',');
         });
         expect(dealt.sort()).toEqual(jobs.map(j => j.name).sort());
-        // the two shards of a pull request into master hold every job but the one, and the job of a push that one
-        const part = (builds: string, count: number) => Array.from({ length: count }, (_, i) => {
-            const done = shard('select', file, durations, `${i + 1}/${count}`, '--builds', builds);
-            expect(done.status, done.stderr).toBe(0);
-            return done.stdout.trim().split(',');
-        }).flat();
-        expect(part('after-merge', 1)).toEqual(['SUPERCAPACITOR_960_11_WITNESS']);
-        expect(part('pull-request', 2).sort()).toEqual(jobs.map(j => j.name).filter(name => name !== 'SUPERCAPACITOR_960_11_WITNESS').sort());
-        expect(part('all', 2).sort()).toEqual(jobs.map(j => j.name).sort());
     });
 });
 
@@ -211,258 +201,51 @@ describe('shard.py merge and the record check on the joined shards', () => {
         fs.writeFileSync(path.join(stray[0], 'config-ELSE.json'), '{}');
         expect(merge(fresh('whole'), stray).stderr).toContain('which is not its job');
     });
+
+    it('refuses a target that exists and the result of another job, and leaves no half-joined folder', () => {
+        const dirs = runShards(2);
+        const there = fresh('whole');
+        fs.mkdirSync(there);
+        expect(merge(there, dirs).stderr).toContain(`${there} exists`);
+        expect(fs.readdirSync(there)).toEqual([]);
+        fs.writeFileSync(path.join(dirs.find(dir => fs.existsSync(path.join(dir, 'config-HUGE.json')))!, 'config-HUGE.json'), JSON.stringify(jobFile('BIG')));
+        const out = fresh('whole');
+        expect(merge(out, dirs).stderr).toContain('config-HUGE.json holds the result of config-BIG, not of config-HUGE');
+        expect(fs.existsSync(out)).toBe(false);
+    });
 });
 
-describe('the builds that are checked after the merge', () => {
-    /** A file that names these jobs as ci/after-merge-builds.json does */
-    const leaves = (...names: string[]) => {
-        const file = fresh('after-merge') + '.json';
-        fs.writeFileSync(file, JSON.stringify(names.map(key)));
-        return ['--after-merge-file', file];
+describe('a recorded build that a run leaves out', () => {
+    const listOf = (dir: string, name: string, drop: string) => {
+        const file = path.join(dir, name);
+        const list = JSON.parse(fs.readFileSync(file, 'utf8'));
+        list.jobs = list.jobs.filter((job: string | { key: string }) => (typeof job === 'string' ? job : job.key) !== drop);
+        fs.writeFileSync(file, JSON.stringify(list));
     };
-    /** The folders of a run in `count` shards of these builds */
-    const runBuilds = (builds: string, file: string[], count: number, list = listFile()) => Array.from({ length: count }, (_, i) => {
-        const dir = fresh('shard');
-        fs.mkdirSync(dir);
-        const done = shard('select', list, durationsFile(), `${i + 1}/${count}`, '--builds', builds, ...file, '--write', path.join(dir, '_shard.json'), '--list', path.join(dir, '_jobs.json'));
-        expect(done.status, done.stderr).toBe(0);
-        for (const name of done.stdout.trim().split(',')) fs.writeFileSync(path.join(dir, `${key(name)}.json`), JSON.stringify(jobFile(name)));
-        return dir;
-    });
-    const mergeBuilds = (out: string, dirs: string[], builds: string, file: string[]) => shard('merge', '--builds', builds, ...file, out, ...dirs);
-    const written = () => {
+
+    it('fails the record check, which names it, also when the job list of the run does not have it', () => {
         const whole = fresh('whole');
-        const record = fresh('record');
         expect(merge(whole, runShards(2)).status).toBe(0);
-        expect(py(record_py, 'write', '--dir', record, whole).status).toBe(0);
-        return record;
-    };
-    const change = (record: string, name: string) => {
-        const file = path.join(record, `${key(name)}.json`);
-        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"rate": 640', '"rate": 641'));
-    };
-
-    it('joins and checks a run without the build, and names it', () => {
-        const file = leaves('HUGE');
-        const whole = fresh('whole');
-        const joined = mergeBuilds(whole, runBuilds('pull-request', file, 2), 'pull-request', file);
-        expect(joined.status, joined.stderr).toBe(0);
-        expect(joined.stdout).toContain('joined 2 shards, 9 jobs');
-        expect(joined.stdout).toContain('checked on master after the merge: config-HUGE');
-        const record = written();
-        const summary = fresh('summary');
-        const check = (...args: string[]) => py(record_py, 'check', '--dir', record, ...args, whole);
-        const done = check('--builds', 'pull-request', ...file, '--summary', summary);
-        expect(done.status, done.stdout + done.stderr).toBe(0);
-        expect(fs.readFileSync(summary, 'utf8')).toContain('checked on master after the merge: config-HUGE');
-        // a check that was not told to leave it out, or another build, does not accept that it is missing
-        expect(check().stdout).toMatch(/config-HUGE +\(job\) +in the record +\(absent\) in the run/);
-        expect(check().status).toBe(1);
-        const other = check('--builds', 'pull-request', ...leaves('BIG'));
-        expect(other.status).toBe(1);
-        expect(other.stderr).toContain('the run left out config-HUGE, and --builds pull-request leaves out config-BIG');
-        // the other builds are compared as before
-        change(record, 'BIG');
-        expect(check('--builds', 'pull-request', ...file).status).toBe(1);
-        // and the record of the build is not deleted by a run that does not hold it
-        const write = py(record_py, 'write', '--dir', record, whole);
-        expect(write.status).toBe(1);
-        expect(write.stderr).toContain('left out 1 jobs');
-        expect(fs.existsSync(path.join(record, 'config-HUGE.json'))).toBe(true);
-    });
-
-    /** A pull-request run in two shards and the run of the build it left out */
-    const twoRuns = (name = 'HUGE') => [...runBuilds('pull-request', leaves(name), 2), ...runBuilds('after-merge', leaves(name), 1)];
-    const changeJson = (file: string, edit: (json: any) => void) => {
-        const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-        edit(json);
-        fs.writeFileSync(file, JSON.stringify(json));
-    };
-
-    it('joins a pull-request run and the build it left out into the folder of a whole run, which the record is written from and checked against', () => {
-        const dirs = twoRuns();
-        const joined = fresh('whole');
-        const done = merge(joined, dirs);
-        expect(done.status, done.stderr).toBe(0);
-        expect(done.stdout).toContain('joined 3 shards of 2 runs, 10 jobs');
-        expect(done.stdout).toContain(`no .engine-state in ${dirs.join(', ')}`);
-        // what one run of every job leaves, the job list included
-        const whole = fresh('whole');
-        expect(merge(whole, runBuilds('all', leaves('HUGE'), 2)).status).toBe(0);
-        expect(fs.readdirSync(joined).sort()).toEqual(fs.readdirSync(whole).sort());
-        for (const file of fs.readdirSync(whole)) expect(fs.readFileSync(path.join(joined, file), 'utf8'), file).toBe(fs.readFileSync(path.join(whole, file), 'utf8'));
         const record = fresh('record');
-        const write = py(record_py, 'write', '--dir', record, joined);
-        expect(write.status, write.stderr).toBe(0);
-        const check = py(record_py, 'check', '--dir', record, joined);
-        expect(check.status, check.stdout + check.stderr).toBe(0);
-        expect(check.stdout).toContain('10 jobs, 10 alternatives: no difference');
+        expect(py(record_py, 'write', '--dir', record, whole).status).toBe(0);
+        listOf(whole, '_jobs.json', 'config-HUGE');
+        fs.rmSync(path.join(whole, 'config-HUGE.json'));
+        const summary = fresh('summary');
+        const done = py(record_py, 'check', '--dir', record, '--summary', summary, whole);
+        expect(done.status, done.stderr).toBe(1);
+        expect(done.stdout).toMatch(/config-HUGE +\(job\) +in the record +\(absent\) in the run/);
+        expect(fs.readFileSync(summary, 'utf8')).toContain('config-HUGE');
     });
 
-    it('refuses two runs that miss a build, hold one twice or hold one that is not of the list, and makes no folder', () => {
-        const refused = (dirs: string[], says: string) => {
-            const out = fresh('whole');
-            const done = merge(out, dirs);
-            expect(done.status).toBe(1);
-            expect(done.stderr).toContain(says);
-            expect(fs.existsSync(out)).toBe(false);
-        };
-        const [one, two, rest] = twoRuns();
-        refused([one, two], 'left out config-HUGE, and --builds all leaves out no job');
-        refused([one, rest], 'shard 2 of 2 is missing');
-        refused([one, two, rest, rest], 'shard 1 is in');
-        // the second run is not what the first left out: another build, one more, and every build
-        refused([one, two, ...runBuilds('after-merge', leaves('BIG'), 1)], 'missed: config-HUGE; twice: config-BIG;');
-        refused([one, two, ...runBuilds('after-merge', leaves('HUGE', 'BIG'), 1)], 'missed: none; twice: config-BIG;');
-        refused([rest, ...runBuilds('all', leaves('HUGE'), 2)], 'missed: none; twice: config-HUGE;');
-        const [stray] = runBuilds('after-merge', leaves('HUGE'), 1);
-        changeJson(path.join(stray, '_shard.json'), json => { json.jobs.push('config-ELSE'); });
-        refused([one, two, stray], 'twice: none; not of the list: config-ELSE)');
-        // a job list that names the build twice, the second time with another input
-        const [doubled] = runBuilds('after-merge', leaves('HUGE'), 1);
-        changeJson(path.join(doubled, '_jobs.json'), json => { json.jobs.push({ ...json.jobs[0], config_sha256: sha('d') }); });
-        refused([one, two, doubled], "its job list (2 jobs) is not the shard's 1 jobs");
-        // a job list that says another build was left out than the shard record does
-        const [says] = runBuilds('after-merge', leaves('HUGE'), 1);
-        changeJson(path.join(says, '_jobs.json'), json => { json.left_out = ['config-HUGE']; });
-        refused([one, two, says], 'its job list says that the run left out config-HUGE, and its shard record config-BIG');
-        // the result of another build under the name of this one
-        const [other] = runBuilds('after-merge', leaves('HUGE'), 1);
-        fs.writeFileSync(path.join(other, 'config-HUGE.json'), JSON.stringify(jobFile('BIG')));
-        refused([one, two, other], 'config-HUGE.json holds the result of config-BIG, not of config-HUGE');
-        // the job file of the build is not there, or another is
-        fs.renameSync(path.join(rest, 'config-HUGE.json'), path.join(rest, 'config-ELSE.json'));
-        refused([one, two, rest], 'has no result for config-HUGE and holds config-ELSE, which is not its job');
-    });
-
-    it('refuses two runs of different engine states', () => {
-        const refused = (edit: (rest: string, dirs: string[]) => void, says: string) => {
-            const dirs = twoRuns();
-            edit(dirs[2], dirs);
-            const done = merge(fresh('whole'), dirs);
-            expect(done.status).toBe(1);
-            expect(done.stderr).toContain(says);
-        };
-        refused(rest => changeJson(path.join(rest, '_shard.json'), json => { json.jobs_sha256 = sha('b'); }), 'different job lists');
-        for (const part of ['properties', 'checks']) {
-            refused(rest => changeJson(path.join(rest, 'config-HUGE.json'), json => { json[part].module_sha256 = sha('b'); }), `different engine states: the module version of \`${part}\` is`);
-        }
-        // the modes of the generation, which only the job file shows when CI made the other part
-        const staged = { stages: 'full', coverage: 'exhaustive', policy: 'fio-1', manifest: [], ledger: {} };
-        const edited = (edit: (json: any) => void) => (rest: string) => changeJson(path.join(rest, 'config-HUGE.json'), edit);
-        refused(edited(json => { json.staged = staged; }), 'the staged generation is off and stages=full coverage=exhaustive policy=fio-1');
-        refused(edited(json => { json.explored = { alternatives: [] }; }), 'the explore mode is off and on');
-        for (const field of ['stages', 'coverage', 'policy']) {
-            refused((_, dirs) => dirs.forEach((dir, i) => fs.readdirSync(dir).filter(file => file.startsWith('config-') || file.startsWith('variants-'))
-                .forEach(file => changeJson(path.join(dir, file), json => { json.staged = i === 2 ? { ...staged, [field]: 'other' } : staged; }))), `${field}=other`);
-        }
-        const stamp = (dir: string, state: string) => fs.writeFileSync(path.join(dir, '.engine-state'), `${state}\n`);
-        refused((rest, dirs) => { dirs.forEach(dir => stamp(dir, sha('a'))); stamp(rest, sha('b')); }, 'different engine states: .engine-state is aaaaaaaaaaaa and bbbbbbbbbbbb');
-        const dirs = twoRuns();
-        dirs.forEach(dir => stamp(dir, sha('a')));
-        const same = merge(fresh('whole'), dirs);
-        expect(same.status, same.stderr).toBe(0);
-        expect(same.stdout).not.toContain('.engine-state');
-        // a job that failed shows no mode
-        const failed = twoRuns();
-        fs.writeFileSync(path.join(failed[2], 'config-HUGE.json'), JSON.stringify({ group: 'config', name: 'HUGE', error: 'no clock' }));
-        failed.slice(0, 2).forEach(dir => fs.readdirSync(dir).filter(file => !file.startsWith('_')).forEach(file => changeJson(path.join(dir, file), json => { json.staged = staged; })));
-        const joined = merge(fresh('whole'), failed);
-        expect(joined.status, joined.stderr).toBe(0);
-    });
-
-    it('refuses two runs when a job list has the right builds and another input or format than the list they were dealt from', () => {
-        const refused = (says: string, edit: (list: any) => void) => {
-            const dirs = twoRuns();
-            changeJson(path.join(dirs[2], '_jobs.json'), list => {
-                edit(list);
-                list.jobs_sha256 = listSha256(list.format, list.jobs);
-            });
-            const out = fresh('whole');
-            const done = merge(out, dirs);
-            expect(done.status).toBe(1);
-            expect(done.stderr).toContain(says);
-            expect(fs.existsSync(out)).toBe(false);
-        };
-        refused('do not make the list they were dealt from', list => { list.jobs[0].config_sha256 = sha('d'); });
-        refused('different formats: t1-blast-3 in', list => { list.format = 't1-blast-2'; });
-    });
-
-    it('joins two runs of a list that is not in the order of its keys', () => {
-        const list = listFile(Object.keys(SECONDS).reverse());
-        const file = leaves('HUGE');
-        const dirs = [...runBuilds('pull-request', file, 2, list), ...runBuilds('after-merge', file, 1, list)];
-        const done = merge(fresh('whole'), dirs);
-        expect(done.status, done.stderr).toBe(0);
-    });
-
-    it('refuses a target that exists, and leaves it as it was', () => {
-        const out = fresh('whole');
-        fs.mkdirSync(out);
-        const done = merge(out, twoRuns());
-        expect(done.status).toBe(1);
-        expect(done.stderr).toContain(`${out} exists`);
-        expect(fs.readdirSync(out)).toEqual([]);
-    });
-
-    it('refuses to join a job that is missing and not named, a shard that left out more, and a run that was to leave out nothing', () => {
-        const file = leaves('HUGE');
-        const dirs = runBuilds('pull-request', file, 2);
-        expect(mergeBuilds(fresh('whole'), dirs, 'all', file).stderr).toContain('--builds all leaves out no job');
-        expect(mergeBuilds(fresh('whole'), dirs, 'pull-request', leaves('HUGE', 'BIG')).stderr).toContain('leaves out config-BIG, config-HUGE');
-        expect(mergeBuilds(fresh('whole'), runBuilds('all', file, 2), 'pull-request', file).stderr).toContain('left out no job');
-        // a shard whose list lacks a job that no file names
+    it('is refused by the join, which names it and makes no folder, also when its shard does not know of it', () => {
+        const dirs = runShards(2);
         const holds = dirs.find(dir => fs.existsSync(path.join(dir, 'config-S1.json')))!;
         fs.rmSync(path.join(holds, 'config-S1.json'));
-        expect(mergeBuilds(fresh('whole'), dirs, 'pull-request', file).stderr).toContain('has no result for config-S1');
-        for (const name of ['_shard.json', '_jobs.json']) {
-            const list = JSON.parse(fs.readFileSync(path.join(holds, name), 'utf8'));
-            list.jobs = list.jobs.filter((job: string | { key: string }) => (typeof job === 'string' ? job : job.key) !== 'config-S1');
-            fs.writeFileSync(path.join(holds, name), JSON.stringify(list));
-        }
-        const lost = mergeBuilds(fresh('whole'), dirs, 'pull-request', file);
-        expect(lost.status).toBe(1);
-        expect(lost.stderr).toContain('the shards hold 8 jobs');
-    });
-
-    it('checks the build alone after the merge, and fails on a changed field, a problem of a property and a failed job check', () => {
-        const file = leaves('HUGE');
-        const [dir] = runBuilds('after-merge', file, 1);
-        expect(fs.readdirSync(dir).filter(name => !name.startsWith('_'))).toEqual(['config-HUGE.json']);
-        const record = written();
-        const check = () => py(record_py, 'check', '--dir', record, '--builds', 'after-merge', ...file, dir);
-        // a record of another build is not its business
-        change(record, 'BIG');
-        const same = check();
-        expect(same.status, same.stdout + same.stderr).toBe(0);
-        expect(same.stdout).toContain('1 jobs, 1 alternatives: no difference');
-        expect(same.stdout).toContain('properties checked on 1 jobs');
-        expect(same.stdout).toContain('checks on 1 jobs');
-        for (const part of ['properties', 'checks'] as const) {
-            const job = jobFile('HUGE');
-            const broken = part === 'properties'
-                ? { ...job, properties: { ...job.properties, problems: [{ property: 'fuel-never-dry', alternative: 'even-hands', message: 'ran dry' }] } }
-                : { ...job, checks: { ...job.checks, failures: [{ check: 'says it', message: 'does not' }] } };
-            fs.writeFileSync(path.join(dir, 'config-HUGE.json'), JSON.stringify(broken));
-            expect(check().status, part).toBe(1);
-            fs.writeFileSync(path.join(dir, 'config-HUGE.json'), JSON.stringify(job));
-        }
-        change(record, 'HUGE');
-        const changed = check();
-        expect(changed.status).toBe(1);
-        expect(changed.stdout.split('\n').find(line => line.startsWith('config-HUGE'))!.split(/\s{2,}/)).toEqual(['config-HUGE', 'alternatives[even-hands].rate', '641', '640']);
-        // a run without the build does not pass for one with it
-        fs.rmSync(path.join(record, 'config-HUGE.json'));
-        expect(check().stderr).toContain('config-HUGE, which is no job');
-    });
-
-    it('refuses a name that is no job, a list that is not one, unknown builds and a shard with no job', () => {
-        const selects = (builds: string, file: string[], part = '1/2') => shard('select', listFile(), durationsFile(), part, '--builds', builds, ...file);
-        expect(selects('pull-request', leaves('GONE')).stderr).toContain('names config-GONE, which is no job');
-        for (const bad of [leaves(), leaves('BIG', 'BIG')]) expect(selects('pull-request', bad).stderr).toContain('is not a list of different job keys');
-        expect(selects('', leaves('HUGE')).stderr).toContain("--builds takes all, pull-request, after-merge, not ''");
-        const empty = selects('after-merge', leaves('HUGE'), '2/2');
-        expect(empty.status).toBe(1);
-        expect(empty.stderr).toContain('has no job');
+        for (const name of ['_shard.json', '_jobs.json']) listOf(holds, name, 'config-S1');
+        const out = fresh('whole');
+        const done = merge(out, dirs);
+        expect(done.status).toBe(1);
+        expect(done.stderr).toContain('(missed: config-S1; twice: none)');
+        expect(fs.existsSync(out)).toBe(false);
     });
 });

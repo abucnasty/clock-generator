@@ -6,7 +6,7 @@ import { FactorioDataService } from "../../data";
 import { Chest, type MiningDrill } from "../../entities";
 import { burnerEnergyPerTick, drillEnergy } from "../../entities/traits/energy";
 import { weightUnits, weightUnitsOf } from "../../common/item-weight";
-import { moveBonusBar } from "./drill-bonus-bar";
+import { moveBonusBar, moveMiningBar, type ProgressBar } from "./drill-bonus-bar";
 
 /** Only the mined item changes while the generator evaluates a proposed drill window. */
 interface DrillStock {
@@ -59,8 +59,8 @@ export function stockForDrill(chest: Chest, item: ItemRef): DrillStock {
 /** One drill's bars and held items during the bounded window search. */
 export class ChestDrillPrediction {
     private held = 0;
-    private progress = 0;
-    private readonly bonus = { bar: 0 };
+    private readonly mining: ProgressBar = { bar: 0 };
+    private readonly bonus: ProgressBar = { bar: 0 };
     private powered: boolean;
     private readonly mining_time: number;
     private readonly step: number;
@@ -78,7 +78,7 @@ export class ChestDrillPrediction {
     }
 
     key(): string {
-        return `${this.held};${this.progress};${this.bonus.bar};${this.powered}`;
+        return `${this.held};${this.mining.bar};${this.bonus.bar};${this.powered}`;
     }
 
     work(chest: DrillStock): void {
@@ -91,11 +91,7 @@ export class ChestDrillPrediction {
             this.powered = true;
             return;
         }
-        this.progress += this.step;
-        while (this.progress >= this.mining_time) {
-            this.progress -= this.mining_time;
-            this.held++;
-        }
+        this.held += moveMiningBar(this.mining, this.step, this.mining_time);
         this.held += moveBonusBar(this.bonus, this.bonus_step, this.mining_time);
     }
 }
