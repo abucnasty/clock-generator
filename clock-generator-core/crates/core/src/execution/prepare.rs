@@ -10,6 +10,7 @@ use crate::world::{
 use crate::contracts::options::RunOptions;
 use crate::contracts::request::Members;
 use crate::world::inserter::use_control;
+use super::filled_silo::{self, SiloWatch};
 use super::run::RunInput;
 use super::outcome::BackpressureFill;
 
@@ -73,7 +74,7 @@ pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut 
     }
     prepare_controls(&mut planned)?;
     tell("prepare_start", &planned);
-    let ticks = prepare_ticks(&mut planned, |_| {})?;
+    let ticks = prepare_ticks(&mut planned, &labels, |_| {})?;
     tell("prepare_end", &planned);
     let crafts: Vec<i64> = planned.machines.iter().map(|m| m.crafts_done()).collect();
     let fractional_swings = input.options.fractional_swings == Some(true);
@@ -106,10 +107,10 @@ pub fn crafts_with_backpressure(config: &Config, data: &config::FactorioGameData
 /// The second prepare of `craftsWithBackpressure`: its ticks and the crafts, `tell` told where it starts and ends
 fn backpressure_prepare(config: &Config, data: &config::FactorioGameData, radius: &RadiusTable, tell: &mut dyn FnMut(&str, &World)) -> Res<(u64, Vec<i64>)> {
     let build = config::build_of_with_every_lane_dead_end(config, data)?;
-    let (mut world, _) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
+    let (mut world, labels) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
     prepare_controls(&mut world)?;
     tell("prepare_start", &world);
-    let ticks = prepare_ticks(&mut world, |_| {})?;
+    let ticks = prepare_ticks(&mut world, &labels, |_| {})?;
     tell("prepare_end", &world);
     Ok((ticks, world.machines.iter().map(|m| m.crafts_done()).collect()))
 }
@@ -122,7 +123,7 @@ pub fn prepare_only(config: &Config, data: &config::FactorioGameData, radius: &R
     let build = if every_lane_dead_end { config::build_of_with_every_lane_dead_end(config, data)? } else { config::build_of(config, data)? };
     let (mut world, labels) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
     prepare_controls(&mut world)?;
-    let ticks = prepare_ticks(&mut world, |_| {})?;
+    let ticks = prepare_ticks(&mut world, &labels, |_| {})?;
     Ok((ticks, labels.machines.iter().cloned().zip(world.machines.iter().map(|m| m.crafts_done())).collect()))
 }
 
@@ -419,9 +420,9 @@ const PREPARE_TICK_LIMIT: i64 = 1_000_000;
 /// `PrepareStep` (prepare-step.ts): every inserter on the preparation's control (drills keep theirs), then ticks until
 /// every machine is output full (`Machine::output_is_full`) and every buffer chest that a hand fills and a hand empties
 /// is full. Returns the ticks run. Made on a World before its first tick (`SimulationContext.fromConfig`).
-pub fn prepare(world: &mut World) -> Res<u64> {
+pub fn prepare(world: &mut World, labels: &Labels) -> Res<u64> {
     prepare_controls(world)?;
-    prepare_ticks(world, |_| {})
+    prepare_ticks(world, labels, |_| {})
 }
 
 /// `PrepareStep.build`: the control swap of the preparation (`useControls`, before the first World)
@@ -473,8 +474,9 @@ pub(super) fn kick_start_allowed(looping: &[(usize, Item, f64, f64)], asked: f64
 }
 
 /// `PrepareStep.execute`, `after_tick` told after every tick (a reader: the proof's record). Before each tick a
-/// machine low on a looping ingredient is topped up to its limit (`kickStartLoopingRecipes` of prepare-step.ts)
-pub fn prepare_ticks(world: &mut World, mut after_tick: impl FnMut(&World)) -> Res<u64> {
+/// machine low on a looping ingredient is topped up to its limit (`kickStartLoopingRecipes` of prepare-step.ts). Refused as
+/// soon as it is proven that what fills a rocket silo keeps a machine from its item for ever (`SiloWatch`)
+pub fn prepare_ticks(world: &mut World, labels: &Labels, mut after_tick: impl FnMut(&World)) -> Res<u64> {
     let looping = looping_of(world);
     // ContainerStorage.isFinite, with an inserter taking from it and one dropping into it
     let buffers: Vec<usize> = (0..world.containers.len())
@@ -483,6 +485,7 @@ pub fn prepare_ticks(world: &mut World, mut after_tick: impl FnMut(&World)) -> R
         .filter(|&c| world.inserters.iter().any(|o| matches!(o.drop, Drop::Container { container } if container == c)))
         .collect();
     let start = world.tick;
+    let mut watch = SiloWatch::default();
     loop {
         for &(mi, item, limit, _) in &looping {
             if world.machines[mi].self_inventory.get(item) < limit {
@@ -495,9 +498,13 @@ pub fn prepare_ticks(world: &mut World, mut after_tick: impl FnMut(&World)) -> R
             return Err("Simulation exceeded 1,000,000 ticks without reaching ready state".into());
         }
         if world.machines.iter().any(|m| m.output_item.is_some() && !m.output_is_full()) {
+            if let Some(found) = watch.stuck(world)? {
+                return Err(filled_silo::refusal(world, labels, found));
+            }
             continue;
         }
         if buffers.iter().any(|&c| !world.containers[c].is_full()) {
+            watch = SiloWatch::default();
             continue;
         }
         return Ok((world.tick - start) as u64);

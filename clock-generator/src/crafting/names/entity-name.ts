@@ -96,8 +96,8 @@ function itemWordsOfId(id: string | ItemRef): string {
 }
 
 /** "a", "a and b", "a, b and c" */
-export function listedInText(values: readonly string[]): string {
-    return values.length <= 1 ? values.join("") : `${values.slice(0, -1).join(", ")} and ${values[values.length - 1]}`;
+export function listedInText(values: readonly string[], word: "and" | "or" = "and"): string {
+    return values.length <= 1 ? values.join("") : `${values.slice(0, -1).join(", ")} ${word} ${values[values.length - 1]}`;
 }
 
 /** A name with "the" before it, or a number name alone, which the build did not name: "the coal lane", "lane 1 of belt 2" */

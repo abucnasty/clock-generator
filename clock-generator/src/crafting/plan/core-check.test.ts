@@ -3,16 +3,27 @@ import { loadConfigFromFile } from '../../config/loader';
 import { config_paths } from '../../config/config-paths';
 import { ADDON_FILE, loadCore, openCoreJob } from '../../node';
 import { installRunBackend, SimulatorExecutionError } from './run-backend';
-import { isMissingFeature, prepareOnlyCounts } from './core-check';
+import { coreFluidCheck, isMissingFeature, prepareOnlyCounts } from './core-check';
+import { mirroredErrorOf } from './core-result-stock';
 import { ConfigSchema, type Config } from '../../config/schema';
 import { itemRef } from '../../data/item-ref';
 import { validateConfig } from './validate-config';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { sample } from '../../../tests/configs/kepler-chest';
 
 const expected = JSON.parse(readFileSync(path.join(__dirname, '../../../tests/core/check-reference.json'), 'utf8'));
 
+const FILLED_SILO = 'silo_filled: ' + JSON.stringify({ silo: 'chest:4', items: [itemRef('iron-ore'), itemRef('coal'), { name: 'stone', quality: 'rare' }], machine: 'machine:12', missing: { name: 'copper-plate', quality: 'legendary' } });
+const FILLED_SILO_TEXT = 'Iron ore, coal and rare stone fill rocket silo 4, so machine 12 gets no legendary copper plate. Use one rocket silo for each item.';
+
 afterEach(() => installRunBackend(undefined));
+
+it('gives the refusal of a filled rocket silo in the same words from a run and from a plan', () => {
+    expect(mirroredErrorOf(FILLED_SILO)?.message).toBe(FILLED_SILO_TEXT);
+    installRunBackend({ core: { run: () => JSON.stringify({ ok: true, kind: 'prepare_only', ticks: 1, crafts: [], plan: { refused: FILLED_SILO } }) } });
+    expect(() => coreFluidCheck(ConfigSchema.parse(sample()))).toThrow(FILLED_SILO_TEXT);
+});
 
 describe('simulator preparation in Check', () => {
     it.each(['AUTOMATION_SCIENCE_240', 'ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED'] as const)(
@@ -45,6 +56,7 @@ describe('simulator preparation in Check', () => {
     it.each([
         ['build refusal', (): string => '{"ok":false,"refused":"chest:1: unsupported","panic":false}', Error, 'chest:1: unsupported'],
         ['prepare tick limit', (): string => '{"ok":false,"refused":"Simulation exceeded 1,000,000 ticks without reaching ready state"}', Error, '1,000,000 ticks'],
+        ['filled rocket silo', (): string => JSON.stringify({ ok: false, refused: FILLED_SILO }), Error, FILLED_SILO_TEXT],
         ['panic', (): string => '{"ok":false,"refused":"prepare panic","panic":true}', SimulatorExecutionError, 'prepare panic'],
         ['invalid JSON', (): string => '{', SimulatorExecutionError, 'simulator prepare failed'],
         ['missing crafts', (): string => '{"kind":"prepare_only","ok":true,"ticks":2}', SimulatorExecutionError, 'malformed prepare_only'],

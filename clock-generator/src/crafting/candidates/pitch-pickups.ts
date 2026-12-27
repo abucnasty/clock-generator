@@ -327,7 +327,7 @@ export function pitchPickupsClock(config: Config, options: GenerateClockOptions 
         }
     }
     const fullHandOn = (base: typeof planned) => !full_hand_fits ? null : pitchPickupsOutputWindows(
-        { ...config, overrides: { ...config.overrides, derive_clock_windows: false } },
+        { ...plan.config, overrides: { ...config.overrides, derive_clock_windows: false } },
         base.windows, output_swings,
         new Set(output_inserters.map(inserter => inserter.source.entity_id.id)),
         duration.exact_ticks ?? duration.ticks, plan.logger, options.onProgressDetail,

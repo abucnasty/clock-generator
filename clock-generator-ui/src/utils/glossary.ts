@@ -349,8 +349,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'deadlock-risk',
         term: 'Deadlock risk',
-        definition: 'The status of a clock that makes the setpoint, on a build whose rocket silo gets items from different '
-            + 'sources. If the build does not use up one of them, it may fill the silo and stop the build, so the clock is not stable.',
+        definition: 'The status of a clock that makes the setpoint, on a build whose rocket silo gets two or more '
+            + 'different items. If the build does not use up one of them, it may fill the silo and stop the build, so the clock is not stable.',
         instead_of: 'Underproduces, for a clock that makes the setpoint',
     },
     {

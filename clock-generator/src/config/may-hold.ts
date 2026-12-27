@@ -11,9 +11,10 @@ import type { Config } from "./schema";
  * what it shows to happen: an item is left out only where no source gives it, or a filter or the chest itself keeps it
  * out. It counts what a chest holds at the start, however little, every result of a recipe, whatever its chance, every
  * item of a belt, each quality as an item of its own, and what an item spoils into, on every way through the build. The
- * order is that of the ways: a chest's drills come first.
+ * order is that of the ways: a chest's drills come first. With `spoils` false it leaves out what gets there only because
+ * another item spoils, there or on its way.
  */
-export function itemsChestMayHold(config: Config, chest_id: number): ItemRef[] {
+export function itemsChestMayHold(config: Config, chest_id: number, spoils = true): ItemRef[] {
     const held = new Map<string, ItemSet>();
     const key = ({ type, id }: { type: string; id: number }) => `${type}:${id}`;
     const chests = new Map((config.chests ?? []).map(chest => [chest.id, chestAsModelled(config, chest)]));
@@ -21,7 +22,7 @@ export function itemsChestMayHold(config: Config, chest_id: number): ItemRef[] {
     let grows: boolean;
     const put = (at: string, given: ItemRef): void => {
         const items = itemsAt(at);
-        for (let item: ItemRef | null = given; item !== null && !items.has(item); item = spoiledFrom(item)) {
+        for (let item: ItemRef | null = given; item !== null && !items.has(item); item = spoils ? spoiledFrom(item) : null) {
             items.add(item);
             grows = true;
         }
@@ -31,7 +32,7 @@ export function itemsChestMayHold(config: Config, chest_id: number): ItemRef[] {
         const chest = sink.type === "chest" ? chests.get(sink.id) : undefined;
         // a machine gives its results on, and of what it gets only what spoils in it
         if (sink.type === "machine") {
-            const spoiled = spoiledFrom(item);
+            const spoiled = spoils ? spoiledFrom(item) : null;
             if (spoiled !== null) put(key(sink), spoiled);
         } else if (chest === undefined || (chest.type === "infinity-chest" ? !removes(chest, item) : chestAcceptsItem(chest, item))) put(key(sink), item);
     };

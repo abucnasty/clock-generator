@@ -54,7 +54,7 @@ export const SUMMARY_COPY = {
         ['Error', 'The loss trials gave no answer. The line under the clock\'s name gives the reason.'],
         ['Start-dependent', 'It holds the setpoint from some start points and not from others.'],
         ['No lane check', 'The check of the lanes its copies share gave no result. The clock is not counted as stable.'],
-        ['Deadlock risk', 'It holds the setpoint, but a rocket silo gets items from different sources. If the build does not use up one of them, it may fill the silo and stop the build.'],
+        ['Deadlock risk', 'It holds the setpoint, but a rocket silo gets two or more different items. If the build does not use up one of them, it may fill the silo and stop the build.'],
     ] as const,
     // under the statuses in the help of the Status column: how the clocks are checked
     statusChecks: (start: JudgedStart) => `The simulator checks the blueprint's enable windows from ${startNameOf(start)}, including clock-phase checks where available. `
