@@ -2,7 +2,7 @@
 // issued here. Change admission in ./gates and pass progression in ./stages.
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
-import { combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
+import { combineWithModel, costKey, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
@@ -13,6 +13,9 @@ import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 import { withLongerRun } from "../../explain/refused-clock";
 import { CHECK_SELECTED_MAKER, followChange, rowsOf, type CheckChange } from "./selected-check";
+import { NEIGHBOUR_CLOCKS_MAKER, neighbourClocksOf, neighbourInputOf, shippedOf, type NeighbourClocks, type NeighbourClocksInput, type NeighbourOutcome,
+    type ShortenedClock } from "./neighbour-clocks";
+import type { SourcesEnd } from "../../candidates/sources-end";
 
 export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
     assessment: { holds: boolean };
@@ -67,6 +70,8 @@ export interface Ticket extends Scope {
     input?: TightenSelectedInput;
     /** The clock to check over a longer run */
     finished?: FinishedClock;
+    /** What the step that tries the neighbours of Coordinated Sources' settings reads (neighbour-clocks.ts) */
+    neighbours?: NeighbourClocksInput;
 }
 export interface Occurrence extends Scope {
     slot: number;
@@ -91,7 +96,11 @@ export interface Listing {
 }
 
 export type Reply = { kind: "reply"; ticket: Ticket; run: Run | null; work: number | null;
-    smaller?: Run | null; allowance?: SmallerTimeStudyAllowanceState };
+    smaller?: Run | null; allowance?: SmallerTimeStudyAllowanceState;
+    /** Of Coordinated Sources: the settings its search ended on, whether or not it made a clock */
+    sources_end?: SourcesEnd;
+    /** The answer to a ticket with `neighbours`: a run for each clock that can be selected */
+    neighbours?: Run[] };
 /** A host may lose a worker before it has an executable ticket. */
 export interface HostFailure {
     kind: "failure";
@@ -108,8 +117,10 @@ export type Event = HostFailure | Reply | CheckReply | { kind: "preview"; ticket
     | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
 
 const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "region",
-    "witness", "tighten", "check", "finish"] as const;
+    "witness", "tighten", "check", "neighbours", "finish"] as const;
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
+/** The tickets after the whole-build steps: the two tightenings have -2 and -1, the checks of the selected clock those below this one */
+const NEIGHBOURS_SLOT = -3;
 export const ORDINARY_MODEL_VERSION = openOrdinaryModel().version;
 
 // Object spread retains this local binding during speculative browser replay.
@@ -151,6 +162,11 @@ export interface State {
     checks_steps?: true;
     /** That second tightening was asked for in this pass or one before it. It has all of `EVERY_START_LIMIT`, so a generation gets one */
     tried_every_start?: true;
+    /** The clock the first tightening of this pass was asked for */
+    shortened?: ShortenedClock;
+    /** The settings the search of Coordinated Sources ended on in this pass */
+    sources_end?: SourcesEnd;
+    neighbours?: NeighbourClocks;
     /** Slots made again for their full confirmation */
     confirmed_again: number[];
     /** The slot whose clock would end Find, once that clock has passed its check */
@@ -324,6 +340,15 @@ function mark(s: State, slot: number, offset: number, longer_run: LongerRunResul
     if (s.request.output && longer_run.answer === "falls_short") delete s.output;
 }
 
+/** What the longer run of a clock found; where it was not made yet it is asked for, and undefined */
+function checkOf(s: State, finished: FinishedClock): SelectedClockCheck<RatedClockLoss> | undefined {
+    const clock = JSON.stringify(finished);
+    const known = s.checks.find(it => it.clock === clock)?.check;
+    // a slot of its own for every check: no late reply can answer another one
+    if (known === undefined) s.pending.push({ ...job(s, CHECK_SELECTED_MAKER, NEIGHBOURS_SLOT - 1 - s.checks.length), finished });
+    return known;
+}
+
 /**
  * Whether the clock at `index` of a listing can be selected. A clock is first confirmed in full where its confirmation was cut
  * against a clock that no longer ranks before it, then checked over a longer run. `listed-anew`: it did not pass, and the listing has changed.
@@ -340,16 +365,59 @@ function checkClock(s: State, { alternatives, occurrences }: Listing, index: num
         return "waits";
     }
     if (row.finished === undefined) return "selectable";
-    const clock = JSON.stringify(row.finished);
-    const known = s.checks.find(it => it.clock === clock)?.check;
-    if (known === undefined) {
-        // a slot of its own for every check: no late reply can answer another one
-        s.pending.push({ ...job(s, CHECK_SELECTED_MAKER, -3 - s.checks.length), finished: row.finished });
-        return "waits";
-    }
+    const known = checkOf(s, row.finished);
+    if (known === undefined) return "waits";
     if (known.answer === "holds") return "selectable";
     mark(s, slot, offset, known);
     return "listed-anew";
+}
+
+/** The decision about the first clock of the step that is left; undefined while its longer run is made */
+function neighbourOutcome(s: State, run: Run, slot: number, { alternatives, display }: Listing): Omit<NeighbourOutcome, "index" | "wake_ups"> | undefined {
+    const today = alternatives[display!];
+    const clock = shippedOf(run);
+    const wait = s.request.output?.wait;
+    if (clock.verdict !== "stable" || clock.finished === undefined || (wait !== undefined && !qualifiesAtOutputWait(clock, wait))) return { outcome: "not_stable" };
+    if (costKey(clock.ranking) >= costKey(today.ranking)) return { outcome: "not_fewer" };
+    // the ranking of the two alone, then of the list with the clock in it: it has to be the one selected in the end
+    const pair = combineWithModel(modelOf(s), [today, clock].map((row, index) => ({ signature: String(index), alternatives: [row] })), ranking(s));
+    if (pair.selected_index !== 1) return { outcome: "ranked_after", reason: pair.reasons[0] };
+    const placed = ranked(s, true, s.runs.map((it, index) => index === slot ? run : it));
+    if (placed.alternatives[placed.selected_index] !== clock) return { outcome: "ranked_after", reason: "listing" };
+    const known = checkOf(s, clock.finished);
+    return known && { outcome: known.answer === "holds" ? "taken" : known.answer === "none" ? "unanswered" : "falls_short" };
+}
+
+/**
+ * Tries the clocks next to the settings of Coordinated Sources once the selected clock is settled: whether the search goes on. The
+ * runs change only where one of them is taken. None is marked or listed where it falls short, since no list had it before.
+ */
+function tryNeighbours(s: State): boolean {
+    const q = s.request;
+    // the stages that tighten nothing have no shortened clock to compare with, and a pass that is made again selects nothing
+    if (q.exhaustive || q.nested || q.stage === "find" || q.stage === "improve") return true;
+    const today = listing(s);
+    if (judge(s, today.alternatives)) return true;
+    const slot = s.slots.find(it => it.group === "composition")?.slot;
+    if (!s.neighbours) {
+        const input = neighbourInputOf(today, slot, { ...s, output: q.output });
+        if (input) s.pending.push({ ...job(s, NEIGHBOUR_CLOCKS_MAKER, NEIGHBOURS_SLOT), neighbours: input });
+        return input === null;
+    }
+    const { runs, left, outcomes } = s.neighbours;
+    for (; left.length > 0; left.shift()) {
+        const [index] = left;
+        const outcome = neighbourOutcome(s, runs[index], slot!, today);
+        if (outcome === undefined) return false;
+        outcomes.push({ index, wake_ups: shippedOf(runs[index]).ranking.wake_ups_per_minute, ...outcome });
+        if (outcome.outcome !== "taken") continue;
+        const change: CheckChange = { kind: "neighbour", slot: slot!, index };
+        s.changes.push(change);
+        ({ runs: s.runs, untightened: s.untightened } = followChange({ runs: s.runs, neighbours: runs }, change, row => row));
+        left.length = 0;
+        return true;
+    }
+    return true;
 }
 
 function drive(s: State) {
@@ -374,6 +442,11 @@ function drive(s: State) {
                 if (state === "waits") return;
                 if (state === "listed-anew") continue;
             }
+            s.phase++;
+            continue;
+        }
+        if (phase === "neighbours") {
+            if (!tryNeighbours(s)) return;
             s.phase++;
             continue;
         }
@@ -431,7 +504,10 @@ function drive(s: State) {
                 continue;
             }
             const input = { ...task.input, output_swing_wait: q.output?.wait };
-            if (!s.checks_steps) s.pending.push({ ...job(s, task.id, -2), input });
+            if (!s.checks_steps) {
+                s.shortened = { period: input.period, clock_windows: input.clock_windows };
+                s.pending.push({ ...job(s, task.id, -2), input });
+            }
             // no clock with a longer window cycle would be taken in the end
             else if (selected.finished && canTryEveryStart(selected.finished.counter.ticks)) {
                 s.tried_every_start = true;
@@ -533,7 +609,7 @@ export function advance(s: State, event: Event): boolean {
     if (t.kind !== "execute" || !["reply", "retry", "crash", "checked"].includes(event.kind)) return false;
     if (t.finished ? event.kind === "reply" || event.kind === "retry" : event.kind === "checked") return false;
     if (event.kind === "retry" && t.try !== 1) return false;
-    if (event.kind === "reply" && event.run === undefined) return false;
+    if (event.kind === "reply" && (event.run === undefined || (t.neighbours && !event.neighbours))) return false;
     s.pending.splice(at, 1);
     record(s, { kind: event.kind === "checked" ? "reply" : event.kind, ticket: t, work: event.work, reason: "reason" in event ? event.reason : undefined });
     if (event.kind === "crash") retire(s, "failed");
@@ -552,8 +628,11 @@ export function advance(s: State, event: Event): boolean {
             const runs = event.run ? replaceAlternativeInRuns(s.runs, event.run, result.alternatives[result.selected_index]) : s.runs;
             if (runs !== s.runs) s.untightened = s.runs;
             s.runs = runs;
+        } else if (t.neighbours) {
+            s.neighbours = neighbourClocksOf(event.neighbours!);
         } else {
             s.runs[t.slot] = event.run;
+            if (event.sources_end) s.sources_end = event.sources_end;
             if (s.untightened) s.untightened[t.slot] = event.run;
             arrive(s, t.slot);
             if (t.id === "derived" && s.request.nested) omit(s, SMALLER_TIME_STUDY_MAKER, "nested");

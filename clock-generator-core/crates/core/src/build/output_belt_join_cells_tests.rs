@@ -237,7 +237,9 @@ fn first_difference(game: &[Hand], core: &[Hand]) -> Option<(i64, String)> {
     let events = |hands: &[Hand]| -> Vec<(i64, String)> {
         hands.iter().flat_map(|h| {
             std::iter::once((h.pickup, format!("picks up {}", h.held)))
-                .chain(h.drops.iter().map(|&(tick, slot, line, position, count, _)| (tick, format!("puts {count} at {position} on slot {slot}, line {line}"))))
+                .chain(h.drops.iter().map(|&(tick, slot, line, position, count, on_belt)| {
+                    (tick, format!("puts {count} at {position} on slot {slot}, line {line}, {}", if on_belt == 1 { "on a belt" } else { "not on a belt" }))
+                }))
         }).collect()
     };
     let (game, core) = (events(game), events(core));

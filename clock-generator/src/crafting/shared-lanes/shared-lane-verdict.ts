@@ -19,8 +19,9 @@ import { statesOutputLines } from '../plan/run-backend';
 import { SHARED_LANES_JUDGED_BY_RATE } from './shared-lane-judge-switch';
 import { configUnder, describeSharedLaneLoss, laidOutLanesOf, noteAssumedSteps, refillsInTime } from './shared-lane-verdict-types';
 import type { BehindTarget, JoinFull, RateJudgeOpenCase, SharedLaneJudgement, SharedLaneLoss, SharedLaneLossFacts, SharedLaneProvenance } from './shared-lane-verdict-types';
-import { RATE_GRAIN, behindKey, behindTargetIn, copiesMadeIn, copiesRunOf, cycleStart, deliveredRunOf, forLog, growing, handJoinCausedBehind, howFarBehind, joinIsTheCause, judgedCopiesMade, ladderRunOf, lanesForLog, linesInstalled, madeOnce, outputEndsOf, outputItemsOf, rateBehind, rateOpenCaseOf, readingForLog, routingOf, runAlone, shortfallsOf, targetRatesOf, targetSwingsInCycleOf, targetSwingsOf, withoutOutputBelt } from './shared-lane-verdict-runs';
+import { RATE_GRAIN, behindKey, behindTargetIn, copiesMadeIn, copiesRunOf, cycleStart, deliveredRunOf, forLog, handJoinCausedBehind, howFarBehind, joinIsTheCause, judgedCopiesMade, ladderRunOf, lanesForLog, linesInstalled, madeOnce, outputEndsOf, outputItemsOf, rateBehind, rateOpenCaseOf, readingForLog, routingOf, runAlone, shortfallsOf, targetRatesOf, targetSwingsInCycleOf, targetSwingsOf, withoutOutputBelt } from './shared-lane-verdict-runs';
 import type { AloneRun, RunOfCopies, Shortfall, TargetRates } from './shared-lane-verdict-runs';
+import { growing, rateBehindSince } from './shared-lane-rate-growth';
 
 
 
@@ -383,9 +384,10 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     /**
      * The rate judge (see the module's description): each run of the copies, for each reading and layout, made for the long
      * run's window cycles, then twice and four times as many only where a machine or an output inserter is behind its
-     * target by more than the grain. A loss stands where one grew by more than the grain at each doubling; it names the
-     * takers short of the run of one copy alone by more than one hand, made only then. Where none is, the loss cannot be
-     * named by its lane, and the comparison with the run alone judges the clock (`no_taker_short`).
+     * target by more than the grain. Each reading is counted from the start of the first (`rateBehindSince`). A loss
+     * stands where one grew by more than the grain at each doubling; it names the takers short of the run of one copy alone
+     * by more than one hand, made only then. Where none is, the loss cannot be named by its lane, and the comparison with the
+     * run alone judges the clock (`no_taker_short`).
      */
     function judgedByRate(): { judgement: SharedLaneJudgement } | { open_case: RateJudgeOpenCase } {
         const found: Judged[] = [];
@@ -398,15 +400,17 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                 const at = runAt(reading, layout_index, layout);
                 // one run of the copies, read at the end of the long run and of twice its window cycles, and on to four times
                 // as many only where a machine or an output inserter is behind there by more than the grain and that grew
+                let first: RunOfCopies | undefined;
                 let at_once: BehindTarget[] = [], at_twice: BehindTarget[] = [];
                 let grew = new Set<string>();
                 const ladder = ladderRunOf(under, lanes, layout, windows, window_cycle, window_cycles, logger, ends, for_log ? { reading, errors: log_errors } : null,
                     (run, multiple) => {
                         if (multiple === 1) {
+                            first = run;
                             at_once = rateBehind(deliveredRunOf(run), rates!);
                             return at_once.some(it => it.behind > RATE_GRAIN);
                         }
-                        at_twice = rateBehind(deliveredRunOf(run), rates!);
+                        at_twice = rateBehindSince(first!, run, rates!);
                         grew = new Set(growing(at_once, at_twice).map(behindKey));
                         return grew.size > 0;
                     },
@@ -427,10 +431,12 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                     continue;
                 }
                 most = 4;
-                const { run: four, alone } = ladder.four;
+                const { run: four, alone, whole } = ladder.four;
                 waitsOf(four);
                 const reference = madeOnce(() => shortfallsOf(withoutOutputBelt(under), lanes, layout, alone, windows, window_cycle, 4 * window_cycles, logger, ends));
-                const grew_again = growing(at_twice, rateBehind(deliveredRunOf(four), rates!)).filter(it => grew.has(behindKey(it))).sort((a, b) => b.behind - a.behind);
+                const again = new Set(growing(at_twice, rateBehindSince(first!, whole, rates!)).map(behindKey).filter(key => grew.has(key)));
+                // each as far behind as in the window cycles its loss is judged over
+                const grew_again = rateBehind(deliveredRunOf(four), rates!).filter(it => again.has(behindKey(it))).sort((a, b) => b.behind - a.behind);
                 if (grew_again.length === 0) {
                     found.push(...judgedIn(at, four, [], reference));
                     continue;

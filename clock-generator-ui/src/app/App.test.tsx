@@ -235,6 +235,7 @@ if (part === 'main') describe('a build whose two drills drop different ores into
 
     it.each([
         { error: 'Simulation exceeded 1,000,000 ticks without reaching ready state', beside: 1 },
+        { error: 'Iron ore fills rocket silo 1, so machine 2 gets no copper plate. Use one rocket silo for each item.', beside: 0 },
         { error: 'Held plan failed', beside: 0 },
     ])('in Results, shows the warning $beside times beside "$error"', async ({ error, beside }) => {
         await open();

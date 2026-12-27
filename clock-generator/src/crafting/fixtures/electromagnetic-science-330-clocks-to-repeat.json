@@ -1,0 +1,18 @@
+{
+  "takt_batches_observed": {
+    "window_cycle_ticks": 2112,
+    "windows": {
+      "inserter:1": [{"start": 13, "end": 33}, {"start": 106, "end": 127}, {"start": 202, "end": 223}, {"start": 298, "end": 319}, {"start": 394, "end": 415}, {"start": 490, "end": 511}, {"start": 586, "end": 607}, {"start": 682, "end": 703}, {"start": 714, "end": 723}, {"start": 777, "end": 790}, {"start": 802, "end": 813}, {"start": 874, "end": 884}, {"start": 893, "end": 913}, {"start": 981, "end": 1001}, {"start": 1069, "end": 1089}, {"start": 1162, "end": 1183}, {"start": 1258, "end": 1279}, {"start": 1354, "end": 1375}, {"start": 1450, "end": 1471}, {"start": 1546, "end": 1567}, {"start": 1642, "end": 1663}, {"start": 1738, "end": 1759}, {"start": 1770, "end": 1779}, {"start": 1833, "end": 1846}, {"start": 1858, "end": 1869}, {"start": 1930, "end": 1940}, {"start": 1949, "end": 1969}, {"start": 2037, "end": 2057}],
+      "inserter:2": [{"start": 1, "end": 9}, {"start": 98, "end": 98}, {"start": 194, "end": 194}, {"start": 290, "end": 298}, {"start": 385, "end": 386}, {"start": 481, "end": 490}, {"start": 577, "end": 585}, {"start": 673, "end": 689}, {"start": 769, "end": 777}, {"start": 865, "end": 881}, {"start": 961, "end": 969}, {"start": 1058, "end": 1066}, {"start": 1153, "end": 1154}, {"start": 1249, "end": 1258}, {"start": 1346, "end": 1346}, {"start": 1441, "end": 1450}, {"start": 1538, "end": 1538}, {"start": 1633, "end": 1642}, {"start": 1729, "end": 1737}, {"start": 1825, "end": 1841}, {"start": 1921, "end": 1929}, {"start": 2017, "end": 2033}],
+      "inserter:3": [{"start": 3, "end": 17}, {"start": 99, "end": 113}, {"start": 195, "end": 209}, {"start": 291, "end": 297}, {"start": 387, "end": 401}, {"start": 483, "end": 489}, {"start": 579, "end": 593}, {"start": 675, "end": 681}, {"start": 771, "end": 785}, {"start": 867, "end": 873}, {"start": 963, "end": 977}, {"start": 1059, "end": 1065}, {"start": 1155, "end": 1169}, {"start": 1251, "end": 1257}, {"start": 1347, "end": 1361}, {"start": 1443, "end": 1449}, {"start": 1539, "end": 1553}, {"start": 1635, "end": 1641}, {"start": 1731, "end": 1745}, {"start": 1827, "end": 1833}, {"start": 1923, "end": 1937}, {"start": 2019, "end": 2025}]
+    }
+  },
+  "euclidean_swings": {
+    "window_cycle_ticks": 704,
+    "windows": {
+      "inserter:1": [{"start": 7, "end": 30}, {"start": 94, "end": 106}, {"start": 129, "end": 142}, {"start": 193, "end": 217}, {"start": 270, "end": 293}, {"start": 385, "end": 407}, {"start": 449, "end": 473}, {"start": 533, "end": 556}, {"start": 641, "end": 665}],
+      "inserter:2": [{"start": 1, "end": 8}, {"start": 65, "end": 72}, {"start": 129, "end": 137}, {"start": 193, "end": 201}, {"start": 257, "end": 264}, {"start": 321, "end": 329}, {"start": 385, "end": 392}, {"start": 449, "end": 457}, {"start": 513, "end": 520}, {"start": 577, "end": 585}, {"start": 641, "end": 649}],
+      "inserter:3": [{"start": 1, "end": 9}, {"start": 65, "end": 73}, {"start": 129, "end": 137}, {"start": 193, "end": 201}, {"start": 257, "end": 265}, {"start": 321, "end": 329}, {"start": 385, "end": 393}, {"start": 449, "end": 457}, {"start": 513, "end": 521}, {"start": 577, "end": 585}, {"start": 641, "end": 649}]
+    }
+  }
+}

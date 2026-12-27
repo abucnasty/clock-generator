@@ -48,6 +48,8 @@ export interface ClockInsight {
     swing_comparison?: SwingComparison;
     /** The spare-time insight's tightest machine, in numbers (see whyNotStable) */
     spare_time?: SpareTime;
+    /** Why the user's own enable windows are the cause, in the `unstable` note that says so (see whyNotStable) */
+    own_windows_short?: string;
 }
 
 

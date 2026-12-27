@@ -570,3 +570,30 @@ describe("the test of whether hands fit", () => {
         expect(near).toBeGreaterThan(20);
     });
 });
+
+describe("the place along its lane of a drop that the output belt states", () => {
+    /** The logistic science sample with a drop tile on copy 2's drop, the second point of stretch 1: the place of copy 2's drop on that lane */
+    const along = async (drop_tile: unknown): Promise<number> => {
+        const config = await sample(config_paths.LOGISTIC_SCIENCE_240);
+        const point = config.output_belt!.stretches[0].points[1] as Record<string, unknown>;
+        if (drop_tile === undefined) delete point.drop_tile;
+        else point.drop_tile = drop_tile;
+        return dropLines(config)[0].inserters.find(entry => entry.copy === 1)!.along;
+    };
+
+    it("is the spot on a curve or a straight belt in line, from the lane's length: (end - spot) / 256 - 0.5", async () => {
+        // a curve 6 tiles on: 5 straight tiles after the first, the curve 295 on its outer lane and 106 on its inner one
+        expect(await along({ curve: "left" })).toBe((256 * 6 + 295 - 147) / 256 - 0.5);
+        expect(await along({ curve: "right" })).toBe((256 * 6 + 106 - 53) / 256 - 0.5);
+        expect(await along({ belt: "straight", inserter: "upstream" })).toBe((256 * 7 - 77) / 256 - 0.5);
+        expect(await along({ belt: "straight", inserter: "downstream" })).toBe((256 * 7 - 179) / 256 - 0.5);
+    });
+
+    it("is unchanged for an underground end, whatever the inserter and the tunnel, and for a straight belt from beside", async () => {
+        expect(await along(undefined)).toBe(6);
+        for (const underground of ["entrance", "exit"]) {
+            for (const inserter of ["beside", "upstream", "downstream"]) expect(await along({ underground, inserter }), `${underground} ${inserter}`).toBe(6);
+        }
+        expect(await along({ underground: "entrance", inserter: "beside", tunnel_tiles: 3 })).toBe(6);
+    });
+});

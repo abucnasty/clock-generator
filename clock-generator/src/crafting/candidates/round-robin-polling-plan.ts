@@ -15,6 +15,7 @@ import { laneHandRoomTicks } from '../clock/clock';
 import type { DropTieBreak } from '../../config/drop-spacing';
 import type { TurnGroup } from '../installation';
 import { turnOffsets } from './taker-turns';
+import { shiftedWindows } from './margin-shift';
 
 /** Ticks added to the shortest window that starts the last hand: one for the tick a combinator takes, one of margin */
 const WINDOW_MARGIN_TICKS = 2;
@@ -27,9 +28,6 @@ const MIN_DRILL_WINDOW_TICKS = 2;
 
 /** Ticks a stage opens after the one before it, for the inserters that fill the machine a taker takes from: staged, then compact */
 export const FEEDER_OFFSETS_TICKS = [16, 1];
-
-/** Ticks every group of windows is moved either way to see that the clock does not hold at one placement only */
-export const MARGIN_SHIFT_TICKS = 1;
 
 
 /** How the windows of one way are made: see roundRobinPollingClock, which makes them in every way and ranks the clocks */
@@ -276,13 +274,6 @@ function turnsWithoutRoom(entity_registry: ReadableEntityRegistry, windows: Read
             + `${machine.output.output_block.ingredients_blocked_at} ${itemLabel(item)}: that turn would bring it nothing`);
     }
     return reasons;
-}
-
-
-/** The windows moved `ticks` later in the window cycle (earlier when negative) */
-export function shiftedWindows(ranges: OpenRange[], ticks: number, window_cycle_ticks: number): OpenRange[] {
-    return OpenRange.reduceRanges(ranges.flatMap(range =>
-        OpenRange.wrappedFromStartAndDuration(range.start_inclusive + ticks, range.end_inclusive - range.start_inclusive + 1, window_cycle_ticks)));
 }
 
 

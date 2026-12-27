@@ -1,30 +1,17 @@
-import { compactCapture } from "../search/verification/record";
-import { itemLabel } from '../../data/item-ref';
 import type { Config } from '../../config';
 import { default_logger } from '../../common/logger';
-import { Entity } from '../../entities';
 import type { AlwaysOnReason } from '../clock/enable-control-router';
 import type { SerializableClockWindows } from '../clock/clock';
-import { sharedItemDeadlockRisks } from '../explain/deadlock-risk';
-import { completedClockCheck } from '../plan/unclocked-run';
 import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
-import { disturbanceTrialVerdictOf } from '../trial/trial';
-import type { DisturbanceTrialVerdict } from '../trial/disturbance-trial';
-import { finishedClock, marginFailureOf, marginReasonOf, marginText, type MarginFailure } from './round-robin-polling';
-import { partEvent, partKey, sourceObservations, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from './coordinated-sources-parts';
+import { marginReasonOf, marginText } from './finished-clock';
+import { partEvent, partKey, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from './coordinated-sources-parts';
 import { localChoiceStarts, localChoiceWithCopies, type LocalChoiceJudge } from '../search/ordinary/coordinated-sources';
 import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from '../run-log/maker-log';
-import { noteMakerCopiesVerdict, verdictWithCopies, type VerdictWithCopies } from '../shared-lanes/copies-verdict';
-import { copiesFailureCause } from '../assessment';
-import { withLaneCheckScope } from '../shared-lanes/lane-check-observer';
-import { meteredOutputWindows } from './metered-output-windows';
-import { chooseInputWindows, meteredInputWindows, type InputJointStage, type InputWindowJudge, type InputWindowProposal } from './metered-input-windows';
-import { chooseStaggeredGroups, staggeredInputWindows } from './staggered-input-windows';
-import { chooseRegionCopies, regionCopies } from './region-copies';
-import { currentRegionScope, regionJudgeOf } from './region-lift';
-import { sourceAssembly, notAdmittedNote, notHeldFields, notHeldOf, partGroups, partName, quiet, refuse, sharedPlan, sourceControlsOf, tiledWindows } from './coordinated-sources-groups';
+import { groupedInsertersOf, sourceAssembly, notAdmittedNote, notHeldFields, notHeldOf, partGroups, partName, refuse, sharedPlan, tiledWindows } from './coordinated-sources-groups';
 import type { GroupedInserter, NotAdmittedPart, Trial } from './coordinated-sources-groups';
-import { windowMap } from "../installation";
+import { compositionTrials, countOf } from './composition-trials';
+import { finishedComposition } from './finished-composition';
+import { sourcesEndOf, type SourcesEnd } from './sources-end';
 
 
 /** The per-branch clock of a build from its parts (see CoordinatedSourcesNotApplicable above) */
@@ -34,6 +21,8 @@ export function coordinatedSourcesClock(
     options: GenerateClockOptions = {},
     /** Given the parts whose windows are not taken, and why, once that is known: before the clock is composed or refused */
     onAdmission?: (not_admitted: readonly NotAdmittedPart[]) => void,
+    /** Given the settings the local choice ended on, also where the clock they make is refused */
+    onEnd?: (end: SourcesEnd) => void,
 ): BlueprintGenerationResult {
     const logger = options.logger ?? default_logger;
     const recommended = input.parts.find(part => part.alternative_id === input.recommended_id);
@@ -46,35 +35,9 @@ export function coordinatedSourcesClock(
     const made = sharedPlan(config, recommended);
     if (made.run.duration.exact_ticks && made.run.duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional period (${shared_ticks} ticks)`,
         reasonOf("window_cycle_not_whole", { window_cycle_ticks: shared_ticks }));
-    const registry = made.run.entity_registry;
-    const inserters: GroupedInserter[] = registry.getAll().filter(Entity.isInserter)
-        .map(it => ({ id: it.entity_id.id, source: it.source.entity_id.id, sink: it.sink.entity_id.id }));
-    const lean: GenerateClockOptions = { logger: quiet, verify_as_built: true, loop_windows: false, modulo_blueprint: false, fuel_consumption_view: false };
-
-    const trials = sourceObservations(shared_ticks, (windows, left_open): Trial => {
-        const map = windowMap(windows);
-        let check_to_long_run: Trial["check_to_long_run"];
-        const result = finishedClock(made, map, [], lean, left_open, undefined, { through: "long-run", onAsBuilt: run => { check_to_long_run = compactCapture(run); } });
-        const as_built = result.stability_check.as_built;
-        const holds_to_long_run = as_built?.holds === true;
-        const trial: Trial = { windows, map, result, holds_to_long_run, check_to_long_run: holds_to_long_run ? check_to_long_run : undefined,
-            wake_ups: as_built?.wake_ups?.wake_ups_per_minute ?? null };
-        return trial;
-    });
-    const { trialOf } = trials;
-    // the whole check of a composed clock, made once: the check run through gives the same (completedClockCheck)
-    const holdsOf = (trial: Trial): boolean => {
-        if (trial.holds === undefined) {
-            if (!trial.holds_to_long_run || trial.check_to_long_run === undefined) trial.holds = trial.holds_to_long_run;
-            else {
-                const check = completedClockCheck(made, trial.map, trial.check_to_long_run).check;
-                trial.result = { ...trial.result, stability_check: { ...trial.result.stability_check, holds: check.holds, as_built: check } };
-                trial.holds = check.holds;
-                trial.check_to_long_run = undefined;
-            }
-        }
-        return trial.holds;
-    };
+    const inserters = groupedInsertersOf(made.run.entity_registry);
+    const trials = compositionTrials(config, made, recommended);
+    const { trialOf, holdsOf, lossOf, marginOf, holdsWithCopies, copiesReasonOf, deadlock_risk, recommended_key } = trials;
     // an alternative that is not stable gives windows where it holds on one copy: the composition is judged as a whole
     const fits = (part: CoordinatedSourcesPart) => Number.isInteger(part.window_cycle_ticks) && Number.isInteger(shared_ticks / part.window_cycle_ticks)
         && (part === recommended || part.alternative_id === undefined || part.verdict === "stable" || part.holds === true);
@@ -173,20 +136,6 @@ export function coordinatedSourcesClock(
         const { windows, left_open } = compose(choice);
         return trialOf(windows, left_open);
     };
-    const deadlock_risk = sharedItemDeadlockRisks(registry).length > 0;
-    // the disturbance trials of a composition on one copy, asked on the build's config as the listing asks for the clock it lists: one key
-    // from both sides (disturbanceTrialKey), so that the listing's trials of the clock made are the maker's. The plan's config would carry
-    // the recommended clock's cycles (`overrides.lcm`), which the key keeps on a build with inserters outside the plan.
-    const lossOf = (trial: Trial): DisturbanceTrialVerdict | null => {
-        if (trial.loss === undefined) trial.loss = disturbanceTrialVerdictOf(config, trial.result, quiet).disturbance_trial;
-        return trial.loss;
-    };
-    const marginOf = (trial: Trial): MarginFailure | null => {
-        if (trial.margin === undefined) {
-            trial.margin = marginFailureOf(made, windowMap(trial.windows), shared_ticks);
-        }
-        return trial.margin;
-    };
     // each judged composition once for each outcome, as the log gives it: the clock of each source, its window cycle and its wakeups on one copy
     const logged = new Set<string>();
     const compositionEvent = (choice: ReadonlyMap<string, number>, trial: Trial, outcome: string, reason: MakerReason | null, final = false): void => {
@@ -198,37 +147,6 @@ export function coordinatedSourcesClock(
             parts: Object.fromEntries(groups.map(group => [group.source, partName(group.choices[choice.get(group.source)!].parts[0])])),
             reason }));
     };
-
-    // the verdict with the copies of a composition that holds as a whole, made once a composition, as the listing judges the clock it
-    // lists (copies-verdict.ts): on the build's config with the clock's output swings, the clock's own windows and its expected items,
-    // so that the run memo's keys are the listing's and the listing's judgement of the clock made is no second run
-    // The keys keep the order of the windows' members. The recommended clock composed is the recommended clock, which the listing judges
-    // on its own windows: its members are put in the recommended clock's order, so that its judgement is a hit too.
-    const recommended_windows = tiledWindows(recommended.windows, recommended.window_cycle_ticks, shared_ticks);
-    const recommended_key = partKey({ window_cycle_ticks: shared_ticks, windows: recommended_windows });
-    const judgedWindowsOf = (trial: Trial): SerializableClockWindows => {
-        const windows = trial.result.clock_windows;
-        if (partKey({ window_cycle_ticks: shared_ticks, windows: trial.windows }) !== recommended_key) return windows;
-        const order = Object.keys(recommended_windows).filter(id => id in windows);
-        return Object.fromEntries([...order, ...Object.keys(windows).filter(id => !(id in recommended_windows))].map(id => [id, windows[id]]));
-    };
-    const copiesVerdictOf = (trial: Trial): VerdictWithCopies | null => {
-        if (trial.with_copies === undefined) {
-            const clock = { config: { ...config, overrides: { ...config.overrides, terminal_swing_count: trial.result.used_terminal_swing_count } },
-                windows: judgedWindowsOf(trial), window_cycle_ticks: shared_ticks, expected_output_items: trial.result.stability_check.expected_output_items };
-            // the maker's own judgement, in the scope of its own for the observer of the lane checks (lane-check-observer.ts)
-            trial.with_copies = withLaneCheckScope("internal", () => {
-                const made = !holdsOf(trial) ? null : verdictWithCopies(clock, () => lossOf(trial)?.survives === true,
-                    config.overrides?.disturbance_trials_on_copies !== false, "Coordinated Sources", quiet);
-                noteMakerCopiesVerdict("Coordinated Sources", clock, made, quiet);
-                return made;
-            });
-        }
-        return trial.with_copies;
-    };
-    const holdsWithCopies = (trial: Trial): boolean => copiesVerdictOf(trial)?.holds === true;
-    const copiesReasonOf = (trial: Trial): MakerReason => reasonOf("does_not_hold_with_copies",
-        { check: copiesFailureCause(copiesVerdictOf(trial)) === "shared_lane_loss" ? "shared_lanes" : "loss_trials" });
 
     // the judge of the local choice; with the copies, a composition is taken, or kept as the current choice, only where it also holds with
     // the copies, and a clock that does not is no result. A composition whose loss trial on one copy fails is passed as before, unjudged.
@@ -242,7 +160,7 @@ export function coordinatedSourcesClock(
             wakeUpsOf: choice => {
                 const trial = trialOfChoice(choice);
                 if (!trial.holds_to_long_run) compositionEvent(choice, trial, "dropped", reasonOf("does_not_hold", { stage: "long_run" }));
-                return trial.holds_to_long_run ? trial.wake_ups : null;
+                return countOf(trial);
             },
             // the current choice where it holds as a whole; another where it also holds a tick either way and gets back from every loss (on a
             // build with a deadlock risk the losses do not decide), else where its losses could not be tried
@@ -289,161 +207,12 @@ export function coordinatedSourcesClock(
         compositionEvent(choice, trial, "dropped", copiesReasonOf(trial));
         return false;
     };
-    const { start, choice: current } = localChoiceWithCopies(groups, starts, { one_copy: judgeOf(false), with_copies: judgeOf(true) }, endHolds, logger);
-    const { windows, left_open } = compose(current);
-    const map = windowMap(windows);
+    const { start, choice: current } = localChoiceWithCopies(groups, starts, { one_copy: judgeOf(false), with_copies: judgeOf(true) }, endHolds, logger,
+        choice => onEnd?.(sourcesEndOf(recommended, groups, choice, composed => trials.knownCountOf(compose(composed).windows))));
     logger.log(`Coordinated Sources: ${starts.length > 1 ? `from ${partName(start.part)}, ` : ""}`
         + `${groups.map(group => `${group.source} from ${partName(group.choices[current.get(group.source)!].parts[0])}`).join(", ")}; `
         + `${trials.size} clocks simulated`);
-    const metered = new Set<string>();
-    for (const group of groups) {
-        for (const part of group.choices[current.get(group.source)!].parts) {
-            for (const id of part.metered_takers ?? []) if (group.inserters.includes(id)) metered.add(id);
-        }
-    }
-    const finish = { ...options, loop_windows: false as const };
-    let service: ReturnType<typeof meteredOutputWindows> | undefined;
-    // the input step reads the stock of the check that made the clock the output step leaves (`composed`)
-    let inputs: ReturnType<typeof meteredInputWindows> | undefined;
-    let composed = windows;
-    let result = finishedClock(made, map, [], finish, left_open, undefined, metered.size === 0 ? {} : {
-        onAsBuilt: run => {
-            service = meteredOutputWindows(made, windows, metered, run);
-            inputs = meteredInputWindows(made, windows, metered, run);
-        },
-    });
-    let output_decisions: NonNullable<BlueprintGenerationResult["metered_output_windows"]> | undefined;
-    if (service) {
-        const { changes, decisions } = service;
-        if (Object.keys(changes).length > 0) {
-            const trial = trialOf({ ...windows, ...changes }, left_open);
-            if (holdsOf(trial) && marginOf(trial) === null && lossOf(trial)?.survives === true && holdsWithCopies(trial)) {
-                composed = trial.windows;
-                result = finishedClock(made, trial.map, [], finish, left_open, undefined, {
-                    onAsBuilt: run => { inputs = meteredInputWindows(made, composed, metered, run); },
-                });
-            } else {
-                for (const id of Object.keys(changes)) decisions[id] = { kind: "retained", reason: "joint_check_failed" };
-            }
-        }
-        output_decisions = decisions;
-    }
-    // the proposal the input step takes, which the stagger step's clock carries
-    let inputs_taken: InputWindowProposal | null = null;
-    if (inputs) {
-        const { proposals, decisions, witnesses } = inputs;
-        if (proposals.length > 0) {
-            // the clock the output step leaves with a proposal's windows; with none, that clock itself
-            const trialWith = (changes: SerializableClockWindows) => trialOf({ ...composed, ...changes }, left_open);
-            const judge: InputWindowJudge = {
-                longRun: changes => {
-                    const trial = trialWith(changes);
-                    return { holds: trial.holds_to_long_run, wake_ups: trial.wake_ups,
-                        stage: trial.holds_to_long_run ? null : notHeldFields(trial).check as InputJointStage };
-                },
-                // the whole check the output step asks, part by part
-                wholeCheck: changes => {
-                    const trial = trialWith(changes);
-                    if (!holdsOf(trial)) return "whole_check";
-                    if (marginOf(trial) !== null) return "margin";
-                    if (lossOf(trial)?.survives !== true) return "loss";
-                    return holdsWithCopies(trial) ? null : "copies";
-                },
-                recovery: changes => {
-                    const trial = trialWith(changes);
-                    return { one_copy: lossOf(trial)?.recovered_after_window_cycles ?? null,
-                        copies: copiesVerdictOf(trial)?.copies_trial?.recovered_after_window_cycles ?? null };
-                },
-            };
-            const choice = chooseInputWindows(proposals, witnesses, judge);
-            Object.assign(decisions, choice.decisions);
-            inputs_taken = choice.taken;
-            if (choice.taken !== null) result = finishedClock(made, trialWith(choice.taken.changes).map, [], finish, left_open);
-        }
-        result = { ...result, metered_input_windows: decisions };
-    }
-    if (output_decisions) result = { ...result, metered_output_windows: output_decisions };
-    // the judge of the clock `base` with a proposal's windows, with the gates of the input step: the stagger step and the copy step ask it
-    const judgeOn = (base: SerializableClockWindows): InputWindowJudge => {
-        const trialWith = (changes: SerializableClockWindows) => trialOf({ ...base, ...changes }, left_open);
-        return {
-            longRun: changes => {
-                const trial = trialWith(changes);
-                return { holds: trial.holds_to_long_run, wake_ups: trial.wake_ups,
-                    stage: trial.holds_to_long_run ? null : notHeldFields(trial).check as InputJointStage };
-            },
-            wholeCheck: changes => {
-                const trial = trialWith(changes);
-                if (!holdsOf(trial)) return "whole_check";
-                if (marginOf(trial) !== null) return "margin";
-                if (lossOf(trial)?.survives !== true) return "loss";
-                return holdsWithCopies(trial) ? null : "copies";
-            },
-            recovery: changes => {
-                const trial = trialWith(changes);
-                return { one_copy: lossOf(trial)?.recovered_after_window_cycles ?? null,
-                    copies: copiesVerdictOf(trial)?.copies_trial?.recovered_after_window_cycles ?? null };
-            },
-        };
-    };
-    // the stagger step: a belt-fed window that inputs share, moved to each machine's turn, on the clock the input step leaves
-    const left: SerializableClockWindows = { ...composed, ...inputs_taken?.changes };
-    let staggered = left;
-    // inside a repeated group's generation (region-lift.ts): the step judges each proposal on the clock lifted onto the whole build,
-    // with recovery by the worse of the two readings, and it also proposes what a group planned alone can give (RegionStaggerOptions)
-    const region = currentRegionScope();
-    const regionJudge = region === undefined || metered.size === 0 ? null : regionJudgeOf(region, made, left_open);
-    let clusters: SerializableClockWindows = {};
-    if (regionJudge !== null && result.metered_input_windows !== undefined) {
-        // the inputs the input step left already bounded, observed as that step observes an input with no window: their windows
-        // opened on the clock it leaves, each one's main cluster
-        const bounded = Object.entries(result.metered_input_windows).filter(([, decision]) => decision.kind === "already_bounded").map(([id]) => id);
-        if (bounded.length > 0) {
-            const opened: SerializableClockWindows = { ...left, ...Object.fromEntries(bounded.map(id => [id, [{ start: 0, end: made.run.duration.ticks - 1 }]])) };
-            const opened_map = windowMap(opened);
-            let seen: ReturnType<typeof meteredInputWindows> | undefined;
-            finishedClock(made, opened_map, [], finish, left_open, undefined, { onAsBuilt: run => { seen = meteredInputWindows(made, opened, metered, run); } });
-            const main = seen?.proposals.find(proposal => proposal.form === "main_cluster");
-            if (main !== undefined) clusters = Object.fromEntries(bounded.filter(id => main.changes[id] !== undefined).map(id => [id, main.changes[id]]));
-        }
-    }
-    const staggers = metered.size === 0 ? null : staggeredInputWindows(made, left, metered, output_decisions ?? {}, regionJudge === null ? undefined : { clusters });
-    if (staggers) {
-        // each group judged against the clock the group before leaves, with the gates of the input step
-        const { clock, decisions } = regionJudge === null ? chooseStaggeredGroups(staggers.groups, left, judgeOn)
-            : chooseStaggeredGroups(staggers.groups, left, regionJudge, "worse_of_two", (belt, outcomes) => {
-                for (const outcome of outcomes) {
-                    const reason = outcome.decision?.kind === "retained" ? outcome.decision.reason : null;
-                    region!.stagger_log.push({ window_cycle_ticks: made.run.duration.ticks, belt, reference: outcome.reference,
-                        wake_ups: outcome.cost === Infinity ? null : outcome.cost / 1000,
-                        outcome: outcome.taken ? "taken" : outcome.decision === null ? "not_reached" : "retained", reason,
-                        ...(outcome.decision?.kind === "retained" && outcome.decision.reason === "joint_check_failed" && { stage: outcome.decision.stage }),
-                        ...(outcome.recovery !== undefined && { recovery: outcome.recovery }) });
-                }
-            });
-        if (clock !== left) {
-            const { metered_input_windows, metered_output_windows } = result;
-            result = { ...finishedClock(made, trialOf(clock, left_open).map, [], finish, left_open),
-                ...(metered_input_windows && { metered_input_windows }), ...(metered_output_windows && { metered_output_windows }) };
-        }
-        staggered = clock;
-        result = { ...result, staggered_input_windows: { ...staggers.decisions, ...decisions } };
-    }
-    // the copy step: where parts of the build are copies of one another, one region's windows on every copy, on the clock the stagger step leaves
-    const open = new Set([...left_open.keys(), ...made.run.always_enabled_by_config, ...made.run.inserter_clocks.keys()]);
-    const copies = regionCopies(config, staggered, shared_ticks, metered, open);
-    if (copies) {
-        const { clock, decisions } = chooseRegionCopies(copies, staggered, shared_ticks, inserters.map(it => it.id), judgeOn);
-        if (clock !== staggered) {
-            const { metered_input_windows, metered_output_windows, staggered_input_windows } = result;
-            result = { ...finishedClock(made, trialOf(clock, left_open).map, [], finish, left_open),
-                ...(metered_input_windows && { metered_input_windows }), ...(metered_output_windows && { metered_output_windows }),
-                ...(staggered_input_windows && { staggered_input_windows }) };
-        }
-        result = { ...result, region_copies: decisions };
-    }
-    return { ...result, coordinated_sources: { parts: Object.fromEntries(groups.map(group => [group.source, partName(group.choices[current.get(group.source)!].parts[0])])),
-        sources: sourceControlsOf(groups, current, result.always_on_reasons ?? {}, logger, itemLabel(config.setpoint.item)) } };
+    return finishedComposition({ config, made, trials, groups, inserters }, current, compose(current), options);
 }
 
 

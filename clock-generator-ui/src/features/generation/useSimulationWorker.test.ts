@@ -1730,6 +1730,44 @@ describe('the check of the selected clock', () => {
         expect(latest().pending_alternatives).toEqual([]);
     });
 
+    describe('and then the clocks next to the settings of Coordinated Sources', () => {
+        const sources_end = {} as NonNullable<TaskCompletedResponse['sourcesEnd']>;
+        const refused = { id: 'per-branch', label: 'Coordinated sources', reason: 'It does not hold.' };
+        const neighbours = [7, 5].map(wake_ups => ({ signature: `n${wake_ups}`, alternatives: [checked('sources', wake_ups)] }));
+        /** Coordinated Sources gives no clock itself, and says where its search ended */
+        async function startStep() {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [checked('first', 10)] });
+            finishTask(run_id, per_branch.id, null, { sourcesEnd: sources_end, notMade: [refused] });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
+            const owner = workers.find(worker => worker.requests('neighbour-clocks').some(it => it.runId === run_id))!;
+            expect(owner.requests('neighbour-clocks').at(-1)!.input).toEqual({ end: sources_end, beside: {} });
+            expect(latest()).toMatchObject({ is_running: true, pending_alternatives: [], not_made: [refused] });
+            owner.send({ type: 'task-completed', runId: run_id, taskId: 'neighbour-clocks', run: null, neighbours });
+            return { run_id, sent };
+        }
+
+        it('selects the next one after a refusal, in the place of the clock Coordinated Sources did not make', async () => {
+            const { run_id, sent } = await startStep();
+            expect(shownIds()).toEqual(['first']);
+            expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(5);
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(7);
+            expect(latest()).toMatchObject({ is_running: false, error: null, not_made: [] });
+            expect(shownIds()).toEqual(['first', 'sources']);
+            expect(selected()).toMatchObject({ id: 'sources', assessment: { wake_ups_per_minute: 7 } });
+        });
+
+        it('leaves the results as they were where none is taken', async () => {
+            const { run_id, sent } = await startStep();
+            finishCheck(run_id, { answer: 'falls_short', loss }, sent);
+            finishCheck(run_id, { answer: 'falls_short', loss }, sent);
+            expect(latest()).toMatchObject({ is_running: false, error: null, not_made: [refused] });
+            expect(shownIds()).toEqual(['first']);
+            expect(selected()).toMatchObject({ id: 'first', ranking: { meets_target_rate: true } });
+        });
+    });
+
     it('drops an answer that comes after a cancel', async () => {
         await startGeneration();
         const run_id = planSelection([checked('first', 10)]);

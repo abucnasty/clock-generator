@@ -7,7 +7,7 @@ import { fullHandOf } from "../../entities/traits/hand";
 import type { SerializableClockWindows } from "../clock/clock";
 import type { UnclockedRun } from "../plan/unclocked-run-build";
 import type { AsBuiltRun } from "../trial/trial-as-built";
-import { MARGIN_SHIFT_TICKS } from "./round-robin-polling-plan";
+import { MARGIN_SHIFT_TICKS } from "./margin-shift";
 
 type Range = { start: number; end: number };
 type Unproved = "unsupported_route" | "no_stock_witness" | "service_not_balanced" | "no_idle_gap" | "joint_check_failed";

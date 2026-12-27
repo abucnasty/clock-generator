@@ -38,4 +38,5 @@ export {
     type State, type Ticket, type Event, type Row, type Run,
 } from "./ordinary/planner";
 export { CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, type CheckedRuns } from "./ordinary/selected-check";
+export { NEIGHBOUR_CLOCKS_MAKER, NEIGHBOUR_CLOCKS_LABEL, type NeighbourClocksInput } from "./ordinary/neighbour-clocks";
 export { rebind, canCaptureReplay, smallerStudyForReuse, type Binding } from "./ordinary/resume";

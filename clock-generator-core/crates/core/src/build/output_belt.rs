@@ -30,6 +30,9 @@ const UNDERGROUND_END_LINE_LENGTH: i64 = 128;
 const LOADER_LINE_LENGTH: i64 = 128;
 const TILE_MIDDLE: i64 = 128;
 const IN_LINE_DROP_OFFSET: i64 = 51;
+/// join-rules.ts `CURVE_INNER_DROP_SPOT` and `CURVE_OUTER_DROP_SPOT`: the drop spot on a curve's lane, from its downstream end
+const CURVE_INNER_DROP_SPOT: i64 = 53;
+const CURVE_OUTER_DROP_SPOT: i64 = 147;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,6 +51,7 @@ pub struct SideBelt {
     pub tiles: i64,
     pub left_curves: Option<i64>,
     pub right_curves: Option<i64>,
+    pub drop_tile: Option<CurveDropTile>,
 }
 
 #[derive(Deserialize)]
@@ -58,6 +62,7 @@ pub struct SideBeltOf {
     pub tiles: i64,
     pub left_curves: Option<i64>,
     pub right_curves: Option<i64>,
+    pub drop_tile: Option<CurveDropTile>,
 }
 
 #[derive(Deserialize)]
@@ -75,11 +80,66 @@ pub enum SideLoadConfig {
     },
 }
 
+/// The tile an output inserter drops onto where it is not a straight belt beside it (drop-tile.ts): each form refuses a member it does
+/// not know, so a tile states one form
+#[derive(Deserialize, Clone)]
+#[serde(untagged)]
+pub enum DropTile {
+    Underground(UndergroundDropTile),
+    Curve(CurveDropTile),
+    InLine(InLineDropTile),
+}
+
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-pub struct DropTile {
+pub struct UndergroundDropTile {
     pub underground: String,
     pub inserter: String,
+    /// The free tiles between an entrance and its exit
+    pub tunnel_tiles: Option<i64>,
+}
+
+/// A belt curve that turns "left" or "right" in the direction of travel; also the drop tile of a side belt
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct CurveDropTile {
+    pub curve: String,
+}
+
+/// A straight belt (`belt` "straight") with the inserter in line, "upstream" or "downstream" of it
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct InLineDropTile {
+    pub belt: String,
+    pub inserter: String,
+}
+
+impl DropTile {
+    /// The underground form, where it is that
+    fn underground(&self) -> Option<&UndergroundDropTile> {
+        match self {
+            DropTile::Underground(tile) => Some(tile),
+            _ => None,
+        }
+    }
+}
+
+/// The length of each lane of a drop tile: a curve's lanes where it is a curve, else a straight tile's
+fn drop_tile_lanes(curve: Option<&CurveDropTile>) -> Res<Lanes> {
+    Ok(match curve.map(|tile| tile.curve.as_str()) {
+        None => run_length(1, 0, 0),
+        Some("left") => run_length(1, 1, 0),
+        Some("right") => run_length(1, 0, 1),
+        Some(other) => return Err(format!("output_belt: a drop tile's curve \"{other}\"")),
+    })
+}
+
+/// The curve of a point's drop tile, where it is one
+fn curve_of(tile: Option<&DropTile>) -> Option<&CurveDropTile> {
+    match tile {
+        Some(DropTile::Curve(curve)) => Some(curve),
+        _ => None,
+    }
 }
 
 #[derive(Deserialize)]
@@ -187,17 +247,22 @@ struct SideLoad {
 struct DropGeometry {
     copy: i64,
     line: Option<String>,
+    /// The lane of the drop, 0 left
+    lane: usize,
     drop_tile: Option<DropTile>,
 }
 
 struct SideBeltGeometry {
     number: i64,
     lane: usize,
+    /// The end of the drop tile on the lane of the drop, from the start of the side belt, and the drop tile where it is a curve
+    drop_tile_end: i64,
+    drop_tile: Option<CurveDropTile>,
 }
 
 /// The geometry the join reads (`OutputBeltGeometry` without what only the validator reads)
 struct Geometry {
-    side_belt: Option<usize>,
+    side_belt: Option<SideBeltGeometry>,
     side_belts: Vec<SideBeltGeometry>,
     lines: Vec<LaneLine>,
     side_loads: Vec<SideLoad>,
@@ -228,14 +293,16 @@ fn is_run_only(p: &Point) -> bool {
         && p.lane.is_none() && p.layout.is_none()
 }
 
-/// `firstTile`
-fn first_tile(p: &Point) -> i64 {
+/// `firstTile`: the length of each lane of a stretch's first tile
+fn first_tile(p: &Point) -> Res<Lanes> {
     if p.splitter_output.is_some() {
-        0
+        Ok([0; 2])
     } else if p.side_load.is_some() && p.layout.as_deref() == Some("side-exit") {
-        LONE_EXIT_LANE
+        Ok([LONE_EXIT_LANE; 2])
+    } else if p.drop.is_some() {
+        drop_tile_lanes(curve_of(p.drop_tile.as_ref()))
     } else {
-        STRAIGHT_TILE
+        Ok(run_length(1, 0, 0))
     }
 }
 
@@ -254,7 +321,7 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
         let mut places: Vec<Place> = Vec::new();
         let first = stretch.points.first().ok_or(format!("output_belt: stretch {n} has no point"))?;
         let mut tile = 0;
-        let mut end_at: Lanes = [first_tile(first); 2];
+        let mut end_at: Lanes = first_tile(first)?;
         let mut end: Option<(EndKind, Lanes)> = None;
         for (at, point) in stretch.points.iter().enumerate() {
             let last = at == stretch.points.len() - 1 && at > 0;
@@ -280,7 +347,9 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
                     continue;
                 }
                 tile += tiles;
-                end_at = plus(end_at, plus(run_length(tiles - 1, left, right), run_length(1, 0, 0)));
+                // the point's own tile: a drop's tile can be a curve, every other point's is straight
+                let own = if point.drop.is_some() { drop_tile_lanes(curve_of(point.drop_tile.as_ref()))? } else { run_length(1, 0, 0) };
+                end_at = plus(end_at, plus(run_length(tiles - 1, left, right), own));
             }
             let lane_of = || point.lane.as_deref().ok_or(format!("output_belt: stretch {n} point {} states no lane", at + 1)).and_then(lane_index);
             let layout_here = || point.layout.as_deref().ok_or(format!("output_belt: stretch {n} point {} states no layout", at + 1)).and_then(layout_of);
@@ -367,6 +436,23 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
         let first = places.first().ok_or(format!("output_belt: stretch {n} has no place"))?;
         Ok(if first.end_at[lane] > 0 { Some(first_line_name(n, lane)) } else { None })
     };
+    // `endsAtDropTile`: a stretch that goes from a drop tile that is a curve or a straight belt in line straight into its end has no line
+    // after it; after any other place, a run without a belt is a line of length 0, as saved configs have it
+    let ends_at_drop_tile = |n: usize| -> Res<bool> {
+        let (points, stretch) = (&stretch_of(n)?.points, geometry_of(n)?);
+        let tile = points.len().checked_sub(2).and_then(|at| points[at].drop_tile.as_ref());
+        Ok(stretch.end_kind != EndKind::None
+            && tile.is_some_and(|tile| tile.underground().is_none())
+            && stretch.places.last().is_some_and(|place| place.end_at == stretch.line_end))
+    };
+    // `lastLineOf`: the line of a lane that ends where the stretch ends
+    let last_line_of = |n: usize, lane: usize| -> Res<String> {
+        let places = &geometry_of(n)?.places;
+        if ends_at_drop_tile(n)? {
+            return line_at(n, lane, places.len() as i64 - 1)?.ok_or(format!("output_belt: stretch {n} has no line at its drop"));
+        }
+        Ok(line_name(n, lane, &places.last().ok_or("output_belt: a stretch with no place")?.name, &end_name(n)?))
+    };
     let splitter_in = |side: &str, lane: usize| format!("the splitter's {side} input, {} lane", LANES[lane]);
     let splitter_out = |side: &str, lane: usize| format!("the splitter's {side} output, {} lane", LANES[lane]);
     // `receivingLine`: the side load of `sender` and the line it feeds on its receiving lane
@@ -396,22 +482,23 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
 
     let mut lines: Vec<LaneLine> = Vec::new();
     // the side belts: a drop tile, then the tiles to the tile each side-loads onto
-    let side_belt_of = |number: i64| -> Option<(usize, i64, i64, i64)> {
+    let side_belt_of = |number: i64| -> Option<(usize, i64, i64, i64, Option<&CurveDropTile>)> {
         if let Some(entry) = belt.side_belts.as_ref().and_then(|e| e.iter().find(|e| e.outputs.contains(&number))) {
-            return Some((lane_index(&entry.lane).ok()?, entry.tiles, entry.left_curves.unwrap_or(0), entry.right_curves.unwrap_or(0)));
+            return Some((lane_index(&entry.lane).ok()?, entry.tiles, entry.left_curves.unwrap_or(0), entry.right_curves.unwrap_or(0), entry.drop_tile.as_ref()));
         }
-        belt.side_belt.as_ref().map(|s| (lane_index(&s.lane).unwrap_or(usize::MAX), s.tiles, s.left_curves.unwrap_or(0), s.right_curves.unwrap_or(0)))
+        belt.side_belt.as_ref().map(|s| (lane_index(&s.lane).unwrap_or(usize::MAX), s.tiles, s.left_curves.unwrap_or(0), s.right_curves.unwrap_or(0), s.drop_tile.as_ref()))
     };
     let mut side_belts: Vec<SideBeltGeometry> = Vec::new();
     let copies: Vec<i64> = side_loads.iter().filter_map(|l| if let Sender::Copy(c) = l.sender { Some(c) } else { None }).collect();
     for copy in copies {
-        let Some((lane, tiles, left, right)) = side_belt_of(copy) else { continue };
+        let Some((lane, tiles, left, right, curve)) = side_belt_of(copy) else { continue };
         if lane == usize::MAX {
             return Err("output_belt: side_belt's lane".into());
         }
-        let length = plus(run_length(1, 0, 0), run_length(tiles - 1, left, right));
+        let drop_tile = drop_tile_lanes(curve)?;
+        let length = plus(drop_tile, run_length(tiles - 1, left, right));
         if !side_belts.iter().any(|s| s.number == copy) {
-            side_belts.push(SideBeltGeometry { number: copy, lane });
+            side_belts.push(SideBeltGeometry { number: copy, lane, drop_tile_end: drop_tile[lane], drop_tile: curve.cloned() });
         }
         let (k, line) = receiving_line(Sender::Copy(copy))?.expect("a copy that side-loads has its side load");
         for (l, &length) in length.iter().enumerate() {
@@ -428,6 +515,7 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
     }
     for (index, stretch) in stretches.iter().enumerate() {
         let n = index + 1;
+        let no_run_to_end = ends_at_drop_tile(n)?;
         for lane in 0..2 {
             let places = &stretch.places;
             for (i, place) in places.iter().enumerate() {
@@ -440,9 +528,10 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
                 } else {
                     Some(line_name(n, lane, &place.name, &end_name(n)?))
                 };
-                lines.push(LaneLine { name, length, feeds: next.into_iter().collect() });
+                let feeds = if no_run_to_end && i + 1 == places.len() { feeds_of_end(n, lane)? } else { next.into_iter().collect() };
+                lines.push(LaneLine { name, length, feeds });
             }
-            if stretch.end_kind != EndKind::None && !places.is_empty() {
+            if stretch.end_kind != EndKind::None && !places.is_empty() && !no_run_to_end {
                 let last = places.last().expect("a place");
                 lines.push(LaneLine {
                     name: line_name(n, lane, &last.name, &end_name(n)?),
@@ -482,12 +571,12 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
     }
 
     let side_belt = match &belt.side_belt {
-        Some(s) => Some(lane_index(&s.lane)?),
+        Some(s) => {
+            let lane = lane_index(&s.lane)?;
+            let drop_tile = drop_tile_lanes(s.drop_tile.as_ref())?;
+            Some(SideBeltGeometry { number: 0, lane, drop_tile_end: drop_tile[lane], drop_tile: s.drop_tile.clone() })
+        }
         None => None,
-    };
-    let last_line_of = |n: usize, lane: usize| -> Res<String> {
-        let places = &geometry_of(n)?.places;
-        Ok(line_name(n, lane, &places.last().ok_or("output_belt: a stretch with no place")?.name, &end_name(n)?))
     };
     let mut named_loads = Vec::new();
     for k in 0..side_loads.len() {
@@ -503,7 +592,7 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
     for (copy, stretch, lane, drop_tile) in drops {
         let name = format!("drop of copy {copy}");
         let index = geometry_of(stretch)?.places.iter().position(|p| p.name == name).map_or(-1, |i| i as i64);
-        named_drops.push(DropGeometry { copy, line: line_at(stretch, lane, index)?, drop_tile });
+        named_drops.push(DropGeometry { copy, line: line_at(stretch, lane, index)?, lane, drop_tile });
     }
     let mut named_ends = Vec::new();
     for n in infinite_ends {
@@ -566,13 +655,36 @@ struct Join {
     side_loads: Vec<LayoutSideLoad>,
     splitters: Vec<LayoutSplitter>,
     drops: Vec<(i64, String, i64)>,
+    /// The numbers of the drops that `drop_tile` puts at the edge of an entrance apart from its tunnel (`Ends::apart`)
+    apart: Vec<i64>,
     /// The lines of belts that end at an underground entrance that takes a side load or a drop, on both lanes
     entrances: Vec<(String, EntranceEnd)>,
     infinite_end_lines: Vec<String>,
 }
 
-/// `dropSpotOn` (join-rules.ts 60-64)
-fn drop_spot_on(tile: &DropTile) -> Res<i64> {
+/// `dropSpotOn` (join-rules.ts): the spot on the drop tile's lane `lane`, from the downstream end of that lane, or on an underground end
+/// from its downstream edge. The left lane of a left curve and the right lane of a right curve are the inner lanes
+fn drop_spot_on(tile: &DropTile, lane: usize) -> Res<i64> {
+    let tile = match tile {
+        DropTile::Curve(curve) => {
+            return match curve.curve.as_str() {
+                turn if turn == LANES[lane] => Ok(CURVE_INNER_DROP_SPOT),
+                "left" | "right" => Ok(CURVE_OUTER_DROP_SPOT),
+                other => Err(format!("output_belt: a drop tile's curve \"{other}\"")),
+            };
+        }
+        DropTile::InLine(in_line) => {
+            if in_line.belt != "straight" {
+                return Err(format!("output_belt: a drop tile's belt \"{}\"", in_line.belt));
+            }
+            return match in_line.inserter.as_str() {
+                "upstream" => Ok(TILE_MIDDLE - IN_LINE_DROP_OFFSET),
+                "downstream" => Ok(TILE_MIDDLE + IN_LINE_DROP_OFFSET),
+                other => Err(format!("output_belt: a drop tile's inserter \"{other}\" in line with a straight belt")),
+            };
+        }
+        DropTile::Underground(tile) => tile,
+    };
     let spot = match tile.inserter.as_str() {
         "beside" => TILE_MIDDLE,
         "upstream" => TILE_MIDDLE - IN_LINE_DROP_OFFSET,
@@ -581,10 +693,17 @@ fn drop_spot_on(tile: &DropTile) -> Res<i64> {
     };
     match tile.underground.as_str() {
         "entrance" => Ok(spot.max(TILE_MIDDLE)),
+        "exit" if tile.tunnel_tiles.is_some() => Err("output_belt: a drop tile's tunnel_tiles on an underground exit".into()),
         // recorded: 1/256 into the exit's half, not at its edge
         "exit" => Ok(spot.min(TILE_MIDDLE - 1)),
         other => Err(format!("output_belt: a drop tile's underground \"{other}\"")),
     }
+}
+
+/// Whether a drop on the tile makes its entrance stand apart from its tunnel; without `tunnel_tiles` it is one line with it
+fn drops_apart(tile: &DropTile) -> bool {
+    tile.underground().is_some_and(|tile| tile.underground == "entrance" && tile.inserter != "downstream"
+        && tile.tunnel_tiles.is_some_and(crate::output_belt::drop_splits_entrance))
 }
 
 /// The line of one lane of a stretch, and the other lane's line on the same belts
@@ -663,29 +782,29 @@ fn join_of(g: &Geometry) -> Res<Join> {
     };
     for load in &g.side_loads {
         let Sender::Copy(number) = load.sender else { continue };
-        let lane = match g.side_belts.iter().find(|s| s.number == number) {
-            Some(s) => s.lane,
-            None => match g.side_belt {
-                Some(lane) => lane,
-                None => continue,
-            },
+        let Some(side_belt) = g.side_belts.iter().find(|s| s.number == number).or(g.side_belt.as_ref()) else { continue };
+        let sender = lines.line(Some(&load.sender_lines[side_belt.lane]))?;
+        // the drop tile is the side belt's first tile: the rest of the line after it, and the spot from the downstream end of its lane
+        let spot = match &side_belt.drop_tile {
+            None => TILE_MIDDLE,
+            Some(curve) => drop_spot_on(&DropTile::Curve(curve.clone()), side_belt.lane)?,
         };
-        let sender = lines.line(Some(&load.sender_lines[lane]))?;
-        set_drop(number, lines.0[sender].id.clone(), lines.0[sender].length - STRAIGHT_TILE + TILE_MIDDLE);
+        set_drop(number, lines.0[sender].id.clone(), lines.0[sender].length - side_belt.drop_tile_end + spot);
     }
     for drop in &g.drops {
         let line = lines.line(drop.line.as_deref())?;
-        if drop.drop_tile.as_ref().is_some_and(|tile| tile.underground == "entrance") {
+        if drop.drop_tile.as_ref().and_then(DropTile::underground).is_some_and(|tile| tile.underground == "entrance") {
             for tile in both_lanes(&lines, &lines.0[line].id)? {
                 entrances.push((lines.0[tile].id.clone(), EntranceEnd::WholeTile));
             }
         }
         let spot = match &drop.drop_tile {
             None => TILE_MIDDLE,
-            Some(tile) => drop_spot_on(tile)?,
+            Some(tile) => drop_spot_on(tile, drop.lane)?,
         };
         set_drop(drop.copy, lines.0[line].id.clone(), spot);
     }
+    let apart = g.drops.iter().filter(|drop| drop.drop_tile.as_ref().is_some_and(drops_apart)).map(|drop| drop.copy).collect();
     let pair = |kind: &str, side: &str| [0, 1].map(|lane| format!("the splitter's {side} {kind}, {} lane", LANES[lane]));
     let splitters = g
         .splitter
@@ -697,7 +816,7 @@ fn join_of(g: &Geometry) -> Res<Join> {
             output_priority,
         })
         .collect();
-    Ok(Join { lines: lines.0, side_loads, splitters, drops, entrances, infinite_end_lines })
+    Ok(Join { lines: lines.0, side_loads, splitters, drops, apart, entrances, infinite_end_lines })
 }
 
 /// join-rules.ts `SIDE_LOAD_POINT`: the point on the receiving line, or None where the hood shuts the lane
@@ -820,7 +939,8 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
     let splits = (0..lines.len())
         .map(|l| if lines[l].feeds.is_none() && lines[l].splitter_input.is_none() { layout.split_places(l) } else { None })
         .collect();
-    let ends = crate::output_belt::Ends { loaders: loaders.clone(), splits, ..Default::default() };
+    let apart = drops.iter().filter(|&&(at, line, spot)| join.apart.contains(&at) || layout.drops_apart(line, spot)).map(|drop| drop.0).collect();
+    let ends = crate::output_belt::Ends { loaders: loaders.clone(), splits, apart, ..Default::default() };
     for l in 0..lines.len() {
         if lines[l].splitter_input.is_some() {
             lines[l].cut = crate::output_belt::cut_before(&lines, &drops, &entrances, l);
@@ -1590,7 +1710,7 @@ fn join_of_graph(graph: &OutputLinesGraph, components: &[usize], keep: &[usize],
         .collect::<Res<Vec<_>>>()?;
     let drops = graph.drops.iter().enumerate().filter(|(_, d)| kept(&d.line)).map(|(at, d)| (number_of(d.inserter, d.copy, at), d.line.clone(), d.spot)).collect();
     let infinite_end_lines = lines.iter().filter(|l| l.end == Some(End::Loader)).map(|l| l.id.clone()).collect();
-    Ok(Join { lines, side_loads, splitters, drops, entrances: vec![], infinite_end_lines })
+    Ok(Join { lines, side_loads, splitters, drops, apart: vec![], entrances: vec![], infinite_end_lines })
 }
 
 /// Replay includes every observed line, including components that carry only a scripted stream.
@@ -1608,6 +1728,10 @@ pub(crate) fn replay_output_lines(graph: &OutputLinesGraph) -> Res<(OutputBelt, 
 mod entrance_tests;
 
 #[cfg(test)]
+#[path = "output_belt_tunnel_tests.rs"]
+mod tunnel_tests;
+
+#[cfg(test)]
 #[path = "output_belt_form_tests.rs"]
 mod form_tests;
 
@@ -1622,6 +1746,10 @@ mod model_tests;
 #[cfg(test)]
 #[path = "output_belt_join_cells_tests.rs"]
 mod join_cells_tests;
+
+#[cfg(test)]
+#[path = "output_belt_drop_tile_tests.rs"]
+mod drop_tile_tests;
 
 #[path = "output_swing_limit.rs"]
 pub(crate) mod swing_limit;

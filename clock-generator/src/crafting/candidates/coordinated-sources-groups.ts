@@ -1,6 +1,8 @@
 import { planningPeriodOf, type PlanningOverrides } from '../../config/planning-period';
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
+import { itemLabel } from '../../data/item-ref';
+import { Entity, type ReadableEntityRegistry } from '../../entities';
 import type { OpenRange } from '../../data-types';
 import { EntityRouteError, type AlwaysOnReason, type AlwaysOnReasons } from '../clock/enable-control-router';
 import type { SerializableClockWindows } from '../clock/clock';
@@ -8,7 +10,7 @@ import { BlueprintGenerationResult } from '../plan/unclocked-run-types';
 import { UnclockedRun, unclockedRun } from '../plan/unclocked-run-build';
 import type { AsBuiltRun } from '../trial/trial-as-built';
 import type { DisturbanceTrialVerdict } from '../trial/disturbance-trial';
-import type { MarginFailure } from './round-robin-polling';
+import type { MarginFailure } from './finished-clock';
 import type { CoordinatedSourcesPart } from './coordinated-sources-parts';
 import type { EnableControl, SourceControl } from '../clock/strategy-catalog';
 import { CodedError, reasonOf, type MakerReason } from '../run-log/maker-log';
@@ -92,6 +94,10 @@ export interface GroupedInserter {
     id: string;
     source: string;
     sink: string;
+}
+
+export function groupedInsertersOf(registry: ReadableEntityRegistry): GroupedInserter[] {
+    return registry.getAll().filter(Entity.isInserter).map(it => ({ id: it.entity_id.id, source: it.source.entity_id.id, sink: it.sink.entity_id.id }));
 }
 
 
@@ -198,6 +204,13 @@ export function sourceControlsOf(
         }
         return { source: group.source, entities };
     });
+}
+
+
+/** The clock of a choice of each group, with the clock and the strategy each source has from it */
+export function withSources(config: Config, result: BlueprintGenerationResult, groups: readonly PartGroup[], chosen: ReadonlyMap<string, number>, logger: Logger): BlueprintGenerationResult {
+    return { ...result, coordinated_sources: { parts: Object.fromEntries(groups.map(group => [group.source, partName(group.choices[chosen.get(group.source)!].parts[0])])),
+        sources: sourceControlsOf(groups, chosen, result.always_on_reasons ?? {}, logger, itemLabel(config.setpoint.item)) } };
 }
 
 

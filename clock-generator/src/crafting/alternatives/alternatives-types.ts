@@ -300,7 +300,7 @@ export interface AlternativeDefinition {
     /** The effective LCM the smaller Time-Study clock was planned at. */
     repeat_lcm?: number;
     /** An existing listing being rechecked with tighter windows. */
-    tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "description" | "strategy">;
+    tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "strategy"> & Partial<Pick<TightenSelectedInput, "description">>;
     /** An edit outside the ordinary tightening proposals must also keep its circuit cost when windows merge. */
     keep_merge_cost?: true;
     /** Refuses a merge of close windows that passed every other check */

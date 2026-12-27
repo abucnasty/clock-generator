@@ -75,8 +75,13 @@ when `DROP_TIMING_RUNS` names it. Their recordings also hold, for each scenario 
 - the stacks a script took from a standing queue, with their ticks;
 - for a scenario watched for 5,000 ticks no stacks, only the ticks in which the hand emptied.
 
-`landing.test.ts` reads them without Factorio and without the simulator, which uses the rule for one line. Places are in 1/256 tile, 64 to a stack,
+`landing.test.ts` reads them without Factorio and without the simulator, which uses the rule for one line except at an underground
+entrance with a tunnel of two tiles or more. `two-line-ticks.test.ts` writes the ticks there for the core's test. Places are in 1/256 tile, 64 to a stack,
 32 to a tick of the turbo belt; 0 is the drop spot, minus is behind it.
+
+`drop-tiles.test.ts` imports blueprints of a drop onto each lane of a left and a right curve and in line onto a straight belt
+from upstream and from downstream, and compares the length of the drop's line and its spot with `bends-turbo`, `lanes-turbo`
+and `stack-4` here (the first stack's position plus 32).
 
 **One transport line.** On new belts every tile starts as a line of its own. The game joins them later, at uneven times, and splits a lane again near a
 tile that takes drops or a side load (see ["Where a lane is split"](../../../../docs/belt-drop/timing.md#where-a-lane-is-split)).

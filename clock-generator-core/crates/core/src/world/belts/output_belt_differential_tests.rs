@@ -124,6 +124,17 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
         closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops,
         ends: Ends { loaders, splits, ..Ends::default() }, hands: Default::default(),
     };
+    // on every second belt, some drops at the front of a line that feeds another one land as at an entrance apart from its tunnel
+    if rng.0 % 2 == 0 {
+        let mut apart = vec![];
+        for k in 0..belt.drops.len() {
+            if belt.lines[belt.drops[k].1].feeds.is_some() && (k as u64 + rng.0 / 2) % 3 < 2 {
+                belt.drops[k].2 = 0;
+                apart.push(belt.drops[k].0);
+            }
+        }
+        belt.ends.apart = apart.into();
+    }
     let named: Vec<_> = (0..belt.drops.len()).map(|l| (l, 10 + l as u64, l as i64)).collect();
     for &(l, _, _) in &named {
         belt.hands.add_drop(l, 1 + l as i64 / 2);
@@ -132,6 +143,16 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
         belt.record_evidence(&named);
     }
     belt
+}
+
+/// The random belts have drops at an edge, with side loads and other drops on the same lane and behind a shut end
+#[test]
+fn some_random_belts_drop_at_an_edge() {
+    let belts: Vec<_> = (1..=256).map(|seed| random_belt(&mut Rng(seed * 0x9e37_79b9), (seed % 4) as i64, false)).filter(|belt| !belt.ends.apart.is_empty()).collect();
+    assert!(belts.len() > 80, "{}", belts.len());
+    let shut = |belt: &&OutputBelt| belt.ends.loaders.iter().any(|&l| belt.lines[l].end == End::Shut);
+    let sides = |belt: &&OutputBelt| belt.lines.iter().any(|line| line.side.is_some());
+    assert!(belts.iter().filter(shut).filter(sides).count() > 20);
 }
 
 fn assert_same(belt: &OutputBelt, oracle: &OutputBelt, seed: u64) {

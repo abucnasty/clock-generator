@@ -124,6 +124,7 @@ describe("the light entry", () => {
             "crafting/search/index.ts",
             "crafting/search/models/ordinary.ts",
             "crafting/search/ordinary/gates.ts",
+            "crafting/search/ordinary/neighbour-clocks.ts",
             "crafting/search/ordinary/planner.ts",
             "crafting/search/ordinary/resume.ts",
             "crafting/search/ordinary/selected-check.ts",

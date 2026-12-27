@@ -1,6 +1,6 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation } from "../search/node-host";
-import { CHECK_SELECTED_MAKER, ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking, type PreferenceModel } from "../search";
+import { CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER, ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking, type PreferenceModel } from "../search";
 /**
  * The staged generation (Node only): one headless entry for tests, blasts, the record, pricing and experiments.
  *
@@ -413,7 +413,7 @@ function stageCosts(found: StagedResult, improved: StagedResult) {
     let repeated_find = 0;
     let tightening = 0;
     for (const row of improved.ledger.rows) {
-        if (row.maker === "tighten-selected") tightening += row.ticks;
+        if (row.maker === "tighten-selected" || row.maker === NEIGHBOUR_CLOCKS_MAKER) tightening += row.ticks;
         else if (row.maker === CHECK_SELECTED_MAKER)
             repeated_find += Math.min(row.ticks, checked_again.find(it => it.layer === row.layer && it.pass === row.pass)?.ticks ?? 0);
         else if (attempted.some(it => it.layer === row.layer && it.pass === row.pass

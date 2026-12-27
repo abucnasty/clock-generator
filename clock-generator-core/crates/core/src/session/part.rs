@@ -220,8 +220,8 @@ impl Parts {
         };
         match kind.as_str() {
             "prepare" => {
-                let (world, _) = self.built()?;
-                Ok(json!(crate::run::prepare(world)?))
+                let (world, labels) = self.built()?;
+                Ok(json!(crate::run::prepare(world, labels)?))
             }
             "fill" => {
                 let (world, labels) = self.built()?;

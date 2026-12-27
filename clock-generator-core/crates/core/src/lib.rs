@@ -79,13 +79,13 @@ pub mod output_belt {
         End, Ends, GAP, JoinLine, JoinSplitter, JoinStack, LOADER_TAKE_POSITION, OutputBelt,
         SPLITTER_LANE_LENGTH, STEP,
     };
-    pub(crate) use crate::world::belts::output_belt::{EntranceEnd, Layout, NO_CUT, cut_before};
+    pub(crate) use crate::world::belts::output_belt::{EntranceEnd, Layout, NO_CUT, cut_before, drop_splits_entrance};
 }
 pub mod output_belt_config {
     pub(crate) use crate::build::output_belt::{line_events, lines_member};
     pub use crate::build::output_belt::{
-        DropStatus, DropTile, Installed, Outcome, Point, Section, SideBelt, SideBeltOf, SideLoadConfig, SplitterConfig, Status,
-        Stretch, graph_copies_refused, install_copies, install_one_copy, judged_window, preflight, preflight_text, rule_word, section_of,
+        CurveDropTile, DropStatus, DropTile, InLineDropTile, Installed, Outcome, Point, Section, SideBelt, SideBeltOf, SideLoadConfig, SplitterConfig, Status,
+        Stretch, UndergroundDropTile, graph_copies_refused, install_copies, install_one_copy, judged_window, preflight, preflight_text, rule_word, section_of,
     };
 }
 pub mod output_belt_hands {

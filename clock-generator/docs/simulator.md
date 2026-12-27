@@ -315,14 +315,20 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
 
 #### What stays different in a drop onto a belt
 
-- The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line, and
-  the simulator uses it for every drop. Only close stacks on the output belt move as in split lines (see below).
+- The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line. The
+  simulator uses it for every drop but one: a drop from beside or from upstream onto an underground entrance with a
+  longer tunnel (see the next point). Only close stacks on the output belt move as in split lines (see below).
   On a new belt the tiles are not joined yet. Later the game splits a lane again near a
-  tile that takes drops or a side load. An underground entrance with a tunnel of two to four tiles ends up apart
-  from its tunnel when an inserter keeps dropping onto it from beside or from upstream. With a tunnel of one tile this
-  happens when a second inserter drops onto the same lane, on the second or third belt before the entrance (recorded
-  from beside). A hand at the entrance then drops at `0,1,3,5` where the simulator's drops at `0,1,2,4`. The recordings
-  do not show what sets the tick in which the game joins or splits a lane.
+  tile that takes drops or a side load. The recordings do not show what sets the tick in which the game joins or
+  splits a lane.
+- An underground entrance ends up apart from its tunnel when an inserter keeps dropping onto it from beside or from
+  upstream and the tunnel has two tiles or more. A hand then drops at `0,1,3,5`, not at `0,1,2,4`. The output belt does
+  the same where it knows the length of the tunnel: from an imported blueprint, or from `tunnel_tiles` in `drop_tile`.
+  This split is recorded for tunnels of 2, 3, 4, 6, 8 and 9 tiles. For 5, 7 and 10 tiles the simulator assumes it. In
+  the game the split came 71 to 577 ticks after the first drop. The simulator has it from the start.
+- With a tunnel of one tile, the entrance ends up apart from it when a second inserter drops onto the same lane, on the
+  second or third belt before the entrance (recorded from beside). The simulator does not have this: its hand at the
+  entrance drops at `0,1,2,4`.
 - Two stacks can stand closer than a quarter tile. On the output belt the simulator moves them apart as in the game, and
   a stack can go back for that. It does this only on lanes whose split places are known. Every other lane moves line by
   line, where no stack goes back, so it can hold one stack more than in the game.
@@ -520,7 +526,18 @@ lithium plate build under the Coordinated Sources clock 660fda31 (Factorio 2.1.2
 side-loads onto its row's line. Five of its 58 hands a period go down 0, 1, 3 and 5 ticks after the first: the pair
 stands full to the drop spot, held at the side load by the plates of furnaces 3 and 5, and moves on a stack every 2 ticks
 from the hand's first stack. With the drops of furnaces 3 and 5 on the middle of their tiles, those plates stand a tick
-earlier at the side load and the run had no hand late.
+earlier at the side load and the run had no hand late. `tunnel_tiles` in `drop_tile` gives the tiles between an entrance
+and its exit. Without it the hand drops at `0,1,2,4`.
+
+An output inserter that drops onto a belt curve (`drop_tile` with `curve`, on a point or on a side belt) has its drop spot
+in the middle of the curve's lane: 53 from the downstream edge on the inner lane (106 long), and 147 from it on the outer
+lane (295 long). The lane decides, not where the inserter stands: the left lane of a left curve and the right lane of a
+right curve are the inner lanes. In line with a straight belt (`drop_tile` with `belt`), the spot is 77 from the downstream
+edge of the tile where the inserter is upstream, and 179 where it is downstream. On an empty turbo lane that flows on, the
+first stack lands a step of 32 past the spot, and the four stacks go down at ticks 0, 1, 2 and 4 (`bends-turbo`,
+`lanes-turbo` and `stack-1` to `stack-4` of
+[the belt drop timing family](../tests/game/mechanics/belt-drop-timing/README.md)). Not recorded: a long-handed inserter
+downstream of a straight belt that flows on.
 
 A config whose section is of one copy (each number an output inserter of the config's own build) has its output belt in
 every run of a clock's windows (`runClockOnBuild`), from the run's start, also a run seeded from a recording. A section of
@@ -718,7 +735,10 @@ Since 0.20.0 a car, a tank, a cargo wagon and a rocket silo are chests of mixed 
 - **A container used as a hub** (since 0.20.0). While the build warms up, an inserter that takes an item from a car, a
   tank, a wagon or a silo that the build fills waits until the container holds as much of that item as it can, not until
   it is full of every item: a wagon that machines both fill and empty, as in a smelting chain around one wagon, is full of
-  its later items only once its earlier ones have been taken.
+  its later items only once its earlier ones have been taken. A rocket silo can stop the generation: its items leave no
+  room for the one item that a machine still needs and gets only from this silo. The simulator stops it only when the
+  whole state of the build has come back and nothing left the silo in between. A build that is only slow goes on. The
+  error names the items in the silo, the machine and the missing item.
 - **A product that leaves through a container** (since 0.20.0). Where the inserters that take the target product out of
   its machine all put it into one car, tank, wagon, silo or buffer chest, and other inserters take it from there onto a
   belt or into a chest, those inserters are the build's output: they get the output swings, the rate and the windows of

@@ -24,8 +24,17 @@ pub struct DropHand {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct OutputHand {
     pub arrival: i64,
+    /// Only of a drop at the edge of an entrance apart from its tunnel (`Ends::apart`): the ticks from the first try to the last stack where
+    /// nothing is in the hand's way. Every other hand has the span of one line, which its stacks give (output-belt-run.ts `freeSpanOf`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub free_span: Option<i64>,
     pub last: i64,
     pub stacks: i64,
+}
+
+/// `OutputHand::free_span` of a hand of `stacks`: the first two in a row, then one every two ticks, from the third a tick later than on one line
+fn free_span_apart(stacks: i64) -> i64 {
+    if stacks < 3 { stacks - 1 } else { 2 * stacks - 3 }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -136,9 +145,26 @@ pub struct Evidence {
     pub(crate) held_now: std::collections::HashSet<i64>,
     /// The records first held in this tick, with the line the stack stood on
     pub(crate) new_holds: Vec<(usize, usize)>,
+    /// The stacks of drops of `Ends::apart` that still stand nearer than GAP behind the one ahead
+    pub(crate) settling: Vec<Settling>,
+}
+
+/// A stack put down at an entrance's edge less than GAP behind the one ahead: it waits there until that gap is GAP. Both by id, with the drop's
+/// line. No other stack comes between them, and edges stand further apart than GAP, so the one ahead does not settle too
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Settling {
+    pub stack: i64,
+    pub ahead: i64,
+    pub line: usize,
 }
 
 impl Evidence {
+    /// Whether a stack that moves less than a step in this tick only settles: the one ahead, which moved before it, went a full step. Where
+    /// that one moved less it is a hold
+    pub(crate) fn settles(&self, id: i64) -> bool {
+        self.settling.iter().any(|s| s.stack == id && !self.held_now.contains(&s.ahead))
+    }
+
     pub(crate) fn continuation_clone_bytes(&self, stacks_placed: usize) -> usize {
         use crate::world::clone_bytes::slice_bytes;
         let buckets = super::super::clone_bytes::hash_buckets(stacks_placed);
@@ -148,7 +174,7 @@ impl Evidence {
         std::mem::size_of::<Self>() + slice_bytes(&self.records)
             + self.records.iter().map(|record| slice_bytes(&record.stacks)).sum::<usize>()
             + slice_bytes(&self.named) + slice_bytes(&self.merge_ahead) + slice_bytes(&self.terminal_of)
-            + slice_bytes(&self.put_owner) + slice_bytes(&self.new_holds) + maps
+            + slice_bytes(&self.put_owner) + slice_bytes(&self.new_holds) + slice_bytes(&self.settling) + maps
     }
 
     /// Stack `k` of record `r` made its last merge (or, with none on its way, was put down) in tick `tick` onto `line`
@@ -193,14 +219,14 @@ impl Hands {
     }
 
     /// `tryPlace` after a stack is down: `held` the hand's quantity before the stack leaves it, `stack` the lane's stack
-    /// size; where it is no more than that, the hand is done
-    pub fn placed(&mut self, traffic: usize, tick: i64, held: f64, stack: f64) {
+    /// size; where it is no more than that, the hand is done. `apart`: of a drop of `Ends::apart`
+    pub fn placed(&mut self, traffic: usize, tick: i64, held: f64, stack: f64, apart: bool) {
         let d = self.drop_of(traffic);
         d.stacks += 1;
         d.last = tick;
         if held <= stack {
             d.in_hand = false;
-            let (copy, hand) = (d.copy, OutputHand { arrival: d.arrival, last: d.last, stacks: d.stacks });
+            let (copy, hand) = (d.copy, OutputHand { arrival: d.arrival, free_span: apart.then(|| free_span_apart(d.stacks)), last: d.last, stacks: d.stacks });
             match self.done.iter_mut().find(|(c, _)| *c == copy) {
                 Some((_, hands)) => hands.push(hand),
                 None => self.done.push((copy, vec![hand])),
@@ -208,7 +234,7 @@ impl Hands {
         }
     }
 
-    /// The copies member's `output_belt`: `{hands: [[copy, [{arrival, last, stacks}, ...]], ...]}`
+    /// The copies member's `output_belt`: `{hands: [[copy, [{arrival, free_span?, last, stacks}, ...]], ...]}`
     pub(crate) fn member(&self) -> impl Serialize + '_ {
         #[derive(Serialize)]
         struct Member<H> {
@@ -230,15 +256,15 @@ mod tests {
         h.add_drop(3, 2);
         for (tick, held) in [(10, 16.0), (11, 12.0), (12, 8.0)] {
             h.arrive(3, tick);
-            h.placed(3, tick, held, 4.0);
+            h.placed(3, tick, held, 4.0, false);
         }
         h.arrive(3, 13);
         assert!(h.done.is_empty());
         h.arrive(3, 14);
-        h.placed(3, 14, 4.0, 4.0);
-        assert_eq!(h.done, vec![(2, vec![OutputHand { arrival: 10, last: 14, stacks: 4 }])]);
+        h.placed(3, 14, 4.0, 4.0, false);
+        assert_eq!(h.done, vec![(2, vec![OutputHand { arrival: 10, free_span: None, last: 14, stacks: 4 }])]);
         h.arrive(3, 30);
-        h.placed(3, 30, 3.0, 4.0);
-        assert_eq!(h.done[0].1[1], OutputHand { arrival: 30, last: 30, stacks: 1 });
+        h.placed(3, 30, 3.0, 4.0, false);
+        assert_eq!(h.done[0].1[1], OutputHand { arrival: 30, free_span: None, last: 30, stacks: 1 });
     }
 }

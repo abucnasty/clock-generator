@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
 import { config_paths } from "./config-paths";
+import { withConfigFormat } from "./format";
+import { withoutPastedBuild } from "./pasted-build";
+import { canonicalRate } from "./setpoint-rate";
 import { OutputBelt, outputBeltGeometry, outputBeltProblems, streamPhase } from "./output-belt";
+import type { DropTile } from "./drop-tile";
 import { outputBeltJoinOf } from "../entities/belt/join/output-belt-join";
 import { automationRow } from "../test-data/automation-row";
 
@@ -259,6 +263,43 @@ describe("the shape checks the derivation needs", () => {
         twice.stretches[2].points[1].splitter_input = "right";
         expect(problems(twice)).toEqual(["output_belt.stretches.2.points.1: The splitter's right input is stated twice (stretches 2 and 3). "
             + "State one stretch for each input and each output."]);
+    });
+});
+
+describe("the length of the tunnel at a drop tile", () => {
+    const at = (tile: object) => {
+        const belt = copyOf();
+        belt.stretches[1].points[1].drop_tile = tile as DropTile;
+        return belt;
+    };
+
+    it("is accepted for an entrance, from 0 on, wherever the inserter stands", () => {
+        for (const inserter of ["beside", "upstream", "downstream"]) {
+            for (const tunnel_tiles of [0, 2, 10]) expect(problems(at({ underground: "entrance", inserter, tunnel_tiles }))).toEqual([]);
+        }
+    });
+
+    it("is refused for an exit", () => {
+        expect(problems(at({ underground: "exit", inserter: "beside", tunnel_tiles: 2 }))).toEqual(["output_belt.stretches.1.points.1: "
+            + "`tunnel_tiles` is the number of tiles between an underground entrance and its exit: state it with an `underground` of \"entrance\" only."]);
+    });
+
+    it("is refused when negative or not whole", () => {
+        for (const [tunnel_tiles, words] of [[-1, "Too small: expected number to be >=0"], [2.5, "Invalid input: expected int, received number"]] as const) {
+            expect(problems(at({ underground: "entrance", inserter: "beside", tunnel_tiles }))).toEqual([`output_belt.stretches.1.points.1.drop_tile.tunnel_tiles: ${words}`]);
+        }
+    });
+
+    it("is not written into a config without it: a config that is saved, exported, shared or stored again keeps its bytes", () => {
+        const config = ConfigSchema.parse(withBelt(at({ underground: "entrance", inserter: "beside" })));
+        const text = JSON.stringify(config);
+        expect(text).toContain('"drop_tile":{"underground":"entrance","inserter":"beside"}');
+        expect(JSON.stringify(ConfigSchema.parse(JSON.parse(text)))).toBe(text);
+        const stored = withoutPastedBuild(canonicalRate(config));
+        for (const written of [canonicalRate(config), stored, withConfigFormat(config)]) {
+            expect(JSON.stringify(written.output_belt)).toBe(JSON.stringify(config.output_belt));
+            expect(JSON.stringify(written)).not.toContain("tunnel_tiles");
+        }
     });
 });
 
@@ -761,3 +802,79 @@ describe("the output belt of the logistic science 240 sample", () => {
 });
 
 const copySpacing = (config: { setpoint: { copy_offset?: { x: number; y: number } } }) => Math.abs(config.setpoint.copy_offset!.x) + Math.abs(config.setpoint.copy_offset!.y);
+
+describe("a drop tile that is a curve or a straight belt in line with the inserter", () => {
+    /** The three examples, each with what the schema asks besides: the copy spacing and the output inserters of a copy */
+    const EXAMPLES: { belt: OutputBelt; spots: [number, string, number][] }[] = [
+        { belt: { stretches: [
+            { points: [{ drop: 1, lane: "right", drop_tile: { curve: "left" } }, { tiles: 4 }] },
+            { points: [{ side_load: { stretch: 1 }, lane: "left", layout: "side-straight" }, { tiles: 10, lane_end: { kind: "infinite" } }] },
+        ] }, spots: [[1, "stretch 1 right lane: the tile of the drop of copy 1", 147]] },
+        { belt: { side_belt: { lane: "right", tiles: 1, drop_tile: { curve: "right" } },
+            stretches: [{ points: [{ side_load: [1, 2, 3], lane: "right", layout: "side-straight" }, { tiles: 10, lane_end: { kind: "infinite" } }] }] },
+        spots: [1, 2, 3].map(copy => [copy, `side belt of copy ${copy} right lane`, 53] as [number, string, number]) },
+        { belt: { stretches: [
+            { points: [{ drop: 1, lane: "right", drop_tile: { belt: "straight", inserter: "upstream" } }, { tiles: 12, lane_end: { kind: "infinite" } }] },
+        ] }, spots: [[1, "stretch 1 right lane: the tile of the drop of copy 1", 77]] },
+    ];
+    const ROW = { x: 9, y: 0 };
+    const PARSED_SAMPLE_BELT = '{"side_belt":{"lane":"right","tiles":2,"left_curves":1},"stretches":[{"points":[{"side_load":[1,2,3,4],"lane":"right","layout":"side-exit"},{"tiles":2,"right_curves":1}]},{"points":[{"side_load":{"stretch":1},"lane":"left","layout":"side-entrance"},{"tiles":7,"lane":"right","drop":5},{"tiles":11,"left_curves":1,"right_curves":1,"side_load":[6,7,8],"lane":"right","layout":"side-exit"},{"tiles":16,"splitter_input":"right"}]},{"points":[{"lane":"left","drop":9},{"tiles":16,"left_curves":1,"right_curves":3,"splitter_input":"left"}]},{"points":[{"splitter_output":"right"},{"tiles":1,"side_load":{"stretch":5},"lane":"right","layout":"side-straight"},{"tiles":2,"lane_end":{"kind":"infinite"}}]},{"points":[{"splitter_output":"left"},{"tiles":12,"left_curves":5}]}],"splitter":{"input_priority":"right","output_priority":"right"}}';
+
+    it.each(EXAMPLES.map((example, index) => [index + 1, example] as const))("example %i passes the checks and the schema, and has the recorded spots", (_, { belt, spots }) => {
+        expect(outputBeltProblems(belt, ROW, 1)).toEqual([]);
+        expect(problems(belt, config => { config.setpoint.copy_offset = ROW; })).toEqual([]);
+        const join = outputBeltJoinOf(outputBeltGeometry(belt, 9));
+        expect([...join.drops].map(([number, drop]) => [number, drop.line, drop.spot])).toEqual(spots);
+    });
+
+    it("parses and writes a config without `drop_tile` as before", () => {
+        const config = ConfigSchema.parse(sampleText());
+        const text = JSON.stringify(config);
+        expect(text).not.toContain("drop_tile");
+        expect(JSON.stringify(ConfigSchema.parse(JSON.parse(text)))).toBe(text);
+        // the bytes that the parse wrote before a drop tile could be a curve or a straight belt in line
+        expect(JSON.stringify(config.output_belt)).toBe(PARSED_SAMPLE_BELT);
+    });
+
+    const onPoint = (tile: unknown, drop = true) => ({ stretches: [{ points: [
+        { ...(drop ? { drop: 1 } : { side_load: [1], layout: "side-straight", drop_tile: tile }), lane: "right", ...(drop && { drop_tile: tile }) },
+        { tiles: 4, lane_end: { kind: "infinite" } },
+    ] }], ...(!drop && { side_belt: { lane: "right", tiles: 1 } }) });
+    const onSideBelt = (tile: unknown, entry: boolean) => ({
+        ...(entry ? { side_belt: { lane: "right", tiles: 1 }, side_belts: [{ outputs: [1], lane: "right", tiles: 2, drop_tile: tile }] }
+            : { side_belt: { lane: "right", tiles: 2, drop_tile: tile } }),
+        stretches: [{ points: [{ side_load: [1], lane: "right", layout: "side-straight" }, { tiles: 4, lane_end: { kind: "infinite" } }] }],
+    });
+    const ONE_FORM = "State one of `underground`, `curve` and `belt` in `drop_tile`.";
+
+    it("refuses each wrong combination with its message", () => {
+        expect(problems(onPoint({ curve: "left" }, false))).toEqual(["output_belt.stretches.0.points.0: "
+            + "`drop_tile` is the tile that a copy's output inserter drops onto. State it with `drop` or on a side belt only."]);
+        expect(problems(onPoint({ curve: "left", belt: "straight", inserter: "upstream" }))).toEqual([`output_belt.stretches.0.points.0.drop_tile: ${ONE_FORM}`]);
+        expect(problems(onPoint({ underground: "entrance", inserter: "beside", curve: "right" }))).toEqual([`output_belt.stretches.0.points.0.drop_tile: ${ONE_FORM}`]);
+        expect(problems(onPoint({ inserter: "upstream" }))).toEqual([`output_belt.stretches.0.points.0.drop_tile: ${ONE_FORM}`]);
+        expect(problems(onPoint({}))).toEqual([`output_belt.stretches.0.points.0.drop_tile: ${ONE_FORM}`]);
+        expect(problems(onPoint({ curve: "left", inserter: "upstream" }))).toEqual(["output_belt.stretches.0.points.0.drop_tile: Unrecognized key: \"inserter\""]);
+        expect(problems(onPoint({ belt: "straight", inserter: "beside" }))).toEqual(["output_belt.stretches.0.points.0.drop_tile.inserter: "
+            + "Invalid option: expected one of \"upstream\"|\"downstream\""]);
+        expect(problems(onPoint({ curve: "left", tunnel_tiles: 2 }))).toEqual(["output_belt.stretches.0.points.0.drop_tile: Unrecognized key: \"tunnel_tiles\""]);
+        for (const entry of [false, true]) {
+            const at = entry ? "output_belt.side_belts.0.drop_tile" : "output_belt.side_belt.drop_tile";
+            // the side belt's form is `curve` alone: the schema's own words for the curve it misses and the keys it does not know
+            const no_curve = `${at}.curve: Invalid option: expected one of "left"|"right"`;
+            expect(problems(onSideBelt({ underground: "exit", inserter: "beside" }, entry))).toEqual([no_curve, `${at}: Unrecognized keys: "underground", "inserter"`]);
+            expect(problems(onSideBelt({ belt: "straight", inserter: "upstream" }, entry))).toEqual([no_curve, `${at}: Unrecognized keys: "belt", "inserter"`]);
+            expect(problems(onSideBelt({ curve: "left" }, entry))).toEqual([]);
+        }
+    });
+
+    it("keeps the words of every message of the underground form", () => {
+        const at = (tile: unknown) => ({ stretches: [{ points: [{ drop: 1, lane: "right", drop_tile: tile }, { tiles: 4, lane_end: { kind: "infinite" } }] }] });
+        expect(problems(at({ underground: "middle", inserter: "beside" }))).toEqual(["output_belt.stretches.0.points.0.drop_tile.underground: "
+            + "Invalid option: expected one of \"entrance\"|\"exit\""]);
+        expect(problems(at({ underground: "entrance" }))).toEqual(["output_belt.stretches.0.points.0.drop_tile.inserter: "
+            + "Invalid option: expected one of \"beside\"|\"upstream\"|\"downstream\""]);
+        expect(problems(at({ underground: "entrance", inserter: "beside", lane: "left" }))).toEqual(["output_belt.stretches.0.points.0.drop_tile: Unrecognized key: \"lane\""]);
+        expect(problems(at("entrance"))).toEqual(["output_belt.stretches.0.points.0.drop_tile: Invalid input: expected object, received string"]);
+    });
+});

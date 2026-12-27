@@ -1,6 +1,6 @@
 import { completeProofs, ticketOf, withEvidence } from './workerEvidence';
 import { verifyComparison, type KeplerOpen } from './keplerSession';
-import type { KeplerRequest, CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
+import type { KeplerRequest, CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskCompletedResponse, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
 import { buildKeyOf, canonicalRate, isItemRef, Option, outputLineFallbackFact, withoutPastedBuild } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
@@ -600,6 +600,7 @@ function handleTask(request: TaskRequest): Promise<void> {
             // the per-branch clock is made from the parts of the runs before it, not from the context
             const onNotMade = (clock: NotMadeClock) => not_made.push(clock);
             const cuts: ConfirmationCutEvent[] = [];
+            let sources_end: TaskCompletedResponse['sourcesEnd'];
             const smaller_options = smallerTimeStudyAllowance === undefined && listedIds === undefined && find_context === undefined ? undefined : {
                 ...(smallerTimeStudyAllowance !== undefined && { allowance: smallerTimeStudyAllowance }),
                 find_context,
@@ -608,7 +609,7 @@ function handleTask(request: TaskRequest): Promise<void> {
             const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
                 ? { run: clock_generator.runRegionLayerTask(given, regionLayer, { ...options, onNotMade }, assessedSignatures) }
                 : coordinatedSources !== undefined
-                    ? { run: clock_generator.runCoordinatedSourcesTask(given, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
+                    ? { run: clock_generator.runCoordinatedSourcesTask(given, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions, end => { sources_end = end; }) }
                     // a search of the stage of searches is cut against the stable clock on offer when the stage started
                     : clock_generator.runClockAlternativeTaskWithParts(given, context, taskId, { ...options, onNotMade,
                         ...(request.finding && { search_stage: 'find' as const }),
@@ -623,7 +624,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                 ...(smaller_time_study.composition_parts !== undefined && { compositionParts: smaller_time_study.composition_parts }),
             };
             return { type: 'task-completed', runId, taskId, run: toRunView(run, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView), ...(reportCuts && { cuts }),
-                ...(composition_parts !== undefined && { compositionParts: composition_parts }),
+                ...(composition_parts !== undefined && { compositionParts: composition_parts }), ...(sources_end && { sourcesEnd: sources_end }),
                 ...(smaller_time_study_view !== undefined && { smallerTimeStudy: smaller_time_study_view }),
                 ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
         });
@@ -649,6 +650,11 @@ function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-
         return { type: 'task-completed', runId, taskId: clock_generator.TIGHTEN_SELECTED_MAKER,
             run: toRunView(run, clock_generator.withoutOutsideSupply(config)) };
     });
+}
+
+function handleNeighbourClocks({ input, ...request }: Extract<WorkerRequest, { type: 'neighbour-clocks' }>): Promise<void> {
+    return runStreaming(request, (options, config) => ({ type: 'task-completed', runId: request.runId, taskId: clock_generator.NEIGHBOUR_CLOCKS_MAKER, run: null,
+        neighbours: clock_generator.runNeighbourClocksTask(config, input, options).map(run => toRunView(run, clock_generator.withoutOutsideSupply(config))!) }));
 }
 
 function handleCheckSelected(request: Extract<WorkerRequest, { type: 'check-selected' }>): Promise<void> {
@@ -686,6 +692,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'task':
         case 'tighten-selected':
         case 'check-selected':
+        case 'neighbour-clocks':
         case 'takt-witness':
             return { type: 'error', runId: request.runId, ...ticketOf(request), message };
     }
@@ -765,6 +772,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
             break;
         case 'check-selected':
             await handleCheckSelected(request);
+            break;
+        case 'neighbour-clocks':
+            await handleNeighbourClocks(request);
             break;
         case 'takt-witness':
             await handleTaktWitness(request);

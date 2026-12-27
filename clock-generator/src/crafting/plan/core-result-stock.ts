@@ -25,6 +25,7 @@ import type { InserterHandSeries, ItemStockSeries, MachineStockSeries, StockReco
 import { ClockWindowCycleLimitError } from './clock-window-cycle-limit';
 import { outputShareRefusal } from '../sequence/cycle/output-shares';
 import { FluidModelError } from '../../config/fluid-topology';
+import { filledSiloError } from './filled-silo';
 
 /** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
 export interface RunDerivations {
@@ -69,10 +70,10 @@ export function mirroredBudgetErrorOf(refused: unknown, inputs: () => BudgetInpu
 const FRACTIONAL_REFUSAL = /^\S+: Cannot satisfy fractional swing constraint: a sub-cycle requires (\d+) swings, but maximum allowed is (\d+) due to insertion limits\. Total swings: (\d+), cycle multiplier: (\d+)\. Planned at (\d+)\/(\d+) output swings a cycle\.$/;
 
 
-/** Restore the fractional swing error, including its earliest infeasible subcycle. */
+/** Restore the error of a refusal that has a form of its own, a fractional swing error with its earliest infeasible subcycle. */
 export function mirroredErrorOf(refused: unknown): Error | undefined {
     if (typeof refused !== "string") return undefined;
-    const typed = FluidModelError.fromRefusal(refused) ?? outputShareRefusal(refused);
+    const typed = FluidModelError.fromRefusal(refused) ?? outputShareRefusal(refused) ?? filledSiloError(refused);
     if (typed !== undefined) return typed;
     const no_repeat = /^threw: a clock of ([\d.e+-]+) ticks does not repeat in whole ticks$/.exec(refused);
     if (no_repeat) return new Error(`A clock of ${Number(Number(no_repeat[1]).toFixed(3))} ticks does not repeat in whole ticks, so its output cannot be counted by the period`);

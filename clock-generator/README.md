@@ -330,7 +330,7 @@ The `generateClockForConfig` function executes three distinct steps:
 #### 1. **Prepare Phase**
 - Simulates until all machines reach output-blocked state (a machine whose recipe takes no ingredient, until its output holds a whole stack)
 - Establishes steady-state inventory levels
-- Determines the crafting cycle baseline
+- Measures the ticks that each group of output swings in a row takes
 
 #### 2. **Warmup Phase**
 - Runs the simulation for multiple periods with clock controls enabled
@@ -502,7 +502,8 @@ section runs as before.
 
 - `side_belt`: the belt that the output inserter of each copy drops on. All the copies that have a side belt have the
   same one. `lane` is the lane that the inserter drops on. `tiles` is the steps from the drop tile to the side load.
-  `left_curves` and `right_curves` are the curves after the drop tile.
+  `left_curves` and `right_curves` are the curves after the drop tile. Where the drop tile is a belt curve, give
+  `drop_tile: {"curve": "left"}` or `"right"`, and leave the curve out of `left_curves` and `right_curves`.
 - `stretches`: each stretch is a run of belt. It starts where items come onto it. Its `points` are in the direction
   of travel. Stretch 1 is the first in the list.
 - `splitter`: `input_priority` and `output_priority`, each `"left"` or `"right"`.
@@ -513,7 +514,13 @@ A point is a tile where something occurs. It states one of these:
   each side load one time, at the point that takes it. Give `lane`, the lane that takes the items, and
   `layout`: `side-straight` (a straight belt), `side-entrance` (an underground entrance) or `side-exit` (an underground
   exit).
-- `drop`: the copy with an output inserter that drops onto this tile, with its `lane`.
+- `drop`: the copy with an output inserter that drops onto this tile, with its `lane`. Where the tile is not a straight
+  belt beside the inserter, `drop_tile` states it:
+  - `{"underground": "entrance" or "exit", "inserter": "beside", "upstream" or "downstream"}`: an underground end, with
+    `tunnel_tiles` for an entrance.
+  - `{"curve": "left" or "right"}`: a belt curve, which turns in the direction of travel. The curve is the drop tile, so it
+    is not in `left_curves` or `right_curves`.
+  - `{"belt": "straight", "inserter": "upstream" or "downstream"}`: a straight belt with the inserter in line with it.
 - `splitter_input`: the input of the splitter that the stretch ends in. `splitter_output`: the output that it starts at.
 - `lane_end: {"kind": "infinite"}`: the infinite end, on the last point of its stretch.
 - Only `tiles` and curves: the last point of a stretch that side-loads onto another stretch. A `side_load` names it.

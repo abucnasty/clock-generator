@@ -73,7 +73,8 @@ describe("request-local duplicate verification", () => {
         }));
         const asked = recovery.mock.calls.map(([build, result]) => ({ key: signature(build, result), inside: inside.has(windowsKey(result.clock_windows)) }));
         const repeated = asked.filter(({ key }, index) => asked.findIndex(it => it.key === key) !== index);
-        expect(repeated).toHaveLength(4);
+        // one of them is a clock next to Coordinated Sources: the step checks it as the search does, and its listing asks again
+        expect(repeated).toHaveLength(5);
         expect(repeated.some(it => it.inside)).toBe(true);
         // batched swings is selected on its fewer wake-ups although swings-1 recovers in 2 window cycles rather than 3
         const other = generated.alternatives.find(clock => clock.maker === "swings-1")!;

@@ -108,11 +108,11 @@
     },
     "ore-voider-overbeaconed": {
       "recorded": {
-        "pr": 0,
-        "commit": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
-        "frozen_head": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
-        "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb",
+        "pr": 1550,
+        "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+        "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+        "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
+        "clock_sha256": "fa0d547cf3cc262b184a66fcedd525ed214597cbdc4638d317b6dbd8327c4b2f",
         "clock_basis": "capture"
       },
       "native": {
@@ -159,41 +159,41 @@
         "ended": 10823,
         "observed": {
           "clock": {
-            "id": "time_division_windows",
+            "id": "coordinated_sources",
             "period": 144,
             "expected": 960,
             "verdict": "stable",
-            "wake_ups_per_minute": 8.333333333333334,
-            "taker_wake_ups_per_minute": 0
+            "wake_ups_per_minute": 233.33333333333334,
+            "taker_wake_ups_per_minute": 250
           },
           "baseline": {
             "ticks": 3600,
             "periods": 25,
-            "crafts": 31936,
-            "placed": 7934,
-            "destroyed": 24002,
+            "crafts": 31920,
+            "placed": 7931,
+            "destroyed": 23989,
             "destroyed_expected": 24000,
             "destroyed_range": 232.37900077244504,
-            "returned_share": 0.24843436873747496,
-            "returned_range": 0.0072691165288651435,
-            "car_max": 47,
+            "returned_share": 0.24846491228070175,
+            "returned_range": 0.007270938134338888,
+            "car_max": 68,
             "car_capacity": 4000,
             "full_ticks": 0,
             "recycler_status": {
-              "working": 1996,
-              "no_ingredients": 1604
+              "working": 1995,
+              "no_ingredients": 1605
             },
             "result_after_tick": {
               "0": 3600
             },
-            "taker_wake_ups_per_minute": 301
+            "taker_wake_ups_per_minute": 110
           },
           "blocked_input": {
             "started": 10815,
-            "filled": 3996,
+            "filled": 3978,
             "watched": 0,
             "status": "no_ingredients",
-            "result_waiting": 13
+            "result_waiting": 16
           }
         }
       },
@@ -202,12 +202,12 @@
         "expected": 960,
         "verdict": "stable",
         "selection": {
-          "id": "time_division_windows",
+          "id": "coordinated_sources",
           "holds": true,
           "rate": 400,
           "supply": null
         },
-        "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb"
+        "clock_sha256": "fa0d547cf3cc262b184a66fcedd525ed214597cbdc4638d317b6dbd8327c4b2f"
       }
     }
   }
