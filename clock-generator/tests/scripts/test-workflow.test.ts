@@ -521,8 +521,9 @@ describe('the compiled Rust core in test.yml', () => {
         expect(engine_scripts.checks).toBe('node scripts/ci/code-checks.js');
         const checks = read('clock-generator/scripts/ci/code-checks.js');
         for (const [cwd, ...names] of [
-            ['engine', 'knip', 'knip:prod', 'test:typecheck', 'build', 'lint'],
-            ['page', 'lint', 'check:icons', 'typecheck'],
+            // the lint of Code checks is the types run: the one that finds the faults that need types
+            ['engine', 'knip', 'knip:prod', 'test:typecheck', 'build', 'lint:types'],
+            ['page', 'lint:types', 'check:icons', 'typecheck'],
         ]) {
             for (const name of names) expect.soft(checks, `${cwd} ${name}`).toContain(`command: ['npm', 'run', '${name}'], cwd: ${cwd}`);
         }

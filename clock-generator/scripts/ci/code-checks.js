@@ -13,11 +13,11 @@ const page = path.resolve(engine, '..', 'clock-generator-ui');
 // waits for it: the page's lint and type check read the declarations, and Knip resolves the package's exports to its files.
 // tsconfig.json leaves out `dist/**`: with `dist`, ESLint would list that folder. The same goes for `dist-page/**`.
 const checks = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : {
-    'lint': { command: ['npm', 'run', 'lint'], cwd: engine },
+    'lint': { command: ['npm', 'run', 'lint:types'], cwd: engine },
     'build': { command: ['npm', 'run', 'build'], cwd: engine },
     'test:typecheck': { command: ['npm', 'run', 'test:typecheck'], cwd: engine },
     'page check:icons': { command: ['npm', 'run', 'check:icons'], cwd: page },
-    'page lint': { command: ['npm', 'run', 'lint'], cwd: page, after: 'build' },
+    'page lint': { command: ['npm', 'run', 'lint:types'], cwd: page, after: 'build' },
     'page type check': { command: ['npm', 'run', 'typecheck'], cwd: page, after: 'build' },
     'knip': { command: ['npm', 'run', 'knip'], cwd: engine, after: 'build' },
     'knip:prod': { command: ['npm', 'run', 'knip:prod'], cwd: engine, after: 'build' },
