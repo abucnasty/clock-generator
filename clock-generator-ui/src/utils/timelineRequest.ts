@@ -1,6 +1,6 @@
 import type { Config, RecordTimelineRequest } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
-import { withEveryLaneEnd } from 'clock-generator/light';
+import { windowsRoundedTo, withEveryLaneEnd } from 'clock-generator/light';
 import { windowCycleTicksOf } from './swingCounts';
 
 /** The ticks a recording of the clock runs: those the blueprint counts, or in planning mode the exact ones of the plan */
@@ -36,6 +36,7 @@ export function timelineRequestFor(config: Config | null | undefined, clock: Clo
     );
     return { config: replayed, mode,
         window_cycle_ticks: recorded_ticks, terminal_swing_count: clock.terminalSwingCount,
-        windows, inserter_clocks: clock.inserterClocks,
+        windows: mode === 'clock' && clock.roundedWindowCycleTicks !== undefined ? windowsRoundedTo(windows, recorded_ticks) : windows,
+        inserter_clocks: clock.inserterClocks,
         ...(clock_tick !== undefined ? { settle_ticks: clock_tick } : settle > 0 ? { settle_window_cycles: settle } : {}) };
 }
