@@ -1,4 +1,5 @@
 import { ItemSet } from "../../data/item-ref";
+import { laneEndsBeforePickup } from "../../common/belt-pickup-layout";
 import { ItemMap, itemRef, type ItemRef } from "../../data/item-ref";
 import { machinePlacesResults } from "../../config/machine-prototype";
 import { feedersFromOutside } from "../../config/outside-supply";
@@ -184,7 +185,7 @@ function inserterTraitsOf(
     const timing = inserterTiming(hand, config.filter_mode === "blacklist" ? [...items] : config.filters ?? [], config.overrides?.animation ?? {}, {
         source: source.type,
         sink: sink.type,
-        source_lanes: source.type === EntityType.BELT ? lanes.get(source.id) ?? [] : [],
+        source_lanes: source.type === EntityType.BELT ? (lanes.get(source.id) ?? []).filter((_, index) => !laneEndsBeforePickup(source, index + 1)) : [],
         sink_lane_of,
         ...(hands.belt_drop === undefined || sink.type !== EntityType.BELT ? {} : {
             belt_drop: {

@@ -133,7 +133,7 @@ const line = (first: number, pieces: number[]): BeltLine => ({
 const geometryWith = (end_list: InserterEnds[], lines: BeltLine[] = []): BuildGeometry => ({
     ends: end_list,
     pickups: [],
-    drops: [],
+    drops: [], landings: [],
     lines,
     copy_offset: { value: null, basis: "default" },
     vehicles: [],
