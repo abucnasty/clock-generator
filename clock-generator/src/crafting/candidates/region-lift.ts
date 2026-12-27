@@ -28,7 +28,7 @@ import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
 import { disturbanceTrialVerdictOf } from "../trial/trial";
 import { type AsBuiltRun } from "../trial/trial-as-built";
 import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
-import { finishedClock, marginFailureOf } from "./round-robin-polling";
+import { finishedClock, marginFailureOf } from "./finished-clock";
 import { noteMakerCopiesVerdict, verdictWithCopies, withLaneFeeders, type LaneFeedersScope, type VerdictWithCopies } from "../shared-lanes/copies-verdict";
 import { withLaneCheckScope } from "../shared-lanes/lane-check-observer";
 import type { InputJointStage, InputWindowJudge } from "./metered-input-windows";

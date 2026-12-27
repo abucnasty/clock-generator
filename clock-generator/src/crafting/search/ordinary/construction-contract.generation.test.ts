@@ -6,7 +6,7 @@ import { planClockAlternatives } from "../../alternatives/alternatives-plan";
 import { runCoordinatedSourcesTask } from "../../alternatives/alternatives-tasks";
 import { quiet, sharedPlan } from "../../candidates/coordinated-sources-groups";
 import type { CoordinatedSourcesPart } from "../../candidates/coordinated-sources-parts";
-import * as polling from "../../candidates/round-robin-polling";
+import * as finished from "../../candidates/finished-clock";
 import type { SerializableClockWindows } from "../../clock/clock";
 import { proposeChest } from "../../kepler/propose";
 import { withMakerLog, type MakerLogEvent } from "../../run-log/maker-log";
@@ -39,7 +39,7 @@ it("checks the two short cable allocations together and drops them despite both 
             plan: { terminal_swing_count: 1 }, strategy: { id: "round_robin_polling", tuning_method: "calculated" } };
         const plan = sharedPlan(build, part);
         const map = new Map(Object.entries(windows).map(([id, rows]) => [id, rows.map(r => OpenRange.from(r.start, r.end))] as const));
-        const checked = polling.finishedClock(plan, map, [], options, new Map());
+        const checked = finished.finishedClock(plan, map, [], options, new Map());
         expect(checked.clock_windows).toEqual(windows);
         expect(checked.stability_check.expected_output_items).toBe(16);
         const proof = checked.stability_check.as_built;
@@ -54,8 +54,8 @@ it("checks the two short cable allocations together and drops them despite both 
     const parts = [parent("seven-first", 7), parent("one-first", 1)];
     const events: MakerLogEvent[] = [];
     const trials: { windows: SerializableClockWindows; holds?: boolean; output?: number }[] = [];
-    const finish = polling.finishedClock;
-    const spy = vi.spyOn(polling, "finishedClock").mockImplementation((...args) => {
+    const finish = finished.finishedClock;
+    const spy = vi.spyOn(finished, "finishedClock").mockImplementation((...args) => {
         const result = finish(...args);
         if (args[6]?.through === "long-run") {
             const check = result.stability_check.as_built;

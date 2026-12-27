@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ConfigSchema, type Config } from '../../config/schema';
 import { itemRef } from '../../data/item-ref';
 import { generateClockForConfig, generateClockWithSwingBackoff } from '../generate/generate-clock';
+import { belt, build, chest, drill, furnace, lanes, machine, plates, PLATES_IN, silo, stack, supply } from '../../test-data/silo-builds';
 import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
 import { withSettledOutput } from '../trial/trial';
 import { corePrepare } from '../plan/core-check';
@@ -9,30 +10,14 @@ import { validateConfig } from '../plan/validate-config';
 import { generateClockAlternatives } from './alternatives';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
-const chest = (id: number) => ({ type: 'chest', id }), machine = (id: number) => ({ type: 'machine', id }), belt = (id: number) => ({ type: 'belt', id });
-const stack = (source: object, sink: object, more = {}) => ({ source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, ...more });
-const lanes = (id: number, item: string, taken?: number) => ({ id, type: 'turbo-transport-belt', ...(taken && { strategy: 'export' }),
-    lanes: [1, 2].map(() => ({ ingredient: itemRef(item), stack_size: 4, ...(taken && { consumption_per_second: taken }) })) });
-const furnace = (id: number, item = 'iron-plate') => ({ id, recipe: itemRef(item), crafting_speed: 86.18, productivity: 50, prototype: 'electric-furnace' });
-const drill = (id: number, ore: string, productivity = 80000, silo = 1) =>
-    ({ id, type: 'big-mining-drill', mined_item_name: itemRef(ore), speed_bonus: 17.5, productivity, target: chest(silo) });
-const supply = (id: number, item: string) => ({ id, type: 'infinity-chest', item_filter: [{ item_name: itemRef(item), request_count: 200 }] });
-const silo = { id: 1, type: 'rocket-silo' };
-const plates = supply(2, 'copper-plate'), PLATES_IN = stack(chest(2), chest(1));
-
-/** Drills into silo 1, which two furnaces on iron plates empty, with the inserters `more` as the fifth and on */
-const build = (items_per_second: number, { drills = [drill(1, 'iron-ore')], chests = [], more = [], belts = [], machines = [furnace(1), furnace(2)] }:
-    { drills?: object[]; chests?: object[]; more?: object[]; belts?: object[]; machines?: object[] } = {}): Config => ConfigSchema.parse({
-    setpoint: { item: itemRef('iron-plate'), items_per_second, copies: 1 }, machines, drills: { configs: drills }, chests: [silo, ...chests],
-    belts: [lanes(1, 'iron-plate'), ...belts],
-    inserters: [stack(chest(1), machine(1)), stack(chest(1), machine(2)), stack(machine(1), belt(1)), stack(machine(2), belt(1)), ...more],
-});
 const clocksOf = (config: Config) => {
     const made = generateClockAlternatives(config, { logger: quiet });
     return { ...made, selected: made.alternatives[made.selected_index] };
 };
 const mayFill = (cargo: string, unproven: string, it = 'it') => `Deadlock risk: rocket silo 1 gets ${cargo} from different sources. If the build does not use up all the ${unproven}, ${it} may fill the silo and stop the build.`;
 const PLATES_MAY_FILL = mayFill('iron ore and copper plate', 'copper plate');
+const untaken = (item: string) => `Deadlock risk: nothing takes ${item} out of rocket silo 1, so it may fill the silo and stop the build.`;
+const PLATES_UNTAKEN = untaken('copper plate');
 
 describe('a clock for a drill into a rocket silo that inserters empty', () => {
     it.each([
@@ -83,10 +68,10 @@ describe('two cargoes that share the weight of one silo', () => {
     const COPPER_ORE = { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 6000)] }, only_copper_ore = { filters: [itemRef('copper-ore')] };
     // in the simulator the plates fill the silo, and the furnaces stop: at 40 a second after 57 minutes, at 20 after 113
     it.each([
-        { name: 'copper plates by an inserter, 40 a second', config: build(40, { chests: [plates], more: [PLATES_IN] }) },
-        { name: 'copper plates by an inserter, 20 a second', config: build(20, { chests: [plates], more: [PLATES_IN] }) },
-        { name: 'copper plates by an inserter, 13 a second, whose window cycle is no whole number of ticks', config: build(13, { chests: [plates], more: [PLATES_IN] }) },
-        { name: 'copper plates that go through a car', config: build(40, { chests: [{ id: 2, type: 'car' }, supply(3, 'copper-plate')], more: [PLATES_IN, stack(chest(3), chest(2))] }) },
+        { name: 'copper plates by an inserter, 40 a second', says: PLATES_UNTAKEN, config: build(40, { chests: [plates], more: [PLATES_IN] }) },
+        { name: 'copper plates by an inserter, 20 a second', says: PLATES_UNTAKEN, config: build(20, { chests: [plates], more: [PLATES_IN] }) },
+        { name: 'copper plates by an inserter, 13 a second, whose window cycle is no whole number of ticks', says: PLATES_UNTAKEN, config: build(13, { chests: [plates], more: [PLATES_IN] }) },
+        { name: 'copper plates that go through a car', says: PLATES_UNTAKEN, config: build(40, { chests: [{ id: 2, type: 'car' }, supply(3, 'copper-plate')], more: [PLATES_IN, stack(chest(3), chest(2))] }) },
         // these two stop after 113 and 127 minutes, and one with the usual 48 slots later
         { name: 'copper plates that an inserter carries back into the silo', config: build(40, { chests: [plates, { id: 3, type: 'car' }], more: PLATES_ROUND }) },
         { name: 'copper plates that go into a chest of 12 slots', config: build(40, { chests: [plates, steel(12)], more: PLATES_THROUGH }) },
@@ -107,8 +92,8 @@ describe('two cargoes that share the weight of one silo', () => {
             more: [stack(chest(2), chest(1), always), stack(chest(1), machine(3), always), stack(machine(3), chest(4), any),
                 stack(chest(4), machine(1), { ...any, filters: [itemRef('iron-ore')] }), stack(chest(2), machine(3), always)] }) },
         // stops after 56 minutes: the 1,200 plates of the car fill the rocket, which lifts 1,000
-        { name: 'copper plates that a car holds at the start', config: build(40, { chests: [holds(1200)], more: [PLATES_IN] }) },
-        { name: 'copper ore by a second drill', says: mayFill('iron ore and copper ore', 'copper ore'), config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
+        { name: 'copper plates that a car holds at the start', says: PLATES_UNTAKEN, config: build(40, { chests: [holds(1200)], more: [PLATES_IN] }) },
+        { name: 'copper ore by a second drill', says: untaken('copper ore'), config: build(40, { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore', 200)] }) },
     ])('calls no clock stable where nobody takes one of them out: $name', ({ config, says = PLATES_MAY_FILL }) => {
         const { alternatives, selected, why_not_stable } = clocksOf(config);
         expect(alternatives.map(clock => clock.verdict)).toEqual(alternatives.map(() => 'unstable'));
@@ -117,7 +102,7 @@ describe('two cargoes that share the weight of one silo', () => {
         expect(selected.assessment.items_per_second).toBeCloseTo(config.setpoint.items_per_second as number, 6);
         // the reason and the note of the clock say the same, and no longer that the clock falls short
         expect(why_not_stable).toEqual({ cause: 'deadlock risk', message: says });
-        expect(selected.insights.filter(note => note.id === 'unstable')).toEqual([{ id: 'unstable', scope: 'clock', title: 'Deadlock risk', what: says.replace('Deadlock risk: r', 'R'), why: '', explanation: '' }]);
+        expect(selected.insights.filter(note => note.id === 'unstable')).toEqual([{ id: 'unstable', scope: 'clock', title: 'Deadlock risk', what: says.replace(/^Deadlock risk: ./, first => first.slice(-1).toUpperCase()), why: '', explanation: '' }]);
     }, 60_000);
 
     it.each([{ verify_as_built: false }, { verify_as_built: true }])('nor a clock made on its own: %o', options => {
@@ -180,7 +165,7 @@ describe('two cargoes that share the weight of one silo', () => {
         const config = build(40, { drills: [{ ...drill(1, 'iron-ore'), overrides: always.overrides }], chests: [plates], more: [PLATES_IN] }), { selected: { result } } = clocksOf(config);
         const settled = (clock_windows: typeof result.clock_windows) =>
             withSettledOutput(config, { ...result, clock_windows }, result.simulation_duration.ticks, quiet).stability_check.as_built;
-        expect(settled(result.clock_windows)).toMatchObject({ output_basis: 'long-run mean', silo_deadlock_risk: PLATES_MAY_FILL });
+        expect(settled(result.clock_windows)).toMatchObject({ output_basis: 'long-run mean', silo_deadlock_risk: PLATES_UNTAKEN });
         // one of the two output inserters opens in its first enable window alone
         const short = settled({ ...result.clock_windows, 'inserter:3': result.clock_windows['inserter:3'].slice(0, 1) });
         expect(short?.actual_output_items).toBeLessThan(result.stability_check.expected_output_items);

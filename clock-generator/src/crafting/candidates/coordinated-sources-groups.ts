@@ -10,7 +10,7 @@ import { BlueprintGenerationResult } from '../plan/unclocked-run-types';
 import { UnclockedRun, unclockedRun } from '../plan/unclocked-run-build';
 import type { AsBuiltRun } from '../trial/trial-as-built';
 import type { DisturbanceTrialVerdict } from '../trial/disturbance-trial';
-import type { MarginFailure } from './round-robin-polling';
+import type { MarginFailure } from './finished-clock';
 import type { CoordinatedSourcesPart } from './coordinated-sources-parts';
 import type { EnableControl, SourceControl } from '../clock/strategy-catalog';
 import { CodedError, reasonOf, type MakerReason } from '../run-log/maker-log';

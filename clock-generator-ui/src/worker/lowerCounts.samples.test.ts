@@ -12,7 +12,7 @@ describe('shortest lower swing counts first parity against Node on the same WebA
     it('matches Node on a short lower-count list (Military 240) with no deferred lower counts', async () => {
         const config = ConfigSchema.parse(JSON.parse(militarySample));
         const tasks: string[] = [];
-        const { results, listed } = await generate(config, core, 1, undefined, request => tasks.push(request.taskId));
+        const { results, listed, taken_neighbours: [taken] } = await generate(config, core, 1, undefined, request => tasks.push(request.taskId));
         const planned = (results[0] as WorkerResponse[]).find((response): response is PlannedResponse => response.type === 'planned')!;
         expect(planned.tasks.some(task => task.deferred_lower_swings === true)).toBe(false);
         expect(tasks).toContain('swings-1');
@@ -20,7 +20,7 @@ describe('shortest lower swing counts first parity against Node on the same WebA
         const cli = await generateOnNode(() => import('clock-generator/browser'), config);
         const summary = results[0].at(-1) as { selected: string | null; order: string[] };
         const cli_selected = cli.alternatives[cli.selected_index];
-        const worker_selected = selectedClockView(results[0], summary.selected!);
+        const worker_selected = selectedClockView(results[0], summary.selected!, taken);
 
         expect(summary.selected).toBe(cli_selected.id);
         expect(worker_selected.clockWindows).toEqual(cli_selected.result.clock_windows);

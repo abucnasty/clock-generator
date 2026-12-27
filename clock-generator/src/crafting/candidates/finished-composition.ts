@@ -10,7 +10,7 @@ import { chooseInputWindows, meteredInputWindows, type InputJointStage, type Inp
 import { meteredOutputWindows } from "./metered-output-windows";
 import { chooseRegionCopies, regionCopies } from "./region-copies";
 import { currentRegionScope, regionJudgeOf } from "./region-lift";
-import { finishedClock } from "./round-robin-polling";
+import { finishedClock } from "./finished-clock";
 import { chooseStaggeredGroups, staggeredInputWindows } from "./staggered-input-windows";
 
 /** The build the compositions are of: its plan, the settings of each source and the checks made so far */

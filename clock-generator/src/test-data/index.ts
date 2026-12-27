@@ -19,3 +19,4 @@ export {
     mergeableAutomationWindows,
     separatedAutomationWindows,
 } from './mergeable-automation-row';
+export { siloWithoutDrill } from './silo-builds';

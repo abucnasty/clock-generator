@@ -29,7 +29,7 @@ import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingReci
 import type { ClockInsight } from './insights-core';
 import { movedText, unitOf, unstableClockInsight } from './refused-clock';
 import { ownWindowsShort } from './own-windows-short';
-import { underItsTitle } from './silo-deadlock-risk';
+import { siloDeadlockRiskText, underItsTitle } from './silo-deadlock-risk';
 
 
 /**
@@ -57,6 +57,16 @@ interface ClockOfConfig {
     ticks: number;
 }
 
+/**
+ * The note of a clock that misses the expected output, and after its reason that nothing takes an item out of a rocket silo of
+ * the build, where that is so. The user's own enable windows, where they are the reason, stand in its Why, so it goes there.
+ */
+function withUntakenCargo(note: ClockInsight, config: Config | undefined): ClockInsight {
+    const untaken = config === undefined ? "" : siloDeadlockRiskText(config, true);
+    if (untaken === "") return note;
+    return note.own_windows_short === undefined ? { ...note, what: `${note.what} ${untaken}` } : { ...note, why: `${note.why} ${untaken}` };
+}
+
 /** Why a clock that misses the expected output, below or above it, is listed as unstable */
 function unstableInsight(result: BlueprintGenerationResult, build: BuildToName, clock?: ClockOfConfig): ClockInsight {
     const check = result.stability_check;
@@ -77,9 +87,9 @@ function unstableInsight(result: BlueprintGenerationResult, build: BuildToName, 
         + (offset ? ` when the clock started ${offset} ticks later relative to the machines` : "") + `.${repeats}`;
     // above the expected output only what was measured is said: the reason below is of a clock that falls behind
     if (judged > check.expected_output_items) {
-        return { id: "unstable", scope: "clock", title: "This clock overproduces", what, why: "", explanation: "Use a clock marked Stable." };
+        return withUntakenCargo({ id: "unstable", scope: "clock", title: "This clock overproduces", what, why: "", explanation: "Use a clock marked Stable." }, clock?.config);
     }
-    return unstableClockInsight(what, judged < check.expected_output_items, clock && ownWindowsShort(clock.config, clock.ticks, build));
+    return withUntakenCargo(unstableClockInsight(what, judged < check.expected_output_items, clock && ownWindowsShort(clock.config, clock.ticks, build)), clock?.config);
 }
 
 

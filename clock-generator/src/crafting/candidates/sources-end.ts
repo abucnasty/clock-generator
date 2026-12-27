@@ -7,7 +7,7 @@ import { compositionTrials, countOf } from "./composition-trials";
 import { groupedInsertersOf, partName, sharedPlan, sourceAssembly, type PartGroup } from "./coordinated-sources-groups";
 import { partKey, type CoordinatedSourcesPart } from "./coordinated-sources-parts";
 import { finishedComposition } from "./finished-composition";
-import { marginReasonOf } from "./round-robin-polling";
+import { marginReasonOf } from "./finished-clock";
 
 /** The settings of the end with one source on another of its settings, and the wakeups a minute the search counted for that */
 export interface SourceNeighbour {

@@ -1,11 +1,11 @@
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
-import { advanceOrdinary, NEIGHBOUR_CLOCKS_MAKER, combineClockAlternativeRuns, coordinatedSourcesInputOf, openOrdinary, ORDINARY_MODEL_VERSION,
+import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf, openOrdinary, ORDINARY_MODEL_VERSION,
     ordinaryDispatchInput, type OrdinaryState, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf } from 'clock-generator/light';
 import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
 import { totalTicks, type CoreTaskCounts } from '../worker/coreTally';
-import type { CoreAssets, PlannedResponse, TaskCompletedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
+import type { CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
 import type { ClockAlternativeRunView } from '../worker/resultTypes';
 
 /** One worker, one pass. The caller observes any witness or tightening ticket separately. */
@@ -145,7 +145,8 @@ export async function planCoreRequests(config: Config, core: CoreAssets): Promis
  * A generation of `config` through the worker's own entry, as the page runs it with one worker in its pool
  * (useSimulationWorker.ts): the plan, then each task in the order the page sends it, the searches that wait, the per-branch
  * clock and the region step. Gives the results the worker posted (the plan's and each task's, in order) and the core's
- * counts of each plan and task. `selections` has each generation's selected clock as the planner holds it. The callbacks observe the core and worker requests respectively.
+ * counts of each plan and task. `selections` has each generation's selected clock as the planner holds it. `taken_neighbours` has
+ * the place of the clock it took among the `neighbours` of the reply to that step, if it took one. The callbacks observe the core and worker requests respectively.
  */
 export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void,
     onTask?: (request: Extract<WorkerRequest, { type: 'task' }>) => void,
@@ -155,6 +156,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
     const counts: CoreTaskCounts[][] = [];
     const listed: string[][] = [];
     const selections: (NonNullable<OrdinaryState['result']>['alternatives'][number] | undefined)[] = [];
+    const taken_neighbours: (number | undefined)[] = [];
     const runGeneration = async (run_id: number) => {
         // the results without their generation's number, so that two generations can be compared
         const made: unknown[] = [];
@@ -174,7 +176,6 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         take(planning);
         const planned = planning.find(it => it.type === 'planned');
         if (!planned || planned.runId !== run_id) throw new Error('Missing or unexpected plan');
-        let neighbours: TaskCompletedResponse['neighbours'];
         const { search } = await runPlannedTasks(config, planned, planning, async request => {
             onTask?.(request);
             const responses = await send(request);
@@ -190,15 +191,13 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                     assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures });
             take(answer);
             const reply = answer.find(it => it.type === 'task-completed');
-            neighbours ??= reply?.neighbours;
             if (!reply || reply.runId !== run_id || reply.taskId !== ticket.id ||
                 !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts, undefined, false, undefined, reply.check, reply))
                 throw new Error(`Unexpected response for ${ticket.id}`);
         }
         if (search.status !== 'complete' || !search.result)
             throw new Error(`Single-pass worker sample ended with ${search.status}`);
-        const taken = search.changes.find(change => change.kind === 'neighbour');
-        if (taken) Object.assign((made as TaskCompletedResponse[]).find(it => it.taskId === NEIGHBOUR_CLOCKS_MAKER)!, { run: neighbours![taken.index] });
+        taken_neighbours.push(search.changes.find(change => change.kind === 'neighbour')?.index);
         // Compare the planner's receipts against the actual worker messages, even if the same clock wins.
         const issued = (made as WorkerResponse[]).flatMap(r => r.type === 'task-completed' ? [r.taskId] : []);
         expect(search.receipts.flatMap(r => r.kind === 'reply' ? [r.ticket.id] : [])).toEqual(['primary', ...issued]);
@@ -220,5 +219,5 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             expect(await send({ type: 'core-end' })).toEqual([]);
         }
     }
-    return { results, counts, listed, selections };
+    return { results, counts, listed, selections, taken_neighbours };
 }

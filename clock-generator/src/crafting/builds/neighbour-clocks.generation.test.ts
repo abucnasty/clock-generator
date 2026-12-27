@@ -19,14 +19,14 @@ afterEach(() => { vi.restoreAllMocks(); });
 // its enable windows were shortened. A neighbour of those settings has fewer wakeups once its windows are shortened too.
 it.each([
     // the steps after the search move windows of this one before they are shortened; without them it stays at 2829.38
-    ["PROCESSING_UNIT_80_CIRCUIT_EXPORT", 3000, 2261.25],
-    ["MILITARY_SCIENCE_240", 360, 270],
-    ["LOGISTIC_SCIENCE_240_DIRECT_INSERT", 37.5, 12.5],
-    // another strategy has the selected clock without the step
-    ["IRON_ORE_VOIDER_400_OVERBEACONED", 766.6, 233.33],
-] as const)("selects a clock with fewer wakeups than the end of the search has on %s", async (name, without_the_step, with_the_step) => {
-    const { alternatives, selected_index } = generateClockAlternatives(await loadConfigFromFile(config_paths[name]), { logger: quiet });
-    const selected = alternatives[selected_index];
+    ["PROCESSING_UNIT_80_CIRCUIT_EXPORT", 3000, 2261.25, undefined],
+    ["MILITARY_SCIENCE_240", 360, 270, undefined],
+    ["LOGISTIC_SCIENCE_240_DIRECT_INSERT", 37.5, 12.5, undefined],
+    // another strategy has the selected clock without the step; the end is that clock under the name of Coordinated Sources, so it is not tried
+    ["IRON_ORE_VOIDER_400_OVERBEACONED", 766.6, 233.33, ["chest:2", "chest:1"]],
+] as const)("selects a clock with fewer wakeups than the end of the search has on %s", async (name, without_the_step, with_the_step, sources) => {
+    const { selected, tried } = await stepOn(name);
+    if (sources !== undefined) expect(tried.map(it => it.source)).toEqual(sources);
     expect(selected.verdict).toBe("stable");
     expect(selected.assessment.wake_ups_per_minute).toBeLessThan(without_the_step);
     expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(with_the_step);
@@ -78,12 +78,9 @@ it("logs a clock whose windows no strategy can name as dropped, and leaves the s
     expect(selected.id).toBe("takt_batches_observed");
 }, 120_000);
 
-it.each([
-    // the end is the clock of the other strategy, under the name of Coordinated Sources
-    ["IRON_ORE_VOIDER_400_OVERBEACONED", ["chest:2", "chest:1"]],
-    ["ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END", ["chest:2", "belt:1", null]],
-] as const)("tries the end of the search itself where it is another clock than the shortened one: %s", async (sample, sources) => {
-    expect((await stepOn(sample)).tried.map(it => it.source)).toEqual(sources);
+// where it is that clock, only the neighbours are tried: the ore voider above
+it("tries the end of the search itself where it is another clock than the shortened one", async () => {
+    expect((await stepOn("ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END")).tried.map(it => it.source)).toEqual(["chest:2", "belt:1", null]);
 }, 120_000);
 
 it("simulates nothing where the selected clock has no wakeups, and where no source has another setting", async () => {
