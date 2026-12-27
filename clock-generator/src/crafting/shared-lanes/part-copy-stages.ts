@@ -2,6 +2,8 @@ import { type ItemRef, sameItem } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { filterRowsOf } from "../../config/belt-buffer";
 import { filtersExclude } from "../../config/inserter-filters";
+import { chestAsModelled } from "../../config/modelled-chest";
+import { chestAcceptsItem } from "../../config/output-transfer";
 import { EntityId } from "../../entities";
 import { traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
 
@@ -32,12 +34,14 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
     if ([...first].some(delivers)) return first;
 
     const lane_items = new Map(config.belts.map(belt => [EntityId.forBelt(belt.id).id, belt.lanes.flatMap(lane => lane.ingredient ?? [])]));
-    // what a chest gives of its own, and whether it gives on what is put into it: an infinity chest gives only what its rows supply
+    // what a chest gives of its own, whether it gives on what is put into it (an infinity chest gives only what its rows supply), and whether
+    // an item can be put into it: a buffer or a chest with filtered slots may refuse it
     const chests = new Map((config.chests ?? []).map(chest => {
         const infinity = chest.type === "infinity-chest", rows = infinity ? filterRowsOf(chest) : [];
         const contents = "contents" in chest ? (chest.contents ?? []).map(content => content.item) : [];
         const stock = [...rows.filter(row => row.request_count > 0).map(row => row.item_name), ...contents];
-        return [EntityId.forChest(chest.id).id, { stock, passes_on: rows.length === 0 && !(infinity && chest.remove_unfiltered_items) }] as const;
+        const modelled = chestAsModelled(config, chest), accepts = (item: ItemRef) => modelled.type === "infinity-chest" || chestAcceptsItem(modelled, item);
+        return [EntityId.forChest(chest.id).id, { stock, passes_on: rows.length === 0 && !(infinity && chest.remove_unfiltered_items), accepts }] as const;
     }));
     // what moves items: the inserters, and by their own ids the machines that place their results and the drills
     const placing = (id: string, target: { type: string; id: number }) => ({ id, from: id, to: endId(target), filters: {} });
@@ -48,7 +52,7 @@ export function withLaterStages(config: Config, first: ReadonlySet<string>, chos
     ];
     type Move = typeof moves[number];
     const carries = ({ from, to, filters }: Move, item: ItemRef) => !filtersExclude(filters, item) && (!isMachine(to) || includes(takes(to), item))
-        && (chests.has(from) || includes(lane_items.get(from) ?? makes(from), item));
+        && (chests.has(from) || includes(lane_items.get(from) ?? makes(from), item)) && (chests.get(to)?.accepts(item) ?? true);
     /** The moves that bring `item` to a machine or a chest without the entities in `without`: from a chest only where it has the item or gets it from elsewhere than `to` */
     const bringing = (to: string, item: ItemRef, without: ReadonlySet<string>): Move[] => {
         const able = moves.filter(move => !without.has(move.id) && !without.has(move.from) && carries(move, item));

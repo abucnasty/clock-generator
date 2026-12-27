@@ -254,6 +254,17 @@ describe("the part copy of a build of two stages", () => {
         expect(partOf(config([], [into(3), arm(10, "chest 3", "machine 4")], [{ id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }])).machines).toEqual([1]);
     });
 
+    it("counts no item as a supply that a chest on the way cannot take", () => {
+        // as above, but chest 3 has cables and plates for chest 2, which feeds machine 4: only a chest 2 that takes plates brings them
+        const config = (chest: object) => build([gears[0], machine(3, "inserter"), machine(4, "electronic-circuit")], [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5), shared_gears[0], plate_arms[0],
+            arm(4, "machine 4", "machine 3"), arm(6, "chest 2", "machine 4"), outs[0], arm(8, "chest 3", "chest 2")],
+        [chest, { id: 3, type: "infinity-chest", item_filter: ["copper-cable", "iron-plate"].map(item => ({ item_name: n(item), request_count: 100 })) }], 1.5, { product: "inserter" });
+        const cableCar = (slots: number) => car(2, "copper-cable", 0, 1, { slot_filters: Array.from({ length: slots }, (_, i) => ({ slot: i + 1, item: n("copper-cable") })) });
+        expect(partOf(config(buffer(2, "copper-cable"))).machines).toEqual([1]);
+        expect(partOf(config(cableCar(full_car))).machines).toEqual([1]);
+        expect(partOf(config(cableCar(one_free))).machines).toEqual([1, 3, 4]);
+    });
+
     it("follows a long row of chests with two inserters between each pair", () => {
         const row = Array.from({ length: 30 }, (_, i) => i + 2);
         const links = row.flatMap(id => [0, 100].map(more => arm(more + id + 10, id === 2 ? "chest 1" : `chest ${id - 1}`, `chest ${id}`)));
