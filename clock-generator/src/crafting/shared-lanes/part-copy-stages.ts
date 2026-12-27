@@ -18,6 +18,7 @@ const endId = (end: { type: string; id: number }) => end.type === "machine" ? En
  * chests, then with the results of each machine reached, item by item. They come with all that brings their ingredients, so
  * also with the stages between. Two kinds of machine stay out: one with an ingredient that only takers outside the part copy
  * bring (`out`), and one that those takers bring items into and the chosen ones do not (`others`): it is the rest of the copy's.
+ * The second kind comes in only as a supplier of a machine that is held.
  */
 export function withLaterStages(config: Config, first: ReadonlySet<string>, chosen: ReadonlySet<string>, lane_takers: ReadonlySet<string>): ReadonlySet<string> {
     const traits = traitsOf(config), { item: product, counts } = config.setpoint;

@@ -212,6 +212,14 @@ describe("the part copy of a build of two stages", () => {
             expect(partOf(third)).toEqual({ machines: [1, 3, 5], inserters: [1, 3, 5, 7, 9, 10], chests: [1] });
         });
 
+        it("holds a machine at a taker left out where it supplies the last stage", () => {
+            // gear machine 1 feeds belt machines 3 and 4, which both feed machine 5; taker 2 brings plates to machine 4, and so does stock 1
+            const joined_again = build([gears[0], ...belts, undergrounds[0]], [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5), ...shared_gears, ...plate_arms,
+                arm(7, "machine 3", "machine 5"), arm(8, "machine 4", "machine 5"), arm(9, "chest 1", "machine 5"), arm(10, "machine 5", "belt 2")], [], 1.5, product);
+            expect(partOf(joined_again)).toEqual({ machines: [1, 3, 4, 5], inserters: [1, 3, 4, 5, 6, 7, 8, 9, 10], chests: [1] });
+            expect(madeRates(joined_again)).toEqual([2, 2]);
+        });
+
         it("adds nothing where the last stage takes from the lane by an inserter left out", () => {
             const last = build([...gears, ...belts, ...undergrounds], [...takers, laneArm(9, "machine 5", 5.5), laneArm(10, "machine 6", 6.5), ...gear_arms, ...plate_arms,
                 arm(7, "machine 3", "machine 5"), arm(8, "machine 4", "machine 6"), arm(11, "machine 5", "belt 2"), arm(12, "machine 6", "belt 2")], [], 1.5, product);
