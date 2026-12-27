@@ -61,6 +61,21 @@ describe("cells the simulator can run", () => {
         expect(gameRow(cell, -58)).toEqual({hands: ["", "iron-plate=16"], cargo: "iron-plate=1000"});
         expect(differences(cell)[0].t).toBe(0);
     });
+
+    test("drill-waiting: with the cargo taken out by hand at the order, every row is the game's until the second order", () => {
+        const cell = cellOf("drill-waiting");
+        expect(differences(cell)[0].t).toBe(0);
+        expect(differences(cell, 0)).toEqual([]);
+        // the whole room was filled again, an ore every 2.35 ticks, and the drill waits
+        expect([1, 933, LAST].map(t => gameRow(cell, t).cargo)).toEqual(["iron-ore=1", "iron-ore=397", "iron-ore=500"]);
+    });
+
+    test("drill-dropping: from the drill's start until the script changes the cargo every row is the game's", () => {
+        // the drill starts at -60, and the simulator's first row comes two ticks after it starts
+        const cell = cellOf("drill-dropping"), from = cell.drill!.release! + 2, rows = simulateCell(cell, from, -2);
+        expect(rows).toEqual(rows.map((_, k) => gameRow(cell, from + k)));
+        expect(rows.at(-1)!.cargo).toBe("iron-ore=23");
+    });
 });
 
 describe("cells the simulator refuses or cannot stand in for", () => {
@@ -70,8 +85,6 @@ describe("cells the simulator refuses or cannot stand in for", () => {
         ["belt-full", "This belt pickup into rocket cargo is not supported"],
         ["ingredient-room", "into a rocket silo's input slots (not ported)"],
         ["ingredient-full", "into a rocket silo's input slots (not ported)"],
-        ["drill-waiting", "a machine or a drill placing into a rocket silo (not ported)"],
-        ["drill-dropping", "a machine or a drill placing into a rocket silo (not ported)"],
     ])("%s: %s", (name, reason) => {
         expect(() => simulateCell(cellOf(name), PREPARED, FROM)).toThrow(reason);
     });

@@ -69,6 +69,20 @@ BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid bash
 bash scripts/blast/blast.sh record check --builds after-merge <out>
 ```
 
+To write the record from the CI run of a pull request, without generating every job here, join its two shards with that build, generated here from the
+same commit. CI keeps the job files for 14 days. `<whole>` must be a new folder:
+
+```bash
+gh run download <run> -p 'record-jobs-*' -D <shards>
+python3 scripts/blast/shard.py merge <whole> <shards>/record-jobs-* <out>
+bash scripts/blast/blast.sh record write <whole>
+bash scripts/blast/blast.sh record check <whole>
+```
+
+`merge` refuses parts that do not hold every job exactly once, and parts of different engine states where their files show it. The artifacts of CI do
+not hold the engine state of the run, and `merge` says so: check yourself that CI tested the same engine sources
+as you have here. CI tests the merge of the branch into its base, so merge the newest `master` into the branch first.
+
 After a rename of jobs, `record check --map <renames.txt>`
 takes the blast's rename map (`old-job-key new-job-key` a line) and compares a renamed job with its new name.
 

@@ -32,7 +32,8 @@ export const durations = (mode: string) => path.join(cache, 'durations', `${mode
 /** Makes the stub repository before the tests of the file that calls it, and removes it after them */
 export function withStubRepository(): void {
     beforeAll(() => {
-        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blast-claims-'));
+        // realpath: the scripts print the folders they resolve, and on a Mac the temporary folder is a link (/var is /private/var)
+        dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'blast-claims-')));
         repo = path.join(dir, 'repo');
         cache = path.join(dir, 'cache');
         log = path.join(dir, 'stub.log');

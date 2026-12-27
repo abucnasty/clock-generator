@@ -67,11 +67,12 @@ describe('a drill that drops into a chest', () => {
         expect(car.stock).toBeGreaterThanOrEqual(4000 - 16);
     });
 
-    it('computes the rocket capacity and refuses the original ten-tick drill build', () => {
+    it('fills a rocket silo to the 500 ore its rocket lifts, and holds the rest', () => {
         const silo = { id: 1, type: 'rocket-silo' } as const;
         expect(RocketSiloChest.fromConfig(silo, [{ name: "iron-ore", quality: "normal" }]).getCapacity({ name: "iron-ore", quality: "normal" })).toBe(500);
-        // In the pre-removal simulation, this drill with no taker held 500 ore in the silo at tick 10.
-        expect(() => run(build([silo]), 10)).toThrow('a machine or a drill placing into a rocket silo');
+        const filled = run(build([silo]), 10);
+        expect(filled.stock).toBe(500);
+        expect(filled.drill.held).toBeGreaterThan(0);
     });
 
     it('fills a buffer chest of its item to its slots', () => {

@@ -11,6 +11,7 @@
     "build:core": "node ../clock-generator-core/scripts/build.mjs wasm",
     "build:core:local": "node ../clock-generator-core/scripts/build.mjs wasm --local",
     "lint": "node scripts/lint.mjs",
+    "lint:types": "node scripts/lint.mjs",
     "lint:fix": "eslint . --fix",
     "check:icons": "node scripts/check-icons.mjs",
     "test": "vitest run",

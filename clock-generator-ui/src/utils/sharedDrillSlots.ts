@@ -25,7 +25,7 @@ export interface SharedDrillSlots {
 
 /**
  * The cars, tanks and cargo wagons where an ore can be shut out: two or more ores, a free slot, and an ore with no
- * filtered slot of its own. The engine refuses two ores in a steel chest and any drill into a rocket silo.
+ * filtered slot of its own. The engine refuses two ores in a steel chest. Cargo in a rocket silo has no slots, only a weight limit.
  */
 export function sharedDrillSlots(drills: readonly Pick<DrillFormData, 'mined_item_name' | 'target'>[], chests: readonly ChestFormData[]): SharedDrillSlots[] {
     return chests.flatMap((chest): SharedDrillSlots[] => {
