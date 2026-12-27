@@ -13,7 +13,7 @@ request adds to this file.
 A machine takes ingredients until its output is full. The planner now uses that time to choose the window of an input; it was too short for a recipe that makes several items a craft and for most recyclers and furnaces. No selected clock moved. One listed clock has other windows, and of another only the results hash moved.
 
 - config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: `takt_batches_observed_swings_6` has other windows and makes 225 -> 180 items a second. It was unstable before and stays unstable.
-- config-UTILITY_SCIENCE_320_METERED_TAKERS: only the results hash of `round_robin_polling_metered_takers`, which covers its insights, transfer history and state history; those three differ, and its windows, rate, wakeups and verdict are the same.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS: only the results hash of `round_robin_polling_metered_takers`, not selected. Its windows, rate, wakeups and verdict are the same.
 
 ## feature: check each step when windows are shortened again
 
