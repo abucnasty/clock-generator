@@ -13,6 +13,7 @@ const TUNING_METHODS: Record<StrategyId, StrategyRef["tuning_method"][]> = {
     phase_shifted_batch: ["observed"],
     pitch_pickups: ["observed"],
     exhaust: ["calculated"],
+    backward_scheduling: ["calculated"],
 };
 const ROUTERS: Record<EnableControlStrategyRouter, true> = { direct: true, coordinated_sources: true };
 

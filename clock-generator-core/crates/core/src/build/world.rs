@@ -386,6 +386,9 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     } else {
                         (Stock::Fed { stacks: vec![], speed, length, dead_end, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY }, 0)
                     }
+                } else if src.lane_ended[li] {
+                    // the lane ends before this pickup: it never brings an item here
+                    (Stock::Fed { stacks: vec![], speed, length, dead_end, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY }, 0)
                 } else if dead_end {
                     let n = (length / 64.0).ceil() as usize + 1;
                     let stock = (0..n).map(|i| (i as f64 * 64.0, lane.stack)).collect();
@@ -1038,6 +1041,30 @@ mod tests {
         let config = config_of_value(value).expect("the build parses");
         let build = build_of(&config, &data).expect("the build prepares");
         world_of(&build, &data, &RadiusTable::builtin(), false).err()
+    }
+
+    /// A path position on one lane alone: the other lane ends before the pickup, and brings it nothing in a run of one copy
+    #[test]
+    fn a_lane_that_ends_before_a_pickup_gives_it_an_empty_stock() {
+        let chest = json!({"id": 3, "type": "buffer-chest", "storage_size": 48, "item_filter": {"name": "iron-plate", "quality": "normal"}});
+        let mut value = empty_lane_build(chest, &[]);
+        value["belts"][0]["lanes"][1] = value["belts"][0]["lanes"][0].clone();
+        use crate::world::belts::Stock;
+        let filled = |value: &Value| {
+            let data = game_data();
+            let build = build_of(&config_of_value(value.clone()).expect("the build parses"), &data).expect("the build prepares");
+            let (world, _) = world_of(&build, &data, &RadiusTable::builtin(), false).expect("the world builds");
+            world.belts.stocks.iter().map(|stock| match stock {
+                Stock::Backpressure { stock, .. } => !stock.is_empty(),
+                Stock::Fed { stacks, .. } => !stacks.is_empty(),
+                _ => panic!("a dead end's stock"),
+            }).collect::<Vec<_>>()
+        };
+        assert_eq!(filled(&value), [true, true]);
+        value["inserters"][0]["source"]["path_position"] = json!({"1": 4.5, "2": 4.5});
+        assert_eq!(filled(&value), [true, true]);
+        value["inserters"][0]["source"]["path_position"] = json!({"1": 4.5});
+        assert_eq!(filled(&value), [true, false]);
     }
 
     #[test]

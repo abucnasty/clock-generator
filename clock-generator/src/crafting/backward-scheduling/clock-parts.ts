@@ -1,0 +1,229 @@
+import type { PlannerNode } from "../../data-types/planner-facts";
+import { itemKey, mainResultOf, type BuildModel, type ModelInserter } from "./build-model";
+import type { SupplyStop, WalkResult } from "./walk-state";
+
+/** The first and the last tick of a window, both inside */
+export type TickRange = [first: number, last: number];
+
+export function gcd(a: number, b: number): number {
+    return b ? gcd(b, a % b) : a;
+}
+
+/** The remainder that is never negative, for ticks around a window cycle */
+export function mod(a: number, b: number): number {
+    return ((a % b) + b) % b;
+}
+
+/** The ranges with those that overlap or touch made into one. It sorts the list that it is given. */
+export function merged(ranges: TickRange[]): TickRange[] {
+    ranges.sort((a, b) => a[0] - b[0]);
+    const result: TickRange[] = [];
+    for (const range of ranges) {
+        const last = result[result.length - 1];
+        if (last && range[0] <= last[1] + 1) last[1] = Math.max(last[1], range[1]);
+        else result.push([...range]);
+    }
+    return result;
+}
+
+/** A window of `length` ticks from `start` on, cut in two where it goes over the end of the window cycle */
+export function wrap(start: number, length: number, cycle_ticks: number): TickRange[] {
+    if (length >= cycle_ticks) return [[0, cycle_ticks - 1]];
+    const first = mod(start, cycle_ticks), last = first + length - 1;
+    return last < cycle_ticks ? [[first, last]] : [[first, cycle_ticks - 1], [0, last - cycle_ticks]];
+}
+
+const isConstantSupply = (node: PlannerNode) => node.kind === "container" && node.storage?.constant_supply === true;
+
+/**
+ * The inserters whose hands are the target of the build: those that take the output out of it, or, where the build
+ * destroys its target item, those that bring that item in from an endless supply. `hands` has the inserters that count.
+ */
+export function terminalsOf(model: BuildModel, hands: ReadonlyMap<string, number>): ModelInserter[] {
+    const used_from = new Set(model.inserters.flatMap(it => it.items.flatMap(item => [item.from, ...item.from_lanes])));
+    const destroyed = model.facts.target.counts === "destroyed";
+    return model.inserters.filter(it => hands.has(it.id) && (destroyed ? isConstantSupply(it.source)
+        : it.sink.kind !== "machine" && (isConstantSupply(it.sink) || !it.items.some(item => used_from.has(item.to)))));
+}
+
+/**
+ * The tick on which each terminal inserter may start its first hand. Those that share a source or a belt lane take
+ * turns: their first hands are spread evenly over the time between two hands.
+ */
+export function duesOf(terminals: readonly ModelInserter[], hands: ReadonlyMap<string, number>, cycle_ticks: number): Map<string, number> {
+    const groups: { keys: Set<string>; inserters: ModelInserter[] }[] = [];
+    for (const inserter of terminals) {
+        const keys = [inserter.source.key, ...(inserter.sink.kind === "lane" ? inserter.items.map(item => item.to) : [])];
+        const joined = { keys: new Set(keys), inserters: [inserter] };
+        for (const group of groups.filter(it => keys.some(key => it.keys.has(key)))) {
+            for (const key of group.keys) joined.keys.add(key);
+            joined.inserters.unshift(...group.inserters);
+            groups.splice(groups.indexOf(group), 1);
+        }
+        groups.push(joined);
+    }
+    const dues = new Map<string, number>();
+    for (const { inserters } of groups) {
+        inserters.forEach((it, turn) => dues.set(it.id, Math.floor(turn * cycle_ticks / hands.get(it.id)! / inserters.length)));
+    }
+    return dues;
+}
+
+/** The ticks on which an inserter needs its window, counted from the start of the window cycle */
+interface InserterStarts {
+    /** One tick for each planned hand */
+    hands: number[];
+    /** The ticks on which it picked up a part of a hand before that */
+    parts: number[];
+}
+
+/**
+ * The latest start of each hand over the last `last_cycles` window cycles of a walk. A hand that was filled in several
+ * pickups counts from the last one.
+ */
+export function envelope(run: Pick<WalkResult, "record">, model: Pick<BuildModel, "inserters">, hands: ReadonlyMap<string, number>,
+    cycle_ticks: number, last_cycles: number): Map<string, InserterStarts> {
+    const from = run.record.length - last_cycles;
+    const starts = new Map<string, InserterStarts>();
+    for (const { id } of model.inserters) {
+        const planned = hands.get(id);
+        if (planned === undefined) continue;
+        const all: { tick: number; parts: number[] }[] = [];
+        run.record.forEach((cycle, index) => {
+            for (const hand of cycle.get(id) ?? []) {
+                all.push({ tick: index * cycle_ticks + (hand.topped ? hand.end : hand.start), parts: (hand.topped ?? []).map(part => part - hand.end) });
+            }
+        });
+        const seen = run.record.slice(from).reduce((sum, cycle) => sum + (cycle.get(id)?.length ?? 0), 0);
+        const before = all.length - seen;
+
+        const latest: number[] = [];
+        for (let i = 0; i < Math.min(seen, planned * last_cycles); i++) {
+            const hand = i % planned, cycle = Math.floor(i / planned);
+            const tick = all[before + i].tick - (from + cycle) * cycle_ticks;
+            latest[hand] = Math.max(latest[hand] ?? -Infinity, tick);
+        }
+        const parts: number[] = [];
+        for (let hand = 0; hand < planned && before + hand < all.length; hand++) {
+            for (const offset of all[all.length - planned + hand]?.parts ?? []) parts.push((latest[hand] ?? 0) + offset);
+        }
+        starts.set(id, { hands: latest, parts });
+    }
+    return starts;
+}
+
+/** Marks the ticks on which the window of an inserter is open */
+function markWindows(marks: Uint8Array, { hands, parts }: InserterStarts, length: number, swing_ticks: number): void {
+    const cycle_ticks = marks.length;
+    // the signal of a tick reaches the inserter on the next one, so a window opens a tick before the hand
+    const open = (tick: number, ticks: number) => {
+        for (let i = 0; i < ticks; i++) marks[mod(tick - 1 + i, cycle_ticks)] = 1;
+    };
+    const sorted = [...hands].sort((a, b) => a - b);
+    sorted.forEach((tick, index) => {
+        const next = index + 1 < sorted.length ? sorted[index + 1] : sorted[0] + cycle_ticks;
+        open(tick, Math.max(1, Math.min(length, next - tick - 2)));
+        // the next hand follows without a pause, so the window stays open between them
+        if (next - tick === swing_ticks) open(tick, swing_ticks);
+    });
+    for (const tick of parts) open(tick, 1);
+}
+
+/**
+ * The windows that let each inserter start on its ticks. An inserter at a belt gets a window as long as its swing less 2
+ * ticks, every other one a window of `length` ticks. A drill that fills a machine or a container is always on.
+ */
+export function windowsOf(starts: ReadonlyMap<string, InserterStarts>, model: Pick<BuildModel, "nodes" | "inserters" | "placements">,
+    cycle_ticks: number, length: number): Record<string, TickRange[]> {
+    const windows: Record<string, TickRange[]> = {};
+    for (const { id, items, source } of model.inserters) {
+        const own = starts.get(id);
+        if (!own) continue;
+        const swing_ticks = items[0].cycle, marks = new Uint8Array(cycle_ticks);
+        markWindows(marks, own, source.kind === "lane" ? swing_ticks - 2 : length, swing_ticks);
+        const ranges: TickRange[] = [];
+        for (let tick = 0; tick < cycle_ticks; tick++) {
+            if (!marks[tick]) continue;
+            const last = ranges[ranges.length - 1];
+            if (last && last[1] === tick - 1) last[1] = tick;
+            else ranges.push([tick, tick]);
+        }
+        if (ranges.length) windows[id] = ranges;
+    }
+    for (const { placer, to } of model.placements) {
+        if (placer.startsWith("drill") && model.nodes.get(to)?.kind !== "lane") windows[placer] = [[0, cycle_ticks - 1]];
+    }
+    return windows;
+}
+
+/** Chosen: the window cycles that run before a stop begins */
+const CYCLES_BEFORE_STOP = 3;
+/** Chosen: the places in the window cycle at which a stop begins, spread evenly */
+const STOP_PLACES = 2;
+
+/**
+ * The stops of `stop_ticks` ticks after which a clock has to recover. First those of the terminal inserters at machines
+ * (`terminals`), as when the output is full, and then one for each item that is not taken from a machine.
+ */
+export function lossesOf(model: Pick<BuildModel, "inserters">, terminals: readonly string[], cycle_ticks: number, stop_ticks: number): SupplyStop[] {
+    const items = new Set(model.inserters.flatMap(it => it.source.kind === "machine" ? [] : it.items.map(item => item.key)));
+    const at_machines = model.inserters.filter(it => terminals.includes(it.id) && it.source.kind === "machine").map(it => it.id);
+    const kinds: Pick<SupplyStop, "item" | "inserters">[] = [
+        ...(at_machines.length ? [{ inserters: new Set(at_machines) }] : []),
+        ...[...items].map(item => ({ item })),
+    ];
+    return kinds.flatMap(kind => Array.from({ length: STOP_PLACES }, (_, place) => {
+        const from = CYCLES_BEFORE_STOP * cycle_ticks + Math.floor(place * cycle_ticks / STOP_PLACES);
+        return { ...kind, from, to: from + Math.ceil(stop_ticks) };
+    }));
+}
+
+/** A machine that can stand still with a part of an ingredient that is enough for no whole hand of its product */
+interface OpenKit {
+    machine: string;
+    item: string;
+    /** The inserters that bring the item */
+    feeders: string[];
+}
+
+/** Chosen: the most hands of an ingredient that are tried until one comes out whole */
+const MAX_KIT_HANDS = 64;
+/** Chosen: the part of an item that counts as nothing left over */
+const KIT_TOLERANCE = 1e-3;
+
+/**
+ * Counts hand by hand what one ingredient makes of the product, less the whole hands that leave, until nothing is left over.
+ * Says whether the rest reached the output block before that: the machine then takes no more ingredients, and the inserter
+ * behind it still waits for a full hand.
+ */
+function canBlockWithRest(product_per_hand: number, product_hand: number, blocked_at: number): boolean {
+    for (let hands = 1; hands <= MAX_KIT_HANDS; hands++) {
+        const left = +(hands * product_per_hand % product_hand).toFixed(4);
+        if (left < KIT_TOLERANCE || product_hand - left < KIT_TOLERANCE) return false;
+        if (left >= blocked_at) return true;
+    }
+    return false;
+}
+
+/** The ingredients with which a machine can stand still between two hands of its product */
+export function openKits({ model, hands }: { model: Pick<BuildModel, "nodes" | "inserters">; hands: ReadonlyMap<string, number> }): OpenKit[] {
+    const kits: OpenKit[] = [];
+    const inserters = model.inserters.filter(it => hands.has(it.id));
+    for (const machine of model.nodes.values()) {
+        if (machine.kind !== "machine" || !machine.production.inputs.length) continue;
+        const main = mainResultOf(machine), main_key = itemKey(main.item);
+        const blocked_at = machine.output_block.per_result.find(it => itemKey(it.item) === main_key)?.ingredients_blocked_at;
+        const product_hand = Math.max(0, ...inserters.flatMap(it =>
+            it.items.filter(item => item.from === machine.key && item.key === main_key).map(item => item.hand)));
+        if (blocked_at === undefined || !product_hand || blocked_at >= product_hand) continue;
+        for (const input of machine.production.inputs) {
+            const key = itemKey(input.item);
+            const bringsIt = (item: ModelInserter["items"][number]) => item.to === machine.key && item.key === key;
+            const feeders = inserters.filter(it => it.items.some(bringsIt));
+            if (!feeders.length) continue;
+            const product_per_hand = feeders[0].items.find(bringsIt)!.hand * main.expected_per_craft / input.per_craft;
+            if (canBlockWithRest(product_per_hand, product_hand, blocked_at)) kits.push({ machine: machine.key, item: key, feeders: feeders.map(it => it.id) });
+        }
+    }
+    return kits;
+}

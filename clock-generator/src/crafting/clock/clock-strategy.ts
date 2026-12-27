@@ -17,7 +17,8 @@ export type StrategyId =
     | "moved_output_swing"
     | "phase_shifted_batch"
     | "pitch_pickups"
-    | "exhaust";
+    | "exhaust"
+    | "backward_scheduling";
 
 export const KEPLER_RULE = "kepler_chest_v1";
 export type ListedStrategyId = StrategyId | typeof KEPLER_RULE;
@@ -119,15 +120,16 @@ export function strategyListedAs(strategy: ClockStrategy, listing: ListingSettin
 /**
  * The id of an alternative, derived from the strategy and the settings of its clock (the maker that made it is `ClockAlternative.maker`):
  * the router's id for Coordinated Sources, else the strategy's, with `_observed` for the Takt Batches of the observed tuning method; then
- * `_swings_N` for another output count, `_lcm_N` for the smaller Time-Study clock's repeat, then `_shorter_window_cycle`, `_shared` or `_per_hand`, and
+ * `_N` for the second and later clocks of a strategy that makes several, `_swings_N` for another output count, `_lcm_N` for the smaller Time-Study clock's repeat, then `_shorter_window_cycle`, `_shared` or `_per_hand`, and
  * `_subtick` for the subtick clock. Two clocks of one build with the same id are an error of the makers, found by `assertDistinctIds`.
  */
-export function alternativeIdOf(strategy: ClockStrategy, maker: { offers_output_count?: boolean; repeat_lcm?: number }): string {
+export function alternativeIdOf(strategy: ClockStrategy, maker: { offers_output_count?: boolean; repeat_lcm?: number; clock_number?: number }): string {
     const cycle = (kind: WindowCycleSetting["kind"]) => strategy.settings.window_cycle.some(it => it.kind === kind);
     if (strategy.id === null) return strategy.routing.router;
     return [
         strategy.id,
         ...(strategy.id === "takt_batches" && strategy.tuning_method === "observed" ? ["observed"] : []),
+        ...(maker.clock_number === undefined || maker.clock_number === 1 ? [] : [String(maker.clock_number)]),
         ...(maker.offers_output_count === true ? ["swings", String(strategy.output_swings)] : []),
         ...(maker.repeat_lcm === undefined ? [] : ["lcm", String(maker.repeat_lcm)]),
         ...(cycle("shorter_window_cycle") ? ["shorter_window_cycle"] : []),

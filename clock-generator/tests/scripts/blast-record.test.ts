@@ -56,6 +56,19 @@ const written = (jobs: Parameters<typeof side>[0], hashes?: Record<string, strin
 const read = (dir: string, key: string) => JSON.parse(fs.readFileSync(path.join(dir, `${key}.json`), 'utf8'));
 
 describe('record.py write', () => {
+    it.each([['a shard or a run under BLAST_ONLY', { only: ['A'] }], ['a run that left jobs out', { only: null, left_out: ['config-B'] }]])('deletes no record for %s, and writes nothing', (_, part) => {
+        const dir = written({ A: jobFile('A'), B: jobFile('B') });
+        const before = read(dir, 'config-A');
+        const jobs = side({ A: jobFile('A', [alternative({ rate: 1 })]) });
+        const list = path.join(jobs, '_jobs.json');
+        fs.writeFileSync(list, JSON.stringify({ ...JSON.parse(fs.readFileSync(list, 'utf8')), ...part }));
+        const done = run('write', '--dir', dir, jobs);
+        expect(done.status).toBe(1);
+        expect(done.stderr).toContain('1 records of the other jobs would be deleted');
+        expect(fs.readdirSync(dir).sort()).toEqual(['config-A.json', 'config-B.json']);
+        expect(read(dir, 'config-A')).toEqual(before);
+    });
+
     it('reads the window cycle time of a job file from before it was named, which has it as `period`', () => {
         const { window_cycle_ticks, ...rest } = alternative();
         const dir = written({ A: jobFile('A', [{ ...rest, period: window_cycle_ticks } as unknown as ReturnType<typeof alternative>]) });
@@ -405,18 +418,11 @@ describe('record.py: the simulated ticks against the last release', () => {
         expect(check(released(before), { LARGE: 6.25 * M, SMALL: 6.5 * M, REST: 140 * M }).warnings).toEqual([]);
     });
 
-    it('names a new, a removed and a left-out build, and counts none of them', () => {
+    it('names a new and a removed build, and counts neither', () => {
         const done = check(released({ A: 100, GONE: 900, LATER: 900 }), { A: 100, NEW: 900 });
         expect(done.summary).toContain('(100), on 1 builds.');
         expect(done.summary).toContain('New, not in the totals: config-NEW\n');
         expect(done.summary).toContain('Removed, not in the totals: config-GONE, config-LATER\n');
-        const jobs = side(jobsOf({ A: 100, NEW: 900 }));
-        const list = JSON.parse(fs.readFileSync(path.join(jobs, '_jobs.json'), 'utf8'));
-        fs.writeFileSync(path.join(jobs, '_jobs.json'), JSON.stringify({ ...list, left_out: ['config-LATER'] }));
-        const left = check(released({ A: 100, GONE: 900, LATER: 900 }), {}, { jobs, recorded: { A: 1, NEW: 1, LATER: 1 }, more: ['--builds', 'pull-request', '--after-merge-file', textFile('["config-LATER"]')] });
-        expect(left.status, left.stdout).toBe(0);
-        expect(left.summary).toContain('Removed, not in the totals: config-GONE\n');
-        expect(left.summary).toContain('Left out by this run, not in the totals: config-LATER\n');
     });
 
     it('names a renamed build as renamed with a map, and as removed and new without one', () => {
@@ -477,10 +483,6 @@ describe('record.py: the simulated ticks against the last release', () => {
         const dir = written(jobsOf({ A: 1, B: 1 }));
         const file = path.join(tmp, `ticks${count++}`);
         const write = (jobs: string, ...made_on: string[]) => run('ticks', '--dir', dir, '--ticks-file', file, ...made_on, jobs);
-        const left_out = side(jobsOf({ A: 7, B: 8 }));
-        const list = JSON.parse(fs.readFileSync(path.join(left_out, '_jobs.json'), 'utf8'));
-        fs.writeFileSync(path.join(left_out, '_jobs.json'), JSON.stringify({ ...list, left_out: ['config-C'] }));
-        expect(write(left_out, '--release', '0.36.0').stderr).toContain('left out config-C');
         expect(write(side(jobsOf({ A: 7 })), '--release', '0.36.0').stderr).toContain('in one of the two only: config-B');
         expect(write(side(jobsOf({ A: 7, B: undefined })), '--release', '0.36.0').stderr).toContain('no simulated ticks (config-B)');
         expect(write(side(jobsOf({ A: 7, B: 8 }))).stderr).toContain('--release x.y.z or --commit');
@@ -610,20 +612,6 @@ describe('record.py worse (the never-worse rule)', () => {
     it('refuses a missing base and a folder with no record', () => {
         expect(run('worse', '--dir', base()).stderr).toContain('--base');
         expect(run('worse', '--base', path.join(tmp, 'nothing'), '--dir', base()).status).not.toBe(0);
-    });
-});
-
-describe('the never-worse rule on the builds that are checked after the merge', () => {
-    it.each(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../ci/after-merge-builds.json'), 'utf8')) as string[])('compares the committed record of %s, which a pull request does not generate', key => {
-        const change = folder();
-        fs.cpSync(record_dir, change, { recursive: true });
-        expect(run('worse', '--base', record_dir, '--dir', change).status).toBe(0);
-        const body = read(change, key);
-        body.alternatives.find((a: { id: string }) => a.id === body.selected).wake_ups += 1;
-        fs.writeFileSync(path.join(change, `${key}.json`), JSON.stringify(body));
-        const done = run('worse', '--base', record_dir, '--dir', change);
-        expect(done.status).toBe(1);
-        expect(done.stdout.split('\n').find(line => line.startsWith(key))).toMatch(/wake_ups .* NO$/);
     });
 });
 

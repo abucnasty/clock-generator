@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ConfigSchema } from 'clock-generator/browser';
 import { generate } from '@/test/coreGeneration';
 import { core_assets } from '@/test/coreWasm';
+import { selectedClockView } from '@/test/lowerCounts';
 import { withCoreBackend } from '@/test/simulationWorker';
 import type { TaskCompletedResponse } from './types';
 
@@ -20,7 +21,7 @@ it.each([['another strategy', voiderSample], ['Coordinated Sources', directSampl
         const reply = (messages as TaskCompletedResponse[]).find(message => message.taskId === 'neighbour-clocks')!;
         // the worker posts every clock of the step and leaves the choice to the planner
         expect(reply.run).toBeNull();
-        const posted = reply.neighbours![taken!].alternatives[0];
+        const posted = selectedClockView([{ ...reply, neighbours: [reply.neighbours![taken!]] }], page);
         const cli = await withCoreBackend(() => import('clock-generator/browser'), engine => {
             const { alternatives, selected_index } = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
             const clock = alternatives[selected_index];
