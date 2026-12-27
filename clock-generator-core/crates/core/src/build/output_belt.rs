@@ -436,6 +436,23 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
         let first = places.first().ok_or(format!("output_belt: stretch {n} has no place"))?;
         Ok(if first.end_at[lane] > 0 { Some(first_line_name(n, lane)) } else { None })
     };
+    // `endsAtDropTile`: a stretch that goes from a drop tile that is a curve or a straight belt in line straight into its end has no line
+    // after it; after any other place, a run without a belt is a line of length 0, as saved configs have it
+    let ends_at_drop_tile = |n: usize| -> Res<bool> {
+        let (points, stretch) = (&stretch_of(n)?.points, geometry_of(n)?);
+        let tile = points.len().checked_sub(2).and_then(|at| points[at].drop_tile.as_ref());
+        Ok(stretch.end_kind != EndKind::None
+            && tile.is_some_and(|tile| tile.underground().is_none())
+            && stretch.places.last().is_some_and(|place| place.end_at == stretch.line_end))
+    };
+    // `lastLineOf`: the line of a lane that ends where the stretch ends
+    let last_line_of = |n: usize, lane: usize| -> Res<String> {
+        let places = &geometry_of(n)?.places;
+        if ends_at_drop_tile(n)? {
+            return line_at(n, lane, places.len() as i64 - 1)?.ok_or(format!("output_belt: stretch {n} has no line at its drop"));
+        }
+        Ok(line_name(n, lane, &places.last().ok_or("output_belt: a stretch with no place")?.name, &end_name(n)?))
+    };
     let splitter_in = |side: &str, lane: usize| format!("the splitter's {side} input, {} lane", LANES[lane]);
     let splitter_out = |side: &str, lane: usize| format!("the splitter's {side} output, {} lane", LANES[lane]);
     // `receivingLine`: the side load of `sender` and the line it feeds on its receiving lane
@@ -498,6 +515,7 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
     }
     for (index, stretch) in stretches.iter().enumerate() {
         let n = index + 1;
+        let no_run_to_end = ends_at_drop_tile(n)?;
         for lane in 0..2 {
             let places = &stretch.places;
             for (i, place) in places.iter().enumerate() {
@@ -510,9 +528,10 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
                 } else {
                     Some(line_name(n, lane, &place.name, &end_name(n)?))
                 };
-                lines.push(LaneLine { name, length, feeds: next.into_iter().collect() });
+                let feeds = if no_run_to_end && i + 1 == places.len() { feeds_of_end(n, lane)? } else { next.into_iter().collect() };
+                lines.push(LaneLine { name, length, feeds });
             }
-            if stretch.end_kind != EndKind::None && !places.is_empty() {
+            if stretch.end_kind != EndKind::None && !places.is_empty() && !no_run_to_end {
                 let last = places.last().expect("a place");
                 lines.push(LaneLine {
                     name: line_name(n, lane, &last.name, &end_name(n)?),
@@ -558,10 +577,6 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
             Some(SideBeltGeometry { number: 0, lane, drop_tile_end: drop_tile[lane], drop_tile: s.drop_tile.clone() })
         }
         None => None,
-    };
-    let last_line_of = |n: usize, lane: usize| -> Res<String> {
-        let places = &geometry_of(n)?.places;
-        Ok(line_name(n, lane, &places.last().ok_or("output_belt: a stretch with no place")?.name, &end_name(n)?))
     };
     let mut named_loads = Vec::new();
     for k in 0..side_loads.len() {

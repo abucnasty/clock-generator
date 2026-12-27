@@ -84,6 +84,16 @@ fn on_a_side_belt(curve: &str, lane: &str, tiles: i64, entry: bool) -> Value {
     }
 }
 
+/// A stretch whose last tile takes the drop and that then side-loads onto another stretch
+fn on_a_stretch_that_side_loads(drop_tile: Value, lane: &str, middle: bool) -> Value {
+    let mut section = on_a_stretch(drop_tile, lane, middle);
+    let points = section["stretches"][0]["points"].as_array_mut().expect("points");
+    *points.last_mut().expect("a point") = json!({ "tiles": 1 });
+    let receiver = json!({ "points": [{ "side_load": { "stretch": 1 }, "lane": "right", "layout": "side-straight" }, { "tiles": 4, "lane_end": { "kind": "infinite" } }] });
+    section["stretches"].as_array_mut().expect("stretches").push(receiver);
+    section
+}
+
 #[test]
 fn a_hand_onto_a_curve_or_in_line_onto_a_straight_belt_lands_at_the_recorded_ticks_and_places() {
     let inner = recorded("bends-turbo", "bend-right-beside-empty-late");
@@ -111,6 +121,9 @@ fn a_hand_onto_a_curve_or_in_line_onto_a_straight_belt_lands_at_the_recorded_tic
         ("a side belt of two tiles from a left curve, its outer lane (side_belts)", on_a_side_belt("left", "right", 2, true), 256, &outer),
         ("a side belt of one tile, a right curve that side-loads, its inner lane (side_belt)", on_a_side_belt("right", "right", 1, false), 0, &inner_before_a_side_load),
         ("a side belt of one tile, a right curve that side-loads, its outer lane (side_belts)", on_a_side_belt("right", "left", 1, true), 0, &outer_before_a_side_load),
+        ("a stretch of a right curve that side-loads, its inner lane", on_a_stretch_that_side_loads(curve("right"), "right", false), 0, &inner_before_a_side_load),
+        ("a stretch that side-loads from a left curve after another drop, its inner lane", on_a_stretch_that_side_loads(curve("left"), "left", true), 0, &inner_before_a_side_load),
+        ("a stretch of a right curve that side-loads, its outer lane", on_a_stretch_that_side_loads(curve("right"), "left", false), 0, &outer_before_a_side_load),
         ("in line from upstream, first on a stretch", on_a_stretch(in_line("upstream"), "right", false), 0, &upstream),
         ("in line from upstream, in the middle of a stretch", on_a_stretch(in_line("upstream"), "left", true), 0, &upstream),
         ("in line from downstream, first on a stretch", on_a_stretch(in_line("downstream"), "left", false), 0, &downstream),
@@ -140,7 +153,7 @@ fn the_lines_and_drops_of_a_drop_tile_section_are_those_of_the_shared_file() {
         cases: Vec<FormCase>,
     }
     let forms: Forms = serde_json::from_str(&std::fs::read_to_string(FORMS).expect("the forms")).expect("JSON");
-    assert_eq!(forms.cases.len(), 14);
+    assert_eq!(forms.cases.len(), 20);
     for case in forms.cases {
         let section: Section = serde_json::from_value(case.output_belt).unwrap_or_else(|e| panic!("{}: {e}", case.name));
         let join = join_of(&geometry(&section, case.copy_spacing).expect("a geometry")).expect("a join");

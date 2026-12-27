@@ -5,8 +5,8 @@ import { OutputBeltSchema, outputBeltGeometry } from "../../../config/output-bel
 import { outputBeltJoinOf } from "./output-belt-join";
 
 /**
- * Sections whose drop tile is a curve or a straight belt in line with the inserter, with the lines and drops that they give: written
- * once by hand, and read by this test and by the core's (`output_belt_drop_tile_tests.rs`), so that both front ends give the same.
+ * Sections whose drop tile is a curve or a straight belt in line with the inserter, with the lines and drops that they give: checked
+ * by hand, and read by this test and by the core's (`output_belt_drop_tile_tests.rs`), so that both front ends give the same.
  * Neither test writes the file.
  */
 interface FormCase {

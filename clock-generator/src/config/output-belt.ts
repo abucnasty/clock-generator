@@ -375,6 +375,23 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
         if (place_index > 0) return lineName(n, lane, places[place_index - 1].name, places[place_index].name);
         return places[0].end_at[lane] > 0 ? firstLineName(n, lane) : undefined;
     };
+    /**
+     * Whether a stretch goes from the tile of its last drop straight into its side load, splitter or infinite end, where that tile is a curve
+     * or a straight belt in line with the inserter. The drop's own line is then the stretch's last. After any other place, a run without a
+     * belt is a line of length 0, as saved configs have it
+     */
+    const endsAtDropTile = (n: number): boolean => {
+        const { places, end } = stretches[n - 1];
+        const place = places[places.length - 1];
+        const tile = place === undefined ? undefined : belt.stretches[n - 1].points[place.point].drop_tile;
+        return end.kind !== "none" && tile !== undefined && !("underground" in tile) && BELT_LANES.every(lane => end.line_end[lane] === place.end_at[lane]);
+    };
+    /** The line of a lane that ends where the stretch ends */
+    const lastLineOf = (n: number, lane: BeltLane): string => {
+        const places = stretches[n - 1].places;
+        if (endsAtDropTile(n)) return lineAt(n, lane, places.length - 1)!;
+        return lineName(n, lane, places[places.length - 1].name, endName(n));
+    };
     const splitterIn = (side: BeltLane, lane: BeltLane) => `the splitter's ${side} input, ${lane} lane`;
     const splitterOut = (side: BeltLane, lane: BeltLane) => `the splitter's ${side} output, ${lane} lane`;
     /** The line that a side load of `sender` feeds on its receiving lane */
@@ -420,6 +437,7 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
     }
     stretches.forEach(stretch => {
         const n = stretch.stretch;
+        const no_run_to_end = endsAtDropTile(n);
         for (const lane of BELT_LANES) {
             const { places } = stretch;
             places.forEach((place, index) => {
@@ -428,9 +446,9 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
                 const length = index > 0 ? place.end_at[lane] - places[index - 1].end_at[lane] : place.end_at[lane];
                 const next = index + 1 < places.length ? lineName(n, lane, place.name, places[index + 1].name)
                     : stretch.end.kind === "none" ? undefined : lineName(n, lane, place.name, endName(n));
-                lines.push({ name, lane, length, feeds: next ? [next] : [] });
+                lines.push({ name, lane, length, feeds: no_run_to_end && index === places.length - 1 ? feedsOfEnd(n, lane) : next ? [next] : [] });
             });
-            if (stretch.end.kind !== "none" && places.length > 0) {
+            if (stretch.end.kind !== "none" && places.length > 0 && !no_run_to_end) {
                 const last_place = places[places.length - 1];
                 lines.push({ name: lineName(n, lane, last_place.name, endName(n)), lane,
                     length: stretch.end.line_end[lane] - last_place.end_at[lane], feeds: feedsOfEnd(n, lane) });
@@ -458,10 +476,6 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
 
     const side_belt = belt.side_belt === undefined ? undefined : sideBeltOfShape(belt.side_belt);
     // the lines each join, drop and infinite end is at, by the names above
-    const lastLineOf = (n: number, lane: BeltLane) => {
-        const places = stretches[n - 1].places;
-        return lineName(n, lane, places[places.length - 1].name, endName(n));
-    };
     const byLane = (name: (lane: BeltLane) => string) => ({ left: name("left"), right: name("right") });
     const named_loads = side_loads.map(load => ({
         ...load,
