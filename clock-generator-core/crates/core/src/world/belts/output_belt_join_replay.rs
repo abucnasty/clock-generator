@@ -264,6 +264,12 @@ fn computed_movement_matches_the_tick_model_on_every_kept_layout() {
                 line.feeds.is_none() && line.side.is_none() && line.splitter_input.is_none()
             }).collect();
             belt.ends.loaders = ends.clone();
+            belt.ends.splits = belt.lines.iter().enumerate().map(|(l, line)| {
+                let mut places: Vec<_> = (0..rng.below(4)).map(|_| GAP + rng.below(1500)).collect();
+                places.sort_unstable();
+                places.dedup();
+                (line.splitter_input.is_none() && l % 5 != 4).then_some(places)
+            }).collect();
             if round == 0 {
                 belt.record_evidence(&[]);
             }
