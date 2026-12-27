@@ -337,9 +337,9 @@
         "crafts_per_tick": 0.7486979166666666,
         "productivity": 150,
         "bonus_per_craft": 1.5,
-        "ticks_per_bonus": 2.0034782608695654,
+        "ticks_per_bonus": 0.8904347826086957,
         "inputs": [],
-        "insertion_duration_ticks": 14.42504347826087,
+        "insertion_duration_ticks": 26.713043478260868,
         "crafts_per_second": {
           "numerator": 2875,
           "denominator": 64

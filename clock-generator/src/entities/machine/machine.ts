@@ -19,7 +19,7 @@ import { MachineInputs } from "./input/machine-inputs";
 import { MachineInput } from "./input/machine-input";
 import { default_logger, Logger } from "../../common/logger";
 import { EnergyTrait, machineEnergy } from "../traits/energy";
-import { productOutputBlock } from "../traits/output-block";
+import { ingredientsStopAt, productOutputBlock } from "../traits/output-block";
 import { recipeSelectionOf, RecipeSelectionTrait } from "../traits/recipe-selection";
 
 
@@ -184,7 +184,8 @@ function createMachine(
 
     
 
-    const insertion_duration_window_cycle = InsertionDuration.create(machine_output.production_rate, overload_multiplier)
+    const insertion_duration_window_cycle = InsertionDuration.create(machine_output.production_rate,
+        ingredientsStopAt(recipe_selection, recipe, overload_multiplier, metadata.places_results === true));
 
     const bonus_productivity_rate = BonusProductivityRate.fromCraftingRate(crafting_rate, new Percentage(metadata.productivity));
     // last, as the burner's fuel was before the traits: an unsupported fuel is refused after every other check above
@@ -333,7 +334,7 @@ function printMachineFacts(machine: Machine, logger: Logger = default_logger): v
     logger.log(`  Overload Multiplier: ${machine.overload_multiplier.overload_multiplier.toString()}`);
     logger.log(`  Ticks per craft: ${machine.crafting_rate.ticks_per_craft.toFixed(2)} ticks`);
     logger.log(`  Ticks per Bonus Craft: ${machine.bonus_productivity_rate.ticks_per_bonus.toFixed(2)} ticks`);
-    logger.log(`  Insertion Duration before overload lockout: ${machine.insertion_duration.tick_duration.toDecimal().toFixed(2)} ticks`);
+    logger.log(`  Insertion Duration until the output is full: ${machine.insertion_duration.tick_duration.toDecimal().toFixed(2)} ticks`);
 
     logger.log(`ingredient consumption rate facts:`)
     for (const input of machine.inputs.values()) {
