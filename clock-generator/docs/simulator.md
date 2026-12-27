@@ -413,7 +413,7 @@ shared lane runs tick by tick with every copy's takers on it (`clock-generator-c
 lane's `supply_rate`, move at the belt's speed and leave at its end (`lane_end`: a dead end holds them, an infinite
 end takes them at the lane's capacity; an unknown end is run both ways). A
 partial copy holds its share of each shared lane's takers, rounded up for each, the ones furthest upstream, with what their
-machines need and the later stages that those machines feed, except the machines of the rest of the copy (`partCopyOf`). The belt of a lane flows in one direction (`flow_direction`). Without it, the check runs
+machines need and the later stages that the items of the held takers reach, except the machines of the rest of the copy (`partCopyOf`), and a machine that only shares a supplier with the partial copy is not a later stage. The belt of a lane flows in one direction (`flow_direction`). Without it, the check runs
 the items in each direction along the copies. The verdict has two checks (`src/crafting/shared-lanes/shared-lane-verdict.ts`). First,
 a taker that puts down fewer of the lane's items over the whole window cycles of the second half of the run than in a
 run of one copy alone is short. Second, a shortfall makes the clock unstable only where a machine or an output inserter

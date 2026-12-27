@@ -379,10 +379,12 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         held = new Set(first_stage);
         reached = new Set(first_reached);
         const fed = new Set<string>();
+        // the walk starts where the chosen takers bring things into a held machine, and goes on from each machine it adds: a
+        // supplier that only `reach` pulled in is not a later stage, and neither is what it shares with the walk
+        const downstream = new Set([...of_this].filter(id => first_stage.has(id)));
         // a set gives the entities added while it is read, so this goes on through all stages
-        for (const id of held) {
-            if (!machines.has(id)) continue;
-            for (const { to } of sinksOf(id)) if (machines.has(to) && !left_out.has(to) && !other_half.has(to)) { fed.add(to); reach(to, []); }
+        for (const id of downstream) {
+            for (const { to } of sinksOf(id)) if (machines.has(to) && !left_out.has(to) && !other_half.has(to)) { fed.add(to); downstream.add(to); reach(to, []); }
         }
         for (const id of fed) for (const { to } of sinksOf(id)) if (chests.has(to)) held.add(to);
         stuck = [...held].filter(id => machines.has(id) && !first_stage.has(id) && !canLeave(id));
