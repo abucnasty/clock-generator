@@ -519,7 +519,8 @@ export function runAlternativeOfWithModel(
         const lanes_run = judged_listing || config.output_lines === undefined ? checkedLanes(tried_as, copies_trial) : null;
         // what a clock that holds says about the build is read from it, whether it gets back from a loss or not
         const insights = [
-            ...clockInsights(trial.result, trial.held, config.machines, config.overrides?.kick_start_items ?? DEFAULT_KICK_START_ITEMS, build_names),
+            ...clockInsights(trial.result, trial.held, config.machines, config.overrides?.kick_start_items ?? DEFAULT_KICK_START_ITEMS, build_names,
+                { config, ticks: trial.clock_window_cycle }),
             ...(disturbance_trial !== null && !disturbance_trial.survives ? [disturbanceTrialInsight(disturbance_trial, expected_output_items, product_kind)] : []),
             ...(deadlock_risks.length > 0 ? [deadlockRiskInsight(deadlock_risks, build_names)] : []),
             ...beltPickupNotTestedInsights(config),
