@@ -1,7 +1,6 @@
 //! The proof that a preparation never gets ready, since what fills a rocket silo keeps out the item that a machine waits
 //! for: a starved machine, and a state of the whole build that comes back.
 use crate::config::Labels;
-use crate::copies::twin_of;
 use crate::keys::{self, StateKey};
 use crate::world::{ContainerKind, ControlKind, Drop, Item, MachineStatus, Pickup, Target, World};
 use std::mem::take;
@@ -111,7 +110,7 @@ impl SiloWatch {
 }
 
 /// The refusal in the form that `filledSiloError` (clock-generator/src/crafting/plan/filled-silo.ts) reads: the entities by
-/// the numbers of the configuration, and what is in the silo, the most weight first
+/// the numbers of the configuration (a preparation has no later copies), and what is in the silo, the most weight first
 pub(super) fn refusal(world: &World, labels: &Labels, found: Starved) -> String {
     let hub = &world.containers[found.silo];
     let ContainerKind::Weight(silo) = &hub.kind else { unreachable!("a starved machine waits for a rocket silo") };
@@ -120,8 +119,8 @@ pub(super) fn refusal(world: &World, labels: &Labels, found: Starved) -> String 
     held.sort_by(|a, b| weight(b).total_cmp(&weight(a)));
     let items: Vec<_> = held.iter().map(|&(item, _)| &world.items[item]).collect();
     format!("silo_filled: {}", serde_json::json!({
-        "silo": twin_of(&labels.containers[found.silo].0), "items": items,
-        "machine": twin_of(&labels.machines[found.machine]), "missing": world.items[found.item],
+        "silo": labels.containers[found.silo].0, "items": items,
+        "machine": labels.machines[found.machine], "missing": world.items[found.item],
     }))
 }
 

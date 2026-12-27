@@ -46,9 +46,7 @@ fn a_preparation_that_one_item_stops_ends_long_before_the_limit() {
         ("copper-ore", true, "copper-plate", "copper-ore", 1, "iron-ore"),
         ("copper-plate", false, "copper-cable", "iron-ore", 2, "copper-plate"),
     ] {
-        let (mut world, mut labels) = world_of(second, by_drill, recipe);
-        // the numbers of a later copy are those of the configuration
-        labels.containers[0].0 = "chest:300001".into();
+        let (mut world, labels) = world_of(second, by_drill, recipe);
         let form = json!({"silo": "chest:1", "items": [item(filler)], "machine": format!("machine:{machine}"), "missing": item(missing)});
         assert_eq!(prepare(&mut world, &labels).unwrap_err(), format!("silo_filled: {form}"));
         assert!(world.tick < 1000, "{} ticks", world.tick);
@@ -139,6 +137,25 @@ fn cables_too(build: &mut Value, crafting_speed: f64) {
     takes["sink"]["id"] = json!(3);
     gives["source"]["id"] = json!(3);
     arms.extend([takes, gives]);
+}
+
+#[test]
+fn the_numbers_are_those_of_the_configuration() {
+    // a build of one copy may have numbers as large as those that the simulator gives to later copies
+    let (mut world, labels) = world_with("copper-plate", false, "copper-cable", |build| {
+        build["chests"][0]["id"] = json!(100_001);
+        build["machines"][1]["id"] = json!(100_002);
+        build["drills"]["configs"][0]["target"]["id"] = json!(100_001);
+        for arm in build["inserters"].as_array_mut().unwrap() {
+            for end in ["source", "sink"] {
+                if arm[end] == json!({"type": "chest", "id": 1}) { arm[end]["id"] = json!(100_001); }
+                if arm[end] == json!({"type": "machine", "id": 2}) { arm[end]["id"] = json!(100_002); }
+            }
+        }
+    });
+    let text = prepare(&mut world, &labels).unwrap_err();
+    let named: Value = serde_json::from_str(text.strip_prefix("silo_filled: ").unwrap()).unwrap();
+    assert_eq!((&named["silo"], &named["machine"]), (&json!("chest:100001"), &json!("machine:100002")));
 }
 
 #[test]
