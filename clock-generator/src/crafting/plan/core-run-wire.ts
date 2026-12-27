@@ -189,7 +189,7 @@ export const wire_run_fields = z.object({
     clock_tick_at_start: wire_number, every_clock_runs_through: z.boolean(), total_expected_output: wire_number,
     used_terminal_swing_count: wire_number, pickups_from_the_take: wire_number,
     inserter_clocks: z.record(z.string(), z.object({
-        kind: z.enum(["fuel", "by-product"]), modulus: wire_number, own_clock: z.boolean(),
+        kind: z.enum(["fuel", "by-product", "off"]), modulus: wire_number, own_clock: z.boolean(),
         window: z.object({ start: wire_number, end: wire_number }),
         windows: z.array(z.object({ start: wire_number, end: wire_number })).optional(),
     })).optional(),
@@ -208,6 +208,7 @@ export const wire_plan_marks = z.object({
     fractional_start: pair.optional(), planned_terminal_swing_count: count,
     output_swing_pruning: z.object({ wait: wire_number, skipped: numbers }).optional(),
     planned_with_fractional_swings: z.boolean(), has_output_shares: z.boolean().optional(),
+    unused_machines: z.array(z.object({ machine: z.string(), off: ids, kept: ids })).optional(),
     transfer_counts: z.array(z.tuple([z.string(), pair, z.union([pair, z.undefined()])])),
 });
 const wire_transfer_count = z.object({
