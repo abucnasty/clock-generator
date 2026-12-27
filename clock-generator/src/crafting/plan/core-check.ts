@@ -6,6 +6,7 @@ import { backendOwner, currentRunBackend, SimulatorExecutionError, type RunBacke
 import { feedTheLoops } from "./core-result";
 import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
+import { filledSiloError } from "./filled-silo";
 
 /**
  * Whether a refusal of the simulator names a case that it does not run yet: its text says "not ported", or it is
@@ -86,7 +87,7 @@ export function coreFluidCheck(config: Config): ConfigValidation {
     const { plan } = preparedAnswer(config, false, true);
     if (plan === null || typeof plan !== "object") throw malformed();
     if ("refused" in plan && typeof plan.refused === "string") {
-        throw FluidModelError.fromRefusal(plan.refused) ?? new Error(plan.refused);
+        throw FluidModelError.fromRefusal(plan.refused) ?? filledSiloError(plan.refused) ?? new Error(plan.refused);
     }
     if (!("transfer_plan" in plan && "used_lcm" in plan && "output_swings_per_cycle" in plan
         && "cycle_ticks" in plan && "window_cycle_ticks" in plan)) throw malformed();
@@ -125,7 +126,7 @@ function askPrepare(config: Config, every_lane_dead_end: boolean, plan: boolean)
 
 function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: boolean): CorePrepared & { plan?: unknown } {
     const { answer, counts } = askPrepare(config, every_lane_dead_end, plan);
-    if (typeof answer.refused === "string") throw FluidModelError.fromRefusal(answer.refused) ?? new Error(answer.refused);
+    if (typeof answer.refused === "string") throw FluidModelError.fromRefusal(answer.refused) ?? filledSiloError(answer.refused) ?? new Error(answer.refused);
     if (!countOf(answer.ticks) || !Array.isArray(answer.crafts) || !answer.crafts.every(craftOf)) throw malformed();
     feedTheLoops({ prepare: answer.ticks });
     counts.answered++;

@@ -4,6 +4,8 @@ import { itemRef } from '../../data/item-ref';
 import { generateClockForConfig, generateClockWithSwingBackoff } from '../generate/generate-clock';
 import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
 import { withSettledOutput } from '../trial/trial';
+import { corePrepare } from '../plan/core-check';
+import { validateConfig } from '../plan/validate-config';
 import { generateClockAlternatives } from './alternatives';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
@@ -192,14 +194,47 @@ describe('two cargoes that share the weight of one silo', () => {
             .toBe(mayFill('iron ore and copper plate', 'iron ore and copper plate', 'they'));
     });
 
-    // where a fast machine takes the second cargo, the warm-up waits for a machine whose cargo finds no room in the silo (prepare_ticks), and ends with this error
+    /** The build with a belt for what machine 2, and 3 where there is one, makes */
+    const ownBelts = (config: NonNullable<Parameters<typeof build>[1]> & { machines: ReturnType<typeof furnace>[] }, first: object = silo): Config => {
+        const [, ...others] = config.machines, base = build(40, { ...config, belts: [...others.map(({ id, recipe }) => lanes(id, recipe.name)), ...(config.belts ?? [])] });
+        const [ore, , out, , ...more] = base.inserters;
+        return ConfigSchema.parse({ ...base, chests: [first, ...(config.chests ?? [])], inserters: [ore, ...others.map(({ id }) => stack(chest(1), machine(id))), out,
+            ...others.map(({ id }) => stack(machine(id), belt(id))), ...more] });
+    };
+    const cables = (id: number) => ({ ...furnace(id, 'copper-cable'), prototype: 'assembling-machine-3' }), ore = supply(3, 'iron-ore'), ORE_IN = stack(chest(3), chest(1));
+    const slowly = (source: object) => ({ source, sink: chest(1), prototype: 'inserter', quality: 'normal', stack_size: 1 });
+    const deadEnd = (item: string) => ({ id: 9, type: 'turbo-transport-belt', lanes: [{ ingredient: itemRef(item), stack_size: 4, lane_end: { kind: 'dead_end' } }, { ingredient: null, stack_size: 4 }] });
+    const TICK_LIMIT = 'Simulation exceeded 1,000,000 ticks without reaching ready state';
+    const errorOf = (run: () => unknown) => { try { run(); } catch (error) { return (error as Error).message; } return undefined; };
+
+    // where a fast machine takes the second cargo, the warm-up waits for a machine whose cargo finds no room in the silo (prepare_ticks)
     it.each([
-        { name: 'two ores', config: { drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore')], machines: [furnace(1), furnace(2, 'copper-plate')] } },
-        { name: 'ore and plates', config: { chests: [plates], more: [PLATES_IN], machines: [furnace(1), { ...furnace(2, 'copper-cable'), prototype: 'assembling-machine-3' }] } },
-    ])('makes no clock, and ends, where furnaces take both out: $name', ({ config }) => {
-        const base = build(40, config);
-        const both = { ...base, belts: [...base.belts, ConfigSchema.parse({ ...base, belts: [lanes(2, config.machines[1].recipe.name)] }).belts[0]],
-            inserters: base.inserters.map((inserter, index) => index === 3 ? { ...inserter, sink: { ...inserter.sink, id: 2 } } : inserter) };
-        expect(() => generateClockAlternatives(both, { logger: quiet })).toThrow('Simulation exceeded 1,000,000 ticks without reaching ready state');
+        { name: 'two ores', fills: 'Copper ore fills', starves: 'machine 1 gets no iron ore', config: ownBelts({ drills: [drill(1, 'iron-ore'), drill(2, 'copper-ore')], machines: [furnace(1), furnace(2, 'copper-plate')] }) },
+        { name: 'ore and plates', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ chests: [plates], more: [PLATES_IN], machines: [furnace(1), cables(2)] }) },
+        { name: 'no drill', fills: 'Iron ore fills', starves: 'machine 3 gets no copper plate', config: ownBelts({ drills: [], chests: [plates, ore], more: [ORE_IN, slowly(chest(2))], machines: [furnace(1), furnace(2), cables(3)] }) },
+        { name: 'ore from a belt', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ drills: [], chests: [plates], belts: [deadEnd('iron-ore')],
+            more: [stack(belt(9), chest(1), { filters: [itemRef('iron-ore')] }), slowly(chest(2))], machines: [furnace(1), cables(2)] }) },
+        { name: 'plates from a belt', fills: 'Iron ore fills', starves: 'machine 2 gets no copper plate', config: ownBelts({ belts: [deadEnd('copper-plate')],
+            more: [stack(belt(9), chest(1), { filters: [itemRef('copper-plate')] })], machines: [furnace(1), cables(2)] }) },
+        { name: 'two items in the silo', fills: 'Iron ore and stone fill', starves: 'machine 3 gets no copper plate', config: ownBelts({ drills: [], chests: [plates, ore, supply(4, 'stone')],
+            more: [ORE_IN, stack(chest(4), chest(1)), slowly(chest(2))], machines: [furnace(1), furnace(2, 'stone-brick'), cables(3)] }) },
+        { name: 'a part of a hand of cable that waits for more', fills: 'Iron ore and iron plate fill', starves: 'machine 2 gets no copper cable', config: ownBelts({ drills: [], chests: [supply(2, 'copper-cable'), ore, supply(4, 'iron-plate')],
+            more: [ORE_IN, stack(chest(4), chest(1)), slowly(chest(2))], machines: [furnace(1), { ...cables(2), recipe: itemRef('electronic-circuit') }] }) },
+    ])('says which item fills the silo, in a generation and in Build check, where furnaces take both out: $name', ({ fills, starves, config }) => {
+        const says = `${fills} rocket silo 1, so ${starves}. Use one rocket silo for each item.`;
+        expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))).toBe(says);
+        expect(errorOf(() => validateConfig(config))).toBe(says);
+        // the preparation with every lane a dead end
+        expect(errorOf(() => corePrepare(config, true))).toBe(says);
+    }, 60_000);
+
+    it.each([
+        { name: 'a machine lacks two items', config: ownBelts({ chests: [{ ...plates, item_filter: ['copper-cable', 'iron-plate'].map(item => ({ item_name: itemRef(item), request_count: 200 })) }], more: [slowly(chest(2))],
+            machines: [furnace(1), { ...cables(2), recipe: itemRef('electronic-circuit') }] }) },
+        ...[{ type: 'car', slots: 80 }, { type: 'cargo-wagon', slots: 40 }].map(({ type, slots }) => ({ name: `a ${type} with two free slots takes both`,
+            config: ownBelts({ drills: [], chests: [plates, ore], more: [ORE_IN, slowly(chest(2))], machines: [furnace(1), cables(2)] },
+                { id: 1, type, slot_filters: Array.from({ length: slots - 2 }, (_, k) => ({ slot: k + 3, blocked: true })) }) })),
+    ])('keeps the error of the tick limit where $name', ({ config }) => {
+        expect(errorOf(() => corePrepare(config, false))).toBe(TICK_LIMIT);
     }, 60_000);
 });
