@@ -487,7 +487,7 @@ function planPrimaryAndTasks(
 
 function reportObservedWindowCycleLimit(window_cycle_ticks: number, logger: Logger, onNotMade?: (clock: NotMadeClock) => void): void {
     const limit_ticks = MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS;
-    const reason = `The primary clock's ${window_cycle_ticks.toLocaleString("en-US")}-tick window cycle exceeds the `
+    const reason = `The primary clock's ${window_cycle_ticks.toLocaleString("en-US")}-tick period exceeds the `
         + `${limit_ticks.toLocaleString("en-US")}-tick limit.`;
     for (const { id, label } of [TIME_STUDY_WINDOWS_MAKER, MOVED_OUTPUT_SWING_MAKER]) {
         logger.log(`Clock "${label}" could not be generated: ${reason}`);

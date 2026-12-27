@@ -17,7 +17,7 @@ export const SUMMARY_COPY = {
     // a clock's status (statusOf): the card's chip and the compare tables' Status
     stable: 'Stable',
     proved: 'Proved to repeat. Safe for 10 hours and more.',
-    sampled: (window_cycles: number) => `Held in ${window_cycles} sampled window cycle${window_cycles === 1 ? '' : 's'}. Not proved for longer.`,
+    sampled: (window_cycles: number) => `Held in ${window_cycles} sampled period${window_cycles === 1 ? '' : 's'}. Not proved for longer.`,
     underproduces: 'Underproduces',
     overproduces: 'Overproduces',
     oscillates: 'Oscillates',
@@ -37,9 +37,9 @@ export const SUMMARY_COPY = {
     // beside Oscillates (oscillationWords): what the window cycles off the expected output make, and the repeat where it is proven
     oscillatesThen: (verb: string, first: string, second: string, unit: string, expected: string) => `${verb} ${first} then ${second} items ${unit}, ${expected} expected`,
     oscillatesRange: (verb: string, lowest: string, highest: string, unit: string, expected: string) => `${verb} ${lowest} to ${highest} items ${unit}, ${expected} expected`,
-    oscillatesRepeats: (window_cycles: number) => `repeats every ${formatNumberText(window_cycles)} window cycles`,
-    aWindowCycle: 'a window cycle',
-    eachWindowCycles: (window_cycles: number) => `each ${formatNumberText(window_cycles)} window cycles`,
+    oscillatesRepeats: (window_cycles: number) => `repeats every ${formatNumberText(window_cycles)} periods`,
+    aWindowCycle: 'a period',
+    eachWindowCycles: (window_cycles: number) => `each ${formatNumberText(window_cycles)} periods`,
     oneCopyVerb: (verb: string) => `one copy ${verb}`,
     // beside Error: why the loss trials gave no answer, where the engine gives no reason of its own
     errorBaselineMissed: 'The run with no supply stop or output blockage did not make its expected output',
@@ -49,7 +49,7 @@ export const SUMMARY_COPY = {
         ['Stable', 'It holds the setpoint, and it goes back to its rate by itself after a supply stop or an output blockage.'],
         ['Underproduces', 'It makes less than the setpoint.'],
         ['Overproduces', 'It makes more than the setpoint.'],
-        ['Oscillates', 'It makes the setpoint on average, but not in every window cycle.'],
+        ['Oscillates', 'It makes the setpoint on average, but not in every period.'],
         ['No recovery', 'It holds the setpoint, but it does not go back to its rate by itself after a supply stop or an output blockage.'],
         ['Error', 'The loss trials gave no answer. The line under the clock\'s name gives the reason.'],
         ['Start-dependent', 'It holds the setpoint from some start points and not from others.'],

@@ -256,7 +256,7 @@ function roundRobinPollingPlanRun(plan: UnclockedRun, options: GenerateClockOpti
         }
     }
     const { duration } = made.run;
-    if (duration.exact_ticks && duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional window cycle (${duration.ticks} ticks)`);
+    if (duration.exact_ticks && duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional period (${duration.ticks} ticks)`);
     return made;
 }
 

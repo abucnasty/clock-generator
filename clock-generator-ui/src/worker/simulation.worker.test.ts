@@ -1635,7 +1635,7 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
                 inserter.id !== 7 ? [inserter] : ["electronic-circuit", "advanced-circuit"].map((name, index) => ({ ...inserter, id: 7 + index, filters: [fixtureItem(name)] }))) })],
         ] as const)('refuses results that come too slowly for whole hands in Check and in Generate, with %s', async (_name, buildOf) => {
             const build = buildOf(destroying('bulk-inserter', 0.1));
-            const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.";
+            const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand in each part of the period. The clock generator cannot clock that yet.";
             const { checked, preview, plan, stream } = await answersOf(build);
             expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message: too_slow, internal: undefined, diagnostics: undefined });
             expect.soft(preview).toStrictEqual({ type: 'answer', requestId: 69, answer: ratesOf(0.1) });
@@ -1778,7 +1778,7 @@ if (part === 'main') it('says live whether the copies\' drops fit at the gap giv
         const grenade = JSON.parse(grenadeSample) as Config;
         return coverageOf({ ...grenade, setpoint: { ...grenade.setpoint, copy_offset } });
     };
-    const lead = "At about 112 ticks a window cycle (estimated from the setpoint: one output hand at the machine's rate), the hands of the 7 copies";
+    const lead = "At about 112 ticks a period (estimated from the setpoint: one output hand at the machine's rate), the hands of the 7 copies";
     expect((await live({ x: 12, y: 0 })).dropRoom).toBe(`${lead} fit between each other on the grenade belt (belt 1), if the inserters of a copy start together. `
         + 'They would also fit with the copies 16, 18, 20, 22 or 24 tiles apart, and at any of these plus 14. This assumes every copy drops onto the belt the way this one does.');
     expect((await live({ x: 13, y: 0 })).dropRoom).toBe(`${lead} land on each other on the grenade belt (belt 1), if the inserters of a copy start together, and some of them wait for room. `
@@ -1902,7 +1902,7 @@ if (part === 'main') describe('fluid refusal wording', () => {
 
     it('reports fluid refusal text as a field diagnostic for each code', async () => {
         const cases = [
-            ['InvalidPeriod', 'The fluid rate needs a different window cycle.'],
+            ['InvalidPeriod', 'The fluid rate needs a different period.'],
             ['InvalidOpening', 'The starting fluid stock is outside the storage limits.'],
             ['ConflictingVolume', 'The fluid storage volumes disagree.'],
             ['UnsupportedPath', 'This fluid path is unsupported.'],
@@ -1910,7 +1910,7 @@ if (part === 'main') describe('fluid refusal wording', () => {
             ['InfeasibleQuota', 'The foundries and inserters cannot sustain this fluid rate.'],
             ['SharedLanes', 'Give each copy its own belt lanes and set Sharing to Per copy on them: a fluid setpoint cannot use lanes that copies share.'],
             ['Precision', 'Use a fluid rate with fewer decimal places.'],
-            ['Unsolved', 'Check could not balance fluid stock over the window cycle.'],
+            ['Unsolved', 'Check could not balance fluid stock over the period.'],
         ] as const;
         for (const [code, message] of cases) {
             const engine = await import('clock-generator/worker-engine');

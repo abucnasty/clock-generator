@@ -83,7 +83,7 @@ describe("the metered fallback task with an explicit planning override", () => {
 
     it.each([
         { overrides: { terminal_swing_count: 1 }, reason: /1 output swing/ },
-        { overrides: { lcm: 2 }, reason: /LCM.*2/i },
+        { overrides: { lcm: 2 }, reason: /period of 2 parts/i },
     ])("keeps the caller's $overrides when the worker attempts the fallback", async ({ overrides, reason }) => {
         const configuration = await utility();
         const messages: string[] = [];

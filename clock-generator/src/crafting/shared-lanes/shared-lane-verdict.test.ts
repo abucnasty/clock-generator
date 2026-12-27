@@ -75,7 +75,7 @@ describe("the clocks recorded on the chemical science build whose copies share d
         // inserters 3 and 6 both take advanced circuit and sulfur from belt 2: they are told apart by their numbers
         expect(losses[0].text).toBe(`The advanced circuit lane ends in a dead end. The 5.5 copies take advanced circuit from it. When the belt flows east, `
             + `copy 2 from the entry does not get sufficient items. Its inserter (inserter 3) that takes advanced circuit and sulfur misses ${losses[0].alone_swings - losses[0].swings} of its `
-            + `${losses[0].alone_swings} swings with advanced circuit in ${losses[0].window_cycles} window cycles.`);
+            + `${losses[0].alone_swings} swings with advanced circuit in ${losses[0].window_cycles} periods.`);
     });
 
     it.each(["time_study_windows", "euclidean_swings"])("holds %s on every copy", id => {
@@ -133,7 +133,7 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
                 .toEqual([1, 1, [2], 326, 390, 0]);
             // belts 1 and 4 both carry iron ore, and inserters 1 and 2 both take it from belt 1: they are told apart by their numbers
             expect.soft(loss.text).toMatch(/^Both lanes of the iron ore belt \(belt 1\) end in an infinite end\. The 3 copies take iron ore from them\. /);
-            expect.soft(loss.text).toContain("Its inserter (inserter 1) that takes iron ore misses 64 of its 390 swings with iron ore in 65 window cycles.");
+            expect.soft(loss.text).toContain("Its inserter (inserter 1) that takes iron ore misses 64 of its 390 swings with iron ore in 65 periods.");
         }
 
         // Keep the target deficit for diagnosis but report the loss in swings.
@@ -341,7 +341,7 @@ describe("a copy short because its side belt is full at its join onto the output
             // measured: 84 of its 336 hands wait, against the 378 its target puts down; inserter 1 makes 168 of its 189 swings with each item
             expect([loss.join_full, loss.swings, loss.alone_swings, loss.short_swings]).toEqual([{ held_hands: 84, hands: 336, target_swings: 378 }, 168, 189, 0]);
             expect(loss.text).toBe(`The side belt of copy ${loss.copy} from the entry is full at its join onto the output belt. `
-                + "Its output inserter waits for room in 84 of its 336 swings in 63 window cycles. It misses 42 of the 378 swings its target needs.");
+                + "Its output inserter waits for room in 84 of its 336 swings in 63 periods. It misses 42 of the 378 swings its target needs.");
         }
     });
 
@@ -371,7 +371,7 @@ describe("a copy short because its side belt is full at its join onto the output
             expect(loss.join_full).toBeUndefined();
             expect(loss.side_belt_waits).toEqual({ held_hands: 1, hands: 130 });
             expect(loss.text).toBe("The iron gear wheel lane ends in a dead end. The 9 copies take iron gear wheel from it. When the belt flows east, copy 4 from the entry does not get "
-                + "sufficient items. Its inserter that takes iron gear wheel and copper plate misses 1 of its 65 swings with iron gear wheel in 65 window cycles. "
+                + "sufficient items. Its inserter that takes iron gear wheel and copper plate misses 1 of its 65 swings with iron gear wheel in 65 periods. "
                 + "Its output inserter also waits for room on its side belt in 1 of its 130 swings.");
         }
     });
@@ -400,7 +400,7 @@ describe("the output belt of a build of one copy that shares no lane, on the lit
             expect(loss.join_full!.held_hands).toBeGreaterThan(0);
             expect(loss.join_full!.target_swings! - loss.join_full!.hands).toBeGreaterThan(0);
             expect(loss.behind?.kind).toBe("output_inserter");
-            expect(loss.text).toMatch(/^The output belt has no room where the output inserters of the build drop\. They wait for room in [\d,]+ of their [\d,]+ swings in \d+ window cycles\. They miss [\d,]+ of the [\d,]+ swings their target needs\.$/);
+            expect(loss.text).toMatch(/^The output belt has no room where the output inserters of the build drop\. They wait for room in [\d,]+ of their [\d,]+ swings in \d+ periods\. They miss [\d,]+ of the [\d,]+ swings their target needs\.$/);
         }
     });
 
@@ -424,7 +424,7 @@ describe("the output belt of a build of one copy that shares no lane, on the lit
         expect(checked.line).toMatchObject({ run_with_copies: true, every_copy_gets_items: null, output_belt: "misses",
             sentence: "Checked with every output inserter on the output belt. The build misses swings at the output belt." });
         expect(checked.cause).toMatchObject({ kind: "join", reason: { code: "target_full" }, cause: { text: "The output belt has no room where the output inserters of the build drop." } });
-        expect(checked.cause!.where.text).toMatch(/^The output inserters of the build miss [\d,]+ of their [\d,]+ swings in \d+ window cycles\. [\d,]+ of the [\d,]+ swings they make wait for room\.$/);
+        expect(checked.cause!.where.text).toMatch(/^The output inserters of the build miss [\d,]+ of their [\d,]+ swings in \d+ periods\. [\d,]+ of the [\d,]+ swings they make wait for room\.$/);
     });
 
     it("holds the clock that holds in the game as built", () => {
@@ -455,7 +455,7 @@ describe("the text of a loss on a lane the copies share", () => {
 
     it("says the swings that carry fewer items than a full hand beside the swings missed, never a count of items", () => {
         const text = describeSharedLaneLoss(loss);
-        expect(text).toContain("Its inserter 1 misses 2 of its 65 swings with iron gear wheel, and 2 of the swings it makes carry fewer items, in 65 window cycles.");
+        expect(text).toContain("Its inserter 1 misses 2 of its 65 swings with iron gear wheel, and 2 of the swings it makes carry fewer items, in 65 periods.");
         expect(text).not.toMatch(/\b(984|1,040)\b|crafts|takes \d/);
     });
 
@@ -469,14 +469,14 @@ describe("the text of a loss on a lane the copies share", () => {
     it("says the output belt has no room where the output inserters drop, for the run on the output belt alone", () => {
         const on_belt = { ...loss, copies: 1, copy: 1, on_output_belt: true as const, join_full: { held_hands: 210, hands: 3054, target_swings: 3240 } };
         expect(describeSharedLaneLoss(on_belt)).toBe("The output belt has no room where the output inserters of the build drop. "
-            + "They wait for room in 210 of their 3,054 swings in 65 window cycles. They miss 186 of the 3,240 swings their target needs.");
+            + "They wait for room in 210 of their 3,054 swings in 65 periods. They miss 186 of the 3,240 swings their target needs.");
         expect(describeSharedLaneLoss({ ...on_belt, copies: 2, copy: 2 })).toMatch(/^The output belt has no room where the output inserters of copy 2 drop\./);
     });
 
     it("leaves the swings missed at a join out where the target could not be worked out", () => {
         const join = { ...loss, short_swings: 0, join_full: { held_hands: 84, hands: 336 } };
         expect(describeSharedLaneLoss(join)).toBe("The side belt of copy 2 from the entry is full at its join onto the output belt. "
-            + "Its output inserter waits for room in 84 of its 336 swings in 65 window cycles.");
+            + "Its output inserter waits for room in 84 of its 336 swings in 65 periods.");
     });
 
     it("uses the singular when an inserter misses one swing on the output lines", () => {

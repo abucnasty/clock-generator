@@ -27,7 +27,7 @@ it.each([false, true])("leaves observed-window makers out once per stage over th
         fuel_consumption_view: false,
     });
 
-    const reason = "The primary clock's 2,460-tick window cycle exceeds the 2,400-tick limit.";
+    const reason = "The primary clock's 2,460-tick period exceeds the 2,400-tick limit.";
     expect(result.why_not_stable).toBeNull();
     expect(result.alternatives.filter(clock => observed(clock.maker))).toEqual([]);
     expect(result.skipped_searches.filter(hasObservedLabel)).toEqual([]);

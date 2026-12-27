@@ -2,7 +2,7 @@
 
 | Build | Credit | Source | Issues | Recorded in the game |
 |---|---|---|---|---|
-| `lithium-plate-80-silo-chest` | abucnasty | blueprint given on 2026-10-21 | none recorded | Scaffold: yes (a blueprint given 2026-10-21). Two cryogenic plants fill a rocket silo taken as a chest and six furnaces empty it, all legendary, 80 plates a second. The clock with 1 output swing (1080 ticks) recorded 1440 in every window cycle and got back to it after the holmium plates were cut twice and the output blocked. The clock with 7 output swings is short in the game (a side-loaded output belt, the sample's README). the chest ends agree (on the 2160-tick clock the inserters into the silo wake 4 times a window cycle in both the game and the simulator); output inserters 11 and 12 (furnace to belt) wake 10 times a window cycle in the game and 0 in a simulator started cold, because the furnaces' output levels the game's warm-up leaves decide it: started from the recording's first sample the simulator equals the game on all 16 inserters (`scripts/sim-game-check.js`). Note: in `test:game`. |
+| `lithium-plate-80-silo-chest` | abucnasty | blueprint given on 2026-10-21 | none recorded | Scaffold: yes (a blueprint given 2026-10-21). Two cryogenic plants fill a rocket silo taken as a chest and six furnaces empty it, all legendary, 80 plates a second. The clock with 1 output swing (1080 ticks) recorded 1440 in every period and got back to it after the holmium plates were cut twice and the output blocked. The clock with 7 output swings is short in the game (a side-loaded output belt, the sample's README). the chest ends agree (on the 2160-tick clock the inserters into the silo wake 4 times a period in both the game and the simulator); output inserters 11 and 12 (furnace to belt) wake 10 times a period in the game and 0 in a simulator started cold, because the furnaces' output levels the game's warm-up leaves decide it: started from the recording's first sample the simulator equals the game on all 16 inserters (`scripts/sim-game-check.js`). Note: in `test:game`. |
 
 The build: two legendary cryogenic plants make lithium from holmium plates (infinity chests) and fluids
 (infinity pipes), and two stack inserters put it into a rocket silo, which is used as a chest. Six stack inserters take
@@ -31,18 +31,18 @@ cryogenic plants 2 × 53.122 / 20 × 5 × 3 = 79.7 lithium a second, of which 80
 ## In the game
 
 The clock with 1 output swing (1080 ticks) moves 1440 plates in each of 63
-window cycles in the game, and goes back to it after the holmium plates are cut for 2 window cycles, the output is blocked for 4 and
+periods in the game, and goes back to it after the holmium plates are cut for 2 periods, the output is blocked for 4 and
 the holmium plates are cut again (`tests/game/builds/lithium-plate-80-silo-chest-clock-controls.json`). The recording starts with a
 filled silo: the harness warms the build up for 3600 ticks without a clock before the clock starts, so the silo holds
 218 lithium then, whatever the config says. Each cut empties it.
 
 With the output belt stated, the simulator selects the clock of 2,160 ticks (6 output swings), as before. In the game
 (Factorio 2.1.24, warm-up 3,600 ticks, 10,800 ticks recorded) it moves 2,880 plates, its target, in each of 4 whole
-window cycles. The clock with 5 output swings (1,080 ticks) is now unstable in the simulator, and in the game it moves
-1,344 to 1,408 of its 1,440 plates a window cycle (9 window cycles).
+periods. The clock with 5 output swings (1,080 ticks) is now unstable in the simulator, and in the game it moves
+1,344 to 1,408 of its 1,440 plates a period (9 periods).
 
 The clock with 7 output swings (7560 ticks) is not stable in the game: it moves 9,440 to 9,600 of its 10,080 plates a
-window cycle. The output inserters of the two eastern furnaces drop onto underground belt entrances whose exits side-load
+period. The output inserters of the two eastern furnaces drop onto underground belt entrances whose exits side-load
 onto the belt that already carries the other four furnaces' plates. In the game they wait for the merge, their furnaces
 stop with a full output, and the inserters that feed those furnaces from the silo miss hands. The clock opens the six
 output inserters together, which the other two clocks do not. Before the config stated its output belt, the simulator

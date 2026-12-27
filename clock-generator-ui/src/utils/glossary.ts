@@ -13,8 +13,6 @@ export interface GlossaryEntry {
     definition: string;
     /** The words the term replaces in the UI's own text: for whoever writes copy, not shown */
     instead_of?: string;
-    /** A word the page uses only where an expert looks; listed last */
-    expert?: true;
     /** The definition is not settled yet; the popover says so after the term */
     provisional?: true;
 }
@@ -22,6 +20,8 @@ export interface GlossaryEntry {
 export type GlossaryId =
     | 'swing'
     | 'swing-plan'
+    | 'output-machine'
+    | 'output-swings'
     | 'crafting-cycle'
     | 'strategy'
     | 'enable_control_strategy'
@@ -35,6 +35,8 @@ export type GlossaryId =
     | 'planning_run'
     | 'no_clock'
     | 'window-cycle-time'
+    | 'repeat-every'
+    | 'swings-each-period'
     | 'enable-window'
     | 'full-duty-cycle'
     | 'wakeup'
@@ -63,10 +65,10 @@ export type GlossaryId =
     | 'recovery'
     | 'simulator'
     | 'hand'
-    | 'lcm'
     | 'setpoint'
     | 'stable'
     | 'steady-state'
+    | 'startup-duration'
     | 'oscillates'
     | 'no-lane-check'
     | 'deadlock-risk'
@@ -92,7 +94,7 @@ const SIGNAL_DEFINITION: string = 'A signal is the output a decider sends when o
     + 'inserter wired to that decider. Inserters that share a decider share its signals. Each signal costs the game time. '
     + 'How a signal compares with a wakeup is not measured.';
 
-/** In the order the popover lists them; the expert terms last */
+/** In the order the popover lists them */
 const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'swing',
@@ -103,35 +105,57 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'swing-plan',
         term: 'swing plan',
-        definition: 'How many swings each inserter makes each output cycle.',
+        definition: 'How many swings each inserter makes in one period.',
         instead_of: 'transfer plan',
     },
     {
+        id: 'output-machine',
+        term: 'output machine',
+        definition: 'A machine that makes the item of the setpoint. A build can have several output machines.',
+    },
+    {
+        id: 'output-swings',
+        term: 'output swings',
+        definition: 'The swings that take the item of the setpoint out of an output machine. They are counted for each output machine. '
+            + 'For an item to destroy, the page counts input swings instead: the swings that bring the item in.',
+        instead_of: 'hands brought in',
+    },
+    {
         id: 'crafting-cycle',
-        term: 'output cycle',
-        definition: 'Each output machine’s output inserters share a set number of swings in this time. '
-            + 'A window cycle is a whole number of output cycles.',
-        instead_of: 'crafting cycle, cycle',
+        term: 'output swings in a row',
+        definition: 'How many output swings the clock plans one after another for each output machine. '
+            + 'The swings of one group can start in one enable window or in several.',
+        instead_of: 'output cycle, crafting cycle, cycle',
     },
     {
         id: 'window-cycle-time',
-        term: 'window cycle time',
-        definition: 'The time of one window cycle, in ticks. A window cycle is one complete sequence of all the enable windows '
-            + 'of a clock, after which the sequence starts again. The time is a whole number of output cycles, and can be a '
-            + 'fraction of a tick.',
-        instead_of: 'clock period, period, LCM period',
+        term: 'period',
+        definition: 'The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock '
+            + 'starts again. It can include a fraction of a tick. The period has equal parts, one for each group of output swings in a row.',
+        instead_of: 'window cycle, window cycle time, clock period, LCM, LCM period',
+    },
+    {
+        id: 'repeat-every',
+        term: 'Repeat every',
+        definition: 'The period of the enable windows of one inserter or mining drill. Empty: the period of the clock.',
+    },
+    {
+        id: 'swings-each-period',
+        term: 'swings each period',
+        definition: 'How many swings an inserter makes in one period of the clock. It can be a fraction: 3/2 is 3 swings in 2 periods.',
+        instead_of: 'swings each output cycle',
     },
     {
         id: 'enable-window',
         term: 'enable window',
-        definition: 'The ticks of the window cycle in which the clock makes the Enable if condition of an inserter true. '
-            + 'The inserter is then switched on. A stretch that runs over the end of the window cycle is one enable window.',
+        definition: 'The ticks of the period in which the clock makes the Enable if condition of an inserter true. '
+            + 'The inserter is then switched on. A stretch that runs over the end of the period is one enable window.',
         instead_of: 'wake window, window, clock window, inserter window, enable range',
     },
     {
         id: 'full-duty-cycle',
         term: 'full duty cycle',
-        definition: 'An inserter or drill whose swings take the whole window cycle, or all of it but its window\'s offset. Its '
+        definition: 'An inserter or drill whose swings take the whole period, or all of it but its window\'s offset. Its '
             + 'enable windows would have a duty cycle of 1, so the clock leaves it always enabled.',
         instead_of: 'busy',
     },
@@ -145,7 +169,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'start-point',
         term: 'start point',
-        definition: 'The place in the window cycle where the clock starts.',
+        definition: 'The place in the period where the clock starts.',
         instead_of: '"one start of the clock"',
     },
     {
@@ -219,7 +243,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'clock',
         term: 'clock',
         definition: 'The set of combinators that switches your inserters and mining drills on in their enable windows. It repeats '
-            + 'every window cycle. The tool makes several and recommends one.',
+            + 'every period. The tool makes several and recommends one.',
         instead_of: 'potential clock, alternative, candidate, solution',
     },
     {
@@ -327,15 +351,21 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'steady-state',
         term: 'steady state',
-        definition: 'The condition after the startup period. The build repeats the same pattern in each window cycle. '
+        definition: 'The condition after the startup duration. The build repeats the same pattern in each period. '
             + 'The output repeats. It is not constant.',
         instead_of: 'warm, warmed up, settled',
     },
     {
+        id: 'startup-duration',
+        term: 'startup duration',
+        definition: 'The time from a start to steady state, in ticks or periods.',
+        instead_of: 'startup period, settling time',
+    },
+    {
         id: 'oscillates',
         term: 'Oscillates',
-        definition: 'The status of a clock that makes the setpoint on average, but the output of one or more window cycles is '
-            + 'more than a hand off it. An output that repeats over a few window cycles, each within a hand, is a steady state '
+        definition: 'The status of a clock that makes the setpoint on average, but the output of one or more periods is '
+            + 'more than a hand off it. An output that repeats over a few periods, each within a hand, is a steady state '
             + 'and does not have this status.',
         instead_of: 'Underproduces, for a clock that makes the setpoint on average',
     },
@@ -390,7 +420,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'coordinated_sources',
         term: 'Coordinated Sources',
         definition: 'A source is a machine, belt or chest that inserters take from. The inserters of one source use the enable '
-            + 'windows of another clock of the build. All sources use one window cycle: that of the recommended clock, or a '
+            + 'windows of another clock of the build. All sources use one period: that of the recommended clock, or a '
             + 'shorter one of another stable clock. The generator sets the sources one at a time, from the output upstream. It '
             + 'keeps the setting with the smallest number of wakeups for the full clock.',
     },
@@ -429,14 +459,6 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         term: 'signal',
         definition: SIGNAL_DEFINITION,
         instead_of: 'pulse, activation pulse',
-    },
-    {
-        id: 'lcm',
-        term: 'LCM',
-        // only in the Swing Plan and Advanced, glossed where it first appears
-        definition: 'The number of output cycles in one window cycle.',
-        instead_of: 'LCM cycles, LCM period',
-        expert: true,
     },
 ];
 

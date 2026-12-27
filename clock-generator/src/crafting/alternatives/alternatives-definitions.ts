@@ -252,11 +252,11 @@ export function withChestDrillFallbacks(
 
 
 /** The alternatives as the config asks for them, each made once */
-const EVEN_HANDS_DESCRIPTION = "One enable window for each hand an inserter moves in the window cycle, the enable windows spread evenly over the window cycle "
+const EVEN_HANDS_DESCRIPTION = "One enable window for each hand an inserter moves in the period, the enable windows spread evenly over the period "
     + "and each a tick shorter than the inserter's swing time, so an enable window moves one hand whenever in it the source "
-    + "has the hand and the sink takes it. Inserters that move the same hands each window cycle, such as those of two "
+    + "has the hand and the sink takes it. Inserters that move the same hands each period, such as those of two "
     + "halves of a build that do the same thing, get the same enable windows and share an enable window decider. Only offered "
-    + "where every inserter takes from a machine or a chest and moves a whole number of hands each window cycle.";
+    + "where every inserter takes from a machine or a chest and moves a whole number of hands each period.";
 
 
 
@@ -409,7 +409,7 @@ function alternativeDefinitionsFor(
         ...(context.fractional_is_primary === true ? [] : [{
             id: "fractional",
             label: nameOf("euclidean_swings"),
-            description: `${TAKT_BATCHES} with fractional swings turned on: an inserter that needs e.g. 3/2 swings each output cycle alternates `
+            description: `${TAKT_BATCHES} with fractional swings turned on: an inserter that needs e.g. 3/2 swings for each group of output swings alternates `
                 + "between 1 and 2 swings instead of rounding, which can need fewer or shorter enable windows.",
             strategy: "euclidean_swings" as const,
             // planned with fractional swings asked for: its clock's runs are planned so too, as its cycle plan says
@@ -442,10 +442,10 @@ function alternativeDefinitionsFor(
         ...(observed_windows_over_limit ? [] : [{
             ...MOVED_OUTPUT_SWING_MAKER,
             description: `${TIME_STUDY_WINDOWS_MAKER.label} with one output swing moved off its planned start, so the output swings are not evenly `
-                + "spaced. A machine only has to make up for what the output inserter takes over the whole window cycle, so it can "
+                + "spaced. A machine only has to make up for what the output inserter takes over the whole period, so it can "
                 + "craft more between one pair of swings than the next and carry the difference in its output slot. The swing is "
                 + "tried at positions a craft apart and every other inserter's enable windows are observed again for each; a position "
-                + "whose neighbours work too is used, the smallest move of those. Only offered when the window cycle has more than one "
+                + "whose neighbours work too is used, the smallest move of those. Only offered when the period has more than one "
                 + "output swing and a moved swing passes the clock-only check.",
             run: () => movedSwing(quiet),
             runWider: () => movedSwing(wider),
@@ -456,12 +456,12 @@ function alternativeDefinitionsFor(
             label: nameOf("phase_shifted_batch"),
             strategy: "phase_shifted_batch" as const,
             description: `${TAKT_BATCHES} with one round of swings moved together to another place in the `
-                + "window cycle: an output swing and the input swings planned with it. The plan spaces these rounds evenly, but a "
+                + "period: an output swing and the input swings planned with it. The plan spaces these rounds evenly, but a "
                 + "machine takes a swing whenever its limits allow: an input hand once it is below its insertion limit and before "
                 + "it runs out of that ingredient, an output hand once a full one is ready and before the output fills up. Within "
                 + "those limits a round can run earlier or later. Enable window lengths and their spacing within the round are kept, so "
                 + "swings stay as batched as planned. Every shift is checked with the clock-only check and a shift whose "
-                + "neighbours work too is used, the smallest of those. Only offered when the window cycle has more than one round "
+                + "neighbours work too is used, the smallest of those. Only offered when the period has more than one round "
                 + "and a shift passes.",
             run: () => {
                 // one search at the planned swing count, like uneven output swings
@@ -475,10 +475,10 @@ function alternativeDefinitionsFor(
         },
         ...higher_counts.map(higher => ({
             id: `swings-${higher}`,
-            label: `${TAKT_BATCHES}: ${higher} output swings each output cycle`,
+            label: `${TAKT_BATCHES}: ${higher} output swings in a row`,
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
-            description: `${TAKT_BATCHES} with a longer output cycle: the output inserter takes ${higher} hands each output cycle instead of `
+            description: `${TAKT_BATCHES} with more output swings in a row: the output inserter takes ${higher} hands one after another instead of `
                 + `${swings} while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows.`,
             run: () => withSwings(higher, { ...quiet, takt_window_room: { call: "higher_swings", swings: higher } }),
             no_shared_windows: true as const,
@@ -486,10 +486,10 @@ function alternativeDefinitionsFor(
         })),
         ...lower_counts.map(lower => ({
             id: `swings-${lower}`,
-            label: `${TAKT_BATCHES}: ${lower} output swing${lower === 1 ? "" : "s"} each output cycle`,
+            label: `${TAKT_BATCHES}: ${lower} output swing${lower === 1 ? "" : "s"} in a row`,
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
-            description: `${TAKT_BATCHES} with the output inserter limited to ${lower} swing${lower === 1 ? "" : "s"} each output cycle `
+            description: `${TAKT_BATCHES} with the output inserter limited to ${lower} swing${lower === 1 ? "" : "s"} in a row `
                 + `instead of ${swings}. The output machine buffers more between swings; useful when the higher swing count `
                 + "is unstable.",
             run: () => withSwings(lower, { ...quiet, takt_window_room: { call: "lower_swings", swings: lower } }),
@@ -543,7 +543,7 @@ function alternativeDefinitionsFor(
             settings: { metered_takers: true as const },
             description: `${nameOf("round_robin_polling")} with only the takers of a machine that feeds two or more of the machines that make the target clocked: `
                 + "each opens long enough to collect a full hand and begin its swing when supplied, in turn with the other takers of its machine. Every other inserter is always enabled. "
-                + "The window cycle is the shortest on which each taker moves whole hands and whole crafts of its machine.",
+                + "The period is the shortest on which each taker moves whole hands and whole crafts of its machine.",
             run: () => meteredTakersClock(config, quiet.logger ?? default_logger),
             fallback: true,
         },
@@ -560,7 +560,7 @@ export function asBuiltNotes(as_built: AsBuiltStabilityCheck | undefined, expect
     let notes = "";
     if (as_built.repeat_window_cycles !== undefined && as_built.repeat_output_items !== undefined) {
         const expected = expected_output_items * as_built.repeat_window_cycles;
-        notes += ` In the clock-only check the build repeats every ${as_built.repeat_window_cycles} window cycles instead of every window cycle, `
+        notes += ` In the clock-only check the build repeats every ${as_built.repeat_window_cycles} periods instead of every period, `
             + `moving ${as_built.repeat_output_items} of ${expected} ${unitOf(product_kind)} over them.`;
     }
     notes += confirmationCutNote(as_built.confirmation_cut, as_built.start_phases_checked);

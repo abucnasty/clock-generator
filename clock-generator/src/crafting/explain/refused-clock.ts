@@ -14,7 +14,7 @@ export const unitOf = (product_kind: "fluid" | undefined): "fluid" | "items" => 
 /** What an unstable clock moved, "in a window cycle" or on average over a long run, without the full stop */
 export const movedText = (items: number, expected_items: number, over_a_long_run: boolean, unit: "fluid" | "items"): string =>
     `Driven only by its enable windows, the build moved ${items} of ${expected_items} ${unit} `
-    + (over_a_long_run ? "a window cycle on average over a long run" : "in a window cycle");
+    + (over_a_long_run ? "a period on average over a long run" : "in a period");
 
 const STARTED_FULL = "The run started with the build full and its output blocked.";
 

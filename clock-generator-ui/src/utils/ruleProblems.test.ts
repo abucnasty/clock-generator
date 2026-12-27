@@ -34,7 +34,7 @@ describe('ruleProblemsOf, Clocked', () => {
             ['takes an end equal to the start (one tick)', [['12', '12']], '', []],
             ['accepts tick zero alone in a one-tick cycle', [['0', '0']], '1', []],
             ['rejects a positive start with end zero', [['1', '0']], '', [[end(), endBeforeStart(1)]]],
-            ['takes any tick when there is no "Repeat every", as the window cycles of the clocks differ', [['0', '131'], ['140', '150'], ['300', '310']], '', []],
+            ['takes any tick when there is no "Repeat every", as the periods of the clocks differ', [['0', '131'], ['140', '150'], ['300', '310']], '', []],
             // window 1 ends on the last tick of the repeat, window 2 one past it, window 3 starts past it
             ['checks the ticks against a valid "Repeat every"', [['0', '263'], ['0', '264'], ['264', '265']], '264',
                 [[end(2), pastWindowCycle(264)], [start(3), pastWindowCycle(264)], [end(3), pastWindowCycle(264)]]],
@@ -51,7 +51,7 @@ describe('ruleProblemsOf, Clocked', () => {
 
     it('names the start an end is before, and tells the last tick of the period, one before its length', () => {
         expect(endBeforeStart(10)).toMatch(/ the start \(10\)\.$/);
-        expect(pastWindowCycle(132)).toMatch(/ 132-tick window cycle: the last tick is 131\.$/);
+        expect(pastWindowCycle(132)).toMatch(/ 132-tick period: the last tick is 131\.$/);
     });
 
     it('draws the windows over the repeat, else over the window cycle of the clock, never over the output cycle', () => {

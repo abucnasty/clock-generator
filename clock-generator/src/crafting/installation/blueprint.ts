@@ -547,14 +547,14 @@ export function createSignalPerInserterBlueprint(
     }));
 
     const window_cycle_desc = subtick_clock
-        ? `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${subtick_clock.window_cycle_ticks} (${subtick_clock.scale} window cycles), read in 1/${subtick_clock.scale} ticks`
+        ? `Period ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${subtick_clock.window_cycle_ticks} (${subtick_clock.scale} periods), read in 1/${subtick_clock.scale} ticks`
         : !Number.isInteger(total_duration.ticks)
-            ? `Window cycle time ${window_cycle.ticks} ticks (${formatRate(total_duration.ticks)} rounded down: runs a little fast); counts ${CLOCK_FIRST_VALUE}–${window_cycle.ticks}`
+            ? `Period ${window_cycle.ticks} ticks (${formatRate(total_duration.ticks)} rounded down: runs a little fast); counts ${CLOCK_FIRST_VALUE}–${window_cycle.ticks}`
             : window_cycle_modulus !== null
-                ? `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${merged_clock_ticks} on ${SignalId.toDescriptionString(counted_signal)} (${merged_clock_ticks! / total_duration.ticks} window cycles${has_fuel_clock ? ", for the fuel clocks" : ""}); ${SignalId.toDescriptionString(SignalId.clock)} = that mod ${total_duration.ticks}`
-                : `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${counted_ticks}`;
+                ? `Period ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${merged_clock_ticks} on ${SignalId.toDescriptionString(counted_signal)} (${merged_clock_ticks! / total_duration.ticks} periods${has_fuel_clock ? ", for the fuel clocks" : ""}); ${SignalId.toDescriptionString(SignalId.clock)} = that mod ${total_duration.ticks}`
+                : `Period ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${counted_ticks}`;
     const modulo = split_moduli.length > 0;
-    const window_cycle_line = `Window cycle time: ${window_cycle.ticks} ticks${subtick_clock || Number.isInteger(total_duration.ticks) ? "" : ` (${formatRate(total_duration.ticks)} rounded down)`}`;
+    const window_cycle_line = `Period: ${window_cycle.ticks} ticks${subtick_clock || Number.isInteger(total_duration.ticks) ? "" : ` (${formatRate(total_duration.ticks)} rounded down)`}`;
     const metadata = blueprintMetadata(final_output_item_name, cycle, entity_registry, window_cycle_line, [
         ...sorted_entity_ids.flatMap(entity_id => [entity_id, ...(history.merged_entities.get(entity_id.id) ?? [])]),
         ...fuel_inserter_clocks.map(inserter_clock => inserter_clock.inserter_id),
@@ -568,7 +568,7 @@ export function createSignalPerInserterBlueprint(
     const lock = ConstantCombinatorEntity.lock({
         position: Position.fromXY(clock.position.x, 1.5),
         description: [
-            "Clock lock: switch on to stop every clock; no inserter or drill is enabled while it is on. Off by default. Switching off starts the clocks again from the beginning, and the first window cycle after may be a tick off",
+            "Clock lock: switch on to stop every clock; no inserter or drill is enabled while it is on. Off by default. Switching off starts the clocks again from the beginning, and the first period after may be a tick off",
         ],
     });
 
@@ -765,5 +765,5 @@ function blueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: Read
 /** The display and installation metadata shared by a clock and its stand-alone residue circuit. */
 export function witnessBlueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: ReadableEntityRegistry,
     period: number, arm_ids: readonly EntityId[]) {
-    return blueprintMetadata(item, cycle, registry, `Window cycle time: ${formatRate(period)} ticks`, [...arm_ids], `Window cycle time ${period} ticks; counts 1–${period}`);
+    return blueprintMetadata(item, cycle, registry, `Period: ${formatRate(period)} ticks`, [...arm_ids], `Period ${period} ticks; counts 1–${period}`);
 }

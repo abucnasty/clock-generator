@@ -259,7 +259,7 @@ export function notHeldOf(trial: Trial, shared_ticks: number): string {
     const as_built = trial.result.stability_check.as_built;
     if (as_built === undefined) return `was not checked as built on ${shared_ticks} ticks`;
     const items = `${Number(as_built.actual_output_items.toFixed(3))} of ${trial.result.stability_check.expected_output_items} items`;
-    if (as_built.first_check_failed === true) return `does not hold its first window cycle on ${shared_ticks} ticks: ${items}`;
+    if (as_built.first_check_failed === true) return `does not hold its first period on ${shared_ticks} ticks: ${items}`;
     if (as_built.failed_pickup_phases !== undefined) return `does not hold from another pickup phase on ${shared_ticks} ticks: ${items}`;
     return `does not hold to the long run on ${shared_ticks} ticks: ${items}`;
 }

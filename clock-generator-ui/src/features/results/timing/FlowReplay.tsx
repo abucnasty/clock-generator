@@ -239,9 +239,9 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
             {transfer_scope === 'selection' && transfer_ticks.length === 0 && <Typography variant="caption" component="p" sx={{ mb: 1 }}>No swings were recorded for these routes. Choose Whole build to step through other swings.</Typography>}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mb: 1 }}>
                 {cycle && <>
-                    <Button size="small" color="inherit" disabled={cycle.start === 0} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) - 1); if (target) onTick(Math.ceil(target.start)); }}>Previous output cycle</Button>
-                    <Typography variant="caption">Output cycle {outputCycleIndex(cycles, tick) + 1} of {cycles?.count} · {number(cycle.start)}–{number(cycle.end)} ticks</Typography>
-                    <Button size="small" color="inherit" disabled={outputCycleIndex(cycles, tick) + 1 === cycles?.count} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) + 1); if (target) onTick(Math.ceil(target.start)); }}>Next output cycle</Button>
+                    <Button size="small" color="inherit" disabled={cycle.start === 0} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) - 1); if (target) onTick(Math.ceil(target.start)); }}>Previous part</Button>
+                    <Typography variant="caption">Part {outputCycleIndex(cycles, tick) + 1} of {cycles?.count} of the period · {number(cycle.start)}–{number(cycle.end)} ticks</Typography>
+                    <Button size="small" color="inherit" disabled={outputCycleIndex(cycles, tick) + 1 === cycles?.count} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) + 1); if (target) onTick(Math.ceil(target.start)); }}>Next part</Button>
                 </>}
             </Box>
         </Box>

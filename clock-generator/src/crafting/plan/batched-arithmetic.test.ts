@@ -108,7 +108,7 @@ describe("what the batched arithmetic refuses about an entity", () => {
 
     it("names the owner of a non-whole hand count", () => {
         const { run } = gears({ feed: fraction(11, 2) });
-        expect(refusal(run).message).toBe("The inserter that takes iron plate out of a chest moves 11/2 hands each output cycle, not whole in 1 output cycles");
+        expect(refusal(run).message).toBe("The inserter that takes iron plate out of a chest moves 11/2 hands for each group of output swings, not whole in a period of 1 group");
     });
 
     it("names a machine whose stock walk does not repeat", () => {
@@ -179,6 +179,6 @@ describe("what the batched arithmetic refuses about an entity", () => {
 
     it("names both entities when a filler misses its quota in the fixed stock walk", () => {
         const { run } = gears({ feed: fraction(3), takesOutput: false });
-        expect(refusal(run).message).toBe(`The inserter that takes iron plate out of a chest moves 0 hands each window cycle in the stock walk of ${machine}, not 3`);
+        expect(refusal(run).message).toBe(`The inserter that takes iron plate out of a chest moves 0 hands each period in the stock walk of ${machine}, not 3`);
     });
 });

@@ -529,7 +529,7 @@ function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: Build
         return { run, planning_inputs: asked };
     }
     const moved = short(run.stability_check) ? `${run.stability_check.actual_output_items} of ${run.stability_check.expected_output_items}`
-        : `${first?.output_items} of ${first?.expected_items} over a repeat of ${first?.repeat_window_cycles} window cycles`;
+        : `${first?.output_items} of ${first?.expected_items} over a repeat of ${first?.repeat_window_cycles} periods`;
     const late_hands = Array.from(run.late_output_hands).join(", ");
     const belt_fed = run.entity_registry.getAll().some(entity => Entity.isInserter(entity)
         && EntityId.isBelt(entity.source.entity_id) && EntityId.isMachine(entity.sink.entity_id));
@@ -539,10 +539,10 @@ function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: Build
         const check = filled.late_output_hands_check;
         const kept = check?.holds === true;
         const over_repeat = check?.output_items === undefined
-            ? `no repeat counted (window cycles of the repeat: ${check?.repeat_window_cycles ?? "none proved"})`
-            : `${check.output_items} of ${check.expected_items} over a repeat of ${check.repeat_window_cycles} window cycles`;
+            ? `no repeat counted (periods of the repeat: ${check?.repeat_window_cycles ?? "none proved"})`
+            : `${check.output_items} of ${check.expected_items} over a repeat of ${check.repeat_window_cycles} periods`;
         logger.log(`Planning run: ${moved} with the hands of ${late_hands} filled after their windows; planned again with those hands `
-            + `filled from the window cycle's start${planning_inputs.belt_inputs_on_latch ? " and belt-fed inputs on their latch alone" : ""}: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
+            + `filled from the period's start${planning_inputs.belt_inputs_on_latch ? " and belt-fed inputs on their latch alone" : ""}: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
         if (kept) return { run: filled, planning_inputs };
     }
     return { run, planning_inputs: asked };

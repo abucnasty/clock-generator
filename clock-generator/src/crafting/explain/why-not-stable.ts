@@ -180,9 +180,9 @@ function shortfallOf(clock: WhyNotStableClock): string {
     }
     const unit = unitOf(clock.assessment.product_kind);
     if (output.repeat_window_cycles !== undefined && output.repeat_window_cycles > 1 && output.repeat_output_items !== undefined) {
-        return `${output.repeat_output_items} of ${clock.expected_output_items * output.repeat_window_cycles} ${unit} over ${output.repeat_window_cycles} window cycles`;
+        return `${output.repeat_output_items} of ${clock.expected_output_items * output.repeat_window_cycles} ${unit} over ${output.repeat_window_cycles} periods`;
     }
-    return `${figure(output.items)} of ${clock.expected_output_items} ${unit} a window cycle`;
+    return `${figure(output.items)} of ${clock.expected_output_items} ${unit} a period`;
 }
 
 /** What the config says of its target, which every clock of a generation shares */
@@ -270,9 +270,9 @@ function spareTimeSentence(spare: SpareTime | null, fell_short: boolean): string
     }
     const make_up_window_cycles = makeUpWindowCycles(spare);
     const ticks = figure(spare.spare_ticks);
-    const window_cycles = Number.isFinite(make_up_window_cycles) ? `${Math.ceil(make_up_window_cycles)} window cycles` : "forever";
-    return ` ${spare.machine.charAt(0).toUpperCase()}${spare.machine.slice(1)} crafts ${figure(spare.working_ticks)} ticks of a window cycle and has ${ticks} ${ticks === "1" ? "tick" : "ticks"} `
-        + `to spare: making up one window cycle it lost takes it ${window_cycles}, more than the ${spare.recovery_window_cycles} a build is given to `
+    const window_cycles = Number.isFinite(make_up_window_cycles) ? `${Math.ceil(make_up_window_cycles)} periods` : "forever";
+    return ` ${spare.machine.charAt(0).toUpperCase()}${spare.machine.slice(1)} crafts ${figure(spare.working_ticks)} ticks of a period and has ${ticks} ${ticks === "1" ? "tick" : "ticks"} `
+        + `to spare: making up one period it lost takes it ${window_cycles}, more than the ${spare.recovery_window_cycles} a build is given to `
         + "go back to its rate. That is too little to make up what it lost.";
 }
 

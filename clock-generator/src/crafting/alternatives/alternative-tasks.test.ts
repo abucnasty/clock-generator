@@ -191,7 +191,7 @@ describe("the primary window cycle limit for observed windows", () => {
         const { tasks, notMade } = planAtPeriod(config, 2_401);
         expect(tasks.filter(observed)).toEqual([]);
         expect(notMade).toEqual(makers.map(maker => ({
-            ...maker, reason: expect.stringMatching(/primary.+2,401.+cycle.+2,400.+limit/i),
+            ...maker, reason: expect.stringMatching(/primary.+2,401.+period.+2,400.+limit/i),
         })));
     });
 
@@ -416,7 +416,7 @@ describe("swing counts whose counter is too long for the long run to count wake-
             const config = await stone();
             expect(isWakeLessSwingsCandidate(config, 99)).toBe(true);
             vi.spyOn(setpointRate, "composedPeriod").mockImplementation(() => {
-                throw new AssertionError("The window cycle period at 1 items/s exceeds exact precision.");
+                throw new AssertionError("The length of the period at 1 items/s exceeds exact precision.");
             });
             expect(isWakeLessSwingsCandidate(config, 99)).toBe(false);
         });

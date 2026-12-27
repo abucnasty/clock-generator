@@ -132,7 +132,7 @@ function meteredEnableWindows(plan: UnclockedRun, takers: Taker[], hands: number
             // The existing turn placement: a source's takers divide the slot, then the sources divide a turn.
             const offset = Math.round(k * slot / of_source.length + source_index * slot / (of_source.length * sources.length));
             const ranges = Array.from({ length: count }, (_, j) => OpenRange.fromStartAndDuration(offset + j * slot, width));
-            if (ranges[count - 1].end_inclusive >= window_cycle_ticks) return unproved(taker, "cycle_edge", "the enable window crosses the end of the window cycle");
+            if (ranges[count - 1].end_inclusive >= window_cycle_ticks) return unproved(taker, "cycle_edge", "the enable window crosses the end of the period");
             enable_windows.set(taker.inserter.entity_id.id, ranges);
             turns.push(...ranges.map(range => ({ taker, range })));
         }
@@ -158,7 +158,7 @@ export function meteredTakersClock(configuration: Config, logger: Logger): Bluep
     const forced = configuration.overrides?.terminal_swing_count;
     const lcm = planningPeriodOf(configuration) ?? 1;
     if (lcm !== 1 || (forced !== undefined && (!Number.isInteger(forced) || forced < 1 || forced > MAX_SWINGS))) {
-        throw new CodedError(`metered takers cannot use the requested output swing count ${forced ?? "AUTO"} and recipe LCM ${lcm}`,
+        throw new CodedError(`metered takers cannot use the requested output swing count ${forced ?? "AUTO"} on a period of ${lcm} parts`,
             reasonOf("metered_plan_override", { terminal_swing_count: forced ?? null, lcm }));
     }
     const last = forced ?? MAX_SWINGS;

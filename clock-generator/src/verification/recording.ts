@@ -141,7 +141,7 @@ const RecordedClockSchema = z.object({
     const first = clock.first_value ?? 1;
     if (clock.window_cycle_ticks === undefined) {
         if (clock.first_value === 0) {
-            context.addIssue({ code: "custom", path: ["window_cycle_ticks"], message: "A clock that counts from 0 needs its window cycle: without it a missing clock signal cannot be told from the clock" });
+            context.addIssue({ code: "custom", path: ["window_cycle_ticks"], message: "A clock that counts from 0 needs its period: without it a missing clock signal cannot be told from the clock" });
             return;
         }
         const index = clock.values.indexOf(0);
@@ -149,7 +149,7 @@ const RecordedClockSchema = z.object({
             context.addIssue({
                 code: "custom",
                 path: ["values", index],
-                message: "Recorded clock value 0: a clock counts 1 to its window cycle, so the clock signal was absent, "
+                message: "Recorded clock value 0: a clock counts 1 to its period, so the clock signal was absent, "
                     + "or the clock was made before clocks counted from 1 and has to be generated again",
             });
         }
@@ -173,7 +173,7 @@ const RecordedClockSchema = z.object({
         previous = value;
     }
     if (clock.values.length % clock.window_cycle_ticks !== 0) {
-        context.addIssue({ code: "custom", path: ["values"], message: `${clock.values.length} clock values are not whole window cycles of ${clock.window_cycle_ticks}` });
+        context.addIssue({ code: "custom", path: ["values"], message: `${clock.values.length} clock values are not whole periods of ${clock.window_cycle_ticks}` });
     }
 }).transform(clock => ({ values: clock.values.map(value => value - (clock.first_value ?? 1)) }));
 

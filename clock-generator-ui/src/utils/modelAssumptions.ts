@@ -23,14 +23,14 @@ export function startCheckSummary(clocks: Pick<ClockAlternativeView, 'assessment
 export const modeledStartText = (start: JudgedStart): string => (start === 'cold'
     ? 'Tested from a cold start: full input, empty machines and inserters, the clock at its first tick.'
     : 'Tested from the backpressure start: every machine and belt that can fill without the clock is full, the clock at its first tick.')
-    + ' The clock is planned on a separate copy of the build, and rates are read at steady state, so they do not promise the setpoint in the first window cycle, or from every state a running build can be in.';
+    + ' The clock is planned on a separate copy of the build, and rates are read at steady state, so they do not promise the setpoint in the first period, or from every state a running build can be in.';
 /** What the tests do not cover, last in the Overview's list */
 export const START_LIMITS = 'None of this covers every stock of items in a running build, the order you build it in, how much a real belt carries, or recovery in the game.';
 /** How many other places in its window cycle the clock was tried from; `checked` counts the first place too */
 export const phaseChecksText = (checked: number | undefined): string => checked === undefined
-    ? 'How many other places in its window cycle the clock was tried from is unavailable.'
-    : `${checked <= 1 ? 'The clock was tried from one place in its window cycle.'
-        : `The clock was also tried from ${checked - 1} other ${checked === 2 ? 'place' : 'places'} in its window cycle.`} More starting states can be sampled separately.`;
+    ? 'How many other places in its period the clock was tried from is unavailable.'
+    : `${checked <= 1 ? 'The clock was tried from one place in its period.'
+        : `The clock was also tried from ${checked - 1} other ${checked === 2 ? 'place' : 'places'} in its period.`} More starting states can be sampled separately.`;
 
 /** Of a selected clock whose check over a longer run could not be made (the engine's `assessment.longer_run`) */
 export const LONGER_RUN_WITHOUT_ANSWER = 'The longer run gave no answer, so this check says nothing about this clock.';

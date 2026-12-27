@@ -240,7 +240,7 @@ describe("an inserter or drill with enable windows of the user's opens in exactl
 });
 
 describe("a drill whose own enable windows can never open", () => {
-    const closed = (cycle: number) => `Drill 1 has its own enable windows, but none of them can open in the window cycle of ${cycle} ticks: `
+    const closed = (cycle: number) => `Drill 1 has its own enable windows, but none of them can open in the period of ${cycle} ticks: `
         + `set a window within ticks 0 to ${cycle - 1}, or remove the enable windows.`;
 
     it.each([["a machine", intoMachine], ["a chest", intoChest]])("is refused before anything is simulated: into %s", async (_, make) => {
@@ -254,6 +254,6 @@ describe("a drill whose own enable windows can never open", () => {
     it("without a window cycle, is refused where no clock's window cycle holds one", async () => {
         const config = await controlled(intoMachine, "drill:1", user(90_000, 90_010));
         expect(() => validateConfig(config)).not.toThrow();
-        expect(() => generated(config)).toThrow(/^Drill 1 has its own enable windows, but none of them can open in the window cycle of/);
+        expect(() => generated(config)).toThrow(/^Drill 1 has its own enable windows, but none of them can open in the period of/);
     });
 });

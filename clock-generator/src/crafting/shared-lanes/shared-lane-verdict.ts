@@ -47,7 +47,7 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
     const layout: SharedLaneLayout = { rows: [], copies: { later: Array.from({ length: copies - 1 }, () => "whole" as const) } };
     const run = copiesRunOf(config, layout, windows, window_cycle, window_cycles, logger, ends);
     // a clock is never taken to hold on a run with nothing judged
-    if (!(run.to > run.from)) throw new Error("the run of the output belt has no whole window cycle to judge");
+    if (!(run.to > run.from)) throw new Error("the run of the output belt has no whole period to judge");
     // output lines of which no component installed: judged as a build with no output belt is, with their statuses
     if (config.output_belt === undefined && !linesInstalled(run)) {
         return { losses: [], fast_check_passes: true, simulated: false, longer_run: false, lanes: [], ...(run.output_lines !== undefined && { output_lines: run.output_lines }) };

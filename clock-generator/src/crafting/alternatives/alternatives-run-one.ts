@@ -370,7 +370,7 @@ export function runAlternativeOfWithModel(
     // the belts, inserters, chests and drills as the texts name them (entity-name.ts)
     const build_names = buildToNameOf(config);
     const planning_note = actual_output_items === expected_output_items ? ""
-        : ` The planning simulation moved ${actual_output_items} of ${expected_output_items} items each window cycle; `
+        : ` The planning simulation moved ${actual_output_items} of ${expected_output_items} items each period; `
         + "stability is judged by the clock-only check, which runs the enable windows of the blueprint.";
     const search = result.search?.picked ? result.search : undefined;
     const moved_note = search?.kind !== "moved output swing" ? ""
@@ -678,10 +678,10 @@ export function runAlternativeOfWithModel(
             id: `${id}-subtick`,
             label: `${label}, subtick clock`,
             listing: { subtick_clock: true },
-            description_suffix: ` The blueprint has a subtick clock: the ${window_cycle_ticks.toFixed(3)}-tick window cycle time is `
+            description_suffix: ` The blueprint has a subtick clock: the ${window_cycle_ticks.toFixed(3)}-tick period is `
                 + `${counted_ticks}/${scale} ticks, so a ${counted_ticks}-tick clock is multiplied by ${scale} and taken modulo `
-                + `${counted_ticks} by two extra arithmetic combinators, giving the position in the window cycle in 1/${scale} ticks. `
-                + "Enable window starts can move by a tick between window cycles but never drift, so the build runs at exactly the setpoint.",
+                + `${counted_ticks} by two extra arithmetic combinators, giving the position in the period in 1/${scale} ticks. `
+                + "Enable window starts can move by a tick between periods but never drift, so the build runs at exactly the setpoint.",
             result: { ...result, blueprint: result.subtick.blueprint, schedule: result.subtick.schedule },
         }));
     }
@@ -703,7 +703,7 @@ export function runAlternativeOfWithModel(
         } catch (error) {
             if (isInternalError(error)) throw error;
             not_tried_on_its_window_cycle = error instanceof Error ? error.message : String(error);
-            logger.log(`Clock "${label}" rounded to ${rounded_ticks} ticks could not be tried on its own window cycle: ${not_tried_on_its_window_cycle}`);
+            logger.log(`Clock "${label}" rounded to ${rounded_ticks} ticks could not be tried on its own period: ${not_tried_on_its_window_cycle}`);
             return null;
         }
     })() : null;
@@ -716,14 +716,14 @@ export function runAlternativeOfWithModel(
         id,
         label: `${label} (rounded to ${rounded_ticks} ticks, ${fast})`,
         listing: { rounded: { window_cycle_ticks: rounded_ticks, runs_fast } },
-        description_suffix: ` The window cycle time is not a whole number of ticks (${window_cycle_ticks.toFixed(3)}) and has no subtick clock of a small `
+        description_suffix: ` The period is not a whole number of ticks (${window_cycle_ticks.toFixed(3)}) and has no subtick clock of a small `
             + `enough scale, so this clock runs it rounded down to ${rounded_ticks} ticks, ${fastPercent(runs_fast)} faster than the target`
             + (rounded_trial !== null
-                ? `: within the ${fastPercent(ROUNDED_CLOCK_MAX_FAST)} a rounded clock may run and what the machines make, so it is checked on its own ${rounded_ticks}-tick window cycle.`
+                ? `: within the ${fastPercent(ROUNDED_CLOCK_MAX_FAST)} a rounded clock may run and what the machines make, so it is checked on its own ${rounded_ticks}-tick period.`
                 : not_tried_on_its_window_cycle !== null
-                    ? `; it could not be tried on its own window cycle (${(not_tried_on_its_window_cycle as string).replace(/\.$/, "")}), so the clock-only check models the exact window cycle.`
+                    ? `; it could not be tried on its own period (${(not_tried_on_its_window_cycle as string).replace(/\.$/, "")}), so the clock-only check models the exact period.`
                     : `, ${within_machines ? `more than the ${fastPercent(ROUNDED_CLOCK_MAX_FAST)} a rounded clock may run` : "more than the machines make"}; `
-                    + "the clock-only check models the exact window cycle."),
+                    + "the clock-only check models the exact period."),
         result: rounded_trial?.result ?? result,
         rounded,
     }));

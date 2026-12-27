@@ -307,7 +307,7 @@ export function assertBuildOptions(options: BuildOptions): void {
             }
             const window_cycle_ticks = clockWindowCycleOf(options.clock.schedule);
             if (!Number.isInteger(phase) || phase < 0 || phase > window_cycle_ticks) {
-                throw new Error(`The phase the clock is placed first to is a value its main counter reads, a whole number from 0 to its window cycle of ${window_cycle_ticks} ticks, not ${phase}`);
+                throw new Error(`The phase the clock is placed first to is a value its main counter reads, a whole number from 0 to its period of ${window_cycle_ticks} ticks, not ${phase}`);
             }
         }
         const fill = options.staged_start.backpressure;

@@ -27,9 +27,9 @@ Each clock assessment records the as-built run with the default taker order and 
 
 The long run and recoveries still stop on their rounded keys. At each boundary they also read the certificate projection on a copy of the world. The exact key includes the first machine pickup after a clock window opens. Recovery also compares belt-drill progress by raw bits. When both exact keys and every bonus bar match by raw bits at the rounded stop, the row is proved. An exact key read error records a sample with the reason `exact_key_failed`.
 
-A sampled row counts the window cycles it watched. For multi-cycle bins this is the number of bins run times the window cycles per bin. If recovery runs on, its count includes those bins. Recoveries without a proof stride and recoveries judged on sampled counters remain samples. Where the long run did not run, the row counts the first span that was judged.
+A sampled row counts the periods it watched. For bins of several periods this is the number of bins run times the periods per bin. If recovery runs on, its count includes those bins. Recoveries without a proof stride and recoveries judged on sampled counters remain samples. Where the long run did not run, the row counts the first span that was judged.
 
-A stable clock displays a proof line when every row is proved. If any gating row is sampled, its line gives the smallest window-cycle count among those rows. The line is absent when the trials could not run or the answer predates the ledger. Cuts, start phases and the shared-lane rate check have no ledger rows. The verdict and ranking use their existing checks.
+A stable clock displays a proof line when every row is proved. If any gating row is sampled, its line gives the smallest period count among those rows. The line is absent when the trials could not run or the answer predates the ledger. Cuts, start phases and the shared-lane rate check have no ledger rows. The verdict and ranking use their existing checks.
 
 ## Priced proof
 

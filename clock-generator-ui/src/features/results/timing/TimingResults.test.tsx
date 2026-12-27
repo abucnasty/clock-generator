@@ -181,12 +181,12 @@ describe('a view whose recording does not come', () => {
 });
 
 describe('the reason a clock fails', () => {
-    const what = 'In a long run the build moved 288 of 288 items a window cycle on average over a long run. It repeats.';
+    const what = 'In a long run the build moved 288 of 288 items a period on average over a long run. It repeats.';
     const failing = (clock: ClockAlternativeView): ClockAlternativeView => ({ ...clock,
         insights: [{ id: 'unstable', scope: 'clock', title: 'Not stable', what, why: 'The hands are late.' } as ClockAlternativeView['insights'][number]] });
     it('gives the numbers of the status for a clock that oscillates', () => {
         show(page([failing({ ...oscillatingOf(clockOf()), copies: 1 })]));
-        expect(text('[data-failing-test="one-copy"]')).toBe('Clock alone: Oscillates. Makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles');
+        expect(text('[data-failing-test="one-copy"]')).toBe('Clock alone: Oscillates. Makes 432 then 144 items a period, 288 expected · repeats every 26 periods');
         fireEvent.click(screen.getByRole('button', { name: 'Read this as text' }));
         expect(text('[data-text-panel]')).toContain('Not stable. It repeats. The hands are late.');
         expect(text('[data-text-panel]')).not.toContain('288 of 288');

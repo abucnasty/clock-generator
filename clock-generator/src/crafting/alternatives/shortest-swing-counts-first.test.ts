@@ -180,7 +180,7 @@ describe("shortest swing counts first", () => {
             { id: "even-hands", label: "Time-Division Windows", only_when_needed: false },
             { id: "shifted-swings", label: "Phase-Shifted Batch", only_when_needed: true },
             { id: "full-hand", label: "Pitch Pickups", only_when_needed: true },
-            { id: "primitive-grouped", label: "Round-Robin Polling, shorter window cycle", only_when_needed: true, fallback: true },
+            { id: "primitive-grouped", label: "Round-Robin Polling, shorter period", only_when_needed: true, fallback: true },
             { id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true },
             { id: "per-branch", label: "Coordinated Sources", only_when_needed: false, coordinated_sources: true },
         ];
@@ -190,10 +190,10 @@ describe("shortest swing counts first", () => {
             { id: "derived", label: "Time-Study Windows", only_when_needed: true },
             { id: "uneven-output", label: "Moved Output Swing", only_when_needed: true },
             { id: "shifted-swings", label: "Phase-Shifted Batch", only_when_needed: true },
-            { id: "swings-4", label: "Takt Batches: 4 output swings each output cycle", only_when_needed: false },
-            { id: "swings-1", label: "Takt Batches: 1 output swing each output cycle", only_when_needed: false },
+            { id: "swings-4", label: "Takt Batches: 4 output swings in a row", only_when_needed: false },
+            { id: "swings-1", label: "Takt Batches: 1 output swing in a row", only_when_needed: false },
             { id: "full-hand", label: "Pitch Pickups", only_when_needed: true },
-            { id: "primitive-grouped", label: "Round-Robin Polling, shorter window cycle", only_when_needed: true, fallback: true },
+            { id: "primitive-grouped", label: "Round-Robin Polling, shorter period", only_when_needed: true, fallback: true },
             { id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true },
             { id: "per-branch", label: "Coordinated Sources", only_when_needed: false, coordinated_sources: true },
         ];

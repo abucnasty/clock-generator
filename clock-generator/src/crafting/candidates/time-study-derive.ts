@@ -75,7 +75,7 @@ export function chestFeedWindowsOf(
         const id = EntityId.forInserter(inserter.id ?? index + 1).id;
         const ranges = planned_windows.get(id) ?? [];
         if (ranges.length === 0 || ranges.some(range => range.start_inclusive <= 0 && range.end_inclusive >= last_tick)) {
-            logger.log(`Derived enable windows: ${id} takes from a chest a belt fills, but the plan gives it ${ranges.length === 0 ? "no window" : "a window open the whole window cycle"}; it runs free`);
+            logger.log(`Derived enable windows: ${id} takes from a chest a belt fills, but the plan gives it ${ranges.length === 0 ? "no window" : "a window open the whole period"}; it runs free`);
             return;
         }
         kept.set(id, ranges);

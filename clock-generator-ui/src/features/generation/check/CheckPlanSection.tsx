@@ -1,13 +1,15 @@
 import { Alert, Box, Button, CircularProgress, Tooltip, Typography } from '@mui/material';
 import { ticksText } from '@/utils/ruleTiming';
-import type { ConfigValidation } from 'clock-generator/browser';
+import { rateDecimal } from 'clock-generator/light';
 import { useState } from 'react';
 import type { ValidationState } from '../simulationWorkerState';
 import { CHECK_TEXT, type CheckStatus } from '@/utils/checkThenGenerate';
 import { ELEMENT_IDS, type Problem } from '@/utils/firstProblem';
-import { HANDS_TEXT } from '@/utils/targetCounts';
-import { swingCountText } from '@/utils/swingCounts';
+import { formatNumberText } from '@/utils/numberText';
+import { swingQuantityText } from '@/utils/swingCounts';
 import { TransferPlanPanel } from '@/components/TransferPlanPanel';
+
+const TICKS_PER_SECOND = 60;
 
 interface CheckPlanSectionProps {
     validation: ValidationState;
@@ -20,7 +22,7 @@ interface CheckPlanSectionProps {
 }
 
 /**
- * The swing plan of the last check, in Advanced: how many swings each inserter makes each output cycle. Any check makes
+ * The swing plan of the last check, in Advanced: how many swings each inserter makes each period. Any check makes
  * it, Generate's or Check only's; an edit since marks it out of date.
  */
 export function CheckPlanSection({
@@ -30,11 +32,11 @@ export function CheckPlanSection({
     onCheckOnly,
     note,
 }: CheckPlanSectionProps) {
-    // the plan last shown, kept on screen while a check runs again: the page does not jump. A replaced build has none
-    const current = validation.status === 'valid' ? validation.validation : validation.status === 'none' ? null : undefined;
-    const [last_plan, setLastPlan] = useState<ConfigValidation | null>(current ?? null);
-    if (current !== undefined && current !== last_plan) {
-        setLastPlan(current);
+    // the check whose plan was last shown, kept on screen while a check runs again: the page does not jump. A replaced build has none
+    const current = validation.status === 'valid' ? validation : validation.status === 'none' ? null : undefined;
+    const [last_check, setLastCheck] = useState<Extract<ValidationState, { status: 'valid' }> | null>(current ?? null);
+    if (current !== undefined && current !== last_check) {
+        setLastCheck(current);
     }
     const running = check_status === 'running';
     const checking_row = (
@@ -43,7 +45,7 @@ export function CheckPlanSection({
             <Typography variant="body2">{CHECK_TEXT.checking}</Typography>
         </Box>
     );
-    if (running && !last_plan) {
+    if (running && !last_check) {
         return checking_row;
     }
     if (check_status === 'invalid') {
@@ -74,12 +76,15 @@ export function CheckPlanSection({
     }
     const is_out_of_date = check_status === 'out-of-date';
     // The last plan stays readable while checking.
-    const plan = running ? last_plan : validation.status === 'valid' ? validation.validation : null;
-    if (!plan) {
+    const checked = running ? last_check : validation.status === 'valid' ? validation : null;
+    if (!checked) {
         return null;
     }
+    const plan = checked.validation;
+    const { items_per_second, copies } = checked.config.setpoint;
     // only a fluid leaves its machines with no swing: any other setpoint is planned with one or more
     const is_fluid = plan.output_swings_per_cycle === 0;
+    const is_destroyed = plan.counts === 'destroyed';
     return (
         <>
             {running ? checking_row : is_out_of_date ? (
@@ -91,18 +96,17 @@ export function CheckPlanSection({
                 {!is_out_of_date && (
                     // not an alert: the check's result is read out once, from the workflow bar
                     <Alert severity="success" role="none" sx={{ mb: 1 }}>
-                        {is_fluid ? `The output is a fluid, so no output inserter swings. An output cycle has ${ticksText(plan.cycle_ticks)} ticks`
-                            : plan.counts === 'destroyed' ? HANDS_TEXT.plan(plan.output_swings_per_cycle, plan.cycle_ticks)
-                            : <>
-                                Each output machine has {swingCountText(plan.output_swings_per_cycle, { kind: 'output cycle', ticks: plan.cycle_ticks }, 'output swing')},
-                                {' '}shared equally across its output inserters</>}
-                        , and the {plan.used_lcm === 1 ? 'window cycle time is' : 'clock repeats every'}{' '}
-                        {ticksText(plan.window_cycle_ticks)} ticks ({plan.used_lcm} output
-                        cycle{plan.used_lcm === 1 ? '' : 's'}).
-                        {!is_fluid && ` Generating may still use fewer ${plan.counts === 'destroyed' ? 'hands' : 'swings'} if this count does not hold the rate.`}
+                        {`Period: ${ticksText(plan.window_cycle_ticks)} ticks. `}
+                        {is_fluid ? `The output is a fluid, so no output inserter swings. ${copies === 1 ? 'The build' : 'Each copy'} makes `
+                            + `${formatNumberText(rateDecimal(items_per_second) / copies * plan.window_cycle_ticks / TICKS_PER_SECOND)} of it in a period.`
+                            : `${is_destroyed ? 'Each machine that destroys the item gets' : 'Each output machine makes'} `
+                            + `${swingQuantityText(plan.output_swings_per_cycle * plan.used_lcm, is_destroyed ? 'input swing' : 'output swing')} a period, `
+                            + `${plan.output_swings_per_cycle} in a row, shared equally across `
+                            + `${is_destroyed ? 'the inserters that bring the item in' : 'its output inserters'}. `
+                            + 'Generating may still use fewer swings in a row if this count does not hold the rate.'}
                     </Alert>
                 )}
-                <TransferPlanPanel transfer_plan={plan.transfer_plan} />
+                <TransferPlanPanel transfer_plan={plan.transfer_plan} parts={plan.used_lcm} />
             </Box>
         </>
     );

@@ -36,7 +36,7 @@ fn planned(takers: &[&str], rate: f64) -> Result<(), String> {
 }
 
 fn too_slow(machine: u32) -> Result<(), String> {
-    Err(format!("Machine {machine} makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet."))
+    Err(format!("Machine {machine} makes some of its results too slowly to fill an inserter's hand in each part of the period. The clock generator cannot clock that yet."))
 }
 
 #[test]

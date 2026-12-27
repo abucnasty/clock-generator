@@ -61,7 +61,7 @@ function sameForGood(a: TimingRow, period_a: number, b: TimingRow, period_b: num
 
 export function recordedSwingText(row: TimingRow, compact = false): string {
     if (row.recorded_end === undefined) return '';
-    const span = { kind: 'recording', ticks: row.recorded_end } as const;
+    const span = { ticks: row.recorded_end };
     if (!compact) return swingCountText(row.swing_count, span);
     const parts = shortSwingCount(row.swing_count, span);
     return parts.count + parts.span;
@@ -88,7 +88,7 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
         if (a.recorded_end === undefined || b.recorded_end === undefined || (na === 0 && nb === 0)) return '';
         if (na === nb && a.recorded_end === b.recorded_end) {
             const shift = (b.bars[0]?.start ?? 0) - (a.bars[0]?.start ?? 0);
-            const count = swingCountText(na, { kind: 'recording', ticks: a.recorded_end, each: true });
+            const count = swingCountText(na, { ticks: a.recorded_end, each: true });
             if (timingKey(a) === timingKey(b)) return detailed ? count : 'Same swings';
             const summary = shift ? `${B} starts ${Math.abs(shift)} ticks ${shift > 0 ? 'later' : 'earlier'}` : 'Different spacing';
             return detailed ? `${count}. ${summary}.` : summary;

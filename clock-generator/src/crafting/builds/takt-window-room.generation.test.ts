@@ -365,13 +365,13 @@ describe("a backoff count whose planning run does not hold", () => {
             event: "takt_step", attempt, count: COUNT, steady_cycle: null, transform: "hand_rest", kept: false, outcome: "not_applicable",
         }]);
         const reason = "the plan clocks no target output inserter whose hand exceeds what its machine holds at the output block, "
-            + "or the plan uses a non-whole-tick window cycle, an exact period, or fractional swings";
+            + "or the plan uses a non-whole-tick period, an exact period, or fractional swings";
         expect({ kept: outcome.kept, steady_cycle: outcome.steady_cycle, code: outcome.code }).toEqual({
             kept: null, steady_cycle: null, code: "not_applicable",
         });
         expect({ reason: outcome.reason, lines: lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG)) }).toEqual({
             reason,
-            lines: [`${TAKT_WINDOW_ROOM_LOG} primary, count ${COUNT}, steady window cycle none, transform hand_rest, not kept: ${reason}`],
+            lines: [`${TAKT_WINDOW_ROOM_LOG} primary, count ${COUNT}, steady period none, transform hand_rest, not kept: ${reason}`],
         });
     }, 300_000);
 
@@ -400,7 +400,7 @@ describe("a Takt clock the window room step checks and does not keep", () => {
         const as_built = fallback.stability_check.as_built;
         const outcome = taktWindowRoomClock(plan, options, { call: "primary" });
         expect(outcome.kept).toBeNull();
-        expect(lines.filter(line => line.startsWith("Takt window room:"))).toEqual(["Takt window room: primary, count none, steady window cycle 0, transform hand_rest, not kept: the clock does not hold as built"]);
+        expect(lines.filter(line => line.startsWith("Takt window room:"))).toEqual(["Takt window room: primary, count none, steady period 0, transform hand_rest, not kept: the clock does not hold as built"]);
         expect(JSON.stringify({ windows: fallback.clock_windows, holds: fallback.stability_check.holds, as_built: fallback.stability_check.as_built,
             actual_output_items: fallback.stability_check.actual_output_items })).toBe(before);
         // the very check it was made with, not another check's that reads the same
@@ -424,7 +424,7 @@ describe("the checked equal-share Takt fallback", () => {
     it("keeps a passing weighted clock without asking for an equal plan", async () => {
         const { result, lines } = generateWithStep(await atSpeed(29));
         expect(result.stability_check.as_built).toMatchObject({ holds: true, start_phases_checked: 12 });
-        expect(lines).toContain("Takt window room: primary, count 1, steady window cycle 1, transform hand_rest, kept: holds as built");
+        expect(lines).toContain("Takt window room: primary, count 1, steady period 1, transform hand_rest, kept: holds as built");
         expect(lines.some(line => line.includes("equal shares"))).toBe(false);
     }, 120_000);
 
@@ -435,7 +435,7 @@ describe("the checked equal-share Takt fallback", () => {
             .toThrow(expect.objectContaining({ reason: expect.objectContaining({
                 code: "takt_output_hands", stage: "planning", item: "supercapacitor", first_excess_tick: 4433,
             }) }));
-        expect(lines).toContain("Takt window room: primary, count 1, steady window cycle 1, transform hand_rest, equal shares, not kept: inserter:10 over ceiling");
+        expect(lines).toContain("Takt window room: primary, count 1, steady period 1, transform hand_rest, equal shares, not kept: inserter:10 over ceiling");
     }, 120_000);
 });
 
@@ -637,7 +637,7 @@ describe("the window room step where a window cycle's exports cannot be measured
         }
         expect(refused).toBeGreaterThan(0);
         expect(events.filter(event => event.event === "takt_step")).toMatchObject([{ kept: false, outcome: "final_history_refused", count: 1, transform: "hand_rest" }]);   // the line names the same count and transform
-        expect(lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG))).toEqual(["Takt window room: primary, count 1, steady window cycle none, transform hand_rest, not kept: "
+        expect(lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG))).toEqual(["Takt window room: primary, count 1, steady period none, transform hand_rest, not kept: "
             + "the core refused a final history of the step's runs: final_history refused: inserter:1 is left always enabled under a destroyed target"]);
     }, 600_000);
 });

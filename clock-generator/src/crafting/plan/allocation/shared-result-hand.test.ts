@@ -135,7 +135,7 @@ describe("a shared result hand of an inserter that does not wait for a full hand
 
     it.each([
         ["a bulk inserter for a result that spoils: refused only since the results come too slowly", () => spoiling(BULK),
-            "Machine 1 makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet."],
+            "Machine 1 makes some of its results too slowly to fill an inserter's hand in each part of the period. The clock generator cannot clock that yet."],
         ["a bulk inserter at an infinity chest: refused only for the chest", () => intoInfinityChest(BULK),
             "Machine 1 places its results into infinity chest 14. The clock generator cannot clock that yet."],
         ["a bulk inserter at a buffer chest: refused only for the chest", () => intoBufferChest(BULK),

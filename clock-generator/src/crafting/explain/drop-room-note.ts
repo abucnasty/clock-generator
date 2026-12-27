@@ -50,7 +50,7 @@ export function estimatedWindowCycle(config: Config): number | null {
     }
 }
 
-export const DROP_ROOM_NOT_ESTIMATED = "The window cycle time of the clock cannot be estimated from these settings, so whether the hands of the copies fit between each other is shown in the result after Generate.";
+export const DROP_ROOM_NOT_ESTIMATED = "The period of the clock cannot be estimated from these settings, so whether the hands of the copies fit between each other is shown in the result after Generate.";
 
 const listed = (values: readonly (string | number)[]): string =>
     values.length <= 1 ? values.join("") : `${values.slice(0, -1).join(", ")} or ${values[values.length - 1]}`;
@@ -93,7 +93,7 @@ export function dropRoomNote(config: Config): string | null {
         return part.length > 0 ? partUncheckedText(part, { build: buildToNameOf(config), numbered: true }) : null;
     }
     const unchecked = ` ${DROP_SPACING_COPIES_ALIKE}${left_out}`;
-    if (room.crowded !== null) return `At about ${window_cycle_ticks} ticks a window cycle, ${crowdedText(room.crowded, copies).replace(/^T/, "t")}${unchecked}`;
+    if (room.crowded !== null) return `At about ${window_cycle_ticks} ticks a period, ${crowdedText(room.crowded, copies).replace(/^T/, "t")}${unchecked}`;
     const together = new Map(lines.flatMap(line => line.inserters.map(inserter => [inserter.id, [0]] as const)));
     const spacing = dropSpacing(config, together, window_cycle_ticks);
     if (spacing === null) return null;
@@ -102,7 +102,7 @@ export function dropRoomNote(config: Config): string | null {
     const build = buildToNameOf(config);
     const belt = belts.map(id => theName(beltNameInText(id, build, { numbered: true }))).join(", ");
     const hands = planningPeriodOf(config) ?? 1;
-    const lead = `At about ${window_cycle_ticks} ticks a window cycle (estimated from the setpoint: ${hands === 1 ? "one output hand" : `${hands} output hands`} at the machine's rate), the hands of the ${copies} copies`;
+    const lead = `At about ${window_cycle_ticks} ticks a period (estimated from the setpoint: ${hands === 1 ? "one output hand" : `${hands} output hands`} at the machine's rate), the hands of the ${copies} copies`;
     const more = alsoFits(room);
     if (spacing.lines.every(line => line.fits)) {
         return `${lead} fit between each other on ${belt}, if the inserters of a copy start together.${more.length > 0 ? ` They would also fit with ${more.join(", or ")}.` : ""}${unchecked}`;

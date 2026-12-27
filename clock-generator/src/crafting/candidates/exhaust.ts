@@ -437,8 +437,8 @@ function containerOf(machine: Machine, registry: Pick<ReadableEntityRegistry, "g
 /** The longest whole number of feed cycles, up to the longest window cycle, whose results the container holds at the level */
 function longestCycles(input: ExhaustInput, measure: ContainerMeasure, groups: readonly TakerGroup[], level: number): number {
     const fits = (cycles: number) => worstHeld(input, measure, groups, cycles, level).at_level_units <= measure.capacity;
-    assert(fits(1), `Machine ${input.machine.entity_id.number} places more into ${input.machine.result_target} in one output cycle of ${input.cycle_ticks} ticks `
-        + "than it holds in all but 1 in 740 output cycles");
+    assert(fits(1), `Machine ${input.machine.entity_id.number} places more into ${input.machine.result_target} in ${input.cycle_ticks} ticks `
+        + "than it holds in all but 1 case in 740");
     const longest = Math.max(1, Math.floor(EXHAUST_WINDOW_CYCLE_BUDGET_TICKS / input.cycle_ticks));
     // the longest that fits: doubled while it fits, then halved back into the last step (what it holds grows with the window cycle)
     let low = 1;
@@ -482,7 +482,7 @@ function planExhaust(input: ExhaustInput): ExhaustPlan {
         const left_over = (group.takers + group.items.length - 1) * (group.hand - 1);
         const hands = Math.max(1, Math.ceil((taken + left_over) / (group.takers * group.hand)));
         const window_ticks = (hands - 1) * group.swing_ticks + 1;
-        assert(window_ticks < window_cycle_ticks, `${name}: ${group.items.map(textWords().item).join(", ")} need an enable window of ${window_ticks} ticks a window cycle of ${window_cycle_ticks}, which is no enable window`);
+        assert(window_ticks < window_cycle_ticks, `${name}: ${group.items.map(textWords().item).join(", ")} need an enable window of ${window_ticks} ticks in a period of ${window_cycle_ticks}, which is no enable window`);
         const room_items = hands * group.takers * group.hand - left_over;
         return {
             items: group.items, inserter_ids: group.inserters.map(it => it.entity_id.id),

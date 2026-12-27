@@ -60,7 +60,7 @@ function unstableInsight(result: BlueprintGenerationResult): ClockInsight {
     const actual = round(as_built?.actual_output_items ?? check.actual_output_items, 2);
     const unit = unitOf(result.output_cycle_plan.fluid_per_cycle === undefined ? undefined : "fluid");
     const repeats = as_built?.repeat_window_cycles !== undefined && as_built.repeat_output_items !== undefined
-        ? ` The build repeats every ${as_built.repeat_window_cycles} window cycles and moves ${as_built.repeat_output_items} of `
+        ? ` The build repeats every ${as_built.repeat_window_cycles} periods and moves ${as_built.repeat_output_items} of `
             + `${check.expected_output_items * as_built.repeat_window_cycles} ${unit} over them.`
         : "";
     const offset = as_built?.failed_start_offset;
@@ -97,9 +97,9 @@ export function startDependenceInsight(note: string, dependence: StartDependence
 /** Why a clock that holds its expected output is still not listed as stable (GOALS.md, "Backpressure Loss") */
 export function disturbanceTrialInsight(verdict: DisturbanceTrialVerdict, expected_output_items: number, product_kind?: "fluid"): ClockInsight {
     const what = verdict.broken_by.length > 0
-        ? `This clock moves its ${expected_output_items} ${unitOf(product_kind)} every window cycle for as long as nothing runs out and nothing backs up. `
+        ? `This clock moves its ${expected_output_items} ${unitOf(product_kind)} every period for as long as nothing runs out and nothing backs up. `
             + `It does not go back to them by itself after a supply stop or an output blockage: ${verdict.broken_by.join("; ")}.${notTriedSentence(verdict.not_tried)}`
-        : `The run the losses are tried on did not hold ${expected_output_items} ${unitOf(product_kind)} a window cycle with nothing cut, so no supply stop or output blockage says `
+        : `The run the losses are tried on did not hold ${expected_output_items} ${unitOf(product_kind)} a period with nothing cut, so no supply stop or output blockage says `
             + "anything about this clock.";
     return {
         id: "backpressure-loss",
@@ -109,7 +109,7 @@ export function disturbanceTrialInsight(verdict: DisturbanceTrialVerdict, expect
         why: "When an item stops arriving, or the output is not taken away, the machines run dry or fill up. Once it is back, "
             + "every machine goes on from what it holds then, and the enable windows of this clock do not bring the build back from "
             + "there. Each supply stop and output blockage is tried in the simulator: "
-            + "cut at four places in the window cycle, and for a quarter, a half, three quarters and all of the time the build "
+            + "cut at four places in the period, and for a quarter, a half, three quarters and all of the time the build "
             + "takes to stop. A supply is also stopped between hands of an item that a machine needs together for one hand "
             + "of its product.",
         explanation: "Such a build has to be restarted by hand after an input ran out or the output backed up. Use a "
@@ -506,7 +506,7 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
             }
             if (drill.own_windows) return `${into} and is ${ownWindowsText(drill.own_windows)}.`;
             const ticks = Number(drill.enabled_ticks.toFixed(2));
-            return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick window cycle, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}.`;
+            return `${into} and is enabled ${ticks} tick${ticks === 1 ? "" : "s"} of the ${window_cycle_ticks}-tick period, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}.`;
         }).join(" "),
         why: "A drill mines into a hold of its own and, each tick it is enabled, first drops what it holds into the chest, as far "
             + "as the chest has room. What it mines in its last enabled tick stays in the hold while it is disabled and drops "

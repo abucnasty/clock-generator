@@ -39,7 +39,7 @@ function gears(items_per_second: number, input: { flow_direction?: number; stack
 
 const generate = (config: Config) => generateClockAlternatives(config, { logger: quiet });
 const COPY_2_MISSES = "The output belt has no room where the output inserters of copy 2 drop. "
-    + "They wait for room in 128 of their 713 swings in 64 window cycles. They miss 55 of the 768 swings their target needs.";
+    + "They wait for room in 128 of their 713 swings in 64 periods. They miss 55 of the 768 swings their target needs.";
 
 describe("an output belt too full for the output inserters of copies that share an input lane", () => {
     let full: ReturnType<typeof generate>;

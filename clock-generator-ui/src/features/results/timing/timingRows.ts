@@ -21,7 +21,7 @@ export type TimingView = 'windows' | 'activity' | 'cycles' | 'transfers' | 'flow
 export type GroupBy = 'route' | 'item' | 'none';
 
 export const VIEW_NAMES: Record<TimingView, string> = {
-    windows: 'Enable windows', activity: 'Activity', cycles: 'Output cycles', transfers: 'Item swings', flow: 'Flow replay',
+    windows: 'Enable windows', activity: 'Activity', cycles: 'Period parts', transfers: 'Item swings', flow: 'Flow replay',
 };
 
 /** Ticks [start, end): one drawn mark */
@@ -45,7 +45,7 @@ export interface Bar {
 /** "On, ticks 4–25", and for a repeat of a programmed bar the ticks it has in its own window cycle */
 export function barLabel(bar: Bar, own?: { start: number; end: number }): string {
     const ticks = `ticks ${bar.start}–${bar.end - 1}`;
-    return own && own.start !== bar.start ? `${bar.text}, ${ticks} (ticks ${own.start}–${own.end - 1} of its window cycle, repeated)` : `${bar.text}, ${ticks}`;
+    return own && own.start !== bar.start ? `${bar.text}, ${ticks} (ticks ${own.start}–${own.end - 1} of its period, repeated)` : `${bar.text}, ${ticks}`;
 }
 
 export interface End { type: string; id: number; key: string; recipe?: RecipeRef }

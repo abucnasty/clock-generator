@@ -37,12 +37,12 @@ export interface RecordTimelineRequest {
 /** Replay the saved build, never the form being edited. This is independent of generation and its assessment. */
 export function recordSimulationTimeline(request: RecordTimelineRequest): TimelineRecording {
     if (!Number.isFinite(request.window_cycle_ticks) || request.window_cycle_ticks <= 0 || request.window_cycle_ticks >= SIMULATION_BUDGET_TICKS) {
-        throw new Error("This window cycle time cannot be recorded safely.");
+        throw new Error("This period cannot be recorded safely.");
     }
     if (request.mode === "clock" && request.settle_ticks !== undefined
         && (!Number.isInteger(request.settle_ticks) || request.settle_ticks < 0
             || request.settle_ticks > request.window_cycle_ticks * Math.floor((SIMULATION_BUDGET_TICKS - 1) / request.window_cycle_ticks))) {
-        throw new Error("This window cycle time cannot be recorded safely.");
+        throw new Error("This period cannot be recorded safely.");
     }
     // the build that was clocked: outside supply has no window and is not run (outside-supply.ts)
     // a saved result keeps the build as the version that made it wrote it

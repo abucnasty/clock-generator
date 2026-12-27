@@ -258,7 +258,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
 
 /** The refusals of a fluid build in words for the user; the engine's own error of shared lanes is in such words already */
 export const FLUID_MODEL_MESSAGE: Record<Exclude<FluidModelError['code'], 'SharedLanes'>, string> = {
-    InvalidPeriod: 'The fluid rate needs a different window cycle.',
+    InvalidPeriod: 'The fluid rate needs a different period.',
     InvalidOpening: 'The starting fluid stock is outside the storage limits.',
     InvalidPort: 'Connect the foundry ports for the selected fluid.',
     StaleTopology: 'Paste the build again: its fluid connections no longer match the machines.',
@@ -269,7 +269,7 @@ export const FLUID_MODEL_MESSAGE: Record<Exclude<FluidModelError['code'], 'Share
     UnsupportedRecipe: 'This fluid path uses an unsupported recipe.',
     InfeasibleQuota: 'The foundries and inserters cannot sustain this fluid rate.',
     Precision: 'Use a fluid rate with fewer decimal places.',
-    Unsolved: 'Check could not balance fluid stock over the window cycle.',
+    Unsolved: 'Check could not balance fluid stock over the period.',
 };
 
 /** The engine's reason for a refused setpoint, where the issue carries one */

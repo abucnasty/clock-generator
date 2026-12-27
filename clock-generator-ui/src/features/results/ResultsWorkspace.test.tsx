@@ -127,10 +127,10 @@ describe('the shared timing workspace', () => {
         expect(verdict().getByTestId('CheckCircleIcon')).toBeTruthy();
         await user.click(rowOf('sampled'));
         expect(header().getByText('Stable')).toBeTruthy();
-        expect(header().getByText('Held in 40 sampled window cycles. Not proved for longer.')).toBeTruthy();
+        expect(header().getByText('Held in 40 sampled periods. Not proved for longer.')).toBeTruthy();
         expect(verdict().getByTestId('CheckCircleOutlineIcon')).toBeTruthy();
         await user.click(rowOf('one-cycle'));
-        expect(header().getByText('Held in 1 sampled window cycle. Not proved for longer.')).toBeTruthy();
+        expect(header().getByText('Held in 1 sampled period. Not proved for longer.')).toBeTruthy();
         await user.click(rowOf('from-cache'));
         expect(header().queryByText(/Proved to repeat|Not proved for longer/)).toBeNull();
     });
@@ -186,7 +186,7 @@ describe('the shared timing workspace', () => {
         const { reason, window_cycle_ticks } = closedWindowsOfClock(config as unknown as Config, { ticks: 132 })!;
         results([], null, 0, null, undefined, { generation_assumptions: { startDependenceRequested: false, complete: true } as never,
             not_made: [{ id: 'one', label: 'Clock', reason, closed_window_cycle_ticks: window_cycle_ticks }] });
-        expect(screen.getByText(`${name} 3 has its own enable windows, but none of them can open in the window cycle of 132 ticks: `
+        expect(screen.getByText(`${name} 3 has its own enable windows, but none of them can open in the period of 132 ticks: `
             + 'set a window within ticks 0 to 131, or remove the enable windows.')).toBeTruthy();
     });
 
@@ -377,13 +377,13 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect(military[recommended].beltLabel).toBe('backed-up');
         results(military, recommended, recommended);
         const row = rowOf(military[recommended].id);
-        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 swings \/ [\d.,]+t$/);
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 in a row · [\d.,]+t$/);
         expect(row.querySelector('[data-rail-counts]')!.textContent).toContain('634 wk');
         expect(row.getAttribute('aria-label')).toMatch(/^Rank 1:/);
         expect(document.querySelector('[data-clock-rail]')!.textContent).not.toMatch(/Backed up|Moving/);
     });
 
-    it('shows the output cycle in the swings tile and keeps window spacing in its tooltip', () => {
+    it('shows the swings in a row and each period in the swings tile, and keeps window spacing in its tooltip', () => {
         const clock = withInstall(military[recommended]);
         const scheduled: ClockAlternativeView = {
             ...clock, cycleTicks: 108, simulationDurationTicks: 972, roundedWindowCycleTicks: 972,
@@ -394,11 +394,11 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         const card = container.querySelector('[data-clock-header]')!;
         const tile = card.querySelector('[data-header-swings]')!;
         expect(tile.querySelector('dt')!.textContent).toBe('Output swings');
-        expect(tile.querySelector('dd')!.textContent).toBe('2 per 108 ticks');
-        expect(tile.getAttribute('title')).toContain('per output machine. 2 enable windows per output inserter in each output cycle, one every 54 ticks.');
-        expect(card.textContent).not.toContain('enable windows per output inserter');
+        expect(tile.querySelector('dd')!.textContent).toBe('2 in a row · 18 a period');
+        expect(tile.getAttribute('title')).toContain('Each output machine makes 18 output swings a period, 2 in a row. Each output inserter has 18 enable windows a period, one every 54 ticks.');
+        expect(card.textContent).not.toContain('enable windows a period');
         const rail = rowOf(clock.id).querySelector('[data-rail-swings]')!;
-        expect(rail.textContent).toBe('2 swings / 108t');
+        expect(rail.textContent).toBe('2 in a row · 972t');
         expect(rail.parentElement!.textContent).toContain(strategyNameOf(clock));
     });
 
@@ -439,7 +439,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
     it('shows the stable label alongside its mark and swings', () => {
         results(military, recommended, 0);
         const row = rowOf(military[0].id);
-        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 swings \/ [\d.,]+t$/);
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 in a row · [\d.,]+t$/);
         expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe('stable');
         expect(row.querySelector('[data-rail-status]')!.textContent).toBe('Stable');
     });
@@ -464,18 +464,18 @@ describe('clocks that share a name', () => {
         }
         expect(lineOf('round_robin_polling')).toBeNull();
         expect(lineOf('coordinated_sources')).toBeNull();
-        expect(rowOf('coordinated_sources').getAttribute('aria-label')).toMatch(/^Rank \d: Coordinated Sources, 2 swings /);
+        expect(rowOf('coordinated_sources').getAttribute('aria-label')).toMatch(/^Rank \d: Coordinated Sources, Period: [\d.,]+ ticks\. Each output machine makes \d+ output swings a period, 2 in a row/);
     });
 
     it('says it after the name in the card, the large preview, the compare buttons and the Compare menu', async () => {
         const { user } = results(clocks, 0, 0);
         const name = `Round-Robin Polling · ${SHARED}2`;
         const row = rowOf('again');
-        expect(row.getAttribute('aria-label')).toMatch(new RegExp(`^Rank \\d: ${name}, 2 swings `));
+        expect(row.getAttribute('aria-label')).toMatch(new RegExp(`^Rank \\d: ${name}, Period: [\\d.,]+ ticks\\. Each output machine makes \\d+ output swings a period, 2 in a row`));
         fireEvent.pointerMove(row, { pointerType: 'mouse' });
         await waitFor(() => expect(document.querySelector('[data-rail-preview]')?.textContent).toContain(`· ${name}`));
         await user.click(screen.getByRole('button', { name: 'Compare…' }));
-        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toContainEqual(expect.stringMatching(new RegExp(`^#\\d${name} · 2 swings$`)));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toContainEqual(expect.stringMatching(new RegExp(`^#\\d${name} · 2 output swings in a row$`)));
         await user.keyboard('{Escape}');
         await user.click(within(row).getByRole('button', { name: `Compare ${name} with the selected clock` }));
         expect(within(row).getByRole('button', { name: `Stop comparing ${name}` })).toBeTruthy();
@@ -542,11 +542,11 @@ describe('inline comparison', () => {
         expect(items).toHaveLength(views.length - 1);
         for (const item of items) {
             expect(item.textContent).not.toContain('{count');
-            expect(item.textContent).toMatch(/\b\d+ swings?\b/);
+            expect(item.textContent).toMatch(/\b\d+ output swings? in a row\b/);
         }
         const one_swing = views.find((view, i) => i !== index && view.terminalSwingCount === 1);
         if (one_swing) {
-            expect(items.some(item => item.textContent?.includes('1 swing') && !item.textContent?.includes('1 swings'))).toBe(true);
+            expect(items.some(item => item.textContent?.includes('1 output swing') && !item.textContent?.includes('1 output swings'))).toBe(true);
         }
         await user.keyboard('{Escape}');
         expect(document.activeElement).toBe(compare);
@@ -596,7 +596,7 @@ describe('model details in diagnostics', () => {
         const fold = (await diagnostics(user)).querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
         const backoff = fold.querySelector('[data-swing-backoff]')!;
         expect(backoff.textContent).toContain('Output Swing Backoff Triggered');
-        expect(backoff.textContent).toContain('The rate holds at 3 output swings per output cycle, down from 4.');
+        expect(backoff.textContent).toContain('The rate holds at 3 output swings in a row, down from 4.');
         expect(backoff.closest('.MuiAlert-root')).toBeNull();
         expect(document.querySelectorAll('[data-swing-backoff]')).toHaveLength(1);
         expect(fold.open).toBe(false);
@@ -629,7 +629,7 @@ describe('a clock the check of the selected clock did not pass', () => {
         const { user } = results(clocks, index, index);
         const text = (await diagnostics(user)).textContent;
         expect(text).toContain('This clock underproduces');
-        expect(text).toContain('moved 9 of 10 items a window cycle on average over a long run. The run started with the build full and its output blocked.');
+        expect(text).toContain('moved 9 of 10 items a period on average over a long run. The run started with the build full and its output blocked.');
     });
 });
 
@@ -720,7 +720,7 @@ describe('timing and diagnostics with saved build data', () => {
         expect(within(dialog).getByRole('heading', { name: 'Fuel timeline' })).toBeTruthy();
     });
 
-    it.each([['made', 'Force Output Swings'], ['destroyed', 'Force Hands Brought In']] as const)('reveals a failed swing backoff and the oscillation chart in Diagnostics (items %s)', async (counts, forced) => {
+    it.each([['made', 'Force Output Swings'], ['destroyed', 'Force Input Swings']] as const)('reveals a failed swing backoff and the oscillation chart in Diagnostics (items %s)', async (counts, forced) => {
         const clock = { ...oscillatingOf(views[index]), counts };
         const { user } = results([clock], 0, 0, {
             triggered: true, initial_terminal_swing_count: 3, stable_terminal_swing_count: null,
@@ -869,10 +869,10 @@ describe('enable changes and deeper search', () => {
     });
 });
 
-it('shows Hands brought in for a destroyed-item clock', () => {
+it('shows Input swings for a destroyed-item clock', () => {
     const clock = { ...viewsOf(MILITARY_240)[0], counts: 'destroyed' as const };
     const { container } = results([clock], 0, 0);
-    expect(container.querySelector('[data-header-swings] dt')?.textContent).toBe('Hands brought in');
+    expect(container.querySelector('[data-header-swings] dt')?.textContent).toBe('Input swings');
 });
 
 it('opens the rail swing details on keyboard focus', async () => {
@@ -883,7 +883,7 @@ it('opens the rail swing details on keyboard focus', async () => {
     expect(rail.querySelector('[data-rail-swings]')!.hasAttribute('tabindex')).toBe(false);
     for (let i = 0; i < 12 && document.activeElement !== rail; i++) await user.tab();
     expect(document.activeElement).toBe(rail);
-    expect((await screen.findByRole('tooltip')).textContent).toContain('per output machine');
+    expect((await screen.findByRole('tooltip')).textContent).toContain('Each output machine makes');
 });
 
 it('shows the rounded window cycle once in the rail preview and in the timing tile', async () => {
@@ -894,7 +894,7 @@ it('shows the rounded window cycle once in the rail preview and in the timing ti
     await waitFor(() => {
         const preview = document.querySelector('[data-rail-preview]')?.textContent;
         expect(preview).toContain('972 ticks');
-        expect(preview).toContain('Enable windows over one window cycle · one row per inserter');
+        expect(preview).toContain('Enable windows over one period · one row per inserter');
         expect(preview).not.toContain('973.25');
     });
 });

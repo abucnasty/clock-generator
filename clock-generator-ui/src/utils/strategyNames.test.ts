@@ -28,7 +28,7 @@ describe('the definitions on the page', () => {
     });
 
     it('say that Coordinated Sources can use a shorter window cycle than the recommended clock\'s', () => {
-        const sentence = 'All sources use one window cycle: that of the recommended clock, or a shorter one of another stable clock.';
+        const sentence = 'All sources use one period: that of the recommended clock, or a shorter one of another stable clock.';
         expect(definitionOf('coordinated_sources')).toContain(sentence);
         expect(routerRowOf('coordinated_sources').definition).toContain(sentence);
     });
@@ -118,14 +118,14 @@ describe('the chips of the settings', () => {
         for (const chip of chips) {
             expect(chip.label.length).toBeGreaterThan(0);
             expect(chip.line.length, chip.id).toBeGreaterThan(0);
-            expect(chip.label + chip.line).not.toMatch(/wake-up|window cycle time|\bperiod\b|whole swings only/i);
+            expect(chip.label + chip.line).not.toMatch(/wake-up|window cycle|output cycle|whole swings only/i);
         }
         const others = clockChipsOf(clock({ strategy: strategy('takt_batches', 'calculated', { ...plain(), shared_windows: 'shared_enable_windows', loops: 'loop_exits_only' }) }));
         expect(others.slice(2).map(chip => [chip.id, chip.line.length > 0])).toEqual([['output_count:output_swings', true], ['shared_windows:shared_enable_windows', true], ['loops:loop_exits_only', true]]);
         const metered = clockChipsOf(clock({ strategy: strategy('round_robin_polling', 'calculated', { ...plain(), shared_windows: 'metered_takers' }) })).slice(3);
         expect(metered.map(chip => [chip.id, chip.label])).toEqual([['shared_windows:metered_takers', 'metered takers, the rest always enabled']]);
         expect(metered[0].line.length).toBeGreaterThan(0);
-        expect(metered[0].label + metered[0].line).not.toMatch(/wake-up|window cycle time|\bperiod\b|whole swings only/i);
+        expect(metered[0].label + metered[0].line).not.toMatch(/wake-up|window cycle|output cycle|whole swings only/i);
     });
 
     it('cite a source for the harmonic window cycle, the kanban latch and the split-time controller', () => {
@@ -148,7 +148,7 @@ describe('fullClockName', () => {
 describe('distinctionsOf', () => {
     type Listed = Parameters<typeof distinctionsOf>[0][number];
     const listed = (settings: Partial<ClockSettings> = {}, count = 2, id: StrategyId = 'takt_batches', tuning_method: TuningMethod = 'calculated'): Listed =>
-        ({ ...clock({ strategy: strategy(id, tuning_method, { ...plain(count), ...settings }) }), terminalSwingCount: count, cycleTicks: 60, assessment: {} });
+        ({ ...clock({ strategy: strategy(id, tuning_method, { ...plain(count), ...settings }) }), terminalSwingCount: count, assessment: {} });
 
     it('gives nothing to a clock whose name is unique in the list', () => {
         expect(distinctionsOf([])).toEqual([]);
@@ -193,8 +193,8 @@ describe('pendingClockName', () => {
         expect(pendingClockName({ id: 'metered-takers', label: 'Round-Robin Polling, metered takers' })).toBe('Round-Robin Polling');
         expect(pendingClockName({ id: 'per-branch', label: 'Coordinated sources' })).toBe('Coordinated Sources');
 
-        expect(pendingClockName({ id: 'swings-6', label: '6 output swings each output cycle' })).toBe('6 output swings per output cycle');
-        expect(pendingClockName({ id: 'swings-1', label: '1 output swing each output cycle' })).toBe('1 output swing per output cycle');
+        expect(pendingClockName({ id: 'swings-6', label: '6 output swings in a row' })).toBe('6 output swings in a row');
+        expect(pendingClockName({ id: 'swings-1', label: '1 output swing in a row' })).toBe('1 output swing in a row');
 
         expect(pendingClockName({ id: 'other', label: 'Other clock' })).toBe('Other clock');
     });

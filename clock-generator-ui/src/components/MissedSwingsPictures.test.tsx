@@ -56,15 +56,15 @@ describe('the pictures in place of the sentences of a cause', () => {
         const chips = [...container.querySelectorAll('[data-picture="copies"] [data-chip]')].map(it => it.getAttribute('data-chip'));
         expect(chips.slice(0, 9)).toEqual(['0', '6', '0', '0', '0', '0', '0', '0', '0']);
         expect(chips.slice(9)).toEqual(['0', ...Array(8).fill('absent')]);
-        expect(screen.getByText('Travel between copies: 72 ticks (9 tiles), one window cycle')).toBeTruthy();
+        expect(screen.getByText('Travel between copies: 72 ticks (9 tiles), one period')).toBeTruthy();
         const marks = [...container.querySelectorAll('[data-mark]')];
         expect(marks.map(it => `${it.getAttribute('data-mark')} ${it.querySelector('title')!.textContent}`)).toEqual([
-            "full Window cycle 14: 1 of its 2 swings missed. Its machine's output was full and took no more items.",
-            "both Window cycle 18: 1 of its 2 swings missed. The lane was empty in its reach, and its machine's output was full.",
-            "full Window cycle 34: 1 of its 2 swings missed. Its machine's output was full and took no more items.",
-            'gap Window cycle 42: 1 of its 2 swings missed. The lane was empty in its reach: the gap that copy 1 left.',
-            "full Window cycle 58: 1 of its 2 swings missed. Its machine's output was full and took no more items.",
-            "both Window cycle 62: 1 of its 2 swings missed. The lane was empty in its reach, and its machine's output was full.",
+            "full Period 14: 1 of its 2 swings missed. Its machine's output was full and took no more items.",
+            "both Period 18: 1 of its 2 swings missed. The lane was empty in its reach, and its machine's output was full.",
+            "full Period 34: 1 of its 2 swings missed. Its machine's output was full and took no more items.",
+            'gap Period 42: 1 of its 2 swings missed. The lane was empty in its reach: the gap that copy 1 left.',
+            "full Period 58: 1 of its 2 swings missed. Its machine's output was full and took no more items.",
+            "both Period 62: 1 of its 2 swings missed. The lane was empty in its reach, and its machine's output was full.",
         ]);
         expect(screen.getByText('Copy 2 · inserter 1')).toBeTruthy();
         expect(container.querySelector('[data-legend]')!.textContent).toBe(
@@ -79,7 +79,7 @@ describe('the pictures in place of the sentences of a cause', () => {
         expect(container.textContent).not.toContain(MISSED_SWINGS_COPY.beltFlows);
         const marks = [...container.querySelectorAll('[data-mark]')];
         expect(marks).toHaveLength(84);
-        expect(marks[0].querySelector('title')!.textContent).toBe('Window cycle 1: 5 of its 6 swings made.');
+        expect(marks[0].querySelector('title')!.textContent).toBe('Period 1: 5 of its 6 swings made.');
     });
 });
 

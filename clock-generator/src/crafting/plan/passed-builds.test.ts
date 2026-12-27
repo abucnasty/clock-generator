@@ -173,7 +173,7 @@ describe("the checks of a build before its runs", () => {
         build.inserters[0].overrides!.enable_control = clock(600, 700);
         const first = askedFor(build);
         expect(first.checked).toBe(true);
-        expect(first.refusal).toContain("none of them can open in the window cycle of 600 ticks");
+        expect(first.refusal).toContain("none of them can open in the period of 600 ticks");
         expect(askedFor(structuredClone(build))).toEqual(first);
         build.inserters[0].overrides!.enable_control = clock(599, 700);
         expect(askedFor(structuredClone(build))).toEqual({ refusal: null, checked: false });

@@ -26,10 +26,10 @@ describe('the model texts', () => {
     });
 
     it('says how many other places in its window cycle the clock was tried from', () => {
-        expect(phaseChecksText(12)).toBe('The clock was also tried from 11 other places in its window cycle. More starting states can be sampled separately.');
-        expect(phaseChecksText(2)).toBe('The clock was also tried from 1 other place in its window cycle. More starting states can be sampled separately.');
-        expect(phaseChecksText(1)).toBe('The clock was tried from one place in its window cycle. More starting states can be sampled separately.');
-        expect(phaseChecksText(undefined)).toBe('How many other places in its window cycle the clock was tried from is unavailable.');
+        expect(phaseChecksText(12)).toBe('The clock was also tried from 11 other places in its period. More starting states can be sampled separately.');
+        expect(phaseChecksText(2)).toBe('The clock was also tried from 1 other place in its period. More starting states can be sampled separately.');
+        expect(phaseChecksText(1)).toBe('The clock was tried from one place in its period. More starting states can be sampled separately.');
+        expect(phaseChecksText(undefined)).toBe('How many other places in its period the clock was tried from is unavailable.');
     });
 
     it('names a machine with a kick start or a set fuel by its kind and its recipe', () => {
@@ -108,6 +108,6 @@ describe('modeledStartText', () => {
     });
 
     it('ends both with what the test does not promise', () => {
-        for (const start of ['cold', 'backpressure'] as const) expect(modeledStartText(start)).toContain('they do not promise the setpoint in the first window cycle');
+        for (const start of ['cold', 'backpressure'] as const) expect(modeledStartText(start)).toContain('they do not promise the setpoint in the first period');
     });
 });

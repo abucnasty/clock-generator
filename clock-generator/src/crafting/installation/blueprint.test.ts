@@ -327,7 +327,7 @@ describe("the target rate in a blueprint", () => {
         const rocket_fuel = await rocketFuel();
         expect(rocket_fuel.description).toBe([
             "Setpoint: 60 [item=rocket-fuel] per second",
-            "Window cycle time: 128 ticks",
+            "Period: 128 ticks",
             `Made by Clock Generator ${GENERATOR.version}: https://clock.abucnasty.dev`,
             "Source: https://github.com/abucnasty/clock-generator",
         ].join("\n"));
@@ -335,10 +335,10 @@ describe("the target rate in a blueprint", () => {
 
     it("has the whole ticks of a rounded clock, as its combinator counts them, and the exact ones of a subtick clock", async () => {
         const result = await separateFuel();
-        const cycle = (blueprint: Blueprint) => blueprint.description!.split("\n").find(line => line.startsWith("Window cycle time"));
-        expect(cycle(result.blueprint)).toBe("Window cycle time: 142 ticks (142.222 rounded down)");
+        const cycle = (blueprint: Blueprint) => blueprint.description!.split("\n").find(line => line.startsWith("Period"));
+        expect(cycle(result.blueprint)).toBe("Period: 142 ticks (142.222 rounded down)");
         expect(clockOf(result.blueprint).player_description).toContain("142");
-        expect(cycle(result.subtick!.blueprint)).toBe("Window cycle time: 142.222 ticks");
+        expect(cycle(result.subtick!.blueprint)).toBe("Period: 142.222 ticks");
     });
 
     it("says on the clock decider which generator made it, in its last line and in its tags", async () => {
@@ -355,7 +355,7 @@ describe("the target rate in a blueprint", () => {
     it("is on the clock combinator, with the period and how the one clock counts", async () => {
         const rocket_fuel = await rocketFuel();
         expect((clockOf(rocket_fuel).player_description ?? "").split("\n").slice(0, 2)).toEqual([
-            "Clock for [item=rocket-fuel] 60/s. Window cycle time 128 ticks; counts 1–2688 on [virtual-signal=signal-T] (21 window cycles, for the fuel clocks); [virtual-signal=signal-clock] = that mod 128",
+            "Clock for [item=rocket-fuel] 60/s. Period 128 ticks; counts 1–2688 on [virtual-signal=signal-T] (21 periods, for the fuel clocks); [virtual-signal=signal-clock] = that mod 128",
             "Wire every other combinator's output to the inserters it names; set them Enable if Anything > 0",
         ]);
     });
@@ -438,7 +438,7 @@ describe("the count of a clock", () => {
             is_on: false,
         });
         expect(constants[0].player_description).toBe(
-            "Clock lock: switch on to stop every clock; no inserter or drill is enabled while it is on. Off by default. Switching off starts the clocks again from the beginning, and the first window cycle after may be a tick off");
+            "Clock lock: switch on to stop every clock; no inserter or drill is enabled while it is on. Off by default. Switching off starts the clocks again from the beginning, and the first period after may be a tick off");
     });
 
     it.each(blueprints)("is counted by deciders that start over at 1 and wait there while the lock is on (%s)", async (_, kind) => {
@@ -536,11 +536,11 @@ describe("the count of a clock", () => {
 
     it("ends at the period, where the clock starts over", async () => {
         const blueprint = await agriculturalScience();
-        const window_cycle_ticks = Number(/Window cycle time: (\d+) ticks/.exec(blueprint.description ?? "")![1]);
+        const window_cycle_ticks = Number(/Period: (\d+) ticks/.exec(blueprint.description ?? "")![1]);
         const clock = clockOf(blueprint);
         expect(deciderOf(clock).conditions[0]).toMatchObject({ first_signal: { name: "signal-clock" }, comparator: "<", constant: window_cycle_ticks });
         expect(Math.max(...conditionsOf(blueprint).flatMap(it => it.constant === undefined ? [] : [it.constant]))).toBe(window_cycle_ticks);
-        expect((clock.player_description ?? "").split("\n")[0]).toContain(`Window cycle time ${window_cycle_ticks} ticks; counts 1–${window_cycle_ticks}`);
+        expect((clock.player_description ?? "").split("\n")[0]).toContain(`Period ${window_cycle_ticks} ticks; counts 1–${window_cycle_ticks}`);
     });
 
     it("is, with no modulo and no fuel clock, a clock, the lock and a filter, like the example it follows", async () => {
@@ -621,7 +621,7 @@ describe("the count of a clock", () => {
     });
 
     describe("replaying the circuit", () => {
-        const windowCycleOf = (blueprint: Blueprint) => Number(/Window cycle time: (\d+) ticks/.exec(blueprint.description ?? "")?.[1]);
+        const windowCycleOf = (blueprint: Blueprint) => Number(/Period: (\d+) ticks/.exec(blueprint.description ?? "")?.[1]);
         const countedBy = (loop: BlueprintEntity) => deciderOf(loop).conditions[0].first_signal.name;
         const windowCycleOfLoop = (loop: BlueprintEntity) => deciderOf(loop).conditions[0].constant!;
         const valueOf = (replay: CircuitReplay, entity: BlueprintEntity, connector: number, signal: string) => replay.network(numberOf(entity), connector).get(signal) ?? 0;

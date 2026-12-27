@@ -1,13 +1,14 @@
 import { describe, expect, inject, it } from 'vitest';
 import { glossaryWithFocus } from './glossary';
-import { outputEnableWindowsText, outputSwingDetail, outputSwingSpanText, outputSwingText, shortSwingCount, swingCountText } from './swingCounts';
+import { outputEnableWindowsText, outputSwingDetail, outputSwingRailText, outputSwingText, outputSwingTile, shortSwingCount, swingCountText } from './swingCounts';
 
-type OutputCount = Parameters<typeof outputSwingText>[0];
+type OutputCount = Parameters<typeof outputSwingTile>[0];
 type OutputWindows = Parameters<typeof outputEnableWindowsText>[0];
 
 const count: OutputCount = {
     assessment: {},
     cycleTicks: 108,
+    simulationDurationTicks: 972,
     terminalSwingCount: 2,
 };
 
@@ -22,19 +23,26 @@ const clock: OutputWindows = {
 };
 
 describe('swing counts', () => {
-    it('names the output machine and the duration of its output cycle', () => {
-        expect(shortSwingCount(2, { kind: 'output cycle', ticks: 108 })).toEqual({ count: '2', span: 'per 108 ticks' });
-        expect(outputSwingText(count)).toBe('2 swings');
-        expect(outputSwingSpanText(count)).toBe(' / 108t');
+    it('gives the period, the output swings of an output machine each period and those in a row', () => {
+        expect(outputSwingTile(count)).toEqual({ count: '2', span: 'in a row · 18 a period' });
+        expect(outputSwingText(count)).toBe('2 output swings in a row');
+        expect(outputSwingRailText(count)).toEqual({ count: '2 in a row', span: ' · 972t' });
         expect(outputSwingDetail({ ...clock, ...count }))
-            .toBe('2 swings per 108-tick output cycle per output machine. 2 enable windows per output inserter in each output cycle, one every 54 ticks.');
+            .toBe('Period: 972 ticks. Each output machine makes 18 output swings a period, 2 in a row. Each output inserter has 18 enable windows a period, one every 54 ticks.');
     });
 
-    it('uses hands for an item brought in to be destroyed', () => {
+    it('gives the period in the blueprint of a rounded clock', () => {
+        const rounded = { ...count, cycleTicks: 108.25, simulationDurationTicks: 216.5, roundedWindowCycleTicks: 216 };
+        expect(outputSwingRailText(rounded)?.span).toBe(' · 216t');
+        expect(outputSwingDetail({ ...clock, ...rounded, outputInserterIds: undefined }))
+            .toBe('Period: 216 ticks. Each output machine makes 4 output swings a period, 2 in a row.');
+    });
+
+    it('counts input swings for an item brought in to be destroyed', () => {
         const destroyed = { ...count, counts: 'destroyed', terminalSwingCount: 1 } as const;
-        expect(outputSwingText(destroyed)).toBe('1 hand');
+        expect(outputSwingText(destroyed)).toBe('1 input swing in a row');
         expect(outputSwingDetail({ ...clock, ...destroyed, outputInserterIds: undefined }))
-            .toBe('1 hand brought in per 108-tick output cycle per machine that destroys the item.');
+            .toBe('Period: 972 ticks. Each machine that destroys the item gets 9 input swings a period, 1 in a row.');
     });
 
     it('omits the output swing count for fluids', () => {
@@ -42,14 +50,14 @@ describe('swing counts', () => {
     });
 
     it('uses singular for one recorded swing', () => {
-        expect(swingCountText(1, { kind: 'recording', ticks: 1 })).toBe('1 swing recorded over 1 tick');
+        expect(swingCountText(1, { ticks: 1 })).toBe('1 swing recorded over 1 tick');
     });
 });
 
 describe('output enable windows', () => {
-    it('counts over the output cycle and gives the spacing across a longer window cycle', () => {
+    it('counts over the period and gives the spacing', () => {
         expect(outputEnableWindowsText(clock))
-            .toBe('2 enable windows per output inserter in each output cycle, one every 54 ticks');
+            .toBe('Each output inserter has 18 enable windows a period, one every 54 ticks');
     });
 
     it('counts a wrapped window once and uses the singular', () => {
@@ -57,26 +65,31 @@ describe('output enable windows', () => {
             ...clock,
             simulationDurationTicks: 108,
             clockWindows: { 'inserter:1': [{ start: 0, end: 2 }, { start: 105, end: 107 }] },
-        })).toBe('1 enable window per output inserter in each output cycle, one every 108 ticks');
+        })).toBe('Each output inserter has 1 enable window a period');
     });
 
-    it('shows the range across inserters and output cycles, including cycles with no opening', () => {
+    it('shows the range across inserters, including one with no opening', () => {
         expect(outputEnableWindowsText({
             ...clock,
             outputInserterIds: ['inserter:1', 'inserter:2'],
             install: { ...clock.install, wiring: [[1], [2]] },
             clockWindows: { ...clock.clockWindows, 'inserter:2': [{ start: 20, end: 25 }] },
-        })).toBe('0–2 enable windows per output inserter in each output cycle');
+        })).toBe('Each output inserter has 1–18 enable windows a period');
+        expect(outputEnableWindowsText({
+            ...clock,
+            outputInserterIds: ['inserter:1', 'inserter:2'],
+            install: { ...clock.install, wiring: [[1], [2]] },
+        })).toBe('Each output inserter has 0–18 enable windows a period');
     });
 
     it.each<[string, number, [number, number][], string | null]>([
         ['a window that most cycles miss', 76.8, [[0, 0]], null],
         ['two windows with less than a tick between them', 76.8, [[0, 0], [1, 1]], null],
         ['less than a tick between them around the end of the cycle', 76.8, [[0, 5], [70, 76]], null],
-        ['a window around the end of the cycle', 76.8, [[0, 5], [70, 76.6]], '1 enable window per output inserter in each output cycle, one every 76.8 ticks'],
-        ['a window of one tick in every cycle', 26.25, [[3, 3.75]], '1 enable window per output inserter in each output cycle, one every 26.25 ticks'],
-        ['a generated clock', 26.25, [[1, 9]], '1 enable window per output inserter in each output cycle, one every 26.25 ticks'],
-        ['a window of one tick in a whole cycle', 77, [[0, 0]], '1 enable window per output inserter in each output cycle, one every 77 ticks'],
+        ['a window around the end of the cycle', 76.8, [[0, 5], [70, 76.6]], 'Each output inserter has 1 enable window a period'],
+        ['a window of one tick in every cycle', 26.25, [[3, 3.75]], 'Each output inserter has 1 enable window a period'],
+        ['a generated clock', 26.25, [[1, 9]], 'Each output inserter has 1 enable window a period'],
+        ['a window of one tick in a whole cycle', 77, [[0, 0]], 'Each output inserter has 1 enable window a period'],
     ])('counts on a fractional cycle only windows that open once in every cycle: %s', (_, ticks, windows, text) => {
         expect(outputEnableWindowsText({ ...clock, cycleTicks: ticks, simulationDurationTicks: ticks,
             clockWindows: { 'inserter:1': windows.map(([start, end]) => ({ start, end })) } })).toBe(text);
@@ -86,47 +99,54 @@ describe('output enable windows', () => {
         const window = { start: 0, end: 9 };
         const own = { kind: 'own-windows', modulus: 50, own_clock: true, window } as const;
         const two = { ...clock, ...count, outputInserterIds: ['inserter:1', 'inserter:2'], install: { ...clock.install, wiring: [[1], [2]] } };
-        const swings = '2 swings per 108-tick output cycle per output machine.';
+        const swings = 'Period: 972 ticks. Each output machine makes 18 output swings a period, 2 in a row.';
         expect(outputSwingDetail({ ...two, inserterClocks: { 'inserter:2': own } })).toBe(swings);
         expect(outputSwingDetail({ ...two, clockWindows: {}, inserterClocks: { 'inserter:1': own, 'inserter:2': own } })).toBe(swings);
         expect(outputSwingDetail({ ...two, clockWindows: { ...clock.clockWindows, 'inserter:2': clock.clockWindows['inserter:1'] },
-            inserterClocks: { 'inserter:2': { ...own, own_clock: false } } })).toContain('2 enable windows per output inserter');
+            inserterClocks: { 'inserter:2': { ...own, own_clock: false } } })).toContain('Each output inserter has 18 enable windows');
     });
 
-    it('omits spacing when the gap at the window cycle boundary differs', () => {
+    it('omits spacing when the gap at the end of the period differs', () => {
         expect(outputEnableWindowsText({
             ...clock,
             simulationDurationTicks: 108,
             clockWindows: { 'inserter:1': [{ start: 10, end: 10 }, { start: 50, end: 50 }] },
-        })).toBe('2 enable windows per output inserter in each output cycle');
+        })).toBe('Each output inserter has 2 enable windows a period');
     });
 
     it('names the clocked inserters when other output inserters are always enabled', () => {
         expect(outputEnableWindowsText({ ...clock, outputInserterIds: ['inserter:1', 'inserter:2'] }))
-            .toBe('2 enable windows per clocked output inserter in each output cycle, one every 54 ticks');
+            .toBe('Each clocked output inserter has 18 enable windows a period, one every 54 ticks');
         expect(outputEnableWindowsText({ ...clock, outputInserterIds: ['inserter:2'] })).toBeNull();
     });
 
-    it('uses the rounded schedule for spacing and preserves the planned number of output cycles', () => {
+    it('uses the rounded schedule for the count and the spacing', () => {
         expect(outputEnableWindowsText({
             ...clock,
             cycleTicks: 108.25,
             simulationDurationTicks: 216.5,
             roundedWindowCycleTicks: 216,
             clockWindows: { 'inserter:1': [0, 54, 108, 162].map(start => ({ start, end: start })) },
-        })).toBe('2 enable windows per output inserter in each output cycle, one every 54 ticks');
+        })).toBe('Each output inserter has 4 enable windows a period, one every 54 ticks');
     });
 });
 
-it('uses the same output cycle with a shorter display precision in the rail', () => {
-    const cycle_ticks = 108.125;
-    expect(shortSwingCount(2, { kind: 'output cycle', ticks: cycle_ticks }).span).toBe('per 108.125 ticks');
-    expect(outputSwingSpanText({ cycleTicks: cycle_ticks })).toBe(' / 108.13t');
+it('shows the period with a shorter display precision in the rail', () => {
+    const clock_period = { ...count, simulationDurationTicks: 108.125, cycleTicks: 108.125 };
+    expect(outputSwingDetail({ ...clock, ...clock_period })).toContain('Period: 108.125 ticks.');
+    expect(outputSwingRailText(clock_period)?.span).toBe(' · 108.13t');
 });
 
-it('defines the output cycle by the swing count shared by each output machine’s inserters', () => {
-    const glossary = inject('maintainer_glossary');
-    const [entry] = glossaryWithFocus(['crafting-cycle']).related;
-    expect(entry.definition).toContain('Each output machine’s output inserters share a set number of swings');
-    expect(glossary).toContain(`**Output cycle**:\n${entry.definition}`);
+it('keeps the count of a recording apart from its length', () => {
+    expect(shortSwingCount(2, { ticks: 108 })).toEqual({ count: '2', span: '/108t' });
+});
+
+it('defines the terms of the period and the output swings as the glossary in docs does', () => {
+    const glossary = inject('maintainer_glossary').replace(/\s+/g, ' ');
+    const ids = ['output-machine', 'crafting-cycle', 'window-cycle-time', 'repeat-every', 'swings-each-period', 'startup-duration'] as const;
+    const { related } = glossaryWithFocus(ids);
+    expect(related).toHaveLength(ids.length);
+    for (const { term, definition } of related) {
+        expect(glossary).toContain(`**${term[0].toUpperCase()}${term.slice(1)}**: ${definition}`);
+    }
 });

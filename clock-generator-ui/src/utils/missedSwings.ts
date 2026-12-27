@@ -56,8 +56,8 @@ export const MISSED_SWINGS_COPY = {
     beltFlows: 'belt flows this way',
     entryOfInputLanes: 'In order from the entry of the input lanes',
     spacing: (travel: number, tiles: number, window_cycle: number) => Math.abs(travel - window_cycle) < 1e-9
-        ? `Travel between copies: ${figure(travel)} ticks (${figure(tiles)} tiles), one window cycle`
-        : `Travel between copies: ${figure(travel)} ticks (${figure(tiles)} tiles); window cycle ${figure(window_cycle)} ticks`,
+        ? `Travel between copies: ${figure(travel)} ticks (${figure(tiles)} tiles), one period`
+        : `Travel between copies: ${figure(travel)} ticks (${figure(tiles)} tiles); period ${figure(window_cycle)} ticks`,
     /** A figure of the page's numbers */
     figureOf: figure,
     unit: (swings: number | null) => swings === null ? 'swings missed' : `swings missed, of ${figure(swings)} each`,
@@ -79,23 +79,23 @@ export const MISSED_SWINGS_COPY = {
             : 'Usually items from an upstream copy are passing on the output belt.';
         return `${which} ${hint}`;
     },
-    pictureTwo: (window_cycles: number, copies: readonly number[]) => `The ${figure(window_cycles)} window cycles of ${copiesText(copies)}`,
-    windowCycle: 'Window cycle',
+    pictureTwo: (window_cycles: number, copies: readonly number[]) => `The ${figure(window_cycles)} periods of ${copiesText(copies)}`,
+    windowCycle: 'Period',
     inserterRow: (copy: number, inserter: number) => `Copy ${figure(copy)} · inserter ${figure(inserter)}`,
     copyRow: (copy: number) => `Copy ${figure(copy)}`,
     rowMissed: (missed: number, swings: number) => `${figure(missed)} of ${figure(swings)} missed`,
-    laneCaptionTwo: 'Each cell is one window cycle. A grey cell is a window cycle with every swing made.',
-    joinCaptionTwo: (gives: number) => `Each cell is one window cycle of ${swingQuantityText(gives, 'output swing')}. A marked cell is a window cycle with fewer.`,
+    laneCaptionTwo: 'Each cell is one period. A grey cell is a period with every swing made.',
+    joinCaptionTwo: (gives: number) => `Each cell is one period of ${swingQuantityText(gives, 'output swing')}. A marked cell is a period with fewer.`,
     laneTip: (window_cycle: number, missed: number, swings: number, cause: MissedSwingCause, copy_before: number | null) =>
-        `Window cycle ${figure(window_cycle)}: ${figure(missed)} of its ${swingQuantityText(swings)} missed. ${CAUSE_WORDS[cause].tip(copy_before)}`,
-    joinTip: (window_cycle: number, made: number, gives: number) => `Window cycle ${figure(window_cycle)}: ${figure(made)} of its ${swingQuantityText(gives)} made.`,
+        `Period ${figure(window_cycle)}: ${figure(missed)} of its ${swingQuantityText(swings)} missed. ${CAUSE_WORDS[cause].tip(copy_before)}`,
+    joinTip: (window_cycle: number, made: number, gives: number) => `Period ${figure(window_cycle)}: ${figure(made)} of its ${swingQuantityText(gives)} made.`,
     joinLegend: 'fewer output swings made',
     joinLabel: 'fewer',
     legendCount: (words: string, count: number) => `${words} (${figure(count)})`,
     /** The line that names another clock of the build that holds with all the copies, in two parts around its name */
     otherClock: (kind: SharedLaneCause['kind'], copies: number) => kind === 'join'
         ? 'Another clock of this build has no full join: ' : `Another clock of this build holds with all ${figure(copies)}: `,
-    otherClockAfter: (window_cycle_ticks: number) => `, window cycle ${figure(window_cycle_ticks)} ticks.`,
+    otherClockAfter: (window_cycle_ticks: number) => `, period ${figure(window_cycle_ticks)} ticks.`,
     readAsText: 'Read this as text',
 };
 
@@ -113,11 +113,11 @@ export const ONE_COPY_WORDS = {
     joinCaption: (side_belt: boolean) => side_belt
         ? 'The side-loaded belt is full where it joins the output belt. Usually the side-loaded belt is too short, or items from upstream are passing on the output belt.'
         : 'The output swings are blocked where they drop onto the output belt. Usually items from upstream are passing on the output belt.',
-    pictureTwo: (window_cycles: number, names: readonly string[]) => `The ${figure(window_cycles)} window cycles of ${names.length === 1 ? nameInText(names[0]) : 'each inserter'}`,
+    pictureTwo: (window_cycles: number, names: readonly string[]) => `The ${figure(window_cycles)} periods of ${names.length === 1 ? nameInText(names[0]) : 'each inserter'}`,
     otherClock: (kind: SharedLaneCause['kind']) => kind === 'join' ? 'Another clock of this build has no full join: ' : 'Another clock of this build holds: ',
     /** "Inserter 3 into machine 2 misses 16 of its 130 swings in 65 window cycles: 9 with copper plate and 7 with iron gear wheel." */
     taker: (name: string, missed: number, swings: number, window_cycles: number | null, by_item: readonly string[]) =>
-        `${capitalized(name)} misses ${figure(missed)} of its ${figure(swings)} swings${window_cycles === null ? '' : ` in ${figure(window_cycles)} window cycles`}`
+        `${capitalized(name)} misses ${figure(missed)} of its ${figure(swings)} swings${window_cycles === null ? '' : ` in ${figure(window_cycles)} periods`}`
         + `${by_item.length < 2 ? '' : `: ${listText(by_item)}`}.`,
     withItem: (missed: number, item: string) => `${figure(missed)} with ${item}`,
     /** The tiles between the inserters along the belt: one figure where every gap is the same, else a figure for each gap */

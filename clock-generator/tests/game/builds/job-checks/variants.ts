@@ -37,7 +37,7 @@ export const agricultural_backed_up: JobCheck[] = [{
     name: 'offers the batched swings for a backed-up belt with no room for fuel, and their description names none',
     run: ({ generated }) => {
         const batched = byMaker(generated, 'planned-belt-slack');
-        expect(batched.label).toBe('Takt Batches: 1 output swing each output cycle');
+        expect(batched.label).toBe('Takt Batches: 1 output swing in a row');
         expect(batched.result.fuel_hand_room_ticks).toEqual({});
         expect(batched.description).not.toContain('take fuel off the belt as well as an ingredient');
     },

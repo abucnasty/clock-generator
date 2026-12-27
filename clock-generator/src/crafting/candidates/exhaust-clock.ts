@@ -28,7 +28,7 @@ export function exhaustClockOfPlan(plan: UnclockedRun, options: GenerateClockOpt
         const transfer = swing_counts.get(inserter.entity_id);
         assert(transfer !== undefined, `${inserter.entity_id.id} is not in the plan's hand counts`);
         const hands = transfer.total_transfer_count.toDecimal();
-        assert(Number.isInteger(hands) && hands > 0, `${inserter.entity_id.id} moves ${hands} hands each window cycle, not a whole number`);
+        assert(Number.isInteger(hands) && hands > 0, `${inserter.entity_id.id} moves ${hands} hands each period, not a whole number`);
         windows.set(inserter.entity_id.id, evenWindows(hands, inserter.animation.total.ticks, window_cycle_ticks));
     }
     for (const result_plan of plans) {

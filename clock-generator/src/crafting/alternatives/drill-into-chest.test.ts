@@ -159,7 +159,7 @@ describe('a clock for a drill into a car between two furnaces', () => {
         expect(decider?.player_description?.split('\n')).toEqual([
             '1 drill [item=iron-ore] (1) (C)',
             'Drill 1: [entity=big-mining-drill] → [item=iron-ore] → [entity=car]',
-            `Tops the [entity=car] up just in time, 1 enable window per 144-tick window cycle: open ${window.start + 1}`,
+            `Tops the [entity=car] up just in time, 1 enable window per 144-tick period: open ${window.start + 1}`,
             'Not counted as swings: opens just before the inserters take from the [entity=car]',
         ]);
         // a window of one tick is one condition, the clock equal to it

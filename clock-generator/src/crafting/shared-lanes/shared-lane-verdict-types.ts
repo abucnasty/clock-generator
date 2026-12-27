@@ -676,7 +676,7 @@ function endsSentence(loss: Omit<SharedLaneLoss, "text">, build: BuildToName): s
 /** "misses 3 of its 65 swings with iron gear wheel in 65 window cycles", with the swings that carry fewer items where there are */
 function missedSwings(loss: Omit<SharedLaneLoss, "text">, item: string): string {
     const fewer = loss.short_swings > 0 ? `, and ${counted(loss.short_swings)} of the swings it makes ${loss.short_swings === 1 ? "carries" : "carry"} fewer items,` : "";
-    return `misses ${counted(Math.max(0, loss.alone_swings - loss.swings))} of its ${counted(loss.alone_swings)} swings with ${item}${fewer} in ${loss.window_cycles} window cycles.`;
+    return `misses ${counted(Math.max(0, loss.alone_swings - loss.swings))} of its ${counted(loss.alone_swings)} swings with ${item}${fewer} in ${loss.window_cycles} periods.`;
 }
 
 
@@ -703,14 +703,14 @@ export function describeSharedLaneLoss(loss: Omit<SharedLaneLoss, "text">, build
         const missed = target_swings === undefined || target_swings <= hands ? ""
             : ` They miss ${counted(target_swings - hands)} of the ${counted(target_swings)} swings their target needs.`;
         return `The output belt has no room where the output inserters of ${loss.copies > 1 ? `copy ${loss.copy}` : "the build"} drop. `
-            + `They wait for room in ${counted(held_hands)} of their ${counted(hands)} swings in ${loss.window_cycles} window cycles.${missed}`;
+            + `They wait for room in ${counted(held_hands)} of their ${counted(hands)} swings in ${loss.window_cycles} periods.${missed}`;
     }
     if (loss.join_full !== undefined) {
         const { held_hands, hands, target_swings } = loss.join_full;
         const missed = target_swings === undefined || target_swings <= hands ? ""
             : ` It misses ${counted(target_swings - hands)} of the ${counted(target_swings)} swings its target needs.`;
         return `The side belt of copy ${loss.copy} from the entry is full at its join onto the output belt. `
-            + `Its output inserter waits for room in ${counted(held_hands)} of its ${counted(hands)} swings in ${loss.window_cycles} window cycles.${missed}`;
+            + `Its output inserter waits for room in ${counted(held_hands)} of its ${counted(hands)} swings in ${loss.window_cycles} periods.${missed}`;
     }
     const item = textWords().item(loss.item);
     const them = loss.other_lanes === undefined ? "it" : "them";

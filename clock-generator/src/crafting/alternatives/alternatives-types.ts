@@ -524,7 +524,7 @@ export function observeTimeStudyResult(
 
 export function smallerTimeStudyRefusalError(swings: number, lcm: number, cause: string, detail: string): CodedError {
     return new CodedError(
-        `Time Study at ${swings} swings and a repeat of ${lcm} output cycles could not be made: ${detail}`,
+        `Time Study with ${swings} output swing${swings === 1 ? "" : "s"} in a row, ${lcm} time${lcm === 1 ? "" : "s"} a period, could not be made: ${detail}`,
         reasonOf("time_study_smaller_refused", { terminal_swing_count: swings, lcm, cause }),
     );
 }
@@ -570,14 +570,14 @@ export function withResolvedName(definition: Pick<AlternativeDefinition, "strate
 export const RESULTS_IN_TURN_ID = "results-in-turn";
 
 export const RESULTS_IN_TURN_DESCRIPTION = "For results that come by small chances. The inserters that take each result out of the container "
-    + "the machine fills open once a window cycle, in turn, each for as many hands as its results give in all but 1 window cycle in 740, "
-    + "with room for the part hand it may still hold. The window cycle time is the longest whose results the container holds at the "
+    + "the machine fills open once a period, in turn, each for as many hands as its results give in all but 1 period in 740, "
+    + "with room for the part hand it may still hold. The period is the longest whose results the container holds at the "
     + "worst moment, just before an opening.";
 
 
 export const BATCHED_SWINGS_DESCRIPTION = "The swing schedule the generator plans for the setpoint. The build is simulated with each "
     + "inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are "
-    + "grouped into batches that match the output cycle.";
+    + "grouped into batches, one for each group of output swings in a row.";
 
 
 /** Accept a saving only with the same output, no more wake-ups, no lower rank and all checks still passing. */
@@ -646,9 +646,9 @@ export function shouldRecordProof(config: Config, options: GenerateClockOptions)
 
 
 /**
- * The label of an alternative with the output swings each output cycle it ended up with, e.g. "Takt Batches: 6 output swings
- * each output cycle", or, for a target that counts an item destroyed, the hands of it brought in each output cycle
- * ("Time-Division Windows: 5 hands brought in each output cycle"). The alternatives named after a swing count already say it.
+ * The label of an alternative with the output swings in a row it ended up with, e.g. "Takt Batches: 6 output swings in a row",
+ * or, for a target that counts an item destroyed, the input swings in a row
+ * ("Time-Division Windows: 5 input swings in a row"). The alternatives named after a swing count already say it.
  */
 export function withOutputSwings(definition: Pick<AlternativeDefinition, "label" | "strategy" | "offers_output_count">, strategy: ClockStrategy, swings: number, counts?: TargetCounts): string {
     // the name of the strategy the run made, in place of the one the label was written with (batched swings: Takt Batches or Round-Robin Polling)
@@ -657,8 +657,8 @@ export function withOutputSwings(definition: Pick<AlternativeDefinition, "label"
         return label;
     }
     const count = Number.isInteger(swings) ? `${swings}` : swings.toFixed(2).replace(/0+$/, "");
-    return counts === "destroyed" ? `${label}: ${count} hand${swings === 1 ? "" : "s"} brought in each output cycle`
-        : `${label}: ${count} output swing${swings === 1 ? "" : "s"} each output cycle`;
+    return counts === "destroyed" ? `${label}: ${count} input swing${swings === 1 ? "" : "s"} in a row`
+        : `${label}: ${count} output swing${swings === 1 ? "" : "s"} in a row`;
 }
 
 
@@ -670,7 +670,7 @@ export const PRIMARY_PLANNING_MAKER = "primary-planning";
 
 export const COORDINATED_SOURCES_LABEL = nameOf("coordinated_sources");
 
-export const COORDINATED_SOURCES_DESCRIPTION = "The inserters of each source use the enable windows of one other clock made for the build, on one shared window cycle. "
+export const COORDINATED_SOURCES_DESCRIPTION = "The inserters of each source use the enable windows of one other clock made for the build, on one shared period. "
     + "A source is a machine, belt or chest that inserters take from. The generator sets the sources one at a time, from the output "
     + "upstream. It keeps the setting with the smallest number of wakeups for the full clock, until no source changes.";
 

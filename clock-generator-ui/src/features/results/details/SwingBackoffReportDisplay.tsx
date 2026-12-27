@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, AlertTitle, Box, Button, Chip, Typography } from '@mui/material';
 import type { SwingAttemptResult, SwingBackoffReport } from 'clock-generator/browser';
 import { attemptResultOf } from '@/utils/clockSummary';
-import { swingCountText } from '@/utils/swingCounts';
+import { swingsInARowText } from '@/utils/swingCounts';
 import { FORCE_TEXT, type TargetCounts } from '@/utils/targetCounts';
 import { AppDialog } from '@/controls/AppDialog';
 import { DataTable } from '@/components/DataTable';
@@ -32,9 +32,9 @@ export function SwingBackoffReportDisplay({ report, shows, counts = 'made' }: Sw
     }
     const all_attempts: SwingAttemptResult[] = [report.initial_attempt, ...report.attempts];
 
-    const output_cycle = { kind: 'output cycle' } as const;
-    const initial = swingCountText(report.initial_terminal_swing_count, output_cycle, 'output swing');
-    const stable = stable_count === null ? null : swingCountText(stable_count, output_cycle, 'output swing');
+    const unit = counts === 'destroyed' ? 'input swing' : 'output swing';
+    const initial = swingsInARowText(report.initial_terminal_swing_count, unit);
+    const stable = stable_count === null ? null : swingsInARowText(stable_count, unit);
     const summary_text = stable
         ? `The rate holds at ${stable}, down from ${report.initial_terminal_swing_count}.`
         : `No swing count held the rate. The clock uses its initial ${initial}.`;
@@ -80,7 +80,7 @@ export function SwingBackoffReportDisplay({ report, shows, counts = 'made' }: Sw
                 </Typography>
                 <DataTable label="Swing counts tried" rows={all_attempts} rowKey={attempt => attempt.terminal_swing_count}
                     rowSx={attempt => attempt.holds ? { backgroundColor: 'action.selected' } : undefined} columns={[
-                        { header: <span title="Swings per output cycle">Output swings</span>, cell: (attempt, index) => <>
+                        { header: counts === 'destroyed' ? 'Input swings in a row' : 'Output swings in a row', cell: (attempt, index) => <>
                             {attempt.terminal_swing_count}
                             {index === 0 && <Typography component="span" variant="caption" color="textSecondary" sx={{ ml: 0.5 }}>(initial)</Typography>}
                         </> },

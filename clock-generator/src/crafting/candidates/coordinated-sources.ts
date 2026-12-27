@@ -41,10 +41,10 @@ export function coordinatedSourcesClock(
     const shared_ticks = recommended.window_cycle_ticks;
     // the parts of one fractional window cycle compose as they are, but the selection they make there is not yet
     // recorded in the game
-    if (!Number.isInteger(shared_ticks)) refuse(`not offered on a fractional window cycle (${shared_ticks} ticks)`,
+    if (!Number.isInteger(shared_ticks)) refuse(`not offered on a fractional period (${shared_ticks} ticks)`,
         reasonOf("window_cycle_not_whole", { window_cycle_ticks: shared_ticks }));
     const made = sharedPlan(config, recommended);
-    if (made.run.duration.exact_ticks && made.run.duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional window cycle (${shared_ticks} ticks)`,
+    if (made.run.duration.exact_ticks && made.run.duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional period (${shared_ticks} ticks)`,
         reasonOf("window_cycle_not_whole", { window_cycle_ticks: shared_ticks }));
     const registry = made.run.entity_registry;
     const inserters: GroupedInserter[] = registry.getAll().filter(Entity.isInserter)
@@ -88,7 +88,7 @@ export function coordinatedSourcesClock(
         if (part === recommended) return false;
         const divides = Number.isInteger(part.window_cycle_ticks) && Number.isInteger(shared_ticks / part.window_cycle_ticks);
         const why = !divides
-            ? `its window cycle of ${part.window_cycle_ticks} ticks does not divide the shared one of ${shared_ticks}`
+            ? `its period of ${part.window_cycle_ticks} ticks does not divide the shared one of ${shared_ticks}`
             : !fits(part) ? `it is ${part.verdict}` : undefined;
         if (why !== undefined) {
             refused.set(part, why);

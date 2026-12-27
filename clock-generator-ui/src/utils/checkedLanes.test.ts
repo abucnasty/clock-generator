@@ -74,7 +74,7 @@ describe('the other clock a cause names', () => {
             const views = asWorkerGives().map(view => rounded ? { ...view, simulationDurationTicks: 356.524, roundedWindowCycleTicks: 356 } : view);
             return withOtherClocksOf(views, AUTOMATION_240.selected_index).find(view => view.id === 'euclidean_swings')!.checkedLanes!.cause!.changes!.text;
         };
-        expect(named(true)).toMatch(/, window cycle 356 ticks\.$/);
+        expect(named(true)).toMatch(/, period 356 ticks\.$/);
         expect(named(false)).not.toContain('356');
     });
 
@@ -229,10 +229,10 @@ describe('the words of a row of a build of one copy', () => {
 
 describe('the note on the spacing of drops, for a build of one copy', () => {
     const note = (gap: string) => ({ id: 'drop-spacing', title: 'Drops onto the automation science pack belt land on each other', what: '', why: '', explanation: '',
-        table: { columns: ['Inserters', 'Hands each window cycle', 'Tiles between copies', 'Belt tiles in a window cycle'], rows: [['5 and 13', '4', gap, '9']] } }) as unknown as ClockInsight;
+        table: { columns: ['Inserters', 'Hands each period', 'Tiles between copies', 'Belt tiles in a period'], rows: [['5 and 13', '4', gap, '9']] } }) as unknown as ClockInsight;
 
     it('has no column on the gap between copies where every row has a dash for it', () => {
-        expect(insightsShown({ insights: [note('-')], copies: 1 })[0].table).toEqual({ columns: ['Inserters', 'Hands each window cycle', 'Belt tiles in a window cycle'], rows: [['5 and 13', '4', '9']] });
+        expect(insightsShown({ insights: [note('-')], copies: 1 })[0].table).toEqual({ columns: ['Inserters', 'Hands each period', 'Belt tiles in a period'], rows: [['5 and 13', '4', '9']] });
     });
 
     it('keeps the column where a row has a figure, and for more copies', () => {

@@ -171,7 +171,7 @@ export function timeStudyWindowsClock(
                         swung: new Set(Array.from(final_history.entries()).filter(([, transfers]) => transfers.length > 0).map(([id]) => id.id)),
                     });
                     if (missing.length > 0) {
-                        throw new CodedError(`Time Study found no window for ${missing.join(", ")} at repeat ${run.recipe_lcm} (${duration.ticks} ticks per window cycle).`,
+                        throw new CodedError(`Time Study found no window for ${missing.join(", ")} at repeat ${run.recipe_lcm} (${duration.ticks} ticks per period).`,
                             reasonOf("time_study_missing_window", { inserter: missing[0], lcm: run.recipe_lcm, window_cycle_ticks: duration.ticks }));
                     }
                 },
