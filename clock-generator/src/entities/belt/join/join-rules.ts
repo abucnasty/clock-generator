@@ -1,4 +1,5 @@
-import type { DropTile } from "../../../config/output-belt";
+import type { BeltLane } from "../../../config/output-belt";
+import type { DropTile } from "../../../config/drop-tile";
 
 /**
  * The numbers of the per-tick model of belt lines at a join (join-model.ts), each with where it is measured. Positions and
@@ -46,19 +47,37 @@ export const TILE_MIDDLE = 128;
 /**
  * How far past the tile's middle an inserter in line with the belt puts its stacks down: on the far side from the inserter,
  * 51/256 tile (its drop position is 1.2 tiles from its centre). Measured on the underground ends of LITHIUM_PLATE_80_SILO_CHEST:
- * a hand onto an entrance from downstream lands at 179 - STEP and onto an exit from upstream at 77 - STEP.
+ * a hand onto an entrance from downstream lands at 179 - STEP and onto an exit from upstream at 77 - STEP, from the end's downstream
+ * edge. On a straight belt (`stack-1` to `stack-4` of tests/game/mechanics/belt-drop-timing, `back-*-empty` and `front-*-empty`) the
+ * first stack of a hand from upstream lands at 77 - STEP and from downstream at 179 - STEP, from the downstream end of the tile's lane.
  */
 export const IN_LINE_DROP_OFFSET = 51;
 
 /**
- * Where an inserter puts its stacks down on an underground end, as the distance to the end's downstream edge. An underground
+ * Where an inserter puts its stacks down on a belt curve, as the distance to the downstream end of the curve's lane: the middle of the
+ * lane, 53 of the inner lane's 106 and 147 of the outer lane's 295. Which lane it is decides, not the side the inserter stands on.
+ * Recorded in `bends-turbo` (inner lane, as `bend-right-beside-empty-late`) and `lanes-turbo` (outer lane, as
+ * `bend-right-over-empty-late`) of tests/game/mechanics/belt-drop-timing: the first stack of a hand lands at the spot - STEP. lane.ts
+ * there counts from the start of the lane, so the outer lane's spot is 148 there.
+ */
+export const CURVE_INNER_DROP_SPOT = 53;
+export const CURVE_OUTER_DROP_SPOT = 147;
+
+/**
+ * Where an inserter puts its stacks down on its drop tile, on lane `lane`, as the distance to the downstream end of the tile's lane.
+ * On a curve, the left lane of a left curve and the right lane of a right curve are the inner lanes. On a straight belt in line with
+ * the inserter, IN_LINE_DROP_OFFSET past the middle, on the far side from the inserter.
+ *
+ * On an underground end, as the distance to the end's downstream edge. An underground
  * end carries stacks on its own half only: an entrance on the upstream half (128 to 256), an exit on the downstream half (0 to
  * 128). A drop spot past that half is held at its edge: an inserter upstream of an entrance puts them down at the middle (the
  * side belt of the lithium plate build's furnaces 7 and 8 lands at 128 - STEP, in the game as in the model's side belt).
  * An inserter beside an exit or downstream of it puts them down at 127, one unit inside the exit's half: recorded, the
  * stacks land at 127 - STEP.
  */
-export function dropSpotOn(tile: DropTile): number {
+export function dropSpotOn(tile: DropTile, lane: BeltLane): number {
+    if ("curve" in tile) return tile.curve === lane ? CURVE_INNER_DROP_SPOT : CURVE_OUTER_DROP_SPOT;
+    if ("belt" in tile) return tile.inserter === "upstream" ? TILE_MIDDLE - IN_LINE_DROP_OFFSET : TILE_MIDDLE + IN_LINE_DROP_OFFSET;
     const spot = tile.inserter === "beside" ? TILE_MIDDLE
         : tile.inserter === "upstream" ? TILE_MIDDLE - IN_LINE_DROP_OFFSET : TILE_MIDDLE + IN_LINE_DROP_OFFSET;
     return tile.underground === "entrance" ? Math.max(spot, TILE_MIDDLE) : Math.min(spot, TILE_MIDDLE - 1);

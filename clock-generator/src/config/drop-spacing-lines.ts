@@ -4,6 +4,7 @@ import { beltDropSize, Entity, EntityId, handSizeFor, inserterKindOf } from '../
 import { createEntityRegistryFromConfig } from '../crafting/sequence/config-registry';
 import { sharedLaneRunsOf } from '../crafting/shared-lanes/shared-lane-verdict';
 import { copySpacingOf, outputBeltGeometry, STRAIGHT_TILE } from './output-belt';
+import { dropSpotOn } from '../entities/belt/join/join-rules';
 import type { Config } from './schema';
 import { beltNameInText, inserterNameInText, insertersInSentence, NO_BUILD, theName, type BuildToName } from '../crafting/names/entity-name';
 import { plannedOutputLinesOf } from './output-lines-plan';
@@ -207,8 +208,12 @@ function statedDropsOf(config: Config): Map<number, StatedDrops> | null {
     }
     for (const drop of geometry.drops) {
         const { copy, of } = named(drop.copy);
-        // the tile of the drop, along its lane: the lane's length from the stretch's start to the drop tile's start
-        of.drops.push({ copy, key: `stretch ${drop.stretch} ${drop.lane}`, along: drop.end_at[drop.lane] / STRAIGHT_TILE - 1 });
+        // the place of the drop along its lane, in tiles, as if every drop tile were a straight tile with the drop in its middle. A curve and
+        // a straight belt in line put it at their spot from the downstream end of the lane. An underground end keeps the start of its tile,
+        // the place from before these two: saved configs state underground ends, and their checks must not change
+        const tile = drop.drop_tile, end = drop.end_at[drop.lane];
+        const along = tile === undefined || "underground" in tile ? end / STRAIGHT_TILE - 1 : (end - dropSpotOn(tile, drop.lane)) / STRAIGHT_TILE - 0.5;
+        of.drops.push({ copy, key: `stretch ${drop.stretch} ${drop.lane}`, along });
     }
     return stated;
 }
