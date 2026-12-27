@@ -16,14 +16,17 @@ it.each([['another strategy', voiderSample], ['Coordinated Sources', directSampl
     ['Coordinated Sources with metered takers', unitSample]])(
     'the page and the command line select the same clock next to Coordinated Sources where %s had the selected one', async (_, sample) => {
         const config = ConfigSchema.parse(JSON.parse(sample));
-        const { results: [messages], selections: [page] } = await generate(config, core_assets);
-        const step = messages.find(message => (message as Partial<TaskCompletedResponse>).taskId === 'neighbour-clocks');
-        expect(step).toMatchObject({ run: { alternatives: [{ id: 'coordinated_sources' }] } });
+        const { results: [messages], selections: [page], taken_neighbours: [taken] } = await generate(config, core_assets);
+        const reply = (messages as TaskCompletedResponse[]).find(message => message.taskId === 'neighbour-clocks')!;
+        // the worker posts every clock of the step and leaves the choice to the planner
+        expect(reply.run).toBeNull();
+        const posted = reply.neighbours![taken!].alternatives[0];
         const cli = await withCoreBackend(() => import('clock-generator/browser'), engine => {
             const { alternatives, selected_index } = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
             const clock = alternatives[selected_index];
-            return { id: clock.id, label: clock.label, verdict: clock.verdict, ranking: clock.ranking,
-                blueprintString: engine.encodeBlueprintFileBrowser(engine.blueprintFileFor(clock.result)) };
+            return { listed: { id: clock.id, label: clock.label, verdict: clock.verdict, ranking: clock.ranking,
+                blueprintString: engine.encodeBlueprintFileBrowser(engine.blueprintFileFor(clock.result)) }, windows: clock.result.clock_windows };
         });
-        expect(page).toMatchObject(cli);
+        expect(page).toMatchObject(cli.listed);
+        expect(posted).toMatchObject({ id: 'coordinated_sources', clockWindows: cli.windows });
     }, 240_000);
