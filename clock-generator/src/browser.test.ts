@@ -133,6 +133,7 @@ describe("the light entry", () => {
             "crafting/search/verification/verification-signature.ts",
             "crafting/sequence/compact-history.ts",
             "crafting/shared-lanes/other-clocks.ts",
+            "crafting/trial/every-start-limit.ts",
             "data-types/constants.ts",
             "data-types/fraction.ts",
             "data-types/map-extended.ts",

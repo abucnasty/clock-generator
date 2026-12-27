@@ -2103,11 +2103,11 @@
   },
   "productivity-module-80-chest-chain": {
    "recorded": {
-    "pr": 0,
-    "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
-    "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
-    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
-    "clock_sha256": "3453dc46826d79a36e77d7d57a2aab891b4826f862d6ab327e6eccc7f7f03f7e",
+    "pr": 1533,
+    "commit": "c164d3d3d6903f545f1c34927a012a7c48d4857a",
+    "frozen_head": "c164d3d3d6903f545f1c34927a012a7c48d4857a",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on one of the six copies.",
+    "clock_sha256": "4d2c42f06b398068905a9cb3aaef1bf6a374d456f2d492fc3d7851e3553c604e",
     "clock_basis": "capture"
    },
    "native": {
@@ -2176,7 +2176,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "3453dc46826d79a36e77d7d57a2aab891b4826f862d6ab327e6eccc7f7f03f7e"
+    "clock_sha256": "4d2c42f06b398068905a9cb3aaef1bf6a374d456f2d492fc3d7851e3553c604e"
    }
   },
   "rocket-fuel-60": {
