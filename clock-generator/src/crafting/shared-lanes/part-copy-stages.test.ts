@@ -246,11 +246,11 @@ describe("the part copy of a build of two stages", () => {
         const config = (plate_rows: object[], more: object[] = [], chests: object[] = []) => build([gears[0], machine(3, "inserter"), machine(4, "electronic-circuit")], [laneArm(1, "machine 1", 0.5),
             laneArm(2, "machine 4", 4.5), shared_gears[0], plate_arms[0], arm(4, "machine 4", "machine 3"), arm(6, "chest 2", "machine 4"), outs[0], ...more],
         [{ id: 2, type: "infinity-chest", item_filter: [{ item_name: n("copper-cable"), request_count: 100 }, ...plate_rows] }, ...chests], 1.5, { product: "inserter" });
-        const plate_row = (request_count: number) => [{ item_name: n("iron-plate"), request_count }];
+        const plateRow = (request_count: number) => [{ item_name: n("iron-plate"), request_count }];
         const into = (chest: number) => arm(9, "chest 1", `chest ${chest}`);
-        expect(partOf(config(plate_row(100))).machines).toEqual([1, 3, 4]);
-        expect(partOf(config(plate_row(0))).machines).toEqual([1]);
-        expect(partOf(config(plate_row(0), [into(2)])).machines).toEqual([1]);
+        expect(partOf(config(plateRow(100))).machines).toEqual([1, 3, 4]);
+        expect(partOf(config(plateRow(0))).machines).toEqual([1]);
+        expect(partOf(config(plateRow(0), [into(2)])).machines).toEqual([1]);
         expect(partOf(config([], [into(3), arm(10, "chest 3", "machine 4")], [{ id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }])).machines).toEqual([1]);
     });
 
