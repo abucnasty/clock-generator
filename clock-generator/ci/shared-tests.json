@@ -105,6 +105,7 @@
  "src/crafting/generate/drill-steps.test.ts",
  "src/crafting/generate/fractional-swings-refused.test.ts",
  "src/crafting/generate/machine-target-rates.test.ts",
+ "src/crafting/generate/mined-in-ticks.test.ts",
  "src/crafting/generate/output-count.test.ts",
  "src/crafting/generate/output-swing-pass.test.ts",
  "src/crafting/generate/recycler-machine.test.ts",

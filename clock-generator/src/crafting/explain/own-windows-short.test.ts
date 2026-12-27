@@ -193,6 +193,10 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         expect(why).toBe(`${blamed(DRILL)}. In the 72 ticks of the clock, it can move at most 63 items, and the target needs 64.`);
         // the two bars do not give the same in each repeat: 5, then 7
         expect(await said(1100, [0, 3])).toContain("it can move at most 6 items on average, and the target needs 64.");
+        // a mining bar of 1/8 and a 2^30th a tick, which gives an item more than 7 in 56 ticks once in many repeats: not "63 items on average"
+        expect(await said(800, [0, 55], 14 + 120 / 2 ** 30)).toContain("it can move at most 63.01 items on average, and the target needs 64.");
+        // 0.9 a tick has no exact sum: still 63 in 70 ticks, not 63.01
+        expect(await said(0, [0, 69], 107)).toMatch(/it can move at most 63 items( on average)?, and the target needs 64\./);
         // the tick more that brings the 64th item: another cause
         expect(await said(799.928, [0, 56])).toMatch(OLD_WHY);
     });

@@ -16,6 +16,8 @@ import type { OwnWindowsText } from "./refused-clock";
 
 /** A figure below another by less than this part of it is a rounding of the same figure */
 const SAME = 1e-9;
+/** The same for a limit that is shown: only what its own sums round off, so that a limit just above a figure is not shown as it */
+const SUM_ROUNDING = 1e-14;
 
 /** An inserter that brings an item to a machine or a chest, or that takes one out of a machine, or a drill that mines into one */
 interface Mover {
@@ -364,7 +366,7 @@ const figure = (value: number, decimals = 2) => value.toFixed(decimals).replace(
 /** The limit, never rounded down, and the need: with two decimals, or as many more as show that the limit is the smaller one and not 0 */
 function figuresOf({ limit, need }: Shortage): { limit: string; need: string } {
     let decimals = limit > 0 && limit < 0.005 ? 1 - Math.floor(Math.log10(limit)) : 2;
-    const roundedUp = () => Math.ceil(limit * 10 ** decimals * (1 - SAME)) / 10 ** decimals;
+    const roundedUp = () => Math.ceil(limit * 10 ** decimals * (1 - SUM_ROUNDING)) / 10 ** decimals;
     while (decimals < 12 && roundedUp() >= Number(need.toFixed(decimals))) decimals++;
     return { limit: figure(roundedUp(), decimals), need: figure(need, decimals) };
 }
