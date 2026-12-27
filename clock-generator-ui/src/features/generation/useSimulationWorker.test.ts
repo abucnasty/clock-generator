@@ -1742,7 +1742,7 @@ describe('the check of the selected clock', () => {
             const sent = new Map<object, number>();
             expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
             const owner = workers.find(worker => worker.requests('neighbour-clocks').some(it => it.runId === run_id))!;
-            expect(owner.requests('neighbour-clocks').at(-1)!.input).toEqual({ end: sources_end, beside: {} });
+            expect(owner.requests('neighbour-clocks').at(-1)!.input).toEqual({ end: sources_end, selected_wake_ups: 10_000, beside: {} });
             expect(latest()).toMatchObject({ is_running: true, pending_alternatives: [], not_made: [refused] });
             owner.send({ type: 'task-completed', runId: run_id, taskId: 'neighbour-clocks', run: null, neighbours });
             return { run_id, sent };
