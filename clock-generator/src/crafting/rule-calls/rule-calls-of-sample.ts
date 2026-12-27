@@ -12,6 +12,7 @@ import { ruleCount, RuleCountRun } from "./rule-count";
 import { ruleCountInputOfStock } from "./rule-count-stock";
 import { FREE_RUNNING_CHECK_TICKS, longRunWindowCyclesOf, LOOP_WINDOW_CHECK_TICKS, rateObservationOf } from "../trial/trial-long-run";
 import { runClockOnBuild } from "../trial/trial-core";
+import { unusedMachineClocks } from "../sequence/unplanned-inserter-clock";
 import { wakeUpsOfStock } from "../wake-ups/wake-ups";
 import { windowMap } from "../installation";
 
@@ -54,6 +55,7 @@ function clockedStockOf(config: Config, selected: ClockAlternative, logger: Logg
     assert(long_run !== undefined, `The recommended clock (${selected.id}, ${selected.verdict}) has no long-run wakeup count: its check failed `
         + "before the long run, or the window cycle time is too long for one");
     const windows = windowMap(result.clock_windows);
+    const unused = unusedMachineClocks(config, result.unused_machines ?? [], window_cycle_ticks);
     const clocked = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // the long run is the standard length, or twice that for a clock with the windows of a loop (LOOP_WINDOW_CHECK_TICKS);
     // the one that gives the ticks the long run counted is the one the generator ran
@@ -67,7 +69,7 @@ function clockedStockOf(config: Config, selected: ClockAlternative, logger: Logg
         const runOf = (observation_ticks?: number) => runClockOnBuild(clocked, windows, period ?? window_cycle_ticks, logger, {
             simulate_window_cycles: window_cycles, machine_stock: true, factorio_states: false, record_histories: false,
             detect_repeat: observation_ticks === undefined, observation_ticks,
-        });
+        }, unused);
         const run = runOf();
         const stock = run.machine_stock;
         assert(stock !== undefined, "The run recorded no stock");

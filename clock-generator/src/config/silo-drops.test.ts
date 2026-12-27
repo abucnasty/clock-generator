@@ -321,6 +321,25 @@ describe("a mining drill that drops straight into a rocket silo", () => {
                 { id: 31, source: end("machine", 2), sink: end("chest", 60), stack_size: 1 }] }))).toBe(fills);
     });
 
+    // a clock keeps the inserters off that serve only a machine which the setpoint does not need (the core's planning/unused_machines.rs)
+    const gear = itemRef("iron-gear-wheel"), set = { overrides: { enable_control: { mode: "ALWAYS" } } };
+    const removing = { id: 60, type: "infinity-chest", remove_unfiltered_items: true, item_filter: [] };
+    const plates_on = { id: 51, type: "turbo-transport-belt", lanes: lanes("iron-plate").map(lane => ({ ...lane, lane_end: { kind: "infinite" } })) };
+    it.each([
+        // either machine may be the one that the clock keeps off
+        { name: "makes the target plates too", unproven: [itemRef("iron-ore"), gear], own: {}, to: end("chest", 60) },
+        { name: "makes the target plates too, and the user has set its inserters", unproven: [itemRef("iron-ore")], own: set, to: end("chest", 60) },
+        { name: "makes the target plates too, and the user has set the inserters of both", unproven: [], own: set, ore: set, to: end("chest", 60) },
+        { name: "makes plates that an inserter takes from a belt to the target machine", unproven: [itemRef("iron-ore"), gear], own: {}, to: end("belt", 51), target: "iron-stick" },
+    ])("names what may fill the silo where a recycler of gears $name", ({ unproven, own, ore = {}, to, target }) => {
+        const base = built({ fillers: ["iron-gear-wheel"] }), sticks = target !== undefined;
+        const config = ConfigSchema.parse({ ...base, ...(sticks && { setpoint: { ...base.setpoint, item: itemRef(target) } }), belts: [...base.belts, plates_on], chests: [...base.chests!, removing],
+            machines: [...base.machines, { ...makes("iron-gear-wheel-recycling"), prototype: "recycler" }, ...(sticks ? [{ ...makes(target), id: 52 }] : [])],
+            inserters: [...base.inserters.map(row => sticks && row.id === 9 ? { ...row, sink: end("belt", 51) } : row.id === 11 ? row : { ...row, ...ore }), { id: 30, source: end("chest", 1), sink: end("machine", 50), filters: [gear], stack_size: 1, ...own },
+                { id: 31, source: end("machine", 50), sink: to, stack_size: 1, ...own }, ...(sticks ? [carries(end("belt", 51), end("machine", 52))] : [])] });
+        expect(silosThatMayFill(config)[0]?.unproven ?? []).toEqual(unproven);
+    });
+
     it.each([{ type: "car" }, { type: "belt" }])("does not ask where a single cargo goes: one ore over a $type to the target machine", ({ type }) => {
         const config = built({}), way = end(type === "car" ? "chest" : "belt", 50);
         expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config,

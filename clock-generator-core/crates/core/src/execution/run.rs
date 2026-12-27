@@ -192,7 +192,7 @@ fn cold_planner_controls(build: &config::Build, b: &plan::PlanBuild, plan: &plan
 /// registry (every copy's in a run of the copies), the fuel clocks on the plan's crafting shares
 fn cold_inserter_clocks(b: &plan::PlanBuild, plan: &plan::Plan) -> Res<Vec<plan::InserterClock>> {
     let shares = if b.inserters.iter().any(|a| plan::fuel_only(b, a)) { plan::crafting_shares(b, plan)? } else { Vec::new() };
-    plan::unplanned_inserter_clocks(b, plan.window_cycle_ticks()?, Some(&shares))
+    plan::unplanned_inserter_clocks(b, plan.window_cycle_ticks()?, Some(&shares), &plan.off())
 }
 
 pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Build>) -> Res<()> {
@@ -779,7 +779,7 @@ fn run_clock(
             let before_fill = (judge_settled_fluid && o.fill_start == Some(true)).then(|| world.clone());
             if o.fill_start == Some(true) {
                 // the inserters on a clock of their own, of the clocks made with no crafting shares (an error there is the run's)
-                let own: Vec<String> = plan::unplanned_inserter_clocks(&cold_plan_build, plan.window_cycle_ticks()?, None)?
+                let own: Vec<String> = plan::unplanned_inserter_clocks(&cold_plan_build, plan.window_cycle_ticks()?, None, &plan.off())?
                     .into_iter()
                     .filter(|c| c.own_clock)
                     .map(|c| c.inserter)

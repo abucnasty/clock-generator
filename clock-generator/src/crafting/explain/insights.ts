@@ -20,7 +20,7 @@ import type { MachineToName } from '../names/machine-name';
 import { buildToNameOf } from '../names/build-names';
 import type { BuildRegions } from '../graph/build-regions';
 import { joinedRegionsOfConfig } from '../graph/regions';
-import { beltNameInText, capitalized, chestNameInText, drillNameInText, lanesInSentence, listedInText, NO_BUILD, theName, type BuildToName } from '../names/entity-name';
+import { beltNameInText, capitalized, chestNameInText, drillNameInText, lanesInSentence, listedInText, NO_BUILD, textWords, theName, type BuildToName } from '../names/entity-name';
 import { carriedItemsOf } from '../../entities/traits/build-traits';
 import type { OutputLinesEvidence } from '../plan/core-result';
 import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from '../../config/output-line-advisories';
@@ -424,6 +424,22 @@ export function onePerCopyFeedInsights(config: Config): ClockInsight[] {
 }
 
 
+/** A machine that the target does not need, whose inserters the clock keeps off but for those with an enable rule of the user's */
+function unusedMachineInsights(result: BlueprintGenerationResult, machines: readonly MachineToName[]): ClockInsight[] {
+    return (result.unused_machines ?? []).flatMap(({ machine: key, off, kept }) => {
+        const machine = machines.find(it => `machine:${it.id}` === key);
+        if (machine === undefined || off.length + kept.length === 0) return [];
+        const name = `Machine ${machine.id} (${textWords().recipe(machine.recipe)}) is not needed for this setpoint`;
+        const set = kept.map(id => Number(id.slice("inserter:".length))).sort((a, b) => a - b).map(String);
+        const [keep, rule] = set.length === 1 ? [`Inserter ${set[0]} keeps`, "rule"] : [`Inserters ${listedInText(set)} keep`, "rules"];
+        const title = kept.length === 0 ? `${name}, so the clock keeps its inserters off.`
+            : off.length === 0 ? `${name}. Its inserters keep the enable rules that you set.`
+                : `${name}. ${keep} the enable ${rule} that you set; the clock keeps its other inserters off.`;
+        return [{ id: `unused-machine-${machine.id}`, scope: "clock" as const, title, what: "", why: "", explanation: "" }];
+    });
+}
+
+
 /**
  * The insights of a clock; `machines`, the config's, name the machines in them (machine-name.ts), and `build` the belts,
  * inserters, chests and drills (entity-name.ts)
@@ -440,6 +456,7 @@ export function clockInsights(result: BlueprintGenerationResult, holds: boolean,
             id: "splitter-route-unchecked", scope: "build", title: "Clock unchecked across the splitter",
             what: result.splitter_route_note, why: "", explanation: "",
         },
+        ...unusedMachineInsights(result, machines),
         loopingRecipeInsight(result, entities, kick_start_items, machines, nameOf),
         holds ? spareTimeInsight(result, run, nameOf) : null,
         insertionLimitsInsight(result, entities, nameOf),

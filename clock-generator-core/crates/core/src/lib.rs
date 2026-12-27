@@ -99,7 +99,7 @@ pub mod plan {
         DRILL_ITEMS_PER_SWING, Fraction, InserterClock, Plan, PlanBuild, PlanDrill, PlanFuel, PlanInserter,
         PlanMachine, PlanOutput, PlanOverrides, Setpoint, SlotMeasure, Transfer, belt_drop_ticks,
         crafting_shares, destroyed_plan_of, exact_copy_tick, exact_period, output_ends, plan_of, targets_of,
-        unplanned_inserter_clocks,
+        unplanned_inserter_clocks, UnusedMachine,
     };
     pub(crate) use crate::planning::plan::{by_product_only, fuel_only, main_amount_per_tick, per_craft};
 }

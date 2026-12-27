@@ -106,6 +106,8 @@ function windowRuleOf(facts: WindowFacts, entity_id: string): Exclude<EnableCont
             case "fuel": return { kind: "own_fuel_clock" };
             case "by-product": return { kind: "by_product" };
             case "own-windows": return { kind: "override_clocked" };
+            // the clock keeps it off, whatever its strategy is
+            case "off": return { kind: "windowed" };
             default: return absurd(clock.kind);
         }
     }
