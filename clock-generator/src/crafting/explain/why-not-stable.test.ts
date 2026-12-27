@@ -158,6 +158,10 @@ describe("why the selected clock does not meet goal 1", () => {
         const nearest = "No clock holds the setpoint of 7.5 a second. The closest, Round robin, moves 3.75 a second, 3.75 under the target.";
         const message = (clocks: WhyNotStableClock[], not_made: NotMadeClock[] = []) => whyNotStable(clocks, 0, { ...moving, not_made });
         expect(message([listed({ own_windows_short })], [{ id: "a", label: "A", reason: "no" }])).toEqual({ cause: "nothing holds", message: `${nearest} ${own_windows_short} Not made: A (no).` });
+        const untaken_cargo = "Deadlock risk: nothing takes coal out of rocket silo 1, so it may fill the silo and stop the build.";
+        expect(whyNotStable([listed({ own_windows_short })], 0, { ...moving, untaken_cargo, not_made: [{ id: "a", label: "A", reason: "no" }] })?.message)
+            .toBe(`${nearest} ${own_windows_short} ${untaken_cargo} Not made: A (no).`);
+        expect(whyNotStable([noRecovery(["coal stops arriving"])], 0, { ...moving, untaken_cargo })?.message).not.toContain("Deadlock risk");
         // another cause keeps its text, also beside a clock that is short for this one
         expect(message([listed({}), listed({ own_windows_short })])?.message).toBe(nearest);
     });

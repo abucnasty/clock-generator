@@ -16,10 +16,11 @@ import { itemLabel } from "../../data/item-ref";
  *   (`assessment.shared_lane_losses`), or those lanes could not be checked: the message then says so, and why.
  * - **Join full:** it holds the rate on one copy, and the side belt of the outputs has no room for them at its join.
  * - **No recovery:** it holds the rate, and does not get back to it after the losses it names.
- * - **Deadlock risk:** the clock moves the target in every run, and the build does not show that it uses up every item a rocket
- *   silo gets (`siloDeadlockRiskText`).
+ * - **Deadlock risk:** the clock moves the target in every run, and nothing takes an item out of a rocket silo, or a drill
+ *   fills the silo and the build does not show that it uses up every item in it (`siloDeadlockRiskText`).
  * - **Nothing holds:** it does not hold the rate; the nearest clock is selected, and the clocks that could not be made
- *   are listed with their reasons. Where the user's own enable windows are why it falls short, it says so.
+ *   are listed with their reasons. Where the user's own enable windows are why it falls short, it says so,
+ *   and then that a rocket silo gets an item that nothing takes out, where one does.
  *
  * The UI calls this on its own view of the clocks, so the same words show there as in the result.
  */
@@ -207,6 +208,8 @@ export interface WhyNotStableBuild {
      * other, and one that removes the items refuses the belt pickup, so an infinity chest is no advice for it
      */
     belt_buffer_chests?: readonly number[];
+    /** What says that nothing takes an item out of a rocket silo of the build, with its "Deadlock risk: "; absent where none is */
+    untaken_cargo?: string;
 }
 
 /** "a", "a and b", "a, b and c" */
@@ -306,7 +309,7 @@ function noRecovery(clock: WhyNotStableClock): WhyNotStable {
 function nothingHolds(clock: WhyNotStableClock, build: WhyNotStableBuild, nearer_without_windows: boolean): WhyNotStable {
     return {
         cause: "nothing holds",
-        message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second. ${nearestOf(clock, build, nearer_without_windows)}${clock.own_windows_short === undefined ? "" : ` ${clock.own_windows_short}`}${notMadeOf(build.not_made)}`,
+        message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second. ${nearestOf(clock, build, nearer_without_windows)}${clock.own_windows_short === undefined ? "" : ` ${clock.own_windows_short}`}${build.untaken_cargo === undefined ? "" : ` ${build.untaken_cargo}`}${notMadeOf(build.not_made)}`,
     };
 }
 

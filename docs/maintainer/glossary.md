@@ -657,10 +657,11 @@ not stable. A project technical noun (STE rule 1.6).
 _Avoid_: Underproduces (as the status of a clock whose shared lanes were not checked)
 
 **Deadlock risk**:
-The status of a clock that makes its setpoint in the simulator, on a build whose rocket silo gets items from different
-sources, where the generator cannot tell whether every item is used up. An item that is not used up may fill the silo and
-stop the build. The clock is not stable. The boundary with the note of the same name on two inserters that bring the same
-item: that note does not change the status of a clock. A project technical noun (STE rule 1.6).
+The status of a clock that makes its setpoint in the simulator, on a build whose rocket silo gets two or more
+different items. No inserter takes one of the items out, or a drill fills the silo and the generator cannot tell whether
+every item is used up. An item that is not used up may fill the silo and stop the build. The clock is not stable. The
+boundary with the note of the same name on two inserters that bring the same item: that note does not change the status
+of a clock. A project technical noun (STE rule 1.6).
 _Avoid_: Underproduces (as the status of a clock that makes its setpoint)
 
 **No recovery**:

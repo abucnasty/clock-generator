@@ -32,6 +32,7 @@ import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './t
 import { madeCompositionEvent, notMadeEvent } from '../run-log/maker-log-events';
 import { hasStockTheClockDoesNotSet } from '../wake-ups/wake-ups-from-starts';
 import { startDependenceNotChecked } from '../trial/start-dependence';
+import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
 import { NotMadeClock, WhyNotStable, whyNotStable, whyNotStableClockOf } from '../explain/why-not-stable';
 import { withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
@@ -504,6 +505,7 @@ export function whyNotStableOf(
 ): WhyNotStable | null {
     const clocks = alternatives.map(alternative => whyNotStableClockOf({ ...alternative,
         as_built: alternative.result.stability_check.as_built, expected_output_items: alternative.result.stability_check.expected_output_items }));
+    const untaken_cargo = siloDeadlockRiskText(config, true);
     return whyNotStable(clocks, selected_index, {
         target_items_per_second: rateDecimal(config.setpoint.items_per_second),
         ...(typeof config.setpoint.items_per_second !== "number" && { target_rate_text: rateText(config.setpoint.items_per_second) }),
@@ -511,5 +513,6 @@ export function whyNotStableOf(
         not_made,
         entity_names: entityNamesInSentence(config),
         belt_buffer_chests: beltBufferChestIdsOf(config),
+        ...(untaken_cargo !== "" && { untaken_cargo }),
     });
 }

@@ -4,35 +4,68 @@ import { inserterMoves, laneFactsOfConfig } from "../entities/traits/build-trait
 import { itemsChestMayHold } from "./may-hold";
 import { filtersExclude } from "./inserter-filters";
 import { chestAsModelled } from "./modelled-chest";
-import { recipeForItemTransfers } from "./output-transfer";
+import { outputInserterAcceptsItem, recipeForItemTransfers } from "./output-transfer";
 import type { Config } from "./schema";
-import { machineFuelOf } from "./supplied-fuel";
+import { burns, machineFuelOf } from "./supplied-fuel";
 
-/** A rocket silo that may fill: every cargo it may get, and those of them that the build does not show to be used up */
-interface SiloThatMayFill { silo_id: number; cargo: ItemRef[]; unproven: ItemRef[] }
+/**
+ * A rocket silo that may fill: every cargo it may get, those that nothing takes out (`untakenItems`) and, where there is none
+ * and a drill fills it, those that the build does not show to be used up
+ */
+interface SiloThatMayFill { silo_id: number; cargo: ItemRef[]; untaken: ItemRef[]; unproven: ItemRef[] }
 
 /** Whether a rocket silo of the build may fill (`silosThatMayFill`): no clock of the build is then called stable */
 export const siloFillsWithUntakenCargo = (config: Config): boolean => silosThatMayFill(config).length > 0;
 
 /**
- * The rocket silos that a drill fills, that may get two cargoes or more (`itemsChestMayHold`), one of which `isUsedUp`
- * cannot tell to be used up, and that the target depends on. A cargo that stays takes the room of the other by weight, a
- * little at each hand, until the silo is full of it. A stock that is too small for that counts too: the rule does not
- * weigh it. No clock is then called stable: a run long enough to show it would take hours of game time. It is read off
- * the build: that an inserter can take the item to its use does not say that it keeps up.
+ * The rocket silos that the target depends on and that may get two cargoes or more (`itemsChestMayHold`), one of which stays:
+ * nothing takes it out (`untakenItems`), or a drill fills the silo and `isUsedUp` cannot tell it to be used up. A cargo that
+ * stays takes the room of the other by weight, a little at each hand, until the silo is full of it. A stock that is too small
+ * for that counts too: the rule does not weigh it. No clock is then called stable: a run long enough to show it would take
+ * hours of game time. It is read off the build: that an inserter can take the item to its use does not say that it keeps up.
  */
 export function silosThatMayFill(config: Config): SiloThatMayFill[] {
     const drills = config.drills?.configs ?? [];
-    return (config.chests ?? []).flatMap(silo => {
-        const isSilo = (end: { type: string; id: number }) => end.type === "chest" && end.id === silo.id;
-        if (silo.type !== "rocket-silo" || !drills.some(drill => isSilo(drill.target))) return [];
+    return (config.chests ?? []).flatMap(row => {
+        if (row.type !== "rocket-silo") return [];
+        const silo = RocketSiloChest.fromConfig(row);
         // an item that is too heavy for the rocket stays in the hand
-        const cargo = itemsChestMayHold(config, silo.id).filter(item => RocketSiloChest.fromConfig(silo).getCapacity(item) > 0);
+        const cargo = itemsChestMayHold(config, row.id).filter(item => silo.getCapacity(item) > 0);
         // a single cargo takes no room from another
         if (cargo.length < 2) return [];
-        const unproven = cargo.filter(item => !isUsedUp(config, item, silo.id));
-        return unproven.length > 0 && targetDependsOn(config, silo.id) ? [{ silo_id: silo.id, cargo, unproven }] : [];
+        const untaken = untakenItems(config, silo, cargo);
+        const drilled = drills.some(({ target }) => target.type === "chest" && target.id === row.id);
+        const unproven = untaken.length === 0 && drilled ? cargo.filter(item => !isUsedUp(config, item, row.id)) : [];
+        return untaken.length + unproven.length > 0 && targetDependsOn(config, row.id) ? [{ silo_id: row.id, cargo, untaken, unproven }] : [];
     });
+}
+
+/**
+ * The cargoes that no inserter takes out of the silo, where one takes another cargo. A silo that nothing empties, or that
+ * only collects the item of the setpoint beside what passes through it, is the end of the line, and has none. Nor is an item
+ * one that gets into the silo only because another item spoils: nobody brings it, and in the simulator no item spoils.
+ */
+function untakenItems(config: Config, silo: RocketSiloChest, cargo: readonly ItemRef[]): ItemRef[] {
+    const takers = config.inserters.filter(({ source }) => source.type === "chest" && source.id === silo.entity_id.number);
+    // an ingredient of the silo's own recipe goes into its input slots, not into the rocket
+    const loaded = cargo.filter(item => !silo.toInput(item));
+    const isTaken = (item: ItemRef) => takers.some(taker => mayTake(config, taker, item));
+    const left = loaded.some(isTaken) ? loaded.filter(item => !isTaken(item) && !sameItem(item, config.setpoint.item)) : [];
+    if (left.length === 0) return left;
+    const supplied = itemsChestMayHold(config, silo.entity_id.number, false);
+    return left.filter(item => supplied.some(other => sameItem(other, item)));
+}
+
+/**
+ * Whether the user has set the inserter up so that it can take the item, whatever the simulator gives it (`inserterMoves`). In
+ * doubt it can: an infinity chest keeps what no row of it names, and a machine burns each fuel of its burner in the game.
+ */
+function mayTake(config: Config, inserter: Config["inserters"][number], item: ItemRef): boolean {
+    const { sink } = inserter;
+    if (filtersExclude(inserter, item)) return false;
+    return outputInserterAcceptsItem(inserter, item, config) !== false
+        || (sink.type === "chest" && config.chests?.some(({ id, type }) => id === sink.id && type === "infinity-chest") === true)
+        || (sink.type === "machine" && config.machines.some(machine => machine.id === sink.id && burns(machine, item)));
 }
 
 /**

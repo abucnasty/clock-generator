@@ -15,6 +15,10 @@ import { ResultsProvider, ResultsWorkspace } from '@/features/results';
 import { useResultsActions, useResultsLog, useResultsState, type ResultsProviderProps as Props } from './useResults';
 import { ChangeButtons, NextChanges } from './timing/EnableOverview';
 import { closedWindowsOfClock } from 'clock-generator/testing';
+import { siloWithoutDrill } from 'clock-generator/test-data';
+import { generate } from '@/test/coreGeneration';
+import { core_assets } from '@/test/coreWasm';
+import { generatedClocks } from '@/test/simulationWorker';
 import { buildEnableControlOverride, enableControlDraftOf } from '@/utils/enableControlDraft';
 import { ruleProblemsOf } from '@/utils/ruleProblems';
 import { cardWarningOf, UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
@@ -134,6 +138,16 @@ describe('the shared timing workspace', () => {
         await user.click(rowOf('from-cache'));
         expect(header().queryByText(/Proved to repeat|Not proved for longer/)).toBeNull();
     });
+
+    it('shows Deadlock risk and its sentence for a build without a drill whose rocket silo keeps an item', async () => {
+        const made = (await generate(siloWithoutDrill(20), core_assets)).results[0];
+        vi.unstubAllGlobals();
+        const { selected } = made.at(-1) as { selected: string }, clock = generatedClocks(made).find(it => it.id === selected)!;
+        results([clock], null, 0);
+        expect(within(document.querySelector<HTMLElement>('[data-clock-header]')!).getByText('Deadlock risk')).toBeTruthy();
+        expect(rowOf(clock.id).textContent).toContain('Deadlock risk');
+        expect(document.body.textContent).toContain('othing takes copper plate out of rocket silo 1, so it may fill the silo and stop the build.');
+    }, 60_000);
 
     it('shows the current generation total once under the clock list, outside clock details', async () => {
         const clocks = [
