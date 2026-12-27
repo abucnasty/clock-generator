@@ -83,6 +83,36 @@ describe('timing rows for a saved build', () => {
     });
 });
 
+describe('timing rows of an inserter that the blueprint gives no combinator', () => {
+    const route = { source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 } } as const;
+    const build: Config = { ...config, inserters: [{ id: 1, ...route }, { id: 2, ...route }, { id: 3, ...route }] };
+    const windows = [{ start: 0, end: 9 }];
+    const saved = { ...clock, simulationDurationTicks: 120, roundedWindowCycleTicks: undefined, inserterClocks: undefined,
+        clockWindows: { 'inserter:1': windows, 'inserter:2': windows } };
+    const rowsWith = (install: typeof clock.install | undefined) =>
+        rowsOf('windows', build, { ...saved, install: install! }, new ItemMap(), null, itemLabel);
+    const on_in_windows = { bars: [{ start: 0, end: 10, text: 'On (window 0–9)' }], window_count: 1 };
+    const always_on = { bars: [{ start: 0, end: 120, text: 'Always on' }], note: 'Always on', window_count: 0 };
+
+    it('draws it as always on and says why, and leaves the other rows as they are', () => {
+        const [wired, not_wired, no_windows] = rowsWith({ book: false, wiring: [[1]], drills: [], lines: {} });
+        expect(not_wired).toMatchObject({ ...always_on, reason: 'Not on the clock, so not wired.' });
+        expect(wired).toMatchObject(on_in_windows);
+        expect(no_windows).toMatchObject(always_on);
+        for (const row of [wired, no_windows]) expect(row).not.toHaveProperty('reason');
+        expect(wired.note).toBeUndefined();
+    });
+
+    it('draws the windows of a saved clock that has no wiring list', () => {
+        const [first, second, no_windows] = rowsWith(undefined);
+        for (const row of [first, second]) {
+            expect(row).toMatchObject(on_in_windows);
+            expect(row).not.toHaveProperty('reason');
+        }
+        expect(no_windows).toMatchObject(always_on);
+    });
+});
+
 describe('timing rows without a recorded history', () => {
     it('lists only the items that an infinity chest supplies, not the item it removes', () => {
         const build: Config = {
