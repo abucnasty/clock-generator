@@ -199,6 +199,10 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         }
         // 0.9 a tick has no exact sum, so nor has the 63 of 70 ticks
         expect(await said(0, [0, 69], 107)).toContain("it can move at most 63.01 items on average, and the target needs 64.");
+        // both bars repeat, and their 63.01 items and a 10^13th on average are not shown as 63.01
+        const long = await withDrillWindows(STONE_BRICK, user(0, 20298, 24535));
+        Object.assign(long.drills!.configs[0], { speed_bonus: 125.9195556640625, productivity: 0.009465219503121182 });
+        expect(noteOf(long, 72).why).toContain("it can move at most 63.02 items on average, and the target needs 64.");
         // the tick more that brings the 64th item: another cause
         expect(await said(799.928, [0, 56])).toMatch(OLD_WHY);
     });

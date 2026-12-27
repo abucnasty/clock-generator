@@ -5,8 +5,8 @@ import { moveBonusBar, moveMiningBar, type ProgressBar } from "./drill-bonus-bar
 export interface MinedInTicks {
     /** Items an enabled tick, on average over as many as there are */
     per_tick: number;
-    /** False where a bar was not followed to its repeat: rounding in its sums can then make it mine more, by less than `BAR_ROUNDING` of the rate */
-    exact: boolean;
+    /** The same as items in so many ticks; null where a bar was not followed to its repeat: rounding in its sums can then make it mine more, by less than `BAR_ROUNDING` of the rate */
+    exact: { items: number; ticks: number } | null;
     /** No row of this many enabled ticks mines more; Infinity where that is not known */
     most(ticks: number): number;
 }
@@ -31,7 +31,7 @@ function repeatOf(move: (bar: ProgressBar) => number): MinedInTicks | null {
     const until = (tick: number) => tick <= ticks ? made[tick] : made[first + (tick - first) % period] + Math.floor((tick - first) / period) * items;
     return {
         per_tick: items / period,
-        exact: true,
+        exact: { items, ticks: period },
         most: count => Number.isFinite(count) ? made.reduce((most, before, tick) => Math.max(most, until(tick + count) - before), 0) : Infinity,
     };
 }
@@ -44,6 +44,11 @@ export function minedInTicks({ mining_step, bonus_step, resource: { minable: { m
     const bonus = repeatOf(bar => moveBonusBar(bar, bonus_step, mining_time));
     if (bonus === null) return null;
     // the mining bar has no tolerance: where it does not repeat in time, its rate is still known but for the rounding
-    const mining = repeatOf(bar => moveMiningBar(bar, mining_step, mining_time)) ?? { per_tick: mining_step / mining_time, exact: false, most: () => Infinity };
-    return { per_tick: mining.per_tick + bonus.per_tick, exact: mining.exact, most: ticks => mining.most(ticks) + bonus.most(ticks) };
+    const mining = repeatOf(bar => moveMiningBar(bar, mining_step, mining_time)) ?? { per_tick: mining_step / mining_time, exact: null, most: () => Infinity };
+    // each bar is followed for 100,000 ticks at most, so these are whole numbers that a double holds
+    const exact = mining.exact && bonus.exact && {
+        items: mining.exact.items * bonus.exact.ticks + bonus.exact.items * mining.exact.ticks,
+        ticks: mining.exact.ticks * bonus.exact.ticks,
+    };
+    return { per_tick: mining.per_tick + bonus.per_tick, exact, most: ticks => mining.most(ticks) + bonus.most(ticks) };
 }

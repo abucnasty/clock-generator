@@ -16,8 +16,9 @@ import type { OwnWindowsText } from "./refused-clock";
 
 /** A figure below another by less than this part of it is a rounding of the same figure */
 const SAME = 1e-9;
-/** The part of a limit that its own sums can round off */
-const SUM_ROUNDING = 1e-14;
+
+/** A whole number over another, for a limit that is shown without any rounding of its own */
+type Exact = readonly [bigint, bigint];
 
 /** An inserter that brings an item to a machine or a chest, or that takes one out of a machine, or a drill that mines into one */
 interface Mover {
@@ -30,8 +31,8 @@ interface Mover {
     held_back: boolean;
     /** The limit is a mean over many repeats, of which a single one can hold more */
     mean: boolean;
-    /** What it moves can be above the limit by less than any figure shows: a drill whose bar is not known to repeat */
-    just_above: boolean;
+    /** The limit as it is; null where it is known only up to the rounding of its sums, and what is moved can be above it by as much */
+    exact: Exact | null;
 }
 
 /** Movers that the target needs more of than they can move in one repeat of the clock */
@@ -58,17 +59,19 @@ interface Starts {
     lasting: number;
     /** In a single repeat that begins with a free hand */
     single: number;
+    /** `lasting` as it is; null where the clock's length is no whole number and does not fit the windows */
+    exact: Exact | null;
 }
 
 /** What moves an unknown number of items, so that no place it serves is known to be short */
-const unknownMover = (id: string): Mover => ({ id, limit: null, unlimited: null, held_back: false, mean: false, just_above: false });
+const unknownMover = (id: string): Mover => ({ id, limit: null, unlimited: null, held_back: false, mean: false, exact: null });
 
 /** What an inserter is that moves `size` items at a time, `unlimited` times in a repeat of the clock with no enable windows, `starts` in its own */
 function moverOf(id: string, size: number, unlimited: number, starts: Starts | undefined): Mover {
     const held_back = starts !== undefined && starts.lasting < unlimited * (1 - SAME), times = held_back ? starts.lasting : unlimited;
     const whole = (value: number) => Math.abs(value - Math.round(value)) <= SAME * Math.max(1, value);
-    return { id, limit: times * size, unlimited: unlimited * size, held_back, just_above: false,
-        mean: !whole(times) || !whole(times * size) || (held_back && starts.single > times * (1 + SAME)) };
+    const mean = !whole(times) || !whole(times * size) || (held_back && starts.single > times * (1 + SAME));
+    return { id, limit: times * size, unlimited: unlimited * size, held_back, mean, exact: mean ? null : [BigInt(Math.round(times * size)), 1n] };
 }
 
 /** The most repeats of the windows that are followed until the hand is free as late into them as it was before */
@@ -111,11 +114,13 @@ function startsInWindows(clock: InserterClock, swing: number, cycle: number): St
         swings += made.swings;
         free = Math.max(0, made.free - period);
     }
-    const a_period = (swings - (before?.swings ?? 0)) / (pass - (before?.pass ?? 0));
+    const started = swings - (before?.swings ?? 0), periods = pass - (before?.pass ?? 0), a_period = started / periods;
     const repeats = cycle * turns / period, whole_repeats = Math.round(repeats);
-    const lasting = a_period / turns * repeats;
+    const lasting = a_period / turns * repeats, fits = Math.abs(repeats - whole_repeats) <= SAME * repeats;
+    const exact: Exact | null = Number.isInteger(cycle) ? [BigInt(started) * BigInt(cycle), BigInt(periods) * BigInt(period)]
+        : fits ? [BigInt(started) * BigInt(whole_repeats), BigInt(periods) * BigInt(turns)] : null;
     // a repeat that holds no whole number of turns of the windows holds more of them at one time than at another
-    if (Math.abs(repeats - whole_repeats) > SAME * repeats) return { lasting, single: Infinity };
+    if (!fits) return { lasting, single: Infinity, exact };
     const single = Math.max(...openings.map((_, first) => {
         let hand_free = 0, held = 0;
         for (let step = 0; step < whole_repeats; step++) {
@@ -125,7 +130,7 @@ function startsInWindows(clock: InserterClock, swing: number, cycle: number): St
         }
         return held;
     }));
-    return { lasting, single };
+    return { lasting, single, exact };
 }
 
 /**
@@ -151,9 +156,12 @@ function drillMover(drill: MiningDrill, clock: InserterClock | undefined, cycle:
     const id = drill.entity_id.id, mined = minedInTicks(drill), open = clock && startsInWindows(clock, 1, cycle);
     if (mined === null) return unknownMover(id);
     const held_back = open !== undefined && open.lasting < cycle * (1 - SAME);
-    const { lasting, single } = held_back ? open : { lasting: cycle, single: Number.isInteger(cycle) ? cycle : Infinity };
-    const limit = lasting * mined.per_tick;
-    return { id, limit, unlimited: cycle * mined.per_tick, held_back, mean: mined.most(single) > limit * (1 + SAME), just_above: !mined.exact };
+    const whole = Number.isInteger(cycle);
+    const { lasting, single, exact: ticks } = held_back ? open : { lasting: cycle, single: whole ? cycle : Infinity, exact: whole ? [BigInt(cycle), 1n] as const : null };
+    const limit = lasting * mined.per_tick, most = mined.most(single);
+    const exact: Exact | null = ticks && mined.exact && [ticks[0] * BigInt(mined.exact.items), ticks[1] * BigInt(mined.exact.ticks)];
+    return { id, limit, unlimited: cycle * mined.per_tick, held_back, exact,
+        mean: exact === null || !Number.isFinite(most) || BigInt(most) * exact[1] > exact[0] };
 }
 
 const makes = (machine: MachineTraits, item: ItemRef) => machine.yield.results.some(result => sameItem(result.item, item));
@@ -368,10 +376,15 @@ const figure = (value: number, decimals = 2) => value.toFixed(decimals).replace(
 /** The limit, never below what can be moved, and the need: with two decimals, or as many more as show that the limit is the smaller one and not 0 */
 function figuresOf({ movers, limit, need }: Shortage): { limit: string; need: string } {
     let decimals = limit > 0 && limit < 0.005 ? 1 - Math.floor(Math.log10(limit)) : 2;
-    const just_above = movers.some(it => it.just_above);
-    // where the limit can be passed by next to nothing, the next figure above it, also where it is a figure itself
-    const roundedUp = () => (just_above ? Math.floor(limit * 10 ** decimals * (1 + BAR_ROUNDING)) + 1
-        : Math.ceil(limit * 10 ** decimals * (1 - SUM_ROUNDING))) / 10 ** decimals;
+    const with_drill = movers.some(it => it.id.startsWith("drill:"));
+    const exact = movers.reduce<Exact | null>((sum, it) => sum && it.exact && [sum[0] * it.exact[1] + it.exact[0] * sum[1], sum[1] * it.exact[1]], [0n, 1n]);
+    /** The limit in units of the last decimal. A drill's is rounded up from the exact one, or else to the next figure above it, also where it looks like a figure itself. */
+    const units = (scale: number): number => {
+        if (!with_drill) return Math.ceil(limit * scale * (1 - SAME));
+        if (exact === null) return Math.floor(limit * scale * (1 + BAR_ROUNDING)) + 1;
+        return Number((exact[0] * BigInt(scale) + exact[1] - 1n) / exact[1]);
+    };
+    const roundedUp = () => units(10 ** decimals) / 10 ** decimals;
     while (decimals < 12 && roundedUp() >= Number(need.toFixed(decimals))) decimals++;
     return { limit: figure(roundedUp(), decimals), need: figure(need, decimals) };
 }
