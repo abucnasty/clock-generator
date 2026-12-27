@@ -13,6 +13,8 @@ import { default_logger, type Logger } from '../../common/logger';
 import { isFluidSetpoint } from '../../config/setpoint-check';
 import type { CoordinatedSourcesInput } from '../candidates/coordinated-sources-parts';
 import { coordinatedSourcesClock } from '../candidates/coordinated-sources';
+import type { SourcesEnd } from '../candidates/sources-end';
+import type { StrategyRef } from '../clock/clock-strategy';
 import { onWindowCycles } from '../search/ordinary/coordinated-sources';
 import { withNotAdmitted, type NotAdmittedPart } from '../candidates/coordinated-sources-groups';
 import { BlueprintGenerationResult, GenerateClockOptions, fractionalSwingsOf } from '../plan/unclocked-run-types';
@@ -41,7 +43,7 @@ import { beltBufferChestIdsOf } from '../../config/belt-buffer';
 import { modelLanesOf } from '../shared-lanes/shared-lane-lanes';
 import { inFindMaker, withdrawFindMaker } from '../run-log/find-production-preview';
 import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, keepsDecidersOf, keepsExportCount, keepsWindowMergeCost, quietOptions, sharedLaneLossNote, shouldRecordProof, windowMergeCostOf } from './alternatives-types';
-import type { ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
+import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { regressesAgainst } from './alternatives-plan';
 
@@ -64,27 +66,31 @@ export function runCoordinatedSourcesTask(
     assessed_signatures: readonly string[] = [],
     /** The detection of the build (`ClockAlternativeContext.regions`); made again where it is not given and no generation running has it */
     regions?: BuildRegions,
+    onEnd?: (end: SourcesEnd) => void,
 ): ClockAlternativeRun | null {
     return withRunMemo(() => withBuildFeeders(given, () => {
         const config = withoutOutsideSupply(given);
         return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () =>
-            runCoordinatedSourcesOnBuild(openOrdinaryModel(), config, input, options, assessed_signatures));
+            runCoordinatedSourcesOnBuild(openOrdinaryModel(), config, input, options, assessed_signatures, onEnd));
     }), undefined, undefined, shouldRecordProof(given, options));
 }
 
 /**
  * `runCoordinatedSourcesTask` inside a generation of the build that is running: `config` is the build without its outside supply, and the
  * generation has set the run memo, the feeders and the regions. An entry that sets the feeders from such a `config` would find none.
+ * `onEnd` is given the settings the search ended on, once: those of the clock listed, else the first a search on one of the window
+ * cycles ended on. It is not called where no search got to the settings, as where no source has a choice.
  */
 export function runCoordinatedSourcesOnBuild(model: PreferenceModel, config: Config, input: CoordinatedSourcesInput, options: GenerateClockOptions,
-    assessed_signatures: readonly string[]): ClockAlternativeRun | null {
-    if (input.wider === undefined) return coordinatedSourcesOnWindowCycles(model, config, input, options, assessed_signatures);
+    assessed_signatures: readonly string[], onEnd?: (end: SourcesEnd) => void): ClockAlternativeRun | null {
+    if (input.wider === undefined) return coordinatedSourcesOnWindowCycles(model, config, input, options, assessed_signatures, onEnd);
     const compose = (trial: CoordinatedSourcesInput) => {
         const not_made: NotMadeClock[] = [];
+        let end: SourcesEnd | undefined;
         const { value, events } = heldMakerLog(() => coordinatedSourcesOnWindowCycles(model, config, trial, {
             ...options, onNotMade: options.onNotMade && (clock => not_made.push(clock)),
-        }, assessed_signatures));
-        return { value, keep: () => {
+        }, assessed_signatures, it => { end = it; }));
+        return { value, end, keep: () => {
             events.forEach(event => emitMakerLog(() => event));
             not_made.forEach(clock => options.onNotMade?.(clock));
             return value;
@@ -94,7 +100,10 @@ export function runCoordinatedSourcesOnBuild(model: PreferenceModel, config: Con
     const wide = compose(input.wider);
     const narrowed = tight.value?.alternatives[0];
     const original = wide.value?.alternatives[0];
-    return original && (!narrowed || regressesAgainst(narrowed, original)) ? wide.keep() : tight.keep();
+    const [kept, other] = original && (!narrowed || regressesAgainst(narrowed, original)) ? [wide, tight] : [tight, wide];
+    const end = kept.end ?? other.end;
+    if (end !== undefined) onEnd?.(end);
+    return kept.keep();
 }
 
 
@@ -108,20 +117,24 @@ function coordinatedSourcesOnWindowCycles(
     input: CoordinatedSourcesInput,
     options: GenerateClockOptions,
     assessed_signatures: readonly string[],
+    onEnd?: (end: SourcesEnd) => void,
 ): ClockAlternativeRun | null {
     {
-        const tried: { not_made: NotMadeClock[]; events: MakerLogEvent[] }[] = [];
+        const tried: { not_made: NotMadeClock[]; events: MakerLogEvent[]; end?: SourcesEnd }[] = [];
         const listed = onWindowCycles(input, around => {
             const not_made: NotMadeClock[] = [];
             const onNotMade = options.onNotMade === undefined ? undefined : (clock: NotMadeClock) => { not_made.push(clock); };
-            const { value, events } = heldMakerLog(() => coordinatedSourcesRunOf(model, config, around, { ...options, onNotMade }, assessed_signatures));
-            tried.push({ not_made, events });
+            let end: SourcesEnd | undefined;
+            const { value, events } = heldMakerLog(() => coordinatedSourcesRunOf(model, config, around, { ...options, onNotMade }, assessed_signatures, it => { end = it; }));
+            tried.push({ not_made, events, end });
             return value;
         }, runs => {
             const { alternatives, selected_index } = listWithModel(model, [...runs], it => it.ranking);
             return runs.findIndex(run => run.alternatives.includes(alternatives[selected_index]));
         });
         const kept = listed?.index ?? 0;
+        const end = tried[kept]?.end ?? tried.find(it => it.end !== undefined)?.end;
+        if (end !== undefined) onEnd?.(end);
         tried.forEach(({ not_made, events }, index) => {
             for (const event of events) {
                 if (index === kept || (event.event === "composition" && event.final !== true)) emitMakerLog(() => event);
@@ -144,6 +157,7 @@ function coordinatedSourcesRunOf(
     input: CoordinatedSourcesInput,
     options: GenerateClockOptions,
     assessed_signatures: readonly string[],
+    onEnd: (end: SourcesEnd) => void,
 ): ClockAlternativeRun | null {
     const logger = options.logger ?? default_logger;
     const quiet = quietOptions(options, logger, options.onProgressDetail);
@@ -151,8 +165,8 @@ function coordinatedSourcesRunOf(
     let not_admitted: readonly NotAdmittedPart[] = [];
     const onNotMade = options.onNotMade === undefined ? undefined
         : (clock: NotMadeClock) => options.onNotMade!({ ...clock, reason: withNotAdmitted(clock.reason, not_admitted) });
-    const run = runAlternativeOfWithModel(model, { id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, description: COORDINATED_SOURCES_DESCRIPTION, strategy: "coordinated_sources",
-        ...(beside_sources !== undefined && { beside_sources }), run: () => coordinatedSourcesClock(config, input, { ...quiet, logger }, it => { not_admitted = it; }) },
+    const run = runAlternativeOfWithModel(model, coordinatedSourcesDefinition(beside_sources,
+        () => coordinatedSourcesClock(config, input, { ...quiet, logger }, it => { not_admitted = it; }, onEnd)),
         config, logger, options.onProgressDetail, new Set(assessed_signatures), undefined, onNotMade, false);
     const listed = run?.alternatives.filter(it => it.verdict === "stable") ?? [];
     if (run !== null && run.alternatives.length === 0) {
@@ -180,6 +194,12 @@ function coordinatedSourcesRunOf(
 
 
 
+
+/** How a clock of Coordinated Sources is listed; `beside_sources` is the strategy of the clock it is composed around */
+export function coordinatedSourcesDefinition(beside_sources: StrategyRef | undefined, run: AlternativeDefinition["run"], description = COORDINATED_SOURCES_DESCRIPTION): AlternativeDefinition {
+    return { id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, description, strategy: "coordinated_sources",
+        ...(beside_sources !== undefined && { beside_sources }), run };
+}
 
 /** What the check found of a clock made that is not stable, for its entry in `not_made`: each alternative made, on its window cycle */
 function notStableReason(alternatives: readonly ClockAlternative[]): string {
@@ -402,9 +422,9 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
             const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
             return tightenInPasses({ config, selected, options, logger, legacy_export, refuses: checks?.refuses }, (result, from, counted_before, uses_slice_three) => {
                 const run = runAlternativeOfWithModel(model, {
-                    id: selected.maker, label: selected.label, description: selected.description,
+                    id: selected.maker, label: selected.label, description: selected.described_as ?? selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
-                    tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), refusesMerge: checks?.refuses, run: () => result,
+                    tightened_listing: selected.described_as === undefined ? selected : { ...selected, description: undefined }, ...(uses_slice_three && { keep_merge_cost: true }), refusesMerge: checks?.refuses, run: () => result,
                 }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
                 if (uses_slice_three && baseline_blueprint !== undefined) {

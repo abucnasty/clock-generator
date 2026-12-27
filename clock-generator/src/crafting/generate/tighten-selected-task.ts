@@ -38,6 +38,8 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
      * clock as that check reads it. Each step gets the same check with its own windows, and one that does not pass is refused.
      */
     checked_as?: FinishedClock;
+    /** What the maker of the clock says of it, for a description with what is measured of the shortened clock. Without it the description stays */
+    described_as?: string;
 }
 
 /** Protocols with their own clock controls keep the windows their maker checked. */

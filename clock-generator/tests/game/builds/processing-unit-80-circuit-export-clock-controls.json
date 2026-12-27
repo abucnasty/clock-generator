@@ -3,11 +3,11 @@
  "cases": {
   "generated-as-is": {
    "recorded": {
-    "pr": 1531,
-    "commit": "968d5826122d41c2fa34b54f50cf71db3af8980f",
-    "frozen_head": "968d5826122d41c2fa34b54f50cf71db3af8980f",
+    "pr": 1550,
+    "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
-    "clock_sha256": "bb035c09a30745055a0756d9fc8f7fd457b283baa07df142aaada46aeb87f2be",
+    "clock_sha256": "6bcebb98387aa8566b9115ea39ba5794264d98d38e013862d08e3de6886a9892",
     "clock_basis": "capture"
    },
    "native": {
@@ -41,14 +41,14 @@
       "start": 10804,
       "drop": 11052,
       "release": 11052,
-      "recovered": 15185
+      "recovered": 15305
      },
      {
       "kind": "block output and export",
-      "start": 15185,
-      "drop": 15236,
-      "release": 15236,
-      "recovered": 18857
+      "start": 15305,
+      "drop": 15356,
+      "release": 15356,
+      "recovered": 18977
      }
     ],
     "stock": {
@@ -57,7 +57,7 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 18857
+    "ended": 18977
    },
    "generation": {
     "period": 24,
@@ -69,16 +69,16 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "bb035c09a30745055a0756d9fc8f7fd457b283baa07df142aaada46aeb87f2be"
+    "clock_sha256": "6bcebb98387aa8566b9115ea39ba5794264d98d38e013862d08e3de6886a9892"
    }
   },
   "generated-backed-up": {
    "recorded": {
-    "pr": 1531,
-    "commit": "968d5826122d41c2fa34b54f50cf71db3af8980f",
-    "frozen_head": "968d5826122d41c2fa34b54f50cf71db3af8980f",
+    "pr": 1550,
+    "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+    "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
-    "clock_sha256": "bb035c09a30745055a0756d9fc8f7fd457b283baa07df142aaada46aeb87f2be",
+    "clock_sha256": "6bcebb98387aa8566b9115ea39ba5794264d98d38e013862d08e3de6886a9892",
     "clock_basis": "capture"
    },
    "native": {
@@ -112,14 +112,14 @@
       "start": 10804,
       "drop": 11052,
       "release": 11052,
-      "recovered": 15185
+      "recovered": 15305
      },
      {
       "kind": "block output and export",
-      "start": 15185,
-      "drop": 15236,
-      "release": 15236,
-      "recovered": 18857
+      "start": 15305,
+      "drop": 15356,
+      "release": 15356,
+      "recovered": 18977
      }
     ],
     "stock": {
@@ -128,7 +128,7 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 18857
+    "ended": 18977
    },
    "generation": {
     "period": 24,
@@ -140,7 +140,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "bb035c09a30745055a0756d9fc8f7fd457b283baa07df142aaada46aeb87f2be"
+    "clock_sha256": "6bcebb98387aa8566b9115ea39ba5794264d98d38e013862d08e3de6886a9892"
    }
   },
   "per-hand-as-is": {

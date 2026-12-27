@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
@@ -152,6 +152,13 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.tasks.push(task);
             const clock = ticket.finished;
             dispatchTask(generation, task, base => ({ type: 'check-selected', ...base, clock }));
+            continue;
+        }
+        if (ticket.neighbours) {
+            const task = { id: NEIGHBOUR_CLOCKS_MAKER, label: NEIGHBOUR_CLOCKS_LABEL, only_when_needed: false };
+            generation.tasks.push(task);
+            const input = ticket.neighbours;
+            dispatchTask(generation, task, base => ({ type: 'neighbour-clocks', ...base, input }));
             continue;
         }
         const task = generation.tasks.find(candidate => candidate.id === ticket.id)!;

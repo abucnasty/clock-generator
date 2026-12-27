@@ -90,6 +90,27 @@ and the clock composed on 2,160 ticks, the window cycle of the time-division win
 4,320 (3.335 a minute against 6.668). Where no window cycle gives a
 clock, the entry in `not_made` is that of the recommended clock's window cycle.
 
+### After the enable windows are shortened
+
+The settings are ranked by the wakeups of a clock before its enable windows are shortened, and only the selected clock is shortened
+([the check of the selected clock](stability.md#the-check-of-the-selected-clock)). The first number says little about the second. So,
+when the selected clock is settled, the generator also shortens clocks next to the one where the search for the settings ended
+(`src/crafting/alternatives/neighbour-clocks-task.ts`):
+
+- **Two neighbours.** A neighbour has another setting for exactly one source. The generator takes the two with the fewest wakeups before
+  the shortening among those that hold the long run. Of equals it takes the first in the order of the sources, then of their settings.
+- **The clock where the search stopped**, only when another strategy has the selected clock and that clock has other windows.
+
+Each must pass the checks that the search makes of a setting it takes. A clock that fails is not shortened, and no third neighbour takes
+its place. The others first go through the same steps as the clock of the search, such as the windows of metered inputs
+(`src/crafting/candidates/finished-composition.ts`). One of these clocks becomes the selected clock only if it is stable, has fewer wakeups than the selected clock, ranks before
+it, and passes the same longer run. The generator tries the clock with the fewest wakeups first. Otherwise the selected clock stays as it
+was. The new clock is in the list in the place of the clock of Coordinated Sources.
+
+This step does not run when the selected clock has no wakeups, when no source had another setting, or when the selected clock is that of
+Coordinated Sources and its enable windows could not be shortened. It does not run in a search that leaves the enable windows as they are,
+such as Improve and the setting for fewer wakeups (`overrides.search_for_fewer_wake_ups`).
+
 ## Shipped and explored strategies
 
 `STRATEGY_STATUS` in `src/crafting/alternatives/explore.ts` lists every strategy the alternatives can run, each as `shipped` or `explored`. A shipped

@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { LogMessage } from 'clock-generator/browser';
-import { advanceOrdinary, CHECK_SELECTED_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { advanceOrdinary, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import { proofClocksOf, type DispatchTicket, type RepeatedUnitsRecovery, type WorkerResponse } from '@/worker/types';
 import { addCoreCounts, totalTicks } from '@/worker/coreTally';
 import { settleSlot } from '@/worker/ordinaryTasks';
@@ -73,12 +73,12 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
         const counts = generation.counted.get(worker);
         const run = response.type === 'primary-completed' ? response.primary : response.run;
         const task = response.type === 'task-completed' ? response : undefined;
-        if (run !== undefined && ![run, task?.smallerTimeStudy?.run ?? null].flatMap(proofClocksOf).every(ordinaryListing)) {
+        if (run !== undefined && ![run, task?.smallerTimeStudy?.run ?? null, ...task?.neighbours ?? []].flatMap(proofClocksOf).every(ordinaryListing)) {
             fail('Unexpected clock in an ordinary search');
             return false;
         }
         if (run === undefined || !generation.search || !settleSlot(generation.search, expected.id, run, counts, task?.smallerTimeStudy, false,
-            task?.smallerTimeStudyAllowance, task?.check)) return false;
+            task?.smallerTimeStudyAllowance, task?.check, task)) return false;
     }
     generation.tickets.delete(worker);
     return true;
@@ -205,7 +205,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             break;
         }
         case 'task-completed': {
-            const task_runs = [response.run, response.smallerTimeStudy?.run ?? null];
+            const task_runs = [response.run, response.smallerTimeStudy?.run ?? null, ...response.neighbours ?? []];
             task_runs.forEach(run => setProofOwners(proof_owners_ref.current, worker, run));
             const counts = takeCounts(generation, worker);
             const find_confirmation = takeFindConfirmation(generation, worker, task_runs);
@@ -221,6 +221,9 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                     // a tightening that found no change, or one not taken: its work stays on the clock it was tried on
                     withTriedTightening(selected, counts);
                 }
+            } else if (response.taskId === NEIGHBOUR_CLOCKS_MAKER) {
+                task_runs.forEach(run => withRequestStats(run, counts));
+                generation.neighbours = response.neighbours;
             } else if (response.taskId !== CHECK_SELECTED_MAKER) {
                 task_runs.forEach(run => withRequestStats(run, counts));
                 const assessment = generation.task_assessments.get(response.taskId);
@@ -231,7 +234,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 finishFindPreview(generation, worker, task_runs);
             }
             // a clock made again for its full confirmation was counted before
-            if (response.taskId === CHECK_SELECTED_MAKER || response.taskId === TIGHTEN_SELECTED_MAKER || !generation.done.has(response.taskId)) generation.completed++;
+            if ([CHECK_SELECTED_MAKER, TIGHTEN_SELECTED_MAKER].includes(response.taskId) || !generation.done.has(response.taskId)) generation.completed++;
             generation.done.add(response.taskId);
             continueGeneration(deps, generation, worker);
             break;
