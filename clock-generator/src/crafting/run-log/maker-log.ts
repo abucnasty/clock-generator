@@ -17,7 +17,7 @@ import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledg
 import { inStagedSlot } from "../alternatives/staged-capture";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
-export const MAKER_LOG_FORMAT = "maker-log-15";
+export const MAKER_LOG_FORMAT = "maker-log-16";
 
 /** A reason as a code with numbers: the fields a code has are those `MAKER_REASON_CODES` lists for it */
 export interface MakerReason {
@@ -110,7 +110,7 @@ export interface MakerLogEvent {
 
 /** The events, in the order a log lists them (the order they are made in within a kind) */
 export const MAKER_LOG_EVENTS = ["job", "job_lanes", "clock", "windows", "lane_facts", "timetable", "ledger", "repeat_check", "composition", "part",
-    "region_stagger", "not_made", "takt_step", "takt_listed", "find_preview", "find_confirmed", "find_examined", "ticks", "shadow", "stage_ticks",
+    "neighbour", "neighbour_outcome", "region_stagger", "not_made", "takt_step", "takt_listed", "find_preview", "find_confirmed", "find_examined", "ticks", "shadow", "stage_ticks",
     "staged_manifest", "staged_pool", "proof_cache", "seconds"] as const;
 
 export type MakerLogSink = (event: MakerLogEvent) => void;

@@ -275,6 +275,8 @@ export interface Generation {
     tightening_target?: ClockAlternativeView;
     /** The runs before the tightening, which come back where its clock is refused */
     untightened?: (ClockAlternativeRunView | null)[];
+    /** The clocks next to the settings of Coordinated Sources, which the planner may take one of */
+    neighbours?: ClockAlternativeRunView[];
     /** How many of the planner's changes `runs` has (`followChecks`) */
     followed_changes: number;
     detail?: string;
@@ -504,6 +506,7 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     generation.smaller_time_study_slot = generation.search.smaller;
     generation.runs = [null, ...tasks.map(() => null), null];
     generation.untightened = undefined;
+    generation.neighbours = undefined;
     generation.followed_changes = 0;
     generation.composition_parts = [];
     generation.not_made = [[], ...tasks.map(() => []), []];
@@ -515,7 +518,10 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
 export function followChecks(generation: Generation): void {
     const changes = generation.search?.changes ?? [];
     for (; generation.followed_changes < changes.length; generation.followed_changes++) {
-        const { runs, untightened } = followChange(generation, changes[generation.followed_changes], withLongerRun);
+        const change = changes[generation.followed_changes];
+        const { runs, untightened } = followChange(generation, change, withLongerRun);
+        // Coordinated Sources has a clock now, whether or not it had one before
+        if (change.kind === 'neighbour') generation.not_made[change.slot] = [];
         generation.runs = runs;
         generation.untightened = untightened;
     }

@@ -82,9 +82,10 @@ import { FillOfOpening, laneFillOf, SharedLanesForLog } from './shared-lane-log'
  * The rate judge, behind its switch (shared-lane-judge-switch.ts): each machine's rate against its target is the
  * first judge, and the run of one copy alone is made only to name a loss. Each run of the copies is made for the long run's
  * window cycles; where a machine of a copy is behind its target by more than one craft, or an output inserter by more than
- * one hand, again for twice as many, and where one of them grew by more than that, for four times as many. A loss stands
- * where a machine or an output inserter fell further behind by more than one craft or hand at each doubling: a shortfall
- * that grows with the span. One that stays in a band (a machine with productivity, whose crafts come in bursts) holds, and
+ * one hand, again for twice as many, and where one of them grew by more than that, for four times as many. The three are
+ * counted from one start, the first judged window cycle of the first, so that each covers more window cycles than the one
+ * before, whatever the warm-up and the repeat of a run add (`rateBehindSince`). A loss stands where a machine or an output
+ * inserter fell further behind by more than one craft or hand at each doubling: a shortfall that grows with the span. One that stays in a band (a machine with productivity, whose crafts come in bursts) holds, and
  * so does one only ahead, as a stock fills. The loss names the takers short of the run of one copy alone by more than one
  * hand, in the run four times as long. The cases leaves open keep the comparison with the run alone
  * (`RateJudgeOpenCase`): a part copy, fuel, an item that spoils, targets that cannot be worked out, and a loss with no

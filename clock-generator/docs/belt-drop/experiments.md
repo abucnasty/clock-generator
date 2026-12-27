@@ -83,7 +83,7 @@ game's 0.824 along) is the same pair of places.
    inserter puts down the belt stack.
 2. A turbo line that ends at the inserter. A drop from ahead of the last tile can state where the lane ends (`front_end_position`), and the hand waits
    when the last tile is full. An underground exit that ends the line cannot be stated this way.
-3. The drop spot on an underground end, by approach, where the output belt of the config states the underground end (`drop_tile`). The ticks are those of one transport line, except for a drop from beside or from upstream onto an entrance whose tunnel is known to have two tiles or more.
+3. The drop spot on an underground end, by approach, on a belt curve, by its lane, and in line with a straight belt, by approach, where the output belt of the config states the drop tile (`drop_tile`), or the import reads it. The ticks are those of one transport line, except for a drop from beside or from upstream onto an entrance whose tunnel is known to have two tiles or more.
 4. The landing rule on an occupied lane. On a 25% stream the simulator puts the second stack down a tick after the first, as the game does, although a stream stack stands within
    a quarter tile behind the landing (that stack waits a tick). The drop-spacing check
    (`src/config/drop-spacing.ts`, [drops of several copies](../simulator.md#drops-of-several-copies-onto-one-belt)) asks the same rule.

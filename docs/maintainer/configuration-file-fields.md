@@ -416,11 +416,15 @@ The engine supplies the value of an omitted field with a default.
 | `output_belt.side_belt.tiles` | integer > 0 | yes | The steps from the drop tile to the tile that the side belt side-loads onto: one step for each belt entity, and the tiles between its ends for an underground pair. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2. |
 | `output_belt.side_belt.left_curves` | integer ≥ 0 | no | The left curves of the side belt after its drop tile. |
 | `output_belt.side_belt.right_curves` | integer ≥ 0 | no | The right curves of the side belt after its drop tile. |
+| `output_belt.side_belt.drop_tile` | object | no | The belt curve that the output inserter drops onto. Leave it out where the drop tile is a straight belt. |
+| `output_belt.side_belt.drop_tile.curve` | one of `left`, `right` | yes | The output inserter drops onto a belt curve that turns left or right in the direction of travel. The curve is the drop tile itself: do not count it in `left_curves` or `right_curves`. |
 | `output_belt.side_belts` | array (at least 1) of objects | no | Side belts of some output inserters, each by their numbers, for a copy whose output inserters do not drop on side belts of one shape. An output inserter that no entry names has `side_belt`. |
 | `output_belt.side_belts[].lane` | one of `left`, `right` | yes | The lane of the side belt that the output inserter drops on: "left" or "right" in the direction of travel. |
 | `output_belt.side_belts[].tiles` | integer > 0 | yes | The steps from the drop tile to the tile that the side belt side-loads onto: one step for each belt entity, and the tiles between its ends for an underground pair. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2. |
 | `output_belt.side_belts[].left_curves` | integer ≥ 0 | no | The left curves of the side belt after its drop tile. |
 | `output_belt.side_belts[].right_curves` | integer ≥ 0 | no | The right curves of the side belt after its drop tile. |
+| `output_belt.side_belts[].drop_tile` | object | no | The belt curve that the output inserter drops onto. Leave it out where the drop tile is a straight belt. |
+| `output_belt.side_belts[].drop_tile.curve` | one of `left`, `right` | yes | The output inserter drops onto a belt curve that turns left or right in the direction of travel. The curve is the drop tile itself: do not count it in `left_curves` or `right_curves`. |
 | `output_belt.side_belts[].outputs` | array (at least 1) of integer > 0 | yes | The numbers of the output inserters that drop on this side belt (see `drop`). Each number is in one entry. |
 | `output_belt.stretch_groups` | array (at least 1) of array (at least 1) of integer > 0 | no | The groups of stretches that join: a side load of a stretch or the splitter joins stretches of one group only. Each group has exactly one infinite end. State it where the output belt has several infinite ends that do not join. Without it, all stretches are one group, with one infinite end. |
 | `output_belt.stretches` | array (at least 1) of objects | yes | The stretches of the output belt, each from where items first come onto it to where it ends. Stretch 1 is the first. |
@@ -433,10 +437,13 @@ The engine supplies the value of an omitted field with a default.
 | `output_belt.stretches[].points[].lane` | one of `left`, `right` | no | The lane that takes the side load or the drop: "left" or "right" in the direction of travel. |
 | `output_belt.stretches[].points[].layout` | one of `side-straight`, `side-entrance`, `side-exit` | no | The belt piece that takes the side load, as `pickup_layout` names it: side-straight (a straight belt), side-entrance (an underground entrance) or side-exit (an underground exit). |
 | `output_belt.stretches[].points[].drop` | integer > 0 | no | The copy, from 1, with the output inserter that drops onto this point. Where a copy has k output inserters, number (c - 1) k + j is the j-th of them in the config of copy c. |
-| `output_belt.stretches[].points[].drop_tile` | object | no | With `drop`: the underground entrance or exit that the output inserter drops onto, where the drop tile is not a straight belt. An inserter in line with the belt puts its stacks down past the middle of the tile, and an underground entrance or exit carries them on its own half only, so the drop lands elsewhere on the tile than on a straight belt. |
-| `output_belt.stretches[].points[].drop_tile.underground` | one of `entrance`, `exit` | yes | The underground belt entity the output inserter drops onto: entrance or exit. |
-| `output_belt.stretches[].points[].drop_tile.inserter` | one of `beside`, `upstream`, `downstream` | yes | Where the output inserter stands: beside the entity, or in line with the belt, upstream or downstream of it. |
-| `output_belt.stretches[].points[].drop_tile.tunnel_tiles` | integer ≥ 0 | no | The tiles between the underground entrance and its exit, 0 where they stand next to each other. With 2 tiles or more, a hand that drops from beside or from upstream onto an empty lane puts its first four stacks down after 0, 1, 3 and 5 ticks. With fewer tiles, or without this value, the ticks are 0, 1, 2 and 4. |
+| `output_belt.stretches[].points[].drop_tile` | one of 3 objects | no | With `drop`: the tile that the output inserter drops onto, where it is not a straight belt beside the inserter. It is an underground entrance or exit, a belt curve, or a straight belt in line with the inserter. |
+| `output_belt.stretches[].points[].drop_tile{1}.underground` | one of `entrance`, `exit` | yes | The underground belt entity the output inserter drops onto: entrance or exit. |
+| `output_belt.stretches[].points[].drop_tile{1}.inserter` | one of `beside`, `upstream`, `downstream` | yes | Where the output inserter stands: beside the entity, or in line with the belt, upstream or downstream of it. |
+| `output_belt.stretches[].points[].drop_tile{1}.tunnel_tiles` | integer ≥ 0 | no | The tiles between the underground entrance and its exit, 0 where they stand next to each other. With 2 tiles or more, a hand that drops from beside or from upstream onto an empty lane puts its first four stacks down after 0, 1, 3 and 5 ticks. With fewer tiles, or without this value, the ticks are 0, 1, 2 and 4. |
+| `output_belt.stretches[].points[].drop_tile{2}.curve` | one of `left`, `right` | yes | The output inserter drops onto a belt curve that turns left or right in the direction of travel. The curve is the drop tile itself: do not count it in `left_curves` or `right_curves`. |
+| `output_belt.stretches[].points[].drop_tile{3}.belt` | `straight` | yes | The output inserter stands in line with a straight belt. Beside a straight belt, leave out `drop_tile`. |
+| `output_belt.stretches[].points[].drop_tile{3}.inserter` | one of `upstream`, `downstream` | yes | Where the output inserter stands: upstream or downstream of the belt. |
 | `output_belt.stretches[].points[].splitter_input` | one of `left`, `right` | no | The splitter's input that this stretch ends in: "left" or "right" in the direction of travel. |
 | `output_belt.stretches[].points[].splitter_output` | one of `left`, `right` | no | The splitter's output that this stretch starts at: "left" or "right" in the direction of travel. |
 | `output_belt.stretches[].points[].lane_end` | object | no | The infinite end of the output belt, on the last point of its stretch. |
@@ -497,14 +504,14 @@ The engine supplies the value of an omitted field with a default.
 | `output_lines{1}.fallbacks[].entity` | integer > 0 or null | yes | The entity number of the inserter in the blueprint, or null. |
 | `output_lines{1}.fallbacks[].rule` | one of `drop-no-rule`, `loader-end-not-modelled`, `splitter-priority-none`, `splitter-several`, `splitter-filtered`, `belt-not-modelled`, `pickup-from-line`, `other-feed`, `cycle-no-end`, `graph-refused`, `runtime-refused` | yes | Why the drop is not on the output lines. |
 | `output_lines{1}.fallbacks[].reason` | string | yes | The words of the note. |
-| `output_lines{1}.fallbacks[].cause` | one of `unmapped-drop`, `item-mismatch`, `copies-mismatch`, `belts-kept`, `belts-replaced`, `shut-lane`, `other-item`, `drop-placement`, `missing-exit`, `belt-stack-size` | no | The specific cause where more than one shares a rule. |
+| `output_lines{1}.fallbacks[].cause` | one of `unmapped-drop`, `item-mismatch`, `copies-mismatch`, `belts-kept`, `belts-replaced`, `shut-lane`, `other-item`, `drop-placement`, `missing-exit`, `belt-stack-size`, `splitter-or-loader-drop` | no | The specific cause where more than one shares a rule. |
 | `output_lines{2}.fallbacks` | array of objects | yes | The inserters whose drops are not on the lines, each with its rule. |
 | `output_lines{2}.fallbacks[].inserter` | integer > 0 | yes | The id of the inserter in the config. |
 | `output_lines{2}.fallbacks[].copy` | integer > 0 | yes | The copy of the inserter, from 1. |
 | `output_lines{2}.fallbacks[].entity` | integer > 0 or null | yes | The entity number of the inserter in the blueprint, or null. |
 | `output_lines{2}.fallbacks[].rule` | one of `drop-no-rule`, `loader-end-not-modelled`, `splitter-priority-none`, `splitter-several`, `splitter-filtered`, `belt-not-modelled`, `pickup-from-line`, `other-feed`, `cycle-no-end`, `graph-refused`, `runtime-refused` | yes | Why the drop is not on the output lines. |
 | `output_lines{2}.fallbacks[].reason` | string | yes | The words of the note. |
-| `output_lines{2}.fallbacks[].cause` | one of `unmapped-drop`, `item-mismatch`, `copies-mismatch`, `belts-kept`, `belts-replaced`, `shut-lane`, `other-item`, `drop-placement`, `missing-exit`, `belt-stack-size` | no | The specific cause where more than one shares a rule. |
+| `output_lines{2}.fallbacks[].cause` | one of `unmapped-drop`, `item-mismatch`, `copies-mismatch`, `belts-kept`, `belts-replaced`, `shut-lane`, `other-item`, `drop-placement`, `missing-exit`, `belt-stack-size`, `splitter-or-loader-drop` | no | The specific cause where more than one shares a rule. |
 
 ## fluid_topology
 

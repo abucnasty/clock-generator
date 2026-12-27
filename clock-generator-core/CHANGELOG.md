@@ -6,6 +6,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- build: an output inserter of `output_belt` can drop onto a belt curve, in `drop_tile` of a point or of a side belt, and in line onto a straight belt, at the drop spots recorded in Factorio
 - build: opt-in incremental local profiles (`local`, `local-addon`) writing to `target/local/`
 - contracts: a loss trial that does not recover carries `failure`, the inserters and machines as it left them
 - contracts: publish a decoded `return_witness` on each proved repeat in long runs, loss trials and priced proofs
@@ -106,6 +107,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- contracts: `go_on_at` may also ask a run after its recorded window cycles, up to the last tick of the repeat; such a run no longer gives an error
 - planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
 - planning: an inserter with enable windows from the config is no longer refused where no fuel or by-product clock could keep up
 - simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs

@@ -7,8 +7,12 @@ import { eachRun } from "../rank";
 export const CHECK_SELECTED_MAKER = "check-selected";
 export const CHECK_SELECTED_LABEL = "Check the selected clock over a longer run";
 
-/** `marked`: the clock at `offset` of a slot's run (`rowsOf`) did not pass. `untightened`: the runs go back to what they were before the tightening */
-export type CheckChange = { kind: "marked"; slot: number; offset: number; longer_run: LongerRunResult } | { kind: "untightened" };
+/**
+ * `marked`: the clock at `offset` of a slot's run (`rowsOf`) did not pass. `untightened`: the runs go back to what they were before the
+ * tightening. `neighbour`: the clock at `index` of the step of neighbour-clocks.ts takes the slot of Coordinated Sources.
+ */
+export type CheckChange = { kind: "marked"; slot: number; offset: number; longer_run: LongerRunResult } | { kind: "untightened" }
+    | { kind: "neighbour"; slot: number; index: number };
 
 /** Every clock of a run, in the order the planner's listing counts their offsets */
 export function rowsOf<T>(run: ClockAlternativeRun<T> | null): T[] {
@@ -32,16 +36,23 @@ function markIn<T>(run: ClockAlternativeRun<T>, offset: number, refused: boolean
 export interface CheckedRuns<T> {
     runs: (ClockAlternativeRun<T> | null)[];
     untightened?: (ClockAlternativeRun<T> | null)[];
+    /** The clocks of the step of neighbour-clocks.ts, in the order its answer has them */
+    neighbours?: readonly ClockAlternativeRun<T>[];
 }
 
-export function followChange<T>({ runs, untightened }: CheckedRuns<T>, change: CheckChange, mark: (clock: T, longer_run: LongerRunResult) => T,
+export function followChange<T>({ runs, untightened, neighbours }: CheckedRuns<T>, change: CheckChange, mark: (clock: T, longer_run: LongerRunResult) => T,
     position: (slot: number) => number = slot => slot): CheckedRuns<T> {
     if (change.kind === "untightened") {
         if (untightened === undefined) throw Error("No clock was tightened");
-        return { runs: untightened };
+        return { runs: untightened, neighbours };
     }
     const index = position(change.slot);
+    if (change.kind === "neighbour") {
+        const taken = neighbours?.[change.index];
+        if (taken === undefined) throw Error("No clock was made for a neighbour");
+        return { runs: runs.map((it, i) => i === index ? taken : it) };
+    }
     const run = runs[index];
     if (!run) throw Error("Missing source run for a checked clock");
-    return { runs: runs.map((it, i) => i === index ? markIn(run, change.offset, change.longer_run.answer === "falls_short", clock => mark(clock, change.longer_run)) : it), untightened };
+    return { runs: runs.map((it, i) => i === index ? markIn(run, change.offset, change.longer_run.answer === "falls_short", clock => mark(clock, change.longer_run)) : it), untightened, neighbours };
 }

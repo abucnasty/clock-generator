@@ -24,5 +24,6 @@ export function referenceMessage(value: unknown): unknown {
     if (message.type !== 'task-completed') return value;
     const smaller = message.smallerTimeStudy;
     return { ...message, run: referenceRun(message.run),
+        ...(message.neighbours && { neighbours: message.neighbours.map(referenceRun) }),
         ...(smaller && { smallerTimeStudy: { ...smaller, run: referenceRun(smaller.run) } }) };
 }

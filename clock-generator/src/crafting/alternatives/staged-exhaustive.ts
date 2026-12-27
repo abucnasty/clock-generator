@@ -1,4 +1,4 @@
-import { openOrdinaryModel, rankWithModel, listWithModel, type ClockRanking, type PreferenceModel } from "../search";
+import { NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, rankWithModel, listWithModel, type ClockRanking, type PreferenceModel } from "../search";
 /**
  * Layer 2 of an exhaustive staged generation (staged.ts): a worklist of output waits after layer 1, today's deeper run, and the comparison
  * of the union's pick with layer 1's.
@@ -85,8 +85,9 @@ export function runLayerTwo(config: Config, options: GenerateClockOptions, captu
     { waits: StagedWaits; limit: OutputSwingLimit | undefined } {
     const layer1 = ascending([
         ...manifest.filter(row => row.layer === 1).flatMap(row => { const wait = waitOf(row.pass); return wait === null ? [] : [wait]; }),
-        // before tightening: no clock the tightening slot captured, its trials (made or window-merged) included, gives a wait
-        ...judgedWaits(captures.filter(capture => capture.layer === 1 && capture.slot !== TIGHTEN_SELECTED_MAKER && capture.kind !== "tightened")),
+        // before tightening: no clock the tightening slot or the step after it captured, their trials (made or window-merged) included, gives a wait
+        ...judgedWaits(captures.filter(capture => capture.layer === 1 && capture.slot !== TIGHTEN_SELECTED_MAKER
+            && capture.slot !== NEIGHBOUR_CLOCKS_MAKER && capture.kind !== "tightened")),
     ]);
     const listed = new Set(layer1);
     const visited = new Set<number>();

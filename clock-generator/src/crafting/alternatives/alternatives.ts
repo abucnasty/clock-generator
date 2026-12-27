@@ -1,7 +1,7 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "../search/node-host";
 import { recordPricing, verificationRequest } from "../search/verification/record";
-import { CHECK_SELECTED_LABEL, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { CHECK_SELECTED_LABEL, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from '../generate/output-swing-pass';
 import { outputSwingLimitOf } from '../plan/output-swing-limit';
 import type { Config } from '../../config';
@@ -40,6 +40,8 @@ import { withOtherClocks } from '../shared-lanes/other-clocks';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from '../run-log/find-production-preview';
 import { fillsAreObserved } from '../generate/fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
+import { neighbourClocksOnBuild } from './neighbour-clocks-task';
+import type { SourcesEnd } from '../candidates/sources-end';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativesResult, QuietAlternativeOptions } from './alternatives-types';
 import { alternativeDefinitions } from './alternatives-definitions';
@@ -447,8 +449,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         });
     };
     let untightened: typeof runs | undefined;
+    let neighbours: ClockAlternativeRun[] | undefined;
     const settle = () => {
-        ({ runs, untightened } = settleChecks({ runs, untightened }, position, clock => {
+        ({ runs, untightened } = settleChecks({ runs, untightened, neighbours }, position, clock => {
             current_step = CHECK_SELECTED_LABEL;
             report();
             return checkSelectedOnBuild(config, clock, options);
@@ -537,15 +540,17 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         total++;
         report();
         const settings = { ...options, onProgressDetail: report, onNotMade };
+        let sources_end: SourcesEnd | undefined;
         const run = group === "composition" ? timedMaker(id, () =>
-            runCoordinatedSourcesOnBuild(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures))
+            runCoordinatedSourcesOnBuild(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures,
+                end => { sources_end = end; }))
             : group === "region" ? runRegionLayerOnBuild(model, config, region_input!, settings, input.assessed_signatures)
             : runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model);
         runs.push(run);
         run_slots.push(id);
         ran.add(runs.length - 1);
         arrive(runs.length - 1);
-        reply(ticket, run);
+        reply(ticket, run, undefined, { sources_end });
         settle();
         completed++;
     }
@@ -604,9 +609,28 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         settle();
         // the check refused the tightened clock, and the planner asks for a second tightening with each step checked
         tighten(true);
+        settle();
+        const task = pending(NEIGHBOUR_CLOCKS_MAKER);
+        if (task?.neighbours === undefined) noteSlot(NEIGHBOUR_CLOCKS_MAKER, "inapplicable", "no other setting of Coordinated Sources can save wakeups of the selected clock");
+        else {
+            const input = task.neighbours;
+            current_step = NEIGHBOUR_CLOCKS_LABEL;
+            report();
+            neighbours = withoutFindPreview(() => neighbourClocksOnBuild(model, config, input, options));
+            noteSlot(NEIGHBOUR_CLOCKS_MAKER, "attempted", null, neighbours.length > 0);
+            reply(task, null, undefined, { neighbours });
+        }
     }
 
     settle();
+    for (const outcome of state.neighbours?.outcomes ?? []) emitMakerLog(() => ({ event: "neighbour_outcome", ...outcome }));
+    const taken = state.neighbours?.outcomes.find(it => it.outcome === "taken");
+    if (taken !== undefined) {
+        const clock = neighbours![taken.index];
+        withoutFindPreview(() => reportClockArrival(clock, onArrival));
+        // the search may have ended on a clock that is not listed, and now a clock of Coordinated Sources is
+        not_made.splice(0, not_made.length, ...not_made.filter(it => it.id !== COORDINATED_SOURCES_MAKER));
+    }
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
     const explored = options.explore_strategies !== true ? undefined : withoutFindPreview(() => exploredRuns(model, { config, logger, report,

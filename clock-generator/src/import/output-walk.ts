@@ -309,23 +309,25 @@ function approachOf(world: BuildWorld, inserter: number, piece: BeltPiece): Appr
 }
 
 /**
- * The line and spot of a drop by the table of the drop places (the spot in 1/256 tile from the line's end), or why there is
- * none. Beside a straight belt: the middle of its tile. On an underground end: `dropSpotOn`, moved onto the end's own line
- * (an entrance's line is the upstream half of its tile, an exit's the downstream half).
+ * The line and spot of a drop by the table of the drop places (the spot in 1/256 tile from the line's downstream end), or why
+ * there is none. Beside a straight belt: the middle of its tile. On a belt curve, by its lane (transport line 1 is the left lane,
+ * 2 the right one), and in line with a straight belt: `dropSpotOn`. On an underground end: `dropSpotOn`, moved onto the end's own
+ * line (an entrance's line is the upstream half of its tile, an exit's the downstream half).
  */
 function dropPlaceOf(world: BuildWorld, drop: Drop): { line: string; spot: number } | { refusal: string } {
     const piece = world.piece(drop.piece)!;
     const approach = approachOf(world, drop.entity, piece);
     if (piece.kind === "splitter") return { refusal: "An inserter of this line drops onto a splitter; that is not modelled." };
-    if (piece.kind === "belt" && piece.shape !== "straight") return { refusal: "An inserter of this line drops onto a belt curve; that is not modelled." };
     if (piece.kind === "loader") return { refusal: "An inserter of this line drops onto a loader; that is not modelled." };
     const line = lineId(piece.entity_number, drop.lane);
+    const lane = drop.lane === 1 ? "left" : "right";
     if (piece.kind === "belt") {
-        if (approach !== "beside") return { refusal: `An inserter of this line drops in line onto a straight belt from ${approach}, and such a drop has no measured spot.` };
-        return { line, spot: TILE_MIDDLE };
+        if (piece.shape === "left" || piece.shape === "right") return { line, spot: dropSpotOn({ curve: piece.shape }, lane) };
+        if (approach === "beside") return { line, spot: TILE_MIDDLE };
+        return { line, spot: dropSpotOn({ belt: "straight", inserter: approach }, lane) };
     }
     const underground = piece.end === "input" ? "entrance" : "exit";
-    const spot = dropSpotOn({ underground, inserter: approach });
+    const spot = dropSpotOn({ underground, inserter: approach }, lane);
     return { line, spot: underground === "entrance" ? spot - TILE_MIDDLE : spot };
 }
 
@@ -468,7 +470,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
         const unplaced = placed.find((p) => "refusal" in p.place);
         if (unplaced !== undefined) {
             const reason = (unplaced.place as { refusal: string }).refusal;
-            for (const d of component.drops) fallback(d, "drop-no-rule", reason, "drop-placement");
+            for (const d of component.drops) fallback(d, "drop-no-rule", reason, "splitter-or-loader-drop");
             continue;
         }
         const graph = graphOf(lines, component, inputs, placed.map(({ d, place }) => ({ inserter: d.inserter, copy: 1, ...(place as { line: string; spot: number }) })));
