@@ -466,6 +466,24 @@ describe("a machine that a taker of the other half brings things into", () => {
         expect(madeRates(config)).toEqual([4, 2]);
     });
 
+    it("adds no later machine where the half already makes belts, also when both halves feed the gear machine", () => {
+        // machine 3 makes belts in the first stage, so the half delivers, and machine 4 stays out
+        const config = build([gears[0], ...belts], [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(3, "machine 1", 4.5),
+            arm(4, "machine 1", "machine 3"), arm(5, "machine 1", "machine 4"), arm(6, "chest 1", "machine 3"), arm(7, "chest 1", "machine 4"),
+            arm(8, "machine 3", "belt 2"), arm(9, "machine 4", "belt 2")]);
+        expect(partOf(config).machines).toEqual([1, 3]);
+        expect(madeRates(config)).toEqual([4, 2]);
+    });
+
+    it("adds no later machine where the half already makes belts, with gears alone brought to machine 3", () => {
+        // machine 3 makes belts in the first stage, so the half delivers, and machine 4 stays out
+        const config = build([gears[0], ...belts], [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(3, "machine 1", 4.5),
+            arm(4, "machine 1", "machine 3"), arm(5, "machine 1", "machine 4"), arm(7, "chest 1", "machine 4"),
+            arm(8, "machine 3", "belt 2"), arm(9, "machine 4", "belt 2")]);
+        expect(partOf(config).machines).toEqual([1, 3]);
+        expect(madeRates(config)).toEqual([4, 2]);
+    });
+
     it("leaves out machine 4 behind a full car that holds no room for gears, and says nothing of a rate since the simulation never gets ready", () => {
         // car 2 starts with 100 plates in slot 1, and nothing takes them out: machine 1 cannot put gears in, so machine 4 gets none from the car
         // the build makes no belts in the simulation at all, so only its part is checked

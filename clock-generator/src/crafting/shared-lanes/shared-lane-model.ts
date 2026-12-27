@@ -192,9 +192,10 @@ const includes = (items: readonly ItemRef[], item: ItemRef) => items.some(it => 
 /**
  * The entities of the config a part copy holds: its share of the takers of each shared lane (`chosen`), with the machines
  * behind them. First the machines, chests and drills that the takers' sinks need, found upstream through what feeds them.
- * Then every machine that a held machine feeds, by an inserter, through chests, or because it places its results there,
- * through all stages: whole, with its supplies, its output inserters and the chests they fill. The inserters that take the
- * results of the held machines to a belt or a held machine or chest come with them.
+ * Where those machines make no setpoint item (or take it in, for a destroyed setpoint), then every machine that a held
+ * machine of the chosen takers feeds, by an inserter, through chests, or because it places its results there, through all
+ * stages: whole, with its supplies, its output inserters and the chests they fill. Where they already make it, the later
+ * stages stay out. The inserters that take the results of the held machines to a belt or a held machine or chest come with them.
  *
  * A taker of a shared lane that is not chosen stays out, and so does a machine that lacks an ingredient without such
  * takers (`isSupplied`), followed item by item. So a machine that two halves of a copy feed is held whole, and fed by one
@@ -371,15 +372,21 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
             : !chests.has(to) || stocks.has(to) || !moves.some(move => move.from === to && (item === null || includes(move.items, item))));
     };
     const first_stage = held, first_reached = reached;
+    // the setpoint's item, made by a machine of the first stage (or taken into one, for a destroyed setpoint). Such a half already
+    // delivers, so its share is the first stage; a later machine would add the output of a row that it holds only in part
+    const setpoint_item = config.setpoint.item, destroyed = config.setpoint.counts === "destroyed";
+    const delivers = [...first_stage].some(id => machines.has(id) && (destroyed
+        ? traitsOfMachine(traits, id).input_limits.limits.some(limit => sameItem(limit.item, setpoint_item))
+        : traitsOfMachine(traits, id).yield.results.some(result => sameItem(result.item, setpoint_item))));
     let stuck: string[];
     // each round leaves out the later machines whose results cannot leave, and with them what only they need
     do {
         held = new Set(first_stage);
         reached = new Set(first_reached);
         const fed = new Set<string>();
-        // the walk starts where the chosen takers bring things into a held machine, and goes on from each machine it adds: a
-        // supplier that only `reach` pulled in is not a later stage, and neither is what it shares with the walk
-        const downstream = new Set([...of_this].filter(id => first_stage.has(id)));
+        // where the first stage makes no setpoint item, the walk starts from the machines that the chosen takers bring things
+        // into, and brings in the machines they feed, so that the half delivers something
+        const downstream = new Set(delivers ? [] : [...of_this].filter(id => first_stage.has(id)));
         // a set gives the entities added while it is read, so this goes on through all stages
         for (const id of downstream) {
             for (const { to } of sinksOf(id)) if (machines.has(to) && !left_out.has(to) && !other_half.has(to)) { fed.add(to); downstream.add(to); reach(to, []); }
