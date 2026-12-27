@@ -14,7 +14,7 @@ const endOf = (key: string) => {
 export function gearsThroughRing(arms: readonly (readonly [id: number, from: string, to: string])[]): Config {
     const plate = itemRef("iron-plate"), gear = itemRef("iron-gear-wheel");
     const all = [...arms, [90, "machine:1", "chest:9"] as const];
-    const is_used = (id: number) => all.some(([, from, to]) => [from, to].includes(`chest:${id}`));
+    const isUsed = (id: number) => all.some(([, from, to]) => [from, to].includes(`chest:${id}`));
     return parseConfigFromObject({
         format: 2,
         setpoint: { item: gear, items_per_second: 2, copies: 1 },
@@ -25,7 +25,7 @@ export function gearsThroughRing(arms: readonly (readonly [id: number, from: str
             ...[1, 11].map(id => ({ id, type: "infinity-chest", item_filter: [{ item_name: plate, request_count: 100 }] })),
             ...[2, 3, 4, 5].map(id => ({ id, type: "buffer-chest", storage_size: 48, item_filter: plate })),
             { id: 9, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
-        ].filter(({ id }) => is_used(id)),
+        ].filter(({ id }) => isUsed(id)),
         inserters: all.map(([id, from, to]) => ({ id, source: endOf(from), sink: endOf(to), prototype: "stack-inserter", quality: "legendary", stack_size: 16 })),
     });
 }
