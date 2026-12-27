@@ -153,7 +153,7 @@ fn the_lines_and_drops_of_a_drop_tile_section_are_those_of_the_shared_file() {
         cases: Vec<FormCase>,
     }
     let forms: Forms = serde_json::from_str(&std::fs::read_to_string(FORMS).expect("the forms")).expect("JSON");
-    assert_eq!(forms.cases.len(), 20);
+    assert_eq!(forms.cases.len(), 21);
     for case in forms.cases {
         let section: Section = serde_json::from_value(case.output_belt).unwrap_or_else(|e| panic!("{}: {e}", case.name));
         let join = join_of(&geometry(&section, case.copy_spacing).expect("a geometry")).expect("a join");
@@ -169,5 +169,6 @@ fn the_lines_and_drops_of_a_drop_tile_section_are_those_of_the_shared_file() {
         let drops: Vec<Value> = drops.iter().map(|(number, line, spot)| json!({ "number": number, "line": line, "spot": spot })).collect();
         assert_eq!(lines, case.lines, "{}: the lines", case.name);
         assert_eq!(drops, case.drops, "{}: the drops", case.name);
+        model_of(&join, 0).unwrap_or_else(|e| panic!("{}: {e}", case.name));
     }
 }
