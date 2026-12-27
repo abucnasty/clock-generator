@@ -417,7 +417,7 @@ _Avoid_: hands brought in
 
 **Output swings in a row**:
 How many output swings the clock plans one after another for each output machine. The swings of one group can start in one enable window or in several.
-This is the plan. The code's `terminal_swing_count`.
+With machines of unequal speed, the number in the name of a clock is their mean. This is the plan. The code's `terminal_swing_count`.
 _Avoid_: output cycle, crafting cycle
 
 **Period**:

@@ -168,7 +168,7 @@ const TAKT_BATCHES_OBSERVED: StrategyCatalogRow = {
     tuning_method: "observed",
     selection: "one_version",
     line: "Named after takt time: one batch of swings for each group of output swings in a row.",
-    definition: "The period has one equal part for each group of output swings in a row. Each inserter gets one enable window in each part. The window is long enough for the swings the inserter makes in that part. "
+    definition: "The period has one equal part for each group of output swings in a row. The swings that an inserter makes in one part come in one batch, in an enable window that is long enough for them. "
         + "The windows are read off a test run of the build at your setpoint.",
     practice: TAKT_PRACTICE,
 };
@@ -186,7 +186,7 @@ const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {
         tuning_method: "calculated",
         selection: "one_version",
         line: "Named after takt time: one batch of swings for each group of output swings in a row.",
-        definition: "The period has one equal part for each group of output swings in a row. Each inserter gets one enable window in each part. The window is long enough for the swings the inserter makes in that part. "
+        definition: "The period has one equal part for each group of output swings in a row. The swings that an inserter makes in one part come in one batch, in an enable window that is long enough for them. "
             + "The windows are calculated from the hands, the length of a part and the stock each machine holds.",
         practice: TAKT_PRACTICE,
     },

@@ -124,7 +124,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'crafting-cycle',
         term: 'output swings in a row',
         definition: 'How many output swings the clock plans one after another for each output machine. '
-            + 'The swings of one group can start in one enable window or in several.',
+            + 'The swings of one group can start in one enable window or in several. '
+            + 'With machines of unequal speed, the number in the name of a clock is their mean.',
         instead_of: 'output cycle, crafting cycle, cycle',
     },
     {

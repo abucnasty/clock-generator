@@ -898,7 +898,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 480,
    "copies": 5,
-   "description": "Takt Batches with more output swings in a row: the output inserter takes 3 hands one after another instead of 2 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 384 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 4 periods instead of every period, moving 768 of 1536 items over them.",
+   "description": "Takt Batches with more output swings in a row: 3 for each output machine instead of 2, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 384 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 4 periods instead of every period, moving 768 of 1536 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1123,7 +1123,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 160,
    "copies": 5,
-   "description": "Takt Batches with more output swings in a row: the output inserter takes 4 hands one after another instead of 2 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
+   "description": "Takt Batches with more output swings in a row: 4 for each output machine instead of 2, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1356,7 +1356,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 800,
    "copies": 5,
-   "description": "Takt Batches with more output swings in a row: the output inserter takes 5 hands one after another instead of 2 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 512 of 640 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Takt Batches with more output swings in a row: 5 for each output machine instead of 2, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 512 of 640 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1581,7 +1581,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 480,
    "copies": 5,
-   "description": "Takt Batches with more output swings in a row: the output inserter takes 6 hands one after another instead of 2 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 256 of 384 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Takt Batches with more output swings in a row: 6 for each output machine instead of 2, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 256 of 384 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1806,7 +1806,7 @@
    "verdict": "stable",
    "window_cycle_ticks": 40,
    "copies": 5,
-   "description": "Round-Robin Polling with the output inserter limited to 1 swing in a row instead of 2. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 0 of 32 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Round-Robin Polling with fewer output swings in a row: 1 for each output machine instead of 2, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 0 of 32 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -2057,7 +2057,7 @@
    "verdict": "stable",
    "window_cycle_ticks": 40,
    "copies": 5,
-   "description": "Round-Robin Polling with the output inserter limited to 1 swing in a row instead of 2. The output machine buffers more between swings; useful when the higher swing count is unstable. Inserters whose machines have room for more than the hands they need are enabled for one tick at the start of each of their swings instead of one enable window for all of them, so they have fewer wakeups while they wait between swings. It is only listed when it keeps the rate and goes back to it by itself after a supply stop or an output blockage. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 0 of 32 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Round-Robin Polling with fewer output swings in a row: 1 for each output machine instead of 2, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Inserters whose machines have room for more than the hands they need are enabled for one tick at the start of each of their swings instead of one enable window for all of them, so they have fewer wakeups while they wait between swings. It is only listed when it keeps the rate and goes back to it by itself after a supply stop or an output blockage. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 0 of 32 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },

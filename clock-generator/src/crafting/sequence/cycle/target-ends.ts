@@ -4,8 +4,10 @@ import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoi
 import { TargetCounts, type Config } from "../../../config";
 import { withoutOutsideSupply } from "../../../config/outside-supply";
 import { ItemName } from "../../../data";
+import Fraction, { fraction } from "../../../data-types/fraction";
 import { Entity, Inserter, Machine, ReadableEntityRegistry } from "../../../entities";
 import { createEntityRegistryFromConfig } from "../config-registry";
+import type { OutputCyclePlan } from "./output-cycle";
 import { buildOutputInsertersOf, insertersBringingIn, resultTakersOf } from "./swing-counts";
 
 /**
@@ -45,6 +47,21 @@ export function outputArmsOf(config: Config, registry: Registry = createEntityRe
     const target = targetItemOf(config.setpoint);
     return new Set(targetMachinesOf(target, registry)
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
+}
+
+/**
+ * The output swings of each output machine in `parts` base cycles, unrounded: machines of unequal speed have different
+ * counts, and a fraction of a swing a base cycle adds up. Inserters that take the target out of one shared container count
+ * together. For a destroyed target, the swings that bring the item into each machine that destroys it.
+ */
+export function outputSwingsByMachine(cycle: Pick<OutputCyclePlan, "entity_transfer_map" | "production_rate">, output_arms: ReadonlySet<string>, parts: number): number[] {
+    const by_end = new Map<string, Fraction>();
+    for (const [entity_id, { entity, total_transfer_count }] of cycle.entity_transfer_map.entries()) {
+        if (!Entity.isInserter(entity) || !output_arms.has(entity_id.id)) continue;
+        const end = (cycle.production_rate.counts === "destroyed" ? entity.sink : entity.source).entity_id.id;
+        by_end.set(end, (by_end.get(end) ?? fraction(0)).add(total_transfer_count));
+    }
+    return Array.from(by_end.values(), swings => swings.multiply(parts).toDecimal());
 }
 
 /**

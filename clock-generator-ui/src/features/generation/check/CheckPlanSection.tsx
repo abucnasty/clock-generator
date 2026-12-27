@@ -6,7 +6,7 @@ import type { ValidationState } from '../simulationWorkerState';
 import { CHECK_TEXT, type CheckStatus } from '@/utils/checkThenGenerate';
 import { ELEMENT_IDS, type Problem } from '@/utils/firstProblem';
 import { formatNumberText } from '@/utils/numberText';
-import { swingQuantityText } from '@/utils/swingCounts';
+import { machineSwingsText } from '@/utils/swingCounts';
 import { TransferPlanPanel } from '@/components/TransferPlanPanel';
 
 const TICKS_PER_SECOND = 60;
@@ -100,8 +100,8 @@ export function CheckPlanSection({
                         {is_fluid ? `The output is a fluid, so no output inserter swings. ${copies === 1 ? 'The build' : 'Each copy'} makes `
                             + `${formatNumberText(rateDecimal(items_per_second) / copies * plan.window_cycle_ticks / TICKS_PER_SECOND)} of it in a period.`
                             : `${is_destroyed ? 'Each machine that destroys the item gets' : 'Each output machine makes'} `
-                            + `${swingQuantityText(plan.output_swings_per_cycle * plan.used_lcm, is_destroyed ? 'input swing' : 'output swing')} a period, `
-                            + `${plan.output_swings_per_cycle} in a row, shared equally across `
+                            + `${machineSwingsText(plan.machine_output_swings ?? [plan.output_swings_per_cycle * plan.used_lcm], plan.used_lcm,
+                                is_destroyed ? 'input swing' : 'output swing')}, shared equally across `
                             + `${is_destroyed ? 'the inserters that bring the item in' : 'its output inserters'}. `
                             + 'Generating may still use fewer swings in a row if this count does not hold the rate.'}
                     </Alert>

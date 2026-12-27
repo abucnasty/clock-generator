@@ -4,6 +4,7 @@ import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { outputSwingsByMachine } from "../sequence/cycle/target-ends";
 import { Logger } from "../../common/logger";
 import type { ReadableEntityRegistry } from "../../entities";
 import { outputSwingsPerCycleOf, skippedOutputShareError } from "./allocation";
@@ -26,6 +27,8 @@ export interface ConfigValidation {
      * counts an item destroyed, the hands brought into the machine that destroys it
      */
     output_swings_per_cycle: number;
+    /** The output swings of each output machine in one window cycle, unrounded (`outputSwingsByMachine`); absent for a fluid */
+    machine_output_swings?: number[];
     /** What the target's rate counts: the item made and taken out, or the item brought in and destroyed */
     counts: TargetCounts;
     cycle_ticks: number;
@@ -87,6 +90,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         transfer_plan: serializable_transfer_plan,
         used_lcm: recipe_lcm,
         output_swings_per_cycle,
+        machine_output_swings: outputSwingsByMachine(output_cycle_plan, new Set(all_output_inserters.map(it => it.entity_id.id)), recipe_lcm),
         counts: config.setpoint.counts ?? "made",
         cycle_ticks,
         window_cycle_ticks: OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm),

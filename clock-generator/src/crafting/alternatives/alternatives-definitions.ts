@@ -478,8 +478,8 @@ function alternativeDefinitionsFor(
             label: `${TAKT_BATCHES}: ${higher} output swings in a row`,
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
-            description: `${TAKT_BATCHES} with more output swings in a row: the output inserter takes ${higher} hands one after another instead of `
-                + `${swings} while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows.`,
+            description: `${TAKT_BATCHES} with more output swings in a row: ${higher} for each output machine instead of ${swings}, shared by its output `
+                + "inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows.",
             run: () => withSwings(higher, { ...quiet, takt_window_room: { call: "higher_swings", swings: higher } }),
             no_shared_windows: true as const,
             ...(isWakeLessSwingsCandidate(config, higher) && { fallback: true, wake_less_fallback: true as const }),
@@ -489,8 +489,8 @@ function alternativeDefinitionsFor(
             label: `${TAKT_BATCHES}: ${lower} output swing${lower === 1 ? "" : "s"} in a row`,
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
-            description: `${TAKT_BATCHES} with the output inserter limited to ${lower} swing${lower === 1 ? "" : "s"} in a row `
-                + `instead of ${swings}. The output machine buffers more between swings; useful when the higher swing count `
+            description: `${TAKT_BATCHES} with fewer output swings in a row: ${lower} for each output machine instead of ${swings}, shared by its output `
+                + "inserters. The output machine buffers more between swings; useful when the higher swing count "
                 + "is unstable.",
             run: () => withSwings(lower, { ...quiet, takt_window_room: { call: "lower_swings", swings: lower } }),
             lower_swing_count: lower,

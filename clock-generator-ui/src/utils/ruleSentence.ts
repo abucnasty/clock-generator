@@ -173,5 +173,5 @@ export function windowCycleLineOf(timing: RuleTiming): string {
         return `The period is ${ticksText(window_cycle_ticks)} ticks, not a whole number. To repeat with it, leave Repeat every empty.${source}`;
     }
     const parts = Math.round(window_cycle_ticks / cycle_ticks);
-    return `Period: ${window_cycle_ticks} ticks${parts === 1 ? '' : `, in ${parts} parts of ${ticksText(cycle_ticks)} ticks`}.${source}`;
+    return `Period: ${window_cycle_ticks} ticks${parts === 1 ? '' : `, in ${parts} parts of ${ticksText(window_cycle_ticks / parts)} ticks`}.${source}`;
 }

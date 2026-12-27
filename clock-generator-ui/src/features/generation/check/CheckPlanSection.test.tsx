@@ -49,6 +49,9 @@ describe('the swing plan of the last check', () => {
             + 'Generating may still use fewer swings in a row if this count does not hold the rate.');
         expect(said({ output_swings_per_cycle: 1, cycle_ticks: 32, used_lcm: 4, window_cycle_ticks: 128 }))
             .toContain('Period: 128 ticks. Each output machine makes 4 output swings a period, 1 in a row, shared');
+        // machines of unequal speed: 7 is their mean
+        expect(said({ output_swings_per_cycle: 7, machine_output_swings: [4, 10], cycle_ticks: 10_080, window_cycle_ticks: 10_080 }))
+            .toContain('Each output machine makes 4–10 output swings a period, 4–10 in a row, shared');
         expect(said({ counts: 'destroyed' }))
             .toContain('Each machine that destroys the item gets 2 input swings a period, 2 in a row, shared equally across the inserters that bring the item in.');
     });

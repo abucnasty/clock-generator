@@ -150,6 +150,8 @@ export interface ClockAlternativeView {
     asBuilt: AsBuiltStabilityCheck | null;
     expectedOutputItems: number;
     terminalSwingCount: number;
+    /** The output swings of each output machine in one window cycle, unrounded; missing for a fluid, and from clocks kept before it was carried */
+    outputSwingsByMachine?: readonly number[];
     /** Inserters where the clock counts the setpoint. Absent in results kept before this field. */
     outputInserterIds?: readonly string[];
     /** Length of one output cycle; the window cycle is a whole number of them */

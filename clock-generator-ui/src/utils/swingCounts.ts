@@ -37,37 +37,72 @@ export function swingsInARowText(count: number, unit: SwingUnit = 'output swing'
     return `${swingQuantityText(count, unit)} in a row`;
 }
 
-type OutputCount = Pick<ClockAlternativeView, 'counts' | 'terminalSwingCount' | 'cycleTicks' | 'simulationDurationTicks'> & {
+type OutputCount = Pick<ClockAlternativeView, 'counts' | 'terminalSwingCount' | 'outputSwingsByMachine' | 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'> & {
     assessment: Pick<ClockAlternativeView['assessment'], 'product_kind'>;
 };
 
+/** The equal parts of the period, one for each group of output swings in a row */
+const partsOf = (clock: Pick<OutputCount, 'cycleTicks' | 'simulationDurationTicks'>) => Math.round(clock.simulationDurationTicks / clock.cycleTicks);
+
+/** "4 output swings", or "4–10 output swings" where the machines differ */
+function countRangeText(counts: readonly number[]): string {
+    const min = Math.min(...counts), max = Math.max(...counts);
+    return min === max ? formatNumberText(max) : `${formatNumberText(min)}–${formatNumberText(max)}`;
+}
+
+/**
+ * The output swings in a row of every output machine, from its swings in one period and the parts of the period: "3", "4–10"
+ * for machines of unequal speed, and "3–4" for a machine that makes 25/8 in a part on average
+ */
+export function swingsInARowRange(by_machine: readonly number[], parts: number): string {
+    return countRangeText(by_machine.flatMap(swings => {
+        const in_a_part = Number((swings / parts).toFixed(6));
+        return [Math.max(1, Math.floor(in_a_part)), Math.max(1, Math.ceil(in_a_part))];
+    }));
+}
+
+/** The same swings as a sentence part: "4–10 output swings a period, 4–10 in a row" */
+export function machineSwingsText(by_machine: readonly number[], parts: number, unit: SwingUnit): string {
+    const plural = by_machine.every(swings => swings === 1) ? '' : 's';
+    return `${countRangeText(by_machine)} ${unit}${plural} a period, ${swingsInARowRange(by_machine, parts)} in a row`;
+}
+
+type InARow = Pick<ClockAlternativeView, 'terminalSwingCount' | 'outputSwingsByMachine'> & Partial<Pick<ClockAlternativeView, 'cycleTicks' | 'simulationDurationTicks'>>;
+
+function inARowOf({ terminalSwingCount, outputSwingsByMachine, cycleTicks, simulationDurationTicks }: InARow): string {
+    return !outputSwingsByMachine?.length || !cycleTicks || !simulationDurationTicks ? formatNumberText(terminalSwingCount)
+        : swingsInARowRange(outputSwingsByMachine, partsOf({ cycleTicks, simulationDurationTicks }));
+}
+
 /** The output swings of each output machine in one period; for an item destroyed, the input swings of each machine that destroys it */
-function outputSwingsEachPeriod(clock: OutputCount): number {
-    return clock.terminalSwingCount * Math.round(clock.simulationDurationTicks / clock.cycleTicks);
+function outputSwingsEachPeriod(clock: OutputCount): readonly number[] {
+    // a clock kept before the swings of each machine were carried has only the planned count
+    return clock.outputSwingsByMachine?.length ? clock.outputSwingsByMachine : [clock.terminalSwingCount * partsOf(clock)];
 }
 
 /** "2 output swings in a row", beside a clock's name; none for a fluid, which no inserter takes out */
-export function outputSwingText(clock: Pick<OutputCount, 'terminalSwingCount' | 'assessment' | 'counts'>): string | null {
+export function outputSwingText(clock: InARow & Pick<OutputCount, 'assessment' | 'counts'>): string | null {
     if (clock.assessment.product_kind === 'fluid') return null;
-    return swingsInARowText(clock.terminalSwingCount, clock.counts === 'destroyed' ? 'input swing' : 'output swing');
+    const count = inARowOf(clock);
+    return `${count} ${clock.counts === 'destroyed' ? 'input swing' : 'output swing'}${count === '1' ? '' : 's'} in a row`;
 }
 
 /** The rail's short form, "2" and " in a row, every 108t", how often the swings come: its tooltip also gives the period */
 export function outputSwingRailText(clock: OutputCount): { count: string; span: string } | null {
     if (clock.assessment.product_kind === 'fluid') return null;
-    return { count: formatNumberText(clock.terminalSwingCount), span: ` in a row, every ${shortTicks(clock.cycleTicks, 2)}` };
+    return { count: inARowOf(clock), span: ` in a row, every ${shortTicks(windowCycleTicksOf(clock) / partsOf(clock), 2)}` };
 }
 
 /** The tile of the output swings: the swings in a row, and those of a whole period */
 export function outputSwingTile(clock: OutputCount): { count: string; span: string } {
-    return { count: formatNumberText(clock.terminalSwingCount), span: `in a row · ${formatNumberText(outputSwingsEachPeriod(clock))} a period` };
+    return { count: inARowOf(clock), span: `in a row · ${countRangeText(outputSwingsEachPeriod(clock))} a period` };
 }
 
 export function outputSwingDetail(clock: OutputCount & OutputWindows): string | undefined {
     if (clock.assessment.product_kind === 'fluid') return undefined;
-    const swings = outputSwingsEachPeriod(clock), destroyed = clock.counts === 'destroyed';
+    const destroyed = clock.counts === 'destroyed';
     const count = `Period: ${ticksText(windowCycleTicksOf(clock))}. ${destroyed ? 'Each machine that destroys the item gets' : 'Each output machine makes'} `
-        + `${swingQuantityText(swings, destroyed ? 'input swing' : 'output swing')} a period, ${formatNumberText(clock.terminalSwingCount)} in a row.`;
+        + `${machineSwingsText(outputSwingsEachPeriod(clock), partsOf(clock), destroyed ? 'input swing' : 'output swing')}.`;
     const windows = outputEnableWindowsText(clock);
     return windows ? `${count} ${windows}.` : count;
 }

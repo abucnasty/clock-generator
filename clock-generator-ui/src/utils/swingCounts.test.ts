@@ -31,9 +31,28 @@ describe('swing counts', () => {
             .toBe('Period: 972 ticks. Each output machine makes 18 output swings a period, 2 in a row. Each output inserter has 18 enable windows a period, one every 54 ticks.');
     });
 
+    it('gives the range of output machines of unequal speed, not their mean', () => {
+        const unequal = { ...count, cycleTicks: 10_080, simulationDurationTicks: 10_080, terminalSwingCount: 7, outputSwingsByMachine: [4, 10] };
+        expect(outputSwingTile(unequal)).toEqual({ count: '4–10', span: 'in a row · 4–10 a period' });
+        expect(outputSwingText(unequal)).toBe('4–10 output swings in a row');
+        expect(outputSwingRailText(unequal)?.count).toBe('4–10');
+        expect(outputSwingDetail({ ...clock, ...unequal, outputInserterIds: undefined }))
+            .toBe('Period: 10080 ticks. Each output machine makes 4–10 output swings a period, 4–10 in a row.');
+    });
+
+    it('counts the fraction of a swing in the period', () => {
+        // 25/8 output swings in each of 144 parts: 450, not 3 × 144
+        const fractional = { ...count, cycleTicks: 10, simulationDurationTicks: 1440, terminalSwingCount: 3, outputSwingsByMachine: [450, 450] };
+        expect(outputSwingTile(fractional)).toEqual({ count: '3–4', span: 'in a row · 450 a period' });
+        expect(outputSwingDetail({ ...clock, ...fractional, outputInserterIds: undefined }))
+            .toBe('Period: 1440 ticks. Each output machine makes 450 output swings a period, 3–4 in a row.');
+        // half a swing in a part is one swing in a row, every second part
+        expect(outputSwingTile({ ...count, outputSwingsByMachine: [4.5] })).toEqual({ count: '1', span: 'in a row · 4.5 a period' });
+    });
+
     it('gives the period in the blueprint of a rounded clock', () => {
         const rounded = { ...count, cycleTicks: 108.25, simulationDurationTicks: 216.5, roundedWindowCycleTicks: 216 };
-        expect(outputSwingRailText(rounded)?.span).toBe(' in a row, every 108.25t');
+        expect(outputSwingRailText(rounded)?.span).toBe(' in a row, every 108t');
         expect(outputSwingDetail({ ...clock, ...rounded, outputInserterIds: undefined }))
             .toBe('Period: 216 ticks. Each output machine makes 4 output swings a period, 2 in a row.');
     });

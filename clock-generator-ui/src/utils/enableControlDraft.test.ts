@@ -14,6 +14,7 @@ import { ruleProblemsOf } from './ruleProblems';
 import { InserterConfigSchema, parseConfigFromJson } from 'clock-generator/browser';
 import { effectiveInserterStackSize } from './inserterMetadata';
 import { defaultAmount, isDefaultRuleSet, replacedCount, templateRule, templatesFor, type RuleTemplateId } from './ruleTemplates';
+import { windowCycleLineOf } from './ruleSentence';
 import { entityKey, NO_TIMING, plannedWindowsOf, ruleTimingOf, ticksText, type RuleTiming } from './ruleTiming';
 
 const rule_set = { operator: 'OR', rules: [] } as unknown as RuleSet;
@@ -223,6 +224,11 @@ const check = { cycle_ticks: 130, window_cycle_ticks: 260 };
 describe('ruleTimingOf', () => {
     it('takes the clock on Results before the check', () => {
         expect(ruleTimingOf({ results, check })).toEqual({ cycle_ticks: 132, window_cycle_ticks: 264, from: 'results', windows });
+    });
+
+    it('divides the period of a rounded clock, not the length that was planned', () => {
+        const rounded = ruleTimingOf({ results: { cycle_ticks: 108.25, window_cycle_ticks: 216, windows }, check: null });
+        expect(windowCycleLineOf(rounded)).toContain('Period: 216 ticks, in 2 parts of 108 ticks.');
     });
 
     it('takes the check alone, with no windows', () => {

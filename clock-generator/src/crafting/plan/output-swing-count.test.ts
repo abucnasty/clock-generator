@@ -31,7 +31,12 @@ describe("output swings each output cycle of a build on moving belts", () => {
     });
 
     it("keeps the build's own count for fractional swings, which are that count rather than capped by it", () => {
-        expect(validateConfig(moving, { logger: quiet, fractional_swings: true }).output_swings_per_cycle).toBe(2.75);
+        const plan = validateConfig(moving, { logger: quiet, fractional_swings: true });
+        expect(plan.output_swings_per_cycle).toBe(2.75);
+        // the whole window cycle counts the fraction, not a rounded 3 a cycle
+        expect(plan.used_lcm % 4).toBe(0);
+        expect(plan.machine_output_swings?.length).toBeGreaterThan(0);
+        for (const swings of plan.machine_output_swings!) expect(swings).toBe(2.75 * plan.used_lcm);
     });
 });
 
