@@ -113,6 +113,7 @@ describe("the light entry", () => {
             "crafting/generate/tighten-selected-task.ts",
             "crafting/graph/components.ts",
             "crafting/installation/combinator-letters.ts",
+            "crafting/installation/rounded-windows.ts",
             "crafting/installation/wiring-summary.ts",
             "crafting/names/entity-name.ts",
             "crafting/names/machine-name.ts",

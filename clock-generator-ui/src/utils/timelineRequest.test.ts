@@ -111,14 +111,20 @@ describe('the replay of a clock rounded down to whole ticks', () => {
         expect(enabledPositionsOf(windows).sort((a, b) => a - b)).toEqual(enabled.sort((a, b) => a - b));
     });
 
+    it('does not always enable an inserter whose only window starts after the last whole tick', () => {
+        const enabled = enabledPositionsOf([{ start: 76, end: 76 }]);
+        expect(enabled.length).toBeLessThan(76);
+        expect(enabled).toEqual([2]);
+    });
+
     describe('with windows that end after the last whole tick', () => {
         const windows = { 'inserter:1': [{ start: 73, end: 76 }], 'inserter:2': [{ start: 76, end: 76 }], 'drill:1': [{ start: 70, end: 76 }] };
         const own_clocks = { 'inserter:3': { window_cycle_ticks: exact, window: { start: 73, end: 76 }, windows: [{ start: 73, end: 76 }] } } as unknown as ClockAlternativeView['inserterClocks'];
         const past_end = { ...rounded, clockWindows: windows, inserterClocks: own_clocks };
 
-        it('cuts the windows of inserters and drills, not inserter_clocks nor the saved clock', () => {
+        it('cuts the windows of inserters and drills where one is left, not inserter_clocks nor the saved clock', () => {
             const request = timelineRequestFor(config, past_end, 'clock')!;
-            expect(request.windows).toEqual({ 'inserter:1': [{ start: 73, end: 75 }], 'inserter:2': [], 'drill:1': [{ start: 70, end: 75 }] });
+            expect(request.windows).toEqual({ 'inserter:1': [{ start: 73, end: 75 }], 'inserter:2': [{ start: 76, end: 76 }], 'drill:1': [{ start: 70, end: 75 }] });
             expect(request.inserter_clocks).toBe(own_clocks);
             expect(past_end.clockWindows['inserter:1']).toEqual([{ start: 73, end: 76 }]);
         });

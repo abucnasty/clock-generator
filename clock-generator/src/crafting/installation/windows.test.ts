@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { OpenRange } from "../../data-types";
-import { shiftRangesForCircuitLatency, windowMap, windowRecords, windowsRoundedTo } from "./windows";
+import { windowsRoundedTo } from "./rounded-windows";
+import { shiftRangesForCircuitLatency, windowMap, windowRecords } from "./windows";
 
 it("retains fractional and empty windows until installation rounds them to the last tick", () => {
     const serialized = { "inserter:1": [{ start: 0.5, end: 4.25 }, { start: 12, end: 15 }], "drill:1": [] };

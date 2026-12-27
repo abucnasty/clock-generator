@@ -34,9 +34,14 @@ export function timelineRequestFor(config: Config | null | undefined, clock: Clo
     const windows = wired === null ? clock.clockWindows : Object.fromEntries(
         Object.entries(clock.clockWindows).filter(([id]) => !id.startsWith('inserter:') || wired.has(Number(id.slice('inserter:'.length)))),
     );
+    const rounded = mode === 'clock' && clock.roundedWindowCycleTicks !== undefined ? windowsRoundedTo(windows, recorded_ticks) : null;
+    // An empty list would enable the entity on every tick. Its windows as they are enable only one wrong tick.
+    const replayed_windows = rounded === null ? windows : Object.fromEntries(
+        Object.entries(windows).map(([id, ranges]) => [id, rounded[id].length > 0 ? rounded[id] : ranges]),
+    );
     return { config: replayed, mode,
         window_cycle_ticks: recorded_ticks, terminal_swing_count: clock.terminalSwingCount,
-        windows: mode === 'clock' && clock.roundedWindowCycleTicks !== undefined ? windowsRoundedTo(windows, recorded_ticks) : windows,
+        windows: replayed_windows,
         inserter_clocks: clock.inserterClocks,
         ...(clock_tick !== undefined ? { settle_ticks: clock_tick } : settle > 0 ? { settle_window_cycles: settle } : {}) };
 }
