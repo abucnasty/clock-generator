@@ -23,7 +23,7 @@ of the list. A shard's record and its job list then hold the jobs left out (`lef
 
 Without --builds, `merge` also joins the shards of a `pull-request` run and those of an `after-merge` run into the folder of a whole run, which
 `record write` takes. Together they must hold every job once. Runs of different engine states are refused where the folders show it: another
-job list (the hash of every job's input), another `.engine-state` (blast.sh; the artifacts of CI do not hold it, and `merge` then says so), or job
+job list (the hash of every job's input, which the joined lists must make again), another `.engine-state` (blast.sh; the artifacts of CI do not hold it, and `merge` then says so), or job
 files judged by other versions of the property module or the per-job checks.
 
 <_jobs.json> is the job list the blast writes (blast.blastrun.ts); <durations.json> is ci/record-durations.json ({job key: seconds on a CI
@@ -171,13 +171,18 @@ def builds_options(args):
     return 'all' if builds is None else builds, file, args
 
 
+def list_sha256(format, jobs):
+    """the hash of a job list as blast.blastrun.ts makes it (writeJobList), over the entries in the order of the list"""
+    hashed = json.dumps({'format': format, 'list': jobs}, separators=(',', ':'), ensure_ascii=False)
+    return hashlib.sha256(hashed.encode()).hexdigest()
+
+
 def part_of(listing, keys, left):
     """the job list of these keys alone, as blast.blastrun.ts writes it (writeJobList) when BLAST_ONLY names them,
     and the jobs that no shard of the run has (record.py reads them)"""
     names = {job['key']: job['name'] for job in listing['jobs']}
     jobs = [job for job in listing['jobs'] if job['key'] in keys]
-    hashed = json.dumps({'format': listing['format'], 'list': jobs}, separators=(',', ':'), ensure_ascii=False)
-    return {**listing, **({'left_out': left} if left else {}), 'only': [names[k] for k in keys], 'count': len(jobs), 'jobs_sha256': hashlib.sha256(hashed.encode()).hexdigest(), 'jobs': jobs}
+    return {**listing, **({'left_out': left} if left else {}), 'only': [names[k] for k in keys], 'count': len(jobs), 'jobs_sha256': list_sha256(listing['format'], jobs), 'jobs': jobs}
 
 
 def cmd_select(args):
@@ -192,7 +197,7 @@ def cmd_select(args):
     if not mine:
         die(f'shard {index}/{count} has no job: an empty BLAST_ONLY would run them all')
     if write:
-        record = {'format': FORMAT, 'index': index, 'count': count, 'jobs': mine, 'all': sorted(jobs), 'left_out': left, 'jobs_sha256': listing.get('jobs_sha256')}
+        record = {'format': FORMAT, 'index': index, 'count': count, 'jobs': mine, 'all': list(jobs), 'left_out': left, 'jobs_sha256': listing.get('jobs_sha256')}
         with open(write, 'w') as out:
             json.dump(record, out, indent=1)
     if own_list:
@@ -283,9 +288,11 @@ def cmd_merge(args):
         stray = sorted(set(dealt) - set(first['all']))
         die(f'the shards hold {len(dealt)} jobs ({len(set(dealt))} distinct) of the {len(first["all"])} of the list: none may be missed or run twice'
             f" (missed: {', '.join(missed) or 'none'}; twice: {', '.join(twice) or 'none'}; not of the list: {', '.join(stray) or 'none'})")
-    entries, results = [], []
+    entries, results, formats = [], [], {}
     for folder, info in parts:
-        listed = load_json(os.path.join(folder, '_jobs.json'), f'the job list of {folder}')['jobs']
+        listing = load_json(os.path.join(folder, '_jobs.json'), f'the job list of {folder}')
+        listed = listing['jobs']
+        formats.setdefault(listing.get('format'), folder)
         if sorted(e['key'] for e in listed) != sorted(info['jobs']):
             die(f"{folder}: its job list ({len(listed)} jobs) is not the shard's {len(info['jobs'])} jobs")
         files = job_files(folder)
@@ -295,7 +302,17 @@ def cmd_merge(args):
             die(f"{folder} (shard {info['index']} of {info['count']}) has no result for {', '.join(gone) or 'no job'}" + (f' and holds {", ".join(stray)}, which is not its job' if stray else ''))
         entries.extend(listed)
         results.append((folder, {key: job_summary(folder, key) for key in files}))
-    unstamped = one_engine(results) if len(runs) > 1 else []
+    list_format = next(iter(formats))
+    unstamped = []
+    if len(runs) > 1:
+        if len(formats) > 1:
+            die(f"the job lists are of different formats: {', '.join(f'{name} in {folder}' for name, folder in formats.items())}")
+        # the entries that are joined are those of the list both runs were dealt from: each job's input, not only its name
+        place = {key: i for i, key in enumerate(first['all'])}
+        joined = list_sha256(list_format, sorted(entries, key=lambda e: place[e['key']]))
+        if joined != first['jobs_sha256']:
+            die(f"the job lists of the shards do not make the list they were dealt from: its hash is {str(first['jobs_sha256'])[:12]}, and that of the joined lists {joined[:12]}")
+        unstamped = one_engine(results)
     os.makedirs(out)
     rows = []
     for (folder, info), (_, jobs) in zip(parts, results):
@@ -304,7 +321,7 @@ def cmd_merge(args):
         seconds = {key: job['seconds'] for key, job in jobs.items()}
         rows.append((f"{info['index']}/{info['count']}", len(seconds), sum(seconds.values()), max(seconds, key=seconds.get), max(seconds.values())))
     entries.sort(key=lambda e: e['key'])
-    body = {'format': load_json(os.path.join(parts[0][0], '_jobs.json'), 'a job list').get('format'), 'only': None, 'count': len(entries),
+    body = {'format': list_format, 'only': None, 'count': len(entries),
             'jobs_sha256': first['jobs_sha256'], **({'left_out': left} if left else {}), 'jobs': entries}
     with open(os.path.join(out, '_jobs.json'), 'w') as f:
         json.dump(body, f, indent=1)

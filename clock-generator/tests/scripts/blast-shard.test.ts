@@ -3,6 +3,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { createHash } from 'crypto';
 import { spawnSync } from 'child_process';
 import { afterAll, describe, expect, it } from 'vitest';
 import { moduleSha256 as checksSha256 } from '../game/builds/record-job-checks';
@@ -23,9 +24,12 @@ const fresh = (kind: string) => path.join(tmp, `${kind}${count++}`);
 const SECONDS: Record<string, number> = { HUGE: 900, BIG: 400, MID1: 120, MID2: 110, S1: 30, S2: 25, S3: 20, S4: 15, S5: 10, S6: 5 };
 const key = (name: string) => `${name === 'S6' ? 'variants' : 'config'}-${name}`;
 
+/** The hash of a job list, as the blast writes it */
+const listSha256 = (format: string, list: object[]) => createHash('sha256').update(JSON.stringify({ format, list })).digest('hex');
 const listFile = (names = Object.keys(SECONDS)) => {
     const file = fresh('jobs') + '.json';
-    fs.writeFileSync(file, JSON.stringify({ format: 't1-blast-3', jobs_sha256: sha('a'), jobs: names.map(name => ({ key: key(name), group: key(name).split('-')[0], name, config_sha256: sha('c') })) }));
+    const jobs = names.map(name => ({ key: key(name), group: key(name).split('-')[0], name, config_sha256: sha('c') }));
+    fs.writeFileSync(file, JSON.stringify({ format: 't1-blast-3', jobs_sha256: listSha256('t1-blast-3', jobs), jobs }));
     return file;
 };
 const durationsFile = (seconds: Record<string, number> = SECONDS) => {
@@ -217,10 +221,10 @@ describe('the builds that are checked after the merge', () => {
         return ['--after-merge-file', file];
     };
     /** The folders of a run in `count` shards of these builds */
-    const runBuilds = (builds: string, file: string[], count: number) => Array.from({ length: count }, (_, i) => {
+    const runBuilds = (builds: string, file: string[], count: number, list = listFile()) => Array.from({ length: count }, (_, i) => {
         const dir = fresh('shard');
         fs.mkdirSync(dir);
-        const done = shard('select', listFile(), durationsFile(), `${i + 1}/${count}`, '--builds', builds, ...file, '--write', path.join(dir, '_shard.json'), '--list', path.join(dir, '_jobs.json'));
+        const done = shard('select', list, durationsFile(), `${i + 1}/${count}`, '--builds', builds, ...file, '--write', path.join(dir, '_shard.json'), '--list', path.join(dir, '_jobs.json'));
         expect(done.status, done.stderr).toBe(0);
         for (const name of done.stdout.trim().split(',')) fs.writeFileSync(path.join(dir, `${key(name)}.json`), JSON.stringify(jobFile(name)));
         return dir;
@@ -346,6 +350,31 @@ describe('the builds that are checked after the merge', () => {
         const same = merge(fresh('whole'), dirs);
         expect(same.status, same.stderr).toBe(0);
         expect(same.stdout).not.toContain('.engine-state');
+    });
+
+    it('refuses two runs when a job list has the right builds and another input or format than the list they were dealt from', () => {
+        const refused = (says: string, edit: (list: any) => void) => {
+            const dirs = twoRuns();
+            changeJson(path.join(dirs[2], '_jobs.json'), list => {
+                edit(list);
+                list.jobs_sha256 = listSha256(list.format, list.jobs);
+            });
+            const out = fresh('whole');
+            const done = merge(out, dirs);
+            expect(done.status).toBe(1);
+            expect(done.stderr).toContain(says);
+            expect(fs.existsSync(out)).toBe(false);
+        };
+        refused('do not make the list they were dealt from', list => { list.jobs[0].config_sha256 = sha('d'); });
+        refused('different formats: t1-blast-3 in', list => { list.format = 't1-blast-2'; });
+    });
+
+    it('joins two runs of a list that is not in the order of its keys', () => {
+        const list = listFile(Object.keys(SECONDS).reverse());
+        const file = leaves('HUGE');
+        const dirs = [...runBuilds('pull-request', file, 2, list), ...runBuilds('after-merge', file, 1, list)];
+        const done = merge(fresh('whole'), dirs);
+        expect(done.status, done.stderr).toBe(0);
     });
 
     it('refuses a target that exists, and leaves it as it was', () => {
