@@ -175,8 +175,8 @@ recovery. All 32 entrance clocks are stable. The backed-up exit's are stable at 
 mirroring states, every clock planned for backed-up supply fails (the subtick clock selected before, holds false,
 missed natively, 128, 128, 96 repeating against 176, the generator's own as-built repeat), and the selection recorded
 was the clock planned with the belts moving and checked on the backed-up belts (#275), the same clock the moving config
-gets, which moves 176 in every period. Since #456 the config with backpressure selects a stable clock for belts with backpressure of its
-own, every belt-fed window as long as a hand takes from the lanes at rest; recorded again in #479, it moves 176 in every
+gets, which moves 176 in every period. Since #456 the config with backpressure selects a stable clock of its own
+for belts with backpressure, every belt-fed window as long as a hand takes from the lanes at rest; recorded again in #479, it moves 176 in every
 period as well and gets back after every cut. **A moving config on
 the front exit is safe on this layout:** the input stands on the exit's output tile, so the belt is backed up in the
 game whatever the config says, and the clock made for moving belts holds exactly and has recovery at every tier. That

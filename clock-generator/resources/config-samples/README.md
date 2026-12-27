@@ -318,7 +318,7 @@ second over 18 copies, with the same machines, modules and inserters in each cop
 issue's config also has "Search for fewer wake-ups" on. What follows was recorded on that scaffold.
 
 The clock 0.9.0 selected (observed windows, 2 output swings in a row) was stable in the simulator and made 528, 544,
-544, 544, 544, 528 and 512 of its 576 a period in the game, that repeat over and over. Started in the state the game
+544, 544, 544, 528 and 512 of its 576 a period in the game, over and over. Started in the state the game
 was in (`.scratch/issue-152/` on the machine the work was done on), the simulator parted from the game at two rules,
 now in GOALS.md, "When a waiting inserter acts": an inserter whose window opens in the tick another inserter takes the
 products of the machine it puts into takes its first items a tick later, unless that other inserter's window opened in
