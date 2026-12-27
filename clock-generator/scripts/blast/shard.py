@@ -24,7 +24,7 @@ of the list. A shard's record and its job list then hold the jobs left out (`lef
 Without --builds, `merge` also joins the shards of a `pull-request` run and those of an `after-merge` run into the folder of a whole run, which
 `record write` takes. Together they must hold every job once. Runs of different engine states are refused where the folders show it: another
 job list (the hash of every job's input, which the joined lists must make again), another `.engine-state` (blast.sh; the artifacts of CI do not hold it, and `merge` then says so), or job
-files judged by other versions of the property module or the per-job checks.
+files judged by other versions of the property module or the per-job checks, or made in another mode (staged generation, explore mode).
 
 <_jobs.json> is the job list the blast writes (blast.blastrun.ts); <durations.json> is ci/record-durations.json ({job key: seconds on a CI
 runner}). Every shard job computes the whole split from the same two files and takes its part, so the shards are disjoint and together
@@ -207,13 +207,20 @@ def cmd_select(args):
 
 
 def job_summary(folder, key):
-    """what `merge` needs of a job file: its seconds, and the versions of the modules that judged it; dies when it is the result of another job"""
+    """what `merge` needs of a job file: its seconds, and what it shows of the engine state it was made under ({what: value}):
+    the versions of the modules that judged it, and the modes of the generation (key.py keys them). Dies when it is the result of another job"""
     path = os.path.join(folder, key + '.json')
     job = load_json(path, 'a job file')
     holds = f"{job.get('group')}-{job.get('name')}"
     if holds != key:
         die(f'{path} holds the result of {holds}, not of {key}')
-    return {'seconds': job.get('seconds') or 0, 'versions': {part: (job.get(part) or {}).get('module_sha256') for part in ('properties', 'checks')}}
+    shows = {f'the module version of `{part}`': job[part]['module_sha256'] for part in ('properties', 'checks') if (job.get(part) or {}).get('module_sha256')}
+    # a job that failed has no result, so it does not show the modes
+    if 'error' not in job and 'refused' not in job:
+        staged = job.get('staged')
+        shows['the staged generation'] = ' '.join(f'{field}={staged.get(field)}' for field in ('stages', 'coverage', 'policy')) if staged else 'off'
+        shows['the explore mode'] = 'on' if 'explored' in job else 'off'
+    return {'seconds': job.get('seconds') or 0, 'shows': shows}
 
 
 def one_engine(results):
@@ -221,10 +228,13 @@ def one_engine(results):
     engine states; returns the folders that hold no `.engine-state`, of which only the job files can show it"""
     seen, unstamped = {}, []
 
+    def short(value):
+        return value[:12] if len(value) == 64 else value
+
     def same(what, value, folder):
         value_there, there = seen.setdefault(what, (value, folder))
         if value_there != value:
-            die(f'{there} and {folder} are of different engine states: {what} is {str(value_there)[:12]} and {str(value)[:12]}')
+            die(f'{there} and {folder} are of different engine states: {what} is {short(value_there)} and {short(value)}')
 
     for folder, jobs in results:
         stamp = os.path.join(folder, '.engine-state')
@@ -234,9 +244,8 @@ def one_engine(results):
         else:
             unstamped.append(folder)
         for job in jobs.values():
-            for part, version in job['versions'].items():
-                if version:
-                    same(f'the module version of `{part}`', version, folder)
+            for what, value in job['shows'].items():
+                same(what, value, folder)
     return unstamped
 
 
@@ -295,6 +304,8 @@ def cmd_merge(args):
         formats.setdefault(listing.get('format'), folder)
         if sorted(e['key'] for e in listed) != sorted(info['jobs']):
             die(f"{folder}: its job list ({len(listed)} jobs) is not the shard's {len(info['jobs'])} jobs")
+        if listing.get('left_out', info.get('left_out', [])) != info.get('left_out', []):
+            die(f"{folder}: its job list says that the run left out {', '.join(listing['left_out']) or 'no job'}, and its shard record {', '.join(info.get('left_out', [])) or 'no job'}")
         files = job_files(folder)
         if files != sorted(info['jobs']):
             gone = sorted(set(info['jobs']) - set(files))
@@ -329,7 +340,7 @@ def cmd_merge(args):
         print(f'shard {part}: {n:2d} jobs, {total:7.1f} job-s; longest {longest} ({longest_s:.1f} s)')
     print(f"shard.py: joined {len(parts)} shards{f' of {len(runs)} runs' if len(runs) > 1 else ''}, {len(entries)} jobs, into {out}")
     if unstamped:
-        print(f"shard.py: no .engine-state in {', '.join(unstamped)}: that the runs are of one engine state shows only in the job list and the check versions")
+        print(f"shard.py: no .engine-state in {', '.join(unstamped)}: that the runs are of one engine state shows only in the job lists and the job files")
     if builds == 'pull-request':
         print(f"shard.py: not generated here, checked on master after the merge: {', '.join(left)}")
 

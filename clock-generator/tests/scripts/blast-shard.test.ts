@@ -322,6 +322,10 @@ describe('the builds that are checked after the merge', () => {
         const [doubled] = runBuilds('after-merge', leaves('HUGE'), 1);
         changeJson(path.join(doubled, '_jobs.json'), json => { json.jobs.push({ ...json.jobs[0], config_sha256: sha('d') }); });
         refused([one, two, doubled], "its job list (2 jobs) is not the shard's 1 jobs");
+        // a job list that says another build was left out than the shard record does
+        const [says] = runBuilds('after-merge', leaves('HUGE'), 1);
+        changeJson(path.join(says, '_jobs.json'), json => { json.left_out = ['config-HUGE']; });
+        refused([one, two, says], 'its job list says that the run left out config-HUGE, and its shard record config-BIG');
         // the result of another build under the name of this one
         const [other] = runBuilds('after-merge', leaves('HUGE'), 1);
         fs.writeFileSync(path.join(other, 'config-HUGE.json'), JSON.stringify(jobFile('BIG')));
@@ -343,6 +347,15 @@ describe('the builds that are checked after the merge', () => {
         for (const part of ['properties', 'checks']) {
             refused(rest => changeJson(path.join(rest, 'config-HUGE.json'), json => { json[part].module_sha256 = sha('b'); }), `different engine states: the module version of \`${part}\` is`);
         }
+        // the modes of the generation, which only the job file shows when CI made the other part
+        const staged = { stages: 'full', coverage: 'exhaustive', policy: 'fio-1', manifest: [], ledger: {} };
+        const edited = (edit: (json: any) => void) => (rest: string) => changeJson(path.join(rest, 'config-HUGE.json'), edit);
+        refused(edited(json => { json.staged = staged; }), 'the staged generation is off and stages=full coverage=exhaustive policy=fio-1');
+        refused(edited(json => { json.explored = { alternatives: [] }; }), 'the explore mode is off and on');
+        for (const field of ['stages', 'coverage', 'policy']) {
+            refused((_, dirs) => dirs.forEach((dir, i) => fs.readdirSync(dir).filter(file => file.startsWith('config-') || file.startsWith('variants-'))
+                .forEach(file => changeJson(path.join(dir, file), json => { json.staged = i === 2 ? { ...staged, [field]: 'other' } : staged; }))), `${field}=other`);
+        }
         const stamp = (dir: string, state: string) => fs.writeFileSync(path.join(dir, '.engine-state'), `${state}\n`);
         refused((rest, dirs) => { dirs.forEach(dir => stamp(dir, sha('a'))); stamp(rest, sha('b')); }, 'different engine states: .engine-state is aaaaaaaaaaaa and bbbbbbbbbbbb');
         const dirs = twoRuns();
@@ -350,6 +363,12 @@ describe('the builds that are checked after the merge', () => {
         const same = merge(fresh('whole'), dirs);
         expect(same.status, same.stderr).toBe(0);
         expect(same.stdout).not.toContain('.engine-state');
+        // a job that failed shows no mode
+        const failed = twoRuns();
+        fs.writeFileSync(path.join(failed[2], 'config-HUGE.json'), JSON.stringify({ group: 'config', name: 'HUGE', error: 'no clock' }));
+        failed.slice(0, 2).forEach(dir => fs.readdirSync(dir).filter(file => !file.startsWith('_')).forEach(file => changeJson(path.join(dir, file), json => { json.staged = staged; })));
+        const joined = merge(fresh('whole'), failed);
+        expect(joined.status, joined.stderr).toBe(0);
     });
 
     it('refuses two runs when a job list has the right builds and another input or format than the list they were dealt from', () => {
