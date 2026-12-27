@@ -735,8 +735,8 @@ Since 0.20.0 a car, a tank, a cargo wagon and a rocket silo are chests of mixed 
 - **A container used as a hub** (since 0.20.0). While the build warms up, an inserter that takes an item from a car, a
   tank, a wagon or a silo that the build fills waits until the container holds as much of that item as it can, not until
   it is full of every item: a wagon that machines both fill and empty, as in a smelting chain around one wagon, is full of
-  its later items only once its earlier ones have been taken. A rocket silo can end the generation: its items leave no
-  room for the one item that a machine still needs and gets only from this silo. The simulator ends it only when the
+  its later items only once its earlier ones have been taken. A rocket silo can stop the generation: its items leave no
+  room for the one item that a machine still needs and gets only from this silo. The simulator stops it only when the
   whole state of the build has come back and nothing left the silo in between. A build that is only slow goes on. The
   error names the items in the silo, the machine and the missing item.
 - **A product that leaves through a container** (since 0.20.0). Where the inserters that take the target product out of
