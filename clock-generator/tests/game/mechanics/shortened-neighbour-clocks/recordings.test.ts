@@ -39,7 +39,7 @@ test.each([
     {name: "processing-unit", file: "processing-unit-80-circuit-export-clock-controls.json", entries: ["generated-as-is", "generated-backed-up"], clock: CLOCKS["config-PROCESSING_UNIT_80_CIRCUIT_EXPORT"]},
     {name: "lithium-plate", file: "lithium-plate-80-silo-chest-clock-controls.json", entries: ["lithium-silo-selected-staged"], clock: CLOCKS["config-LITHIUM_PLATE_80_SILO_CHEST"]},
 ])("$name: the clock holds and recovers from each loss, and the controls hold this run", ({name, file, entries, clock}) => {
-    const run = recorded<{summary: NativeRunSummary; "generated-clock": {clockSha256: string}}>(name);
+    const run = recorded<{summary: NativeRunSummary; "generated-clock": Record<"clockSha256", string>}>(name);
     expect(run["generated-clock"].clockSha256).toBe(clock);
     expect(runHolds(run.summary)).toBe(true);
     for (const entry of entries) expect(controlOf(file, entry)).toMatchObject({native: run.summary, recorded: {clock_sha256: clock}});

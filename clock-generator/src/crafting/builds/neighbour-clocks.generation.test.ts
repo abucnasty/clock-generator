@@ -10,7 +10,7 @@ import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
 const tasks = requireBuilt("../../../dist/crafting/alternatives/alternatives-tasks.js") as typeof import("../alternatives/alternatives-tasks");
-const runOne = requireBuilt("../../../dist/crafting/alternatives/alternatives-run-one.js") as typeof import("../alternatives/alternatives-run-one");
+const run_one = requireBuilt("../../../dist/crafting/alternatives/alternatives-run-one.js") as typeof import("../alternatives/alternatives-run-one");
 const { EntityRouteError } = requireBuilt("../../../dist/crafting/clock/enable-control-router.js") as typeof import("../clock/enable-control-router");
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -65,8 +65,8 @@ it("does not shorten a clock that the search would not take, and goes on with th
 }, 120_000);
 
 it("logs a clock whose windows no strategy can name as dropped, and leaves the selected clock as it was", async () => {
-    const make = runOne.runAlternativeOfWithModel;
-    vi.spyOn(runOne, "runAlternativeOfWithModel").mockImplementation((...args) => {
+    const make = run_one.runAlternativeOfWithModel;
+    vi.spyOn(run_one, "runAlternativeOfWithModel").mockImplementation((...args) => {
         if (args[1].description.includes("gave one source another setting")) throw new EntityRouteError("no strategy");
         return make(...args);
     });

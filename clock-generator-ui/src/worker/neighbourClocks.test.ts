@@ -6,6 +6,7 @@ import { ConfigSchema } from 'clock-generator/browser';
 import { generate } from '@/test/coreGeneration';
 import { core_assets } from '@/test/coreWasm';
 import { withCoreBackend } from '@/test/simulationWorker';
+import type { TaskCompletedResponse } from './types';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -16,7 +17,7 @@ it.each([['another strategy', voiderSample], ['Coordinated Sources', directSampl
     'the page and the command line select the same clock next to Coordinated Sources where %s had the selected one', async (_, sample) => {
         const config = ConfigSchema.parse(JSON.parse(sample));
         const { results: [messages], selections: [page] } = await generate(config, core_assets);
-        const step = messages.find(message => (message as { taskId?: string }).taskId === 'neighbour-clocks');
+        const step = messages.find(message => (message as Partial<TaskCompletedResponse>).taskId === 'neighbour-clocks');
         expect(step).toMatchObject({ run: { alternatives: [{ id: 'coordinated_sources' }] } });
         const cli = await withCoreBackend(() => import('clock-generator/browser'), engine => {
             const { alternatives, selected_index } = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });

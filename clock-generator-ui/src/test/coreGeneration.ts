@@ -166,9 +166,6 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                 else if (response.type === 'primary-completed' || response.type === 'task-completed' || response.type === 'planned') {
                     const result: Record<string, unknown> = { ...response };
                     delete result.runId;
-                    // read by the planner alone: of the clocks of this step the page lists the one that is taken
-                    delete result.sourcesEnd;
-                    delete result.neighbours;
                     made.push(result);
                 }
             }
