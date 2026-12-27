@@ -1,6 +1,6 @@
 import path from "path";
 import fs from "fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Config } from "../../config/schema";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -39,15 +39,17 @@ const byRate = (it: Pick<Recorded, "config" | "windows" | "window_cycle_ticks">)
     return judged;
 };
 
+// off unless a test asks for it, whatever the environment of the test run says
+const judgeWholeRepeats = (on = true) => vi.stubEnv("CLOCK_ORBIT_JUDGING", on ? "1" : "0");
+beforeEach(() => { judgeWholeRepeats(false); });
 afterEach(() => vi.unstubAllEnvs());
-const judgeWholeRepeats = () => vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
 /** `byRate` with whole repeats judged: judged anew each time, since `rate_cache` holds the answers without the setting */
 const byRateOfWholeRepeats = (it: Pick<Recorded, "config" | "windows" | "window_cycle_ticks">) => {
     judgeWholeRepeats();
     try {
         return judgeSharedLanes(it.config, it.windows, it.window_cycle_ticks, quiet, { by_rate: true });
     } finally {
-        vi.unstubAllEnvs();
+        judgeWholeRepeats(false);
     }
 };
 // Two assemblers, one a copy, each with one open window a window cycle for its input. The productivity bonus and the

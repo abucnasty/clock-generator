@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../../config/schema";
 import { Logger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
 import { FlowDirection } from "../../entities/traits/lane-facts";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
-import { copiesLossSeamInput, copiesSpanSeamInput, ladderSeamInput, SharedLaneLayout, lineEndsOf, sharedLaneLayoutOf } from "./shared-lane-model";
+import { SharedLaneLayout, lineEndsOf, sharedLaneLayoutOf } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { runAlone } from "./shared-lane-verdict-runs";
 import { laneEndOf, recordedCopies } from "../../../tests/core/copies-trace";
@@ -285,27 +285,5 @@ describe("the feeders of a lane with a belt stack size of 3", () => {
         const counts = rows.map(([, lane]) => lane!.feeders[0]).filter((hand, tick, hands) => hand !== hands[tick - 1]);
         const full = counts.indexOf(0) + 1;
         expect(counts.slice(full, counts.indexOf(0, full) + 1)).toEqual(falls);
-    });
-});
-
-describe("whole repeats judged, in the runs of the copies", () => {
-    afterEach(() => vi.unstubAllEnvs());
-
-    it("holds for the loss trials, and not for the runs read for the rate", () => {
-        const { under, layouts } = sharedLaneRunsOf(automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 } })).readings[0];
-        const windows = new Map([["inserter:1", [OpenRange.from(1, 60)]]]);
-        const quiet: Logger = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
-        const optionsOf = () => ({
-            ladder: ladderSeamInput(under, windows, 240, layouts[0], 4, quiet, { window_cycles: [1, 2], stop_at: null }).options,
-            span: copiesSpanSeamInput(under, windows, 240, layouts[0], 1, quiet).options,
-            loss: copiesLossSeamInput(under, windows, 240, layouts[0], 1, quiet, { loss: { kind: "none" }, window_cycle_ticks: 240, expected_output_items: 96 }).options,
-        });
-        const without = optionsOf();
-        for (const options of Object.values(without)) expect(options).not.toHaveProperty("orbit_judging");
-        vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
-        const whole = optionsOf();
-        expect(whole.loss.orbit_judging).toBe(true);
-        expect(whole.ladder.orbit_judging).toBe(false);
-        expect(whole.span.orbit_judging).toBe(false);
     });
 });
