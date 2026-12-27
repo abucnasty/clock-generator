@@ -273,10 +273,10 @@ fn the_member_of_two_belts_of_fixture_i_gives_each_hand_the_terminal_lane_of_its
 #[test]
 fn drops_beside_an_exit_and_from_downstream_land_where_the_game_puts_them() {
     for inserter in ["beside", "downstream"] {
-        let spot = drop_spot_on(&DropTile { underground: "exit".into(), inserter: inserter.into(), tunnel_tiles: None }).unwrap();
+        let spot = drop_spot_on(&DropTile::Underground(UndergroundDropTile { underground: "exit".into(), inserter: inserter.into(), tunnel_tiles: None }), 1).unwrap();
         assert_eq!(spot - STEP, 95, "{inserter}");
     }
     for (underground, inserter, spot) in [("exit", "upstream", 77), ("entrance", "beside", 128), ("entrance", "upstream", 128), ("entrance", "downstream", 179)] {
-        assert_eq!(drop_spot_on(&DropTile { underground: underground.into(), inserter: inserter.into(), tunnel_tiles: None }), Ok(spot), "{underground} {inserter}");
+        assert_eq!(drop_spot_on(&DropTile::Underground(UndergroundDropTile { underground: underground.into(), inserter: inserter.into(), tunnel_tiles: None }), 1), Ok(spot), "{underground} {inserter}");
     }
 }

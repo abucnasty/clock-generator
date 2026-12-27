@@ -6,8 +6,10 @@ import { tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { regionLayerTaskOf } from "../alternatives/region-layer-task";
 import { taktWitnessTaskOf } from "../alternatives/takt-witness-task";
+import { ownWindowsShort } from "../explain/own-windows-short";
 import { withLongerRun } from "../explain/refused-clock";
-import { finishedClockOf, type FinishedClock, type RatedClockLoss, type SelectedClockCheck } from "../trial/selected-clock-check";
+import { buildToNameOf } from "../names/build-names";
+import { finishedClockOf, type FinishedClock, type LongerRunResult, type RatedClockLoss, type SelectedClockCheck } from "../trial/selected-clock-check";
 import { advance, continuePass, dispatchInput, eachRun, followChange, open, type CheckedRuns, type Event, type PreferenceModel, type Row, type Run, type State, type Ticket } from "./index";
 
 let sequence = 0;
@@ -102,6 +104,8 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
             ...(allowance && { allowance: { decided: allowance.decided, tried: [...allowance.tried] } }) });
     };
     let followed = 0;
+    const mark = (clock: ClockAlternative, longer_run: LongerRunResult) => withLongerRun(clock, longer_run,
+        longer_run.answer === "falls_short" ? ownWindowsShort(config, clock.rounded?.window_cycle_ticks ?? clock.result.simulation_duration.ticks, buildToNameOf(config)) : undefined);
     /**
      * Makes the checks the planner asks for before it selects a clock, and gives the runs as they left them. `confirm` makes a
      * slot's clock again with its full confirmation.
@@ -109,7 +113,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
     const settleChecks = (held: CheckedRuns<ClockAlternative>, position: (slot: number) => number,
         check: (clock: FinishedClock) => SelectedClockCheck<RatedClockLoss>, confirm: (slot: number) => ClockAlternativeRun | null): CheckedRuns<ClockAlternative> => {
         const follow = () => {
-            for (; followed < state.changes.length; followed++) held = followChange(held, state.changes[followed], withLongerRun, position);
+            for (; followed < state.changes.length; followed++) held = followChange(held, state.changes[followed], mark, position);
         };
         follow();
         for (let ticket; (ticket = state.pending.find(t => t.finished || t.try > 1)); follow()) {

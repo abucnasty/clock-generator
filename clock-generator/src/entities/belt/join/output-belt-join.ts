@@ -20,10 +20,10 @@ import { dropSpotOn, LOADER_LINE_LENGTH, ReceivingEntity, TILE_MIDDLE, UNDERGROU
  * an underground end's hood shuts.
  */
 
-/** Where a copy's output inserter puts its stacks down: the middle of its drop tile, as the distance to the line's end */
+/** Where a copy's output inserter puts its stacks down on its drop tile, as the distance to the downstream end of the line */
 export interface OutputBeltDropSpot {
     line: string;
-    /** In 1/256 tile, from the end of the drop tile: its middle, or on an underground end the spot of `dropSpotOn` */
+    /** In 1/256 tile, from the end of the line: on a straight belt beside the inserter the middle of the drop tile, else the spot of `dropSpotOn` */
     spot: number;
 }
 
@@ -106,13 +106,17 @@ export function outputBeltJoinOf(geometry: OutputBeltGeometry): OutputBeltJoin {
         const side_belt = geometry.side_belts.find(each => each.number === number) ?? geometry.side_belt;
         if (side_belt === undefined) continue;
         const sender = line(load.sender_lines?.[side_belt.lane]);
-        // the drop tile is the side belt's first tile: its middle is the rest of the line and half a tile from its end
-        drops.set(load.sender.side_belt_of_copy, { line: sender.id, spot: sender.length - side_belt.drop_tile_end + TILE_MIDDLE });
+        // the drop tile is the side belt's first tile: its spot is the rest of the line after it, and the spot from the downstream end of
+        // the tile's lane, its middle on a straight belt
+        const spot = side_belt.drop_tile === undefined ? TILE_MIDDLE : dropSpotOn(side_belt.drop_tile, side_belt.lane);
+        drops.set(load.sender.side_belt_of_copy, { line: sender.id, spot: sender.length - side_belt.drop_tile_end + spot });
     }
-    // a drop onto a straight belt from beside it lands about the tile's middle; onto an underground end, about its drop spot there
+    // a drop onto a straight belt from beside it lands about the tile's middle; onto another drop tile, about its drop spot there
     for (const drop of geometry.drops) {
-        drops.set(drop.copy, { line: line(drop.line).id, spot: drop.drop_tile === undefined ? TILE_MIDDLE : dropSpotOn(drop.drop_tile) });
-        if (drop.drop_tile?.underground === "entrance") for (const tile of bothLanes(drop.line!)) tile.entrance ??= "whole tile";
+        drops.set(drop.copy, { line: line(drop.line).id, spot: drop.drop_tile === undefined ? TILE_MIDDLE : dropSpotOn(drop.drop_tile, drop.lane) });
+        if (drop.drop_tile !== undefined && "underground" in drop.drop_tile && drop.drop_tile.underground === "entrance") {
+            for (const tile of bothLanes(drop.line!)) tile.entrance ??= "whole tile";
+        }
     }
 
     return {
