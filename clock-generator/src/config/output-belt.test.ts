@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
 import { config_paths } from "./config-paths";
-import { OutputBelt, outputBeltGeometry, outputBeltProblems, streamPhase } from "./output-belt";
+import { withConfigFormat } from "./format";
+import { withoutPastedBuild } from "./pasted-build";
+import { canonicalRate } from "./setpoint-rate";
+import { DropTile, OutputBelt, outputBeltGeometry, outputBeltProblems, streamPhase } from "./output-belt";
 import { outputBeltJoinOf } from "../entities/belt/join/output-belt-join";
 import { automationRow } from "../test-data/automation-row";
 
@@ -259,6 +262,43 @@ describe("the shape checks the derivation needs", () => {
         twice.stretches[2].points[1].splitter_input = "right";
         expect(problems(twice)).toEqual(["output_belt.stretches.2.points.1: The splitter's right input is stated twice (stretches 2 and 3). "
             + "State one stretch for each input and each output."]);
+    });
+});
+
+describe("the length of the tunnel at a drop tile", () => {
+    const at = (tile: object) => {
+        const belt = copyOf();
+        belt.stretches[1].points[1].drop_tile = tile as DropTile;
+        return belt;
+    };
+
+    it("is accepted for an entrance, from 0 on, wherever the inserter stands", () => {
+        for (const inserter of ["beside", "upstream", "downstream"]) {
+            for (const tunnel_tiles of [0, 2, 10]) expect(problems(at({ underground: "entrance", inserter, tunnel_tiles }))).toEqual([]);
+        }
+    });
+
+    it("is refused for an exit", () => {
+        expect(problems(at({ underground: "exit", inserter: "beside", tunnel_tiles: 2 }))).toEqual(["output_belt.stretches.1.points.1: "
+            + "`tunnel_tiles` is the number of tiles between an underground entrance and its exit: state it with an `underground` of \"entrance\" only."]);
+    });
+
+    it("is refused when negative or not whole", () => {
+        for (const [tunnel_tiles, words] of [[-1, "Too small: expected number to be >=0"], [2.5, "Invalid input: expected int, received number"]] as const) {
+            expect(problems(at({ underground: "entrance", inserter: "beside", tunnel_tiles }))).toEqual([`output_belt.stretches.1.points.1.drop_tile.tunnel_tiles: ${words}`]);
+        }
+    });
+
+    it("is not written into a config without it: a config that is saved, exported, shared or stored again keeps its bytes", () => {
+        const config = ConfigSchema.parse(withBelt(at({ underground: "entrance", inserter: "beside" })));
+        const text = JSON.stringify(config);
+        expect(text).toContain('"drop_tile":{"underground":"entrance","inserter":"beside"}');
+        expect(JSON.stringify(ConfigSchema.parse(JSON.parse(text)))).toBe(text);
+        const stored = withoutPastedBuild(canonicalRate(config));
+        for (const written of [canonicalRate(config), stored, withConfigFormat(config)]) {
+            expect(JSON.stringify(written.output_belt)).toBe(JSON.stringify(config.output_belt));
+            expect(JSON.stringify(written)).not.toContain("tunnel_tiles");
+        }
     });
 });
 
