@@ -84,6 +84,35 @@ describe("a belt that runs from the side into an underground entrance", () => {
         expect(pickup(build, 54).path_position).toBeUndefined();
     });
 
+    it("keeps an unknown end where an inserter drops onto the entrance, on the lane that the hood left empty", () => {
+        const build = paste(first(), behind, [arm(60, 10.5, 1.5, SOUTH), stock(61, 10.5, 2.5, "iron-plate")]);
+        expect(ends(build)[0]).toEqual(["dead_end", "unknown"]);
+        expect(pickup(build, 54).path_position).toBeUndefined();
+    });
+
+    it.each([
+        ["the lane that the hood left empty: no places", 9.5, EAST, false],
+        ["the lane that goes on: the places stay", 11.5, WEST, true],
+    ])("where an inserter drops onto the belt behind the exit, on %s", (_, x, away, placed) => {
+        // an inserter drops onto the lane across from it, which the arm at x 11 does on the left lane
+        const chest_x = x < 10 ? 8.5 : 12.5;
+        const build = paste(first(), behind, [arm(60, x, -5.5, away === EAST ? WEST : EAST), stock(61, chest_x, -5.5, "iron-plate")]);
+        expect(pickup(build, 54).path_position !== undefined).toBe(placed);
+        expect(ends(build)[0]).toEqual(["dead_end", "dead_end"]);
+    });
+
+    it("keeps the end of the lane that goes on past two side loads into a loader that removes every item", () => {
+        const second = [belt(124, 10.5, -7.5, NORTH), at(125, "turbo-underground-belt", 10.5, -8.5, { direction: EAST, type: "input" }),
+            at(126, "turbo-underground-belt", 13.5, -8.5, { direction: EAST, type: "output" }), belt(127, 14.5, -8.5, EAST),
+            at(128, "turbo-loader", 16, -8.5, { direction: EAST, type: "input" }),
+            at(129, "infinity-chest", 17.5, -8.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+            arm(56, 14.5, -9.5, SOUTH), at(57, "steel-chest", 14.5, -10.5)];
+        TAKERS[56] = 14.5;
+        const build = paste(first(), behind, second);
+        expect(ends(build)[0]).toEqual(["dead_end", "infinite"]);
+        expect(Object.keys(pickup(build, 56).path_position!)).toEqual(["2"]);
+    });
+
     it("keeps an unknown end where the way comes back to a belt before the side load", () => {
         // north through the tunnel, west, south and east again, onto belt line 100 from behind
         const back = [belt(124, 10.5, -7.5, WEST), ...Array.from({ length: 11 }, (_, i) => belt(140 + i, 9.5 - i, -7.5, WEST)),
@@ -113,7 +142,8 @@ describe("a belt that runs from the side into an underground entrance", () => {
 
     it("keeps an unknown end where a splitter follows", () => {
         const build = paste(first(), behind, [at(124, "turbo-splitter", 11, -7.5, { direction: NORTH })]);
-        expect(ends(build)[0]).toEqual(["unknown", "unknown"]);
+        // the hood ends the lane that it holds back, whatever follows
+        expect(ends(build)[0]).toEqual(["dead_end", "unknown"]);
     });
 
     it("gives no places where the lanes hold two items, one of which goes on on the lane of the other", () => {

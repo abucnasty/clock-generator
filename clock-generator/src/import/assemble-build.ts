@@ -20,7 +20,7 @@ import { modeledFluidProducts } from '../config/setpoint-refusal';
 import { flowsOf } from './flows';
 import { decodedItemRef, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
-import { foldedLaneTiesOf, laneAtHeadOf, pathPositionsOf, pickupPathOf, type PlaceOnPath, type Based, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
+import { laneAtHeadOf, laneEndsAtHeadOf, pathPositionsOf, type PlaceOnPath, type Based, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
@@ -35,7 +35,7 @@ import { throttlesOf } from './throttles';
 import { withSlotsBehindRedBarBlocked } from './wagon-red-bar';
 import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
-import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, leftOutDrillsOf, notClockedOf, own, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
+import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, leftOutDrillsOf, notClockedOf, own, pickupPlacesOf, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
@@ -191,6 +191,8 @@ export function assemble(
     });
 
     // ------------------------------------------------ belts (d): each id is one physical line (the merge below is of that one line)
+    const { paths, folded_ties } = (inputs.setpoint?.copies ?? 1) > 1 ? { paths: new Map<number, PlaceOnPath>(), folded_ties: new Set<number>() }
+        : pickupPlacesOf(world, geometry, ids.belts, flows.drills.map(d => d.target.entity_number), cut?.removed_belt_pieces ?? new Set());
     const beltRow = (b: BeltId): BeltConfig => {
         const lines = b.lines.map((n) => line_of.get(n)).filter((l): l is NonNullable<typeof l> => l !== undefined);
         const first = line_of.get(b.first_line) ?? lines[0];
@@ -210,7 +212,9 @@ export function assemble(
                 if (Number.isFinite(supply) && supply > 0) out.supply_rate = supply;
             }
             if (pickups.length > 0 && !asked) {
-                out.lane_end = { kind: line === null ? "unknown" : mergedOf(pickups.map((p) => p.lane_ends[line - 1].value), "unknown") };
+                // a lane that no pickup reaches was held back by a hood before the first of them
+                const lane_ends = line === null ? [] : pickups.flatMap(p => laneEndsAtHeadOf(p, paths.get(p.piece))[line - 1]?.value ?? []);
+                out.lane_end = { kind: line === null ? "unknown" : lane_ends.length === 0 ? "dead_end" : mergedOf(lane_ends, "unknown") };
             }
             if (line !== null) {
                 const values = lines.map(l => {
@@ -289,21 +293,6 @@ export function assemble(
     }
 
     // ------------------------------------------------ inserters (b, e)
-    const paths = new Map<number, PlaceOnPath>();
-    const folded_ties = new Set<number>();
-    if ((inputs.setpoint?.copies ?? 1) <= 1) {
-        for (const line of geometry.lines) {
-            if (line.pickups.length === 0) continue;
-            const lanes = ids.belts.find(belt => belt.lines.includes(line.first))?.lanes;
-            const path = pickupPathOf(world, line, sameItem(lanes?.[0]?.ingredient, lanes?.[1]?.ingredient));
-            if (path !== null) {
-                for (const { piece } of line.pickups) paths.set(piece, path.get(piece)!);
-            } else {
-                const pickups = geometry.pickups.filter(pickup => line_of_piece.get(pickup.piece) === line.first);
-                for (const inserter of foldedLaneTiesOf(world, line, pickups, geometry.copy_offset.value)) folded_ties.add(inserter);
-            }
-        }
-    }
     const splitter_feeds = splitterFeedsOf(world, geometry, flows.drop_hands, ids.belts, kept_inserters, entity_of);
     const inserterRow = (i: InserterId, notes: Notes): InserterConfig => {
         const e = entity_of.get(i.entity_number)!;
@@ -452,9 +441,11 @@ export function assemble(
                 // a lane that a throttle empties has no end to note: it is asked its rate or, for a by-product, has an infinite end
                 for (const lane of [1, 2] as const) {
                     if (asksRate(n, lane)) continue;
-                    const { basis, value } = p.lane_ends[lane - 1];
+                    const place = paths.get(p.piece), end = laneEndsAtHeadOf(p, place)[lane - 1];
+                    if (end === null) continue;
+                    const { basis, value } = end;
                     const cut_end = cut !== undefined && value === "dead_end" && basis === "game"
-                        && hasRemovedDownstreamActorOnEdgeEnd(world, world.piece(p.piece)!, lane, cut.removed_belt_pieces);
+                        && hasRemovedDownstreamActorOnEdgeEnd(world, world.piece(p.piece)!, place?.lanes[lane - 1] ?? lane, cut.removed_belt_pieces);
                     notes.based(cut_end ? "default" : basis, "lane-end", n, lane);
                 }
             }

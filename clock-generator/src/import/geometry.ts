@@ -609,6 +609,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         return proven;
     };
 
+    const dropped_onto = new Set(drops.map(d => d.piece));
     const lines: BeltLine[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([root, members]) => {
         members.sort(byNumber);
         const pieces = members.map((n) => world.piece(n)!);
@@ -616,7 +617,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         const line_pickups: LinePickupPiece[] = pieces
             .filter((p) => pickup_pieces.has(p.entity_number))
             .map((p) => {
-                const ended = laneEnds(world, read, data, p);
+                const ended = laneEnds(world, read, data, p, dropped_onto);
                 const way = pickupWay(world, p);
                 return {
                     piece: p.entity_number,

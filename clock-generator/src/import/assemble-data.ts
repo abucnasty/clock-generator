@@ -5,8 +5,8 @@ import type { BlueprintEntityRead, FilterRead } from './blueprint-entities';
 import { burnerFuelsOf } from './burner-fuels';
 import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
-import { hoodLoadOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from './geometry-paths';
-import type { BuildIds, IdsData } from './ids';
+import { foldedLaneTiesOf, hoodLoadOf, pickupPathOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type Landing, type PickupProblem, type PlaceOnPath } from './geometry-paths';
+import type { BeltId, BuildIds, IdsData } from './ids';
 import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutLeftOutDrill, LayoutNotClocked, LeftOutDrillCode, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
 import { isPleaseCheck } from './outcome';
 import type { Places } from './question-layout';
@@ -513,6 +513,32 @@ export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
     /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
     whole_dead_ends: ReadonlySet<string>;
 };
+
+
+/**
+ * The place of each pickup piece on the path of its belt, and the inserters whose places collide where a belt has none. In a
+ * section, what the cut removed may have brought items to a piece, so such a piece counts as one that something drops onto.
+ */
+export function pickupPlacesOf(world: BuildWorld, geometry: BuildGeometry, belts: readonly BeltId[], drill_targets: readonly number[],
+    removed_belt_pieces: ReadonlySet<number>): { paths: Map<number, PlaceOnPath>; folded_ties: Set<number> } {
+    const paths = new Map<number, PlaceOnPath>();
+    const folded_ties = new Set<number>();
+    const landings: Landing[] = [...geometry.drops.map(({ piece, line }) => ({ piece, line: line.value })),
+        ...[...drill_targets, ...removed_belt_pieces].map(piece => ({ piece, line: null }))];
+    for (const line of geometry.lines) {
+        if (line.pickups.length === 0) continue;
+        const lanes = belts.find(belt => belt.lines.includes(line.first))?.lanes;
+        const path = pickupPathOf(world, line, { same_item: sameItem(lanes?.[0]?.ingredient, lanes?.[1]?.ingredient), landings });
+        if (path !== null) {
+            for (const { piece } of line.pickups) paths.set(piece, path.get(piece)!);
+            continue;
+        }
+        const pieces = new Set(line.pieces);
+        const pickups = geometry.pickups.filter(pickup => pieces.has(pickup.piece));
+        for (const inserter of foldedLaneTiesOf(world, line, pickups, geometry.copy_offset.value)) folded_ties.add(inserter);
+    }
+    return { paths, folded_ties };
+}
 
 
 /** A cut leaves an edge end of a pickup's lane unproved when an arm it removed touches the lane's path to that end. */

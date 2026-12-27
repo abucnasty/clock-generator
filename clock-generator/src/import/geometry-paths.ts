@@ -457,11 +457,15 @@ function nextPiece(world: BuildWorld, piece: BeltPiece): BeltPiece | null {
 type HoodLoad = { passing: 1 | 2; landing: 1 | 2 };
 
 
-/** The hood holds one lane of `from` back; the other one lands on a lane of `entrance`. Null for any other way on, and where something else runs into the entrance */
-export function hoodLoadOf(world: BuildWorld, from: BeltPiece, entrance: BeltPiece): HoodLoad | null {
+/**
+ * The hood holds one lane of `from` back; the other one lands on a lane of `entrance`. Null for any other way on, and where
+ * something else brings items to the entrance: another belt, or a drop (`dropped_onto`, the pieces that something drops onto)
+ */
+export function hoodLoadOf(world: BuildWorld, from: BeltPiece, entrance: BeltPiece, dropped_onto: ReadonlySet<number> = new Set()): HoodLoad | null {
     const load = from.side_loads.length === 1 ? from.side_loads[0] : undefined;
     if (load?.receiver !== entrance.entity_number || load.mark !== null || load.passing.length !== 1
-        || entrance.kind !== "underground" || entrance.end !== "input" || hasOtherInput(world, entrance, from)) return null;
+        || entrance.kind !== "underground" || entrance.end !== "input" || hasOtherInput(world, entrance, from)
+        || dropped_onto.has(entrance.entity_number)) return null;
     return { passing: load.passing[0], landing: load.lane };
 }
 
@@ -474,15 +478,36 @@ export function hoodLoadOf(world: BuildWorld, from: BeltPiece, entrance: BeltPie
 export type PlaceOnPath = { midpoints: [number | null, number | null]; lanes: [1 | 2, 1 | 2] };
 
 
+/** Where something puts items on a belt: the piece, and its lane, null where that is not known */
+export type Landing = { piece: number; line: number | null };
+
+
 /**
  * The place of each piece of a line on its one belt path, which may run from the side into an underground entrance; null
  * where there is no one path. Behind a hood the items may lie on the lane of the other number. The belt's row names one
- * item for each number, so such a path counts only where both lanes hold the `same_item`.
+ * item for each number, so such a path counts only where both lanes hold the `same_item`. Nor does it count where one of
+ * the `landings` fills the lane that the hood left empty.
  */
-export function pickupPathOf(world: BuildWorld, line: BeltLine, same_item = true): Map<number, PlaceOnPath> | null {
-    const places = placesOnPath(world, line.pieces, { follow_hoods: true });
-    const renumbered = places !== null && line.pickups.some(({ piece }) => places.get(piece)!.lanes[0] !== 1);
-    return renumbered && !same_item ? null : places;
+export function pickupPathOf(world: BuildWorld, line: BeltLine, { same_item = true, landings = [] }: { same_item?: boolean; landings?: readonly Landing[] } = {}): Map<number, PlaceOnPath> | null {
+    const places = placesOnPath(world, line.pieces, { hood_drops: new Set(landings.map(({ piece }) => piece)) });
+    if (places === null) return null;
+    if (!same_item && line.pickups.some(({ piece }) => places.get(piece)!.lanes[0] !== 1)) return null;
+    const refilled = landings.some(landing => {
+        const place = places.get(landing.piece);
+        return place !== undefined && place.midpoints.some((midpoint, index) => midpoint === null && (landing.line === null || landing.line === place.lanes[index]));
+    });
+    return refilled ? null : places;
+}
+
+
+/**
+ * The end of each lane of a pickup's line, by the lane's number at the head of the path. The lane that a hood held back
+ * before the pickup says nothing of the pickup's own piece: null.
+ */
+export function laneEndsAtHeadOf(pickup: LinePickupPiece, place: PlaceOnPath | undefined): [Based<LaneEnd> | null, Based<LaneEnd> | null] {
+    if (place === undefined) return pickup.lane_ends;
+    const endOf = (index: 0 | 1) => place.midpoints[index] === null ? null : pickup.lane_ends[place.lanes[index] - 1];
+    return [endOf(0), endOf(1)];
 }
 
 
@@ -509,19 +534,20 @@ export function beltPathOf(
     options: { allow_tail_side_load?: boolean; reject_splitter_output?: boolean } = {},
 ): Map<number, [number, number]> | null {
     const places = placesOnPath(world, piece_numbers, options);
-    // without `follow_hoods` no lane is held back
+    // without `hood_drops` no side load is followed, so no lane is held back
     return places && new Map([...places].map(([piece, { midpoints }]) => [piece, midpoints as [number, number]]));
 }
 
 
+/** The places on the one path of the pieces. With `hood_drops`, the pieces that something drops onto, the path may run from the side into an entrance */
 function placesOnPath(
     world: BuildWorld,
     piece_numbers: readonly number[],
-    { allow_tail_side_load = false, reject_splitter_output = false, follow_hoods = false }: { allow_tail_side_load?: boolean; reject_splitter_output?: boolean; follow_hoods?: boolean },
+    { allow_tail_side_load = false, reject_splitter_output = false, hood_drops }: { allow_tail_side_load?: boolean; reject_splitter_output?: boolean; hood_drops?: ReadonlySet<number> },
 ): Map<number, PlaceOnPath> | null {
     const members = new Set(piece_numbers);
     const heads: BeltPiece[] = [];
-    const followed = (from: BeltPiece, to: BeltPiece) => follow_hoods ? hoodLoadOf(world, from, to) : null;
+    const followed = (from: BeltPiece, to: BeltPiece) => hood_drops === undefined ? null : hoodLoadOf(world, from, to, hood_drops);
     for (const number of members) {
         const piece = world.piece(number);
         if (!piece || piece.kind === "splitter") return null;
@@ -641,9 +667,10 @@ export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, Bluepri
 /**
  * The end of each lane of the line a pickup piece belongs to, followed downstream over the whole blueprint. A lane that
  * stops at the blueprint's edge or at an unpaired underground entrance is a dead end with basis game (R081/R082). `seen`
- * holds the pieces already followed, so that a loop is found across a side load too.
+ * holds the pieces already followed, so that a loop is found across a side load too, and `dropped_onto` the pieces that an
+ * inserter drops onto.
  */
-export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, pickup: BeltPiece, seen = new Set<number>()): EndCase {
+export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, pickup: BeltPiece, dropped_onto: ReadonlySet<number>, seen = new Set<number>()): EndCase {
     let piece: BeltPiece | undefined = pickup;
     while (true) {
         if (!beltPiece(piece)) return both("unknown", "unread");
@@ -674,8 +701,8 @@ export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintE
                 // followed past an entrance that nothing else runs into
                 const downstream = next.direction === (piece.direction + 4) % 16 ? 2 : 1;
                 const blocked = next.end === "input" ? downstream : 3 - downstream;
-                const hood = hoodLoadOf(world, piece, next);
-                const on = hood === null ? both("unknown", "game") : laneEnds(world, read, data, next, seen);
+                const hood = hoodLoadOf(world, piece, next, dropped_onto);
+                const on = hood === null ? both("unknown", "game") : laneEnds(world, read, data, next, dropped_onto, seen);
                 const landing = (hood?.landing ?? 1) - 1;
                 const ends: [LaneEnd, LaneEnd] = [on.ends[landing], on.ends[landing]];
                 const bases: [Basis, Basis] = [on.bases[landing], on.bases[landing]];
