@@ -349,6 +349,16 @@ describe('a car that a filtered inserter from an infinity chest fills', () => {
         expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, undefined, form.inserters)).toEqual([fixtureItem('iron-plate')]);
     });
 
+    it('passes them on through a second car, also where the two cars are a ring, and not into a car without a slot for them', () => {
+        const form = chain({}), supplyOf = (id: number) => sourceItemsOf({ type: 'chest', id }, form.machines, form.belts, form.chests, undefined, form.inserters);
+        expect(supplyOf(3)).toEqual([fixtureItem('iron-plate')]);
+        form.inserters.push({ ...form.inserters[1], id: 3, _uuid: 'inserter-3', source: { type: 'chest', id: 3 }, sink: { type: 'chest', id: 2 } });
+        expect([2, 3].map(supplyOf)).toEqual([[fixtureItem('iron-plate')], [fixtureItem('iron-plate')]]);
+        form.inserters.pop();
+        form.chests[1] = containerChest(2, ChestType.CAR, { slot_filters: Array.from({ length: 80 }, (_, k) => ({ slot: k + 1, blocked: true as const })) });
+        expect(supplyOf(3)).toEqual([]);
+    });
+
     it('passes on only the plates of an empty blacklist, which skips none', () => {
         const form = chain({ filter_mode: 'blacklist', filters: [] } as Partial<InserterFormData>);
         expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, undefined, form.inserters)).toEqual([fixtureItem('iron-plate')]);

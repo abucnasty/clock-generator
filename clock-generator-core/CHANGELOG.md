@@ -107,6 +107,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- build: an inserter without filters from a car, tank, wagon or silo also brings what is put into it, not only what it holds at the start; a rocket silo's ingredient that comes this way is refused
 - contracts: refuse `go_on_at` with `orbit_judging`, whose whole repeat can put several ends at one tick
 - contracts: `go_on_at` may also ask a run after its recorded window cycles, up to the last tick of the repeat; such a run no longer gives an error
 - planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them

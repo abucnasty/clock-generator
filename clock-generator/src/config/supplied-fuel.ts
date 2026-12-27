@@ -3,7 +3,6 @@ import { type ItemRef } from "../data/item-ref";
 import { itemRef } from "../data/item-ref";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { Chest } from "../entities/chest/chest";
-import { itemsPutInto } from "../entities/chest/items-put-into";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { BurnerEnergySource } from "../entities/machine/fuel/energy-source";
 import { modelledBurnerOf } from "../entities/traits/energy";
@@ -64,14 +63,12 @@ export function fuelReachesMachine(config: SupplyConfig, machine: number, item: 
         } else {
             let container: Chest;
             try {
-                const allowed = itemsPutInto(config, chest.id, { machineOutputs, beltItems, minedItem });
-                container = Chest.fromConfig(chest, allowed);
+                container = Chest.fromConfig(chest);
             } catch {
                 // A partially edited chest can lack valid slots or data. Its builder diagnoses it.
                 return false;
             }
             if (!container.acceptsItem(item) || (Chest.isRocketSilo(container) && container.toInput(item))) return false;
-            if (!inserter.filters?.length && !container.getItemFilters().some(entry => sameItem(entry, item))) return false;
             if (chest.contents?.some(content => sameItem(content.item, item) && content.count > 0)) return true;
         }
         visited.add(chest.id);

@@ -285,8 +285,8 @@ export const ItemCountConfigSchema = z.object({
 
 
 /**
- * A rocket silo as a chest. It takes any item into its rocket inventory, as far as the rocket lifts its weight, and its
- * recipe's ingredients into its input slots, up to the automated insertion limit. No craft is run.
+ * A rocket silo as a chest. It takes items into its rocket inventory, as far as the rocket lifts their weight. A build
+ * that puts its recipe's ingredients into its input slots is refused. No craft is run.
  */
 export const RocketSiloConfigSchema = z.object({
     type: z.literal(ChestType.ROCKET_SILO).describe("A rocket silo, used as a chest."),
