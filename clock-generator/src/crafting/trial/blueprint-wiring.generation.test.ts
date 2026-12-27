@@ -1,15 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConfigSchema } from "../../config/schema";
 import { itemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { generateClockAlternatives } from "../alternatives/alternatives";
+import { phaseShiftedBatchClock } from "../candidates/phase-shifted-batch";
+import { pitchPickupsClock } from "../candidates/pitch-pickups";
 import { verificationPlanningConfigOf } from "../candidates/round-robin-polling-primitive-policy";
+import { timeStudyWindowsClock } from "../candidates/time-study-windows";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { windowMap } from "../installation";
 import { clockOfPlan, exportClock } from "../plan/unclocked-run";
-import { unclockedRun } from "../plan/unclocked-run-build";
+import * as build from "../plan/unclocked-run-build";
 import { fractionalSwingsOf, trial_wiring, type TrialConfig } from "../plan/unclocked-run-types";
-import { withExportedWiring } from "./trial-core";
+import { deciderBuildOrderOf, withExportedWiring } from "./trial-core";
 import { longRunOfFreeRunningBuild } from "./trial-long-run";
 
 const ORE = "inserter:5", PLATES = "inserter:6";
@@ -30,9 +33,20 @@ const config = ConfigSchema.parse({
         { ...stack(chest(2), chest(1)), prototype: "inserter", quality: "normal", stack_size: 1 }],
 });
 
+/** The two furnaces and the silo with a drill in place of the inserters that fill it */
+const with_drill = ConfigSchema.parse({ ...config, chests: config.chests!.slice(0, 1), inserters: config.inserters.slice(0, 4),
+    drills: { configs: [{ id: 5, type: "big-mining-drill", mined_item_name: itemRef("iron-ore"), speed_bonus: 17.5, productivity: 80000, target: chest(1) }] } });
+
+/** With two output swings for each output cycle, which leaves every search below a swing to move */
+const two_swings = ConfigSchema.parse({ ...config, overrides: { terminal_swing_count: 2 } });
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
 describe("a clock is checked with the wiring of its blueprint", () => {
     it.each<[string, string[]]>([["after", [ORE, PLATES]], ["before", [PLATES, ORE]]])("an inserter outside the plan with the windows of a planned one, listed %s it", (_, order) => {
-        const plan = unclockedRun(config, { logger: quiet });
+        const plan = build.unclockedRun(config, { logger: quiet });
         const planned = clockOfPlan(plan);
         const all_open = [OpenRange.from(0, plan.run.duration.ticks - 1)];
         const windows = new Map<string, OpenRange[]>([...order.map(id => [id, all_open] as const), ...Array.from(planned.windows).filter(([id]) => !order.includes(id))]);
@@ -41,6 +55,46 @@ describe("a clock is checked with the wiring of its blueprint", () => {
         expect(Array.from(wired).sort()).toEqual(schedule.inserter_combinators.flatMap(it => it.inserter_ids.map(id => `inserter:${id}`)).sort());
         expect(wired.has(ORE)).toBe(true);
         expect(wired.has(PLATES)).toBe(false);
+    });
+
+    it.each([["after", ["inserter:2", "inserter:1", "drill:5"]], ["before", ["drill:5", "inserter:2", "inserter:1"]]])("a drill with the windows of planned inserters, listed %s them, has a combinator of its own", (_, order) => {
+        const plan = build.unclockedRun(with_drill, { logger: quiet });
+        const planned = clockOfPlan(plan);
+        const shared = planned.windows.get("inserter:1")!;
+        const windows = new Map<string, OpenRange[]>([...order.map(id => [id, shared] as const), ...Array.from(planned.windows).filter(([id]) => !order.includes(id))]);
+        const { schedule } = exportClock(plan, planned, windows);
+        const groups = schedule.inserter_combinators.map(it => it.inserter_ids.slice().sort());
+        expect(groups).toContainEqual([1, 2]);
+        const wired = (plan.config as TrialConfig)[trial_wiring]!.resolve(windows, new Map());
+        const checked = wired === undefined ? Array.from(windows.keys()) : Array.from(wired);
+        expect(checked.filter(id => id.startsWith("inserter:")).sort()).toEqual(groups.flat().map(id => `inserter:${id}`).sort());
+        const place = deciderBuildOrderOf(plan.config, windows, plan.run.duration.ticks);
+        expect(place["drill:5"]).not.toBe(place["inserter:1"]);
+    });
+
+    it("an inserter without a combinator does not change the order that the others are built in", () => {
+        const plan = build.unclockedRun(config, { logger: quiet });
+        const planned = clockOfPlan(plan);
+        const first = [OpenRange.from(0, 9)], windows = new Map([[PLATES, first], ["inserter:1", first], ["inserter:3", [OpenRange.from(0, 20)]],
+            ["inserter:2", [OpenRange.from(30, 39)]], ["inserter:4", [OpenRange.from(40, 60)]], [ORE, [OpenRange.from(50, 90)]]]);
+        const { schedule } = exportClock(plan, planned, windows);
+        const in_blueprint = schedule.inserter_combinators.slice().sort((a, b) => a.entity_number - b.entity_number).map(it => it.inserter_ids.map(id => `inserter:${id}`));
+        const place = deciderBuildOrderOf(plan.config, windows, plan.run.duration.ticks);
+        const in_check = Object.keys(place).filter(id => id !== PLATES).sort((a, b) => place[a] - place[b]).map(id => [id]);
+        expect(in_check).toEqual(in_blueprint);
+    });
+
+    it.each([
+        ["Pitch Pickups", () => pitchPickupsClock(two_swings, { logger: quiet })],
+        ["Phase-Shifted Batch", () => phaseShiftedBatchClock(two_swings, { logger: quiet })],
+        ["Time-Study Windows", () => timeStudyWindowsClock(two_swings, { logger: quiet }, "always")],
+        ["Time-Study Windows with a moved output swing", () => timeStudyWindowsClock(two_swings, { logger: quiet }, "moved_output_swing")],
+    ])("%s tries its windows with the inserter of the plates always enabled", (_, make) => {
+        const runs = vi.spyOn(build, "runBuild");
+        make();
+        const controls = runs.mock.calls.map(([{ inserters }]) => inserters.map(it => it.overrides?.enable_control?.mode)).filter(it => it.includes("CLOCKED"));
+        expect(controls.length).toBeGreaterThan(0);
+        expect(controls.filter(it => it[5] !== "ALWAYS")).toHaveLength(0);
     });
 
     it("holds exactly the clocks that make their output on their blueprint's wiring", () => {
