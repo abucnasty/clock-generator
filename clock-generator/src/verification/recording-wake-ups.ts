@@ -3,7 +3,7 @@ import type { Config } from "../config";
 import { WakeListener, wakeUps } from "../crafting/wake-ups/wake-ups";
 import { returnTicksOf, WakeUps, WatchedMachine, WatchingInserter } from "../crafting/wake-ups/wake-ups-types";
 import { TrueStartStanding, trueStartStandingOf } from "../crafting/rule-calls/true-start-standing";
-import { Entity, EntityId, handSizeFor } from "../entities";
+import { Entity, EntityId, handSizeFor, Inserter } from "../entities";
 import { beltLinesOf } from "../crafting/wake-ups/belt-lines";
 import { containersAtEnds } from "../crafting/wake-ups/inserter-counters";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
@@ -33,6 +33,17 @@ export interface RecordingWakeUps extends WakeUps {
     machine_standings: { machine_id: string; standing: TrueStartStanding | "simulator" | "ingredients" | "finishes" }[];
 }
 
+/**
+ * What a hand of the inserter holds of a recorded item, whose quality is not known: the most over the qualities the config lets it carry. They
+ * differ only where the inserter puts them on belt lanes of different stack sizes.
+ */
+function recordedHandSizeOf(inserter: Inserter): (item: ItemRef) => number {
+    return ({ name }) => {
+        const sizes = Array.from(inserter.hand_sizes ?? []).flatMap(([item, size]) => item.name === name ? [size] : []);
+        return sizes.length === 0 ? handSizeFor(inserter, itemRef(name)) : Math.max(...sizes);
+    };
+}
+
 export function wakeUpsOfRecording(
     recording: Recording,
     match?: EntityMatch,
@@ -43,12 +54,15 @@ export function wakeUpsOfRecording(
 ): RecordingWakeUps {
     const registry = match === undefined || config === undefined ? null : createEntityRegistryFromConfig(structuredClone(config));
     const configured = registry === null ? [] : registry.getAll().filter(Entity.isInserter);
-    // the belt lines each inserter at the side of a straight belt takes from, whose takes are read off the recorded hands
-    const belt_lines = registry === null ? new Map() : beltLinesOf(registry);
+    // the belt lines each inserter takes from, whose takes are read off the recorded hands of the inserters matched: a take by
+    // another inserter, or a drop that starts the belt, is not known here. A recording names what a hand holds without its quality,
+    // so the lanes are compared without it too
+    const belt_lines = new Map([...registry === null ? [] : beltLinesOf(registry)].map(([id, lines]) =>
+        [id, lines.map(line => ({ ...line, item: line.item && itemRef(line.item.name) }))] as const));
     const containers = new Map(configured.map(inserter => [inserter.entity_id.id, containersAtEnds(registry!, inserter)] as const));
     const return_ticks = new Map(configured.map(inserter => [inserter.entity_id.id, returnTicksOf(inserter.animation.rotation.ticks)] as const));
     // the rule "kept-lists" reads the hands and the outputs: a hand holds what the config gives it, else what the game recorded
-    const hand_sizes = new Map(configured.map(inserter => [inserter.entity_id.id, (item: ItemRef) => handSizeFor(inserter, item)] as const));
+    const hand_sizes = new Map(configured.map(inserter => [inserter.entity_id.id, recordedHandSizeOf(inserter)] as const));
     const machine_standings: RecordingWakeUps["machine_standings"] = [];
     const machines: WatchedMachine[] = recording.machines.flatMap(machine => {
         const machine_id = recordedMachineId(machine.id, match);

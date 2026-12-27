@@ -302,7 +302,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
             expect(clock.metered_input_windows?.[`inserter:${id}`]?.kind, `inserter ${id}`).toBe("bounded");
         }
         expect(wakeUpsOf(clock)).toBe(690);
-        expect(wakeUpsOf(compose({ open_inputs: true, inputs: it => ({ ...it, proposals: [] }) }).selected.result)).toBe(1380);
+        expect(wakeUpsOf(compose({ open_inputs: true, inputs: it => ({ ...it, proposals: [] }) }).selected.result)).toBe(1500);
         checkScienceExport(configuration, clock, [...SCIENCE_OUTPUTS, ...BELT_INPUTS]);
     });
 
@@ -318,7 +318,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
         expect(wakeUpsOf(clock)).toBe(860);
         const shared = unstaggered().selected.result;
         for (const id of BELT_INPUTS) expect(intervalOf(shared, id), `inserter ${id}`).toEqual(intervalOf(shared, 2));
-        expect(wakeUpsOf(shared)).toBe(910);
+        expect(wakeUpsOf(shared)).toBe(950);
     });
 
     const inputs = (alter: (ranges: Ranges) => Ranges) => (it: Proposed) => ({ ...it, proposals: it.proposals.slice(0, 1).map(proposal => ({ ...proposal,
