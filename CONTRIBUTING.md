@@ -19,7 +19,7 @@ does for the user, the person generating clocks:
 | `feature` | adds, changes or removes something the user can do or see, samples included | Added, Changed, Removed |
 | `fix` | makes a result the user sees right where it was wrong | Fixed |
 | `perf` | keeps the results and makes them faster or smaller | Changed |
-| `refactor` | keeps the results and changes the code: a zero-change blast | none |
+| `refactor` | keeps the results and changes the code: shown by `ci: Rec summary` or a zero-change blast | none |
 | `test` | adds or changes tests, fixtures or game coverage only | none |
 | `docs` | changes documentation only | none |
 | `chore` | changes tooling, CI or scripts: nothing the user sees | none |
@@ -58,10 +58,16 @@ The slots that carry a rule:
   does for the user, or what was wrong. When only contributors notice the change, say what they notice, or that nobody
   notices anything. Then say how it was and how it is: "Previously ... Now ...". Add a sketch only when it shows more than
   the sentences. What else a reviewer needs goes below in a `<details>` block.
-- **Blast**: `zero-change`, `<N> jobs moved` with the jobs listed, `selective: <jobs>`, or `not run: <reason>`. The
-  Blast column of [Choose checks for the change](#choose-checks-for-the-change) says when one is needed; where it says
-  not needed, write `not run:` and the row. A pull request that says behavior is unchanged shows a zero-change blast:
-  CI cannot prove that.
+- **Blast**: `ci: Rec summary`, `zero-change`, `<N> jobs moved` with the jobs listed, `selective: <jobs>`, or
+  `not run: <reason>`. The Blast column of [Choose checks for the change](#choose-checks-for-the-change) says when one is
+  needed; where it says not needed, write `not run:` and the row. A pull request that says behavior is unchanged shows it
+  with `ci: Rec summary` or with a zero-change blast of its own.
+  - `ci: Rec summary` says that this check passed and that the pull request changes no file of
+    [the record](#the-record-of-the-blast-jobs). It proves that every recorded build still gives the same clocks and results.
+  - It does not prove anything about a build that is not in the record, about the text in an exported blueprint, or about
+    the time that Generate takes. A blast of your own, compared with `blast.sh compare`, also counts the clocks whose
+    text alone changed. The check generates nothing on a pull request that changes documentation only, and does not run on
+    one into a branch other than `master` or `prod`.
 - **Evidence**: the best there is: a game recording that agrees with the simulator, the test that failed and now passes,
   the jobs the blast moved, a screenshot of the UI right after the sentence it shows. Give each result as a sentence with
   its comparison: "after 62 ticks the chest has 94 scrap, previously 61". Write `factorio: not run` when no game ran: a
@@ -254,7 +260,7 @@ Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/e
 - **Non-owned and persisted names:** Never rename external APIs, library/DOM/Node/React/MUI/CSS option keys, wire/JSON/Lua/Sidecar/N-API/WASM boundaries, worker messages, or persisted configuration, record, export, share-link, or browser-storage keys without a dedicated migration. Exact boundary exemptions live in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
 - **File length:** Keep non-test, non-generated source files at or under 800 lines.
 - **Comments:** Explain reasons, game facts, or caller contracts; keep exported API docstrings short; delete restatements. Put history (issue or PR numbers, versions, dates, "used to" / "now" changelog narration, retired terms) in commits, PR bodies, `MOVES.md`, or docs rather than code comments.
-- **Helpers and dependencies:** Replace hand-rolled utilities in this order: platform built-ins first, then an existing dependency (`zod`, `fp-ts`, React, MUI), then one small well-known library. Measure bundle size and use an exact version pin for any new engine runtime dependency; run a zero-change blast for any replacement that could change generation or simulation results.
+- **Helpers and dependencies:** Replace hand-rolled utilities in this order: platform built-ins first, then an existing dependency (`zod`, `fp-ts`, React, MUI), then one small well-known library. Measure bundle size and use an exact version pin for any new engine runtime dependency; show unchanged results (`ci: Rec summary` or a zero-change blast) for any replacement that could change generation or simulation results.
 - **Strategy names:** Name strategies after genuine practices supported by sources read (citing only read sources); keep established Factorio terms (for example, subtick clock); otherwise use plain language.
 
 ## Reuse shared UI components
@@ -275,7 +281,7 @@ Run commands from the package they belong to. Engine commands below run from `cl
 | Change | Verification | Blast |
 | --- | --- | --- |
 | Documentation only | Check changed links and command paths; `npm run test:docs` ([docs checks](docs/README.md#checks)). Simulation and game runs are unnecessary. | not needed |
-| File moves, import paths, fixture catalog, test/build configuration | `npm run test:typecheck`, `npm run build`, `npm run lint`, `npm run knip`, `npm run knip:prod`, and `npx vitest list --config vitest.game.config.ts --filesOnly`. Run affected simulator tests. | engine files or import paths: yes, zero-change expected; catalog or configuration only: not needed |
+| File moves, import paths, fixture catalog, test/build configuration | `npm run test:typecheck`, `npm run build`, `npm run lint`, `npm run knip`, `npm run knip:prod`, and `npx vitest list --config vitest.game.config.ts --filesOnly`. Run affected simulator tests. | engine files or import paths: yes, `ci: Rec summary` or zero-change expected; catalog or configuration only: not needed |
 | Shared Lua capture or a probe | Type-check, run helper unit tests and affected mechanic game tests. Preserve observation/intervention ordering and capture windows. | not needed |
 | Simulator mechanic | Affected unit tests and a targeted game comparison when Factorio is available. Include generation tests when clock selection or windows change. | yes |
 | Clock planning or selection | Affected generation tests and relevant clock throughput/recovery game cases when available; where a job's result moves, a new record and a MOVES.md entry ([the record](#the-record-of-the-blast-jobs)). | yes |
