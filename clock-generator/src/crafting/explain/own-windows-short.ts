@@ -208,7 +208,7 @@ export function ownWindowsShort(config: Config, cycle: number, build: BuildToNam
         const inserters = numbers(own, "inserter:"), drills = numbers(own, "drill:");
         const names = listedInText([...(inserters.length > 0 ? [insertersInSentence(inserters, build).text] : []), ...drills.map(id => theName(drillNameInText(id, build)))]);
         const others = movers.length > own.length ? ", together with what else moves the same items there," : "";
-        return `Your own enable windows open too seldom in this clock for ${names}. In the ${figure(cycle)} ticks of the clock, `
+        return `Your own enable windows give ${names} too little time in this clock. In the ${figure(cycle)} ticks of the clock, `
             + `${own.length > 1 ? "they" : "it"}${others} can move at most ${figure(limit)} items, and the target needs ${figure(need)}.`;
     }).join(" ");
     const all = new Set([...by_names.values()].flatMap(it => it.own));

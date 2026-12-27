@@ -41,8 +41,8 @@ function noteOf(config: Config, cycle: number, made: BlueprintGenerationResult =
 }
 
 const INPUT = "the inserter that takes iron gear wheel and copper plate";
-const BLAME = "Your own enable windows open too seldom in this clock for ";
-const EXAMPLE = `${BLAME}${INPUT}. In the 153.6 ticks of the clock, it can move at most 48 items, and the target needs 64.`;
+const blamed = (names: string) => `Your own enable windows give ${names} too little time in this clock`;
+const EXAMPLE = `${blamed(INPUT)}. In the 153.6 ticks of the clock, it can move at most 48 items, and the target needs 64.`;
 const OLD_WHY = /^A clock has to work from wherever the machines happen to be/;
 
 describe("the note of an unstable clock whose cause is the user's own enable windows", () => {
@@ -60,14 +60,14 @@ describe("the note of an unstable clock whose cause is the user's own enable win
     it("counts a clock rounded down to whole ticks by the ticks it is listed with", () => {
         const long = generated(row({ 1: user(0, 24) }, { items_per_second: 24.013 })).alternatives.find(it => it.verdict === "unstable" && it.rounded?.window_cycle_ticks === 159)!;
         expect(long.result.simulation_duration.ticks).toBeCloseTo(159.913, 3);
-        expect(unstableOf(long)!.why).toBe(`${BLAME}${INPUT}. In the 159 ticks of the clock, it can move at most 48 items, and the target needs 63.63.`);
+        expect(unstableOf(long)!.why).toBe(`${blamed(INPUT)}. In the 159 ticks of the clock, it can move at most 48 items, and the target needs 63.63.`);
     });
 
     it("blames no windows that another inserter to the same machine makes up for", () => {
         expect(noteOf(row({ 1: user(0, 24) }, { second_input: true }), 153.6).why).toMatch(OLD_WHY);
         // both have windows, and one tick each lets them move a hand each
         expect(noteOf(row({ 1: user(0, 0), 3: user(0, 0) }, { second_input: true }), 153.6).why)
-            .toBe(`${BLAME}the inserters (1 and 3) that take iron gear wheel and copper plate. In the 153.6 ticks of the clock, they can move at most 32 items, and the target needs 64.`);
+            .toBe(`${blamed("the inserters (1 and 3) that take iron gear wheel and copper plate")}. In the 153.6 ticks of the clock, they can move at most 32 items, and the target needs 64.`);
     });
 
     it("blames no windows that the user did not give, and counts the user's by their own length", () => {
@@ -76,7 +76,7 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         expect(noteOf(row({}), 153.6, own_counter).why).toMatch(OLD_WHY);
         // the same window opens twice as often where it repeats every 76 ticks
         expect(noteOf(row({ 1: user(0, 24, 76) }), 153.6).why).toMatch(OLD_WHY);
-        expect(noteOf(row({ 1: user(0, 24, 400) }), 153.6).why).toContain(`${BLAME}${INPUT}. In the 153.6 ticks of the clock, it can move at most 18.43 items`);
+        expect(noteOf(row({ 1: user(0, 24, 400) }), 153.6).why).toContain(`${blamed(INPUT)}. In the 153.6 ticks of the clock, it can move at most 18.43 items`);
     });
 
     it("blames no windows that open for long enough where the clock is unstable for another reason", () => {
@@ -92,7 +92,7 @@ describe("the note of an unstable clock whose cause is the user's own enable win
             const short = generated(await withDrillWindows(path, user(0, 0, 5000))).alternatives.filter(it => it.verdict === "unstable");
             expect(short.length).toBeGreaterThan(0);
             for (const clock of short) {
-                expect(unstableOf(clock)!.why).toContain(`${BLAME}the drill that mines ${mines}. In the `);
+                expect(unstableOf(clock)!.why).toContain(`${blamed(`the drill that mines ${mines}`)}. In the `);
                 expect(unstableOf(clock)!.explanation).toContain("Give this drill more time: ");
             }
         }
@@ -101,9 +101,9 @@ describe("the note of an unstable clock whose cause is the user's own enable win
 
     it("names an inserter that takes the output out, and leaves a machine that another can make up for", () => {
         expect(noteOf(row({ 2: user(0, 24) }), 153.6).why)
-            .toBe(`${BLAME}the inserter that drops automation science pack. In the 153.6 ticks of the clock, it can move at most 48 items, and the target needs 64.`);
+            .toBe(`${blamed("the inserter that drops automation science pack")}. In the 153.6 ticks of the clock, it can move at most 48 items, and the target needs 64.`);
         expect(noteOf(row({ 1: user(0, 24) }, { machines: 2, items_per_second: 25 }), 153.6).why).toMatch(OLD_WHY);
-        expect(noteOf(row({ 1: user(0, 24) }, { machines: 2, items_per_second: 55 }), 153.6).why).toContain(`${BLAME}the inserter (inserter 1) that takes`);
+        expect(noteOf(row({ 1: user(0, 24) }, { machines: 2, items_per_second: 55 }), 153.6).why).toContain(blamed("the inserter (inserter 1) that takes iron gear wheel and copper plate"));
     });
 
     it("says the same of a clock that the longer run refuses, where the search has the build", () => {
@@ -125,7 +125,7 @@ describe("the note of an unstable clock whose cause is the user's own enable win
     it("is said of the selected clock where no clock holds", () => {
         const { alternatives, selected_index, why_not_stable } = generated(row({ 1: user(0, 0, 5000) }));
         const { why } = unstableOf(alternatives[selected_index])!;
-        expect(why).toContain(`${BLAME}${INPUT}. `);
+        expect(why).toContain(`${blamed(INPUT)}. `);
         expect(why_not_stable).toMatchObject({ cause: "nothing holds", message: expect.stringContaining(` under the target. ${why}`) });
     });
 });

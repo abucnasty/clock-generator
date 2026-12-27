@@ -150,7 +150,7 @@ describe("why the selected clock does not meet goal 1", () => {
     });
 
     it("adds to nothing holds that the user's own enable windows are the cause, where the note of the selected clock says so", () => {
-        const own_windows_short = "Your own enable windows open too seldom in this clock for the inserter that takes coal.";
+        const own_windows_short = "Your own enable windows give the inserter that takes coal too little time in this clock.";
         const as_built = { holds: false, actual_output_items: 88, start_phases_checked: 12 };
         const view = { ...clock({ label: "Round robin", verdict: "unstable" }), ranking: { meets_target_rate: false } as ClockRanking, as_built,
             assessment: { holds: false, items_per_second: 3.75, disturbance_trial: null } };
