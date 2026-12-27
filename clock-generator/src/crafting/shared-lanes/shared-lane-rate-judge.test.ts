@@ -123,6 +123,18 @@ describe("a band of crafts behind under 175 % productivity", () => {
         expect(judged.losses).toEqual([]);
         expect(judged.by_rate!.spans).toHaveLength(3);
     });
+
+    // the same build with seven of its inserters rare: the output of copy 1 is 5 hands behind after 950 window cycles, 7 after 3,300 and
+    // still 7 after 7,600, so nothing is lost for good. Machine 1 of copy 1 is ahead after the first and the second reading.
+    it("holds a clock whose copies fall behind slowly and then no further", async () => {
+        const sample = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const { terminal_swing_count, ...run } = clocksOf("electromagnetic-science-240-recycler-slow-start-clock.json").slow_start;
+        const config: Config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count },
+            inserters: sample.inserters.map((it, index) => [0, 1, 2, 3, 5, 6, 8].includes(index) ? { ...it, quality: "rare" as const } : it) };
+        const judged = byRate({ config, ...run });
+        expect(judged.losses).toEqual([]);
+        expect(judged.by_rate!.spans).not.toHaveLength(1);
+    });
 });
 
 describe("what the rate judge reads of a run of the copies", () => {
