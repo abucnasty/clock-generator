@@ -1409,6 +1409,7 @@ mod proof_ledger_tests {
                     pending: vec![(1, End::Opening)],
                     item: None,
                     sections: vec![],
+                    ..Default::default()
                 },
                 hands: Default::default(),
             });

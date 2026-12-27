@@ -38,8 +38,10 @@ one transport line of one entity. Each belt has one line for each lane. The numb
 
 1. **Movement.** Each tick the lines move one at a time, downstream first. From each end: a line, then the lines that
    feed it in-line, then the senders that land on it. A stack moves 32 toward its line's end. It keeps 64 behind the
-   stack ahead on its path, and it never moves back. Past the end it goes onto the next line, at that line's length
-   less the rest of its step.
+   stack ahead on its path, and it never moves back unless a drop put them closer together. Past the end it goes onto
+   the next line, at that line's length less the rest of its step.
+   A drop can put two stacks closer than 64. They move apart again, and one can go back for that:
+   [stacks closer than a stack's room](../belt-drop-timing/README.md#the-runs-that-keep-the-lane).
 2. **Landing.** A side head lands when its step takes it past its line's end. Its natural spot is S - 32 + p, with p
    its position before the tick. It lands there, or at the first spot behind it that is 64 clear of the receiving
    lane's stacks. It lands only if that spot is at most S + 63. Else it stands at its line's end, and the stacks behind

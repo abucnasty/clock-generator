@@ -1,7 +1,9 @@
+import { hasNearStacks, LaneFront, movedLane } from "./close-stacks";
 import {
     CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, GAP, LOADER_TAKE_POSITION, ReceivingEntity, SIDE_LOAD_POINT, SideLoadLane, SPLITTER_LANE_LENGTH, STEP,
     STRAIGHT_LINE_LENGTH, UNDERGROUND_END_LINE_LENGTH,
 } from "./join-rules";
+import { splitPlaces } from "./split-places";
 
 /**
  * A per-tick model of the belt lines at a join: belt lanes that go onto another belt by a side load or by a splitter.
@@ -57,7 +59,8 @@ export interface JoinLayout {
     side_loads?: SideLoad[];
     splitters?: JoinSplitter[];
     /**
-     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutBefore`).
+     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutBefore`) and
+     * splits every other lane (`splitPlaces`).
      */
     drops?: { line: string; spot: number }[];
 }
@@ -176,6 +179,11 @@ export class JoinModel {
     private next_id = 1;
     /** How far a stack goes in this tick, by its id: those that closed up behind a splitter's head and go on with it */
     private readonly closing = new Map<number, number>();
+    /**
+     * The places from a lane's end that cut it into pieces (`splitPlaces`), by its last line. A lane that is not in it moves line by line:
+     * one whose places are not known, and one that ends at a splitter, since no recording shows near stacks behind a head that waits there.
+     */
+    private readonly pieces = new Map<Line, number[]>();
 
     constructor(layout: JoinLayout) {
         for (const spec of layout.lines) {
@@ -213,6 +221,10 @@ export class JoinModel {
         }
         this.order = this.movementOrder(splitters);
         for (const splitter of splitters) for (const line of Object.values(splitter.inputs).flat()) line.splitter_input!.cut = this.cutBefore(line, layout.drops ?? []);
+        for (const line of this.order) {
+            const places = line.feeds || line.splitter_input ? null : splitPlaces(line, layout.drops ?? []);
+            if (places) this.pieces.set(line, places);
+        }
     }
 
     /**
@@ -240,7 +252,7 @@ export class JoinModel {
             }
         }
         if (put_ons.length === 0) {
-            for (const line of this.order) this.move(line);
+            this.moveAll();
             if (opened) this.takeAtOpenings();
             return [];
         }
@@ -253,7 +265,7 @@ export class JoinModel {
             }
         };
         put("before-movement");
-        for (const line of this.order) this.move(line);
+        this.moveAll();
         put("after-movement");
         if (opened) this.takeAtOpenings();
         return put_ons.map(put_on => ids.get(put_on)!);
@@ -354,6 +366,50 @@ export class JoinModel {
         const missing = [...this.lines.values()].filter(line => !seen.has(line));
         if (missing.length) throw new Error(`lines ${missing.map(line => line.id).join(", ")} are reached from no end`);
         return order;
+    }
+
+    /** The lines of a lane stand one after the other in the order, its last line first */
+    private moveAll(): void {
+        // how many of the next lines have moved with their lane
+        let moved = 0;
+        for (const line of this.order) {
+            if (!line.feeds) moved = this.moveNearStacks(line);
+            if (moved > 0) moved--;
+            else this.move(line);
+        }
+    }
+
+    /** Moves the lane that ends with line `last` as a whole, where a piece of it has two stacks nearer than GAP. Gives how many lines it moved, 0 where the lane moves line by line */
+    private moveNearStacks(last: Line): number {
+        const cuts = this.pieces.get(last);
+        if (!cuts) return 0;
+        const lane: Line[] = [];
+        for (let line: Line | undefined = last; line; line = line.ups[0]) {
+            // a lane with two lines before one, or that leads back onto itself, moves line by line
+            if (line.ups.length > 1 || line === last.side?.receiver) return 0;
+            lane.push(line);
+        }
+        const stacks: Stack[] = [];
+        let offset = 0;
+        for (const line of lane) {
+            for (const stack of line.stacks) stacks.push({ id: stack.id, position: stack.position + offset });
+            offset += line.length;
+        }
+        const places = stacks.map(stack => stack.position);
+        if (!hasNearStacks(places, cuts) || places[0] < 0) return 0;
+        // no recording shows a near stack behind one that a loader takes: from where it can be taken in this tick, also by a loader that opens,
+        // the lane moves line by line
+        if ((last.end === "loader" || last.end === "opening") && places[0] < LOADER_TAKE_POSITION + STEP) return 0;
+        const front: LaneFront = last.end === "loader" ? "free" : last.side && places[0] < STEP && this.land(last, stacks[0]) ? "leaves" : "stops";
+        if (front === "leaves") stacks.shift();
+        movedLane(places, front, cuts).forEach((position, index) => { stacks[index].position = position; });
+        let start = 0;
+        lane.forEach((line, index) => {
+            const from = start, to = index === lane.length - 1 ? Infinity : start + line.length;
+            line.stacks = stacks.filter(({ position }) => position >= from && position < to).map(({ id, position }) => ({ id, position: position - from }));
+            start = to;
+        });
+        return lane.length;
     }
 
     /**

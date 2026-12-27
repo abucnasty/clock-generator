@@ -7,13 +7,13 @@ use super::*;
 /// `JoinLine::cut` where every stack before the splitter counts
 pub(crate) const NO_CUT: i64 = i64::MAX;
 
-const BELT: i64 = 256;
-const TURN_INNER: i64 = 106;
-const TURN_OUTER: i64 = 295;
+pub(super) const BELT: i64 = 256;
+pub(super) const TURN_INNER: i64 = 106;
+pub(super) const TURN_OUTER: i64 = 295;
 /// An underground end, half a tile
-const END: i64 = 128;
+pub(super) const END: i64 = 128;
 /// join-rules.ts `SIDE_LOAD_POINT`: only a side load onto an underground entrance has this point
-const ENTRANCE_POINT: i64 = 60;
+pub(super) const ENTRANCE_POINT: i64 = 60;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Touch {
@@ -149,6 +149,7 @@ impl OutputBelt {
             self.close_up(input, head.position, behind, left);
         }
         insert(&mut self.lines[output], JoinStack { id: head.id, position: spot });
+        self.note_put(output);
         self.note_merge(output, head.id);
         true
     }
@@ -236,7 +237,7 @@ impl OutputBelt {
     }
 
     /// The stacks on the lines before a line, front first, in its positions
-    fn stacks_before(&self, line: usize) -> impl Iterator<Item = JoinStack> + '_ {
+    pub(super) fn stacks_before(&self, line: usize) -> impl Iterator<Item = JoinStack> + '_ {
         let up = move |l: usize, offset: i64| self.lines[l].ups.first().map(|&up| (up, offset + self.lines[l].length));
         std::iter::successors(up(line, 0), move |&(l, offset)| up(l, offset))
             .flat_map(move |(l, offset)| self.lines[l].stacks.iter().map(move |s| JoinStack { id: s.id, position: s.position + offset }))

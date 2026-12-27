@@ -815,7 +815,12 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
     let drops = join.drops.iter().map(|(at, line, spot)| Ok((*at, index(line)?, *spot))).collect::<Res<Vec<_>>>()?;
     let entrances = join.entrances.iter().map(|(id, end)| Ok((index(id)?, *end))).collect::<Res<Vec<_>>>()?;
     let loaders = join.infinite_end_lines.iter().map(|id| index(id)).collect::<Res<Vec<_>>>()?;
-    let ends = crate::output_belt::Ends { loaders: loaders.clone(), ..Default::default() };
+    // near stacks at a splitter are not recorded: a lane that ends there has no known places
+    let layout = crate::output_belt::Layout { lines: &lines, ids: &ids, drops: &drops, entrances: &entrances };
+    let splits = (0..lines.len())
+        .map(|l| if lines[l].feeds.is_none() && lines[l].splitter_input.is_none() { layout.split_places(l) } else { None })
+        .collect();
+    let ends = crate::output_belt::Ends { loaders: loaders.clone(), splits, ..Default::default() };
     for l in 0..lines.len() {
         if lines[l].splitter_input.is_some() {
             lines[l].cut = crate::output_belt::cut_before(&lines, &drops, &entrances, l);
@@ -1613,6 +1618,10 @@ mod preflight_tests;
 #[cfg(test)]
 #[path = "output_lines_model_tests.rs"]
 mod model_tests;
+
+#[cfg(test)]
+#[path = "output_belt_join_cells_tests.rs"]
+mod join_cells_tests;
 
 #[path = "output_swing_limit.rs"]
 pub(crate) mod swing_limit;

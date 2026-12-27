@@ -316,14 +316,24 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
 #### What stays different in a drop onto a belt
 
 - The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line, and
-  the simulator always uses it. On a new belt the tiles are not joined yet. Later the game splits a lane again near a
+  the simulator uses it for every drop. Only close stacks on the output belt move as in split lines (see below).
+  On a new belt the tiles are not joined yet. Later the game splits a lane again near a
   tile that takes drops or a side load. An underground entrance with a tunnel of two to four tiles ends up apart
   from its tunnel when an inserter keeps dropping onto it from beside or from upstream. With a tunnel of one tile this
   happens when a second inserter drops onto the same lane, on the second or third belt before the entrance (recorded
   from beside). A hand at the entrance then drops at `0,1,3,5` where the simulator's drops at `0,1,2,4`. The recordings
   do not show what sets the tick in which the game joins or splits a lane.
-- When a belt with stacks closer than a quarter tile backs up, the game moves the rear stack back. The simulator never
-  moves a stack back, so it can fit one stack more on the belt.
+- Two stacks can stand closer than a quarter tile. On the output belt the simulator moves them apart as in the game, and
+  a stack can go back for that. It does this only on lanes whose split places are known. Every other lane moves line by
+  line, where no stack goes back, so it can hold one stack more than in the game.
+- Close stacks at a splitter's input are not recorded. A lane that ends there moves line by line.
+- When a loader takes the front stack, the next stack moves as before. The kept recordings do not show a close pair
+  there.
+- A hand that drops just before the place where its lane side-loads waits for a stack just behind its drop spot as long
+  as the receiving belt has never held a stack. This is recorded. What the hand does when that belt has run empty again
+  is not recorded. The simulator lets it wait there too. On a lane whose split places are not known the hand always
+  waits for that stack.
+- The split places are recorded on turbo belts only.
 
 To share this queue between output inserters, give every sink on that belt a `drop`, for example
 `{"lane": 1, "position": 12.5}`. Lane numbers follow the belt config's lane order; positions are tiles along the
