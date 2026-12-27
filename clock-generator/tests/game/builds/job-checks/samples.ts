@@ -1089,8 +1089,8 @@ const iron_bacteria: JobCheck[] = [always_on_reasons, {
 }, {
     name: 'does not call a clock stable whose swings do not come out whole for each output inserter',
     run: ({ generated }) => {
-        const odd = generated.alternatives.filter(a => /(: | )?[135] output swings? in a row/.test(a.label));
-        // with 3 output swings, with 1, and the smaller Time Study with 1
+        const odd = generated.alternatives.filter(a => [1, 3, 5].includes(a.result.used_terminal_swing_count));
+        // with 25/8 output swings on average, with 1, and the smaller Time Study with 1
         expect(odd.map(a => a.maker)).toEqual(['fractional-subtick', 'swings-1-subtick', 'time_study_smaller']);
         expect(odd.filter(a => a.verdict === 'stable').map(a => a.id)).toEqual([]);
     },
