@@ -85,6 +85,31 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
             .toEqual({ "inserter:90": 2, "inserter:1": 4, "inserter:2": 4, "inserter:4": 4, ...(hands && { "inserter:5": hands }) });
     });
 
+    it("gets the plates of a pickup behind a splitter whatever the order of the inserters", () => {
+        // inserters 1 and 6 take from belt 1, and only inserter 1 gets the plates of belt 2 too
+        const first = [1, "belt:1", "chest:2"] as const, second = [6, "belt:1", "chest:2"] as const;
+        const ring = [[2, "chest:2", "chest:3"], [3, "chest:3", "belt:1"], [7, "belt:1", "machine:1"]] as const;
+        const handsWithPlates = (...arms: Parameters<typeof gearsThroughRing>[0]) => Object.fromEntries(validateConfig(gearsThroughRing(arms, { item: "iron-plate", request_count: 100 }))
+            .transfer_plan.entities.map(it => [it.entity_number, it.item_transfers[0].numerator / it.item_transfers[0].denominator]));
+        for (const pickups of [[first, second], [second, first]]) {
+            expect(handsWithPlates(...pickups, ...ring, [4, "chest:3", "machine:1"], [8, "chest:1", "chest:3"])).toEqual({ 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 7: 2, 8: 2, 90: 2 });
+            // the plates of belt 2 are the only new ones, and the machine takes from belt 1 alone
+            expect(handsWithPlates(...pickups, ...ring)).toEqual({ 1: 4, 2: 4, 3: 4, 5: 4, 7: 4, 90: 2 });
+        }
+    });
+
+    it("is refused by Check where the build does not need an inserter onto a belt of it, also through a splitter", () => {
+        // chest 1 stocks chest 2, where the machine takes its plates
+        expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, "chest:2", "machine:1"], [8, "chest:1", "chest:2"]])))
+            .toThrow("Inserter 2 only passes iron-plate around a ring, so the build does not need it.");
+        // inserter 5 puts plates of chest 2 onto belt 2, and they come back to chest 2 by way of inserter 1
+        const from_ring = { item: "iron-plate", request_count: 100, from: "chest:2" };
+        expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [4, "chest:2", "machine:1"]], from_ring)))
+            .toThrow("Inserter 5 only passes iron-plate around a ring, so the build does not need it.");
+        expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [3, "chest:2", "belt:1"], [7, "belt:1", "machine:1"]], from_ring)))
+            .toThrow("Inserter 3 only passes iron-plate around a ring, so the build does not need it.");
+    });
+
     it("is passed once where nothing outside it fills it", () => {
         expect(handsOf([2, "chest:2", "chest:3"], [3, "chest:3", "chest:2"], [4, "chest:3", "machine:1"])).toEqual({ 2: 4, 4: 4 });
         // chest 1 stocks plates of its own, and belt 1 has them from outside the build
@@ -93,10 +118,10 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
         expect(handsOf([1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, "chest:2", "machine:1"])).toEqual({ 1: 4, 4: 4 });
     });
 
-    it("is refused by Check where an inserter only puts plates back onto the belt they came from", () => {
+    it("is refused by Check where an inserter only passes plates around it", () => {
         for (const from of ["belt:1", "chest:2"]) {
             expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, from, "machine:1"]])))
-                .toThrow("Inserter 2 only puts iron-plate back onto belt 1, where it came from. Remove this inserter or let it drop into another place.");
+                .toThrow("Inserter 2 only passes iron-plate around a ring, so the build does not need it. Remove this inserter or let it drop into another place.");
         }
     });
 

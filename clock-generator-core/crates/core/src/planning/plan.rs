@@ -813,7 +813,7 @@ impl View<'_> {
 
     /// beltFillersOf: item by item, an even share among the inserters that can feed the pickup
     fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
-        let path = &[path, &[belt]].concat();
+        let path = &[path, &[self.step_of(downstream)]].concat();
         for edge in self.into(belt).filter(|edge| edge.via == Via::Placement && self.build.is_drill(&edge.entity)) {
             let Some((item, hands)) = taken.iter().find(|(item, _)| *item == edge.item) else { continue };
             let hands = hands.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(DRILL_ITEMS_PER_SWING)?)?;
@@ -2227,9 +2227,8 @@ fn belt_filler_refusal(view: &View, a: &PlanInserter) -> String {
     };
     let items = a.items.iter().map(label).collect::<Vec<_>>().join(", ");
     let (inserter, belt) = (a.key.trim_start_matches("inserter:"), a.sink.trim_start_matches("belt:"));
-    let mut carried = view.edges_of(&a.key).peekable();
-    if carried.peek().is_some() && carried.all(|e| view.only_brings_back(&a.key, &e.item, &[a.sink.as_str()])) {
-        return format!("Inserter {inserter} only puts {items} back onto belt {belt}, where it came from. Remove this inserter or let it drop into another place.");
+    if view.is_in_ring(&a.key) {
+        return format!("Inserter {inserter} only passes {items} around a ring, so the build does not need it. Remove this inserter or let it drop into another place.");
     }
     format!("Inserter {inserter} puts {items} onto belt {belt}, but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.")
 }

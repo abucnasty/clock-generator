@@ -84,7 +84,7 @@ fn an_inserter_that_brings_plates_back_onto_a_belt_is_refused() {
     let ring = [(1, "belt:1", "chest:2"), (2, "chest:2", "belt:1")];
     for machine_from in ["belt:1", "chest:2"] {
         let refused = planned(gears(&[ring[0], ring[1], (4, machine_from, "machine:1")]), 2).unwrap_err();
-        assert_eq!(refused, "Inserter 2 only puts iron-plate back onto belt 1, where it came from. Remove this inserter or let it drop into another place.");
+        assert_eq!(refused, "Inserter 2 only passes iron-plate around a ring, so the build does not need it. Remove this inserter or let it drop into another place.");
     }
 }
 
@@ -101,17 +101,50 @@ fn a_build_with_a_ring_of_three_chests_off_the_main_way_is_planned() {
     assert_eq!((of(22), of(25)), (Some(0.5), None));
 }
 
+/// `gears` with inserter 5 from chest 11 onto belt 2, which a splitter joins to belt 1 before inserter 1
+fn joined(arms: &[(u32, &str, &str)]) -> Value {
+    let mut config = gears(&[arms, &[(5, "chest:11", "belt:2")]].concat());
+    let mut belt = config["belts"][0].clone();
+    belt["id"] = json!(2);
+    config["belts"].as_array_mut().unwrap().push(belt);
+    let inserter = config["inserters"].as_array_mut().unwrap().iter_mut().find(|a| a["id"] == 1).unwrap();
+    inserter["source"]["splitter_feeds"] = json!([{"inserter": 5, "belt": 2, "lane": 1, "item": {"name": "iron-plate", "quality": "normal"}}]);
+    config
+}
+
+#[test]
+fn a_pickup_behind_a_splitter_brings_new_plates_into_the_ring_whatever_the_order_of_the_inserters() {
+    // inserters 1 and 6 take from belt 1, and only inserter 1 gets the plates of belt 2 too
+    let (first, second) = ((1, "belt:1", "chest:2"), (6, "belt:1", "chest:2"));
+    let ring = [(2, "chest:2", "chest:3"), (3, "chest:3", "belt:1"), (7, "belt:1", "machine:1")];
+    for pickups in [[first, second], [second, first]] {
+        assert_eq!(planned(joined(&[&pickups[..], &ring, &[(4, "chest:3", "machine:1"), (8, "chest:1", "chest:3")]].concat()), 2).unwrap(),
+            [(1, 2.0), (2, 2.0), (3, 2.0), (4, 2.0), (5, 2.0), (7, 2.0), (8, 2.0), (90, 2.0)]);
+        // the plates of belt 2 are the only new ones, and the machine takes from belt 1 alone
+        assert_eq!(planned(joined(&[&pickups[..], &ring].concat()), 2).unwrap(), [(1, 4.0), (2, 4.0), (3, 4.0), (5, 4.0), (7, 4.0), (90, 2.0)]);
+    }
+}
+
+#[test]
+fn an_inserter_that_only_passes_plates_around_a_ring_through_a_splitter_is_refused() {
+    // inserter 5 puts plates of chest 2 onto belt 2, and they come back to chest 2 by way of inserter 1
+    for (arms, inserter) in [(&[(1, "belt:1", "chest:2"), (4, "chest:2", "machine:1")][..], 5),
+        (&[(1, "belt:1", "chest:2"), (3, "chest:2", "belt:1"), (7, "belt:1", "machine:1")][..], 3)] {
+        let mut config = joined(arms);
+        let feeder = config["inserters"].as_array_mut().unwrap().iter_mut().find(|a| a["id"] == 5).unwrap();
+        feeder["source"]["id"] = json!(2);
+        let refused = planned(config, 2).unwrap_err();
+        assert!(refused.starts_with(&format!("Inserter {inserter} only passes iron-plate around a ring, so the build does not need it. ")), "{refused}");
+    }
+}
+
 #[test]
 fn a_feeder_through_a_splitter_that_brings_no_plates_is_not_followed() {
-    // inserter 5 drops onto belt 2, which a splitter joins to belt 1. Its chest 11 has nothing, then another item
+    // chest 11 has nothing, then another item
     for stock in [json!([{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 0}]),
         json!([{"item_name": {"name": "copper-plate", "quality": "normal"}, "request_count": 100}])] {
-        let mut config = gears(&[(1, "belt:1", "chest:2"), (2, "chest:2", "chest:3"), (3, "chest:3", "chest:2"), (4, "chest:3", "machine:1"), (5, "chest:11", "belt:2")]);
+        let mut config = joined(&[(1, "belt:1", "chest:2"), (2, "chest:2", "chest:3"), (3, "chest:3", "chest:2"), (4, "chest:3", "machine:1")]);
         config["chests"][1]["item_filter"] = stock;
-        let mut joined = config["belts"][0].clone();
-        joined["id"] = json!(2);
-        config["belts"].as_array_mut().unwrap().push(joined);
-        config["inserters"][0]["source"]["splitter_feeds"] = json!([{"inserter": 5, "belt": 2, "lane": 1, "item": {"name": "iron-plate", "quality": "normal"}}]);
         let refused = planned(config, 2).unwrap_err();
         assert!(refused.starts_with("Inserter 5 puts "), "{refused}");
     }

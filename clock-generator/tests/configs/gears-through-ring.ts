@@ -10,11 +10,11 @@ const endOf = (key: string) => {
 /**
  * Two gears a second from plates that inserters pass around a ring. Chests 1 and 11 stock plates, chests 2 to 5 are steel
  * chests, belt 1 has plates and machine 1 makes the gears. `arms`: each inserter's id with the ends it takes from and drops into.
- * `joined`: inserter 5 drops onto belt 2, which a splitter joins to belt 1 before inserter 1, from chest 11 with these items.
+ * `joined`: inserter 5 drops onto belt 2, which a splitter joins to belt 1 before inserter 1, from chest 11 with these items or from another chest.
  */
-export function gearsThroughRing(arms: readonly (readonly [id: number, from: string, to: string])[], joined?: { item: string; request_count: number }): Config {
+export function gearsThroughRing(arms: readonly (readonly [id: number, from: string, to: string])[], joined?: { item: string; request_count: number; from?: string }): Config {
     const plate = itemRef("iron-plate"), gear = itemRef("iron-gear-wheel");
-    const all = [...arms, ...(joined ? [[5, "chest:11", "belt:2"] as const] : []), [90, "machine:1", "chest:9"] as const];
+    const all = [...arms, ...(joined ? [[5, joined.from ?? "chest:11", "belt:2"] as const] : []), [90, "machine:1", "chest:9"] as const];
     const isUsed = (id: number) => all.some(([, from, to]) => [from, to].includes(`chest:${id}`));
     return parseConfigFromObject({
         format: 2,

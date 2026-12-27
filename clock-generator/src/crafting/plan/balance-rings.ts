@@ -48,23 +48,37 @@ export function sourceOf(view: FillerView, entity: string): { readonly kind: Pla
     return source && { kind: source.kind, place: source.kind === "lane" ? source.entity : source.key };
 }
 
+/** The inserters that bring an item to a belt pickup through a splitter */
+const splitterFeedersOf = (view: FillerView, entity: string, item: ItemRef): readonly string[] =>
+    (view.splitter_feeders.get(entity)?.get(item) ?? []).filter(filler => view.edges_of.get(filler)?.some(edge => sameItem(edge.item, item)));
+
+/**
+ * What an inserter takes from, as a step of a path: its container or belt. A pickup that inserters feed through a splitter
+ * is a step of its own, as it gets items that the other pickups of its belt do not.
+ */
+export function stepOf(view: FillerView, entity: string): string | undefined {
+    const is_fed = [...view.splitter_feeders.get(entity)?.keys() ?? []].some(item => splitterFeedersOf(view, entity, item).length > 0);
+    return is_fed ? entity : sourceOf(view, entity)?.place;
+}
+
 /**
  * Whether all that an inserter can bring of the item comes from the places in `path`: none from a machine, a drill, or a
  * container or belt that nothing in the build fills with it
  */
 function onlyBringsBack(view: FillerView, entity: string, item: ItemRef, path: readonly string[]): boolean {
     const passed = new Set(path);
+    const places = new Set(path.map(step => view.edges_of.has(step) ? sourceOf(view, step)?.place : step));
     const inserters = [entity];
     let comes_back = false;
     for (const inserter of inserters) {
         const source = sourceOf(view, inserter);
         if (source === undefined || source.kind === "machine") return false;
-        comes_back ||= path.includes(source.place);
-        if (passed.has(source.place)) continue;
-        passed.add(source.place);
+        const step = stepOf(view, inserter)!;
+        comes_back ||= places.has(source.place);
+        if (passed.has(step)) continue;
+        passed.add(step);
         const into = (view.into.get(source.place) ?? []).filter(edge => sameItem(edge.item, item));
-        const through_splitters = (view.splitter_feeders.get(inserter)?.get(item) ?? [])
-            .filter(filler => view.edges_of.get(filler)?.some(edge => sameItem(edge.item, item)));
+        const through_splitters = splitterFeedersOf(view, inserter, item);
         if (into.some(edge => edge.via === "placement") || into.length + through_splitters.length === 0) return false;
         inserters.push(...into.map(edge => edge.entity), ...through_splitters);
     }
@@ -81,12 +95,23 @@ export function ringClosersOf(view: FillerView, fillers: readonly string[], item
     const place = path[path.length - 1];
     const is_filled = closers.length < fillers.length || view.node.get(place)?.kind !== "container"
         || (view.into.get(place) ?? []).some(edge => edge.via === "placement" && sameItem(edge.item, item));
-    return is_filled ? closers : closers.filter(filler => path.includes(sourceOf(view, filler)!.place));
+    return is_filled ? closers : closers.filter(filler => path.includes(stepOf(view, filler)!));
 }
 
-/** Whether an inserter onto a belt only brings back what inserters took off that belt */
-export function onlyBringsBackOntoBelt(facts: PlannerFacts, graph: PlannerGraph, inserter: string, belt: string): boolean {
+/** Whether an item that an inserter drops can come back to the place it takes from, by way of other inserters */
+export function isInRing(facts: PlannerFacts, graph: PlannerGraph, inserter: string): boolean {
     const view = fillerViewOf(facts, graph);
-    const carried = view.edges_of.get(inserter) ?? [];
-    return carried.length > 0 && carried.every(edge => onlyBringsBack(view, inserter, edge.item, [belt]));
+    return (view.edges_of.get(inserter) ?? []).some(({ item }) => {
+        const before = new Set([inserter]);
+        for (const entity of before) {
+            const source = sourceOf(view, entity);
+            if (source === undefined || source.kind === "machine") continue;
+            const fillers = (view.into.get(source.place) ?? []).filter(edge => edge.via === "inserter" && sameItem(edge.item, item)).map(edge => edge.entity);
+            for (const filler of [...fillers, ...splitterFeedersOf(view, entity, item)]) {
+                if (filler === inserter) return true;
+                before.add(filler);
+            }
+        }
+        return false;
+    });
 }

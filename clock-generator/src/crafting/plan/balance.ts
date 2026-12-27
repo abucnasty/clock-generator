@@ -52,7 +52,7 @@ import Fraction, { fraction, gcdNumberSigned } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
-import { fillerViewOf, ringClosersOf, sourceOf, type FillerView } from "./balance-rings";
+import { fillerViewOf, ringClosersOf, sourceOf, stepOf, type FillerView } from "./balance-rings";
 import { nodeKeyOf } from "./feasibility/demand";
 import { fractionOf } from "../../entities/traits/ratio";
 import { plannerGraphOf } from "../graph/build-graph";
@@ -388,7 +388,7 @@ function fillersOf(
     } else if (source?.kind === "container") {
         containerFillersOf(view, source.place, hand, items, listing, asked, path);
     } else if (source?.kind === "lane") {
-        beltFillersOf(view, source.place, hand, items, listing, asked, path, undefined, view.splitter_feeders.get(entity));
+        beltFillersOf(view, source.place, hand, items, listing, asked, [...path, stepOf(view, entity)!], undefined, view.splitter_feeders.get(entity));
     }
 }
 
@@ -449,7 +449,7 @@ function containerFillersOf(
 /**
  * A belt passes on what is taken off it, item by item: each inserter that drops an item onto it moves its share of what
  * is taken of the item, an even share among those that drop the item, in its own hands. A belt nothing fills brings its
- * items from outside the build.
+ * items from outside the build. `path` ends with the belt's step.
  */
 function beltFillersOf(
     view: BalanceView,
@@ -458,11 +458,10 @@ function beltFillersOf(
     taken: readonly BalancedItem[],
     listing: Listing,
     asked: Asked,
-    from_path: readonly string[],
+    path: readonly string[],
     include: (filler: string) => boolean = () => true,
     through_splitters?: ItemMap<readonly string[]>,
 ): void {
-    const path = [...from_path, belt];
     for (const edge of view.into.get(belt) ?? []) {
         if (edge.via !== "placement" || view.node.get(edge.entity)?.kind !== "drill") continue;
         const take = taken.find(it => sameItem(it.item, edge.item));
@@ -683,7 +682,7 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
                 .flatMap(node => node.kind === "lane" && node.entity === belt && node.lane.listed && node.lane.item !== null && (node.lane.export_per_second ?? 0) > 0
                     ? [{ item: node.lane.item, hands: fraction(node.lane.export_per_second!).multiply(seed.cycle_ticks!).divide(60) }] : []);
             if (consumed.length > 0) {
-                beltFillersOf(export_view, belt, () => 1, consumed, listing, direct, [],
+                beltFillersOf(export_view, belt, () => 1, consumed, listing, direct, [belt],
                     filler => !output_machines.has(nodeKeyOf(view.edges_of.get(filler)![0].from)));
             }
         }
