@@ -1149,32 +1149,16 @@ fn run_clock(
             _ => Ok(vec![]),
         }
     };
-    // the ends a run of the copies is asked at (`goOnStopOf`): each where a run made for that many window cycles has run
-    // its last tick, the repeat of its stability check (`repeatCheckOf`) included; each rounded up on its own
-    let repeat_check = repeat_cycles.map(|n| w * (n - 1.0));
-    let go_on = match &o.go_on_at {
+    // the ends a run of the copies is asked at (`goOnStopOf`): an end can lie in the repeat this run runs on past its span
+    let mut go_on = match &o.go_on_at {
         None => None,
-        Some(g) => {
-            let ends: Vec<f64> = g
-                .window_cycles
-                .iter()
-                .map(|&n| {
-                    let recorded_end = (span_start as f64 + w * n).ceil();
-                    if let Some(cycles) = orbit_cycles {
-                        recorded_end.max(span_start as f64 + w * cycles)
-                    } else {
-                        repeat_check.map_or(recorded_end, |c| (recorded_end + c).ceil())
-                    }
-                })
-                .collect();
-            if !ends.iter().all(|&e| e < span_end) {
-                return Err("go_on_at: The ends to stop at must come before the run's recorded end (TypeScript asserts)".into());
-            }
-            Some((ends, g.stop_index()?))
-        }
+        Some(g) => Some(GoOnStops {
+            ends: go_on_ends(&g.window_cycles, span_start as f64, w, span_end, repeat_cycles, orbit_cycles)?,
+            counts: &g.window_cycles,
+            stop: g.stop_index()?,
+            made: Vec::new(),
+        }),
     };
-    let mut next_end = 0;
-    let mut copies_at_ends: Option<Vec<Box<RawValue>>> = go_on.as_ref().map(|_| Vec::new());
     if let Some(s) = shadow.as_mut() {
         s.judged_starts(&world);
     }
@@ -1299,21 +1283,9 @@ fn run_clock(
                 bin_dropped_before = now;
             }
         }
-        // the go-on stop, after the repeat stop (`repeat() || go_on_stop()`): at the first end reached and not yet asked,
-        // what the copies made so far and the tick; the answer the request gives
-        if let Some((ends, stop)) = &go_on {
-            if next_end < ends.len() && world.tick as f64 >= ends[next_end] {
-                let made = world.copies_record.as_ref().map(|r| r.made_flat());
-                let count = o.go_on_at.as_ref().map_or(0.0, |g| g.window_cycles[next_end]);
-                if let Some(at) = copies_at_ends.as_mut() {
-                    at.push(written(MadeAtEnd { count, last_tick: world.tick, made }));
-                }
-                let goes_on = *stop != Some(next_end);
-                next_end += 1;
-                if !goes_on {
-                    break;
-                }
-            }
+        // the go-on stop, after the repeat stop (`repeat() || go_on_stop()`), with the answer the request gives
+        if go_on.as_mut().is_some_and(|g| g.stops_at(&world)) {
+            break;
         }
     }
     drop(boundary_by_key);
@@ -1434,6 +1406,10 @@ fn run_clock(
             while world.tick < orbit_end {
                 crate::step(&mut world)?;
                 record_orbit_bin(&world, world.tick - span_start);
+                // the orbit is judged whole, also where the answer is to stop
+                if let Some(g) = &mut go_on {
+                    g.stops_at(&world);
+                }
             }
             extra_span = Some((world.tick - extra_start) as u64);
             tell("simulate_end", &world);
@@ -1469,6 +1445,10 @@ fn run_clock(
         while world.tick < extra_start + (w * (n - 1.0)) as i64 {
             crate::step(&mut world)?;
             observe_first_repeat(&world);
+            // the repeat is counted whole, also where the answer is to stop
+            if let Some(g) = &mut go_on {
+                g.stops_at(&world);
+            }
         }
         extra_span = Some((world.tick - extra_start) as u64);
         tell("simulate_end", &world);
@@ -1749,7 +1729,7 @@ fn run_clock(
         }),
         plan_marks: input.members.plan_marks.then(|| crate::plan_member::PlanMarks::of(plan, input.options.fractional_swings == Some(true))),
         drops,
-        copies_at_ends,
+        copies_at_ends: go_on.map(|g| g.made),
         output_lines: lines_member }))
 }
 
@@ -1759,6 +1739,51 @@ struct MadeAtEnd<M> {
     count: f64,
     last_tick: i64,
     made: M,
+}
+
+/// The ends a run of the copies is asked at whether to go on (`go_on_at`), and what the copies made at each it reached
+struct GoOnStops<'a> {
+    ends: Vec<f64>,
+    /// The window cycles asked at, one an end
+    counts: &'a [f64],
+    stop: Option<usize>,
+    made: Vec<Box<RawValue>>,
+}
+
+impl GoOnStops<'_> {
+    /// At every end reached and not yet asked, keeps what the copies made so far and the tick; whether the run stops here.
+    /// After its stop a run is asked no more, also in the repeat it still runs on.
+    fn stops_at(&mut self, world: &World) -> bool {
+        while let Some(&end) = self.ends.get(self.made.len()) {
+            if self.stop.is_some_and(|stop| self.made.len() > stop) || (world.tick as f64) < end {
+                return false;
+            }
+            let at = self.made.len();
+            let made = world.copies_record.as_ref().map(|r| r.made_flat());
+            self.made.push(written(MadeAtEnd { count: self.counts[at], last_tick: world.tick, made }));
+            if self.stop == Some(at) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// The tick at which a run from `start` is asked for each count of window cycles: where a run made for that many has run its
+/// last tick, the repeat of its stability check (`repeatCheckOf`) included; each rounded up on its own. The run asked runs its
+/// own repeat (or its orbit) on past its span, so an end may lie there, but not after it.
+fn go_on_ends(counts: &[f64], start: f64, w: f64, span_end: f64, repeat_cycles: Option<f64>, orbit_cycles: Option<f64>) -> Res<Vec<f64>> {
+    let last_tick_of = |recorded_end: f64| match (orbit_cycles, repeat_cycles) {
+        (Some(cycles), _) => recorded_end.max(start + w * cycles),
+        (None, Some(cycles)) => (recorded_end + w * (cycles - 1.0)).ceil(),
+        (None, None) => recorded_end,
+    };
+    let run_end = last_tick_of(span_end);
+    let ends: Vec<f64> = counts.iter().map(|&n| last_tick_of((start + w * n).ceil())).collect();
+    if ends.iter().any(|&end| end > run_end) {
+        return Err("go_on_at: The ends to stop at must not come after the run's last tick".into());
+    }
+    Ok(ends)
 }
 
 /// Keep this list in sync with the live reads after `loss_trials` in `run_clock`.
@@ -2606,6 +2631,24 @@ mod tests {
         assert!(runs_through(1, false));
         assert!(!runs_through(23, false));
         assert!(runs_through(23, true));
+    }
+
+    #[test]
+    fn an_end_to_stop_at_may_lie_in_the_repeat_after_the_span_and_no_later() {
+        // window cycles of 100 ticks, a span of 8 from tick 50; asked at 2 and at 4
+        let ends = |span: f64, repeat, orbit| super::go_on_ends(&[2.0, 4.0], 50.0, 100.0, 50.0 + 100.0 * span, repeat, orbit);
+        assert_eq!(ends(8.0, None, None), Ok(vec![250.0, 450.0]));
+        assert_eq!(ends(8.0, Some(4.0), None), Ok(vec![550.0, 750.0]));
+        // the later end at the span's last tick, then past it, then both past it
+        assert_eq!(ends(8.0, Some(5.0), None), Ok(vec![650.0, 850.0]));
+        assert_eq!(ends(8.0, Some(6.0), None), Ok(vec![750.0, 950.0]));
+        assert_eq!(ends(8.0, Some(9.0), None), Ok(vec![1050.0, 1250.0]));
+        // an orbit longer than the span is one end for both
+        assert_eq!(ends(8.0, Some(9.0), Some(9.0)), Ok(vec![950.0, 950.0]));
+        // a run that ends before the later end, its repeat included, is refused
+        for repeat in [None, Some(5.0), Some(9.0)] {
+            assert!(ends(3.0, repeat, None).is_err_and(|e| e.contains("must not come after the run's last tick")), "{repeat:?}");
+        }
     }
 
     #[test]

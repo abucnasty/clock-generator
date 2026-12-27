@@ -8,7 +8,10 @@ import { SerializableClockWindows } from "../clock/clock";
 import { automationRow } from "../../test-data/automation-row";
 import { judgeSharedLanes, ladderInputsOf, rateOpenCaseOfBuild, sharedLaneRunsOf } from "./shared-lane-verdict";
 import { BehindTarget, CopyMade } from "./shared-lane-verdict-types";
-import { copiesSpanOf, growing, ladderRunOf, rateBehind, runAlone, RunOfCopies, shortfallsSpanOf, TargetRates } from "./shared-lane-verdict-runs";
+import { CopiesSpan, copiesSpanOf, ladderRunOf, rateBehind, runAlone, RunOfCopies, shortfallsSpanOf, TargetRates } from "./shared-lane-verdict-runs";
+import { growing, rateBehindSince } from "./shared-lane-rate-growth";
+import { ladderSeamInput } from "./shared-lane-model";
+import { ladderLaneRun } from "../plan/run-backend";
 import { withTickLedger } from "../run-log/tick-ledger";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
@@ -120,6 +123,18 @@ describe("a band of crafts behind under 175 % productivity", () => {
         expect(judged.losses).toEqual([]);
         expect(judged.by_rate!.spans).toHaveLength(3);
     });
+
+    // the same build with seven of its inserters rare: the output of copy 1 is 5 hands behind after 950 window cycles, 7 after 3,300 and
+    // still 7 after 7,600, so nothing is lost for good. Machine 1 of copy 1 is ahead after the first and the second reading.
+    it("holds a clock whose copies fall behind slowly and then no further", async () => {
+        const sample = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const { terminal_swing_count, ...run } = clocksOf("electromagnetic-science-240-recycler-slow-start-clock.json").slow_start;
+        const config: Config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count },
+            inserters: sample.inserters.map((it, index) => [0, 1, 2, 3, 5, 6, 8].includes(index) ? { ...it, quality: "rare" as const } : it) };
+        const judged = byRate({ config, ...run });
+        expect(judged.losses).toEqual([]);
+        expect(judged.by_rate!.spans).not.toHaveLength(1);
+    });
 });
 
 describe("what the rate judge reads of a run of the copies", () => {
@@ -149,6 +164,41 @@ describe("what the rate judge reads of a run of the copies", () => {
         expect(growing([behind(1, 5)], [behind(1, 0.5)])).toEqual([]);
         // from ahead to more than a craft behind is a growth
         expect(growing([behind(1, -3)], [behind(1, 2)]).map(it => it.behind)).toEqual([2]);
+    });
+
+    // window cycles of 60 ticks, in each of which machine 7 makes its 2 crafts, but `short` of them in those of `where`
+    // each reading over 13 to 15 window cycles, the last over fewer than the one before
+    const readings = (short: number, where: (cycle: number) => boolean, spans = [[12, 24], [15, 30], [14, 27]]) => {
+        const made: CopyMade[] = [{ copy: 0, kind: "machine", id: 7, counts: Array.from({ length: 40 }, (_, cycle) => ({ tick: cycle * 60, amount: where(cycle) ? 2 - short : 2 })) }];
+        return spans.map(([from, to]): RunOfCopies => ({ ...run(made), from: from * 60, to: to * 60, window_cycles: to - from }));
+    };
+
+    it("counts each reading from the first one's start: a loss that goes on grows, though the last reading covers fewer window cycles", () => {
+        const [first, second, last] = readings(1, () => true);
+        expect([first, second, last].map(it => rateBehind(it, rates)[0].behind)).toEqual([12, 15, 13]);
+        expect(rateBehindSince(first, second, rates)[0].behind).toBe(18);
+        expect(growing(rateBehind(first, rates), rateBehindSince(first, second, rates))).toHaveLength(1);
+        // the last reading goes to its run's own end: cut to 27 window cycles, it would cover fewer than the second one
+        const whole = { ...last, to: 40 * 60 };
+        expect(rateBehindSince(first, last, rates)[0].behind).toBe(15);
+        expect(rateBehindSince(first, whole, rates)[0].behind).toBe(28);
+        expect(growing(rateBehindSince(first, second, rates), rateBehindSince(first, last, rates))).toEqual([]);
+        expect(growing(rateBehindSince(first, second, rates), rateBehindSince(first, whole, rates))).toHaveLength(1);
+    });
+
+    it("finds the loss where the last run ends one window cycle later and rounding gives its reading the same length", () => {
+        const [first, second, last] = readings(1, () => true, [[7, 14], [9, 18], [10, 19]]);
+        expect([first, second, last].map(it => rateBehind(it, rates)[0].behind)).toEqual([7, 9, 9]);
+        const whole = { ...last, to: 26 * 60 };
+        expect([second, whole].map(it => rateBehindSince(first, it, rates)[0].behind)).toEqual([11, 19]);
+        expect(growing(rateBehindSince(first, second, rates), rateBehindSince(first, whole, rates))).toHaveLength(1);
+    });
+
+    it("finds no growth where a shortfall has stopped by the end of the first reading", () => {
+        const [first, second] = readings(1, cycle => cycle < 20);
+        expect(rateBehind(first, rates)[0].behind).toBe(8);
+        expect(rateBehindSince(first, second, rates)[0].behind).toBe(8);
+        expect(growing(rateBehind(first, rates), rateBehindSince(first, second, rates))).toEqual([]);
     });
 });
 
@@ -213,9 +263,96 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
         const alone = runAlone(under, taker_ids, windows, window_cycle_ticks, 4 * window_cycles, quiet, output_ids);
         const read = ladderRunOf(under, lanes, layouts[0], windows, window_cycle_ticks, window_cycles, quiet, ends, null, () => true, () => alone);
         expect(read.spans).toStrictEqual(made.map(it => it.given));
-        const { alone: four_alone, ...four } = read.four!;
+        const { alone: four_alone, whole, ...four } = read.four!;
         expect(four_alone).toBe(alone);
         expect(four).toStrictEqual(shortfallsSpanOf(under, lanes, layouts[0], alone, windows, window_cycle_ticks, 4 * window_cycles, quiet, ends));
+    });
+
+    // Two assemblers, one a copy, each with one open window a window cycle for its input. The productivity bonus and the
+    // output hands decide after how many window cycles the state is back.
+    const bonusRow = (productivity: number, items_per_second = 2): Config => {
+        const row = automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second });
+        return { ...row, machines: row.machines.map(machine => ({ ...machine, productivity })) };
+    };
+
+    // The run of 4 times the window cycles ends its repeat `repeat - 1` window cycles after its recorded end. The end of
+    // twice the window cycles comes before that recorded end up to a repeat of twice the window cycles, then at it or later.
+    it.each([
+        { window_cycles: 1, repeat: 2, productivity: 125, open: 60 },
+        { window_cycles: 1, repeat: 3, productivity: 100 + 100 / 3, open: 60 },
+        { window_cycles: 1, repeat: 4, productivity: 112.5, open: 60 },
+        { window_cycles: 1, repeat: 6, productivity: 100 + 100 / 3, open: 24 },
+        { window_cycles: 2, repeat: 4, productivity: 112.5, open: 60 },
+        { window_cycles: 2, repeat: 5, productivity: 120, open: 60 },
+        { window_cycles: 2, repeat: 6, productivity: 100 + 100 / 3, open: 24 },
+    ])("with a state that is back after $repeat window cycles, on a long run of $window_cycles", ({ window_cycles, repeat, productivity, open }) => {
+        // its own window cycle for each long run, so that no run made here is one an earlier case made
+        const ticks = 240 * window_cycles;
+        const row = bonusRow(productivity);
+        const { lanes, windows, ends, output_ids } = ladderInputsOf(row, { "inserter:1": [{ start: 1, end: open }] }, ticks);
+        const { under, layouts } = sharedLaneRunsOf(row).readings[0];
+        const made = [1, 2].map(multiple => counted(() => copiesSpanOf(under, layouts[0], windows, ticks, multiple * window_cycles, quiet, ends)));
+        // each run made is its recorded window cycles and the rest of the repeat
+        expect(made.map(it => it.ticks)).toEqual([1, 2].map(multiple => (multiple * window_cycles + repeat - 1) * ticks));
+
+        // a run of so many window cycles that it is asked long before its recorded end
+        const long: CopiesSpan[] = ladderLaneRun<CopiesSpan, never>({
+            input: () => ladderSeamInput(under, windows, ticks, layouts[0], 40, quiet, { window_cycles: [window_cycles, 2 * window_cycles], stop_at: null }),
+            window_cycles: [window_cycles, 2 * window_cycles],
+            spanOf: (counts, last_tick) => ({ run: { ...made[0].given.run, made: counts }, last_tick }),
+            fourOf: goesNoFurther,
+        }, (_, count) => count === window_cycles).spans;
+        expect(long.map(it => it.last_tick)).toEqual(made.map(it => it.given.last_tick));
+        expect(long.map(it => it.run.made)).toStrictEqual(made.map(it => it.given.run.made));
+
+        for (const multiple of [1, 2] as const) {
+            const read = ladderRunOf(under, lanes, layouts[0], windows, ticks, window_cycles, quiet, ends, null, (_, at) => at < multiple, goesNoFurther);
+            expect(read.four).toBeUndefined();
+            expect(read.spans).toStrictEqual(made.slice(0, multiple).map(it => it.given));
+        }
+        const taker_ids = [...new Set(layouts[0].rows.flatMap(it => it.takers.map(taker => taker.inserter_id)))];
+        const alone = runAlone(under, taker_ids, windows, ticks, 4 * window_cycles, quiet, output_ids);
+        const read = ladderRunOf(under, lanes, layouts[0], windows, ticks, window_cycles, quiet, ends, null, () => true, () => alone);
+        expect(read.spans).toStrictEqual(made.map(it => it.given));
+        const { alone: _alone, whole, ...four } = read.four!;
+        // read up to its own end too, as a run made for them, whatever the run of one copy alone covers
+        expect(whole).toStrictEqual(copiesSpanOf(under, layouts[0], windows, ticks, 4 * window_cycles, quiet, ends).run);
+        expect(four).toStrictEqual(shortfallsSpanOf(under, lanes, layouts[0], alone, windows, ticks, 4 * window_cycles, quiet, ends));
+    });
+
+    // a long run of one window cycle, and a state that is back after 3: each copy makes 112 in them
+    it("judges a clock of ten minutes a window cycle whose state is back after three", () => {
+        const ticks = 36_000;
+        const row = bonusRow(100 + 100 / 3, 112 / 3 * 60 / ticks);
+        const judged = judgeSharedLanes(row, { "inserter:1": [{ start: 1, end: 60 }] }, ticks, quiet, { by_rate: true });
+        expect(judged.lanes).not.toHaveLength(0);
+        expect(judged.losses).toEqual([]);
+    });
+});
+
+// ELECTROMAGNETIC_SCIENCE_330: 11 copies on an accumulator lane with a dead end. The same clock written out several times in
+// one longer window cycle opens the same inserters at the same ticks, so its verdict cannot depend on how often it is written.
+describe("a clock written out several times in one window cycle", async () => {
+    const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
+    const clocks = clocksOf("electromagnetic-science-330-clocks-to-repeat.json");
+    const written = (id: string, times: number) => {
+        const { windows, window_cycle_ticks } = clocks[id];
+        return { config, window_cycle_ticks: times * window_cycle_ticks, windows: Object.fromEntries(Object.entries(windows).map(([key, ranges]) =>
+            [key, Array.from({ length: times }, (_, i) => ranges.map(it => ({ start: it.start + i * window_cycle_ticks, end: it.end + i * window_cycle_ticks }))).flat()])) };
+    };
+
+    // from 704 to 144,320 ticks
+    it.each([1, 7, 9, 13, 26, 52, 128, 205])("is a loss on a clock that loses, written %i times", times => {
+        const judged = byRate(written("euclidean_swings", times));
+        expect(judged.by_rate!.spans).toHaveLength(3);
+        expect(judged.losses).not.toEqual([]);
+    });
+
+    // from 2,112 to 143,616 ticks
+    it.each([1, 3, 6, 17, 43, 68])("is no loss on a clock that holds, written %i times", times => {
+        const judged = byRate(written("takt_batches_observed", times));
+        expect(judged.by_rate!.spans).toEqual(expect.any(Array));
+        expect(judged.losses).toEqual([]);
     });
 });
 

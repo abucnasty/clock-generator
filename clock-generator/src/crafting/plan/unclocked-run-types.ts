@@ -709,7 +709,8 @@ export interface RunOptions {
     observe_repeat_proof?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
-     * recorded span at that boundary. The stability check then observes the remaining repeat.
+     * recorded span at that boundary. The stability check then observes the remaining repeat. Where the state repeats over
+     * more than one window cycle, each boundary comes that repeat less one window cycle later, also after the recorded span.
      */
     go_on_at?: { window_cycles: readonly number[]; stop_at: number | null };
     /** Detailed UI recording, requested separately from clock generation. */

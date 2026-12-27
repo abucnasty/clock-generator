@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: find a steady loss on a shared belt lane of a long clock (#1548)
+
+The three readings of the shared-lane check now count from the same window cycle, so a loss that comes in bursts shows as a loss that grows. No selected clock moved. One listed clock has other windows, and of another only the results hash moved.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: `round_robin_polling_shorter_window_cycle`, not selected, has other windows, 1,958.625 -> 2,130.75 wakeups a minute. The clock from before was called stable, but its five copies fall 45 to 79 hands behind in about 7,600 window cycles and go on falling. The new clock is stable, and no copy is behind.
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: only the results hash of `time_study_windows`, not selected. One of its losses now names copy 2 as the one behind, previously copy 3. Its windows, rate, wakeups and verdict are the same.
+
 ## fix: correct the insertion time and the bonus craft of a machine
 
 A machine takes ingredients until its output is full. The planner now uses that time to choose the window of an input; it was too short for a recipe that makes several items a craft and for most recyclers and furnaces. No selected clock moved. One listed clock has other windows, and of another only the results hash moved.
