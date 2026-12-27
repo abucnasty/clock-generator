@@ -10,7 +10,7 @@ request adds to this file.
 
 ## fix: correct the insertion time and the bonus craft of a machine
 
-A machine takes its ingredients until its output is full, so the time in which an inserter can fill it is longer than was assumed. No selected clock moved. Two listed clocks moved, neither of them selected.
+A machine takes ingredients until its output is full. The planner now uses that time to choose the window of an input; it was too short for a recipe that makes several items a craft and for most recyclers and furnaces. No selected clock moved. One listed clock has other windows, and of another only the results hash moved.
 
 - config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: `takt_batches_observed_swings_6` has other windows and makes 225 -> 180 items a second. It was unstable before and stays unstable.
 - config-UTILITY_SCIENCE_320_METERED_TAKERS: only the results hash of `round_robin_polling_metered_takers`, which covers its insights, transfer history and state history; those three differ, and its windows, rate, wakeups and verdict are the same.

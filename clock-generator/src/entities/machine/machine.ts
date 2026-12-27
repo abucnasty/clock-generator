@@ -334,7 +334,7 @@ function printMachineFacts(machine: Machine, logger: Logger = default_logger): v
     logger.log(`  Overload Multiplier: ${machine.overload_multiplier.overload_multiplier.toString()}`);
     logger.log(`  Ticks per craft: ${machine.crafting_rate.ticks_per_craft.toFixed(2)} ticks`);
     logger.log(`  Ticks per Bonus Craft: ${machine.bonus_productivity_rate.ticks_per_bonus.toFixed(2)} ticks`);
-    logger.log(`  Insertion Duration, how long items can still be inserted before the machine takes no more ingredients because its output is full: ${machine.insertion_duration.tick_duration.toDecimal().toFixed(2)} ticks`);
+    logger.log(`  Insertion Duration until the output is full: ${machine.insertion_duration.tick_duration.toDecimal().toFixed(2)} ticks`);
 
     logger.log(`ingredient consumption rate facts:`)
     for (const input of machine.inputs.values()) {

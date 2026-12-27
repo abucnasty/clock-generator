@@ -26,8 +26,8 @@ export interface OneFoundryOptions {
 
 /**
  * Foundry 3 (plastic from a chest by inserter 8) and the assemblers it feeds by inserters 5, 6 and 9 (`takers`), 16 packs a second each a
- * copy. The assemblers take from belt 5 by inserters 2, 3 and 10 and put onto belt 4 by inserters 1, 4 and 13. With the defaults no clock
- * made before Round-Robin Polling with metered takers is stable: a window cycle is 360 ticks and each taker has a turn every 120.
+ * copy. The assemblers take from belt 5 by inserters 2, 3 and 10 and put onto belt 4 by inserters 1, 4 and 13. With the defaults a
+ * window cycle is 360 ticks, and with metered takers each taker has a turn every 120.
  */
 export async function oneFoundry({ takers = 3, copies = 1, foundry_speed = 190, assembler_speed = 70 }: OneFoundryOptions = {}): Promise<Config> {
     const config = structuredClone(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS));
