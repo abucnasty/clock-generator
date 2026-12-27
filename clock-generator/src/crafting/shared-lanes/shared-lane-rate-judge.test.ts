@@ -8,7 +8,8 @@ import { SerializableClockWindows } from "../clock/clock";
 import { automationRow } from "../../test-data/automation-row";
 import { judgeSharedLanes, ladderInputsOf, rateOpenCaseOfBuild, sharedLaneRunsOf } from "./shared-lane-verdict";
 import { BehindTarget, CopyMade } from "./shared-lane-verdict-types";
-import { copiesSpanOf, growing, ladderRunOf, rateBehind, runAlone, RunOfCopies, shortfallsSpanOf, TargetRates } from "./shared-lane-verdict-runs";
+import { copiesSpanOf, ladderRunOf, rateBehind, runAlone, RunOfCopies, shortfallsSpanOf, TargetRates } from "./shared-lane-verdict-runs";
+import { growing, rateBehindSince } from "./shared-lane-rate-growth";
 import { withTickLedger } from "../run-log/tick-ledger";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
@@ -150,6 +151,27 @@ describe("what the rate judge reads of a run of the copies", () => {
         // from ahead to more than a craft behind is a growth
         expect(growing([behind(1, -3)], [behind(1, 2)]).map(it => it.behind)).toEqual([2]);
     });
+
+    // window cycles of 60 ticks, in each of which machine 7 makes its 2 crafts, but `short` of them in those of `where`
+    const readings = (short: number, where: (cycle: number) => boolean) => {
+        const made: CopyMade[] = [{ copy: 0, kind: "machine", id: 7, counts: Array.from({ length: 30 }, (_, cycle) => ({ tick: cycle * 60, amount: where(cycle) ? 2 - short : 2 })) }];
+        // each reading over 13 to 15 window cycles, the last over fewer than the one before
+        return [[12, 24], [15, 30], [14, 27]].map(([from, to]): RunOfCopies => ({ ...run(made), from: from * 60, to: to * 60, window_cycles: to - from }));
+    };
+
+    it("counts each reading from the first one's start: a loss that goes on grows, though the last reading covers fewer window cycles", () => {
+        const [first, second, last] = readings(1, () => true);
+        expect([first, second, last].map(it => rateBehind(it, rates)[0].behind)).toEqual([12, 15, 13]);
+        expect(rateBehindSince(first, second, rates)[0].behind).toBe(18);
+        expect(growing(rateBehind(first, rates), rateBehindSince(first, second, rates))).toHaveLength(1);
+    });
+
+    it("finds no growth where a shortfall has stopped by the end of the first reading", () => {
+        const [first, second] = readings(1, cycle => cycle < 20);
+        expect(rateBehind(first, rates)[0].behind).toBe(8);
+        expect(rateBehindSince(first, second, rates)[0].behind).toBe(8);
+        expect(growing(rateBehind(first, rates), rateBehindSince(first, second, rates))).toEqual([]);
+    });
 });
 
 // The one run of the copies of the rate judge stops each count of window cycles where a run made for that many has run its
@@ -213,9 +235,35 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
         const alone = runAlone(under, taker_ids, windows, window_cycle_ticks, 4 * window_cycles, quiet, output_ids);
         const read = ladderRunOf(under, lanes, layouts[0], windows, window_cycle_ticks, window_cycles, quiet, ends, null, () => true, () => alone);
         expect(read.spans).toStrictEqual(made.map(it => it.given));
-        const { alone: four_alone, ...four } = read.four!;
+        const { alone: four_alone, whole, ...four } = read.four!;
         expect(four_alone).toBe(alone);
         expect(four).toStrictEqual(shortfallsSpanOf(under, lanes, layouts[0], alone, windows, window_cycle_ticks, 4 * window_cycles, quiet, ends));
+    });
+});
+
+// ELECTROMAGNETIC_SCIENCE_330: 11 copies on an accumulator lane with a dead end. The same clock written out several times in
+// one longer window cycle opens the same inserters at the same ticks, so its verdict cannot depend on how often it is written.
+describe("a clock written out several times in one window cycle", async () => {
+    const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
+    const clocks = clocksOf("electromagnetic-science-330-clocks-to-repeat.json");
+    const written = (id: string, times: number) => {
+        const { windows, window_cycle_ticks } = clocks[id];
+        return { config, window_cycle_ticks: times * window_cycle_ticks, windows: Object.fromEntries(Object.entries(windows).map(([key, ranges]) =>
+            [key, Array.from({ length: times }, (_, i) => ranges.map(it => ({ start: it.start + i * window_cycle_ticks, end: it.end + i * window_cycle_ticks }))).flat()])) };
+    };
+
+    // from 704 to 144,320 ticks
+    it.each([1, 7, 9, 13, 26, 52, 128, 205])("is a loss on a clock that loses, written %i times", times => {
+        const judged = byRate(written("euclidean_swings", times));
+        expect(judged.by_rate!.spans).toHaveLength(3);
+        expect(judged.losses).not.toEqual([]);
+    });
+
+    // from 2,112 to 143,616 ticks
+    it.each([1, 3, 6, 17, 43, 68])("is no loss on a clock that holds, written %i times", times => {
+        const judged = byRate(written("takt_batches_observed", times));
+        expect(judged.by_rate!.spans).toEqual(expect.any(Array));
+        expect(judged.losses).toEqual([]);
     });
 });
 
