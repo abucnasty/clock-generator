@@ -59,7 +59,7 @@ export interface JoinLayout {
     side_loads?: SideLoad[];
     splitters?: JoinSplitter[];
     /**
-     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutsBefore`) and
+     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutBefore`) and
      * splits every other lane (`splitPlaces`).
      */
     drops?: { line: string; spot: number }[];
@@ -101,7 +101,7 @@ interface Stack {
 interface SplitterInput {
     splitter: Splitter;
     lane: 0 | 1;
-    /** Only stacks nearer to this line's end than this count for its head (`cutsBefore`); Infinity where all do */
+    /** Only stacks nearer to this line's end than this count for its head (`cutBefore`); Infinity where all do */
     cut: number;
 }
 
@@ -220,7 +220,7 @@ export class JoinModel {
             if (line.side) line.side.receiver.senders.push(line);
         }
         this.order = this.movementOrder(splitters);
-        for (const splitter of splitters) for (const line of Object.values(splitter.inputs).flat()) line.splitter_input!.cut = this.cutsBefore(line, layout.drops ?? [])[0] ?? Infinity;
+        for (const splitter of splitters) for (const line of Object.values(splitter.inputs).flat()) line.splitter_input!.cut = this.cutBefore(line, layout.drops ?? []);
         for (const line of this.order) {
             const places = line.feeds || line.splitter_input ? null : splitPlaces(line, layout.drops ?? []);
             if (places) this.pieces.set(line, places);
@@ -546,7 +546,7 @@ export class JoinModel {
      *   does so with a near stack on the other input too is not measured.
      * - The front stack of the other input lets the head go when its way to its line's end and the room behind the last stack
      *   on `full` are together at most STEP + GAP.
-     * - Else the stacks behind the head up to the cut (`cutsBefore`) count. With the nearest one GAP behind, the head goes. If
+     * - Else the stacks behind the head up to the cut (`cutBefore`) count. With the nearest one GAP behind, the head goes. If
      *   not, they first close up to GAP, the nearest gap first, and that takes from the head's step; those that closed up go
      *   on with the head by what is left (`closing`: how far each goes, by its id). With none up to a cut the head waits; with none and no cut it goes.
      */
@@ -594,8 +594,7 @@ export class JoinModel {
     }
 
     /**
-     * Where the game cuts the lane that ends with line `input`, in that line's positions, the nearest cut first. The stacks before a
-     * splitter's input line stop to count for its head at the nearest one. Each side load and
+     * Where the stacks before a splitter's input line stop to count for its head, in that line's positions. Each side load and
      * each inserter's drop cuts the lane `tilesToCut` tiles nearer to the splitter; the nearest cut holds, and there is none
      * where fewer tiles are left. From the lane's start on, a drop that lies before the cut of an earlier touch makes no cut of
      * its own, nor does a side load that lies before the cut of an earlier drop; on one tile the side load comes first.
@@ -604,7 +603,7 @@ export class JoinModel {
      * keeps the cut. A line longer than a tile counts as straight belts, before an entrance's own half where it ends at one.
      * Recorded: tests/game/mechanics/splitter/cut-places.test.ts; what is not: README.md there.
      */
-    private cutsBefore(input: Line, drops: NonNullable<JoinLayout["drops"]>): number[] {
+    private cutBefore(input: Line, drops: NonNullable<JoinLayout["drops"]>): number {
         /** The downstream edges of the tiles from the input line back */
         const edges: number[] = [];
         /** The lengths of the lines behind the one looked at, the nearest to it first */
@@ -636,14 +635,11 @@ export class JoinModel {
             if (line.senders.length) touch("side load", line.senders.some(({ side }) => side!.point === SIDE_LOAD_POINT["underground-entrance"].upstream), offset);
             pass(length, half);
         }
-        const cuts: number[] = [];
         let cut = Infinity, cut_by: "side load" | "drop" | null = null;
         for (const touch of touches.reverse()) {
             if (touch.tile >= cut && (touch.by === "drop" || cut_by === "drop")) continue;
-            if (touch.cut >= cut) continue;
-            ({ cut, by: cut_by } = touch);
-            cuts.unshift(cut);
+            if (touch.cut < cut) ({ cut, by: cut_by } = touch);
         }
-        return cuts;
+        return cut;
     }
 }

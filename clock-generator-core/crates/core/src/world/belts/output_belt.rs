@@ -510,8 +510,9 @@ impl OutputBelt {
     /// - The start of the way on: a landing within a step of the start of the last line of the way on, where that line can
     ///   hold its stacks (`start_of_way`), stands there after its next step (a landing past it stands there now). Every other stack is then behind
     ///   the spot (a stack at or before the spot puts the landing a gap behind it). One within a gap of the start refuses the
-    ///   put, since the two would stand closer than a gap at rest. No recorded drop spot is that near an end. The way is walked
-    ///   only for a landing less than a step into its line: the start of the way is never after the line's own.
+    ///   put, since the two would stand closer than a gap at rest. Only before a side load it can land all the same (`waits_near_end`),
+    ///   as recorded on the inner lane of a turn, whose drop spot is that near its end. The way is walked only for a landing less
+    ///   than a step into its line: the start of the way is never after the line's own.
     /// - A landing past the line's ends goes onto the line that holds it, so that no put leaves its line; where no line holds
     ///   it, the put is refused.
     fn landing_on(&self, line: usize, spot: i64, positions: &[i64]) -> Option<(usize, i64)> {
