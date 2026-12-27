@@ -315,6 +315,8 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                             {note && <Typography variant="caption" title={detail} sx={{ color: 'var(--studio-other-text)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.25, fontSize: 11.5 }} data-diff="">{note}</Typography>}
                                         </Box>
                                     </Box>
+                                    {(row.reason || other_row?.reason) && <AlwaysOnReason text={(row.reason ?? other_row?.reason)!} columns={columns} stacked={stacked}
+                                        tag={tags ? [row.reason && tags.a, other_row?.reason && tags.b].filter(Boolean).join(', ') : undefined} />}
                                     {miss && <Reason text={miss.text} color={MISS} tag={tags?.a} columns={columns} stacked={stacked} />}
                                     {miss_b && <Reason text={miss_b.text} color={OTHER} tag={tags?.b} columns={columns} stacked={stacked} />}
                                 </Box>;
@@ -325,6 +327,16 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
             })}
         </Box>;
 });
+
+/** Why the clock leaves the inserter on, one quiet line below its lane; `tag` names the clocks it is true for where two are compared */
+function AlwaysOnReason({ text, tag, columns, stacked }: { text: string; tag?: string; columns: string; stacked?: boolean }) {
+    return <Box sx={{ display: 'grid', gridTemplateColumns: columns, columnGap: 1 }}>
+        <span />
+        <Typography variant="body2" data-always-on-reason="" sx={{ gridColumn: stacked ? '1 / -1' : '2 / 4', color: 'var(--studio-quiet)', fontSize: 12.5, lineHeight: 1.4 }}>
+            {tag && `${tag}: `}{text}
+        </Typography>
+    </Box>;
+}
 
 function Reason({ text, color, tag, columns, stacked }: { text: string; color: string; tag?: string; columns: string; stacked?: boolean }) {
     const is_miss = color === MISS;

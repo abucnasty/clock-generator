@@ -4,6 +4,7 @@ import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type It
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { windowCycleTicksOf } from '@/utils/swingCounts';
+import { wiredWindowsOf } from '@/utils/wiredWindows';
 import { normalizeWindows, opensOncePerCycle, untilOf } from '@/utils/wakeWindows';
 import { sentenceStart } from '@/utils/entityLabel';
 import { chestConfigItems } from '@/utils/configForm/formData';
@@ -72,6 +73,8 @@ export interface TimingRow {
     recorded_end?: number;
     /** Said in place of bars: "Always on", "No windows" */
     note?: string;
+    /** Why the inserter is always on, below its lane */
+    reason?: string;
     /** The row's programmed enable windows, for grouping and the compare notes */
     windows_key: string;
     window_count: number;
@@ -204,17 +207,20 @@ function swingBars(loads: Load[], styles: ItemMap<ItemChartStyle>, itemLabel: (i
 /**
  * The rows of one clock in one view. Swings and activity need the clock's recording. Enable windows take the colour of
  * the item the inserter carries; with the recording, a window splits along the time axis by the item of its swings,
- * solid where a swing is, paler where the inserter is on without one. `not_recorded`: no recording will come.
+ * solid where a swing is, paler where the inserter is on without one. `not_recorded`: no recording will come. `mode`: the
+ * run the rows stand for, the blueprint's or the plan's.
  */
 export function rowsOf(view: TimingView, config: Config | null | undefined, clock: ClockAlternativeView, styles: ItemMap<ItemChartStyle>,
-    recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>, not_recorded = false): TimingRow[] {
+    recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>, not_recorded = false,
+    mode: 'clock' | 'plan' = 'clock'): TimingRow[] {
     const W = windowCycleTicksOf(clock);
     const no_recording = not_recorded ? 'Not recorded' : 'Recording…';
     const by_entity = loadsByEntity(recording);
+    const wired_windows = wiredWindowsOf(clock, mode);
     const rows = baseRows(config, clock, recording, known).map((route): TimingRow => {
         const loads = by_entity.get(route.id) ?? [];
         const control = clock.inserterClocks?.[route.id], own_clock = control?.own_clock ? control : undefined;
-        const raw = own_clock ? own_clock.windows ?? [own_clock.window] : clock.clockWindows[route.id];
+        const raw = own_clock ? own_clock.windows ?? [own_clock.window] : wired_windows[route.id];
         const windows = raw === undefined ? null : normalizeWindows(raw, own_clock?.modulus ?? W);
         const row: TimingRow = {
             ...route, bars: [], repeats: true, ...(own_clock && { own_cycle: own_clock.modulus }),
@@ -228,7 +234,8 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         }
         if (view === 'activity') return activityRow(row, recording, W, no_recording);
         const own = (row.items[0] && styles.get(row.items[0])) || GREY;
-        if (windows === null) return { ...row, bars: [{ start: 0, end: W, styles: [{ ...own, pattern: 'diagonal' }], text: 'Always on' }], note: 'Always on' };
+        if (windows === null) return { ...row, bars: [{ start: 0, end: W, styles: [{ ...own, pattern: 'diagonal' }], text: 'Always on' }], note: 'Always on',
+            ...(clock.clockWindows[route.id] !== undefined && { reason: 'Not on the clock, so not wired.' }) };
         if (windows.length === 0) return { ...row, note: 'Never on' };
         const swings = swingBars(loads, styles, itemLabel);
         const bars = windows.flatMap((window, index) => window.segments.flatMap(segment => {
@@ -398,5 +405,5 @@ export function spansText(bars: Bar[], limit = 3): string {
 }
 
 export const timingKey = (row: TimingRow | undefined) => row
-    ? JSON.stringify([row.note ?? '', row.bars.map(bar => [bar.start, bar.end, bar.idle ? 1 : 0, bar.styles.map(style => style.color).join()])])
+    ? JSON.stringify([row.note ?? '', row.reason ?? '', row.bars.map(bar => [bar.start, bar.end, bar.idle ? 1 : 0, bar.styles.map(style => style.color).join()])])
     : '-';
