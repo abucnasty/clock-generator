@@ -192,6 +192,7 @@ folder of the code that it checks. The build fails when a file lies directly in 
 | `sequence` | Cycle counts, and the history of transfers and states of a run |
 | `clock` | The clock itself, its signals and its strategies |
 | `candidates` | The ways to make another clock for a build |
+| `backward-scheduling` | A clock calculated from the output back to the input, with a walk through the build that checks it |
 | `generate` | Making one clock and shortening its windows |
 | `alternatives` | Trying and comparing the clocks of a build |
 | `search` | Which attempts run, and how clocks are ranked |

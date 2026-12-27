@@ -50,7 +50,7 @@ describe("openKits", () => {
 
     it("finds a rest that blocks the machine and fills no hand", () => {
         // three gears a hand leave 3, 2, 1 and 0 over after hands of four
-        expect(openKits(buildWith(6, 4, 2))).toEqual([{ machine: "machine:1", item: PLATE, feeders: ["inserter:1"], hands: 4 }]);
+        expect(openKits(buildWith(6, 4, 2))).toEqual([{ machine: "machine:1", item: PLATE, feeders: ["inserter:1"] }]);
     });
 
     it("finds none where each hand of the ingredient fills a hand of the product", () => {

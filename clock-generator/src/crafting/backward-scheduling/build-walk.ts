@@ -5,7 +5,7 @@ import {
 } from "./walk-state";
 
 /** The walks that a caller has made and their ticks, to limit its work */
-interface WalkCount {
+export interface WalkCount {
     walks: number;
     ticks: number;
 }

@@ -77,22 +77,14 @@ interface InserterStarts {
     parts: number[];
 }
 
-interface Envelope {
-    starts: Map<string, InserterStarts>;
-    /** By how many ticks the same hand moved between the cycles, at most */
-    jitter: Map<string, number>;
-    /** The inserters that made another number of hands than planned */
-    problems: string[];
-}
-
 /**
  * The latest start of each hand over the last `last_cycles` window cycles of a walk. A hand that was filled in several
  * pickups counts from the last one.
  */
 export function envelope(run: Pick<WalkResult, "record">, model: Pick<BuildModel, "inserters">, hands: ReadonlyMap<string, number>,
-    cycle_ticks: number, last_cycles: number): Envelope {
+    cycle_ticks: number, last_cycles: number): Map<string, InserterStarts> {
     const from = run.record.length - last_cycles;
-    const result: Envelope = { starts: new Map(), jitter: new Map(), problems: [] };
+    const starts = new Map<string, InserterStarts>();
     for (const { id } of model.inserters) {
         const planned = hands.get(id);
         if (planned === undefined) continue;
@@ -104,23 +96,20 @@ export function envelope(run: Pick<WalkResult, "record">, model: Pick<BuildModel
         });
         const seen = run.record.slice(from).reduce((sum, cycle) => sum + (cycle.get(id)?.length ?? 0), 0);
         const before = all.length - seen;
-        if (seen !== planned * last_cycles) result.problems.push(`${id}: ${seen} hands in ${last_cycles} window cycles, ${planned * last_cycles} planned`);
 
-        const latest: number[] = [], earliest: number[] = [];
+        const latest: number[] = [];
         for (let i = 0; i < Math.min(seen, planned * last_cycles); i++) {
             const hand = i % planned, cycle = Math.floor(i / planned);
             const tick = all[before + i].tick - (from + cycle) * cycle_ticks;
             latest[hand] = Math.max(latest[hand] ?? -Infinity, tick);
-            earliest[hand] = Math.min(earliest[hand] ?? Infinity, tick);
         }
         const parts: number[] = [];
         for (let hand = 0; hand < planned && before + hand < all.length; hand++) {
             for (const offset of all[all.length - planned + hand]?.parts ?? []) parts.push((latest[hand] ?? 0) + offset);
         }
-        result.starts.set(id, { hands: latest, parts });
-        result.jitter.set(id, Math.max(0, ...latest.map((tick, hand) => tick - earliest[hand])));
+        starts.set(id, { hands: latest, parts });
     }
-    return result;
+    return starts;
 }
 
 /** Marks the ticks on which the window of an inserter is open */
@@ -195,28 +184,25 @@ interface OpenKit {
     item: string;
     /** The inserters that bring the item */
     feeders: string[];
-    /** The hands of the item after which the product comes out in whole hands again */
-    hands: number;
 }
 
-/** Chosen: the most hands of an ingredient that are tried, and the answer where none of them comes out whole */
+/** Chosen: the most hands of an ingredient that are tried until one comes out whole */
 const MAX_KIT_HANDS = 64;
 /** Chosen: the part of an item that counts as nothing left over */
 const KIT_TOLERANCE = 1e-3;
 
 /**
- * Counts hand by hand what one ingredient makes of the product, less the whole hands that leave. `hands` is the number
- * after which nothing is left over. `open` says whether the rest reached the output block before that: the machine then
- * takes no more ingredients, and the inserter behind it still waits for a full hand.
+ * Counts hand by hand what one ingredient makes of the product, less the whole hands that leave, until nothing is left over.
+ * Says whether the rest reached the output block before that: the machine then takes no more ingredients, and the inserter
+ * behind it still waits for a full hand.
  */
-function leftoverOf(product_per_hand: number, product_hand: number, blocked_at: number): { hands: number; open: boolean } {
-    let open = false;
+function canBlockWithRest(product_per_hand: number, product_hand: number, blocked_at: number): boolean {
     for (let hands = 1; hands <= MAX_KIT_HANDS; hands++) {
         const left = +(hands * product_per_hand % product_hand).toFixed(4);
-        if (left < KIT_TOLERANCE || product_hand - left < KIT_TOLERANCE) return { hands, open };
-        if (left >= blocked_at) open = true;
+        if (left < KIT_TOLERANCE || product_hand - left < KIT_TOLERANCE) return false;
+        if (left >= blocked_at) return true;
     }
-    return { hands: MAX_KIT_HANDS, open };
+    return false;
 }
 
 /** The ingredients with which a machine can stand still between two hands of its product */
@@ -236,8 +222,7 @@ export function openKits({ model, hands }: { model: Pick<BuildModel, "nodes" | "
             const feeders = inserters.filter(it => it.items.some(bringsIt));
             if (!feeders.length) continue;
             const product_per_hand = feeders[0].items.find(bringsIt)!.hand * main.expected_per_craft / input.per_craft;
-            const { hands, open } = leftoverOf(product_per_hand, product_hand, blocked_at);
-            if (open) kits.push({ machine: machine.key, item: key, feeders: feeders.map(it => it.id), hands });
+            if (canBlockWithRest(product_per_hand, product_hand, blocked_at)) kits.push({ machine: machine.key, item: key, feeders: feeders.map(it => it.id) });
         }
     }
     return kits;

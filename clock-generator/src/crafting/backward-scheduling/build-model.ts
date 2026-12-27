@@ -80,11 +80,16 @@ export function mainResultOf(machine: MachineNode): YieldFacts["results"][number
     return machine.yield.results.find(result => result.main) ?? machine.yield.results[0];
 }
 
-/** What a build moves in one output cycle that has one swing of the output inserter */
-export function flowsOf(config: Config): BuildFlows {
+/** The plan of an output cycle that has one swing of the output inserter, and the rate that it is made for */
+export function singleSwingPlanOf(config: Config): { plan: OutputCyclePlan; target: TargetProductionRate } {
     const single = withInternalTerminalSwingCount(config, 1);
     const target = TargetProductionRate.fromConfig(single.setpoint);
-    const plan = OutputCyclePlan.create(target, createEntityRegistryFromConfig(single), single, fraction(1), single.overrides);
+    return { plan: OutputCyclePlan.create(target, createEntityRegistryFromConfig(single), single, fraction(1), single.overrides), target };
+}
+
+/** What a build moves in one output cycle that has one swing of the output inserter */
+export function flowsOf(config: Config): BuildFlows {
+    const { plan, target } = singleSwingPlanOf(config);
     const ignored = ignoredLcmItemsOf(plan);
     const cycles = EntityTransferCountMap.lcm(plan.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
     const ticks = composedPeriod(plan.total_duration_ticks, 1, target.exact_setpoint);

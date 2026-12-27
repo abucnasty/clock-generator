@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { generateClockAlternatives } from "./alternatives";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
-import { type ClockAlternative } from "./alternatives-types";
+import { planClockAlternatives, runAlternative, runClockAlternativeTask } from "./alternatives-plan";
+import type { AlternativeDefinition, ClockAlternative } from "./alternatives-types";
 import { clockIdentity } from "../clock/clock-identity";
 import { exploredClocksOf, isExplored, STRATEGY_STATUS } from "./explore";
 import { quiet } from "../generate-blueprint-test-helpers";
@@ -20,36 +20,92 @@ const run = (alternative: ClockAlternative) => ({ signature: alternative.id, alt
 
 describe("the explored clocks of a generation", () => {
     it("have no best clock where the explored strategies made none", () => {
-        expect(exploredClocksOf(ranked("selected"), [], [])).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [] });
-        expect(exploredClocksOf(ranked("selected"), [null], ["x"])).toMatchObject({ best_index: null, beats_selection: false, same_as_shipped: ["x"] });
+        expect(exploredClocksOf(ranked("selected"), [], [], [])).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [], not_made: [] });
+        const not_made = [{ id: "y", code: "other", sentence: "None." }];
+        expect(exploredClocksOf(ranked("selected"), [null], ["x"], not_made)).toMatchObject({ best_index: null, beats_selection: false, same_as_shipped: ["x"], not_made });
     });
 
     it("beat the selected clock by the ranking that selects, a tie not beating it", () => {
         const selected = ranked("selected", { wake_ups_per_minute: 100 });
-        const fewer = exploredClocksOf(selected, [run(ranked("a", { wake_ups_per_minute: 120 })), run(ranked("b", { wake_ups_per_minute: 40 }))], []);
+        const fewer = exploredClocksOf(selected, [run(ranked("a", { wake_ups_per_minute: 120 })), run(ranked("b", { wake_ups_per_minute: 40 }))], [], []);
         expect(fewer.best_index).toBe(1);
         expect(fewer.beats_selection).toBe(true);
-        expect(exploredClocksOf(selected, [run(ranked("c", { wake_ups_per_minute: 100 }))], []).beats_selection).toBe(false);
-        expect(exploredClocksOf(selected, [run(ranked("d", { wake_ups_per_minute: 101 }))], []).beats_selection).toBe(false);
+        expect(exploredClocksOf(selected, [run(ranked("c", { wake_ups_per_minute: 100 }))], [], []).beats_selection).toBe(false);
+        expect(exploredClocksOf(selected, [run(ranked("d", { wake_ups_per_minute: 101 }))], [], []).beats_selection).toBe(false);
         // goal 1 comes before the wake-ups
-        expect(exploredClocksOf(selected, [run(ranked("e", { wake_ups_per_minute: 0, meets_target_rate: false }))], []).beats_selection).toBe(false);
+        expect(exploredClocksOf(selected, [run(ranked("e", { wake_ups_per_minute: 0, meets_target_rate: false }))], [], []).beats_selection).toBe(false);
     });
 });
 
-describe("the option with every strategy shipped", () => {
-    it("reports no explored clock and leaves the generation as it is", async () => {
-        expect(Object.values(STRATEGY_STATUS)).not.toContain("explored");
-        const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+describe("Backward Scheduling", () => {
+    /** The generation without the option and with it, which selects and lists the same */
+    const both = async (path: string) => {
+        const config = await loadConfigFromFile(path);
         const without = generateClockAlternatives(config, options);
         const { explored, ...with_option } = generateClockAlternatives(config, { ...options, explore_strategies: true });
-        expect(explored).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [] });
         expect(without).not.toHaveProperty("explored");
         expect(with_option.alternatives.map(it => it.id)).toEqual(without.alternatives.map(it => it.id));
         expect(with_option.selected_index).toBe(without.selected_index);
+        expect(with_option.not_made).toEqual(without.not_made);
+        return { config, without, explored: explored! };
+    };
+
+    it("is the only explored strategy", () => {
+        expect(Object.entries(STRATEGY_STATUS).filter(([, status]) => status === "explored").map(([id]) => id)).toEqual(["backward_scheduling"]);
+    });
+
+    it("gives its clocks with the option, and has no task without it", async () => {
+        const { config, without, explored } = await both(config_paths.IRON_PLATE_80_CAR_CHEST);
+        const ids = explored.alternatives.map(it => it.id);
+        expect(ids.length).toBeGreaterThan(0);
+        expect(ids.length).toBeLessThanOrEqual(6);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(explored.alternatives.every(it => it.strategy.id === "backward_scheduling" && it.strategy.tuning_method === "calculated")).toBe(true);
+        expect(explored.alternatives.some(it => it.verdict === "stable")).toBe(true);
+        expect(without.alternatives.map(it => it.strategy.id)).not.toContain("backward_scheduling");
+        expect(planClockAlternatives(config, options).tasks.map(task => task.id)).not.toContain("backward-scheduling");
+    }, 120_000);
+
+    it("notes an accepted clock that is not stable, lists the later clocks after the first, and drops one with the same windows", async () => {
+        const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
+        const { explored } = generateClockAlternatives(config, { ...options, explore_strategies: true });
+        const [first, second] = explored!.alternatives.map(it => it.result);
+        const { stability_check } = first;
+        const unstable = { ...first, stability_check: { ...stability_check, holds: false, as_built: { ...stability_check.as_built!, holds: false } } };
+        const clock = (number: number, result: typeof first): AlternativeDefinition =>
+            ({ id: `made-${number}`, label: "Made", description: "", strategy: "backward_scheduling", clock_number: number, is_proven: true, run: () => result });
+        const not_made: string[][] = [];
+        const { run: made } = runAlternative({ ...clock(1, first), clocks: () => [clock(1, unstable), clock(2, second), clock(3, second)] }, config, quiet,
+            undefined, undefined, undefined, ({ id, reason }, { code, verdict }) => { not_made.push([id, code, String(verdict), reason]); }, false);
+        expect(made!.alternatives.map(it => [it.id, it.verdict])).toEqual([["backward_scheduling", "unstable"]]);
+        expect(made!.also!.flatMap(it => it.alternatives).map(it => [it.id, it.verdict])).toEqual([["backward_scheduling_2", "stable"]]);
+        expect(not_made).toEqual([["made-1", "proven_not_stable", "unstable",
+            "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable."]]);
+    }, 120_000);
+
+    it("does not list a clock as stable that its calculation accepted and the simulator refuses, and lists the later ones", async () => {
+        const furnaces = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
+        // one of the two copies, so half of the rate
+        const config = { ...furnaces, setpoint: { ...furnaces.setpoint, items_per_second: 10, copies: 1 } };
+        const { explored } = generateClockAlternatives(config, { ...options, explore_strategies: true });
+        const verdicts = explored!.alternatives.map(it => [it.id, it.verdict]);
+        expect(verdicts).toContainEqual(["backward_scheduling_3", "no recovery"]);
+        expect(verdicts).toContainEqual(["backward_scheduling_4", "stable"]);
+        expect(explored!.not_made).toEqual([{ id: "backward-scheduling-3", code: "proven_not_stable",
+            sentence: "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable." }]);
+        expect(explored!.alternatives[explored!.best_index!].verdict).toBe("stable");
+    }, 120_000);
+
+    it("gives the reason where it makes no clock", async () => {
+        const { explored } = await both(config_paths.IRON_GEAR_WHEEL_BULK);
+        expect(explored).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [], not_made: [{
+            id: "backward-scheduling", code: "open_kit",
+            sentence: "Backward Scheduling made no clock: a machine can stop with only a part of its ingredients while its output is less than a full hand.",
+        }] });
     }, 120_000);
 });
 
-// A strategy marked explored here only: no strategy of the shipped code is. Time-Study Windows is offered on this sample, and makes a clock the other alternatives do not.
+// A strategy marked explored here only. Time-Study Windows is offered on this sample, and makes a clock the other alternatives do not.
 describe("a strategy that is explored", () => {
     const shipped_status = STRATEGY_STATUS.time_study_windows;
     const identityOf = (alternative: ClockAlternative) => JSON.stringify(clockIdentity(alternative.result.subtick ?? alternative.result));
@@ -79,7 +135,7 @@ describe("a strategy that is explored", () => {
     it("is planned, run and reported with the option, and the selection is the one without it", () => {
         const plan = planClockAlternatives(config, { ...options, explore_strategies: true });
         expect(plan.tasks.find(task => task.id === "derived")).toMatchObject({ explored: true });
-        expect(plan.tasks.filter(task => task.explored === true).map(task => task.id)).toEqual(["derived"]);
+        expect(plan.tasks.filter(task => task.explored === true).map(task => task.id)).toEqual(["derived", "backward-scheduling"]);
         expect(runClockAlternativeTask(config, plan.context, "derived", { ...options, explore_strategies: true })).not.toBeNull();
 
         const explore = generateClockAlternatives(config, { ...options, explore_strategies: true });
@@ -98,6 +154,6 @@ describe("a strategy that is explored", () => {
         expect(selection.why_not_stable).toEqual(without.why_not_stable);
         // and it beats the selection exactly when the ranking says so
         const selected = selection.alternatives[selection.selected_index];
-        expect(explored).toEqual(exploredClocksOf(selected, [{ signature: "explored", alternatives: explored!.alternatives }], explored!.same_as_shipped));
+        expect(explored).toEqual(exploredClocksOf(selected, [{ signature: "explored", alternatives: explored!.alternatives }], explored!.same_as_shipped, explored!.not_made));
     }, 300_000);
 });

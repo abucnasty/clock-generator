@@ -61,6 +61,8 @@
  "src/crafting/backward-scheduling/build-model.test.ts",
  "src/crafting/backward-scheduling/build-walk.test.ts",
  "src/crafting/backward-scheduling/clock-parts.test.ts",
+ "src/crafting/backward-scheduling/propose-imports.test.ts",
+ "src/crafting/backward-scheduling/propose.test.ts",
  "src/crafting/builds/container-chest.test.ts",
  "src/crafting/builds/finite-output-chest.test.ts",
  "src/crafting/builds/flying-robot-frame-output-belt.test.ts",
