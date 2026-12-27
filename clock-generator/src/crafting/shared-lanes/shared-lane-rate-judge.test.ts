@@ -167,10 +167,10 @@ describe("what the rate judge reads of a run of the copies", () => {
     });
 
     // window cycles of 60 ticks, in each of which machine 7 makes its 2 crafts, but `short` of them in those of `where`
-    const readings = (short: number, where: (cycle: number) => boolean) => {
+    // each reading over 13 to 15 window cycles, the last over fewer than the one before
+    const readings = (short: number, where: (cycle: number) => boolean, spans = [[12, 24], [15, 30], [14, 27]]) => {
         const made: CopyMade[] = [{ copy: 0, kind: "machine", id: 7, counts: Array.from({ length: 40 }, (_, cycle) => ({ tick: cycle * 60, amount: where(cycle) ? 2 - short : 2 })) }];
-        // each reading over 13 to 15 window cycles, the last over fewer than the one before
-        return [[12, 24], [15, 30], [14, 27]].map(([from, to]): RunOfCopies => ({ ...run(made), from: from * 60, to: to * 60, window_cycles: to - from }));
+        return spans.map(([from, to]): RunOfCopies => ({ ...run(made), from: from * 60, to: to * 60, window_cycles: to - from }));
     };
 
     it("counts each reading from the first one's start: a loss that goes on grows, though the last reading covers fewer window cycles", () => {
@@ -183,6 +183,14 @@ describe("what the rate judge reads of a run of the copies", () => {
         expect(rateBehindSince(first, last, rates)[0].behind).toBe(15);
         expect(rateBehindSince(first, whole, rates)[0].behind).toBe(28);
         expect(growing(rateBehindSince(first, second, rates), rateBehindSince(first, last, rates))).toEqual([]);
+        expect(growing(rateBehindSince(first, second, rates), rateBehindSince(first, whole, rates))).toHaveLength(1);
+    });
+
+    it("finds the loss where the last run ends one window cycle later and rounding gives its reading the same length", () => {
+        const [first, second, last] = readings(1, () => true, [[7, 14], [9, 18], [10, 19]]);
+        expect([first, second, last].map(it => rateBehind(it, rates)[0].behind)).toEqual([7, 9, 9]);
+        const whole = { ...last, to: 26 * 60 };
+        expect([second, whole].map(it => rateBehindSince(first, it, rates)[0].behind)).toEqual([11, 19]);
         expect(growing(rateBehindSince(first, second, rates), rateBehindSince(first, whole, rates))).toHaveLength(1);
     });
 
