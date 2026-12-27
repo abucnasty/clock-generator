@@ -31,7 +31,7 @@ case $2 in
   repos/me/repo/commits/abc) printf 'abcdef123456\\ttree-1\\n' ;;
   'repos/me/repo/actions/workflows/test.yml/runs?branch=master&event=push&per_page=100')
     echo look >> "$STUB/looked"
-    n=$(wc -l < "$STUB/looked")
+    n=$(($(wc -l < "$STUB/looked")))
     [ -e "$STUB/look-$n" ] || n=$(ls "$STUB" | grep -c '^look-')
     [ "$(cat "$STUB/look-$n")" != fail ] || exit 1
     cat "$STUB/look-$n" ;;
