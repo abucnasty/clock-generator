@@ -98,6 +98,19 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
         }
     });
 
+    it("keeps the rules of a build without a ring for an inserter that carries nothing and for a chest that nothing fills", () => {
+        const idle = [[1, "chest:1", "chest:2"], [2, "chest:2", "chest:3"], [4, "chest:3", "machine:1"], [5, "chest:11", "chest:2"]] as const;
+        const unfilled = [[1, "chest:1", "chest:2"], [2, "chest:3", "chest:2"], [5, "chest:2", "machine:1"]] as const;
+        const handsWith = (is_idle: boolean, ...arms: Parameters<typeof gearsThroughRing>[0]) =>
+            Object.fromEntries(madeBalanceAt(gearsThroughRing(arms, undefined, is_idle), fraction(2)).balance.transfers.map(it => [it.entity, it.total.toDecimal()]));
+        // inserter 5 keeps its even share, though chest 11 gives nothing. Inserter 3 makes a ring of chests 2 and 3
+        expect(handsWith(true, ...idle)).toEqual({ "inserter:90": 2, "inserter:1": 2, "inserter:2": 4, "inserter:4": 4 });
+        expect(handsWith(true, ...idle, [3, "chest:3", "chest:2"])).toEqual(handsWith(true, ...idle));
+        // chest 3 counts as supplied. Inserters 3 and 4 make a ring of chests 3 and 4 that nothing else fills
+        expect(handsWith(false, ...unfilled)).toEqual({ "inserter:90": 2, "inserter:1": 2, "inserter:2": 2, "inserter:5": 4 });
+        expect(handsWith(false, ...unfilled, [3, "chest:4", "chest:3"], [4, "chest:3", "chest:4"])).toEqual({ ...handsWith(false, ...unfilled), "inserter:3": 2 });
+    });
+
     it("gets the plates of a stock chest of the ring", () => {
         // inserter 3 brings plates back into chest 1, which stocks them
         const from_stock = [[1, "chest:1", "belt:1"], [2, "belt:1", "chest:2"], [4, "chest:2", "machine:1"]] as const;

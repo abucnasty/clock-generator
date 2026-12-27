@@ -80,6 +80,21 @@ fn a_ring_that_no_inserter_fills_from_elsewhere_is_planned_once_around() {
 }
 
 #[test]
+fn a_ring_keeps_the_rules_for_an_inserter_that_carries_nothing_and_for_a_chest_that_nothing_fills() {
+    // inserter 5 keeps its even share, though chest 11 gives nothing. Inserter 3 makes a ring of chests 2 and 3
+    let idle = [(1, "chest:1", "chest:2"), (2, "chest:2", "chest:3"), (4, "chest:3", "machine:1"), (5, "chest:11", "chest:2")];
+    for ring in [&[][..], &[(3, "chest:3", "chest:2")]] {
+        let mut config = gears(&[&idle[..], ring].concat());
+        config["chests"][1]["item_filter"][0]["request_count"] = json!(0);
+        assert_eq!(planned(config, 2).unwrap(), [(1, 2.0), (2, 4.0), (4, 4.0), (90, 2.0)]);
+    }
+    // chest 3 counts as supplied. Inserters 3 and 4 make a ring of chests 3 and 4 that nothing else fills
+    let unfilled = [(1, "chest:1", "chest:2"), (2, "chest:3", "chest:2"), (5, "chest:2", "machine:1")];
+    assert_eq!(hands(&unfilled), [(1, 2.0), (2, 2.0), (5, 4.0)]);
+    assert_eq!(hands(&[&unfilled[..], &[(3, "chest:4", "chest:3"), (4, "chest:3", "chest:4")]].concat()), [(1, 2.0), (2, 2.0), (3, 2.0), (5, 4.0)]);
+}
+
+#[test]
 fn a_ring_gets_the_plates_of_a_stock_chest_in_it() {
     // inserter 3 brings plates back into chest 1, which stocks them
     let from_stock = [(1, "chest:1", "belt:1"), (2, "belt:1", "chest:2"), (4, "chest:2", "machine:1")];
