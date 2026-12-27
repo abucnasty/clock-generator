@@ -10,14 +10,21 @@ usage:
                                                                        --list leaves the shard's own job list, as the blast writes it
                                                                        under that BLAST_ONLY
   shard.py merge  <out> <shard folder>...                             joins the folders of finished shards into <out>: the job files, and
-                                                                       one _jobs.json of the whole list; refuses a shard that is missing or
-                                                                       twice, shards of other splits, a job twice, missing or not in its shard
+                                                                       one _jobs.json of the whole list; refuses an <out> that exists, a shard
+                                                                       that is missing or twice, shards of other splits, a job twice, missing
+                                                                       or not in its shard. The folders may be of two runs that complete each
+                                                                       other (below)
   each of them takes --builds all|pull-request|after-merge [--after-merge-file <file>]
 
 --builds says which jobs of the list a run generates. `all` is the default. `pull-request` leaves out the jobs that
 ci/after-merge-builds.json names, which CI checks on master after the merge, and `after-merge` takes those alone. The file must name jobs
 of the list. A shard's record and its job list then hold the jobs left out (`left_out`). `merge` accepts a job that is in no shard only when
 --builds, given to it too, leaves out exactly that job, and it names the job.
+
+Without --builds, `merge` also joins the shards of a `pull-request` run and those of an `after-merge` run into the folder of a whole run, which
+`record write` takes. Together they must hold every job once. Runs of different engine states are refused where the folders show it: another
+job list (the hash of every job's input), another `.engine-state` (blast.sh; the artifacts of CI do not hold it, and `merge` then says so), or job
+files judged by other versions of the property module or the per-job checks.
 
 <_jobs.json> is the job list the blast writes (blast.blastrun.ts); <durations.json> is ci/record-durations.json ({job key: seconds on a CI
 runner}). Every shard job computes the whole split from the same two files and takes its part, so the shards are disjoint and together
@@ -194,63 +201,110 @@ def cmd_select(args):
     print(','.join(jobs[k]['name'] for k in mine))
 
 
+def one_engine(folders):
+    """dies when these folders, of more than one run, show that they were made by different engine states; returns the folders that hold no
+    `.engine-state`, of which only the job files can show it"""
+    seen, unstamped = {}, []
+
+    def same(what, value, folder):
+        value_there, there = seen.setdefault(what, (value, folder))
+        if value_there != value:
+            die(f'{there} and {folder} are of different engine states: {what} is {str(value_there)[:12]} and {str(value)[:12]}')
+
+    for folder in folders:
+        stamp = os.path.join(folder, '.engine-state')
+        if os.path.isfile(stamp):
+            with open(stamp) as f:
+                same('.engine-state', f.read().strip(), folder)
+        else:
+            unstamped.append(folder)
+        for file in job_files(folder):
+            job = load_json(os.path.join(folder, file + '.json'), 'a job file')
+            for part in ('properties', 'checks'):
+                version = (job.get(part) or {}).get('module_sha256')
+                if version:
+                    same(f'the module version of `{part}`', version, folder)
+    return unstamped
+
+
+def job_files(folder):
+    """the keys of the job files of a folder, sorted"""
+    return sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(folder, '*.json')) if not os.path.basename(f).startswith('_'))
+
+
 def cmd_merge(args):
     builds, file, args = builds_options(args)
     if len(args) < 2:
         die('merge <out> <shard folder>...')
     out, folders = args[0], args[1:]
-    shards = {}
+    if os.path.lexists(out):
+        die(f'{out} exists: the shards are joined into a new folder')
+    # the shards by run: those of one run left out the same jobs
+    runs = {}
     for folder in folders:
         info = load_json(os.path.join(folder, SHARD_FILE), f'the shard record of {folder}')
         if info.get('format') != FORMAT:
             die(f"{folder}: the shard record is of format {info.get('format')!r}, not {FORMAT}")
+        shards = runs.setdefault(tuple(info.get('left_out', [])), {})
         if info['index'] in shards:
             die(f"shard {info['index']} is in {shards[info['index']][0]} and in {folder}")
         shards[info['index']] = (folder, info)
-    count = {info['count'] for _, info in shards.values()}
-    if len(count) != 1:
-        die(f'the shards are of splits of different sizes: {sorted(count)}')
-    count = count.pop()
-    missing = [i for i in range(1, count + 1) if i not in shards]
-    if missing:
-        die(f"shard {', '.join(map(str, missing))} of {count} is missing: the shards' jobs are not all there")
-    first = shards[1][1]
-    if any(info['all'] != first['all'] or info['jobs_sha256'] != first['jobs_sha256'] for _, info in shards.values()):
+    for shards in runs.values():
+        count = {info['count'] for _, info in shards.values()}
+        if len(count) != 1:
+            die(f'the shards are of splits of different sizes: {sorted(count)}')
+        count = count.pop()
+        missing = [i for i in range(1, count + 1) if i not in shards]
+        if missing:
+            die(f"shard {', '.join(map(str, missing))} of {count} is missing: the shards' jobs are not all there")
+    parts = [shards[index] for shards in runs.values() for index in sorted(shards)]
+    first = parts[0][1]
+    if any(info['all'] != first['all'] or info['jobs_sha256'] != first['jobs_sha256'] for _, info in parts):
         die('the shards were dealt from different job lists')
-    dealt = [k for _, info in shards.values() for k in info['jobs']]
-    # a job that no shard has is accepted only when this run was told to leave out that very job, here and in each shard
+    # a job that no shard has is accepted only when this run was told to leave out that very job, here and in each shard. Runs that
+    # complete each other each left jobs out, and the count below holds them to every job once
     left = left_out(first['all'], builds, file)
-    for folder, info in shards.values():
-        if info.get('left_out', []) != left:
-            die(f"{folder} left out {', '.join(info.get('left_out', [])) or 'no job'}, and --builds {builds} leaves out {', '.join(left) or 'no job'}")
+    if len(runs) == 1 or builds != 'all':
+        for folder, info in parts:
+            if info.get('left_out', []) != left:
+                die(f"{folder} left out {', '.join(info.get('left_out', [])) or 'no job'}, and --builds {builds} leaves out {', '.join(left) or 'no job'}")
+    dealt = [k for _, info in parts for k in info['jobs']]
     if sorted(dealt + left) != sorted(first['all']):
-        die(f'the shards hold {len(dealt)} jobs ({len(set(dealt))} distinct) of the {len(first["all"])} of the list: none may be missed or run twice')
-    os.makedirs(out, exist_ok=True)
-    entries, rows = [], []
-    for index in range(1, count + 1):
-        folder, info = shards[index]
+        missed = sorted(set(first['all']) - set(dealt) - set(left))
+        twice = sorted({k for k in dealt if dealt.count(k) > 1})
+        stray = sorted(set(dealt) - set(first['all']))
+        die(f'the shards hold {len(dealt)} jobs ({len(set(dealt))} distinct) of the {len(first["all"])} of the list: none may be missed or run twice'
+            f" (missed: {', '.join(missed) or 'none'}; twice: {', '.join(twice) or 'none'}; not of the list: {', '.join(stray) or 'none'})")
+    entries = []
+    for folder, info in parts:
         listed = {e['key']: e for e in load_json(os.path.join(folder, '_jobs.json'), f'the job list of {folder}')['jobs']}
         if sorted(listed) != sorted(info['jobs']):
             die(f"{folder}: its job list ({len(listed)} jobs) is not the shard's {len(info['jobs'])} jobs")
-        files = sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(folder, '*.json')) if not os.path.basename(f).startswith('_'))
+        files = job_files(folder)
         if files != sorted(info['jobs']):
             gone = sorted(set(info['jobs']) - set(files))
             stray = sorted(set(files) - set(info['jobs']))
-            die(f"{folder} (shard {index} of {count}) has no result for {', '.join(gone) or 'no job'}" + (f' and holds {", ".join(stray)}, which is not its job' if stray else ''))
+            die(f"{folder} (shard {info['index']} of {info['count']}) has no result for {', '.join(gone) or 'no job'}" + (f' and holds {", ".join(stray)}, which is not its job' if stray else ''))
+        entries.extend(listed.values())
+    unstamped = one_engine([folder for folder, _ in parts]) if len(runs) > 1 else []
+    os.makedirs(out)
+    rows = []
+    for folder, info in parts:
         seconds = {}
-        for key in files:
+        for key in info['jobs']:
             shutil.copyfile(os.path.join(folder, key + '.json'), os.path.join(out, key + '.json'))
             seconds[key] = load_json(os.path.join(folder, key + '.json'), 'a job file').get('seconds') or 0
-        entries.extend(listed.values())
-        rows.append((index, len(files), sum(seconds.values()), max(seconds, key=seconds.get), max(seconds.values())))
+        rows.append((f"{info['index']}/{info['count']}", len(seconds), sum(seconds.values()), max(seconds, key=seconds.get), max(seconds.values())))
     entries.sort(key=lambda e: e['key'])
-    body = {'format': load_json(os.path.join(shards[1][0], '_jobs.json'), 'a job list').get('format'), 'only': None, 'count': len(entries),
+    body = {'format': load_json(os.path.join(parts[0][0], '_jobs.json'), 'a job list').get('format'), 'only': None, 'count': len(entries),
             'jobs_sha256': first['jobs_sha256'], **({'left_out': left} if left else {}), 'jobs': entries}
     with open(os.path.join(out, '_jobs.json'), 'w') as f:
         json.dump(body, f, indent=1)
-    for index, n, total, longest, longest_s in rows:
-        print(f'shard {index}/{count}: {n:2d} jobs, {total:7.1f} job-s; longest {longest} ({longest_s:.1f} s)')
-    print(f'shard.py: joined {count} shards, {len(entries)} jobs, into {out}')
+    for part, n, total, longest, longest_s in rows:
+        print(f'shard {part}: {n:2d} jobs, {total:7.1f} job-s; longest {longest} ({longest_s:.1f} s)')
+    print(f"shard.py: joined {len(parts)} shards{f' of {len(runs)} runs' if len(runs) > 1 else ''}, {len(entries)} jobs, into {out}")
+    if unstamped:
+        print(f"shard.py: no .engine-state in {', '.join(unstamped)}: that the runs are of one engine state shows only in the job list and the check versions")
     if builds == 'pull-request':
         print(f"shard.py: not generated here, checked on master after the merge: {', '.join(left)}")
 

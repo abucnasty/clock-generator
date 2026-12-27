@@ -43,7 +43,9 @@
 #   blast.sh run <worktree> <out> --builds all|pull-request|after-merge [--shard I/N] [-n N] [--no-store] [--no-build]
 #                                           which of the jobs to generate: all (the default), all but the jobs that ci/after-merge-builds.json names
 #                                           (pull-request), or those jobs alone (after-merge). CI leaves them out of a pull request into master and
-#                                           checks them on master after the merge. Give `shard.py merge` and `record check` the same --builds
+#                                           checks them on master after the merge. Give `shard.py merge` and `record check` the same --builds.
+#                                           `shard.py merge <whole> <out of each part>` without --builds joins a pull-request run and an after-merge
+#                                           run into the folder of a whole run, for `record write` and `record check`
 #   blast.sh compare [--map f] <before> <after> [--json f]   compare.py (two jobs folders; --map: a rename map, `old-key new-key` a line, applied to before's jobs, with the renamed jobs' config hashes compared): the clocks, and the results digest
 #                                           (every job file's results_sha256: what the clock hash leaves out) per job and component;
 #                                           exits 1, naming the side, when either side has no jobs
