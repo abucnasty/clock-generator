@@ -150,7 +150,7 @@ describe("the lock of a run's folder: one taker wins", () => {
         fs.mkdirSync(bin);
         fs.writeFileSync(path.join(bin, 'mkdir'), `#!/bin/bash
 for a in "$@"; do case "$a" in -*) ;; *) [ -d "$a" ] && exit 0 ;; esac; done
-exec /usr/bin/mkdir "$@"
+exec /bin/mkdir "$@"
 `, { mode: 0o755 });
         const held = fresh('out');
         fs.mkdirSync(path.join(held, '.lock'), { recursive: true });

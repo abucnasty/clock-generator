@@ -15,7 +15,7 @@ import { windowMap, withWitnessDeciderOrder } from '../installation';
 import { fractionalSwingsOf, withTrialWiring, type FractionalSwings } from '../plan/unclocked-run-types';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { targetItemOf } from '../sequence/cycle/target-ends';
-import { quietLogger, runClockOnBuild, type ClockTrialOptions } from './trial-core';
+import { quietLogger, runClockOnBuild, withWindowsCutAway, type ClockTrialOptions, type WindowsCutAway } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { EVERY_START_LIMIT } from './every-start-limit';
 
@@ -90,7 +90,7 @@ export type SelectedClockCheck<L extends ClockLoss = ClockLoss> = { answer: "hol
 export type LongerRunResult = Exclude<SelectedClockCheck<RatedClockLoss>, { answer: "holds" }>;
 
 /** A finished clock as plain data, with what the check reads of it: the same for a run in this process and for a worker */
-export interface FinishedClock extends Omit<CheckedClock, "config" | "windows"> {
+export interface FinishedClock extends Omit<CheckedClock, "config" | "windows">, WindowsCutAway {
     clock_windows: SerializableClockWindows;
     wired_inserters: number[];
     /** The machines that the target does not need; absent where there are none */
@@ -106,6 +106,7 @@ export interface FinishedClock extends Omit<CheckedClock, "config" | "windows"> 
 export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "result" | "rounded">): FinishedClock | undefined {
     if (rounded !== undefined && !rounded.tried_on_its_window_cycle) return undefined;
     const { ticks, exact_ticks } = result.simulation_duration;
+    const { windows_cut_away }: typeof result & WindowsCutAway = result;
     const window_cycle_ticks = rounded?.window_cycle_ticks ?? ticks;
     const subtick = rounded === undefined ? result.subtick : undefined;
     if (subtick === undefined && !Number.isInteger(window_cycle_ticks)) return undefined;
@@ -118,6 +119,7 @@ export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "res
         swings: fractionalSwingsOf(result.output_cycle_plan, rounded === undefined ? exact_ticks : undefined),
         wired_inserters: (subtick ?? result).schedule.inserter_combinators.flatMap(decider => decider.inserter_ids),
         ...(result.unused_machines !== undefined && { unused_machines: result.unused_machines }),
+        ...(windows_cut_away !== undefined && { windows_cut_away }),
         planned: { ...(terminal_swing_count !== undefined && { terminal_swing_count }), ...(lcm !== undefined && { lcm }) },
         ...(result.output_witness !== undefined && { witness_decider_order: true }),
     };
@@ -129,9 +131,9 @@ export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "res
  */
 export function checkFinishedClock(config: Config, clock: FinishedClock, logger: Logger, report?: (done: number, of: number) => void,
     starts: readonly CheckedStart[] = sampledStartsOf(clock.counter.ticks)): SelectedClockCheck<RatedClockLoss> {
-    const { clock_windows, wired_inserters, unused_machines, planned, ...rest } = clock;
+    const { clock_windows, wired_inserters, unused_machines, windows_cut_away, planned, ...rest } = clock;
     const wired = new Set(wired_inserters.map(id => `inserter:${id}`));
-    const build = withTrialWiring({ ...config, overrides: { ...config.overrides, ...planned } }, () => wired, unused_machines);
+    const build = withWindowsCutAway(withTrialWiring({ ...config, overrides: { ...config.overrides, ...planned } }, () => wired, unused_machines), { windows_cut_away });
     let check: SelectedClockCheck;
     try {
         check = checkSelectedClock({ ...rest, config: build, windows: windowMap(clock_windows) }, logger, report, starts);

@@ -48,6 +48,8 @@ guard or with --no-guard.
   --no-guard         start the jobs directly, with no memory check; refused together with --guard-dir
   --owner NAME       the guard's owner label (default game-suite)
 """
+from __future__ import annotations
+
 import argparse
 import json
 import os
