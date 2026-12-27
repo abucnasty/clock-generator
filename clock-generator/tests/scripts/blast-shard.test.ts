@@ -82,6 +82,12 @@ describe('shard.py select: the split', () => {
         expect(done.stderr).toContain('the name S1 is in two groups');
     });
 
+    it('refuses a shard with no job, whose empty list would run them all', () => {
+        const done = select(listFile(['BIG']), durationsFile(), 2, 2);
+        expect(done.status).toBe(1);
+        expect(done.stderr).toContain('shard 2/2 has no job');
+    });
+
     it('refuses a shard outside 1..count', () => {
         for (const bad of ['0/3', '4/3', 'x']) expect(shard('select', listFile(), durationsFile(), bad).status).toBe(1);
     });

@@ -137,6 +137,8 @@ def cmd_select(args):
     index, count = parse_shard(args[2])
     listing, jobs, seconds, shards = split(args[0], args[1], count)
     mine = sorted(shards[index - 1])
+    if not mine:
+        die(f'shard {index}/{count} has no job: an empty BLAST_ONLY would run them all')
     if write:
         record = {'format': FORMAT, 'index': index, 'count': count, 'jobs': mine, 'all': sorted(jobs), 'jobs_sha256': listing.get('jobs_sha256')}
         with open(write, 'w') as out:

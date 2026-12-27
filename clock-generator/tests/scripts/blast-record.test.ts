@@ -56,6 +56,19 @@ const written = (jobs: Parameters<typeof side>[0], hashes?: Record<string, strin
 const read = (dir: string, key: string) => JSON.parse(fs.readFileSync(path.join(dir, `${key}.json`), 'utf8'));
 
 describe('record.py write', () => {
+    it.each([['a shard or a run under BLAST_ONLY', { only: ['A'] }], ['a run that left jobs out', { only: null, left_out: ['config-B'] }]])('deletes no record for %s, and writes nothing', (_, part) => {
+        const dir = written({ A: jobFile('A'), B: jobFile('B') });
+        const before = read(dir, 'config-A');
+        const jobs = side({ A: jobFile('A', [alternative({ rate: 1 })]) });
+        const list = path.join(jobs, '_jobs.json');
+        fs.writeFileSync(list, JSON.stringify({ ...JSON.parse(fs.readFileSync(list, 'utf8')), ...part }));
+        const done = run('write', '--dir', dir, jobs);
+        expect(done.status).toBe(1);
+        expect(done.stderr).toContain('1 records of the other jobs would be deleted');
+        expect(fs.readdirSync(dir).sort()).toEqual(['config-A.json', 'config-B.json']);
+        expect(read(dir, 'config-A')).toEqual(before);
+    });
+
     it('reads the window cycle time of a job file from before it was named, which has it as `period`', () => {
         const { window_cycle_ticks, ...rest } = alternative();
         const dir = written({ A: jobFile('A', [{ ...rest, period: window_cycle_ticks } as unknown as ReturnType<typeof alternative>]) });

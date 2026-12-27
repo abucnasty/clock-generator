@@ -6,7 +6,8 @@ what blast.sh computes and nothing else: no seconds, no path, no machine.
 usage:
   record.py write [--dir record/] <jobs>            writes <dir>/<job>.json for every job of <jobs>; removes the record
                                                     files of jobs <jobs> does not have (a folder of job files made by
-                                                    blast.sh run with BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid)
+                                                    blast.sh run with BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid);
+                                                    refuses to remove any when <jobs> is a run of a part of the jobs
   record.py check [--dir record/] [--map renames.txt] [--summary file] [--allow-unchecked] <jobs>
                                                     regenerates the records from <jobs> and compares them with <dir> field by
                                                     field; prints a table of job, field, before (the committed record) and
@@ -136,6 +137,14 @@ def load_jobs(path):
             die(f'{key} is not in the job list of {path} (or has no config hash)')
         records[key] = project(json.load(open(f)), hashes[key])
     return records
+
+
+def is_part(path):
+    """whether the job list of a jobs folder says that the run did not make every job: a shard, a run under BLAST_ONLY, or one that
+    left jobs out (`left_out`, which only runs from before 2026-12-28 have)"""
+    with open(os.path.join(path, '_jobs.json')) as f:
+        listing = json.load(f)
+    return bool(listing.get('only') or listing.get('left_out'))
 
 
 def load_makers(path):
@@ -552,8 +561,11 @@ def main(argv):
     after = load_jobs(pos[0])
     if argv[0] == 'write':
         os.makedirs(directory, exist_ok=True)
-        for stale in set(load_record(directory)) - set(after):
-            os.remove(os.path.join(directory, stale + '.json'))
+        stale = sorted(set(load_record(directory)) - set(after))
+        if stale and is_part(pos[0]):
+            die(f'{pos[0]} is a run of a part of the jobs: {len(stale)} records of the other jobs would be deleted')
+        for key in stale:
+            os.remove(os.path.join(directory, key + '.json'))
         for key, record in after.items():
             with open(os.path.join(directory, key + '.json'), 'w') as out:
                 out.write(render(record))
