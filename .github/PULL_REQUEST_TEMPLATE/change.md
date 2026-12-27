@@ -13,7 +13,7 @@ factorio: {what ran, or not run}
 **Door:** {two-way | one-way: what cannot be undone}
 **Affects:** {whose builds, saved configs, CI time, or none}
 
-**Blast:** {zero-change | N jobs moved, listed | selective: jobs | not run: reason}
+**Blast:** {ci: Rec summary | zero-change | N jobs moved, listed | selective: jobs | not run: reason}
 **Changelog:** {none: no user impact, or one line below for each entry}
 - {Added|Changed|Fixed|Removed}: {simulation|generation|blueprint|ui}: {the change}
 **Version:** none

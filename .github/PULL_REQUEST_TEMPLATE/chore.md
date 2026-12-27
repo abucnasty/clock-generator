@@ -6,5 +6,5 @@
 
 {the commands run, each result a whole sentence with its comparison where there is one, such as "the page's tests take 40 s, previously 55 s"}
 
-**Blast:** {zero-change | N jobs moved, listed | selective: jobs | not run: reason}
+**Blast:** {ci: Rec summary | zero-change | N jobs moved, listed | selective: jobs | not run: reason}
 **Changelog:** none: no user impact

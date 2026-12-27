@@ -56,7 +56,7 @@ const written = (jobs: Parameters<typeof side>[0], hashes?: Record<string, strin
 const read = (dir: string, key: string) => JSON.parse(fs.readFileSync(path.join(dir, `${key}.json`), 'utf8'));
 
 describe('record.py write', () => {
-    it.each([['a shard or a run under BLAST_ONLY', { only: ['A'] }], ['a run that left jobs out', { only: null, left_out: ['config-B'] }]])('deletes no record for %s, and writes nothing', (_, part) => {
+    it.each([['a shard or a run under BLAST_ONLY', { only: ['A'] }], ['a run under BLAST_SKIP', { only: null, skip: ['B'] }], ['a run that left jobs out', { only: null, left_out: ['config-B'] }]])('deletes no record for %s, and writes nothing', (_, part) => {
         const dir = written({ A: jobFile('A'), B: jobFile('B') });
         const before = read(dir, 'config-A');
         const jobs = side({ A: jobFile('A', [alternative({ rate: 1 })]) });
