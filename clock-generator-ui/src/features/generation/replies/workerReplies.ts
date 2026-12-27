@@ -231,7 +231,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 finishFindPreview(generation, worker, task_runs);
             }
             // a clock made again for its full confirmation was counted before
-            if (response.taskId === CHECK_SELECTED_MAKER || !generation.done.has(response.taskId)) generation.completed++;
+            if (response.taskId === CHECK_SELECTED_MAKER || response.taskId === TIGHTEN_SELECTED_MAKER || !generation.done.has(response.taskId)) generation.completed++;
             generation.done.add(response.taskId);
             continueGeneration(deps, generation, worker);
             break;

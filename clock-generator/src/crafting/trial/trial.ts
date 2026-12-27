@@ -22,7 +22,7 @@ import { verificationPlanningConfigOf, verificationTerminalCountOf } from '../ca
 import { CIRCUIT_LATENCY_TICKS } from '../../common/rule-constants';
 import { timedCheck } from '../run-log/maker-log';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { AS_BUILT_START_PHASES, buildAsBuiltConfig, quietLogger, withExportedWiring } from './trial-core';
+import { AS_BUILT_START_PHASES, buildAsBuiltConfig, quietLogger, withExportedWiring, withRoundedWindows } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, disturbanceTrialOf, longRunOfFreeRunningBuild, startDependenceOf } from './trial-long-run';
 import { windowMap, windowsRoundedTo } from "../installation";
 
@@ -194,16 +194,15 @@ export function roundedClockTrial(
     report?: (detail: string) => void,
 ): RoundedClockTrial {
     assert(Number.isInteger(window_cycle_ticks), `A rounded clock has a whole number of ticks, not ${window_cycle_ticks}`);
-    const clock_windows = windowsRoundedTo(result.clock_windows, window_cycle_ticks);
-    const planning = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result, true);
+    const on_rounded_windows = withRoundedWindows(result, windowsRoundedTo(result.clock_windows, window_cycle_ticks));
+    const planning = withExportedWiring(verificationPlanningConfigOf(planned_on, result), on_rounded_windows, true);
     const config = { ...planning, overrides: { ...planning.overrides, derive_clock_windows: false } };
-    const windows = windowMap(clock_windows);
+    const windows = windowMap(on_rounded_windows.clock_windows);
     const as_built = verifiedCheck("check", config, windows, window_cycle_ticks, quietLogger(logger), AS_BUILT_START_PHASES,
         (n, total) => report?.(`Checking the clock rounded to ${window_cycle_ticks} ticks, clock start ${n}/${total}`), FREE_RUNNING_CHECK_TICKS,
         undefined, false, "loop-windows", fractionalSwingsOf(result.output_cycle_plan));
     const rounded: BlueprintGenerationResult = {
-        ...result,
-        clock_windows,
+        ...on_rounded_windows,
         simulation_duration: Duration.ofTicks(window_cycle_ticks),
         stability_check: { ...result.stability_check, holds: as_built.check.holds, as_built: as_built.check },
     };
@@ -244,8 +243,10 @@ export function withSettledOutput(
         const swings = fractionalSwingsOf(result.output_cycle_plan, typeof window_cycle === "number" ? undefined : window_cycle);
         const windows = withChestDrillWindows(config, windowMap(result.clock_windows), window_cycle_ticks);
         const long_run = longRunOfFreeRunningBuild(config, windows, window_cycle_ticks, result.stability_check.expected_output_items, quietLogger(logger), FREE_RUNNING_CHECK_TICKS, swings, "hands", undefined, true);
-        return reported(long_run === null ? one_window_cycle
-            : { ...as_built, actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof });
+        if (long_run === null) return reported(one_window_cycle);
+        // a clock that falls short in the long run is told by that
+        const { silo_deadlock_risk, ...measured } = as_built;
+        return reported({ ...measured, ...(silo_deadlock_risk !== undefined && long_run.keeps_up && { silo_deadlock_risk }), actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof });
     } catch (error) {
         logger.log(`The long run of a clock that fails its first check could not be made, so it is listed by the one window cycle measured: ${error instanceof Error ? error.message : String(error)}`);
         return reported(one_window_cycle);

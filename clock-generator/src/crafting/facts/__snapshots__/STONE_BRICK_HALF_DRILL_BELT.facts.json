@@ -96,7 +96,7 @@
             "per_tick": 0.020833333333333332
           }
         ],
-        "insertion_duration_ticks": 192,
+        "insertion_duration_ticks": 9600,
         "crafts_per_second": {
           "numerator": 5,
           "denominator": 8

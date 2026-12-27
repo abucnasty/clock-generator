@@ -331,6 +331,7 @@
  "tests/game/mechanics/belt-pickup/jammed-pickup-replay.test.ts",
  "tests/game/mechanics/belt-pickup/ordinary-reflection-fixtures.test.ts",
  "tests/game/mechanics/belt-pickup/over-the-hood-exit-fixtures.test.ts",
+ "tests/game/mechanics/chest-chain-clock/columns.test.ts",
  "tests/game/mechanics/control-latency/recordings.test.ts",
  "tests/game/mechanics/drill-status/recordings.test.ts",
  "tests/game/mechanics/fuel/detail-recordings.test.ts",

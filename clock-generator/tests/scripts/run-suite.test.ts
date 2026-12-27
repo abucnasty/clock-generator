@@ -60,6 +60,15 @@ describe('run-suite.py job environment', () => {
         }
     });
 
+    it('gives the two chest chain jobs a capture folder of their own in the same way', () => {
+        for (const file of ['long-run', 'losses'].map(name => `tests/game/mechanics/chest-chain-clock/${name}.game.test.ts`)) {
+            expect(fs.existsSync(path.resolve(__dirname, '../..', file))).toBe(true);
+            const { out, command } = jobCommand(file, null, { CHEST_CHAIN_CAPTURE_DIR: '/the/caller/folder' });
+            expect(command).toContain('-uCHEST_CHAIN_CAPTURE_DIR');
+            expect(command.filter(arg => arg.startsWith('CHEST_CHAIN_CAPTURE_DIR='))).toEqual([`CHEST_CHAIN_CAPTURE_DIR=${path.join(out, 'capture', '000-job')}`]);
+        }
+    });
+
     it('only unsets the variable for a job of another file', () => {
         const guard = fs.mkdtempSync(path.join(tmp, 'guard-'));
         for (const folder of [guard, null]) {

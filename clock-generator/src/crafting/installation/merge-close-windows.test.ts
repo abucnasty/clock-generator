@@ -18,6 +18,7 @@ import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import * as unclocked from "../plan/unclocked-run";
 import * as generator from "../generate/generate-clock";
 import * as trialLongRun from "../trial/trial-long-run";
+import * as finalCheck from "../trial/selected-clock-check";
 
 const cached_offset_clocks = new Map<string, ReturnType<typeof unclocked.clockFromWindows>>();
 function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing") {
@@ -99,6 +100,26 @@ describe("merging close enable windows", () => {
         expect(merged.assessment.items_per_second).toBe(160);
         expect(merged.assessment.disturbance_trial?.on_copies).toMatchObject({ survives: true });
         expect(merged.assessment.wake_ups_per_minute).toBeLessThanOrEqual(baseline.stability_check.as_built!.wake_ups!.wake_ups_per_minute);
+    });
+
+    it("keeps a tightened clock unmerged where its steps are checked and the merged windows fall short", () => {
+        const baseline = clockWithOffset(2);
+        const [clock] = listedRun(baseline).alternatives;
+        const checked_as = finalCheck.finishedClockOf(clock)!;
+        // one wake-up more than it has, so that the clock itself counts as tightened
+        const task = tightenTask(clock, baseline, { wake_ups: clock.assessment.wake_ups_per_minute! + 1 });
+        const counters = baseline.stability_check.as_built!.counters!;
+        const mergedBy = (answer: "holds" | "falls_short") => {
+            const check = vi.spyOn(finalCheck, "checkFinishedClock").mockReturnValue({ answer } as ReturnType<typeof finalCheck.checkFinishedClock>);
+            const run = runTighten({ ...task, checked_as }, baseline, counters, false)!;
+            const checked = check.mock.calls.map(args => args[1]);
+            check.mockRestore();
+            return { merged: run.merged_windows?.[0], checked };
+        };
+        const { merged, checked } = mergedBy("holds");
+        expect(merged?.deciders).toBe(2);
+        expect(checked).toEqual([{ ...checked_as, clock_windows: merged!.result.clock_windows }]);
+        expect(mergedBy("falls_short")).toMatchObject({ merged: undefined, checked });
     });
 
     it("intersects windows whose opening edges are two ticks apart", () => {

@@ -7,7 +7,6 @@ import { MachineInput } from "../machine/input/machine-input";
 import { ProductionRate } from "../machine/output/production-rate";
 import { RecipeMetadata } from "../machine/recipe";
 import { BonusProductivityRate, CraftingRate, InsertionDuration } from "../machine/traits";
-import { OverloadMultiplier } from "../machine/traits/overload-multiplier";
 
 /** What a craft takes of an ingredient, and what the machine takes of it at full speed */
 export interface ProductionInput {
@@ -39,7 +38,7 @@ export interface ProductionTrait {
     readonly ticks_per_bonus: number | null;
     /** The item ingredients; none for a drill */
     readonly inputs: readonly ProductionInput[];
-    /** Ticks to the overload lockout of the main product; null for a drill */
+    /** Ticks to make the amount of the main product from which the machine takes no more ingredients; null for a drill */
     readonly insertion_duration_ticks: number | null;
 }
 
@@ -51,7 +50,7 @@ export function machineProduction(
     crafting_rate: CraftingRate,
     inputs: readonly MachineInput[],
     main_rate: ProductionRate,
-    overload_multiplier: OverloadMultiplier,
+    ingredients_stop_at: number,
 ): ProductionTrait {
     const bonus = BonusProductivityRate.fromCraftingRate(crafting_rate, new Percentage(config.productivity));
     return {
@@ -72,7 +71,7 @@ export function machineProduction(
             per_second: input.consumption_rate.rate_per_second,
             per_tick: input.consumption_rate.rate_per_tick,
         })),
-        insertion_duration_ticks: InsertionDuration.create(main_rate, overload_multiplier).tick_duration.toDecimal(),
+        insertion_duration_ticks: InsertionDuration.create(main_rate, ingredients_stop_at).tick_duration.toDecimal(),
     };
 }
 

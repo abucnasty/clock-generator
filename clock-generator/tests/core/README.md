@@ -10,7 +10,8 @@ run with native request accounting. Some assertions read only the recording or a
   configuration. A part request can operate on one lane, inserter, machine or drill, or advance a complete build.
 - Optional observations record the pickup arm's waits, scheduler events and state transitions at the ticks
   the original probe sampled. Online comparisons in `tests/game/` run separately with Factorio.
-- Three game probes of unsupported silo inputs use fixed pre-removal expectations bound to their complete input.
+- Two game probes of unsupported silo inputs, both of rocket part ingredients, use fixed pre-removal expectations bound to
+  their complete input. The probe of a drill into a silo runs, and its run is compared with those expectations.
   The supported container projections are read from native runs.
 
 **Against itself.** `frozen/` holds requests and the core's answers to them, taken while TypeScript could still confirm

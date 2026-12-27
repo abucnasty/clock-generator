@@ -3,6 +3,8 @@ import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
 import { clock_off_control, type ClockOffControl } from '../../config/outside-supply';
+import { siloFillsWithUntakenCargo } from '../../config/used-up';
+import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
 import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, unusedMachineClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
@@ -10,7 +12,7 @@ import { EntityId } from '../../entities';
 import type { Logger } from '../../common/logger';
 import type { StockRecording } from '../wake-ups/machine-stock';
 import { judgeCounterSpan } from '../assessment';
-import { rotateRanges } from '../clock/clock';
+import { rotateRanges, type SerializableClockWindows } from '../clock/clock';
 import { withoutInternalTerminalSwingCount } from '../generate/output-swing-pass';
 import { withOwnStabilityCheck } from '../plan/run-memo';
 import { historiesAskedAtOnce } from '../plan/run-backend';
@@ -62,12 +64,37 @@ export function startPhaseProofOn(): boolean {
     return start_phase_proof;
 }
 
-export function withExportedWiring(config: Config, result: BlueprintGenerationResult, rounded = false): Config {
+/** What a clock rounded down to whole ticks says of its windows, as plain data: a copy of its result, or a saved one, still says it */
+export interface WindowsCutAway {
+    /**
+     * The ids of the inserters and drills whose windows were all cut away by the rounding; absent where there are none. Their
+     * combinators never enable them. An empty list of windows alone does not say so.
+     */
+    readonly windows_cut_away?: readonly string[];
+}
+
+/** The ids of `WindowsCutAway` on the config that the runs of the clock are made on */
+const cut_away_ids = Symbol("cutAwayIds");
+
+type CutAwayConfig = Config & { readonly [cut_away_ids]?: ReadonlySet<string> };
+
+/** The result of a clock on its rounded windows (`windowsRoundedTo`), which names the inserters and drills that have none left of those they had */
+export function withRoundedWindows(result: BlueprintGenerationResult, clock_windows: SerializableClockWindows): BlueprintGenerationResult & WindowsCutAway {
+    const cut_away = Object.entries(result.clock_windows).filter(([id, ranges]) => ranges.length > 0 && clock_windows[id].length === 0).map(([id]) => id);
+    return { ...result, clock_windows, ...(cut_away.length > 0 && { windows_cut_away: cut_away }) };
+}
+
+/** The config of a clock's runs, which keep the inserters and drills off whose windows were all cut away */
+export function withWindowsCutAway(config: Config, { windows_cut_away }: WindowsCutAway): Config {
+    return windows_cut_away === undefined ? config : { ...config, [cut_away_ids]: new Set(windows_cut_away) } as CutAwayConfig;
+}
+
+export function withExportedWiring(config: Config, result: BlueprintGenerationResult & WindowsCutAway, rounded = false): Config {
     const schedule = (rounded ? result : result.subtick ?? result).schedule;
     if (schedule === undefined) return config;
     const wired = new Set(schedule.inserter_combinators.flatMap(decider =>
         decider.inserter_ids.map(id => EntityId.forInserter(id).id)));
-    return withTrialWiring(config, () => wired, result.unused_machines);
+    return withWindowsCutAway(withTrialWiring(config, () => wired, result.unused_machines), result);
 }
 
 /**
@@ -166,9 +193,12 @@ export function firstClockSpan(
     const shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock),
         { first_tick: 0, bin_ticks: repeat.window_cycle_ticks, ticks: stock.ticks, count: 1, proven: false });
     // This is an observed physical-counter span. Recurrence remains the independent long-run check's judgment.
-    const { repeat_window_cycles: _window_cycles, repeat_output_items: _items, export_shortfalls: _shortfalls, ...measurement } = run.stability_check;
+    const { repeat_window_cycles: _window_cycles, repeat_output_items: _items, export_shortfalls: _shortfalls, silo_deadlock_risk: _silo, ...measurement } = run.stability_check;
+    const holds = judged.holds && shortfalls.length === 0, silo_deadlock_risk = holds && siloFillsWithUntakenCargo(config);
     const stability_check = { ...measurement,
-        holds: judged.holds && shortfalls.length === 0,
+        // judged anew from the counter's items, so the fact of the build that no run shows is asked again (core-result.ts)
+        holds: holds && !silo_deadlock_risk,
+        ...(silo_deadlock_risk && { silo_deadlock_risk: siloDeadlockRiskText(config) }),
         actual_output_items: judged.output_items_per_window_cycle,
         observation_span: judged.observation_span,
         ...(shortfalls.length > 0 && { export_shortfalls: shortfalls }),
@@ -181,12 +211,12 @@ export function firstClockSpan(
 /**
  * Rewrites the config so every inserter and drill is controlled the way the generated blueprint
  * controls it in game: entities with a decider window get a CLOCKED window shifted by the circuit latency,
- * everything else is left unwired (ALWAYS).
+ * one whose windows were all cut away by the rounding is off, and everything else is left unwired (ALWAYS).
  * The resolved controls carry the wiring into the run and its memo keys.
  * Internal pure composition seam; not part of the package/browser exports.
  */
 export function buildAsBuiltConfig(
-    { [trial_wiring]: wiring, ...config }: TrialConfig,
+    { [trial_wiring]: wiring, [cut_away_ids]: cut_away, ...config }: TrialConfig & CutAwayConfig,
     decider_windows: Map<string, OpenRange[]>,
     window_cycle_ticks: number,
     /** Fuel clocks to run the fuel inserters on; without them the run makes its own from its plan */
@@ -233,13 +263,17 @@ export function buildAsBuiltConfig(
     const decider_build_order = decider_order === "reversed" ? reversedDeciderOrder(built) : built;
 
     const asBuiltControl = (entity_key: string): EnableControlOverrideConfig => {
-        // the core never enables an inserter on a clock with no window
+        // the core never enables an inserter or a drill on a clock with no window
+        const off: ClockOffControl = { mode: "CLOCKED", ranges: [], window_cycle_ticks, decider_build_order: decider_build_order.get(entity_key), [clock_off_control]: true };
         if (unused.get(entity_key)?.kind === "off") {
-            const off: ClockOffControl = { mode: "CLOCKED", ranges: [], window_cycle_ticks, decider_build_order: decider_build_order.get(entity_key), [clock_off_control]: true };
             return off;
         }
         if (entity_key.startsWith("inserter:") && wired !== undefined && !wired.has(entity_key)) {
             return { mode: "ALWAYS" };
+        }
+        // its combinator is there and never enables it
+        if (cut_away?.has(entity_key)) {
+            return off;
         }
         const own = inserter_clocks.get(entity_key);
         if (own?.own_clock && own.kind === "own-windows") {
