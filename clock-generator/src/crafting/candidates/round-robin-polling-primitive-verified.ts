@@ -21,7 +21,8 @@ import { CLOCK_STARTS } from "../trial/start-dependence";
 import { TargetProductionRate } from "../generate/target-production-rate";
 import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "../trial/trial";
 import { canonicalVerificationJson } from "../search/verification/verification-signature";
-import { finishedClock, roundRobinPollingClockRank, holdsWithMargin, offerWay } from "./round-robin-polling";
+import { finishedClock, holdsWithMargin } from "./finished-clock";
+import { roundRobinPollingClockRank, offerWay } from "./round-robin-polling";
 import { roundRobinPollingPlan, RoundRobinPollingNotApplicable, type RoundRobinPollingHandLimit } from "./round-robin-polling-plan";
 import { constructPrimitiveRoundRobinPolling } from "./round-robin-polling-primitive";
 

@@ -13,7 +13,7 @@ import { TargetProductionRate } from "../generate/target-production-rate";
 import { CLOCK_STARTS } from "../trial/start-dependence";
 import { canonicalVerificationJson } from "../search/verification/verification-signature";
 import { verificationPlanningConfigOf, verificationTerminalCountOf } from "./round-robin-polling-primitive-policy";
-import * as grouped from "./round-robin-polling";
+import * as finished from "./finished-clock";
 import { verifiedPrimitiveRoundRobinPollingClock } from "./round-robin-polling-primitive-verified";
 import * as unclockedRunBuild from "../plan/unclocked-run-build";
 import * as unclockedRunTypes from "../plan/unclocked-run-types";
@@ -37,9 +37,9 @@ describe("verified primitive adapter orchestration (verification outcomes are ex
         made = { logger: quiet, config: input, run: { output_cycle_plan: cycle, swing_counts: cycle.entity_transfer_map,
             duration: Duration.ofTicks(40), recipe_lcm: 1, entity_registry: registry } } as unknown as unclockedRunBuild.UnclockedRun;
         const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockImplementation(derived => { made.config = derived; return made; });
-        const margins = vi.spyOn(grouped, "holdsWithMargin").mockReturnValue(null);
+        const margins = vi.spyOn(finished, "holdsWithMargin").mockReturnValue(null);
         vi.spyOn(planning, "withRoomForRandomAmounts").mockImplementation((_made, windows) => ({ windows }));
-        const finish = vi.spyOn(grouped, "finishedClock").mockImplementation((_made, windows, _turns, _options, left_open, room) => {
+        const finish = vi.spyOn(finished, "finishedClock").mockImplementation((_made, windows, _turns, _options, left_open, room) => {
             const clocks = Object.fromEntries([...windows].map(([id, ranges]) => [id, ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))]));
             clocks["inserter:9"] = [{ start: 0, end: 4 }];
             return { used_terminal_swing_count: 2, used_lcm: 1, simulation_duration: Duration.ofTicks(40),

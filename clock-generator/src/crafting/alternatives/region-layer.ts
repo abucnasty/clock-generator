@@ -15,7 +15,7 @@ import type { AlwaysOnReason } from "../clock/enable-control-router";
 import { firstOrbitOf, type BuildRegions } from "../graph/build-regions";
 import { cutRegionConfig } from "../graph/region-config";
 import { liftedSources, offsetsOf, regionLiftOf, shiftedLift, wholePlanOn, type RegionLift, type RegionStaggerEntry } from "../candidates/region-lift";
-import { finishedClock } from "../candidates/round-robin-polling";
+import { finishedClock } from "../candidates/finished-clock";
 import type { RecommendedForRegions } from "./region-layer-task";
 import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run-types";
 import { windowMap } from "../installation";

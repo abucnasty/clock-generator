@@ -12,7 +12,7 @@ import { copiesFailureCause } from "../assessment";
 import { reasonOf, type MakerReason } from "../run-log/maker-log";
 import { withLaneCheckScope } from "../shared-lanes/lane-check-observer";
 import { windowMap } from "../installation";
-import { finishedClock, marginFailureOf, type MarginFailure } from "./round-robin-polling";
+import { finishedClock, marginFailureOf, type MarginFailure } from "./finished-clock";
 import { partKey, sourceObservations, type CoordinatedSourcesPart } from "./coordinated-sources-parts";
 import { quiet, tiledWindows, type Trial } from "./coordinated-sources-groups";
 
