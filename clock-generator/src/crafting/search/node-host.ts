@@ -6,6 +6,7 @@ import { tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { regionLayerTaskOf } from "../alternatives/region-layer-task";
 import { taktWitnessTaskOf } from "../alternatives/takt-witness-task";
+import type { SourcesEnd } from "../candidates/sources-end";
 import { ownWindowsShort } from "../explain/own-windows-short";
 import { withLongerRun } from "../explain/refused-clock";
 import { buildToNameOf } from "../names/build-names";
@@ -96,11 +97,14 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
         if (!ticket || ticket.kind !== "execute") throw Error(`No ordinary task for ${id}`);
         return { ticket, input: dispatchInput(state, ticket) };
     };
-    const reply = (ticket: Ticket, run: ClockAlternativeRun | null, smaller?: ClockAlternativeRun | null) => {
+    const reply = (ticket: Ticket, run: ClockAlternativeRun | null, smaller?: ClockAlternativeRun | null,
+        more: { sources_end?: SourcesEnd; neighbours?: ClockAlternativeRun[] } = {}) => {
         const allowance = !nested && ticket.id === "derived" && active_smaller_time_study_allowance;
         // Native work stays on the existing tick ledger. Never invent a per-ticket delta.
         send({ kind: "reply", ticket, run: project(run), work: null,
             ...(smaller !== undefined && { smaller: project(smaller) }),
+            ...(more.sources_end && { sources_end: more.sources_end }),
+            ...(more.neighbours && { neighbours: more.neighbours.map(it => project(it)!) }),
             ...(allowance && { allowance: { decided: allowance.decided, tried: [...allowance.tried] } }) });
     };
     let followed = 0;
@@ -124,7 +128,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
             const run = confirm(ticket.slot);
             const index = position(ticket.slot);
             const put = (runs: CheckedRuns<ClockAlternative>["runs"]) => runs.map((it, i) => i === index ? run : it);
-            held = { runs: put(held.runs), untightened: held.untightened && put(held.untightened) };
+            held = { ...held, runs: put(held.runs), untightened: held.untightened && put(held.untightened) };
             reply(ticket, run);
         }
         return held;

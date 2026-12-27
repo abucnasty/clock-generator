@@ -8,6 +8,17 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: choose the clock by its wakeups after the windows are shortened
+
+After it shortens the enable windows of the selected clock, the generator also shortens a few similar clocks of Coordinated Sources and takes the one with the fewest wakeups that passes the same checks. Seven jobs select another clock. Each has fewer wakeups a minute, is stable and keeps its rate. In each, one source got another setting. No other clock moved.
+
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT and variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP: `coordinated_sources` stays selected and gets other windows, 3,000 -> 2,261.25 wakeups a minute.
+- config-MILITARY_SCIENCE_240: `coordinated_sources` stays selected and gets other windows, 360 -> 270 wakeups a minute.
+- config-LOGISTIC_SCIENCE_240_DIRECT_INSERT: `coordinated_sources` stays selected and gets other windows, 37.5 -> 12.5 wakeups a minute.
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: selected `time_division_windows` -> `coordinated_sources`, 700 -> 250 wakeups a minute. The clock from before stays listed.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP: selected `euclidean_swings` -> `coordinated_sources`, 499.922 -> 334.688 wakeups a minute. The clock from before stays listed.
+- config-LITHIUM_PLATE_80_SILO_CHEST: selected `euclidean_swings` -> `coordinated_sources`, 6.667 -> 3.333 wakeups a minute. The clock from before stays listed.
+
 ## fix: find a steady loss on a shared belt lane of a long clock (#1548)
 
 The three readings of the shared-lane check now count from the same window cycle, so a loss that comes in bursts shows as a loss that grows. No selected clock moved. One listed clock has other windows, and of another only the results hash moved.

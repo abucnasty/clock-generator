@@ -1,0 +1,94 @@
+import { createRequire } from "node:module";
+import { afterEach, expect, it, vi } from "vitest";
+import type { Config } from "../../config";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import { generateClockAlternatives } from "../alternatives/alternatives";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
+
+// The built engine calls these modules through the CommonJS exports that Node caches.
+const requireBuilt = createRequire(__filename);
+const tasks = requireBuilt("../../../dist/crafting/alternatives/alternatives-tasks.js") as typeof import("../alternatives/alternatives-tasks");
+const run_one = requireBuilt("../../../dist/crafting/alternatives/alternatives-run-one.js") as typeof import("../alternatives/alternatives-run-one");
+const { EntityRouteError } = requireBuilt("../../../dist/crafting/clock/enable-control-router.js") as typeof import("../clock/enable-control-router");
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+// The count of the clock whose settings the search of Coordinated Sources ended on, or of the other strategy that was selected, after
+// its enable windows were shortened. A neighbour of those settings has fewer wakeups once its windows are shortened too.
+it.each([
+    // the steps after the search move windows of this one before they are shortened; without them it stays at 2829.38
+    ["PROCESSING_UNIT_80_CIRCUIT_EXPORT", 3000, 2261.25],
+    ["MILITARY_SCIENCE_240", 360, 270],
+    ["LOGISTIC_SCIENCE_240_DIRECT_INSERT", 37.5, 12.5],
+    // another strategy has the selected clock without the step
+    ["IRON_ORE_VOIDER_400_OVERBEACONED", 766.6, 233.33],
+] as const)("selects a clock with fewer wakeups than the end of the search has on %s", async (name, without_the_step, with_the_step) => {
+    const { alternatives, selected_index } = generateClockAlternatives(await loadConfigFromFile(config_paths[name]), { logger: quiet });
+    const selected = alternatives[selected_index];
+    expect(selected.verdict).toBe("stable");
+    expect(selected.assessment.wake_ups_per_minute).toBeLessThan(without_the_step);
+    expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(with_the_step);
+    expect(selected).toMatchObject({ id: "coordinated_sources", maker: "per-branch", strategy: { id: null, routing: { router: "coordinated_sources" } } });
+    expect(selected.result.coordinated_sources).toBeDefined();
+    // the words and the numbers are of the clock as it is now, not of the strategy or the windows before
+    expect(selected.label).toMatch(/^Coordinated Sources/);
+    expect(selected.description).toContain("gave one source another setting");
+    const from_starts = selected.assessment.wake_ups_from_starts;
+    expect(selected.description.includes("on average")).toBe(from_starts !== undefined);
+    if (from_starts !== undefined) expect(selected.description).toContain(`${Math.round(from_starts.mean)} on average`);
+}, 240_000);
+
+/** What the log of a generation says of the step, and the clocks that were handed to a shortening */
+async function stepOn(sample: keyof typeof config_paths, set: (config: Config) => void = () => {}) {
+    const config = await loadConfigFromFile(config_paths[sample]);
+    set(config);
+    const shortenings = vi.spyOn(tasks, "tightenSelectedOnBuild");
+    const events: MakerLogEvent[] = [];
+    const { alternatives, selected_index } = withMakerLog(event => { events.push(event); }, () => generateClockAlternatives(config, { logger: quiet }));
+    const ticks = events.find(it => it.event === "ticks")!.rows as { maker: string }[];
+    return { selected: alternatives[selected_index], shortenings: shortenings.mock.calls.length,
+        tried: events.filter(it => it.event === "neighbour").map(({ source, outcome, reason }) => ({ source, outcome, reason })),
+        ran: ticks.some(it => it.maker === "neighbour-clocks") };
+}
+
+it("does not shorten a clock that the search would not take, and goes on with the next", async () => {
+    const { tried, shortenings, selected } = await stepOn("LOGISTIC_SCIENCE_240");
+    expect(tried).toEqual([
+        { source: "machine:1", outcome: "dropped", reason: { code: "does_not_hold_with_copies", check: "shared_lanes" } },
+        { source: "belt:2", outcome: "made", reason: null },
+    ]);
+    // that of the selected clock and that of the one candidate left
+    expect(shortenings).toBe(2);
+    expect(selected.id).toBe("takt_batches_observed");
+}, 120_000);
+
+it("logs a clock whose windows no strategy can name as dropped, and leaves the selected clock as it was", async () => {
+    const make = run_one.runAlternativeOfWithModel;
+    vi.spyOn(run_one, "runAlternativeOfWithModel").mockImplementation((...args) => {
+        if (args[1].description.includes("gave one source another setting")) throw new EntityRouteError("no strategy");
+        return make(...args);
+    });
+    const { tried, selected } = await stepOn("LOGISTIC_SCIENCE_240");
+    expect(tried).toEqual([
+        { source: "machine:1", outcome: "dropped", reason: { code: "does_not_hold_with_copies", check: "shared_lanes" } },
+        { source: "belt:2", outcome: "dropped", reason: { code: "other" } },
+    ]);
+    expect(selected.id).toBe("takt_batches_observed");
+}, 120_000);
+
+it.each([
+    // the end is the clock of the other strategy, under the name of Coordinated Sources
+    ["IRON_ORE_VOIDER_400_OVERBEACONED", ["chest:2", "chest:1"]],
+    ["ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END", ["chest:2", "belt:1", null]],
+] as const)("tries the end of the search itself where it is another clock than the shortened one: %s", async (sample, sources) => {
+    expect((await stepOn(sample)).tried.map(it => it.source)).toEqual(sources);
+}, 120_000);
+
+it("simulates nothing where the selected clock has no wakeups, and where no source has another setting", async () => {
+    expect(await stepOn("COPPER_CABLE_FAST")).toMatchObject({ ran: false, tried: [] });
+    // with one of the two inserters of the car always enabled, no clock gives a source other windows
+    expect(await stepOn("IRON_ORE_VOIDER_400_OVERBEACONED", config => { config.inserters[0].overrides = { enable_control: { mode: "ALWAYS" } }; }))
+        .toMatchObject({ ran: false, tried: [], selected: { assessment: { wake_ups_per_minute: expect.closeTo(1633.33) } } });
+}, 120_000);

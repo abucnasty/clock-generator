@@ -124,16 +124,19 @@ function localChoice(choosing: readonly PartGroup[], start: LocalChoiceStart, ju
  * The local choice from every start (`localChoiceStarts`): the clock is the result with the fewest wakeups a minute (`costKey`),
  * of equals the one of the start listed first (the recommended clock's). A start other than the recommended clock's gives no result
  * where it takes no move; a result the judge refuses gives none. Throws CoordinatedSourcesNotApplicable where no start gives one,
- * with the recommended clock's start's reason.
+ * with the recommended clock's start's reason. `onEnd` is given the choice it ends on, the clock's or, where every start is refused,
+ * the one the recommended clock's start was refused on.
  */
 export function localChoiceFromStarts(
     groups: readonly PartGroup[],
     starts: readonly LocalChoiceStart[],
     judge: LocalChoiceJudge,
     logger: Logger,
+    onEnd?: (choice: ReadonlyMap<string, number>) => void,
 ): { start: LocalChoiceStart; choice: Map<string, number> } {
     const choosing = groups.filter(group => group.choices.length > 1);
     let best: { start: LocalChoiceStart; choice: Map<string, number>; cost: number } | undefined;
+    let first_refused: Map<string, number> | undefined;
     let reason: string | undefined;
     let reason_code: MakerReason | undefined;
     for (const start of starts) {
@@ -144,12 +147,14 @@ export function localChoiceFromStarts(
         if (start !== starts[0] && [...choice].every(([source, index]) => start.choice.get(source) === index)) continue;
         const refusal = judge.refusal(choice);
         if (refusal !== null) {
-            if (reason === undefined) { reason = refusal; reason_code = judge.refusalReason?.(choice) ?? reasonOf("other"); }
+            if (reason === undefined) { first_refused = choice; reason = refusal; reason_code = judge.refusalReason?.(choice) ?? reasonOf("other"); }
             continue;
         }
         const cost = costKey({ wake_ups_per_minute: judge.wakeUpsOf(choice) });
         if (best === undefined || cost < best.cost) best = { start, choice, cost };
     }
+    const end = best?.choice ?? first_refused;
+    if (end !== undefined) onEnd?.(end);
     if (best === undefined) refuse(reason ?? "the local choice keeps the recommended clock", reason_code ?? reasonOf("keeps_recommended_clock"));
     return { start: best.start, choice: best.choice };
 }
@@ -161,7 +166,7 @@ export function localChoiceFromStarts(
  * the end the recommended clock's start was refused on (the recommended clock itself, or a composition that fails its margin). Where
  * the end holds with the copies, the outcome of the first local choice stands, the clock or the refusal. Where it does not, the local
  * choice runs again from the same starts with `judges.with_copies`, which takes, or keeps as the current choice, only a composition that
- * holds with the copies, and its outcome is the result.
+ * holds with the copies, and its outcome is the result. `onEnd` is given the choice the search ends on, whether or not it gives a clock.
  */
 export function localChoiceWithCopies(
     groups: readonly PartGroup[],
@@ -169,26 +174,22 @@ export function localChoiceWithCopies(
     judges: { one_copy: LocalChoiceJudge; with_copies: LocalChoiceJudge },
     endHolds: (choice: ReadonlyMap<string, number>) => boolean,
     logger: Logger,
+    onEnd?: (choice: ReadonlyMap<string, number>) => void,
 ): { start: LocalChoiceStart; choice: Map<string, number> } {
-    let first_refused: Map<string, number> | undefined;
-    const one_copy: LocalChoiceJudge = { ...judges.one_copy, refusal: choice => {
-        const refusal = judges.one_copy.refusal(choice);
-        if (refusal !== null) first_refused ??= new Map(choice);
-        return refusal;
-    } };
+    let end: ReadonlyMap<string, number> | undefined;
     let made: { start: LocalChoiceStart; choice: Map<string, number> } | undefined;
     let refused: unknown;
     try {
-        made = localChoiceFromStarts(groups, starts, one_copy, logger);
+        made = localChoiceFromStarts(groups, starts, judges.one_copy, logger, choice => { end = choice; });
     } catch (error) {
         if (!(error instanceof CoordinatedSourcesNotApplicable)) throw error;
         refused = error;
     }
-    const end = made?.choice ?? first_refused;
     if (end === undefined || endHolds(end)) {
+        if (end !== undefined) onEnd?.(end);
         if (made === undefined) throw refused;
         return made;
     }
     logger.log("Coordinated Sources: the clock does not hold with the copies; the local choice runs again with them");
-    return localChoiceFromStarts(groups, starts, judges.with_copies, logger);
+    return localChoiceFromStarts(groups, starts, judges.with_copies, logger, onEnd);
 }

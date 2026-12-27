@@ -3,10 +3,11 @@ import type { ClockAlternativeView } from '../worker/resultTypes';
 import type { TaskCompletedResponse } from '../worker/types';
 import { generatedClocks, withCoreBackend } from './simulationWorker';
 
-/** The clock a worker's generation selects, as its tightening left it when that made one */
+/** The clock a worker's generation selects: the one next to Coordinated Sources that was taken, else as its tightening left it when that made one */
 export function selectedClockView(generation: readonly unknown[], selected_id: string): ClockAlternativeView {
-    const tightened = (generation as TaskCompletedResponse[]).find(response => response.type === 'task-completed' && response.taskId === 'tighten-selected');
-    return tightened?.run?.alternatives[0] ?? generatedClocks(generation, false).find(clock => clock.id === selected_id)!;
+    const madeBy = (task_id: string) => (generation as TaskCompletedResponse[])
+        .find(response => response.type === 'task-completed' && response.taskId === task_id)?.run?.alternatives[0];
+    return madeBy('neighbour-clocks') ?? madeBy('tighten-selected') ?? generatedClocks(generation, false).find(clock => clock.id === selected_id)!;
 }
 
 /** The engine's own generation in Node, on the page's simulator. Only a test file may load the engine. */

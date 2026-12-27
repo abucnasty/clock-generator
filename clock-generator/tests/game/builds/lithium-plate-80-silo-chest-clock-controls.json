@@ -117,11 +117,11 @@
     },
     "lithium-silo-selected-staged": {
       "recorded": {
-        "pr": 0,
-        "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
-        "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
-        "clock_sha256": "54659686b2283fc8f6540628237968fe35c2b2a1d5ae7687b5752c5811b1fad0",
+        "pr": 1550,
+        "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+        "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
+        "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
+        "clock_sha256": "d0c09aaa470c7a484cc53cb539004598079a5fbff0a21e403469f93dfa48b4e9",
         "clock_basis": "capture"
       },
       "native": {
@@ -131,10 +131,10 @@
         "period": 1080,
         "window": 3600,
         "expected": 4800,
-        "steady": 6840,
+        "steady": 6849,
         "baseline": {
           "ticks": 3600,
-          "total": 4788,
+          "total": 4866,
           "expected": 4800,
           "min": 4722,
           "max": 4878,
@@ -144,53 +144,53 @@
             "ticks": 3240,
             "items": 4320,
             "expected": 4320,
-            "stock_start": 366,
-            "stock_end": 366,
+            "stock_start": 142,
+            "stock_end": 142,
             "net": 4320
           }
         },
         "disturbances": [
           {
             "kind": "cut holmium-plate",
-            "start": 10440,
-            "drop": 10811,
-            "release": 10811,
-            "recovered": 14876
+            "start": 10449,
+            "drop": 10718,
+            "release": 10718,
+            "recovered": 14806
           },
           {
             "kind": "block output",
-            "start": 14876,
-            "drop": 15741,
-            "release": 15741,
-            "recovered": 20834
+            "start": 14806,
+            "drop": 15008,
+            "release": 15008,
+            "recovered": 15352
           },
           {
             "kind": "cut holmium-plate",
-            "start": 20834,
-            "drop": 21611,
-            "release": 21611,
-            "recovered": 25676
+            "start": 15352,
+            "drop": 16118,
+            "release": 16118,
+            "recovered": 20206
           }
         ],
         "stock": {
-          "lowest": 66,
-          "end": 118,
+          "lowest": 58,
+          "end": 178,
           "holds": true
         },
         "result": "holds",
-        "ended": 25676
+        "ended": 20206
       },
       "generation": {
         "period": 1080,
         "expected": 1440,
         "verdict": "stable",
         "selection": {
-          "id": "euclidean_swings",
+          "id": "coordinated_sources",
           "holds": true,
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "54659686b2283fc8f6540628237968fe35c2b2a1d5ae7687b5752c5811b1fad0"
+        "clock_sha256": "d0c09aaa470c7a484cc53cb539004598079a5fbff0a21e403469f93dfa48b4e9"
       }
     }
   }

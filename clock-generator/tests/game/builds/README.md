@@ -1379,6 +1379,7 @@ An inserter that waits at a container is in sleep, and a take or a drop there wa
 With this repaired in the simulator, sixteen recorded cases got another clock.
 Each clock was recorded once on Factorio 2.1.24, with `CLOCK_RECORDING_CACHE=off`. The start and the losses are those of the case.
 The wagon cases of the first row and `lithium-silo-selected-staged` have [another clock since](#the-clocks-that-the-wakeups-at-containers-moved), so their rows here are of the clocks before.
+The row of `ore-voider-overbeaconed` is also of [the clock before](#the-clocks-chosen-after-the-enable-windows-are-shortened).
 Fifteen hold. The lithium clock with 7 output swings reaches no steady state within 36,000 ticks, as before, and the simulator does not hold it either.
 
 | Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
@@ -1423,6 +1424,7 @@ What the recordings do not show: a second run of a case, another start, or a los
 
 The clocks are also ranked by the wakeups at containers ([wake-ups.md](../../../docs/wake-ups.md#at-a-container)). With that, five recorded cases got another clock.
 Each was recorded once on Factorio 2.1.24, uncached, from the backpressure start and with the losses of the case. All five hold.
+The lithium build and the chain have another clock since: [the lithium clock](#the-clocks-chosen-after-the-enable-windows-are-shortened), [the clock of the chain](../mechanics/chest-chain-clock/README.md).
 
 | Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
 | --- | --- | ---: | --- | --- |
@@ -1435,3 +1437,21 @@ Each was recorded once on Factorio 2.1.24, uncached, from the backpressure start
 - **The chain** makes its 16 modules in each of the 50 window cycles before the losses and of the 50 after them.
 
 What the recordings do not show: the wakeups (nobody counted them in the game), a second run, another start, other losses, or the other five copies of the chain.
+
+## The clocks chosen after the enable windows are shortened
+
+The generator now compares [more clocks after it shortens enable windows](../../../docs/clock-candidates.md#after-the-enable-windows-are-shortened). With that, eight cases here got another clock.
+Each clock was recorded once on Factorio 2.1.24, from the backpressure start and with the losses of the case. All hold. The new clock of military science also ran without losses, for its build in `scaffold-recordings.game.test.ts`.
+
+| Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
+| --- | --- | ---: | --- | --- |
+| `generated-as-is`, `generated-backed-up` (processing units, one run) | Coordinated Sources (24, `6bcebb98`) | 7,204 | 4,800 of 4,800 | 4,253, 3,621 |
+| `military-science-240` (5 of 5 copies) | Coordinated Sources (80, `97f24116`) | 7,200 | 14,400 of 14,400 | 4,781, 4,179, 4,137 |
+| `logistic-science-240-direct-insert` (1 of 6 copies) | Coordinated Sources (576, `b52a541b`) | 7,056 | 2,304 of 2,304 | 3,776, 3,776 |
+| `rocket-fuel-60-jelly-hands-15-backed-up` | Coordinated Sources (64, `d8aa22b0`) | 7,184 | 3,584 of 3,584 | 3,700, 3,670, 4,096 |
+| `rocket-fuel-60-jelly-hands-15-backed-up-nutrients` | Coordinated Sources (64, `d8aa22b0`) | 7,184 | 3,584 of 3,584 | 3,835 |
+| `ore-voider-overbeaconed` | Coordinated Sources (144, `fa0d547c`) | 7,200 | 24,000 of 24,000 | 6, 4 |
+| `lithium-silo-selected-staged` | Coordinated Sources (1,080, `d0c09aaa`) | 6,849 | 4,320 of 4,320 | 4,088, 344, 4,088 |
+
+The runs, what they show and what they do not show are in [their own folder](../mechanics/shortened-neighbour-clocks/README.md). The summaries of the clocks before are in the
+`*-clock-history-controls.json` file of each family.
