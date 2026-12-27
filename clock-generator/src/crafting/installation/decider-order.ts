@@ -39,8 +39,8 @@ export function deciderBuildOrder(
     const representative_of = new Map<string, string>();
     const by_signature = new Map<string, string>();
     for (const [key, ranges] of windows) {
-        // the entities of the plan share a decider whatever they carry; one outside it (a by-product inserter) by its items
-        const items = inserter_clocks.has(key) ? [key.startsWith("drill:"), filters.get(key) ?? key] : null;
+        // the inserters of the plan share a decider whatever they carry, and so do its drills; one outside it (a by-product inserter) by its items
+        const items = [key.startsWith("drill:"), inserter_clocks.has(key) ? filters.get(key) ?? key : null];
         const ordered = ranges.map(range => [range.start_inclusive, range.end_inclusive]).sort(([a, b], [c, d]) => a - c || b - d);
         const signature = JSON.stringify([items, ordered]);
         const representative = by_signature.get(signature) ?? key;
