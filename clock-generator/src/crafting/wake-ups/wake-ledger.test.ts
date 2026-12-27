@@ -40,13 +40,13 @@ describe("the ledger of a clock's wakeups", () => {
         expect(ledger.ticks).toBe(counted.ticks);
         expect(ledger.wake_ups_per_minute).toBe(counted.wake_ups_per_minute);
         expect(wakeUpsCountOf(counted.wake_ups_per_minute, counted.ticks)).toBe(ledger.wake_ups);
-        const by_rows = ledger.rows.reduce((sum, row) => sum + row.input.machine + row.input.inserter + row.output.machine + row.output.inserter, 0);
+        const by_rows = ledger.rows.reduce((sum, row) => sum + row.input.machine + row.input.inserter + row.input.belt + row.output.machine + row.output.inserter + row.output.belt, 0);
         expect(by_rows).toBe(ledger.wake_ups);
         // each inserter's lists add up to its own count
         for (const row of ledger.rows) {
             const own = counted.inserters.find(it => it.inserter_id === row.inserter_id)!;
-            expect((row.input.machine + row.input.inserter) * 3600 / counted.ticks).toBeCloseTo(own.input_wake_ups_per_minute, 9);
-            expect((row.output.machine + row.output.inserter) * 3600 / counted.ticks).toBeCloseTo(own.output_wake_ups_per_minute, 9);
+            expect((row.input.machine + row.input.inserter + row.input.belt) * 3600 / counted.ticks).toBeCloseTo(own.input_wake_ups_per_minute, 9);
+            expect((row.output.machine + row.output.inserter + row.output.belt) * 3600 / counted.ticks).toBeCloseTo(own.output_wake_ups_per_minute, 9);
         }
     });
 
