@@ -1,0 +1,37 @@
+{
+  "setpoint": {"item": {"name": "inserter", "quality": "normal"}, "items_per_second": 6, "copies": 2, "copy_offset": {"x": 9, "y": 0}},
+  "machines": [
+    {"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "productivity": 0, "crafting_speed": 5, "prototype": "assembling-machine-3"},
+    {"id": 3, "recipe": {"name": "inserter", "quality": "normal"}, "productivity": 0, "crafting_speed": 5, "prototype": "assembling-machine-3"},
+    {"id": 4, "recipe": {"name": "electronic-circuit", "quality": "normal"}, "productivity": 0, "crafting_speed": 5, "prototype": "assembling-machine-3"},
+    {"id": 7, "recipe": {"name": "iron-gear-wheel-recycling", "quality": "normal"}, "productivity": 0, "crafting_speed": 5, "prototype": "recycler", "result_target": {"type": "chest", "id": 10}}
+  ],
+  "inserters": [
+    {"id": 1, "source": {"type": "belt", "id": 1, "pickup_length": 1}, "sink": {"type": "machine", "id": 1}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "position": {"x": 0.5, "y": 0.5}},
+    {"id": 3, "source": {"type": "machine", "id": 1}, "sink": {"type": "machine", "id": 3}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 5, "source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 3}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 4, "source": {"type": "machine", "id": 4}, "sink": {"type": "machine", "id": 3}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 6, "source": {"type": "chest", "id": 2}, "sink": {"type": "machine", "id": 4}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 7, "source": {"type": "machine", "id": 3}, "sink": {"type": "belt", "id": 2}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 20, "source": {"type": "chest", "id": 6}, "sink": {"type": "machine", "id": 7}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 21, "source": {"type": "machine", "id": 7}, "sink": {"type": "chest", "id": 11}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 22, "source": {"type": "chest", "id": 5}, "sink": {"type": "chest", "id": 10}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "filters": [{"name": "iron-plate", "quality": "normal"}]},
+    {"id": 23, "source": {"type": "chest", "id": 10}, "sink": {"type": "chest", "id": 11}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 24, "source": {"type": "chest", "id": 11}, "sink": {"type": "chest", "id": 12}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 25, "source": {"type": "chest", "id": 12}, "sink": {"type": "chest", "id": 10}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+    {"id": 26, "source": {"type": "chest", "id": 12}, "sink": {"type": "machine", "id": 4}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "filters": [{"name": "iron-plate", "quality": "normal"}]}
+  ],
+  "belts": [
+    {"id": 1, "type": "turbo-transport-belt", "flow_direction": 4, "lanes": [{"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4}, {"ingredient": null, "stack_size": 4}]},
+    {"id": 2, "type": "turbo-transport-belt", "lanes": [{"ingredient": {"name": "inserter", "quality": "normal"}, "stack_size": 4}, {"ingredient": null, "stack_size": 4}]}
+  ],
+  "chests": [
+    {"type": "infinity-chest", "id": 1, "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]},
+    {"type": "infinity-chest", "id": 2, "item_filter": [{"item_name": {"name": "copper-cable", "quality": "normal"}, "request_count": 100}]},
+    {"type": "car", "id": 10, "slot_filters": [{"slot": 3, "blocked": true}, {"slot": 4, "blocked": true}, {"slot": 5, "blocked": true}, {"slot": 6, "blocked": true}, {"slot": 7, "blocked": true}, {"slot": 8, "blocked": true}, {"slot": 9, "blocked": true}, {"slot": 10, "blocked": true}, {"slot": 11, "blocked": true}, {"slot": 12, "blocked": true}, {"slot": 13, "blocked": true}, {"slot": 14, "blocked": true}, {"slot": 15, "blocked": true}, {"slot": 16, "blocked": true}, {"slot": 17, "blocked": true}, {"slot": 18, "blocked": true}, {"slot": 19, "blocked": true}, {"slot": 20, "blocked": true}, {"slot": 21, "blocked": true}, {"slot": 22, "blocked": true}, {"slot": 23, "blocked": true}, {"slot": 24, "blocked": true}, {"slot": 25, "blocked": true}, {"slot": 26, "blocked": true}, {"slot": 27, "blocked": true}, {"slot": 28, "blocked": true}, {"slot": 29, "blocked": true}, {"slot": 30, "blocked": true}, {"slot": 31, "blocked": true}, {"slot": 32, "blocked": true}, {"slot": 33, "blocked": true}, {"slot": 34, "blocked": true}, {"slot": 35, "blocked": true}, {"slot": 36, "blocked": true}, {"slot": 37, "blocked": true}, {"slot": 38, "blocked": true}, {"slot": 39, "blocked": true}, {"slot": 40, "blocked": true}, {"slot": 41, "blocked": true}, {"slot": 42, "blocked": true}, {"slot": 43, "blocked": true}, {"slot": 44, "blocked": true}, {"slot": 45, "blocked": true}, {"slot": 46, "blocked": true}, {"slot": 47, "blocked": true}, {"slot": 48, "blocked": true}, {"slot": 49, "blocked": true}, {"slot": 50, "blocked": true}, {"slot": 51, "blocked": true}, {"slot": 52, "blocked": true}, {"slot": 53, "blocked": true}, {"slot": 54, "blocked": true}, {"slot": 55, "blocked": true}, {"slot": 56, "blocked": true}, {"slot": 57, "blocked": true}, {"slot": 58, "blocked": true}, {"slot": 59, "blocked": true}, {"slot": 60, "blocked": true}, {"slot": 61, "blocked": true}, {"slot": 62, "blocked": true}, {"slot": 63, "blocked": true}, {"slot": 64, "blocked": true}, {"slot": 65, "blocked": true}, {"slot": 66, "blocked": true}, {"slot": 67, "blocked": true}, {"slot": 68, "blocked": true}, {"slot": 69, "blocked": true}, {"slot": 70, "blocked": true}, {"slot": 71, "blocked": true}, {"slot": 72, "blocked": true}, {"slot": 73, "blocked": true}, {"slot": 74, "blocked": true}, {"slot": 75, "blocked": true}, {"slot": 76, "blocked": true}, {"slot": 77, "blocked": true}, {"slot": 78, "blocked": true}, {"slot": 79, "blocked": true}, {"slot": 80, "blocked": true}], "contents": []},
+    {"type": "buffer-chest", "id": 11, "storage_size": 48, "item_filter": {"name": "iron-plate", "quality": "normal"}},
+    {"type": "buffer-chest", "id": 12, "storage_size": 48, "item_filter": {"name": "iron-plate", "quality": "normal"}},
+    {"type": "infinity-chest", "id": 5, "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}, {"item_name": {"name": "copper-cable", "quality": "normal"}, "request_count": 100}]},
+    {"type": "infinity-chest", "id": 6, "item_filter": [{"item_name": {"name": "iron-gear-wheel", "quality": "normal"}, "request_count": 100}, {"item_name": {"name": "electronic-circuit", "quality": "normal"}, "request_count": 100}]}
+  ]
+}

@@ -33,6 +33,7 @@ export type PickupSource = {
     near_lane?: number;
     pickup_lane_lines?: readonly PickupLaneLine[];
     front_end_supply?: z.infer<typeof FrontEndSupplySchema>;
+    path_position?: { "1"?: number; "2"?: number };
     /** Only a side-loaded pickup has these: they are refused (see pickupScopeProblem) */
     pickup_supply?: unknown;
     pickup_merge?: unknown;

@@ -26,6 +26,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: the run option `wake_count` counts the wake-ups and working times of the inserters in the recorded stock, given in the answer member `wake_count`; a session counts such a run toward its bounds as the same run without it
 - contracts: an inserter of `wake_count` has the optional `source_container_id` and `sink_container_id`, and the takes and drops at that container count as wake-ups; with `source_container_wakes_all` or `sink_container_wakes_all` (a car, a tank) each of them wakes all that wait there; `source_placer_ids` and `sink_placer_ids` name all machines that place their results into the one it takes from and into the one it puts into; the recorded series `drill_drops` and `sink_drill_drops` give what drills put into the container an inserter takes from and into the one it puts into; the recorded series `waits_for_room` says when an empty hand from a container waits for room at a car, a tank, a wagon or a silo, which its shown state does not say
 - contracts: `wake_count` counts the wakeups by a belt, and a line of `belt_lines` needs `item` and `flows`
+- contracts: `wake_count` counts an inserter that a result woke as updated before one that a craft start or a fuel item woke
 - contracts: the run option `stop_off_output` ends a run at the first bin whose output is off, for a caller that reads only whether the build keeps up
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 - simulation: a drop from beside or from upstream onto an underground entrance with two free tiles or more lands as in the game, a hand's first four stacks after 0, 1, 3 and 5 ticks; an output hand of such a drop carries `free_span`
@@ -107,12 +108,15 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- contracts: refuse `go_on_at` with `orbit_judging`, whose whole repeat can put several ends at one tick
 - contracts: `go_on_at` may also ask a run after its recorded window cycles, up to the last tick of the repeat; such a run no longer gives an error
 - planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
 - planning: an inserter with enable windows from the config is no longer refused where no fuel or by-product clock could keep up
 - simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs
 - build: accept an infinity chest filter of count 0, which removes the item
 - build: judge a pickup lane that states no lane end as a dead end, and give each open lane the lane end of its role
+- planning: a build whose inserters pass an item around a ring of chests is planned and no longer overflows the stack; an inserter that only brings items back has no share
+- planning: the refusal of an inserter onto a belt that only passes items around a ring says so
 - planning: count a target that goes through a chest onto an export belt once, not again as an export of the belt
 - simulation: mining drills that feed a chest or a belt act after the inserters and the machines, as those that feed a machine do
 - simulation: of several mining drills at one full chest the one that has waited longest drops first, and at the start the last one in the config

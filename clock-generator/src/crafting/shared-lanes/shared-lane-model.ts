@@ -16,7 +16,7 @@ import { BuildCopies } from "../sequence/build-copies";
 import { Logger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
 import { clockSeamInputs, type ClockTrialOptions } from "../trial/trial-core";
-import { copiesLossRun, copiesTakesRun } from "../plan/run-backend";
+import { copiesLossRun, copiesTakesRun, orbitJudgingOn } from "../plan/run-backend";
 import type { RunOptions } from "../plan/unclocked-run-types";
 import { alongFlow, laneHasPathPositions, pathPositionOf, takersOf } from "./shared-lane-lanes";
 import type { DisturbanceTrialOptions, LossOutcome } from "../trial/disturbance-trial";
@@ -379,6 +379,17 @@ function copiesRunOptionsOf(layout: SharedLaneLayout, window_cycles: number, dis
 }
 
 /**
+ * `clockSeamInputs` of a run that the shared-lane check reads for its rate, of the copies or of one copy alone: never with
+ * whole repeats judged. Such a run ends with its first whole repeat, which can put two readings of the copies at one tick, so
+ * that a loss that goes on does not grow between them. Its warm-up can also stop sooner, which leaves the last reading
+ * fewer window cycles to show a taker short.
+ */
+export function rateRunSeamInputs(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, logger: Logger,
+    options: ClockTrialOptions): [Config, RunOptions] {
+    return clockSeamInputs(config, windows, window_cycle, logger, { ...options, ...(orbitJudgingOn() && { orbit_judging: false }) });
+}
+
+/**
  * What the loss trials on the copies found (`runOnSharedLanes(...).disturbance_trial` with no reader of the caller): the run of
  * the copies, through the run backend's hook above the run seam (plan/run-backend.ts `copiesLossRun`). With no backend installed
  * it is `runOnSharedLanes` as it is. The hook is given the run's seam input, made by the same steps `runOnSharedLanes` and
@@ -399,12 +410,12 @@ export function lossOutcomeOnSharedLanes(
 /**
  * The seam input of the ladder run of the copies `runOnSharedLanes` makes with these arguments, a reader and its stops
  * (`go_on_at`, its `goOn` the caller's: the request sends the stop asked in its place), and no loss trials: as
- * `copiesLossSeamInput`, through `clockSeamInputs`, with the layout as given
+ * `copiesLossSeamInput`, through `rateRunSeamInputs`, with the layout as given
  */
 export function ladderSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, go_on_at: NonNullable<RunOptions["go_on_at"]>): CopiesSeamOf {
     const options = copiesRunOptionsOf(layout, window_cycles, undefined, go_on_at);
-    const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
+    const [seam_config, seam_options] = rateRunSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
     return { config: seam_config, options: seam_options, layout, record_config: config };
 }
 
@@ -426,7 +437,7 @@ interface CopiesSeamOf {
 export function copiesSpanSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger): CopiesSeamOf {
     const options = copiesRunOptionsOf(layout, window_cycles);
-    const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
+    const [seam_config, seam_options] = rateRunSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
     return { config: seam_config, options: seam_options, layout, record_config: config };
 }
 

@@ -248,6 +248,20 @@ describe("a lane with belt path positions", () => {
         ]);
     });
 
+    it("leaves a taker with a position on the other lane alone out of a lane", () => {
+        const config = folded(() => true);
+        const plate = config.belts[0].lanes[0];
+        const both = ConfigSchema.parse({ ...config, belts: [{ ...config.belts[0], lanes: [plate, plate] }],
+            inserters: config.inserters.map((inserter, index) => ({ ...inserter, source: { ...inserter.source,
+                path_position: index === 3 ? { 1: 40.5 } : { 1: 4.5 + 12 * index, 2: 4.5 + 12 * index } } })) });
+        const { layouts } = sharedLaneRunsOf(both).readings[0];
+        const rows = layouts.flatMap(layout => layout.rows);
+        expect(rows.map(row => [row.lane, row.takers.map(taker => taker.inserter_id)])).toEqual([
+            [1, ["inserter:1", "inserter:2", "inserter:3", "inserter:4"]],
+            [2, ["inserter:1", "inserter:2", "inserter:3"]],
+        ]);
+    });
+
     it("reads finite nonnegative positions and rejects invalid positions and ends", () => {
         const config = folded(() => false);
         const one = config.inserters[0];

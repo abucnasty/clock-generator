@@ -41,11 +41,11 @@ describe('shortest lower swing counts first parity against Node on the same WebA
     it('matches Node on a long lower-count list (Stone brick half drill belt)', async () => {
         const config = ConfigSchema.parse(JSON.parse(stoneBrickSample));
         const tasks: string[] = [];
-        const { results, listed, taken_neighbours: [taken] } = await generate(config, core, 1, undefined, request => tasks.push(request.taskId));
+        const { results, listed, selections: [selected] } = await generate(config, core, 1, undefined, request => tasks.push(request.taskId));
         const cli = await generateOnNode(() => import('clock-generator/browser'), config);
         const summary = results[0].at(-1) as { selected: string | null; order: string[] };
         const cli_selected = cli.alternatives[cli.selected_index];
-        const worker_selected = selectedClockView(results[0], summary.selected!, taken);
+        const worker_selected = selectedClockView(results[0], selected);
 
         expect(summary.selected).toBe(cli_selected.id);
         expect(summary.selected).toBe('coordinated_sources');

@@ -24,7 +24,7 @@ import { withStartPhaseProof } from '../trial/trial-core';
 import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from '../assessment';
 import { priceClockLedger } from '../trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from '../clock/clock-strategy';
-import { exploredClocksOf, isExplored } from './explore';
+import { exploredClocksOf, isExplored, type ExploredNotMade } from './explore';
 import { closedWindowsRefusal, type NotMadeClock } from '../explain/why-not-stable';
 import { currentLaneFeeders, isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
@@ -107,7 +107,7 @@ function runRegionLayerOnBuild(model: PreferenceModel, config: Config, input: Re
     const region: RegionScope = { whole: config, feeders: currentLaneFeeders(), lift: made.lift, stagger_log: [] };
     const { value: listed } = heldAsOneMaker(REGION_LAYER_MAKER, () => {
         const cut_options: GenerateClockOptions = { ...options, logger: silent, onProgress: undefined, onClockArrival: undefined, onProgressDetail: undefined, onNotMade: undefined,
-            makerLog: undefined };
+            makerLog: undefined, explore_strategies: undefined };
         // the cut group's generation, with the cut config's own detection, never the whole build's
         let planned = false;
         let cut: ClockAlternativesResult;
@@ -664,7 +664,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         ...startDependenceSummary(config, combined.alternatives),
         not_made,
         why_not_stable: whyNotStableOf(config, combined.alternatives, combined.selected_index, not_made),
-        ...(explored !== undefined && { explored: exploredClocksOf(combined.alternatives[combined.selected_index], explored.runs, explored.same_as_shipped, model) }),
+        ...(explored !== undefined && { explored: exploredClocksOf(combined.alternatives[combined.selected_index], explored.runs, explored.same_as_shipped, explored.not_made, model) }),
     };
 }
 
@@ -685,12 +685,13 @@ function exploredRuns(model: PreferenceModel, input: {
     verification_cache: Map<string, VerificationAssessment>;
     settle_unstable: boolean;
     options: GenerateClockOptions;
-}): { runs: (ClockAlternativeRun | null)[]; same_as_shipped: string[] } {
+}): { runs: (ClockAlternativeRun | null)[]; same_as_shipped: string[]; not_made: ExploredNotMade[] } {
     const { config, logger, report, options } = input;
     // a copy: what an explored run learns about a clock is not looked up by a shipped run
     const verification_cache = new Map(input.verification_cache);
     const shipped_signatures = signaturesOf(input.shipped);
     const same_as_shipped: string[] = [];
+    const not_made: ExploredNotMade[] = [];
     const runs: (ClockAlternativeRun | null)[] = [];
     const made = (id: string, run: ClockAlternativeRun | null) => {
         if (run !== null && run.alternatives.length === 0) same_as_shipped.push(id);
@@ -698,9 +699,10 @@ function exploredRuns(model: PreferenceModel, input: {
     };
     for (const definition of input.definitions) {
         report(definition.label);
-        // not_made is the shipped runs' list, which says why the selected clock is not stable
+        // the shipped runs' list of clocks not made says why the selected clock is not stable, so these have a list of their own
         const run = inStagedSlot(definition.id, () =>
-            runAlternative(definition, config, logger, report, new Set(shipped_signatures), verification_cache, undefined, input.settle_unstable, model).run);
+            runAlternative(definition, config, logger, report, new Set(shipped_signatures), verification_cache,
+                ({ id, reason: sentence }, { code }) => { not_made.push({ id, code, sentence }); }, input.settle_unstable, model).run);
         noteSlot(definition.id, "attempted", null, run !== null);
         made(definition.id, run);
     }
@@ -711,5 +713,5 @@ function exploredRuns(model: PreferenceModel, input: {
         noteSlot(COORDINATED_SOURCES_MAKER, "attempted", null, run !== null);
         made(COORDINATED_SOURCES_MAKER, run);
     }
-    return { runs, same_as_shipped };
+    return { runs, same_as_shipped, not_made };
 }

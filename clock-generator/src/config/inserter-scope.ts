@@ -1,7 +1,7 @@
 import type { RecipeRef } from "../data/item-ref";
 import { isItemRef, ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
-import { isBendPickup, pickupLayoutProblem, type PickupLaneLine } from "../common/belt-pickup-layout";
+import { isBendPickup, laneEndsBeforePickup, pickupLayoutProblem, type PickupLaneLine } from "../common/belt-pickup-layout";
 import {
     assertSupportedInserterKind, BELT_PICKUP_BELTS, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES,
     beltPickupCalibrationOf, beltPickupHandsOfKind, beltPickupKeyAdmitted, beltPickupKeyRecorded, beltPickupPlaceOf, beltPickupRecordedHands, beltPickupRecordedKeys, configuredHandSize, runsWithoutBendLimits,
@@ -283,7 +283,7 @@ function factsOf(config: BeltPickupCellConfig, inserter: ScopedInserter): BeltPi
         prototype, quality, hand: configuredHandSize(inserter), belt: belt?.type ?? null,
         layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane, pickup_lane_lines: inserter.source.pickup_lane_lines,
         mirrored: isMirroredPickup(inserter.source),
-        lanes: (belt?.lanes ?? []).map((lane, index) => ({ item: lane.ingredient, stack: lane.stack_size, end: ends[index] })),
+        lanes: (belt?.lanes ?? []).map((lane, index) => ({ item: laneEndsBeforePickup(inserter.source, index + 1) ? null : lane.ingredient, stack: lane.stack_size, end: ends[index] })),
         items,
     };
 }

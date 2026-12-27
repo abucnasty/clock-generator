@@ -15,6 +15,8 @@ export type ShortenedClock = Pick<TightenSelectedInput, "period" | "clock_window
 /** Plain data for a worker or for this process: everything the step reads beside the build */
 export interface NeighbourClocksInput {
     end: SourcesEnd;
+    /** The wakeups of the selected clock, as a cost key: a clock of the step takes its place only with fewer */
+    selected_wake_ups: number;
     /** Another strategy has the selected clock: the end itself is tried too, unless it is the clock that was shortened already */
     beside?: { shortened?: ShortenedClock };
     output?: OutputSwingPass;
@@ -61,8 +63,10 @@ export function neighbourInputOf({ alternatives, occurrences, display }: Listing
     output?: OutputSwingPass;
 }): NeighbourClocksInput | null {
     const { sources_end: end, shortened, untightened, output } = state;
-    if (display === null || end === undefined || costKey(alternatives[display].ranking) <= 0) return null;
-    if (occurrences[display].slot !== composition_slot) return { end, beside: { shortened }, output };
+    if (display === null || end === undefined) return null;
+    const selected_wake_ups = costKey(alternatives[display].ranking);
+    if (selected_wake_ups <= 0) return null;
+    if (occurrences[display].slot !== composition_slot) return { end, selected_wake_ups, beside: { shortened }, output };
     const before = untightened?.[composition_slot];
-    return before && costKey(alternatives[display].ranking) < costKey(shippedOf(before).ranking) ? { end, output } : null;
+    return before && selected_wake_ups < costKey(shippedOf(before).ranking) ? { end, selected_wake_ups, output } : null;
 }

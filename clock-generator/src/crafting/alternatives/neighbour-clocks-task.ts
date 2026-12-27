@@ -21,8 +21,8 @@ import { COORDINATED_SOURCES_DESCRIPTION, quietOptions, shouldRecordProof, windo
  * as the selected clock's are: the neighbours with the fewest wakeups, then the end itself where another strategy has the selected
  * clock. The search ranks its settings by the wakeups before the shortening, which say little about those after it.
  *
- * A composition the search would not take is left out before its windows are shortened. A clock that cannot be shortened is given as
- * it is. The planner decides which of them is selected (search/ordinary/neighbour-clocks.ts). Runs inside a generation of the build,
+ * A composition the search would not take is left out before its windows are shortened. A clock that cannot be shortened, or that
+ * would not get fewer wakeups than the selected clock (`fewer_wake_ups_than`), is given as it is. The planner decides which of them is selected (search/ordinary/neighbour-clocks.ts). Runs inside a generation of the build,
  * as `runCoordinatedSourcesOnBuild` does.
  */
 export function neighbourClocksOnBuild(model: PreferenceModel, config: Config, input: NeighbourClocksInput, options: GenerateClockOptions): ClockAlternativeRun[] {
@@ -40,14 +40,14 @@ export function neighbourClocksOnBuild(model: PreferenceModel, config: Config, i
 
 const OTHER_SETTING_NOTE = " After that search, the generator gave one source another setting, because the clock then has fewer wakeups when its enable windows are shortened.";
 
-function shortenedClockOf(model: PreferenceModel, config: Config, { end, output }: NeighbourClocksInput, composition: EndComposition,
+function shortenedClockOf(model: PreferenceModel, config: Config, { end, selected_wake_ups, output }: NeighbourClocksInput, composition: EndComposition,
     options: GenerateClockOptions): ClockAlternativeRun | null {
     const logger = options.logger ?? default_logger;
     const count = composition.count();
     const tell = (wake_ups: number | null, reason: MakerReason | null) => {
         emitMakerLog(() => ({ event: "neighbour", source: composition.source, part: composition.part, count, wake_ups, outcome: reason === null ? "made" : "dropped", reason }));
         logger.log(`Coordinated Sources, ${composition.source === null ? "the end of the search" : `${composition.source} from ${composition.part}`}: `
-            + `${count} wakeups a minute, ${reason === null ? `${wake_ups} with its windows shortened` : `not taken (${reason.code})`}`);
+            + `${count} wakeups a minute, ${reason === null ? `${wake_ups} after the shortening` : `not taken (${reason.code})`}`);
     };
     const refusal = composition.refusal();
     if (refusal !== null) {
@@ -65,7 +65,7 @@ function shortenedClockOf(model: PreferenceModel, config: Config, { end, output 
         }
         const selected = tightenSelectedInputOf(clock, output?.wait);
         const merged = run.merged_windows?.[0];
-        const shortened = selected && tightenSelectedOnBuild(config, { ...selected, described_as, ...(merged && { merged_baseline: windowMergeCostOf(merged) }) },
+        const shortened = selected && tightenSelectedOnBuild(config, { ...selected, described_as, fewer_wake_ups_than: selected_wake_ups, ...(merged && { merged_baseline: windowMergeCostOf(merged) }) },
             { ...options, onProgressDetail: undefined }, primaryExportBlueprint(clock.result).entities.length, model);
         const made = shortened ?? run;
         tell((made.merged_windows?.[0] ?? made.alternatives[0]).ranking.wake_ups_per_minute, null);
