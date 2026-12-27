@@ -1,6 +1,6 @@
 import path from "path";
 import fs from "fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Config } from "../../config/schema";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -37,6 +37,30 @@ const byRate = (it: Pick<Recorded, "config" | "windows" | "window_cycle_ticks">)
         rate_cache.set(it, judged);
     }
     return judged;
+};
+
+afterEach(() => vi.unstubAllEnvs());
+const judgeWholeRepeats = () => vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
+/** `byRate` with whole repeats judged: judged anew each time, since `rate_cache` holds the answers without the setting */
+const byRateOfWholeRepeats = (it: Pick<Recorded, "config" | "windows" | "window_cycle_ticks">) => {
+    judgeWholeRepeats();
+    try {
+        return judgeSharedLanes(it.config, it.windows, it.window_cycle_ticks, quiet, { by_rate: true });
+    } finally {
+        vi.unstubAllEnvs();
+    }
+};
+// Two assemblers, one a copy, each with one open window a window cycle for its input. The productivity bonus and the
+// output hands decide after how many window cycles the state is back.
+const bonusRow = (productivity: number, items_per_second = 2): Config => {
+    const row = automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second });
+    return { ...row, machines: row.machines.map(machine => ({ ...machine, productivity })) };
+};
+/** `bonusRow` with both lanes of its input belt supplied at `supply_rate` items a second */
+const suppliedRow = (productivity: number, items_per_second: number, supply_rate: number): Config => {
+    const row = bonusRow(productivity, items_per_second);
+    return { ...row, belts: row.belts.map(belt => belt.id !== 1 ? belt
+        : { ...belt, lanes: belt.lanes.map(lane => ({ ...lane, supply_rate })) as typeof belt.lanes }) };
 };
 
 // the clocks recorded in the game on builds whose copies share lanes, as counts them (17). Two are not here: the
@@ -268,16 +292,9 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
         expect(four).toStrictEqual(shortfallsSpanOf(under, lanes, layouts[0], alone, windows, window_cycle_ticks, 4 * window_cycles, quiet, ends));
     });
 
-    // Two assemblers, one a copy, each with one open window a window cycle for its input. The productivity bonus and the
-    // output hands decide after how many window cycles the state is back.
-    const bonusRow = (productivity: number, items_per_second = 2): Config => {
-        const row = automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second });
-        return { ...row, machines: row.machines.map(machine => ({ ...machine, productivity })) };
-    };
-
     // The run of 4 times the window cycles ends its repeat `repeat - 1` window cycles after its recorded end. The end of
     // twice the window cycles comes before that recorded end up to a repeat of twice the window cycles, then at it or later.
-    it.each([
+    const repeats = [
         { window_cycles: 1, repeat: 2, productivity: 125, open: 60 },
         { window_cycles: 1, repeat: 3, productivity: 100 + 100 / 3, open: 60 },
         { window_cycles: 1, repeat: 4, productivity: 112.5, open: 60 },
@@ -285,7 +302,8 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
         { window_cycles: 2, repeat: 4, productivity: 112.5, open: 60 },
         { window_cycles: 2, repeat: 5, productivity: 120, open: 60 },
         { window_cycles: 2, repeat: 6, productivity: 100 + 100 / 3, open: 24 },
-    ])("with a state that is back after $repeat window cycles, on a long run of $window_cycles", ({ window_cycles, repeat, productivity, open }) => {
+    ];
+    it.each(repeats)("with a state that is back after $repeat window cycles, on a long run of $window_cycles", ({ window_cycles, repeat, productivity, open }) => {
         // its own window cycle for each long run, so that no run made here is one an earlier case made
         const ticks = 240 * window_cycles;
         const row = bonusRow(productivity);
@@ -320,6 +338,29 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
         expect(four).toStrictEqual(shortfallsSpanOf(under, lanes, layouts[0], alone, windows, ticks, 4 * window_cycles, quiet, ends));
     });
 
+    // Judged over whole repeats, a run could end with its first repeat: every end that lies in it would be one reading, between
+    // which no shortfall grows. Longer than once, twice and four times the long run, the repeat holds one, two and three ends.
+    it.each(repeats.filter(it => it.repeat > it.window_cycles))(
+        "with whole repeats judged, reads at least $window_cycles window cycles apart where the state is back after $repeat", ({ window_cycles, repeat, productivity, open }) => {
+            judgeWholeRepeats();
+            const ticks = 240 * window_cycles;
+            const row = bonusRow(productivity);
+            const { lanes, windows, ends, output_ids } = ladderInputsOf(row, { "inserter:1": [{ start: 1, end: open }] }, ticks);
+            const { under, layouts } = sharedLaneRunsOf(row).readings[0];
+            const taker_ids = [...new Set(layouts[0].rows.flatMap(it => it.takers.map(taker => taker.inserter_id)))];
+            const read = ladderRunOf(under, lanes, layouts[0], windows, ticks, window_cycles, quiet, ends, null, () => true,
+                () => runAlone(under, taker_ids, windows, ticks, 4 * window_cycles, quiet, output_ids));
+            const made = [1, 2, 4].map(multiple => counted(() => copiesSpanOf(under, layouts[0], windows, ticks, multiple * window_cycles, quiet, ends)));
+            // each end where a run made for that many window cycles has run the rest of the repeat, each reading that run's
+            expect(read.spans.map(it => it.last_tick)).toEqual(made.slice(0, 2).map(it => it.given.last_tick));
+            expect(read.spans).toStrictEqual(made.slice(0, 2).map(it => it.given));
+            expect(read.four!.whole).toStrictEqual(made[2].given.run);
+            const [once, twice, four] = made.map(it => it.given.last_tick);
+            expect(twice - once).toBeGreaterThanOrEqual(window_cycles * ticks);
+            expect(four - twice).toBeGreaterThanOrEqual(window_cycles * ticks);
+            expect(made.map(it => it.ticks)).toEqual([1, 2, 4].map(multiple => (multiple * window_cycles + repeat - 1) * ticks));
+        });
+
     // a long run of one window cycle, and a state that is back after 3: each copy makes 112 in them
     it("judges a clock of ten minutes a window cycle whose state is back after three", () => {
         const ticks = 36_000;
@@ -335,10 +376,16 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
 describe("a clock written out several times in one window cycle", async () => {
     const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
     const clocks = clocksOf("electromagnetic-science-330-clocks-to-repeat.json");
+    // one object for each clock and length, by which `byRate` keeps its judgement
+    const all_written = new Map<string, Pick<Recorded, "config" | "windows" | "window_cycle_ticks">>();
     const written = (id: string, times: number) => {
         const { windows, window_cycle_ticks } = clocks[id];
-        return { config, window_cycle_ticks: times * window_cycle_ticks, windows: Object.fromEntries(Object.entries(windows).map(([key, ranges]) =>
-            [key, Array.from({ length: times }, (_, i) => ranges.map(it => ({ start: it.start + i * window_cycle_ticks, end: it.end + i * window_cycle_ticks }))).flat()])) };
+        const key = `${id}|${times}`;
+        if (!all_written.has(key)) {
+            all_written.set(key, { config, window_cycle_ticks: times * window_cycle_ticks, windows: Object.fromEntries(Object.entries(windows).map(([of, ranges]) =>
+                [of, Array.from({ length: times }, (_, i) => ranges.map(it => ({ start: it.start + i * window_cycle_ticks, end: it.end + i * window_cycle_ticks }))).flat()])) });
+        }
+        return all_written.get(key)!;
     };
 
     // from 704 to 144,320 ticks
@@ -353,6 +400,42 @@ describe("a clock written out several times in one window cycle", async () => {
         const judged = byRate(written("takt_batches_observed", times));
         expect(judged.by_rate!.spans).toEqual(expect.any(Array));
         expect(judged.losses).toEqual([]);
+    });
+
+    // 36,608 ticks: a long run of one window cycle, and a state that is back after two
+    it("is the same loss with whole repeats judged, written 52 times", () => {
+        const whole = byRateOfWholeRepeats(written("euclidean_swings", 52));
+        expect(whole.losses).not.toEqual([]);
+        expect(whole).toEqual(byRate(written("euclidean_swings", 52)));
+    });
+
+    // 90,816 ticks: a long run of one window cycle
+    it("is no loss with whole repeats judged on the clock that holds, written 43 times", () => {
+        const whole = byRateOfWholeRepeats(written("takt_batches_observed", 43));
+        expect(whole.losses).toEqual([]);
+        expect(whole).toEqual(byRate(written("takt_batches_observed", 43)));
+    });
+});
+
+// Two copies behind their targets for good, each clock on a long run of one window cycle
+describe("a loss of two copies, with whole repeats judged", () => {
+    const window_cycle_ticks = 36_000;
+    const clockOf = (config: Config, period: number, open: number) => ({ config, window_cycle_ticks,
+        windows: { "inserter:1": Array.from({ length: window_cycle_ticks / period }, (_, i) => ({ start: 1 + i * period, end: open + i * period })) } });
+
+    it.each([
+        // the lanes bring half of what the copies take
+        { name: "with a state that is back after 2 window cycles", clock: clockOf(suppliedRow(100 + 100 / 3, 30, 15), 480, 60) },
+        { name: "with a state that is back after 4 window cycles", clock: clockOf(suppliedRow(100, 30, 15), 480, 100) },
+        { name: "with a state that is back after 8 window cycles", clock: clockOf(suppliedRow(112.5, 30, 15), 360, 100) },
+        // the taker is short by two hands in five window cycles, and by only one in the three that shorter runs leave
+        { name: "where a shorter run of one copy alone names no taker", clock: clockOf(suppliedRow(100, 1, 1), window_cycle_ticks, 24) },
+        { name: "where a shorter warm-up of the copies names no taker", clock: clockOf(suppliedRow(100, 2, 1.99), 2_400, 24) },
+    ])("is judged as without the setting, $name", ({ clock }) => {
+        const whole = byRateOfWholeRepeats(clock);
+        expect(whole.losses).not.toEqual([]);
+        expect(whole.by_rate).toEqual({ spans: [1, 2, 4] });
+        expect(whole).toEqual(byRate(clock));
     });
 });
 
