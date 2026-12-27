@@ -12,18 +12,15 @@ import { outputSwingText, swingsInARowText } from './swingCounts';
  * and adds the line each chip has in its hover and its (i).
  */
 
+/** The output swings of a clock, where it carries them: the output count of the name then agrees with the counts beside it */
+type NamedSwings = Partial<Pick<ClockAlternativeView, 'outputSwingsByMachine' | 'terminalSwingCount' | 'cycleTicks' | 'simulationDurationTicks' | 'counts'>>;
+
 /** What a clock needs to be named */
-export interface NamedClock {
+export interface NamedClock extends NamedSwings {
     id?: string;
     label: string;
     strategy?: ClockStrategy;
     assessment?: Pick<ClockAssessment, 'product_kind'>;
-    /** The output swings of each output machine in one period: the output count of the name then agrees with the counts beside it */
-    outputSwingsByMachine?: ClockAlternativeView['outputSwingsByMachine'];
-    terminalSwingCount?: number;
-    cycleTicks?: number;
-    simulationDurationTicks?: number;
-    counts?: ClockAlternativeView['counts'];
     /** The names a sentence gives the build's belts, inserters, chests and drills (the engine's entityNamesInSentence) */
     assumptions?: Pick<ClockModelAssumptions, 'entityNames'>;
 }
