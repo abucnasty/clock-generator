@@ -68,6 +68,28 @@ it.each([
     expect(document.body.textContent).toContain(note);
 });
 
+it.each([
+    { ticks: [76.8, 153.6], legend: '#1 76.8t · #2 153.6t', note: 'per 153.6 ticks' },
+    { ticks: [1200, 2400], legend: '#1 1200t · #2 2400t', note: 'per 2400 ticks' },
+])('gives the ticks of two clocks in the legend as in the text beside the chart: $ticks', ({ ticks, legend, note }) => {
+    show(page(ticks.map((cycle, index) => clockOf({ id: `clock-${index}`, simulationDurationTicks: cycle, cycleTicks: cycle, clockWindows: { 'inserter:1': [{ start: 1, end: 9 }] } }))));
+    fireEvent.click(document.querySelector('[data-rail-compare]')!);
+    expect(text('[data-legend] li:last-child')).toBe(legend);
+    expect(document.body.textContent).toContain(note);
+});
+
+it.each([
+    { rounded: 76, mode: 'Clock', end: 76 },
+    { rounded: 76, mode: 'Plan', end: 77 },
+    { rounded: undefined, mode: 'Clock', end: 77 },
+])('ends the activity of a clock of 76.769 ticks where its recording does: rounded to $rounded, $mode', async ({ rounded, mode, end }) => {
+    vi.spyOn(client, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
+    show(page([clockOf({ simulationDurationTicks: 76.769, cycleTicks: 76.769, roundedWindowCycleTicks: rounded })]));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Activity' })); });
+    if (mode === 'Plan') await act(async () => { fireEvent.click(screen.getByRole('button', { name: mode })); });
+    expect(screen.getByRole('slider').getAttribute('aria-valuemax')).toBe(String(end - 1));
+});
+
 describe('the previews of an inserter on a clock of its own', () => {
     it.each([
         { modulus: 60, windows: [{ start: 0, end: 9 }], spans: [[0, 10], [60, 70]] },
