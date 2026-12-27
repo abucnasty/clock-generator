@@ -3,7 +3,7 @@ import { default_logger } from '../../common/logger';
 import type { AlwaysOnReason } from '../clock/enable-control-router';
 import type { SerializableClockWindows } from '../clock/clock';
 import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
-import { marginReasonOf, marginText } from './round-robin-polling';
+import { marginReasonOf, marginText } from './finished-clock';
 import { partEvent, partKey, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from './coordinated-sources-parts';
 import { localChoiceStarts, localChoiceWithCopies, type LocalChoiceJudge } from '../search/ordinary/coordinated-sources';
 import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from '../run-log/maker-log';

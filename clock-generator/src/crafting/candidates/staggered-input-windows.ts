@@ -7,7 +7,7 @@ import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { recoveryWorse, type InputJointStage, type InputWindowJudge } from "./metered-input-windows";
 import type { OutputWindowDecision } from "./metered-output-windows";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
-import { MARGIN_SHIFT_TICKS } from "./round-robin-polling-plan";
+import { MARGIN_SHIFT_TICKS } from "./margin-shift";
 
 type Range = { start: number; end: number };
 
