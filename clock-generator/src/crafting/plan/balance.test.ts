@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import fs from "fs";
+import path from "path";
 import { gearsThroughBuffer } from "../../../tests/configs/gears-through-buffer";
+import { gearsThroughRing } from "../../../tests/configs/gears-through-ring";
+import { parseConfigFromObject } from "../../config/config-browser";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
@@ -50,6 +53,46 @@ describe("the balance equations of accumulator 640", () => {
         expect(made.multiply(cycles).toString()).toBe("288");
         // every hand of a window cycle is whole; the crafts need not be: 4/3 of the battery plants' a cycle at +200% productivity
         expect(balance.transfers.every(it => it.items.every(item => item.hands.multiply(cycles).get_denominator === 1))).toBe(true);
+    });
+});
+
+describe("a ring of chests and belts that inserters pass an item around", () => {
+    /** Every inserter's hands a cycle of 32 gears, which take 4 hands of plates; without the inserter of the gears */
+    const handsOf = (...arms: Parameters<typeof gearsThroughRing>[0]) => Object.fromEntries(madeBalanceAt(gearsThroughRing(arms), fraction(2)).balance.transfers
+        .filter(it => it.entity !== "inserter:90").map(it => [Number(it.entity.split(":")[1]), it.total.toDecimal()]));
+
+    it("gives no share to the inserter that only brings plates back", () => {
+        const from_stock = [1, "chest:1", "chest:2"] as const, first = [2, "chest:2", "chest:3"] as const;
+        expect(handsOf(from_stock, first, [3, "chest:3", "chest:2"], [4, "chest:3", "machine:1"])).toEqual({ 1: 4, 2: 4, 4: 4 });
+        expect(handsOf(from_stock, first, [3, "chest:3", "chest:4"], [5, "chest:4", "chest:2"], [4, "chest:4", "machine:1"])).toEqual({ 1: 4, 2: 4, 3: 4, 4: 4 });
+        expect(handsOf(from_stock, first, [3, "chest:3", "chest:4"], [5, "chest:4", "chest:5"], [6, "chest:5", "chest:2"], [4, "chest:5", "machine:1"]))
+            .toEqual({ 1: 4, 2: 4, 3: 4, 4: 4, 5: 4 });
+    });
+
+    it("brings into the ring what leaves it, with two stocks and with two inserters into the machine", () => {
+        const ring = [[2, "chest:2", "chest:3"], [3, "chest:3", "chest:2"], [4, "chest:3", "machine:1"]] as const;
+        expect(handsOf([1, "chest:1", "chest:2"], [11, "chest:11", "chest:2"], ...ring)).toEqual({ 1: 2, 2: 4, 4: 4, 11: 2 });
+        expect(handsOf([1, "chest:1", "chest:2"], ...ring, [5, "chest:2", "machine:1"])).toEqual({ 1: 4, 2: 2, 4: 2, 5: 2 });
+        // a stock into each chest: 1 hand from chest 2 to chest 3 and 1 back, both of new plates
+        expect(handsOf([1, "chest:1", "chest:2"], [11, "chest:11", "chest:3"], ...ring, [5, "chest:2", "machine:1"])).toEqual({ 1: 2, 2: 1, 3: 1, 4: 2, 5: 2, 11: 2 });
+    });
+
+    it("is passed once where nothing outside it fills it", () => {
+        expect(handsOf([2, "chest:2", "chest:3"], [3, "chest:3", "chest:2"], [4, "chest:3", "machine:1"])).toEqual({ 2: 4, 4: 4 });
+        // chest 1 stocks plates of its own, and belt 1 has them from outside the build
+        expect(handsOf([2, "chest:1", "chest:3"], [3, "chest:3", "chest:1"], [4, "chest:3", "machine:1"])).toEqual({ 2: 4, 4: 4 });
+        expect(handsOf([1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, "belt:1", "machine:1"])).toEqual({ 4: 4 });
+        expect(handsOf([1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, "chest:2", "machine:1"])).toEqual({ 1: 4, 4: 4 });
+    });
+
+    it("is planned by Check: a ring of three chests that the main way does not pass", () => {
+        const file = path.join(__dirname, "../../../../clock-generator-core/crates/core/tests/fixtures/ring-of-three-chests.json");
+        const { transfer_plan } = validateConfig(parseConfigFromObject({ format: 2, ...JSON.parse(fs.readFileSync(file, "utf8")) }));
+        const hands = Object.fromEntries(transfer_plan.entities.map(it => [it.entity_id, it.item_transfers.map(({ numerator, denominator }) => numerator / denominator)]));
+        // of 2 hands of plates that leave at chest 12, half come from the recycler into chest 11 and half through chest 10,
+        // which the recycler and chest 5 fill; inserter 25 only brings back what chest 10 gave
+        expect(hands).toMatchObject({ "inserter:26": [2], "inserter:24": [2], "inserter:21": [1], "inserter:23": [1], "inserter:22": [0.5] });
+        expect(hands).not.toHaveProperty("inserter:25");
     });
 });
 

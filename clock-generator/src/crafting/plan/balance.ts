@@ -19,7 +19,9 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  *   belt draw from its fillers too, but for the target itself never from the inserters it leaves the build through: the
  *   seed alone says what those move;
  * - a machine makes what the target asks of it directly plus what the edges taking from it move, and what the machines
- *   that place results into others are asked.
+ *   that place results into others are asked;
+ * - inserters can pass an item around a ring of containers and belts. What comes back around the ring is nothing new, so an
+ *   inserter that only brings items back has no share, and the others fill the place for all that leaves the ring.
  * Hands need not be whole a cycle: the window cycle is the lcm of their denominators (the repetitions vector), and a machine's
  * crafts need not be whole at all (it carries part crafts and productivity from one cycle to the next).
  *
@@ -47,9 +49,10 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
 import assert from "../../common/assert";
 import type { Config } from "../../config/schema";
 import Fraction, { fraction, gcdNumberSigned } from "../../data-types/fraction";
-import type { MachineNode, PlannerFacts, PlannerNode } from "../../data-types/planner-facts";
+import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
+import { ringClosersOf, sourceOf, type FillerView } from "./balance-rings";
 import { nodeKeyOf, pushTo } from "./feasibility/demand";
 import { fractionOf } from "../../entities/traits/ratio";
 import { plannerGraphOf } from "../graph/build-graph";
@@ -184,16 +187,10 @@ export const loopUsesAll = (machine: string): string =>
 // The graph as the rows read it
 // ---------------------------------------------------------------------------------------------------------------------
 
-interface BalanceView {
-    readonly node: ReadonlyMap<string, PlannerNode>;
+interface BalanceView extends FillerView {
     readonly machines: readonly MachineNode[];
-    /** Every edge of an inserter or placer, by entity, in edge order */
-    readonly edges_of: ReadonlyMap<string, readonly GraphEdge[]>;
-    /** Inserter and placement edges by the node they drop into (a lane's belt for a lane), in edge order */
-    readonly into: ReadonlyMap<string, readonly GraphEdge[]>;
     /** Inserters with no edge, by the container they drop into */
     readonly idle_fillers: ReadonlyMap<string, number>;
-    readonly splitter_feeders: ReadonlyMap<string, ItemMap<readonly string[]>>;
     /** The machines of the target, whose own work the cycle sets */
     readonly targets: ReadonlySet<string>;
     /** Set while the export belts are filled: the target and its takers and feeders, which the seed has listed in full */
@@ -386,7 +383,7 @@ function loadersOf(
         }
         if (items.length > 0) {
             listing.add({ entity, items, total, hand: handOf(view, entity, items[0].item) });
-            fillersOf(view, entity, total, items, listing, asked);
+            fillersOf(view, entity, total, items, listing, asked, []);
         }
     }
 
@@ -402,17 +399,19 @@ function loadersOf(
 
 /**
  * The rows of what an inserter takes from: a machine is asked for its items, in the hands of the first; a container's
- * and a belt's fillers are listed for them
+ * and a belt's fillers are listed for them. `path`: the containers and belts passed on the way from the machine
  */
-function fillersOf(view: BalanceView, entity: string, total: Fraction, items: readonly BalancedItem[], listing: Listing, asked: Asked): void {
-    const source = view.node.get(nodeKeyOf(view.edges_of.get(entity)![0].from));
+function fillersOf(
+    view: BalanceView, entity: string, total: Fraction, items: readonly BalancedItem[], listing: Listing, asked: Asked, path: readonly string[],
+): void {
+    const source = sourceOf(view, entity);
     const hand = (item: ItemRef) => handOf(view, entity, item);
     if (source?.kind === "machine") {
-        ask(asked.machines, source.key, total.multiply(hand(items[0].item)));
+        ask(asked.machines, source.place, total.multiply(hand(items[0].item)));
     } else if (source?.kind === "container") {
-        containerFillersOf(view, source.key, hand, items, listing, asked);
+        containerFillersOf(view, source.place, hand, items, listing, asked, path);
     } else if (source?.kind === "lane") {
-        beltFillersOf(view, source.entity, hand, items, listing, asked, undefined, view.splitter_feeders.get(entity));
+        beltFillersOf(view, source.place, hand, items, listing, asked, path, undefined, view.splitter_feeders.get(entity));
     }
 }
 
@@ -439,11 +438,15 @@ function containerFillersOf(
     taken: readonly BalancedItem[],
     listing: Listing,
     asked: Asked,
+    from_path: readonly string[],
 ): void {
+    const path = [...from_path, container];
     const fillers = entitiesOf((view.into.get(container) ?? []).filter(edge => edge.via === "inserter"));
     const placers = placersOf(view, container);
-    const sharing = (item: ItemRef) => placers.length === 0 ? fillers.length + (view.idle_fillers.get(container) ?? 0)
-        : placers.filter(it => sameItem(it.item, item)).length + fillers.filter(filler => carries(view, filler, item)).length;
+    const closers = new ItemMap(taken.map(({ item }) => [item, ringClosersOf(view, fillers.filter(it => carries(view, it, item)), item, path)]));
+    const sharing = (item: ItemRef) => (placers.length === 0 ? fillers.length + (view.idle_fillers.get(container) ?? 0)
+        : placers.filter(it => sameItem(it.item, item)).length + fillers.filter(filler => carries(view, filler, item)).length)
+        - closers.get(item)!.length;
     for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {
         const take = taken.find(it => sameItem(it.item, item));
         if (take === undefined) continue;
@@ -454,14 +457,14 @@ function containerFillersOf(
         const items: BalancedItem[] = [];
         let total = fraction(0);
         for (const take of taken) {
-            if (!carries(view, filler, take.item) || isListedOutput(view, filler, take.item)) continue;
+            if (!carries(view, filler, take.item) || closers.get(take.item)!.includes(filler) || isListedOutput(view, filler, take.item)) continue;
             const hands = take.hands.divide(sharing(take.item)).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, hands });
             total = total.add(hands);
         }
         if (items.length > 0) {
             listing.add({ entity: filler, items, total, hand: handOf(view, filler, items[0].item) });
-            fillersOf(view, filler, total, items, listing, asked);
+            fillersOf(view, filler, total, items, listing, asked, path);
         }
     }
 }
@@ -478,9 +481,11 @@ function beltFillersOf(
     taken: readonly BalancedItem[],
     listing: Listing,
     asked: Asked,
+    from_path: readonly string[],
     include: (filler: string) => boolean = () => true,
     through_splitters?: ItemMap<readonly string[]>,
 ): void {
+    const path = [...from_path, belt];
     for (const edge of view.into.get(belt) ?? []) {
         if (edge.via !== "placement" || view.node.get(edge.entity)?.kind !== "drill") continue;
         const take = taken.find(it => sameItem(it.item, edge.item));
@@ -490,8 +495,10 @@ function beltFillersOf(
     }
     const direct = entitiesOf((view.into.get(belt) ?? []).filter(edge => edge.via === "inserter")).filter(include);
     const fillers = through_splitters === undefined ? direct : [...new Set([...direct, ...[...through_splitters.values()].flat()])];
-    const feeds = (filler: string, item: ItemRef) => carries(view, filler, item)
+    const reaches = (filler: string, item: ItemRef) => carries(view, filler, item)
         && (through_splitters === undefined || direct.includes(filler) || through_splitters.get(item)?.includes(filler) === true);
+    const closers = new ItemMap(taken.map(({ item }) => [item, ringClosersOf(view, fillers.filter(it => reaches(it, item)), item, path)]));
+    const feeds = (filler: string, item: ItemRef) => reaches(filler, item) && !closers.get(item)!.includes(filler);
     for (const filler of fillers) {
         const items: BalancedItem[] = [];
         let total = fraction(0);
@@ -504,7 +511,7 @@ function beltFillersOf(
         }
         if (items.length > 0) {
             listing.add({ entity: filler, items, total, hand: handOf(view, filler, items[0].item) });
-            fillersOf(view, filler, total, items, listing, asked);
+            fillersOf(view, filler, total, items, listing, asked, path);
         }
     }
 }
@@ -699,7 +706,7 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
                 .flatMap(node => node.kind === "lane" && node.entity === belt && node.lane.listed && node.lane.item !== null && (node.lane.export_per_second ?? 0) > 0
                     ? [{ item: node.lane.item, hands: fraction(node.lane.export_per_second!).multiply(seed.cycle_ticks!).divide(60) }] : []);
             if (consumed.length > 0) {
-                beltFillersOf(export_view, belt, () => 1, consumed, listing, direct,
+                beltFillersOf(export_view, belt, () => 1, consumed, listing, direct, [],
                     filler => !output_machines.has(nodeKeyOf(view.edges_of.get(filler)![0].from)));
             }
         }
