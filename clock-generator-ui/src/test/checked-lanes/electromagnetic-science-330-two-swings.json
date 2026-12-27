@@ -39,7 +39,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 704,
    "copies": 11,
-   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches that match the output cycle. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 54 of its 216 swings with accumulator in 27 periods.",
+   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches, one for each group of output swings in a row. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 54 of its 216 swings with accumulator in 27 periods.",
    "belt": {
     "kind": "backed_up"
    },
@@ -827,7 +827,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 704,
    "copies": 11,
-   "description": "Takt Batches with fractional swings turned on: an inserter that needs e.g. 3/2 swings each output cycle alternates between 1 and 2 swings instead of rounding, which can need fewer or shorter enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 periods.",
+   "description": "Takt Batches with fractional swings turned on: an inserter that needs e.g. 3/2 swings for each group of output swings alternates between 1 and 2 swings instead of rounding, which can need fewer or shorter enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 periods.",
    "belt": {
     "kind": "backed_up"
    },

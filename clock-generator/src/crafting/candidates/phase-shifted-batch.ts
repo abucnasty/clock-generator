@@ -303,7 +303,7 @@ export function phaseShiftedBatchClock(config: Config, options: GenerateClockOpt
     // on a p/q-tick window cycle the shifts are made of windows as long in every window cycle as in the planning run
     const window_cycle = plan.run.duration.exact_ticks ?? plan.run.duration.ticks;
     const shifted = shiftedCycleWindows(
-        { ...config, overrides: { ...config.overrides, derive_clock_windows: false } },
+        { ...plan.config, overrides: { ...config.overrides, derive_clock_windows: false } },
         withWindowsKeepingLength(clock.windows, window_cycle), plan.entity_ids, plan.run.output_cycle_plan.total_duration.ticks, window_cycle, plan.logger, options.onProgressDetail,
     );
     const report = shifted === null ? undefined : {
