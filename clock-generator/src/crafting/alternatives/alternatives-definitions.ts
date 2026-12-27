@@ -12,6 +12,7 @@ import { type DisturbanceTrialVerdict } from '../trial/disturbance-trial';
 import { chestDrillFallbackConfig, hasPlannedChestDrill } from '../generate/chest-drill-windows';
 import { delayedHandRoomTicks, fuelRoomTicks } from '../clock/clock';
 import { catalogRowOf } from '../clock/strategy-catalog';
+import { isExplored } from './explore';
 import { backwardSchedulingClocks } from '../candidates/backward-scheduling';
 import { timeDivisionWindowsClock } from '../candidates/time-division-windows';
 import { pitchPickupsClock } from '../candidates/pitch-pickups';
@@ -201,7 +202,8 @@ export function alternativeDefinitions(
         return without_in_loop.find(it => it.id === definition.id);
     } }));
     // its windows are calculated as a whole, so no variant above applies to it
-    return with_chest_drill_fallbacks && quiet.explore_strategies === true ? [...shipped, backwardSchedulingDefinition(config, quiet)] : shipped;
+    const is_offered = quiet.explore_strategies === true || !isExplored("backward_scheduling");
+    return with_chest_drill_fallbacks && is_offered ? [...shipped, backwardSchedulingDefinition(config, quiet)] : shipped;
 }
 
 

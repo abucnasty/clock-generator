@@ -83,6 +83,17 @@ describe("Backward Scheduling", () => {
             "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable."]]);
     }, 120_000);
 
+    it("has a task without the option once its status is shipped", async () => {
+        const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
+        const statuses: Record<string, string> = STRATEGY_STATUS;
+        statuses.backward_scheduling = "shipped";
+        try {
+            expect(planClockAlternatives(config, options).tasks.map(task => task.id)).toContain("backward-scheduling");
+        } finally {
+            statuses.backward_scheduling = "explored";
+        }
+    });
+
     it("does not list a clock as stable that its calculation accepted and the simulator refuses, and lists the later ones", async () => {
         const furnaces = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
         // one of the two copies, so half of the rate

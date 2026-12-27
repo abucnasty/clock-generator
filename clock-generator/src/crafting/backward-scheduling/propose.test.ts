@@ -101,6 +101,14 @@ describe("the limit", () => {
         expect("clocks" in cut && cut.clocks.some(it => it.is_proven)).toBe(true);
     });
 
+    it("gives only proven clocks when it stops the work, wherever that is", () => {
+        const { ticks } = proposeClocks(from_belt, always).work;
+        const stopped = Array.from({ length: 40 }, (_, step) => proposeClocks(from_belt, always, Math.floor(ticks * (step + 1) / 40)));
+        const offered = [proposeClocks(from_belt, always, 7200), ...stopped].flatMap(it => "clocks" in it ? [it.clocks] : []);
+        expect(offered.length).toBeGreaterThan(1);
+        for (const clocks of offered) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
+    });
+
     it("refuses the build when it comes before a clock is proven", () => {
         expect(refusalOf(from_chest, 1)).toEqual({ code: "walk_limit", limit_ticks: 1, walks: 1 });
         expect(refusalOf(from_chest, 0)).toMatchObject({ code: "walk_limit", walks: 0 });

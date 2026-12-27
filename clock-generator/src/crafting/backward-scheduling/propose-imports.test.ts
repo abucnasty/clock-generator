@@ -4,8 +4,9 @@ import { expect, it } from "vitest";
 
 const BUILT = path.resolve(__dirname, "../../../dist");
 const ENTRY = "crafting/backward-scheduling/propose.js";
-/** The plan of an output cycle loads these two makers' arithmetic */
+/** The plan of an output cycle loads these two makers' arithmetic, and nothing else may */
 const EXCEPTIONS = ["crafting/candidates/exhaust.js", "crafting/candidates/random-margins.js"];
+const PLANNER = /^crafting\/plan\/allocation\//;
 /** The folders that run or choose clocks, and the makers that lie outside `candidates` */
 const FORBIDDEN = /^crafting\/(trial|search|candidates|kepler)\/|^crafting\/generate\/generate-clock\.js$/;
 
@@ -30,12 +31,18 @@ function simulatorBackends(): string[] {
 }
 
 it("loads no simulator, no search and no other maker, also not behind the two exceptions", () => {
-    const loaded = new Map<string, string | null>([[ENTRY, null]]);
-    for (const [name] of loaded) for (const next of loadedBy(name)) if (!loaded.has(next)) loaded.set(next, name);
+    const loaded = new Set([ENTRY]), imports: { name: string; by: string }[] = [];
+    for (const by of loaded) {
+        for (const name of loadedBy(by)) {
+            loaded.add(name);
+            imports.push({ name, by });
+        }
+    }
     const backends = simulatorBackends();
     expect(backends).toEqual(expect.arrayContaining(["node/native.js", "crafting/plan/run-backend.js"]));
-    expect([...loaded.keys()]).toEqual(expect.arrayContaining(["crafting/backward-scheduling/build-walk.js", ...EXCEPTIONS]));
+    expect([...loaded]).toEqual(expect.arrayContaining(["crafting/backward-scheduling/build-walk.js", ...EXCEPTIONS]));
 
-    const forbidden = [...loaded].filter(([name]) => !EXCEPTIONS.includes(name) && (FORBIDDEN.test(name) || backends.includes(name)));
-    expect(forbidden.map(([name, by]) => `${name}, loaded by ${by}`)).toEqual([]);
+    const isException = ({ name, by }: { name: string; by: string }) => EXCEPTIONS.includes(name) && (PLANNER.test(by) || EXCEPTIONS.includes(by));
+    const forbidden = imports.filter(it => !isException(it) && (FORBIDDEN.test(it.name) || backends.includes(it.name)));
+    expect(forbidden.map(({ name, by }) => `${name}, loaded by ${by}`)).toEqual([]);
 });

@@ -287,6 +287,7 @@ function* placesOf(config: Config, plan: PeriodPlan, walks: LimitedWalks, size: 
     }
 }
 
+/** Chosen: the most and the least of each kind of work. The scale lies between them. */
 function workSizeOf({ model, period_ticks }: PeriodPlan): WorkSize {
     const scale = Math.min(1, FULL_WORK_TICKS / (period_ticks * Math.sqrt(model.inserters.length)));
     const part = (most: number, least: number) => Math.max(least, Math.round(most * scale));
@@ -400,10 +401,13 @@ function windowCountOf({ windows }: Candidate): number {
     return [...different].reduce((sum, ranges) => sum + (JSON.parse(ranges) as TickRange[]).length, 0);
 }
 
-/** Marks the best clocks as proven and gives those that are offered, the first one first */
-function chosenOf(checks: ClockChecks, count: WalkCount): Candidate[] {
-    const ranked = [...checks.candidates].sort(compareCandidates);
-    const proven = ranked.filter(isKept).slice(0, MAX_CLOCKS);
+/**
+ * Marks the best clocks as proven and gives those that are offered, the first one first. Where the limit stopped the checks
+ * (`is_limited`), only proven clocks are offered, since the check of another one can be unfinished.
+ */
+function chosenOf(checks: ClockChecks, count: WalkCount, is_limited: boolean): Candidate[] {
+    const sorted = [...checks.candidates].sort(compareCandidates);
+    const proven = sorted.filter(isKept).slice(0, MAX_CLOCKS), ranked = is_limited ? proven : sorted;
     if (proven.length === 0) return [];
     for (const it of proven) it.is_proven = true;
 
@@ -472,7 +476,9 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
         if (!(error instanceof TickLimitError)) throw error;
         is_limited = true;
     }
-    const chosen = chosenOf(checks, work);
+    const offered = chosenOf(checks, work, is_limited);
+    // the checks of the margin can reach the limit too
+    const chosen = walks.is_at_limit ? offered.filter(it => it.is_proven) : offered;
     if (chosen.length === 0) {
         return { refusal: is_limited ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
     }
