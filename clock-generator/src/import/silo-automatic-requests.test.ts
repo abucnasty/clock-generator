@@ -132,8 +132,13 @@ describe("the clock generator's refusals beside a blocked silo", () => {
         const build = paste([silo(1, 0.5, AUTOMATIC), drill, ...recycler], { answers: { "drill-ore:30": itemRef("iron-ore") } });
         const [blocker] = build.silo_blockers!;
         const config = configOf(build);
-        expect(pasteRefusals(config).map(refusal => refusal.entity)).toEqual([{ kind: "machine", id: 1 }, { kind: "drill", id: 1 }]);
-        expect(pasteRefusals(config, blocker).map(refusal => refusal.entity)).toEqual([{ kind: "machine", id: 1 }]);
+        // beside the machine alone the drill has no refusal of its own, so the switch is what refuses it
+        expect(blocker).toMatchObject({ drills: [1], inserters: [] });
+        expect(pasteRefusals(config).map(refusal => refusal.entity)).toEqual([{ kind: "machine", id: 1 }]);
+        const crowded = { ...config, drills: { configs: [1, 2, 3].map(id => ({ ...config.drills!.configs[0], id })) } };
+        const drills = [1, 2, 3].map(id => ({ kind: "drill", id }));
+        expect(pasteRefusals(crowded).map(refusal => refusal.entity)).toEqual([{ kind: "machine", id: 1 }, ...drills]);
+        expect(pasteRefusals(crowded, { inserters: [], drills: [1, 2, 3] }).map(refusal => refusal.entity)).toEqual([{ kind: "machine", id: 1 }]);
     });
 
     it("leaves out a belt pickup into its cargo, but keeps that inserter's refused capture and the other inserters", () => {

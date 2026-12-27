@@ -135,7 +135,9 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * rocket inventory); what does not fit stays in the drill, which mines no more until it has dropped it, so a full chest
  * stops it. Of several drills at one full chest the one that has waited longest drops first, and at the start the last
  * one in the config. A clock gives it windows made from the takes out of the chest (`crafting/generate/chest-drill-windows.ts`). Cases: `crafting/alternatives/drill-into-chest.test.ts`; against the game,
- * `tests/game/mechanics/containers` (a car, a car with filtered slots, a steel chest and a rocket silo, at two places).
+ * `tests/game/mechanics/containers` (a car, a car with filtered slots, a steel chest and a rocket silo, at two places), and
+ * `tests/game/mechanics/rocket-silo-fillers` (two fillers at one container). At a rocket silo the simulator runs a drill
+ * alone, with a second drill or with one inserter that brings cargo, and refuses other fillers (`siloDropRefusals`).
  */
 // Native implementation: clock-generator-core/crates/core/src/world/drill.rs (Drill).
 

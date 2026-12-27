@@ -121,6 +121,7 @@ const STATUS_PILL = {
     stable: { bg: 'color-mix(in srgb, var(--studio-success) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 42%, transparent)' },
     'start-dependent': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
     'no-recovery': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
+    'deadlock-risk': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
     'no-lane-check': { bg: 'color-mix(in srgb, var(--studio-quiet) 10%, transparent)', border: 'color-mix(in srgb, var(--studio-quiet) 35%, transparent)' },
 } as const;
 

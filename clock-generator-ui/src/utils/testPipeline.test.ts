@@ -203,6 +203,12 @@ describe('the first box of a clock whose status is Oscillates', () => {
         expect(said(oscillatingOf(clock('time_study_windows')))[0]).toBe('failed: Oscillates | At steady state.');
     });
 
+    it('Deadlock risk, and not that the clock does not hold, where only the rule on a rocket silo refuses it', () => {
+        const refused = oscillatingOf(clock('time_study_windows'));
+        expect(said({ ...refused, asBuilt: { ...refused.asBuilt!, output_reason: undefined, silo_deadlock_risk: 'Rocket silo 1 gets two items.' } })).toEqual([
+            'failed: Deadlock risk | At steady state.', 'not-run: Not run | Deadlock risk.', 'not-run: Not run | Deadlock risk.']);
+    });
+
     it('says the rate first where the clock is off the setpoint', () => {
         const off = oscillatingOf(clock('time_study_windows'));
         const shown = { ...off, ranking: { ...off.ranking, rate_off_target: -48 }, assessment: { ...off.assessment, items_per_second: 192 } };
