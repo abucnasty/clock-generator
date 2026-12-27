@@ -326,9 +326,9 @@ fn the_two_neighbors_give_the_same_landings_as_the_whole_line() {
     }
 }
 
-/// As join-model.ts: the near gap behind a stack that a loader takes widens by the step that stack still goes
+/// No recording shows this case, so the lane moves line by line in that tick, as join-model.ts
 #[test]
-fn a_near_stack_behind_one_that_a_loader_takes_falls_back() {
+fn a_near_stack_behind_one_that_a_loader_takes_goes_a_whole_step() {
     let mut line = new_line(400);
     line.end = End::Loader;
     for (id, position) in [(1, 40), (2, 76), (3, 200)] {
@@ -342,5 +342,5 @@ fn a_near_stack_behind_one_that_a_loader_takes_falls_back() {
     belt.advance_to(1);
     oracle.advance_tick_oracle(1);
     assert_same(&belt, &oracle, 0);
-    assert_eq!(belt.lines[0].stacks.iter().map(|s| s.position).collect::<Vec<_>>(), [72, 168]);
+    assert_eq!(belt.lines[0].stacks.iter().map(|s| s.position).collect::<Vec<_>>(), [44, 168]);
 }

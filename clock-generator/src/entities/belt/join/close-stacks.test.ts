@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { hasNearStacks, movedLane } from "./close-stacks";
+import { JoinModel } from "./join-model";
 
 describe("a lane with stacks nearer than a gap", () => {
     // the rule of tests/game/mechanics/belt-drop-timing/lane.ts (`movedAtEnd`), which its tests hold against the recordings
@@ -42,5 +43,12 @@ describe("a lane with stacks nearer than a gap", () => {
             expect(movedLane([], front, [128])).toEqual([]);
             expect(movedLane([200, 240], front, [128])).toEqual([168, 232]);
         }
+    });
+
+    // no recording shows it, so that tick is as without the rule for near stacks
+    test("lets the stack behind one that a loader takes go a whole step", () => {
+        const model = new JoinModel({ lines: [{ id: "a", length: 400, end: "loader" }] });
+        model.tick({ put_ons: [40, 76, 200].map(position => ({ line: "a", position, time: "before-movement" })) });
+        expect(model.positionsOn("a")).toEqual([44, 168]);
     });
 });

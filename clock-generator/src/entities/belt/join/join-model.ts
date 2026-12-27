@@ -395,14 +395,15 @@ export class JoinModel {
         }
         const places = stacks.map(stack => stack.position);
         if (!hasNearStacks(places, cuts) || places[0] < 0) return false;
+        // no recording shows a near stack behind one that a loader takes: from where it can be taken in this tick, the lane moves line by line
+        if (last.end === "loader" && places[0] < LOADER_TAKE_POSITION + STEP) return false;
         const front: LaneFront = last.end === "loader" ? "free" : last.side && places[0] < STEP && this.land(last, stacks[0]) ? "leaves" : "stops";
         if (front === "leaves") stacks.shift();
         movedLane(places, front, cuts).forEach((position, index) => { stacks[index].position = position; });
-        const kept = last.end === "loader" ? stacks.filter(stack => stack.position >= LOADER_TAKE_POSITION) : stacks;
         let start = 0;
         lane.forEach((line, index) => {
             const from = start, to = index === lane.length - 1 ? Infinity : start + line.length;
-            line.stacks = kept.filter(({ position }) => position >= from && position < to).map(({ id, position }) => ({ id, position: position - from }));
+            line.stacks = stacks.filter(({ position }) => position >= from && position < to).map(({ id, position }) => ({ id, position: position - from }));
             start = to;
         });
         return true;

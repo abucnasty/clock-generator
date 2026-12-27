@@ -158,6 +158,11 @@ impl OutputBelt {
         line
     }
 
+    /// The front stack of the lane that ends with line `last`, at its way to the lane's end
+    fn front_on_path(&self, last: usize) -> Option<JoinStack> {
+        self.lines[last].stacks.first().or_else(|| self.stacks_before(last).next())
+    }
+
     /// The places that cut the lane that ends with line `last` into pieces; None where they are not known
     fn places_of(&self, last: usize) -> Option<&[i64]> {
         self.ends.splits.get(last)?.as_deref()
@@ -312,6 +317,10 @@ impl OutputBelt {
             Some(near) if front.is_some() && front == near.stands => return false,
             _ => {}
         }
+        // no recording shows a near stack behind one that a loader takes: from where it can be taken in this tick, the lane moves line by line
+        if self.lines[last].end == End::Loader && self.front_on_path(last).is_some_and(|front| front.position < LOADER_TAKE_POSITION + STEP) {
+            return false;
+        }
         let splits = std::sync::Arc::clone(&self.ends.splits);
         let places = splits[last].as_deref().expect("a lane of the list");
         if !self.unlike_line_by_line(last, places) {
@@ -347,8 +356,7 @@ impl OutputBelt {
     fn unlike_line_by_line(&mut self, last: usize, places: &[i64]) -> bool {
         let line = &self.lines[last];
         let Some(front) = line.stacks.first() else { return true };
-        // line by line, the stack behind one that a loader takes in this tick sees none ahead of it
-        let free = front.position >= if line.end == End::Loader { LOADER_TAKE_POSITION + STEP } else { STEP };
+        let free = front.position >= STEP;
         let waits = !free && front.position == 0 && line.side.is_some();
         if !(free || waits) {
             return true;
@@ -415,12 +423,11 @@ impl OutputBelt {
             }
             at = self.lines[line].ups.first().copied();
         }
-        let head = self.lines[last].stacks.first().or_else(|| self.stacks_before(last).next()).expect("a near gap has two stacks");
+        let head = self.front_on_path(last).expect("a near gap has two stacks");
         if head.position < 0 {
             return false;
         }
-        let end = self.lines[last].end;
-        let front = if end == End::Loader {
+        let front = if self.lines[last].end == End::Loader {
             Front::Free
         } else if receiver.is_some() && head.position < STEP && self.land(last, head) {
             Front::Leaves
@@ -440,11 +447,7 @@ impl OutputBelt {
         };
         let moved = step_lane(&mut stacks, travel, front, places, notes);
         let travel = travel + STEP;
-        let mut gone = usize::from(front == Front::Leaves);
-        while end == End::Loader && gone < stacks.len() && stacks[gone].position - travel < LOADER_TAKE_POSITION {
-            self.forget(stacks[gone].id);
-            gone += 1;
-        }
+        let gone = usize::from(front == Front::Leaves);
         self.resting &= gone == 0 && !moved;
         let slow = notes.slow.iter().copied().skip_while(|&i| i < gone);
         if one_line {

@@ -85,6 +85,10 @@ impl OutputBelt {
         }
         let head = stacks[0].1;
         let loader = self.lines[last].end == End::Loader;
+        // a near stack behind one that the loader may take in this tick is not recorded
+        if loader && head.position < LOADER_TAKE_POSITION + STEP {
+            return false;
+        }
         let leaves = !loader && receiver.is_some() && head.position < STEP && self.land(last, head);
         if !loader && !leaves && stacks.iter().enumerate().all(|(i, s)| s.1.position <= if i == 0 { 0 } else { stacks[i - 1].1.position + GAP }) {
             return false;
@@ -107,10 +111,6 @@ impl OutputBelt {
         }
         for (i, (&(from, before), &to)) in stacks.iter().zip(&moved).enumerate() {
             if leaves && i == 0 {
-                continue;
-            }
-            if loader && to.position < LOADER_TAKE_POSITION {
-                self.forget(to.id);
                 continue;
             }
             let (mut at, mut start) = (0, 0);
