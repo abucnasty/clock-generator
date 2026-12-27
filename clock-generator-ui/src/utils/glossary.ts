@@ -69,6 +69,7 @@ export type GlossaryId =
     | 'steady-state'
     | 'oscillates'
     | 'no-lane-check'
+    | 'deadlock-risk'
     | 'signal';
 
 /**
@@ -344,6 +345,13 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         definition: 'The status of a clock with no result from the check of the lanes its copies share. The copies were not run '
             + 'together, so the clock is not stable. The reason is next to the status.',
         instead_of: 'Underproduces, for a clock whose shared lanes were not checked',
+    },
+    {
+        id: 'deadlock-risk',
+        term: 'Deadlock risk',
+        definition: 'The status of a clock that makes the setpoint, on a build whose rocket silo gets items from different '
+            + 'sources. If the build does not use up one of them, it may fill the silo and stop the build, so the clock is not stable.',
+        instead_of: 'Underproduces, for a clock that makes the setpoint',
     },
     {
         id: 'strategy',
