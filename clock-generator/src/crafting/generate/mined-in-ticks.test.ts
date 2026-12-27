@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Config } from "../../config/schema";
 import { MiningDrill } from "../../entities";
-import { moveBonusBar, moveMiningBar } from "../generate/drill-bonus-bar";
+import { moveBonusBar, moveMiningBar } from "./drill-bonus-bar";
 import { minedInTicks } from "./mined-in-ticks";
 
 type DrillConfig = NonNullable<Config["drills"]>["configs"][number];

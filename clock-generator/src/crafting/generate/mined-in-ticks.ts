@@ -1,5 +1,5 @@
 import type { MiningDrill } from "../../entities";
-import { moveBonusBar, moveMiningBar, type ProgressBar } from "../generate/drill-bonus-bar";
+import { moveBonusBar, moveMiningBar, type ProgressBar } from "./drill-bonus-bar";
 
 /** What a drill mines in the ticks it is enabled, from both bars at 0, as every clock starts it */
 export interface MinedInTicks {

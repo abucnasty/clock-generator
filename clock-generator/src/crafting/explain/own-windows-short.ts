@@ -11,7 +11,7 @@ import { graphOf } from "../plan/feasibility/assert-feasible";
 import { buildViewOf, destroyedPerSecondOf, destroyersOf, exact } from "../plan/feasibility/demand";
 import { capitalized, drillNameInText, insertersInSentence, listedInText, theName, type BuildToName } from "../names/entity-name";
 import { ownWindowClocks, windowsOfClock, type InserterClock } from "../sequence/unplanned-inserter-clock";
-import { minedInTicks } from "./mined-in-ticks";
+import { minedInTicks } from "../generate/mined-in-ticks";
 import type { OwnWindowsText } from "./refused-clock";
 
 /** A figure below another by less than this part of it is a rounding of the same figure */
