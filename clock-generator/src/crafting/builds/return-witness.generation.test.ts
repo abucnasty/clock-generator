@@ -5,6 +5,8 @@ import { loadConfigFromFile } from "../../config/loader";
 import { automationRow } from "../../test-data/automation-row";
 import type { Config } from "../../config";
 import { generateClockAlternatives } from "../alternatives/alternatives";
+import { runAlternativeOf } from "../alternatives/alternatives-run-one";
+import type { VerificationAssessment } from "../alternatives/alternatives-definitions";
 import { materializeReturnWitnesses } from "../assessment";
 import { quiet } from "../generate-blueprint-test-helpers";
 
@@ -53,6 +55,29 @@ describe("return witnesses on proven repeats", () => {
         expect(other!.map(witness => witness.clock)).toEqual(clock.return_witnesses!.map(() => "another clock"));
         expect(clock.return_witnesses!.every(witness => witness.clock === clock.id)).toBe(true);
         expect(other!.map(witness => ({ ...witness, clock: clock.id }))).toEqual(clock.return_witnesses);
+    });
+
+    it("two clocks that share one verification cache have the same recovery, and witness lists of their own", async () => {
+        const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+        const generated = generateClockAlternatives(config, { logger: quiet });
+        const { result } = generated.alternatives[generated.selected_index];
+        const cache = new Map<string, VerificationAssessment>();
+        const [first, second] = (["batched_swings", "time_study_windows"] as const).map(strategy => runAlternativeOf(
+            { id: strategy, label: strategy, description: "", strategy, run: () => result }, config, quiet, undefined, undefined, cache)!.alternatives[0]);
+        expect(cache.size).toBe(1);
+        const [cached] = cache.values();
+        const recovery = (clock: typeof first) => clock.assessment.proof_ledger!.filter(row => row.part === "recovery");
+        expect(recovery(first).some(row => row.status === "proved")).toBe(true);
+        // the second clock has the rows of the cache themselves, not rows made again
+        for (const clock of [first, second]) for (const row of cached.recovery_proof_rows!) expect(clock.assessment.proof_ledger!.includes(row)).toBe(true);
+        expect(second.assessment.disturbance_trial).toEqual(first.assessment.disturbance_trial);
+        expect(first.id).not.toBe(second.id);
+        expect(second.return_witnesses).not.toBe(first.return_witnesses);
+        for (const clock of [first, second]) {
+            expect(clock.return_witnesses!.length).toBeGreaterThan(0);
+            expect(clock.return_witnesses!.every(witness => witness.clock === clock.id)).toBe(true);
+        }
+        expect(second.return_witnesses!.map(witness => ({ ...witness, clock: first.id }))).toEqual(first.return_witnesses);
     });
 
     it("a part copy's witness has the shares its recovery was judged at", () => {
