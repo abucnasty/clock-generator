@@ -12,10 +12,10 @@ import { splitterRouteNoteOf } from '../../config/splitter-feeds';
 import { InserterClock, fuelOnlyInserters, ownWindowClocks, unplannedInserterClocks, unusedMachineClocks } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
-import { Entity, EntityId, ReadableEntityRegistry, handSizeFor } from '../../entities';
+import { Entity, ReadableEntityRegistry, handSizeFor } from '../../entities';
 import Fraction from '../../data-types/fraction';
 import {
-    createSignalPerInserterBlueprint, createWitnessBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows,
+    createSignalPerInserterBlueprint, createWitnessBlueprint, mergedClockTicks, SignalPerInserterBlueprint, splitClockWindows,
     SubtickClock, windowMap, withWitnessDeciderOrder, type TurnGroup,
 } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
@@ -41,7 +41,7 @@ import { FREE_RUNNING_CHECK_TICKS } from '../trial/trial-long-run';
 import { fractionalSwingsOf, serializeInserterClocks } from './unclocked-run-types';
 import type { BlueprintGenerationResult, ClockOnlyRun, FractionalSwings, FuelConsumptionView, GenerateClockOptions } from './unclocked-run-types';
 import { cargoWindows, clockedByConfig, maxSwingsPossibleOf, outputsOfBuild, serializeClockWindows, withInserterClocks } from './unclocked-run-helpers';
-import { machineFactsOfRegistry, unclockedRun, windowTransferHistory } from './unclocked-run-build';
+import { machineFactsOfRegistry, unclockedRun, windowsInBlueprint, windowTransferHistory } from './unclocked-run-build';
 import type { TrialRun, UnclockedRun } from './unclocked-run-build';
 
 
@@ -294,11 +294,8 @@ export function exportClock(
     const allow_modulo = options.modulo_blueprint !== false;
     const historyForWindows = (all_windows: Map<string, OpenRange[]>): WindowTransferHistory => {
         const clocked = withInserterClocks(all_windows, inserter_clocks, duration.ticks);
-        // An unwired arm keeps its windows for the router, but cannot share an exported decider.
-        const scheduled = new Map(Array.from(clocked).filter(([key]) => {
-            const id = entity_ids.get(key)!;
-            return EntityId.isDrill(id) || namesWindowInserters(id, output_cycle_plan, inserter_clocks, entity_registry);
-        }));
+        // an inserter without a combinator keeps its windows for the router
+        const scheduled = windowsInBlueprint(clocked, entity_ids, output_cycle_plan, inserter_clocks, entity_registry);
         return windowTransferHistory(scheduled, entity_ids, inserter_clocks, item_names);
     };
     const blueprintForHistory = (history: WindowTransferHistory, subtick_clock?: SubtickClock, use_modulo = false): SignalPerInserterBlueprint =>
