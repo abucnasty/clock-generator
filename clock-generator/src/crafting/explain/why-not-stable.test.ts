@@ -149,6 +149,19 @@ describe("why the selected clock does not meet goal 1", () => {
             .toBe("No clock holds the setpoint of 120 a second. The closest, Takt Batches: 1 output swing each output cycle, moves 126.09 a second, 6.09 over the target.");
     });
 
+    it("adds to nothing holds that the user's own enable windows are the cause, where the note of the selected clock says so", () => {
+        const own_windows_short = "Your own enable windows give the inserter that takes coal too little time in this clock.";
+        const as_built = { holds: false, actual_output_items: 88, start_phases_checked: 12 };
+        const view = { ...clock({ label: "Round robin", verdict: "unstable" }), ranking: { meets_target_rate: false } as ClockRanking, as_built,
+            assessment: { holds: false, items_per_second: 3.75, disturbance_trial: null } };
+        const listed = (note: object) => whyNotStableClockOf({ ...view, insights: [{}, note] });
+        const nearest = "No clock holds the setpoint of 7.5 a second. The closest, Round robin, moves 3.75 a second, 3.75 under the target.";
+        const message = (clocks: WhyNotStableClock[], not_made: NotMadeClock[] = []) => whyNotStable(clocks, 0, { ...moving, not_made });
+        expect(message([listed({ own_windows_short })], [{ id: "a", label: "A", reason: "no" }])).toEqual({ cause: "nothing holds", message: `${nearest} ${own_windows_short} Not made: A (no).` });
+        // another cause keeps its text, also beside a clock that is short for this one
+        expect(message([listed({}), listed({ own_windows_short })])?.message).toBe(nearest);
+    });
+
     it("is nothing holds for a clock at the target that does not keep it up, one that is not made for a moving belt", () => {
         const start_dependent = clock({ verdict: "unstable", meets_target_rate: false, assessment: { holds: true, items_per_second: 7.5, disturbance_trial: null } });
         expect(whyNotStable([start_dependent], 0, moving)).toEqual({
