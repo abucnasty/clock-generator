@@ -49,10 +49,17 @@ export function outputArmsOf(config: Config, registry: Registry = createEntityRe
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
 }
 
+/** Whether two output machines give the target through one container, so the inserters that empty it count for both together */
+export function outputMachinesShareContainer(config: Config, registry: Registry = createEntityRegistryFromConfig(withoutOutsideSupply(config))): boolean {
+    const target = targetItemOf(config.setpoint);
+    const arms = targetMachinesOf(target, registry).flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id));
+    return new Set(arms).size < arms.length;
+}
+
 /**
  * The output swings of each output machine in `parts` base cycles, unrounded: machines of unequal speed have different
- * counts, and a fraction of a swing a base cycle adds up. Inserters that take the target out of one shared container count
- * together. For a destroyed target, the swings that bring the item into each machine that destroys it.
+ * counts, and a fraction of a swing a base cycle adds up. Output machines that fill one container
+ * have one count together (`outputMachinesShareContainer`). For a destroyed target, the swings that bring the item into each machine that destroys it.
  */
 export function outputSwingsByMachine(cycle: Pick<OutputCyclePlan, "entity_transfer_map" | "production_rate">, output_arms: ReadonlySet<string>, parts: number): number[] {
     const by_end = new Map<string, Fraction>();

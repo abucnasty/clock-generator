@@ -4,6 +4,7 @@ import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { validateConfig } from "./validate-config";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
+import { belt, infinityChest, inserter, lane } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 import { pickupClockCase, pickupClockConfig } from "../../../tests/game/builds/pickup-clock-speed-coverage";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
@@ -51,5 +52,37 @@ describe("hands brought in each output cycle of a build whose target counts an i
             inserters: voider.inserters.map(it => it.source.id === 2 ? { ...it, source: { ...it.source, id: it.id! - 1 } } : it),
             chests: [voider.chests![0], ...[2, 3, 4, 5].map(id => ({ ...voider.chests![1], id }))] } as Config;
         expect(validateConfig(own_chests, { logger: quiet }).output_swings_per_cycle).toBe(5);
+    });
+});
+
+describe("output machines that fill one container", () => {
+    const gears = { recipe: { name: "iron-gear-wheel", quality: "normal" }, productivity: 0, crafting_speed: 1 };
+    /** Two gear machines, each with a belt of its own; `outputs` takes the gears out */
+    const build = (outputs: { chests: unknown[]; inserters: unknown[] }) => ({
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, ...gears }, { id: 2, ...gears }],
+        belts: [1, 2].map(id => belt(id, [lane("iron-plate", { lane_end: { kind: "infinite" } }), lane("")])),
+        chests: outputs.chests,
+        inserters: [inserter(1, { type: "belt", id: 1 }, { type: "machine", id: 1 }), inserter(2, { type: "belt", id: 2 }, { type: "machine", id: 2 }), ...outputs.inserters],
+    }) as unknown as Config;
+
+    it("have one count together, and say so", () => {
+        const one = validateConfig(build({
+            chests: [{ id: 3, type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-gear-wheel", quality: "normal" } }, infinityChest(4, ["iron-gear-wheel"])],
+            inserters: [inserter(3, { type: "machine", id: 1 }, { type: "chest", id: 3 }), inserter(4, { type: "machine", id: 2 }, { type: "chest", id: 3 }),
+                inserter(5, { type: "chest", id: 3 }, { type: "chest", id: 4 })],
+        }), { logger: quiet });
+        const [{ numerator, denominator }] = one.transfer_plan.entities.find(it => it.entity_id === "inserter:5")!.item_transfers;
+        expect(one.shared_output_container).toBe(true);
+        expect(one.machine_output_swings).toEqual([numerator / denominator * one.used_lcm]);
+    });
+
+    it("are counted one by one where each has a chest of its own", () => {
+        const two = validateConfig(build({
+            chests: [infinityChest(3, ["iron-gear-wheel"]), infinityChest(4, ["iron-gear-wheel"])],
+            inserters: [inserter(3, { type: "machine", id: 1 }, { type: "chest", id: 3 }), inserter(4, { type: "machine", id: 2 }, { type: "chest", id: 4 })],
+        }), { logger: quiet });
+        expect(two.machine_output_swings).toHaveLength(2);
+        expect(two).not.toHaveProperty("shared_output_container");
     });
 });

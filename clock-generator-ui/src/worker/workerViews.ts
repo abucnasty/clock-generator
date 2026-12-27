@@ -144,6 +144,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
     const lanes = clock_generator.buildLanesOf(config);
     const local_feeds = localFeedsOf(clock_generator, config);
     const output_inserter_ids = clock_generator.isFluidSetpoint(config) ? [] : [...clock_generator.outputArmsOf(config)];
+    const shared_output_container = output_inserter_ids.length > 0 && clock_generator.outputMachinesShareContainer(config);
     const price_selected = proofRequested(config, {});
     const viewOf = (clock: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
         const { result, ...alternative } = clock;
@@ -210,6 +211,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
             terminalSwingCount: result.used_terminal_swing_count,
             ...(output_inserter_ids.length > 0 && { outputSwingsByMachine: clock_generator.outputSwingsByMachine(result.output_cycle_plan,
                 new Set(output_inserter_ids), Math.round(result.simulation_duration.ticks / result.output_cycle_plan.total_duration.ticks)) }),
+            ...(shared_output_container && { sharedOutputContainer: true as const }),
             outputInserterIds: output_inserter_ids,
             cycleTicks: result.output_cycle_plan.total_duration.ticks,
             blueprintString: clock_generator.encodeBlueprintFileBrowser(clock_generator.blueprintFileFor(result)),

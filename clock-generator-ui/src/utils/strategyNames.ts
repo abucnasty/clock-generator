@@ -2,7 +2,7 @@ import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from 'clock-
 import type {
     ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
-import type { ClockModelAssumptions } from '../worker/resultTypes';
+import type { ClockAlternativeView, ClockModelAssumptions } from '../worker/resultTypes';
 import { outputSwingText, swingsInARowText } from './swingCounts';
 
 /**
@@ -18,6 +18,12 @@ export interface NamedClock {
     label: string;
     strategy?: ClockStrategy;
     assessment?: Pick<ClockAssessment, 'product_kind'>;
+    /** The output swings of each output machine in one period: the output count of the name then agrees with the counts beside it */
+    outputSwingsByMachine?: ClockAlternativeView['outputSwingsByMachine'];
+    terminalSwingCount?: number;
+    cycleTicks?: number;
+    simulationDurationTicks?: number;
+    counts?: ClockAlternativeView['counts'];
     /** The names a sentence gives the build's belts, inserters, chests and drills (the engine's entityNamesInSentence) */
     assumptions?: Pick<ClockModelAssumptions, 'entityNames'>;
 }
@@ -89,6 +95,12 @@ const SELECTION_COPY: Record<Selection, Omit<ClockChip, 'id'>> = {
     },
 };
 
+/** The output count with the range of the machines; null for a clock that does not carry it, whose chip has the planned count */
+function outputCountLabelOf({ outputSwingsByMachine, terminalSwingCount, cycleTicks, simulationDurationTicks, assessment, counts }: NamedClock): string | null {
+    return outputSwingsByMachine === undefined || terminalSwingCount === undefined ? null
+        : outputSwingText({ outputSwingsByMachine, terminalSwingCount, cycleTicks, simulationDurationTicks, assessment: { product_kind: assessment?.product_kind }, counts });
+}
+
 /** The chips after the name: the tuning method (none for Coordinated Sources) and the selection, then the settings of the clock in the order of the catalog */
 export function clockChipsOf(clock: NamedClock): ClockChip[] {
     const { strategy } = clock;
@@ -99,7 +111,7 @@ export function clockChipsOf(clock: NamedClock): ClockChip[] {
     return [
         ...(row.tuning_method === null ? [] : [{ id: 'tuning_method', ...TUNING_METHOD_COPY[row.tuning_method] }]),
         { id: 'selection', ...SELECTION_COPY[row.selection] },
-        ...settings.map(settingChip),
+        ...settings.map(settingChip).map(chip => chip.id.startsWith('output_count:') ? { ...chip, label: outputCountLabelOf(clock) ?? chip.label } : chip),
     ];
 }
 

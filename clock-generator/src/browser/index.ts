@@ -398,7 +398,7 @@ export type { FindConfirmation, FindPreviewEntry, FindPreviewEvent, FindWithdraw
 export type { TickLedgerRow, TickStage } from "../crafting/run-log/tick-ledger";
 
 export { outputSwingLimitOf } from "../crafting/plan/output-swing-limit";
-export { outputArmsOf, outputSwingsByMachine } from "../crafting/sequence/cycle/target-ends";
+export { outputArmsOf, outputMachinesShareContainer, outputSwingsByMachine } from "../crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "../crafting/generate/output-swing-pass";
 export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay, ClockAssessment, ClockVerdict, clockVerdictOf, ClockProof, clockProofOf, AsBuiltStabilityCheck } from "../crafting/assessment";
 export type {

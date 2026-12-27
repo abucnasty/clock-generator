@@ -412,16 +412,16 @@ A machine that makes the item of the setpoint. A build can have several output m
 **Output swings**:
 The swings that take the item of the setpoint out of an output machine, counted for each output machine. When the
 setpoint is an item to destroy, the clock counts input swings: the swings that bring the item into the machine that
-destroys it. A project technical noun (STE rule 1.6).
+destroys it. Output machines that fill one container are counted together. A project technical noun (STE rule 1.6).
 _Avoid_: hands brought in
 
 **Output swings in a row**:
 How many output swings the clock plans one after another for each output machine. The swings of one group can start in one enable window or in several.
-With machines of unequal speed, the number in the name of a clock is their mean. This is the plan. The code's `terminal_swing_count`.
+If the machines have unequal speeds or need a fraction of a swing, the number in the name of a clock is a rounded mean. This is the plan. The code's `terminal_swing_count`.
 _Avoid_: output cycle, crafting cycle
 
 **Period**:
-The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock starts again. It can include a fraction of a tick. The period has equal parts, one for each group of output swings in a row.
+The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock starts again. It can include a fraction of a tick. The period has equal parts, one for each group of output swings in a row. If a machine needs a fraction of a swing in a part, some parts have one swing fewer than the others, or no swing.
 Example: "Period: 128 ticks. Each output machine makes 4 output swings a period, 1 in a row." That period has 4 parts of 32
 ticks.
 _Avoid_: window cycle, window cycle time, periodicity, repeat interval, schedule length, LCM period, cycle (bare)

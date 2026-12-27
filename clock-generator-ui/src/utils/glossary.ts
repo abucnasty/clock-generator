@@ -117,7 +117,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'output-swings',
         term: 'output swings',
         definition: 'The swings that take the item of the setpoint out of an output machine. They are counted for each output machine. '
-            + 'For an item to destroy, the page counts input swings instead: the swings that bring the item in.',
+            + 'For an item to destroy, the page counts input swings instead: the swings that bring the item in. '
+            + 'Output machines that fill one container are counted together.',
         instead_of: 'hands brought in',
     },
     {
@@ -125,14 +126,15 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         term: 'output swings in a row',
         definition: 'How many output swings the clock plans one after another for each output machine. '
             + 'The swings of one group can start in one enable window or in several. '
-            + 'With machines of unequal speed, the number in the name of a clock is their mean.',
+            + 'If the machines have unequal speeds or need a fraction of a swing, the number in the name of a clock is a rounded mean.',
         instead_of: 'output cycle, crafting cycle, cycle',
     },
     {
         id: 'window-cycle-time',
         term: 'period',
         definition: 'The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock '
-            + 'starts again. It can include a fraction of a tick. The period has equal parts, one for each group of output swings in a row.',
+            + 'starts again. It can include a fraction of a tick. The period has equal parts, one for each group of output swings in a row. '
+            + 'If a machine needs a fraction of a swing in a part, some parts have one swing fewer than the others, or no swing.',
         instead_of: 'window cycle, window cycle time, clock period, LCM, LCM period',
     },
     {

@@ -46,8 +46,22 @@ describe('swing counts', () => {
         expect(outputSwingTile(fractional)).toEqual({ count: '3–4', span: 'in a row · 450 a period' });
         expect(outputSwingDetail({ ...clock, ...fractional, outputInserterIds: undefined }))
             .toBe('Period: 1440 ticks. Each output machine makes 450 output swings a period, 3–4 in a row.');
+        // 3 in a row in every part would be 432, so the rail gives the period
+        expect(outputSwingRailText(fractional)).toEqual({ count: '450', span: ' a period' });
         // half a swing in a part is one swing in a row, every second part
         expect(outputSwingTile({ ...count, outputSwingsByMachine: [4.5] })).toEqual({ count: '1', span: 'in a row · 4.5 a period' });
+    });
+
+    it('gives no pace to a clock that swings in only some parts of its period', () => {
+        // 3/4 of a swing in each of 8 parts of 48 ticks: 6 swings, not one every 48 ticks
+        const some_parts = { ...count, cycleTicks: 48, simulationDurationTicks: 384, terminalSwingCount: 1, outputSwingsByMachine: [6] };
+        expect(outputSwingRailText(some_parts)).toEqual({ count: '6', span: ' a period' });
+        expect(outputSwingTile(some_parts)).toEqual({ count: '1', span: 'in a row · 6 a period' });
+    });
+
+    it('counts output machines that fill one container together', () => {
+        expect(outputSwingDetail({ ...clock, ...count, outputSwingsByMachine: [18], sharedOutputContainer: true, outputInserterIds: undefined }))
+            .toBe('Period: 972 ticks. Each output machine, or group of output machines that fill one container, makes 18 output swings a period, 2 in a row.');
     });
 
     it('gives the period in the blueprint of a rounded clock', () => {

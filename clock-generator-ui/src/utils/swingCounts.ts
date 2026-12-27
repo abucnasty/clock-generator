@@ -37,12 +37,15 @@ export function swingsInARowText(count: number, unit: SwingUnit = 'output swing'
     return `${swingQuantityText(count, unit)} in a row`;
 }
 
-type OutputCount = Pick<ClockAlternativeView, 'counts' | 'terminalSwingCount' | 'outputSwingsByMachine' | 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'> & {
+type OutputCount = Pick<ClockAlternativeView, 'counts' | 'terminalSwingCount' | 'outputSwingsByMachine' | 'sharedOutputContainer' | 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'> & {
     assessment: Pick<ClockAlternativeView['assessment'], 'product_kind'>;
 };
 
 /** The equal parts of the period, one for each group of output swings in a row */
 const partsOf = (clock: Pick<OutputCount, 'cycleTicks' | 'simulationDurationTicks'>) => Math.round(clock.simulationDurationTicks / clock.cycleTicks);
+
+/** Whole but for the rounding of a division */
+const isWhole = (value: number) => Math.abs(value - Math.round(value)) < 1e-6;
 
 /** "4", or "4–10" where the machines differ */
 function countRangeText(counts: readonly number[]): string {
@@ -59,6 +62,12 @@ function swingsInARowRange(by_machine: readonly number[], parts: number): string
         const in_a_part = Number((swings / parts).toFixed(6));
         return [Math.max(1, Math.floor(in_a_part)), Math.max(1, Math.ceil(in_a_part))];
     }));
+}
+
+/** Who makes the swings that are counted: "Each output machine makes" */
+export function swingMakerText(destroyed: boolean, shared_container: boolean): string {
+    if (destroyed) return 'Each machine that destroys the item gets';
+    return shared_container ? 'Each output machine, or group of output machines that fill one container, makes' : 'Each output machine makes';
 }
 
 /** The same swings as a sentence part: "4–10 output swings a period, 4–10 in a row" */
@@ -87,10 +96,15 @@ export function outputSwingText(clock: InARow & Pick<OutputCount, 'assessment' |
     return `${count} ${clock.counts === 'destroyed' ? 'input swing' : 'output swing'}${count === '1' ? '' : 's'} in a row`;
 }
 
-/** The rail's short form, "2" and " in a row, every 108t", how often the swings come: its tooltip also gives the period */
+/**
+ * The rail's short form, "2" and " in a row, every 108t", how often the swings come: its tooltip also gives the period. A
+ * machine that needs a fraction of a swing in a part does not swing at that pace, so its swings of the period stand there: "6" and " a period"
+ */
 export function outputSwingRailText(clock: OutputCount): { count: string; span: string } | null {
     if (clock.assessment.product_kind === 'fluid') return null;
-    return { count: inARowOf(clock), span: ` in a row, every ${shortTicks(windowCycleTicksOf(clock) / partsOf(clock), 2)}` };
+    const swings = outputSwingsEachPeriod(clock), parts = partsOf(clock);
+    if (swings.some(it => !isWhole(it / parts))) return { count: countRangeText(swings), span: ' a period' };
+    return { count: inARowOf(clock), span: ` in a row, every ${shortTicks(windowCycleTicksOf(clock) / parts, 2)}` };
 }
 
 /** The tile of the output swings: the swings in a row, and those of a whole period */
@@ -101,7 +115,7 @@ export function outputSwingTile(clock: OutputCount): { count: string; span: stri
 export function outputSwingDetail(clock: OutputCount & OutputWindows): string | undefined {
     if (clock.assessment.product_kind === 'fluid') return undefined;
     const destroyed = clock.counts === 'destroyed';
-    const count = `Period: ${ticksText(windowCycleTicksOf(clock))}. ${destroyed ? 'Each machine that destroys the item gets' : 'Each output machine makes'} `
+    const count = `Period: ${ticksText(windowCycleTicksOf(clock))}. ${swingMakerText(destroyed, clock.sharedOutputContainer === true)} `
         + `${machineSwingsText(outputSwingsEachPeriod(clock), partsOf(clock), destroyed ? 'input swing' : 'output swing')}.`;
     const windows = outputEnableWindowsText(clock);
     return windows ? `${count} ${windows}.` : count;

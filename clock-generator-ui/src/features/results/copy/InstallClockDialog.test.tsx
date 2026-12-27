@@ -49,6 +49,16 @@ describe('the install dialog\'s line', () => {
 });
 
 describe('the install dialog\'s caption and warning', () => {
+    it('gives one output count in the line and in the name, for a fraction of a swing and for unequal machines', () => {
+        for (const [counts, range] of [
+            [{ cycleTicks: 10, simulationDurationTicks: 1440, terminalSwingCount: 3, outputSwingsByMachine: [450, 450] }, '3–4'],
+            [{ cycleTicks: 10_080, simulationDurationTicks: 10_080, terminalSwingCount: 7, outputSwingsByMachine: [4, 10] }, '4–10'],
+        ] as const) {
+            const { unmount } = open({ ...clock, ...counts });
+            expect(document.body.textContent!.match(/[\d–]+ output swings in a row/g)).toEqual(Array(2).fill(`${range} output swings in a row`));
+            unmount();
+        }
+    });
 
     it('names the clock in full with its chips, and leaves the Factorio version to the import step', () => {
         open(clock);
