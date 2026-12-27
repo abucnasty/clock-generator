@@ -37,9 +37,15 @@ impl OutputBelt {
             }
             insert(&mut self.lines[line], JoinStack { id, position });
         }
+        let mut moved = vec![];
         for k in 0..self.order.len() {
             let line = self.order[k];
-            self.oracle_move_line(line);
+            if self.lines[line].feeds.is_none() {
+                moved.extend(self.oracle_move_pieces(line));
+            }
+            if !moved.contains(&line) {
+                self.oracle_move_line(line);
+            }
         }
         self.closing.clear();
         self.trace_new_holds();
@@ -52,6 +58,72 @@ impl OutputBelt {
                 line.end = End::Loader;
             }
         }
+    }
+
+    /// The whole lane that ends with line `last` by its pieces, where a piece has a near gap; else it moves line by line. Gives the lines it moved.
+    /// It asks no list of lanes and leaves out no piece, so that it holds the movement of close_stacks.rs to the rule
+    fn oracle_move_pieces(&mut self, last: usize) -> Vec<usize> {
+        let Some(Some(places)) = self.ends.splits.get(last).cloned() else { return vec![] };
+        let receiver = self.lines[last].side.map(|(receiver, _)| receiver);
+        // every stack with its line, at its way to the lane's end
+        let mut stacks: Vec<(usize, JoinStack)> = vec![];
+        let (mut path, mut offset) = (vec![last], 0);
+        loop {
+            let line = path[path.len() - 1];
+            if receiver == Some(line) || self.lines[line].ups.len() > 1 {
+                return vec![];
+            }
+            stacks.extend(self.lines[line].stacks.iter().map(|s| (line, JoinStack { position: s.position + offset, ..s })));
+            offset += self.lines[line].length;
+            let Some(&up) = self.lines[line].ups.first() else { break };
+            path.push(up);
+        }
+        let piece_of = |position: i64| places.iter().filter(|&&place| place <= position).count();
+        let near = |w: &[(usize, JoinStack)]| w[1].1.position - w[0].1.position < GAP && piece_of(w[0].1.position) == piece_of(w[1].1.position);
+        if !stacks.windows(2).any(near) || stacks[0].1.position < 0 {
+            return vec![];
+        }
+        let head = stacks[0].1;
+        let loader = self.lines[last].end == End::Loader;
+        // a near stack behind one that the loader may take in this tick is not recorded
+        if (loader || self.lines[last].end == End::Opening) && head.position < LOADER_TAKE_POSITION + STEP {
+            return vec![];
+        }
+        let leaves = !loader && receiver.is_some() && head.position < STEP && self.land(last, head);
+        if !loader && !leaves && stacks.iter().enumerate().all(|(i, s)| s.1.position <= if i == 0 { 0 } else { stacks[i - 1].1.position + GAP }) {
+            return vec![];
+        }
+        let end = (!loader).then_some(0);
+        let mut moved: Vec<JoinStack> = vec![];
+        for piece in 0..=places.len() {
+            let mut own: Vec<JoinStack> = stacks.iter().map(|s| s.1).filter(|s| piece_of(s.position) == piece).collect();
+            if leaves && moved.is_empty() {
+                close_stacks::move_piece(&mut own, head.position, end);
+                close_stacks::move_piece(&mut own[1..], STEP - head.position, end);
+            } else {
+                let ahead = moved[usize::from(leaves)..].last().map(|s| s.position + GAP);
+                close_stacks::move_piece(&mut own, STEP, ahead.or(end));
+            }
+            moved.extend(own);
+        }
+        for &line in &path {
+            self.lines[line].stacks = Default::default();
+        }
+        for (i, (&(from, before), &to)) in stacks.iter().zip(&moved).enumerate() {
+            if leaves && i == 0 {
+                continue;
+            }
+            let (mut at, mut start) = (0, 0);
+            while at + 1 < path.len() && to.position - start >= self.lines[path[at]].length {
+                start += self.lines[path[at]].length;
+                at += 1;
+            }
+            if to.position > before.position - STEP {
+                if from == path[at] { self.note_hold(from, to.id) } else { self.note_slow(to.id) }
+            }
+            self.lines[path[at]].stacks.push(JoinStack { position: to.position - start, ..to });
+        }
+        path
     }
 
     /// join-model.ts `move`

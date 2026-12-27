@@ -46,6 +46,13 @@ pub use stacks::LineStacks;
 mod splitter;
 pub(crate) use splitter::{cut_before, EntranceEnd, NO_CUT};
 
+#[path = "split_places.rs"]
+mod split_places;
+pub(crate) use split_places::Layout;
+
+#[path = "close_stacks.rs"]
+mod close_stacks;
+
 /// A line of the model (join-model.ts `Line`), its links as indices into the lines
 #[derive(Debug, Clone)]
 pub struct JoinLine {
@@ -114,6 +121,13 @@ pub struct Ends {
     pub item: Option<usize>,
     /// Original line index to path and half-open interval, for records and keys.
     pub(crate) sections: Vec<(usize, i64, i64)>,
+    /// By the index of a lane's last line, the places from its end that cut the lane into pieces (split_places.rs; close_stacks.rs moves
+    /// them). None, or no entry: not known, or the lane ends at a splitter
+    pub(crate) splits: std::sync::Arc<[Option<Vec<i64>>]>,
+    /// The lanes that may have two stacks nearer than GAP; every other lane with known places has none
+    pub(crate) near: Vec<close_stacks::Near>,
+    /// Whether `near` stands: false until the first tick
+    pub(crate) looked: bool,
 }
 
 /// join-model.ts `land`'s rule: where a side loader's stack, `head` along its line, lands on the receiving lane among the
@@ -200,10 +214,12 @@ impl OutputBelt {
         for (line, end) in std::mem::take(&mut self.ends.pending) {
             let l = &mut self.lines[line];
             l.end = if end == End::Loader && l.end == End::Shut { End::Opening } else { end };
+            self.note_near(line);
         }
         self.ends.pending = std::mem::take(&mut self.ends.cuts);
         self.begin_movement(1);
-        for (k, (line, position)) in self.put.drain(..).enumerate() {
+        for k in 0..self.put.len() {
+            let (line, position) = self.put[k];
             assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
             let id = self.next_id;
             self.next_id += 1;
@@ -213,14 +229,29 @@ impl OutputBelt {
                 }
             }
             insert(&mut self.lines[line], JoinStack { id, position });
+            self.note_put(line);
         }
+        self.put.clear();
         if let Some(e) = self.hands.evidence.as_mut() {
             e.put_owner.clear();
         }
+        #[cfg(debug_assertions)]
+        self.assert_near_lanes();
 
         self.resting = true;
-        for k in 0..self.order.len() {
-            self.move_event_line(self.order[k]);
+        // line by line up to the next lane of the list; one call of `move_event_line`, so that the compiler keeps one copy of it here
+        let (mut k, mut near) = (0, self.next_near(0));
+        loop {
+            while k < near {
+                self.move_event_line(self.order[k]);
+                k += 1;
+            }
+            if k == self.order.len() {
+                break;
+            }
+            let after = self.pass_near_lane(k);
+            near = self.next_near(after.max(k + 1));
+            k = after;
         }
         self.closing.clear();
         self.trace_new_holds();
@@ -246,6 +277,17 @@ impl OutputBelt {
             e.now = self.done + ticks;
             e.held_now.clear();
         }
+    }
+
+    /// Moves the lane of the list whose last line stands at `k` of the order, and gives where the next lane starts; `k` where it moves
+    /// line by line
+    #[inline(never)]
+    fn pass_near_lane(&mut self, k: usize) -> usize {
+        if !self.move_close_path(self.order[k]) {
+            return k;
+        }
+        // a lane's lines stand one after the other in the order, its last line first; behind them can stand another feeder of its receiver
+        k + std::iter::successors(Some(self.order[k]), |&l| self.lines[l].ups.first().copied()).count()
     }
 
     fn move_event_line(&mut self, l: usize) {
@@ -394,6 +436,7 @@ impl OutputBelt {
             line = self.lines[line].ups[0];
         }
         insert(&mut self.lines[line], JoinStack { id: stack.id, position: spot });
+        self.note_put(line);
         self.note_merge(line, stack.id);
         true
     }
@@ -462,8 +505,9 @@ impl OutputBelt {
     /// - The start of the way on: a landing within a step of the start of the last line of the way on, where that line can
     ///   hold its stacks (`start_of_way`), stands there after its next step (a landing past it stands there now). Every other stack is then behind
     ///   the spot (a stack at or before the spot puts the landing a gap behind it). One within a gap of the start refuses the
-    ///   put, since the two would stand closer than a gap at rest. No recorded drop spot is that near an end. The way is walked
-    ///   only for a landing less than a step into its line: the start of the way is never after the line's own.
+    ///   put, since the two would stand closer than a gap at rest. Only before a side load it can land all the same (`waits_near_end`),
+    ///   as recorded on the inner lane of a turn, whose drop spot is that near its end. The way is walked only for a landing less
+    ///   than a step into its line: the start of the way is never after the line's own.
     /// - A landing past the line's ends goes onto the line that holds it, so that no put leaves its line; where no line holds
     ///   it, the put is refused.
     fn landing_on(&self, line: usize, spot: i64, positions: &[i64]) -> Option<(usize, i64)> {
@@ -472,9 +516,12 @@ impl OutputBelt {
             let (floor, holds) = self.start_of_way(line);
             if landing < floor || (holds && landing - STEP < floor) {
                 if positions.iter().any(|&position| position < floor + GAP) {
-                    return None;
+                    if landing < floor || self.waits_near_end(self.last_line(line)) {
+                        return None;
+                    }
+                } else {
+                    landing = landing.max(floor);
                 }
-                landing = landing.max(floor);
             }
         }
         let mut l = line;

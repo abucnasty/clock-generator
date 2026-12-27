@@ -79,7 +79,7 @@ pub mod output_belt {
         End, Ends, GAP, JoinLine, JoinSplitter, JoinStack, LOADER_TAKE_POSITION, OutputBelt,
         SPLITTER_LANE_LENGTH, STEP,
     };
-    pub(crate) use crate::world::belts::output_belt::{EntranceEnd, NO_CUT, cut_before};
+    pub(crate) use crate::world::belts::output_belt::{EntranceEnd, Layout, NO_CUT, cut_before};
 }
 pub mod output_belt_config {
     pub(crate) use crate::build::output_belt::{line_events, lines_member};
@@ -101,7 +101,7 @@ pub mod plan {
         crafting_shares, destroyed_plan_of, exact_copy_tick, exact_period, output_ends, plan_of, targets_of,
         unplanned_inserter_clocks, UnusedMachine,
     };
-    pub(crate) use crate::planning::plan::{by_product_only, fuel_only, main_amount_per_tick, per_craft};
+    pub(crate) use crate::planning::plan::{by_product_only, fuel_only, output_shares, per_craft};
 }
 pub mod plan_member;
 pub mod planning;

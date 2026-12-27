@@ -17,6 +17,7 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { targetItemOf } from '../sequence/cycle/target-ends';
 import { quietLogger, runClockOnBuild, withWindowsCutAway, type ClockTrialOptions, type WindowsCutAway } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
+import { EVERY_START_LIMIT } from './every-start-limit';
 
 /**
  * The last check of the selected clock (docs/stability.md): a longer run from the start every clock is judged from, then runs
@@ -31,7 +32,8 @@ import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, wi
  *
  * A clock that falls short is not selected (search/ordinary/planner.ts). It stays in the list as unstable, with the rate it fell
  * to, and the next clock is checked; where its close windows were merged or its windows tightened, the clock from before that
- * step takes its place. If no clock passes, the one nearest to the setpoint is selected. A clock without an answer keeps its verdict.
+ * step takes its place. A clock whose tightening is refused so is tightened once more, with this check at each step. If no clock
+ * passes, the one nearest to the setpoint is selected. A clock without an answer keeps its verdict.
  */
 
 /** One tick more than the usual long run, which is what lifts its cap of 120 window cycles (`longRunWindowCyclesOf`) */
@@ -127,13 +129,14 @@ export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "res
  * The whole check of one finished clock on its build. It reads nothing of the other clocks. A run that cannot be made gives no
  * answer; an error of the generator itself is thrown.
  */
-export function checkFinishedClock(config: Config, clock: FinishedClock, logger: Logger, report?: (done: number, of: number) => void): SelectedClockCheck<RatedClockLoss> {
+export function checkFinishedClock(config: Config, clock: FinishedClock, logger: Logger, report?: (done: number, of: number) => void,
+    starts: readonly CheckedStart[] = sampledStartsOf(clock.counter.ticks)): SelectedClockCheck<RatedClockLoss> {
     const { clock_windows, wired_inserters, unused_machines, windows_cut_away, planned, ...rest } = clock;
     const wired = new Set(wired_inserters.map(id => `inserter:${id}`));
     const build = withWindowsCutAway(withTrialWiring({ ...config, overrides: { ...config.overrides, ...planned } }, () => wired, unused_machines), { windows_cut_away });
     let check: SelectedClockCheck;
     try {
-        check = checkSelectedClock({ ...rest, config: build, windows: windowMap(clock_windows) }, logger, report);
+        check = checkSelectedClock({ ...rest, config: build, windows: windowMap(clock_windows) }, logger, report, starts);
     } catch (error) {
         if (isInternalError(error)) throw error;
         logger.log(`The longer run gave no answer: ${error instanceof Error ? error.message : String(error)}`);
@@ -143,6 +146,33 @@ export function checkFinishedClock(config: Config, clock: FinishedClock, logger:
     const items_per_second = check.loss.output_items_per_window_cycle * 60 * (config.setpoint.copies ?? 1) / clock.window_cycle_ticks;
     return { answer: "falls_short", loss: { ...check.loss, items_per_second,
         rate_off_target: items_per_second - rateDecimal(config.setpoint.items_per_second) } };
+}
+
+/**
+ * Tells whether a finished clock holds from every place of its counter, from the judged start and from a full build. A clock is tried
+ * until its first start that falls short. A run without an answer counts as one that falls short, and so does a clock with more
+ * starts than the clocks before it left of `EVERY_START_LIMIT`.
+ */
+export function everyStartCheck(config: Config, logger: Logger): (clock: FinishedClock) => boolean {
+    let left = EVERY_START_LIMIT;
+    return clock => {
+        const starts = everyStartOf(clock.counter.ticks);
+        if (starts.length > left) return false;
+        let held = 0;
+        const { answer } = checkFinishedClock(config, clock, logger, done => { held = done; }, starts);
+        left -= Math.min(starts.length, held + 1);
+        return answer === "holds";
+    };
+}
+
+/** Every start of a counter once. Neighbouring places often fall short together, so the order spreads out over a long counter. */
+export function everyStartOf(counter_ticks: number): CheckedStart[] {
+    const divisorOf = (a: number, b: number): number => b === 0 ? a : divisorOf(b, a % b);
+    // near the golden section of the counter, and without a common divisor, so that it meets every place
+    let step = Math.max(1, Math.round(counter_ticks * 0.618));
+    while (divisorOf(step, counter_ticks) !== 1) step++;
+    return Array.from({ length: counter_ticks }, (_, index) => index * step % counter_ticks)
+        .flatMap(place => [{ build: "full" as const, place }, { build: "judged" as const, place }]);
 }
 
 /** The places a clock starts at on a full build: evenly over its counter, or every one of a counter with fewer */
@@ -241,10 +271,14 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
     });
 }
 
+/** The starts of the check of the selected clock */
+function sampledStartsOf(counter_ticks: number): CheckedStart[] {
+    return [{ build: "judged", place: 0 }, ...startPlacesOf(counter_ticks).map(place => ({ build: "full" as const, place }))];
+}
+
 /** Tries the clock from each start until one falls short or gives no answer; `report` is told how many of them are done */
-export function checkSelectedClock(clock: CheckedClock, logger: Logger, report?: (done: number, of: number) => void): SelectedClockCheck {
-    const starts: CheckedStart[] = [{ build: "judged", place: 0 },
-        ...startPlacesOf(clock.counter.ticks).map(place => ({ build: "full" as const, place }))];
+export function checkSelectedClock(clock: CheckedClock, logger: Logger, report?: (done: number, of: number) => void,
+    starts: readonly CheckedStart[] = sampledStartsOf(clock.counter.ticks)): SelectedClockCheck {
     for (const [index, start] of starts.entries()) {
         const loss = lossFrom(clock, start, logger);
         if (loss === "none") return { answer: "none" };

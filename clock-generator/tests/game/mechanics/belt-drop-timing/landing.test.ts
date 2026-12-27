@@ -1,4 +1,5 @@
 import {describe, expect, test} from "vitest";
+import {movedLane} from "../../../../src/entities/belt/join/close-stacks";
 import {Approach, DropCase, DropRun, FIRST_TRIES, keptScenarios, NAMED_RUNS, STEP} from "./cases";
 import {landingOnOneLine, laneByTick, lineState, movedAtEnd, readyTicks, ReadyTick, spotOf} from "./lane";
 import {KeptLane, loadRecording, TrimmedRecording, TrimmedScenario} from "./recording";
@@ -482,6 +483,7 @@ describe("stacks closer than a stack's room, on the inner lane of a bend that ru
                 first[row[0]![0]] = (first[row[0]![0]] ?? 0) + 1;
                 if (row.length > 2 && row[2]![0] - row[1]![0] < 64) three++;
                 expect(row.slice(1).map(([, id]) => after.get(id)), `${it.scenario.name} tick ${tick}: ${row.map(([at]) => at).join()}`).toEqual(movedAtEnd(row.map(([at]) => at), false));
+                expect(row.slice(1).map(([, id]) => after.get(id)), `the join model, ${it.scenario.name} tick ${tick}`).toEqual(movedLane(row.map(([at]) => at), "leaves", []));
             }
         }
         expect(Object.keys(first)).toHaveLength(STEP);
@@ -489,6 +491,7 @@ describe("stacks closer than a stack's room, on the inner lane of a bend that ru
     });
 
     test("the receiving belt refuses the first stack: the next ones go back to a whole stack behind it, 32 at most in all, unless nothing on the lane can move", () => {
+        // the join model is not held against these rows: they lack the stacks further than half a tile from the drop spot, whose gaps decide how far the near ones go back
         let back = 0, stayed = 0;
         for (const it of bends) {
             const rows = fromEnd(it);
