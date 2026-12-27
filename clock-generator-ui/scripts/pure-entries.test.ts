@@ -47,7 +47,7 @@ it('refuses to open a file that is not checked', async () => {
 
 it('refuses an import from another feature of a file that is only checked', async () => {
   // the rule reads the symbols of the imports, so the config is the one of the types run
-  vi.stubEnv('LINT_TYPES', '1')
+  vi.stubEnv('npm_lifecycle_event', 'lint:types')
   vi.resetModules()
   const { default: config } = await vi.importActual<{ default: Linter.Config[] }>('../eslint.config.js')
   vi.unstubAllEnvs()

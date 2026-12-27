@@ -82,7 +82,7 @@
     "knip": "knip --tsConfig tsconfig.build.json",
     "knip:prod": "knip --production --config knip.production.jsonc --tsConfig tsconfig.build.json",
     "lint": "eslint . && node scripts/item-ref-guard.js tsconfig.build.json",
-    "lint:types": "LINT_TYPES=1 eslint . && node scripts/item-ref-guard.js tsconfig.build.json",
+    "lint:types": "eslint . && node scripts/item-ref-guard.js tsconfig.build.json",
     "checks": "node scripts/ci/code-checks.js",
     "test:typecheck": "tsc -p tsconfig.tests.json",
     "probe": "npm run compile && node scripts/capture-probe.js",

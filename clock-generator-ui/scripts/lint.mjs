@@ -1,5 +1,6 @@
-// `npm run lint`: ESLint, the item-ref guard and the package guard, side by side. Prints the output of each when it ends, and
-// fails when one of them does.
+// `npm run lint`: ESLint, the item-ref guard and the package guard, one after another, so that their peaks do not add up. The types
+// run, `npm run lint:types`, runs them side by side as before. Each check prints its output when it ends; all of them run, and the
+// script fails when one of them does.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -14,9 +15,10 @@ const checks = {
     'package guard': ['../clock-generator/scripts/engine-boundaries.js', 'tsconfig.app.json'],
 };
 
-// The types run (LINT_TYPES=1, GitHub's check) runs the three side by side, as it always did. The run without types runs them one
-// after another: the item-ref guard alone peaks at about 1.6 GiB, and side by side the three would add up to about 2.6 GiB on a machine.
-const parallel = process.env.LINT_TYPES === '1';
+// The types run (`npm run lint:types`, which npm names in npm_lifecycle_event) runs the three side by side, as it always did. The run
+// without types runs them one after another: the item-ref guard alone peaks at about 1.6 GiB, and side by side the three would add up to
+// about 2.6 GiB on a machine.
+const parallel = process.env.npm_lifecycle_event === 'lint:types';
 const run = ([name, args]) => new Promise(resolve => {
     const start = Date.now();
     const child = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });

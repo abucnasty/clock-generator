@@ -129,9 +129,11 @@ function baseNamingRules() {
   ]
 }
 
-// Two runs of one set of rules. `npm run lint` leaves the types out, which keeps ESLint small; `npm run lint:types` (LINT_TYPES=1)
+// Two runs of one set of rules. `npm run lint` leaves the types out, which keeps ESLint small; `npm run lint:types`
 // loads them, and GitHub's check runs that one. Only naming-convention reads types, through its options with `types`.
-const withTypes = process.env.LINT_TYPES === '1'
+// npm sets `npm_lifecycle_event` to the name of the script it runs, on every system, so `npm run lint:types` is the types run.
+// `lint:types` runs the same command as `lint`; only its name differs.
+const withTypes = process.env.npm_lifecycle_event === 'lint:types'
 // The light run also reports no unused eslint-disable directives: a directive for a typed fault has nothing to suppress without types,
 // so it would be reported as unused. The types run reports them as before.
 
