@@ -2,6 +2,9 @@ import { ItemMap, itemRef as fixtureItem, type ItemRef } from 'clock-generator/l
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { timelineRequestFor } from '@/utils/timelineRequest';
+import { wiredWindowsOf } from '@/utils/wiredWindows';
+import { enableChanges } from './enableChanges';
 import { groupRows, rowsOf } from './timingRows';
 
 const config: Config = {
@@ -110,6 +113,44 @@ describe('timing rows of an inserter that the blueprint gives no combinator', ()
             expect(row).not.toHaveProperty('reason');
         }
         expect(no_windows).toMatchObject(always_on);
+    });
+});
+
+describe('an inserter that its combinator never switches on, or switches on by a clock of its own', () => {
+    const build: Config = { ...config, inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 } }] };
+    const install = (wiring: number[][]) => ({ book: false, wiring, drills: [], lines: {} });
+    /** What the chart, the count over one window cycle and the recording make of inserter 1 */
+    const seen = (fields: Partial<typeof clock>) => {
+        const saved = { ...clock, simulationDurationTicks: 120, roundedWindowCycleTicks: undefined, inserterClocks: {}, fuelView: null, ...fields };
+        const [row] = rowsOf('windows', build, saved, new ItemMap(), null, itemLabel);
+        const cycle = saved.roundedWindowCycleTicks ?? saved.simulationDurationTicks;
+        const changes = enableChanges(['inserter:1'], wiredWindowsOf(saved), cycle, { start: 0, end: 120 }, saved.inserterClocks);
+        const request = timelineRequestFor(build, saved, 'clock')!;
+        return { note: row.note, reason: row.reason, bars: row.bars.map(bar => [bar.start, bar.end]),
+            on_from: changes.filter(change => change.on.length > 0).map(change => change.tick),
+            recorded: { windows: request.windows['inserter:1'], clock: request.inserter_clocks?.['inserter:1'] } };
+    };
+    const off = { kind: 'off' as const, modulus: 120, own_clock: false, window: { start: 0, end: -1 }, windows: [] };
+
+    it('is never on where it serves only unused machines: its combinator is wired and has no window', () => {
+        expect(seen({ clockWindows: { 'inserter:1': [] }, inserterClocks: { 'inserter:1': off }, install: install([[1]]) }))
+            .toEqual({ note: 'Never on', reason: undefined, bars: [], on_from: [], recorded: { windows: [], clock: off } });
+    });
+
+    it('is never on where the rounded window cycle cuts all its windows away', () => {
+        const cut = seen({ simulationDurationTicks: 76.769, roundedWindowCycleTicks: 76, clockWindows: { 'inserter:1': [{ start: 76, end: 76.7 }] }, install: install([[1]]) });
+        expect(cut).toMatchObject({ note: 'Never on', bars: [], on_from: [], recorded: { windows: [], clock: { kind: 'off' } } });
+    });
+
+    it('is always on without a combinator, also where its windows are cut away', () => {
+        const not_wired = seen({ simulationDurationTicks: 76.769, roundedWindowCycleTicks: 76, clockWindows: { 'inserter:1': [{ start: 76, end: 76.7 }] }, install: install([]) });
+        expect(not_wired).toMatchObject({ note: 'Always on', bars: [[0, 76]], on_from: [0], recorded: { windows: undefined, clock: undefined } });
+    });
+
+    it('keeps the windows of its own clock', () => {
+        const own = { kind: 'fuel' as const, modulus: 60, own_clock: true, window: { start: 10, end: 19 } };
+        expect(seen({ clockWindows: {}, inserterClocks: { 'inserter:1': own }, install: install([[1]]) }))
+            .toEqual({ note: undefined, reason: undefined, bars: [[10, 20]], on_from: [10, 70], recorded: { windows: undefined, clock: own } });
     });
 });
 
