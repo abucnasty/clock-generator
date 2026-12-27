@@ -3,6 +3,7 @@ import {
     CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, GAP, LOADER_TAKE_POSITION, ReceivingEntity, SIDE_LOAD_POINT, SideLoadLane, SPLITTER_LANE_LENGTH, STEP,
     STRAIGHT_LINE_LENGTH, UNDERGROUND_END_LINE_LENGTH,
 } from "./join-rules";
+import { splitPlaces } from "./split-places";
 
 /**
  * A per-tick model of the belt lines at a join: belt lanes that go onto another belt by a side load or by a splitter.
@@ -58,7 +59,8 @@ export interface JoinLayout {
     side_loads?: SideLoad[];
     splitters?: JoinSplitter[];
     /**
-     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutsBefore`).
+     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutsBefore`) and
+     * splits every other lane (`splitPlaces`).
      */
     drops?: { line: string; spot: number }[];
 }
@@ -178,8 +180,8 @@ export class JoinModel {
     /** How far a stack goes in this tick, by its id: those that closed up behind a splitter's head and go on with it */
     private readonly closing = new Map<number, number>();
     /**
-     * The places from a lane's end that cut it into pieces, by its last line. A lane that is not in it moves line by line: one that
-     * ends at a splitter, since no recording shows near stacks behind a head that waits there.
+     * The places from a lane's end that cut it into pieces (`splitPlaces`), by its last line. A lane that is not in it moves line by line:
+     * one whose places are not known, and one that ends at a splitter, since no recording shows near stacks behind a head that waits there.
      */
     private readonly pieces = new Map<Line, number[]>();
 
@@ -219,7 +221,10 @@ export class JoinModel {
         }
         this.order = this.movementOrder(splitters);
         for (const splitter of splitters) for (const line of Object.values(splitter.inputs).flat()) line.splitter_input!.cut = this.cutsBefore(line, layout.drops ?? [])[0] ?? Infinity;
-        for (const line of this.order) if (!line.feeds && !line.splitter_input) this.pieces.set(line, this.cutsBefore(line, layout.drops ?? []));
+        for (const line of this.order) {
+            const places = line.feeds || line.splitter_input ? null : splitPlaces(line, layout.drops ?? []);
+            if (places) this.pieces.set(line, places);
+        }
     }
 
     /**

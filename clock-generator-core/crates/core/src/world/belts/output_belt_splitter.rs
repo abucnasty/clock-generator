@@ -7,13 +7,13 @@ use super::*;
 /// `JoinLine::cut` where every stack before the splitter counts
 pub(crate) const NO_CUT: i64 = i64::MAX;
 
-const BELT: i64 = 256;
-const TURN_INNER: i64 = 106;
-const TURN_OUTER: i64 = 295;
+pub(super) const BELT: i64 = 256;
+pub(super) const TURN_INNER: i64 = 106;
+pub(super) const TURN_OUTER: i64 = 295;
 /// An underground end, half a tile
-const END: i64 = 128;
+pub(super) const END: i64 = 128;
 /// join-rules.ts `SIDE_LOAD_POINT`: only a side load onto an underground entrance has this point
-const ENTRANCE_POINT: i64 = 60;
+pub(super) const ENTRANCE_POINT: i64 = 60;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Touch {
@@ -76,7 +76,7 @@ pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entran
 }
 
 /// Every cut that `cut_before` finds on the lane that ends with `input`, the nearest first
-pub(crate) fn cuts_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entrances: &[(usize, EntranceEnd)], input: usize) -> Vec<i64> {
+fn cuts_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entrances: &[(usize, EntranceEnd)], input: usize) -> Vec<i64> {
     // the downstream edges of the tiles from the input line back, and the lengths of the lines
     let (mut edges, mut behind): (Vec<i64>, Vec<i64>) = (vec![], vec![]);
     let mut touches: Vec<(Touch, i64, i64)> = vec![];

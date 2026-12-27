@@ -1,9 +1,9 @@
 //! How a lane moves that has two stacks nearer than GAP, as close-stacks.ts: the near gaps widen back to GAP, the front one first, by
 //! at most a step a tick for all of them together, even where a stack goes back for that. Recorded in
 //! clock-generator/tests/game/mechanics/belt-drop-timing (README.md, "Stacks closer than a stack's room"). The game holds a lane as
-//! several pieces where it takes drops or side loads (`cuts_before`); each piece moves on its own, its front stack up to GAP behind the
-//! last one ahead. A lane without places in `Ends::splits` moves line by line, where no stack goes back: so does one that ends at a
-//! splitter, since no recording shows near stacks behind a head that waits there.
+//! several pieces where it takes drops or side loads (split_places.rs); each piece moves on its own, its front stack up to GAP behind the
+//! last one ahead. A lane without places in `Ends::splits` moves line by line, where no stack goes back: one whose places are not
+//! known, and one that ends at a splitter, since no recording shows near stacks behind a head that waits there.
 //! The lanes that may have a near gap stand in a list (`Ends::near`), so that every other lane costs nothing in a tick.
 
 use super::*;

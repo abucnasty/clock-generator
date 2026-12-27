@@ -44,7 +44,11 @@ pub use stacks::LineStacks;
 
 #[path = "output_belt_splitter.rs"]
 mod splitter;
-pub(crate) use splitter::{cut_before, cuts_before, EntranceEnd, NO_CUT};
+pub(crate) use splitter::{cut_before, EntranceEnd, NO_CUT};
+
+#[path = "split_places.rs"]
+mod split_places;
+pub(crate) use split_places::Layout;
 
 #[path = "close_stacks.rs"]
 mod close_stacks;
@@ -117,7 +121,8 @@ pub struct Ends {
     pub item: Option<usize>,
     /// Original line index to path and half-open interval, for records and keys.
     pub(crate) sections: Vec<(usize, i64, i64)>,
-    /// By the index of a lane's last line, the places from its end that cut the lane into pieces (close_stacks.rs). None, or no entry: not known
+    /// By the index of a lane's last line, the places from its end that cut the lane into pieces (split_places.rs; close_stacks.rs moves
+    /// them). None, or no entry: not known, or the lane ends at a splitter
     pub(crate) splits: std::sync::Arc<[Option<Vec<i64>>]>,
     /// The lanes that may have two stacks nearer than GAP; every other lane with known places has none
     pub(crate) near: Vec<close_stacks::Near>,
