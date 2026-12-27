@@ -238,9 +238,9 @@ export function windowHistoryOf(windows: ReadonlyMap<EntityId, OpenRange[]>,
             items.set(item, index);
             return index;
         }).sort((a, b) => a - b);
-        // a drill and an inserter in the same windows of the user's are on combinators of their own, which name their kind
-        const key = separate_items.has(id.id) ? [EntityId.isDrill(id), group ?? id.id] : null;
-        return ranges.map(range => [key, range.start_inclusive, range.end_inclusive]);
+        // a drill and an inserter in the same windows are on combinators of their own, which name their kind
+        const key = separate_items.has(id.id) ? group ?? id.id : null;
+        return [EntityId.isDrill(id), ...ranges.map(range => [key, range.start_inclusive, range.end_inclusive])];
     }, merged_entities);
     const transfers = new Map([...deduplicated].map(([id, ranges]) => [id, ranges.map(tick_range => ({ tick_range }))]));
     return { getAllTransfers: () => transfers, merged_entities };

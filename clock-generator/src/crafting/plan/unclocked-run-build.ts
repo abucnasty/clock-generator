@@ -18,7 +18,7 @@ import { InserterClock, byProductOnlyInserters, fuelOnlyInserters } from '../seq
 import { fillsAreObserved } from '../generate/fill-report';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { Duration, OpenRange } from '../../data-types';
-import { Entity, EntityRegistry, EntityId } from '../../entities';
+import { Entity, EntityRegistry, EntityId, ReadableEntityRegistry } from '../../entities';
 import Fraction from '../../data-types/fraction';
 import { namesWindowInserters } from '../installation';
 import { assertSeparateResultHands } from './allocation/exhaust';
@@ -498,9 +498,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
         if (Array.from(windows.keys()).every(key => names(entity_ids.get(key)!))) {
             return undefined;
         }
-        const history = windowTransferHistory(windows, entity_ids, clocks, item_names);
-        const wired = new Set(Array.from(history.getAllTransfers().keys()).filter(names)
-            .flatMap(id => [id, ...(history.merged_entities.get(id.id) ?? [])]).map(id => id.id));
+        const wired = new Set(windowsInBlueprint(windows, entity_ids, output_cycle_plan, clocks, entity_registry).keys());
         for (const [id, clock] of clocks) if (clock.own_clock) wired.add(id);
         return wired;
     }, run.unused_machines);
@@ -550,6 +548,25 @@ function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: Build
 
 
 
+
+/**
+ * The windows that get a combinator in the blueprint: those of the drills, of the inserters in the plan and of the inserters
+ * with a clock. Any other inserter is always enabled there, also one with the windows of a planned inserter: it is left out
+ * before windows are joined into one combinator (`windowTransferHistory`). The checks of a clock and its export both read
+ * the wiring here.
+ */
+export function windowsInBlueprint(
+    windows: ReadonlyMap<string, OpenRange[]>,
+    entity_ids: ReadonlyMap<string, EntityId>,
+    output_cycle_plan: OutputCyclePlan,
+    inserter_clocks: ReadonlyMap<string, InserterClock>,
+    entity_registry: ReadableEntityRegistry,
+): Map<string, OpenRange[]> {
+    return new Map(Array.from(windows).filter(([key]) => {
+        const id = entity_ids.get(key)!;
+        return EntityId.isDrill(id) || namesWindowInserters(id, output_cycle_plan, inserter_clocks, entity_registry);
+    }));
+}
 
 export function windowTransferHistory(
     windows: ReadonlyMap<string, OpenRange[]>,

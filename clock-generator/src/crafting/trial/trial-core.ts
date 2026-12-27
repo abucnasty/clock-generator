@@ -259,7 +259,9 @@ export function buildAsBuiltConfig(
     }
     // the order the blueprint builds the deciders in, which decides which of two windows that open together goes first
     const settled = new Map(Array.from(inserter_clocks, ([key, clock]) => [key, (clock.own_clock ? fuel_clocks?.get(key) : undefined) ?? clock] as const));
-    const built = witnessDeciderOrderOn() ? witnessDeciderBuildOrder(clocked, entity_registry) : deciderBuildOrder(clocked, entity_registry, settled);
+    // an inserter that is not wired has no decider, and it does not stand for a wired one with the same windows
+    const with_decider = wired === undefined ? clocked : new Map(Array.from(clocked).filter(([key]) => !key.startsWith("inserter:") || wired.has(key)));
+    const built = witnessDeciderOrderOn() ? witnessDeciderBuildOrder(with_decider, entity_registry) : deciderBuildOrder(with_decider, entity_registry, settled);
     const decider_build_order = decider_order === "reversed" ? reversedDeciderOrder(built) : built;
 
     const asBuiltControl = (entity_key: string): EnableControlOverrideConfig => {
