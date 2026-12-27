@@ -77,6 +77,14 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
         expect(handsOf([1, "chest:1", "chest:2"], [11, "chest:11", "chest:3"], ...ring, [5, "chest:2", "machine:1"])).toEqual({ 1: 2, 2: 1, 3: 1, 4: 2, 5: 2, 11: 2 });
     });
 
+    it.each([["nothing", { item: "iron-plate", request_count: 0 }, undefined], ["another item", { item: "copper-plate", request_count: 100 }, undefined],
+        ["plates", { item: "iron-plate", request_count: 100 }, 4]])("follows an inserter through a splitter only for what it brings: %s", (_, joined, hands) => {
+        const config = gearsThroughRing([[1, "belt:1", "chest:2"], [2, "chest:2", "chest:3"], [3, "chest:3", "chest:2"], [4, "chest:3", "machine:1"]], joined);
+        const { transfers } = madeBalanceAt(config, fraction(2)).balance;
+        expect(Object.fromEntries(transfers.map(it => [it.entity, it.total.toDecimal()])))
+            .toEqual({ "inserter:90": 2, "inserter:1": 4, "inserter:2": 4, "inserter:4": 4, ...(hands && { "inserter:5": hands }) });
+    });
+
     it("is passed once where nothing outside it fills it", () => {
         expect(handsOf([2, "chest:2", "chest:3"], [3, "chest:3", "chest:2"], [4, "chest:3", "machine:1"])).toEqual({ 2: 4, 4: 4 });
         // chest 1 stocks plates of its own, and belt 1 has them from outside the build

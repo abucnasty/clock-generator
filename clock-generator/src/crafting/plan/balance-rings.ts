@@ -63,7 +63,8 @@ function onlyBringsBack(view: FillerView, entity: string, item: ItemRef, path: r
         if (passed.has(source.place)) continue;
         passed.add(source.place);
         const into = (view.into.get(source.place) ?? []).filter(edge => sameItem(edge.item, item));
-        const through_splitters = view.splitter_feeders.get(inserter)?.get(item) ?? [];
+        const through_splitters = (view.splitter_feeders.get(inserter)?.get(item) ?? [])
+            .filter(filler => view.edges_of.get(filler)?.some(edge => sameItem(edge.item, item)));
         if (into.some(edge => edge.via === "placement") || into.length + through_splitters.length === 0) return false;
         inserters.push(...into.map(edge => edge.entity), ...through_splitters);
     }

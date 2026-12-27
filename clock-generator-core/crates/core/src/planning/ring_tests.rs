@@ -100,3 +100,19 @@ fn a_build_with_a_ring_of_three_chests_off_the_main_way_is_planned() {
     // chest 10 gets its half from recycler 7 and chest 5; inserter 25 only brings back what chest 10 gave
     assert_eq!((of(22), of(25)), (Some(0.5), None));
 }
+
+#[test]
+fn a_feeder_through_a_splitter_that_brings_no_plates_is_not_followed() {
+    // inserter 5 drops onto belt 2, which a splitter joins to belt 1. Its chest 11 has nothing, then another item
+    for stock in [json!([{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 0}]),
+        json!([{"item_name": {"name": "copper-plate", "quality": "normal"}, "request_count": 100}])] {
+        let mut config = gears(&[(1, "belt:1", "chest:2"), (2, "chest:2", "chest:3"), (3, "chest:3", "chest:2"), (4, "chest:3", "machine:1"), (5, "chest:11", "belt:2")]);
+        config["chests"][1]["item_filter"] = stock;
+        let mut joined = config["belts"][0].clone();
+        joined["id"] = json!(2);
+        config["belts"].as_array_mut().unwrap().push(joined);
+        config["inserters"][0]["source"]["splitter_feeds"] = json!([{"inserter": 5, "belt": 2, "lane": 1, "item": {"name": "iron-plate", "quality": "normal"}}]);
+        let refused = planned(config, 2).unwrap_err();
+        assert!(refused.starts_with("Inserter 5 puts "), "{refused}");
+    }
+}
