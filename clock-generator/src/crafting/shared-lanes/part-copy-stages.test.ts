@@ -53,22 +53,22 @@ const rows = (copies = 1.5) => build([...gears, ...belts], [...takers, ...gear_a
 const joined = (plate_supply: object[], chests: object[] = [], copies = 1.5) => build([...gears, belts[0]],
     [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 3"), arm(7, "machine 3", "belt 2"), arm(8, "machine 3", "belt 2"), ...plate_supply], chests, copies);
 /** Gear machine 1 and both belt machines, with `arms` and the arms of plates and belts but for those in `without` */
-const one_gear = (arms: object[], chests: object[] = [], without: number[] = []) =>
+const oneGear = (arms: object[], chests: object[] = [], without: number[] = []) =>
     build([gears[0], ...belts], [...arms, ...[...plate_arms, ...outs].filter(({ id }) => !without.includes(id))], chests);
 const shared_gears = [arm(3, "machine 1", "machine 3"), arm(4, "machine 1", "machine 4")];
 /** Inserter machines 3 and 4, which take gears from machine 1, plates by `plate_supply` and circuits from belt 3: only the circuit taker of machine 4 is chosen */
-const inserters_from = (plate_supply: object[], lane_arms: object[] = [], chests: object[] = []) => {
+const insertersFrom = (plate_supply: object[], lane_arms: object[] = [], chests: object[] = []) => {
     const config = build([gears[0], machine(3, "inserter"), machine(4, "inserter")], [takers[0], laneArm(2, "machine 1", 4.5), ...lane_arms, ...shared_gears, ...outs, ...plate_supply,
         arm(10, "belt 3", "machine 3", { position: { x: 6.5, y: 0.5 } }), arm(11, "belt 3", "machine 4", { position: { x: 1.5, y: 0.5 } })], [], 1.5, { product: "inserter", third_lane: "electronic-circuit" });
     return chests.length > 0 ? { ...config, chests } as Config : config;
 };
 /** Gear machine 1 feeds belt machine 3 and puts gears into car 2, which starts with a slot of plates and is blocked from slot 2 to `blocked_to`; machine 4 has stocks of its own */
-const beside_car = (blocked_to: number, more: object[], lane4 = false, chests: object[] = []) => one_gear([laneArm(1, "machine 3", 0.5), ...(lane4 ? [laneArm(2, "machine 4", 4.5)] : []),
+const besideCar = (blocked_to: number, more: object[], lane4 = false, chests: object[] = []) => oneGear([laneArm(1, "machine 3", 0.5), ...(lane4 ? [laneArm(2, "machine 4", 4.5)] : []),
     shared_gears[0], arm(5, "chest 1", "machine 1"), arm(9, "machine 1", "chest 2"), arm(11, "chest 3", "machine 4"), ...more],
 [car(2, "iron-plate", 100, 1, { slot_filters: Array.from({ length: blocked_to - 1 }, (_, i) => ({ slot: i + 2, blocked: true })) }), infinity(3, "iron-gear-wheel"), ...chests], [5]);
 const full_car = 80, one_free = 79;
 /** Car 2 gives plates to machine 1 and takes the belts of machine 3; machine 1 feeds machine 4 */
-const giving_back = (starts_with: number, more: object[] = []) => one_gear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5), arm(3, "machine 1", "machine 4"),
+const givingBack = (starts_with: number, more: object[] = []) => oneGear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5), arm(3, "machine 1", "machine 4"),
     arm(4, "chest 3", "machine 3"), arm(9, "chest 2", "belt 2", results), arm(10, "chest 2", "machine 1", plates), arm(11, "machine 3", "chest 2"), ...more],
 [car(2, "iron-plate", starts_with), infinity(3, "iron-gear-wheel")], [6, 7]);
 
@@ -81,7 +81,7 @@ const HALF_COPIES: HalfCopy[] = [
     { name: "an infinity chest that is the stock and the bin", machines: [1, 3], rate: null, config: () => removing(build([...gears, ...belts], [...takers, ...gear_arms, ...plate_arms,
         arm(7, "machine 3", "chest 1"), arm(8, "machine 4", "chest 1")])) },
     { name: "circuits missing for machine 3, plates from a buffer", machines: [1, 4], rate: 2, shared: [1, 3], config: () =>
-        inserters_from([arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4")], [laneArm(9, "chest 1", 2.5)], [buffer(1, "iron-plate")]) },
+        insertersFrom([arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 4")], [laneArm(9, "chest 1", 2.5)], [buffer(1, "iron-plate")]) },
     { name: "a car that holds the plates and the belts", machines: [1, 3], rate: 2, config: () => build([...gears, ...belts], [...takers, ...gear_arms, arm(5, "chest 2", "machine 3", plates),
         arm(6, "chest 2", "machine 4", plates), arm(7, "machine 3", "chest 2"), arm(8, "machine 4", "chest 2"), arm(9, "chest 1", "chest 2"), arm(10, "chest 2", "belt 2", results)], [car(2)]) },
     { name: "a car that machine 4 only puts belts into", machines: [1, 3], rate: 2, config: () => build([...gears, ...belts], [...takers, arm(3, "machine 1", "machine 3"), arm(4, "machine 2", "machine 3"),
@@ -94,7 +94,7 @@ const HALF_COPIES: HalfCopy[] = [
         arm(5, "chest 1", "machine 3"), arm(6, "chest 2", "machine 4", plates), ...outs, arm(9, "chest 1", "chest 2"), arm(11, "chest 3", "machine 4"), arm(12, "machine 1", "chest 2", plates)],
     [car(2), infinity(3, "iron-gear-wheel")]) },
     { name: "circuits only named in a filter, plates from a buffer", machines: [1, 4], rate: 2, shared: [1, 3], config: () =>
-        inserters_from([arm(5, "chest 1", "machine 3", only("iron-plate", "electronic-circuit")), arm(6, "chest 1", "machine 4")], [laneArm(9, "chest 1", 2.5)], [buffer(1, "iron-plate")]) },
+        insertersFrom([arm(5, "chest 1", "machine 3", only("iron-plate", "electronic-circuit")), arm(6, "chest 1", "machine 4")], [laneArm(9, "chest 1", 2.5)], [buffer(1, "iron-plate")]) },
     { name: "a cable inserter whose cable only a machine outside brings", machines: [1, 3], rate: 2, config: () => removing(build([...gears, belts[0], machine(4, "copper-cable")], [...takers, arm(3, "machine 1", "machine 3"),
         arm(4, "machine 2", "machine 3"), arm(5, "chest 4", "machine 3", plates), arm(6, "chest 3", "machine 4"), arm(7, "machine 3", "belt 2"), arm(8, "machine 4", "chest 2"),
         arm(9, "chest 1", "chest 2"), arm(10, "chest 4", "chest 1", only("copper-cable")), arm(12, "chest 2", "chest 4", only("iron-plate", "copper-cable"))],
@@ -102,7 +102,7 @@ const HALF_COPIES: HalfCopy[] = [
     { name: "an inserter from a gear machine to a gear machine", machines: [1, 3], rate: 2, config: () => build([...gears, ...belts, machine(5, "iron-gear-wheel")], [...takers, arm(3, "machine 1", "machine 3"),
         arm(4, "machine 2", "machine 3"), ...plate_arms, ...outs, arm(9, "chest 1", "machine 5"), arm(10, "machine 5", "machine 4"), arm(12, "machine 1", "machine 5")]) },
     { name: "circuits only named in a filter, plates from stock", machines: [1, 4], rate: 2, shared: [1, 3], config: () =>
-        inserters_from([arm(5, "chest 1", "machine 3", only("iron-plate", "electronic-circuit")), arm(6, "chest 1", "machine 4")]) },
+        insertersFrom([arm(5, "chest 1", "machine 3", only("iron-plate", "electronic-circuit")), arm(6, "chest 1", "machine 4")]) },
     { name: "a car that starts with plates and takes the belts", machines: [1, 3], rate: 2, config: () => build([...gears, ...belts], [...takers, ...gear_arms, arm(5, "chest 2", "machine 3", plates),
         arm(6, "chest 2", "machine 4", plates), arm(7, "machine 3", "chest 2"), arm(8, "machine 4", "chest 2"), arm(11, "chest 1", "machine 3"), arm(12, "chest 1", "machine 4"), arm(10, "chest 2", "belt 2", results)],
     [car(2, "iron-plate", 100, 2, { slot_filters: Array.from({ length: 16 }, (_, i) => ({ slot: i + 3, item: n("transport-belt") })) })]) },
@@ -119,30 +119,30 @@ const HALF_COPIES: HalfCopy[] = [
     { name: "one belt machine for both gear machines, 1.25 copies", machines: [1, 3], rate: 4, config: () => joined([arm(5, "chest 1", "machine 3"), arm(6, "chest 1", "machine 3")], [], 1.25) },
     { name: "takers into plate buffers of their own", machines: [1, 3], rate: 2, config: () => build([...gears, ...belts], [laneArm(1, "chest 2", 0.5), laneArm(2, "chest 3", 4.5), ...gear_arms, ...plate_arms, ...outs,
         arm(9, "chest 2", "machine 1"), arm(10, "chest 3", "machine 2")], [buffer(2, "iron-plate"), buffer(3, "iron-plate")]) },
-    { name: "a full car, gears taken out", machines: [1, 3], rate: 2, config: () => beside_car(full_car, [arm(10, "chest 2", "machine 4", gears_only)]) },
-    { name: "a full car", machines: [1, 3], rate: 2, config: () => beside_car(full_car, []) },
-    { name: "a car with one slot free, taker 2 at machine 4", machines: [1, 3], rate: 2, config: () => beside_car(one_free, [arm(10, "chest 2", "machine 4", gears_only)], true) },
-    { name: "a car with one slot free", machines: [1, 3], rate: 2, config: () => beside_car(one_free, [arm(10, "chest 2", "machine 4", gears_only)]) },
-    { name: "a full car, plates taken out", machines: [1, 3], rate: 2, config: () => beside_car(full_car, [arm(10, "chest 2", "machine 4", gears_only), arm(12, "chest 2", "machine 3", plates)]) },
-    { name: "two full cars", machines: [1, 3], rate: 2, config: () => beside_car(full_car, [arm(10, "chest 2", "machine 4", gears_only), arm(12, "chest 2", "chest 4", plates)], false,
+    { name: "a full car, gears taken out", machines: [1, 3], rate: 2, config: () => besideCar(full_car, [arm(10, "chest 2", "machine 4", gears_only)]) },
+    { name: "a full car", machines: [1, 3], rate: 2, config: () => besideCar(full_car, []) },
+    { name: "a car with one slot free, taker 2 at machine 4", machines: [1, 3], rate: 2, config: () => besideCar(one_free, [arm(10, "chest 2", "machine 4", gears_only)], true) },
+    { name: "a car with one slot free", machines: [1, 3], rate: 2, config: () => besideCar(one_free, [arm(10, "chest 2", "machine 4", gears_only)]) },
+    { name: "a full car, plates taken out", machines: [1, 3], rate: 2, config: () => besideCar(full_car, [arm(10, "chest 2", "machine 4", gears_only), arm(12, "chest 2", "machine 3", plates)]) },
+    { name: "two full cars", machines: [1, 3], rate: 2, config: () => besideCar(full_car, [arm(10, "chest 2", "machine 4", gears_only), arm(12, "chest 2", "chest 4", plates)], false,
         [car(4, "iron-plate", 100, 1, { slot_filters: Array.from({ length: 79 }, (_, i) => ({ slot: i + 2, blocked: true })) })]) },
-    { name: "a supplier of gears for both belt machines", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 3", 0.5), laneArm(2, "machine 4", 4.5), ...shared_gears, arm(9, "chest 1", "machine 1")]) },
-    { name: "a buffer of gears for both belt machines", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 3", 0.5), laneArm(2, "machine 4", 4.5), arm(3, "chest 2", "machine 3"), arm(4, "chest 2", "machine 4"),
+    { name: "a supplier of gears for both belt machines", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 3", 0.5), laneArm(2, "machine 4", 4.5), ...shared_gears, arm(9, "chest 1", "machine 1")]) },
+    { name: "a buffer of gears for both belt machines", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 3", 0.5), laneArm(2, "machine 4", 4.5), arm(3, "chest 2", "machine 3"), arm(4, "chest 2", "machine 4"),
         arm(9, "chest 1", "machine 1"), arm(10, "machine 1", "chest 2")], [buffer(2)]) },
-    { name: "taker 2 through a buffer and a car with one plate", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 3", 0.5), laneArm(2, "chest 2", 4.5), ...shared_gears, arm(9, "chest 1", "machine 1"),
+    { name: "taker 2 through a buffer and a car with one plate", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 3", 0.5), laneArm(2, "chest 2", 4.5), ...shared_gears, arm(9, "chest 1", "machine 1"),
         arm(11, "chest 3", "machine 4"), arm(12, "chest 2", "chest 3")], [buffer(2, "iron-plate"), car(3, "iron-plate", 1)]) },
-    { name: "both takers at machine 3", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 3", 0.5), laneArm(2, "machine 3", 4.5), ...shared_gears, arm(9, "chest 1", "machine 1")], [], [5]) },
-    { name: "one taker", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 3", 0.5), ...shared_gears, arm(9, "chest 1", "machine 1")], [], [5]) },
-    { name: "three takers, the last through a buffer and a car with one plate", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(9, "chest 3", 4.5), ...shared_gears,
+    { name: "both takers at machine 3", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 3", 0.5), laneArm(2, "machine 3", 4.5), ...shared_gears, arm(9, "chest 1", "machine 1")], [], [5]) },
+    { name: "one taker", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 3", 0.5), ...shared_gears, arm(9, "chest 1", "machine 1")], [], [5]) },
+    { name: "three takers, the last through a buffer and a car with one plate", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(9, "chest 3", 4.5), ...shared_gears,
         arm(10, "chest 2", "machine 4"), arm(11, "chest 3", "chest 2")], [buffer(3, "iron-plate"), car(2, "iron-plate", 1)]) },
-    { name: "three takers, two of them at the gear machine", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(9, "machine 1", 4.5), ...shared_gears]) },
-    { name: "three takers, two of them at the gear machine, no plate stock for machine 3", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(9, "machine 1", 4.5), ...shared_gears], [], [5]) },
-    { name: "a car that starts with one plate, for machine 1, and takes the belts of machine 3", machines: [1, 3], rate: 2, config: () => giving_back(1) },
-    { name: "the same car with sixteen plates", machines: [1, 3], rate: 2, config: () => giving_back(16) },
-    { name: "the same car, empty, refilled from stock", machines: [1, 3], rate: 2, config: () => giving_back(0, [arm(12, "chest 1", "chest 2")]) },
+    { name: "three takers, two of them at the gear machine", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(9, "machine 1", 4.5), ...shared_gears]) },
+    { name: "three takers, two of them at the gear machine, no plate stock for machine 3", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 3", 2.5), laneArm(9, "machine 1", 4.5), ...shared_gears], [], [5]) },
+    { name: "a car that starts with one plate, for machine 1, and takes the belts of machine 3", machines: [1, 3], rate: 2, config: () => givingBack(1) },
+    { name: "the same car with sixteen plates", machines: [1, 3], rate: 2, config: () => givingBack(16) },
+    { name: "the same car, empty, refilled from stock", machines: [1, 3], rate: 2, config: () => givingBack(0, [arm(12, "chest 1", "chest 2")]) },
     { name: "plates for machine 4 from taker 2 and from stock", machines: [1], rate: 0, config: () => build([gears[0], belts[1]], [laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5),
         arm(4, "machine 1", "machine 4"), arm(6, "chest 1", "machine 4"), outs[1]]) },
-    { name: "machine 1 feeds both belt machines, taker 2 at machine 4", machines: [1, 3], rate: 2, config: () => one_gear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5), ...shared_gears]) },
+    { name: "machine 1 feeds both belt machines, taker 2 at machine 4", machines: [1, 3], rate: 2, config: () => oneGear([laneArm(1, "machine 1", 0.5), laneArm(2, "machine 4", 4.5), ...shared_gears]) },
 ];
 
 const layoutOf = (config: Config, shared = [1]) => sharedLaneLayoutOf(config, shared.map(belt_id => ({ belt_id, lane: 1, flow: { x: 1, y: 0 }, shared: true })));
