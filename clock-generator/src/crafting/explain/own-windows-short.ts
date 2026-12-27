@@ -11,12 +11,12 @@ import { graphOf } from "../plan/feasibility/assert-feasible";
 import { buildViewOf, destroyedPerSecondOf, destroyersOf, exact } from "../plan/feasibility/demand";
 import { capitalized, drillNameInText, insertersInSentence, listedInText, theName, type BuildToName } from "../names/entity-name";
 import { ownWindowClocks, windowsOfClock, type InserterClock } from "../sequence/unplanned-inserter-clock";
-import { minedInTicks } from "../generate/mined-in-ticks";
+import { BAR_ROUNDING, minedInTicks } from "../generate/mined-in-ticks";
 import type { OwnWindowsText } from "./refused-clock";
 
 /** A figure below another by less than this part of it is a rounding of the same figure */
 const SAME = 1e-9;
-/** The same for a limit that is shown: only what its own sums round off, so that a limit just above a figure is not shown as it */
+/** The part of a limit that its own sums can round off */
 const SUM_ROUNDING = 1e-14;
 
 /** An inserter that brings an item to a machine or a chest, or that takes one out of a machine, or a drill that mines into one */
@@ -30,6 +30,8 @@ interface Mover {
     held_back: boolean;
     /** The limit is a mean over many repeats, of which a single one can hold more */
     mean: boolean;
+    /** What it moves can be above the limit by less than any figure shows: a drill whose bar is not known to repeat */
+    just_above: boolean;
 }
 
 /** Movers that the target needs more of than they can move in one repeat of the clock */
@@ -59,13 +61,13 @@ interface Starts {
 }
 
 /** What moves an unknown number of items, so that no place it serves is known to be short */
-const unknownMover = (id: string): Mover => ({ id, limit: null, unlimited: null, held_back: false, mean: false });
+const unknownMover = (id: string): Mover => ({ id, limit: null, unlimited: null, held_back: false, mean: false, just_above: false });
 
 /** What an inserter is that moves `size` items at a time, `unlimited` times in a repeat of the clock with no enable windows, `starts` in its own */
 function moverOf(id: string, size: number, unlimited: number, starts: Starts | undefined): Mover {
     const held_back = starts !== undefined && starts.lasting < unlimited * (1 - SAME), times = held_back ? starts.lasting : unlimited;
     const whole = (value: number) => Math.abs(value - Math.round(value)) <= SAME * Math.max(1, value);
-    return { id, limit: times * size, unlimited: unlimited * size, held_back,
+    return { id, limit: times * size, unlimited: unlimited * size, held_back, just_above: false,
         mean: !whole(times) || !whole(times * size) || (held_back && starts.single > times * (1 + SAME)) };
 }
 
@@ -151,7 +153,7 @@ function drillMover(drill: MiningDrill, clock: InserterClock | undefined, cycle:
     const held_back = open !== undefined && open.lasting < cycle * (1 - SAME);
     const { lasting, single } = held_back ? open : { lasting: cycle, single: Number.isInteger(cycle) ? cycle : Infinity };
     const limit = lasting * mined.per_tick;
-    return { id, limit, unlimited: cycle * mined.per_tick, held_back, mean: mined.most(single) > limit * (1 + SAME) };
+    return { id, limit, unlimited: cycle * mined.per_tick, held_back, mean: mined.most(single) > limit * (1 + SAME), just_above: !mined.exact };
 }
 
 const makes = (machine: MachineTraits, item: ItemRef) => machine.yield.results.some(result => sameItem(result.item, item));
@@ -363,10 +365,13 @@ function shortagesOf(config: Config, cycle: number): Shortage[] {
 
 const figure = (value: number, decimals = 2) => value.toFixed(decimals).replace(/\.?0+$/, "");
 
-/** The limit, never rounded down, and the need: with two decimals, or as many more as show that the limit is the smaller one and not 0 */
-function figuresOf({ limit, need }: Shortage): { limit: string; need: string } {
+/** The limit, never below what can be moved, and the need: with two decimals, or as many more as show that the limit is the smaller one and not 0 */
+function figuresOf({ movers, limit, need }: Shortage): { limit: string; need: string } {
     let decimals = limit > 0 && limit < 0.005 ? 1 - Math.floor(Math.log10(limit)) : 2;
-    const roundedUp = () => Math.ceil(limit * 10 ** decimals * (1 - SUM_ROUNDING)) / 10 ** decimals;
+    const just_above = movers.some(it => it.just_above);
+    // where the limit can be passed by next to nothing, the next figure above it, also where it is a figure itself
+    const roundedUp = () => (just_above ? Math.floor(limit * 10 ** decimals * (1 + BAR_ROUNDING)) + 1
+        : Math.ceil(limit * 10 ** decimals * (1 - SUM_ROUNDING))) / 10 ** decimals;
     while (decimals < 12 && roundedUp() >= Number(need.toFixed(decimals))) decimals++;
     return { limit: figure(roundedUp(), decimals), need: figure(need, decimals) };
 }
