@@ -98,16 +98,25 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
         }
     });
 
+    it("gets the plates of a stock chest of the ring", () => {
+        // inserter 3 brings plates back into chest 1, which stocks them
+        const from_stock = [[1, "chest:1", "belt:1"], [2, "belt:1", "chest:2"], [4, "chest:2", "machine:1"]] as const;
+        expect(handsOf(...from_stock)).toEqual({ 1: 4, 2: 4, 4: 4 });
+        expect(handsOf(...from_stock, [3, "chest:2", "chest:1"])).toEqual({ 1: 4, 2: 4, 4: 4 });
+        // by way of chest 3 too, which gets no plates then
+        expect(handsOf(...from_stock, [3, "chest:2", "chest:3"], [5, "chest:3", "chest:1"])).toEqual({ 1: 4, 2: 4, 4: 4 });
+    });
+
     it("is refused by Check where the build does not need an inserter onto a belt of it, also through a splitter", () => {
         // chest 1 stocks chest 2, where the machine takes its plates
         expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, "chest:2", "machine:1"], [8, "chest:1", "chest:2"]])))
-            .toThrow("Inserter 2 only passes iron-plate around a ring, so the build does not need it.");
+            .toThrow("Inserter 2 passes iron-plate around a ring, and the clock generator cannot clock it there.");
         // inserter 5 puts plates of chest 2 onto belt 2, and they come back to chest 2 by way of inserter 1
         const from_ring = { item: "iron-plate", request_count: 100, from: "chest:2" };
         expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [4, "chest:2", "machine:1"]], from_ring)))
-            .toThrow("Inserter 5 only passes iron-plate around a ring, so the build does not need it.");
+            .toThrow("Inserter 5 passes iron-plate around a ring, and the clock generator cannot clock it there.");
         expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [3, "chest:2", "belt:1"], [7, "belt:1", "machine:1"]], from_ring)))
-            .toThrow("Inserter 3 only passes iron-plate around a ring, so the build does not need it.");
+            .toThrow("Inserter 3 passes iron-plate around a ring, and the clock generator cannot clock it there.");
     });
 
     it("is passed once where nothing outside it fills it", () => {
@@ -121,7 +130,7 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
     it("is refused by Check where an inserter only passes plates around it", () => {
         for (const from of ["belt:1", "chest:2"]) {
             expect(() => validateConfig(gearsThroughRing([[1, "belt:1", "chest:2"], [2, "chest:2", "belt:1"], [4, from, "machine:1"]])))
-                .toThrow("Inserter 2 only passes iron-plate around a ring, so the build does not need it. Remove this inserter or let it drop into another place.");
+                .toThrow("Inserter 2 passes iron-plate around a ring, and the clock generator cannot clock it there. Remove an inserter of that ring or let one drop into another place.");
         }
     });
 

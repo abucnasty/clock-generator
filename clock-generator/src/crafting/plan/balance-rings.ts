@@ -5,7 +5,7 @@
 import { ItemMap, sameItem, type ItemRef } from "../../data/item-ref";
 import type { PlannerFacts, PlannerNode } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
-import { nodeKeyOf, pushTo } from "./feasibility/demand";
+import { isConstantSupplyOf, nodeKeyOf, pushTo } from "./feasibility/demand";
 
 /** What fills what in a build */
 export interface FillerView {
@@ -62,8 +62,8 @@ export function stepOf(view: FillerView, entity: string): string | undefined {
 }
 
 /**
- * Whether all that an inserter can bring of the item comes from the places in `path`: none from a machine, a drill, or a
- * container or belt that nothing in the build fills with it
+ * Whether all that an inserter can bring of the item comes from the places in `path`: none from a machine, a drill, an
+ * infinity chest that gives it, or a container or belt that nothing in the build fills with it
  */
 function onlyBringsBack(view: FillerView, entity: string, item: ItemRef, path: readonly string[]): boolean {
     const passed = new Set(path);
@@ -77,6 +77,7 @@ function onlyBringsBack(view: FillerView, entity: string, item: ItemRef, path: r
         comes_back ||= places.has(source.place);
         if (passed.has(step)) continue;
         passed.add(step);
+        if (isConstantSupplyOf(view.node.get(source.place), item)) return false;
         const into = (view.into.get(source.place) ?? []).filter(edge => sameItem(edge.item, item));
         const through_splitters = splitterFeedersOf(view, inserter, item);
         if (into.some(edge => edge.via === "placement") || into.length + through_splitters.length === 0) return false;
@@ -88,12 +89,13 @@ function onlyBringsBack(view: FillerView, entity: string, item: ItemRef, path: r
 /**
  * Of the inserters that fill the last place of `path` with the item, those that have no share, because they only bring
  * back what the places of `path` gave. A belt that nothing else fills has the item from outside the build. A container
- * that nothing else fills still gets it from the inserters that take from a place not in `path`.
+ * that nothing else fills, and that is no infinity chest that gives it, still gets it from the inserters that take from a
+ * place not in `path`.
  */
 export function ringClosersOf(view: FillerView, fillers: readonly string[], item: ItemRef, path: readonly string[]): readonly string[] {
     const closers = fillers.filter(filler => onlyBringsBack(view, filler, item, path));
     const place = path[path.length - 1];
-    const is_filled = closers.length < fillers.length || view.node.get(place)?.kind !== "container"
+    const is_filled = closers.length < fillers.length || view.node.get(place)?.kind !== "container" || isConstantSupplyOf(view.node.get(place), item)
         || (view.into.get(place) ?? []).some(edge => edge.via === "placement" && sameItem(edge.item, item));
     return is_filled ? closers : closers.filter(filler => path.includes(stepOf(view, filler)!));
 }

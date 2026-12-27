@@ -201,8 +201,8 @@ function assertBeltFillersPlanned(config: Config, entity_registry: ReadableEntit
         const items = Array.from(inserter.filtered_items, item => itemLabel(item)).join(", ");
         const { facts, graph } = balanceBuildOf(config);
         if (isInRing(facts, graph, inserter.entity_id.id)) {
-            throw new Error(`Inserter ${inserter.entity_id.number} only passes ${items} around a ring, so the build does not need it. `
-                + `Remove this inserter or let it drop into another place.`);
+            throw new Error(`Inserter ${inserter.entity_id.number} passes ${items} around a ring, and the clock generator cannot clock it there. `
+                + `Remove an inserter of that ring or let one drop into another place.`);
         }
         throw new Error(
             `Inserter ${inserter.entity_id.number} puts ${items} onto belt ${inserter.sink.entity_id.number}, `

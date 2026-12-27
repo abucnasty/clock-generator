@@ -80,11 +80,20 @@ fn a_ring_that_no_inserter_fills_from_elsewhere_is_planned_once_around() {
 }
 
 #[test]
+fn a_ring_gets_the_plates_of_a_stock_chest_in_it() {
+    // inserter 3 brings plates back into chest 1, which stocks them
+    let from_stock = [(1, "chest:1", "belt:1"), (2, "belt:1", "chest:2"), (4, "chest:2", "machine:1")];
+    assert_eq!(hands(&[&from_stock[..], &[(3, "chest:2", "chest:1")]].concat()), [(1, 4.0), (2, 4.0), (4, 4.0)]);
+    // by way of chest 3 too, which gets no plates then
+    assert_eq!(hands(&[&from_stock[..], &[(3, "chest:2", "chest:3"), (5, "chest:3", "chest:1")]].concat()), [(1, 4.0), (2, 4.0), (4, 4.0)]);
+}
+
+#[test]
 fn an_inserter_that_brings_plates_back_onto_a_belt_is_refused() {
     let ring = [(1, "belt:1", "chest:2"), (2, "chest:2", "belt:1")];
     for machine_from in ["belt:1", "chest:2"] {
         let refused = planned(gears(&[ring[0], ring[1], (4, machine_from, "machine:1")]), 2).unwrap_err();
-        assert_eq!(refused, "Inserter 2 only passes iron-plate around a ring, so the build does not need it. Remove this inserter or let it drop into another place.");
+        assert_eq!(refused, "Inserter 2 passes iron-plate around a ring, and the clock generator cannot clock it there. Remove an inserter of that ring or let one drop into another place.");
     }
 }
 
@@ -134,7 +143,7 @@ fn an_inserter_that_only_passes_plates_around_a_ring_through_a_splitter_is_refus
         let feeder = config["inserters"].as_array_mut().unwrap().iter_mut().find(|a| a["id"] == 5).unwrap();
         feeder["source"]["id"] = json!(2);
         let refused = planned(config, 2).unwrap_err();
-        assert!(refused.starts_with(&format!("Inserter {inserter} only passes iron-plate around a ring, so the build does not need it. ")), "{refused}");
+        assert!(refused.starts_with(&format!("Inserter {inserter} passes iron-plate around a ring, and the clock generator cannot clock it there. ")), "{refused}");
     }
 }
 

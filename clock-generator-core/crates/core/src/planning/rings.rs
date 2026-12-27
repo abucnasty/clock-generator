@@ -59,7 +59,7 @@ impl View<'_> {
     }
 
     /// onlyBringsBack: whether all that an inserter can bring of the item comes from the places in `path`: none from a
-    /// machine, a drill, or a container or belt that nothing in the build fills with it
+    /// machine, a drill, an infinity chest that gives it, or a container or belt that nothing in the build fills with it
     pub(super) fn only_brings_back(&self, entity: &str, item: &ItemRef, path: &[&str]) -> bool {
         let mut passed = path.to_vec();
         let mut inserters = vec![entity];
@@ -72,6 +72,9 @@ impl View<'_> {
                 continue;
             }
             passed.push(step);
+            if self.build.is_constant_supply_of(place, item) {
+                return false;
+            }
             let before = inserters.len();
             for edge in self.into(place).filter(|e| e.item == *item) {
                 if edge.via == Via::Placement {
@@ -89,11 +92,12 @@ impl View<'_> {
 
     /// ringClosersOf: of the inserters that fill the last place of `path` with the item, those that have no share, because
     /// they only bring back what the places of `path` gave. A belt that nothing else fills has the item from outside the
-    /// build. A container that nothing else fills still gets it from the inserters that take from a place not in `path`.
+    /// build. A container that nothing else fills, and that is no infinity chest that gives it, still gets it from the
+    /// inserters that take from a place not in `path`.
     pub(super) fn ring_closers<'s>(&self, fillers: impl Iterator<Item = &'s String>, item: &ItemRef, path: &[&str]) -> Vec<&'s String> {
         let (mut closers, others): (Vec<_>, Vec<_>) = fillers.partition(|filler| self.only_brings_back(filler, item, path));
         let place = path[path.len() - 1];
-        let is_filled = !others.is_empty() || !place.starts_with("chest:") || self.into(place).any(|e| e.via == Via::Placement && e.item == *item);
+        let is_filled = !others.is_empty() || !place.starts_with("chest:") || self.build.is_constant_supply_of(place, item) || self.into(place).any(|e| e.via == Via::Placement && e.item == *item);
         if !is_filled {
             closers.retain(|filler| path.contains(&self.step_of(filler)));
         }

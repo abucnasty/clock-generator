@@ -95,6 +95,8 @@ pub struct PlanBuild {
     pub inserters: Vec<PlanInserter>,
     /// Chests that are finite (`Chest.isFinite`: every chest but an infinity chest)
     pub finite_chests: Vec<String>,
+    /// The items that each infinity chest gives
+    pub infinity_gives: Vec<(String, Vec<ItemRef>)>,
     /// Each slot chest (car, tank, cargo wagon) with its slots' measure (`containerMeasureOf`)
     pub slot_chests: Vec<SlotMeasure>,
     /// Each belt's lanes: item and stated dead end
@@ -416,6 +418,11 @@ pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(
 const CONTAINER_OUTPUT_PATH_REFUSAL: &str = "a container output path the plan refuses (CONTAINER_OUTPUT_PATH_REFUSAL)";
 
 impl PlanBuild {
+    /// isConstantSupplyOf (demand.ts): whether a container is an infinity chest that gives the item
+    fn is_constant_supply_of(&self, container: &str, item: &ItemRef) -> bool {
+        self.infinity_gives.iter().any(|(key, gives)| key == container && gives.contains(item))
+    }
+
     fn is_machine(&self, key: &str) -> bool {
         self.machines.iter().any(|m| m.key == key)
     }
@@ -2228,7 +2235,7 @@ fn belt_filler_refusal(view: &View, a: &PlanInserter) -> String {
     let items = a.items.iter().map(label).collect::<Vec<_>>().join(", ");
     let (inserter, belt) = (a.key.trim_start_matches("inserter:"), a.sink.trim_start_matches("belt:"));
     if view.is_in_ring(&a.key) {
-        return format!("Inserter {inserter} only passes {items} around a ring, so the build does not need it. Remove this inserter or let it drop into another place.");
+        return format!("Inserter {inserter} passes {items} around a ring, and the clock generator cannot clock it there. Remove an inserter of that ring or let one drop into another place.");
     }
     format!("Inserter {inserter} puts {items} onto belt {belt}, but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.")
 }
