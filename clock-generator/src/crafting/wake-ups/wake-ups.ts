@@ -201,20 +201,23 @@ function placingsOf(placer_ids: readonly string[] | undefined, alarms: KeptLists
 
 /**
  * The part of a tick an inserter joins the update list in: by the first step of its belt, which comes before the inserters,
- * by another inserter's alarm, a machine's, a drill's drop into a container, which comes after the machines of the tick,
- * its clock's switch-on
+ * by another inserter's alarm, by a machine's: what the machines took in (a craft start, a fuel item taken), then what they put out
+ * (a result, in their output or in a container), by a drill's drop into a container, which comes after the machines of the tick,
+ * by its clock's switch-on
  */
 const JOIN_BELT = 0;
 
 const JOIN_INSERTERS = 1;
 
-const JOIN_MACHINES = 2;
+const JOIN_MACHINE_INPUTS = 2;
 
-const JOIN_DRILLS = 3;
+const JOIN_MACHINE_OUTPUTS = 3;
 
-const JOIN_SWITCH_ON = 4;
+const JOIN_DRILLS = 4;
 
-const JOIN_PARTS = 5;
+const JOIN_SWITCH_ON = 5;
+
+const JOIN_PARTS = 6;
 
 /** When an inserter joined the update list, ordered: a later key is updated earlier in the next ticks */
 function joinKey(tick: number, part: number): number {
@@ -239,7 +242,7 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
  * what was read in the running game (three builds:
  * a stack inserter taking from an electromagnetic plant onto a belt, the sample electromagnetic science build, the
  * sample agricultural science build; it gives the game's wake-ups by a machine tick for tick on the first two, and on
- * the third all of them and 7 more in ten window cycles, `wake-ups.test.ts`):
+ * the third all of them and 5 more in ten window cycles, `wake-ups.test.ts`):
  * - **A sleep.** An inserter on the update list goes to sleep in its own update when it finds nothing to do: waiting
  * for room in a machine or a container, on its input list; waiting for items, on the list of what it takes from,
  * and, into a machine, also on the input list of that one when its hand took part of a hand in that update from a
@@ -266,9 +269,10 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
  * known here and wakes nobody. The first alarm on any of its lists wakes it, also later in the tick
  * it went to sleep in: always by a machine or a drill, and by another inserter's take or fuel when that one is updated after it.
  * The game updates first the inserter that joined the update list last (`joinKey`). In a tick they join by an inserter's
- * alarm, then by a machine's, then by a drill's drop, then by their clock's switch-on; of two switched on in one tick the other first, of two woken in one
- * part of a tick this one first (the 7 above are of this kind: the game updates its machines in an order a
- * recording does not hold).
+ * alarm, then by a machine's craft start or fuel, then by a machine's result (also one asleep on a list of each, both alarmed), then by a
+ * drill's drop, then by their clock's switch-on; of two switched on in one tick the other first, of two woken in one
+ * part of a tick this one first (the 5 above are of this kind: the results of two machines, and the game updates its machines in
+ * an order a recording does not hold).
  * - **A switch-off sends no alarm.** An inserter switched off while asleep keeps its lists, input or output side,
  * until an alarm wakes it; the update that brings finds it disabled and leaves it on no list, once a full hand is
  * dropped and its arm is back. At a belt this is read with an empty hand, and taken the same with a part of one.
@@ -443,8 +447,11 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         if (end !== null) woke_in = JOIN_DRILLS;
         return end;
     };
+    /** The part of the machines' alarms that wakes it, of the lists it is on: a result where one alarms any of them */
+    const machinePart = (on: number, tick: number): number => (on & ON_SOURCE) !== 0 && source_alarm?.[tick] === 1
+        || (on & ON_SINK_CONTAINER) !== 0 && sink_placings?.[tick] === 1 ? JOIN_MACHINE_OUTPUTS : JOIN_MACHINE_INPUTS;
     /** The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick */
-    let woke_in = JOIN_MACHINES;
+    let woke_in = JOIN_MACHINE_INPUTS;
     const alarmedAfter = (slept: number, tick: number): WatchedEnd | null => {
         if ((slept & ON_SINK) !== 0 && takenAfter(tick) || (slept & ON_SINK_CONTAINER) !== 0 && sinkChangedAfter(tick)) {
             woke_in = JOIN_INSERTERS;
@@ -454,7 +461,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             woke_in = JOIN_INSERTERS;
             return "source";
         }
-        woke_in = JOIN_MACHINES;
+        woke_in = machinePart(slept, tick);
         if ((slept & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm[tick] === 1 && placedAfter(tick)) {
             return "source";
         }
@@ -494,7 +501,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             } else if ((lists & ON_SOURCE) !== 0 && source_fuel?.[tick] === true || (lists & ON_SOURCE_CONTAINER) !== 0 && source_changed?.[tick] === 1) {
                 woke = "source";
             } else {
-                woke_in = JOIN_MACHINES;
+                woke_in = machinePart(lists, tick);
                 if ((lists & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1 || (lists & ON_SINK_CONTAINER) !== 0 && sink_placings?.[tick] === 1) {
                     woke = "sink";
                 } else if ((lists & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm[tick] === 1) {
