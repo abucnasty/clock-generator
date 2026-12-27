@@ -274,6 +274,31 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
     const moves = all_moves.filter(({ id, items, unknown }) => unknown || items.length > 0 || lane_takers.has(id));
     type Move = typeof moves[number];
     const notChosen = ({ id }: Move) => lane_takers.has(id) && !chosen.has(id);
+    /** The machines that the takers bring things into, straight or through chests only: a chest is passed on, a machine ends it.
+     * Through a chest only the items it does not hold itself count; `null` is an item that is not known, which counts as any. */
+    const broughtInto = (takers: readonly Move[]) => {
+        const found = new Set<string>(), seen = new Set<string>();
+        const follow = (to: string, items: readonly ItemRef[] | null) => {
+            if (items !== null && items.length === 0) return;
+            if (machines.has(to)) { found.add(to); return; }
+            if (!chests.has(to)) return;
+            const left = items === null ? null : items.filter(item => !includes(ownItems(to), item));
+            if (left !== null && left.length === 0) return;
+            const key = `${to} ${left === null ? "*" : left.map(item => `${item.quality} ${item.name}`).join(",")}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            for (const next of moves) {
+                if (next.from !== to) continue;
+                follow(next.to, left === null || next.items.length === 0 ? left : next.items.filter(item => includes(left, item)));
+            }
+        };
+        for (const taker of takers) follow(taker.to, taker.items.length === 0 ? null : taker.items);
+        return found;
+    };
+    /** The machines that a taker of the other half brings things into, and no taker of this half does: they are the other half's, not a later stage of this one */
+    const takers = moves.filter(move => lane_takers.has(move.id));
+    const of_this = broughtInto(takers.filter(taker => chosen.has(taker.id)));
+    const other_half = new Set([...broughtInto(takers.filter(taker => !chosen.has(taker.id)))].filter(id => !of_this.has(id)));
 
     const keyOf = (id: string, item: ItemRef) => `${id} ${item.quality} ${item.name}`;
     /** Each item that is brought into a machine or a chest, with what brings it */
@@ -357,7 +382,7 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
         // a set gives the entities added while it is read, so this goes on through all stages
         for (const id of held) {
             if (!machines.has(id)) continue;
-            for (const { to } of sinksOf(id)) if (machines.has(to) && !left_out.has(to)) { fed.add(to); reach(to, []); }
+            for (const { to } of sinksOf(id)) if (machines.has(to) && !left_out.has(to) && !other_half.has(to)) { fed.add(to); reach(to, []); }
         }
         for (const id of fed) for (const { to } of sinksOf(id)) if (chests.has(to)) held.add(to);
         stuck = [...held].filter(id => machines.has(id) && !first_stage.has(id) && !canLeave(id));
