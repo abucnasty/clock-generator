@@ -80,6 +80,28 @@ describe("the note of an unstable clock whose cause is the user's own enable win
         expect(unstableOf(long)!.explanation).toContain("Give this inserter more time: ");
     });
 
+    it("counts windows that are too close together for a swing each as one", () => {
+        const split = (...ranges: [number, number][]) => row({ 1: { mode: "CLOCKED", ranges: ranges.map(([start, end]) => ({ start, end })) } });
+        const { alternatives } = generated(split([0, 0], [2, 24]));
+        const at = (ticks: number, verdict: string) => alternatives.filter(it => it.result.simulation_duration.ticks === ticks && it.verdict === verdict);
+        expect(at(76.8, "stable").length).toBeGreaterThan(0);
+        const long = at(153.6, "unstable");
+        expect(long.length).toBeGreaterThan(0);
+        for (const clock of long) expect(unstableOf(clock)!.why).toBe(EXAMPLE);
+        // far enough apart, each window starts a swing of its own: four in all
+        expect(noteOf(split([0, 0], [11, 33]), 153.6).why).toMatch(OLD_WHY);
+        expect(noteOf(split([0, 0], [11, 32]), 153.6).why).toBe(EXAMPLE);
+        // the last window of one repeat is too close to the first of the next: one repeat can hold both, but not each repeat
+        expect(noteOf(split([0, 22], [149, 149]), 153.6).why).toBe(EXAMPLE.replace("48 items", "48 items on average"));
+    });
+
+    it("says that a limit is an average where a single repeat can hold more", () => {
+        const config = row({ 1: user(0, 0) }, { second_input: true });
+        config.inserters[2].stack_size = 1;
+        // the inserter with no windows starts 19.2 swings in 153.6 ticks: 20 in some repeats
+        expect(noteOf(config, 153.6).why).toContain("it, together with what else moves the same items there, can move at most 35.2 items on average, and the target needs 64.");
+    });
+
     it("names the inserters of machines that cannot make up for each other", () => {
         const both = generated(row({ 1: user(0, 24), 3: user(0, 24) }, { machines: 2 })).alternatives.filter(it => it.result.simulation_duration.ticks === 307.2 && it.verdict === "unstable");
         expect(both.map(it => it.assessment.items_per_second)).toContain(12.5);

@@ -21,7 +21,7 @@ interface Mover {
     unlimited: number | null;
     /** Windows of the user's keep it from moving as much as it could: windows that are open all the time do not */
     held_back: boolean;
-    /** The limit is a mean over many repeats, of which a single one can hold more: its windows repeat after other ticks than the clock */
+    /** The limit is a mean over many repeats, of which a single one can hold more */
     mean: boolean;
 }
 
@@ -38,13 +38,18 @@ interface AlikeMachines {
     crafts_per_second: number;
 }
 
-/** What a mover with this limit is, its clock's windows counted `repeats` times in one repeat of the clock */
-function moverOf(id: string, in_windows: number, unlimited: number, repeats: number): Mover {
-    const held_back = in_windows * repeats < unlimited * (1 - SAME);
-    return { id, limit: held_back ? in_windows * repeats : unlimited, unlimited, held_back, mean: held_back && Math.abs(repeats - Math.round(repeats)) > SAME };
+/**
+ * What a mover is that moves `size` items at a time, `unlimited` times in a repeat of the clock with no enable windows. In its
+ * windows it does so at most `lasting` times in each of `repeats` turns of them on average, and `single` times in one turn.
+ */
+function moverOf(id: string, size: number, unlimited: number, { single, lasting, repeats }: { single: number; lasting: number; repeats: number }): Mover {
+    const held_back = lasting * repeats < unlimited * (1 - SAME), times = held_back ? lasting * repeats : unlimited;
+    const whole = (value: number) => Math.abs(value - Math.round(value)) <= SAME;
+    return { id, limit: times * size, unlimited: unlimited * size, held_back, mean: !whole(times) || (held_back && (!whole(repeats) || lasting < single)) };
 }
 
-const ticksOf = (clock: InserterClock) => windowsOfClock(clock).map(window => window.end_inclusive - window.start_inclusive);
+/** How often a mover works in windows that never close */
+const ALWAYS = { single: Infinity, lasting: Infinity, repeats: 1 };
 
 /**
  * The fewest ticks from one swing to the next, or null where they are not known. A hand that is not waited for can leave part
@@ -57,21 +62,42 @@ function swingTicks({ hand, timing }: InserterTraits): number | null {
     return Math.min(timing.planned.cycle, waits ? Math.min(...floors as number[]) : 2 * timing.rotation_ticks + 2);
 }
 
-/** The most an inserter moves in one repeat: every swing that can start in an opening, the last open tick included, with its largest hand */
+/**
+ * The most swings that can start in one turn of an inserter's windows, each as soon as a window is open and the swing before
+ * is over: in a turn from tick 0, and in the turn that lets the fewest start, counted from one of the windows. What starts late
+ * in one turn keeps the next from starting early, so the turns hold no more than the fewest on average.
+ */
+function swingsInWindows(clock: InserterClock, swing: number): { single: number; lasting: number } {
+    const windows = [...windowsOfClock(clock)].sort((a, b) => a.start_inclusive - b.start_inclusive);
+    const counts = windows.map((_, first) => {
+        let free_at = -Infinity, swings = 0;
+        for (let step = 0; step < windows.length; step++) {
+            const window = windows[(first + step) % windows.length];
+            // with a length that is no whole number of ticks, the next turn can come up to a tick later
+            const later = first + step < windows.length ? 0 : Math.ceil(clock.modulus);
+            const start = Math.max(window.start_inclusive + later, free_at);
+            const here = Math.max(0, Math.floor((window.end_inclusive + later - start) / swing + SAME) + 1);
+            swings += here;
+            if (here > 0) free_at = start + here * swing;
+        }
+        return swings;
+    });
+    return { single: counts[0], lasting: Math.min(...counts) };
+}
+
+/** The most an inserter moves in one repeat: every swing that can start while its windows are open, the last open tick included, with its largest hand */
 function inserterMover(traits: InserterTraits, clock: InserterClock | undefined, cycle: number): Mover {
     const swing = swingTicks(traits), hand = Math.max(...traits.hand.by_item.map(it => it.hand));
-    const unlimited = swing === null ? null : cycle / swing * hand;
-    if (clock === undefined || swing === null || unlimited === null) return { id: traits.entity, limit: unlimited, unlimited, held_back: false, mean: false };
-    const swings = ticksOf(clock).reduce((sum, ticks) => sum + Math.floor(ticks / swing + SAME) + 1, 0);
-    return moverOf(traits.entity, swings * hand, unlimited, cycle / clock.modulus);
+    if (swing === null) return { id: traits.entity, limit: null, unlimited: null, held_back: false, mean: false };
+    return moverOf(traits.entity, hand, cycle / swing, clock === undefined ? ALWAYS : { ...swingsInWindows(clock, swing), repeats: cycle / clock.modulus });
 }
 
 /** The most a drill mines in one repeat: its rate in every open tick */
 function drillMover(traits: DrillTraits, clock: InserterClock | undefined, cycle: number): Mover {
-    const a_tick = decimalOf(traits.yield.results[0].per_second) / 60, unlimited = a_tick * cycle;
-    if (clock === undefined) return { id: traits.entity, limit: unlimited, unlimited, held_back: false, mean: false };
-    const open = ticksOf(clock).reduce((sum, ticks) => sum + Math.floor(ticks + SAME) + 1, 0);
-    return moverOf(traits.entity, open * a_tick, unlimited, cycle / clock.modulus);
+    const a_tick = decimalOf(traits.yield.results[0].per_second) / 60;
+    if (clock === undefined) return moverOf(traits.entity, 1, a_tick * cycle, ALWAYS);
+    const open = windowsOfClock(clock).reduce((sum, window) => sum + Math.floor(window.end_inclusive - window.start_inclusive + SAME) + 1, 0);
+    return moverOf(traits.entity, 1, a_tick * cycle, { single: open * a_tick, lasting: open * a_tick, repeats: cycle / clock.modulus });
 }
 
 const makes = (machine: MachineTraits, item: ItemRef) => machine.yield.results.some(result => sameItem(result.item, item));
