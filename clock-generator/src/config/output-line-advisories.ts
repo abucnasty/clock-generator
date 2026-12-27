@@ -3,7 +3,7 @@ import type { OutputLinesFallback } from "./output-lines";
 /** The import and Apply can distinguish these cases even where they share a simulation fallback rule. */
 export const OUTPUT_LINE_FALLBACK_CAUSES = [
     "unmapped-drop", "item-mismatch", "copies-mismatch", "belts-kept", "belts-replaced",
-    "shut-lane", "other-item", "drop-placement", "missing-exit", "belt-stack-size",
+    "shut-lane", "other-item", "drop-placement", "missing-exit", "belt-stack-size", "splitter-or-loader-drop",
 ] as const;
 export type OutputLineFallbackCause = (typeof OUTPUT_LINE_FALLBACK_CAUSES)[number];
 
@@ -46,10 +46,16 @@ export const OUTPUT_LINE_ADVISORY_COPY = {
         why: "The simulator follows the output belts for the setpoint item.",
         fix: "Check the belt flow in Factorio if these drops share a belt with that item.",
     },
+    // the old text of a drop that the import had no spot for: a saved build keeps it until its blueprint is pasted again
     "drop-placement": {
         title: "These drops need a straight belt beside the inserter",
         why: "The simulator uses a simpler drop for this inserter position.",
         fix: "Use a straight belt beside the inserter or check these drops in Factorio.",
+    },
+    "splitter-or-loader-drop": {
+        title: "These drops land on a splitter or a loader",
+        why: "The simulator uses a simpler drop for this inserter position.",
+        fix: "Use a belt or an underground belt beside the inserter, or check these drops in Factorio.",
     },
     "missing-exit": {
         title: "Output belt exit was left out",

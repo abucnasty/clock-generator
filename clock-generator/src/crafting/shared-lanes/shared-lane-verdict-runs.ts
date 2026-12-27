@@ -436,30 +436,40 @@ function copiesViewOf(config: Config, layout: SharedLaneLayout, made: CopyMade[]
 
 
 
+/** The rate judge's run of the copies at its end: against the run of one copy alone, and read up to its own last tick (`whole`) */
+export interface LadderEnd extends CopiesSpan {
+    alone: AloneRun;
+    whole: RunOfCopies;
+}
+
+
+
 /**
  * The rate judge's runs of the copies on one layout (`judgedByRate`) as one run from tick 0 of four times the long run's
  * window cycles. At the end of the long run's window cycles, and of twice as many, it is read as a run of that length
  * (`copiesSpanOf`) and goes on only where `goOn` says so. Where it runs to its end, it is read as `shortfallsSpanOf` reads its
- * run, against the run of one copy alone that `aloneOf` gives then. Recorders change nothing in a run, and nothing before
+ * run, against the run of one copy alone that `aloneOf` gives then, and as `copiesSpanOf` reads it (`whole`), up to its own
+ * end: the run of one copy alone can end some window cycles sooner. Recorders change nothing in a run, and nothing before
  * an end reads how long the run is: each reading is that of a run made for its own window cycles. An end is where such a
  * run has run its last tick, the repeat of its stability check included (`go_on_at`). A run stopped at an end runs that
  * repeat on as it ends, and its recorders record it, so each reading at an end is made when the run is asked there.
  */
 export function ladderRunOf(under: Config, lanes: readonly ModelLane[], layout: SharedLaneLayout, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
     window_cycles: number, logger: Logger, ends: OutputEnds | null, for_log: { reading: number; errors: string[] } | null,
-    goOn: (run: RunOfCopies, multiple: 1 | 2) => boolean, aloneOf: () => AloneRun): { spans: CopiesSpan[]; four?: CopiesSpan & { alone: AloneRun } } {
+    goOn: (run: RunOfCopies, multiple: 1 | 2) => boolean, aloneOf: () => AloneRun): { spans: CopiesSpan[]; four?: LadderEnd } {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     const end_counts = [window_cycles, 2 * window_cycles];
     const judge = (span: CopiesSpan, count: number) => goOn(span.run, count === window_cycles ? 1 : 2);
     // through the run backend's hook above the seam (plan/run-backend.ts `ladderLaneRun`); with none installed, the run as it is
-    return ladderLaneRun<CopiesSpan, CopiesSpan & { alone: AloneRun }>({
+    return ladderLaneRun<CopiesSpan, LadderEnd>({
         input: () => ladderSeamInput(under, windows, window_cycle, layout, 4 * window_cycles, logger, { window_cycles: end_counts, stop_at: null }),
         window_cycles: end_counts,
         // a config's output belt: its hands done by the end's tick, from the core's `copies` member (run-backend.ts `ladderCoreCalls`)
         spanOf: (made, last_tick, output_belt, output_lines) => ({ run: copiesViewOf(under, layout, made, last_tick, window_cycle_ticks, output_belt, output_lines), last_tick }),
         fourOf: taken => {
             const alone = aloneOf();
-            return { ...shortfallsViewOf(under, lanes, layout, alone, windows, window_cycle_ticks, 4 * window_cycles, taken, for_log), alone };
+            return { ...shortfallsViewOf(under, lanes, layout, alone, windows, window_cycle_ticks, 4 * window_cycles, taken, for_log), alone,
+                whole: copiesViewOf(under, layout, taken.made, taken.last_tick, window_cycle_ticks, taken.output_belt, taken.output_lines) };
         },
     }, judge);
 }
@@ -679,17 +689,6 @@ export function rateBehind(run: RunOfCopies, rates: TargetRates): BehindTarget[]
     }
     return [...each.filter(it => it.kind === "machine"),
         ...[...outputs].map(([copy, it]): BehindTarget => ({ copy, kind: "output_inserter", id: it.id, made: it.made, target: it.target, behind: (it.target - it.made) / it.hand }))];
-}
-
-
-
-/**
- * The machines and output inserters whose behind side grew from `before` to `after` by more than the grain, and that are
- * behind by more than the grain in `after`: the behind side only, so a machine that runs ahead as its stock fills never counts
- */
-export function growing(before: readonly BehindTarget[], after: readonly BehindTarget[]): BehindTarget[] {
-    const was = new Map(before.map(it => [behindKey(it), it.behind] as const));
-    return after.filter(it => it.behind > RATE_GRAIN && it.behind - (was.get(behindKey(it)) ?? 0) > RATE_GRAIN);
 }
 
 
