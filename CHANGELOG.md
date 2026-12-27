@@ -11,6 +11,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+### Fixed
+- simulation: stacks dropped close together on some output belts spread out again, as in the game
+
 ## [0.35.0] - 2026-12-24
 
 ### Added
