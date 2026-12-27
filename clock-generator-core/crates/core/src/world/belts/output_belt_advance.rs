@@ -215,6 +215,7 @@ impl Shift {
 impl OutputBelt {
     pub(crate) fn advance_to(&mut self, tick: i64) {
         assert!(tick >= self.done, "The output belt cannot move backwards in time");
+        self.look_at_all_lanes_once();
         let mut shift = None;
         while self.done < tick {
             #[cfg(test)]
@@ -234,7 +235,7 @@ impl OutputBelt {
                 let line = &self.lines[l];
                 line.end == End::Opening
                     || (line.end == End::Loader && line.stacks.first().is_some_and(|s| s.position < LOADER_TAKE_POSITION + 2 * STEP))
-            }) {
+            }) && !self.walks_by_tick() {
                 let shift = shift.get_or_insert_with(|| Shift::new(self.lines.len()));
                 let span = shift.plan(self, tick - self.done);
                 if span > 1 {

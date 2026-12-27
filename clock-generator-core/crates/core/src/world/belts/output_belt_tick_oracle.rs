@@ -5,6 +5,7 @@ use super::*;
 impl OutputBelt {
     pub(super) fn advance_tick_oracle(&mut self, tick: i64) {
         assert!(tick >= self.done, "The output belt cannot move backwards in time");
+        self.look_at_all_lanes_once();
         while self.done < tick {
             self.oracle_tick();
             self.done += 1;
@@ -18,6 +19,7 @@ impl OutputBelt {
         for (line, end) in std::mem::take(&mut self.ends.pending) {
             let l = &mut self.lines[line];
             l.end = if end == End::Loader && l.end == End::Shut { End::Opening } else { end };
+            self.note_near(line);
         }
         self.ends.pending = std::mem::take(&mut self.ends.cuts);
         let put = std::mem::take(&mut self.put);
@@ -36,10 +38,17 @@ impl OutputBelt {
                 self.hands.evidence.as_mut().expect("recorded").stack_of.insert(id, owner);
             }
             insert(&mut self.lines[line], JoinStack { id, position });
+            self.note_put(line);
         }
+        let mut moved = false;
         for k in 0..self.order.len() {
             let line = self.order[k];
-            self.oracle_move_line(line);
+            if self.lines[line].feeds.is_none() {
+                moved = self.move_close_path(line);
+            }
+            if !moved {
+                self.oracle_move_line(line);
+            }
         }
         self.closing.clear();
         self.trace_new_holds();

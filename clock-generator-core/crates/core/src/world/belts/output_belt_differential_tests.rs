@@ -102,9 +102,15 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
         };
     }
     let drops: Vec<_> = lines.iter().enumerate().map(|(l, line)| (l as i64, l, rng.below(line.length))).collect();
+    let splits = lines.iter().enumerate().map(|(l, line)| {
+        let mut places: Vec<_> = (0..rng.below(4)).map(|_| GAP + rng.below(900)).collect();
+        places.sort_unstable();
+        places.dedup();
+        (line.splitter_input.is_none() && l % 5 != 4).then_some(places)
+    }).collect();
     let mut belt = OutputBelt {
         closing: vec![], done: 0, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops,
-        ends: Ends { loaders, ..Ends::default() }, hands: Default::default(),
+        ends: Ends { loaders, splits, ..Ends::default() }, hands: Default::default(),
     };
     let named: Vec<_> = (0..belt.drops.len()).map(|l| (l, 10 + l as u64, l as i64)).collect();
     for &(l, _, _) in &named {

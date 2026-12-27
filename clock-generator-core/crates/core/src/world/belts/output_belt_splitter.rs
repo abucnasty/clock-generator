@@ -1,4 +1,4 @@
-//! A splitter with priorities (join-model.ts `handOver`, `leftForOther`, `cutBefore`; recorded in
+//! A splitter with priorities (join-model.ts `handOver`, `leftForOther`, `cutsBefore`; recorded in
 //! clock-generator/tests/game/mechanics/splitter): which output a head goes onto, when it waits at 0 although the other
 //! output has room, and which stacks behind it count for that.
 
@@ -65,13 +65,18 @@ fn tiles_to_cut(by: Touch, entrance: bool, touched: i64, behind: &[i64]) -> usiz
     }
 }
 
-/// join-model.ts `cutBefore`: where the stacks before a splitter's input line stop to count for its head, in that line's
+/// join-model.ts `cutsBefore`: where the stacks before a splitter's input line stop to count for its head, in that line's
 /// positions. Each side load and each inserter's drop cuts the lane `tiles_to_cut` tiles nearer to the splitter; the nearest cut
 /// holds. From the lane's start on, a drop that lies before the cut of an earlier touch makes no cut of its own, nor does a side
 /// load that lies before the cut of an earlier drop; on one tile the side load comes first. The game makes a cut some time after
 /// the first stack comes onto the tile, the model has it from the start. A line longer than a tile counts as straight belts,
 /// before an entrance's own half where it ends at one. `entrances`: the lines of belts that end at an underground entrance.
 pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entrances: &[(usize, EntranceEnd)], input: usize) -> i64 {
+    cuts_before(lines, drops, entrances, input).first().copied().unwrap_or(NO_CUT)
+}
+
+/// Every cut that `cut_before` finds on the lane that ends with `input`, the nearest first
+pub(crate) fn cuts_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entrances: &[(usize, EntranceEnd)], input: usize) -> Vec<i64> {
     // the downstream edges of the tiles from the input line back, and the lengths of the lines
     let (mut edges, mut behind): (Vec<i64>, Vec<i64>) = (vec![], vec![]);
     let mut touches: Vec<(Touch, i64, i64)> = vec![];
@@ -119,13 +124,14 @@ pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], entran
         pass(&mut edges, &mut behind, &mut offset, length, half);
         next = l;
     }
-    let (mut cut, mut cut_by) = (NO_CUT, Touch::SideLoad);
+    let (mut cut, mut cut_by, mut cuts) = (NO_CUT, Touch::SideLoad, vec![]);
     for (by, tile, at) in touches.into_iter().rev() {
         if at < cut && !(tile >= cut && (by == Touch::Drop || cut_by == Touch::Drop)) {
             (cut, cut_by) = (at, by);
+            cuts.insert(0, cut);
         }
     }
-    cut
+    cuts
 }
 
 impl OutputBelt {
@@ -149,6 +155,7 @@ impl OutputBelt {
             self.close_up(input, head.position, behind, left);
         }
         insert(&mut self.lines[output], JoinStack { id: head.id, position: spot });
+        self.note_put(output);
         self.note_merge(output, head.id);
         true
     }
@@ -236,7 +243,7 @@ impl OutputBelt {
     }
 
     /// The stacks on the lines before a line, front first, in its positions
-    fn stacks_before(&self, line: usize) -> impl Iterator<Item = JoinStack> + '_ {
+    pub(super) fn stacks_before(&self, line: usize) -> impl Iterator<Item = JoinStack> + '_ {
         let up = move |l: usize, offset: i64| self.lines[l].ups.first().map(|&up| (up, offset + self.lines[l].length));
         std::iter::successors(up(line, 0), move |&(l, offset)| up(l, offset))
             .flat_map(move |(l, offset)| self.lines[l].stacks.iter().map(move |s| JoinStack { id: s.id, position: s.position + offset }))

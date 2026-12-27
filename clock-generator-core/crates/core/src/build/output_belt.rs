@@ -815,7 +815,11 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
     let drops = join.drops.iter().map(|(at, line, spot)| Ok((*at, index(line)?, *spot))).collect::<Res<Vec<_>>>()?;
     let entrances = join.entrances.iter().map(|(id, end)| Ok((index(id)?, *end))).collect::<Res<Vec<_>>>()?;
     let loaders = join.infinite_end_lines.iter().map(|id| index(id)).collect::<Res<Vec<_>>>()?;
-    let ends = crate::output_belt::Ends { loaders: loaders.clone(), ..Default::default() };
+    // near stacks at a splitter are not recorded: a lane that ends there has no known places
+    let splits = (0..lines.len())
+        .map(|l| (lines[l].feeds.is_none() && lines[l].splitter_input.is_none()).then(|| crate::output_belt::cuts_before(&lines, &drops, &entrances, l)))
+        .collect();
+    let ends = crate::output_belt::Ends { loaders: loaders.clone(), splits, ..Default::default() };
     for l in 0..lines.len() {
         if lines[l].splitter_input.is_some() {
             lines[l].cut = crate::output_belt::cut_before(&lines, &drops, &entrances, l);

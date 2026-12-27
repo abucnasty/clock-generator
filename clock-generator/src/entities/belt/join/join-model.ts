@@ -1,3 +1,4 @@
+import { hasNearStacks, LaneFront, movedLane } from "./close-stacks";
 import {
     CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, GAP, LOADER_TAKE_POSITION, ReceivingEntity, SIDE_LOAD_POINT, SideLoadLane, SPLITTER_LANE_LENGTH, STEP,
     STRAIGHT_LINE_LENGTH, UNDERGROUND_END_LINE_LENGTH,
@@ -57,7 +58,7 @@ export interface JoinLayout {
     side_loads?: SideLoad[];
     splitters?: JoinSplitter[];
     /**
-     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutBefore`).
+     * Where inserters put stacks down, as the distance to the line's end: a drop cuts the lane before a splitter (`cutsBefore`).
      */
     drops?: { line: string; spot: number }[];
 }
@@ -98,7 +99,7 @@ interface Stack {
 interface SplitterInput {
     splitter: Splitter;
     lane: 0 | 1;
-    /** Only stacks nearer to this line's end than this count for its head (`cutBefore`); Infinity where all do */
+    /** Only stacks nearer to this line's end than this count for its head (`cutsBefore`); Infinity where all do */
     cut: number;
 }
 
@@ -176,6 +177,11 @@ export class JoinModel {
     private next_id = 1;
     /** How far a stack goes in this tick, by its id: those that closed up behind a splitter's head and go on with it */
     private readonly closing = new Map<number, number>();
+    /**
+     * The places from a lane's end that cut it into pieces, by its last line. A lane that is not in it moves line by line: one that
+     * ends at a splitter, since no recording shows near stacks behind a head that waits there.
+     */
+    private readonly pieces = new Map<Line, number[]>();
 
     constructor(layout: JoinLayout) {
         for (const spec of layout.lines) {
@@ -212,7 +218,8 @@ export class JoinModel {
             if (line.side) line.side.receiver.senders.push(line);
         }
         this.order = this.movementOrder(splitters);
-        for (const splitter of splitters) for (const line of Object.values(splitter.inputs).flat()) line.splitter_input!.cut = this.cutBefore(line, layout.drops ?? []);
+        for (const splitter of splitters) for (const line of Object.values(splitter.inputs).flat()) line.splitter_input!.cut = this.cutsBefore(line, layout.drops ?? [])[0] ?? Infinity;
+        for (const line of this.order) if (!line.feeds && !line.splitter_input) this.pieces.set(line, this.cutsBefore(line, layout.drops ?? []));
     }
 
     /**
@@ -240,7 +247,7 @@ export class JoinModel {
             }
         }
         if (put_ons.length === 0) {
-            for (const line of this.order) this.move(line);
+            this.moveAll();
             if (opened) this.takeAtOpenings();
             return [];
         }
@@ -253,7 +260,7 @@ export class JoinModel {
             }
         };
         put("before-movement");
-        for (const line of this.order) this.move(line);
+        this.moveAll();
         put("after-movement");
         if (opened) this.takeAtOpenings();
         return put_ons.map(put_on => ids.get(put_on)!);
@@ -354,6 +361,46 @@ export class JoinModel {
         const missing = [...this.lines.values()].filter(line => !seen.has(line));
         if (missing.length) throw new Error(`lines ${missing.map(line => line.id).join(", ")} are reached from no end`);
         return order;
+    }
+
+    /** The lines of a lane stand one after the other in the order, its last line first */
+    private moveAll(): void {
+        let moved = false;
+        for (const line of this.order) {
+            if (!line.feeds) moved = this.moveNearStacks(line);
+            if (!moved) this.move(line);
+        }
+    }
+
+    /** Moves the lane that ends with line `last` as a whole, where a piece of it has two stacks nearer than GAP; else false */
+    private moveNearStacks(last: Line): boolean {
+        const cuts = this.pieces.get(last);
+        if (!cuts) return false;
+        const lane: Line[] = [];
+        for (let line: Line | undefined = last; line; line = line.ups[0]) {
+            // a lane with two lines before one, or that leads back onto itself, moves line by line
+            if (line.ups.length > 1 || line === last.side?.receiver) return false;
+            lane.push(line);
+        }
+        const stacks: Stack[] = [];
+        let offset = 0;
+        for (const line of lane) {
+            for (const stack of line.stacks) stacks.push({ id: stack.id, position: stack.position + offset });
+            offset += line.length;
+        }
+        const places = stacks.map(stack => stack.position);
+        if (!hasNearStacks(places, cuts) || places[0] < 0) return false;
+        const front: LaneFront = last.end === "loader" ? "free" : last.side && places[0] < STEP && this.land(last, stacks[0]) ? "leaves" : "stops";
+        if (front === "leaves") stacks.shift();
+        movedLane(places, front, cuts).forEach((position, index) => { stacks[index].position = position; });
+        const kept = last.end === "loader" ? stacks.filter(stack => stack.position >= LOADER_TAKE_POSITION) : stacks;
+        let start = 0;
+        lane.forEach((line, index) => {
+            const from = start, to = index === lane.length - 1 ? Infinity : start + line.length;
+            line.stacks = kept.filter(({ position }) => position >= from && position < to).map(({ id, position }) => ({ id, position: position - from }));
+            start = to;
+        });
+        return true;
     }
 
     /**
@@ -494,7 +541,7 @@ export class JoinModel {
      *   does so with a near stack on the other input too is not measured.
      * - The front stack of the other input lets the head go when its way to its line's end and the room behind the last stack
      *   on `full` are together at most STEP + GAP.
-     * - Else the stacks behind the head up to the cut (`cutBefore`) count. With the nearest one GAP behind, the head goes. If
+     * - Else the stacks behind the head up to the cut (`cutsBefore`) count. With the nearest one GAP behind, the head goes. If
      *   not, they first close up to GAP, the nearest gap first, and that takes from the head's step; those that closed up go
      *   on with the head by what is left (`closing`: how far each goes, by its id). With none up to a cut the head waits; with none and no cut it goes.
      */
@@ -542,7 +589,8 @@ export class JoinModel {
     }
 
     /**
-     * Where the stacks before a splitter's input line stop to count for its head, in that line's positions. Each side load and
+     * Where the game cuts the lane that ends with line `input`, in that line's positions, the nearest cut first. The stacks before a
+     * splitter's input line stop to count for its head at the nearest one. Each side load and
      * each inserter's drop cuts the lane `tilesToCut` tiles nearer to the splitter; the nearest cut holds, and there is none
      * where fewer tiles are left. From the lane's start on, a drop that lies before the cut of an earlier touch makes no cut of
      * its own, nor does a side load that lies before the cut of an earlier drop; on one tile the side load comes first.
@@ -551,7 +599,7 @@ export class JoinModel {
      * keeps the cut. A line longer than a tile counts as straight belts, before an entrance's own half where it ends at one.
      * Recorded: tests/game/mechanics/splitter/cut-places.test.ts; what is not: README.md there.
      */
-    private cutBefore(input: Line, drops: NonNullable<JoinLayout["drops"]>): number {
+    private cutsBefore(input: Line, drops: NonNullable<JoinLayout["drops"]>): number[] {
         /** The downstream edges of the tiles from the input line back */
         const edges: number[] = [];
         /** The lengths of the lines behind the one looked at, the nearest to it first */
@@ -583,11 +631,14 @@ export class JoinModel {
             if (line.senders.length) touch("side load", line.senders.some(({ side }) => side!.point === SIDE_LOAD_POINT["underground-entrance"].upstream), offset);
             pass(length, half);
         }
+        const cuts: number[] = [];
         let cut = Infinity, cut_by: "side load" | "drop" | null = null;
         for (const touch of touches.reverse()) {
             if (touch.tile >= cut && (touch.by === "drop" || cut_by === "drop")) continue;
-            if (touch.cut < cut) ({ cut, by: cut_by } = touch);
+            if (touch.cut >= cut) continue;
+            ({ cut, by: cut_by } = touch);
+            cuts.unshift(cut);
         }
-        return cut;
+        return cuts;
     }
 }

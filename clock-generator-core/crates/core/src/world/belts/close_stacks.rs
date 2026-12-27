@@ -1,0 +1,518 @@
+//! How a lane moves that has two stacks nearer than GAP, as close-stacks.ts: the near gaps widen back to GAP, the front one first, by
+//! at most a step a tick for all of them together, even where a stack goes back for that. Recorded in
+//! clock-generator/tests/game/mechanics/belt-drop-timing (README.md, "Stacks closer than a stack's room"). The game holds a lane as
+//! several pieces where it takes drops or side loads (`cuts_before`); each piece moves on its own, its front stack up to GAP behind the
+//! last one ahead. A lane without places in `Ends::splits` moves line by line, where no stack goes back: so does one that ends at a
+//! splitter, since no recording shows near stacks behind a head that waits there.
+//! The lanes that may have a near gap stand in a list (`Ends::near`), so that every other lane costs nothing in a tick.
+
+use super::*;
+
+/// Moves the stacks of one piece of a lane by a tick, as `movedPiece` of close-stacks.ts. The front goes `step`, but not past `least`.
+///
+/// The piece falls into groups with a gap above GAP between them. While the front of a group moves, near gaps widen by at most its way:
+/// the stacks behind them fall back, up to the next such gap. Once it stands, they widen for the rest of the step, by no more than the
+/// gaps above GAP further back can still close: the stacks between go back. Without such a gap near stacks stay as they are.
+fn move_piece(stacks: &mut [JoinStack], step: i64, least: Option<i64>) {
+    // what the near gaps of the whole piece may still widen in this tick, the front one first
+    let mut widening = step;
+    // what the gaps above GAP behind the group can close
+    let mut spare: i64 = stacks.windows(2).map(|w| (w[1].position - w[0].position - GAP).max(0)).sum();
+    // the gap before the group, as it was
+    let (mut front, mut gap_ahead) = (0, 0);
+    while front < stacks.len() {
+        let mut next = front + 1;
+        while next < stacks.len() && stacks[next].position - stacks[next - 1].position <= GAP {
+            next += 1;
+        }
+        let gap_behind = if next < stacks.len() { stacks[next].position - stacks[next - 1].position } else { 0 };
+        let place = stacks[front].position;
+        let to = if front == 0 {
+            least.map_or(place - step, |least| (place - step).max(least).min(place))
+        } else {
+            spare -= gap_ahead - GAP;
+            (place - step).max(stacks[front - 1].position + GAP)
+        };
+        // a group behind one that goes back can be pushed back too
+        let (way, back) = ((place - to).max(0), (to - place).max(0));
+        let while_moving = widening.min(way);
+        let once_standing = (widening - while_moving).min(step - way).min((spare - while_moving - back).max(0));
+        let mut left = while_moving + once_standing;
+        let mut before = place;
+        stacks[front].position = to;
+        for i in front + 1..next {
+            let gap = stacks[i].position - before;
+            let wider = left.min(GAP - gap);
+            left -= wider;
+            widening -= wider;
+            before = stacks[i].position;
+            stacks[i].position = stacks[i - 1].position + gap + wider;
+        }
+        (front, gap_ahead) = (next, gap_behind);
+    }
+}
+
+/// What the front of a lane does in a tick
+#[derive(Clone, Copy, PartialEq)]
+enum Front {
+    /// Nothing stops it before a loader
+    Free,
+    /// It leaves by the side load
+    Leaves,
+    /// It goes at most up to the lane's end
+    Stops,
+}
+
+/// A lane's stacks after a tick, one that leaves still the first; `places` cut the lane into pieces
+fn step_lane(stacks: &mut [JoinStack], front: Front, places: &[i64]) {
+    let end = (front != Front::Free).then_some(0);
+    let (mut ahead, mut rest) = (None, stacks);
+    if front == Front::Leaves {
+        // up to the end the piece moves as one, then the rest of the step without the front
+        let own = rest.partition_point(|s| places.first().is_none_or(|&place| s.position < place));
+        let (own, others) = rest.split_at_mut(own);
+        let way = own[0].position;
+        move_piece(own, way, end);
+        move_piece(&mut own[1..], STEP - way, end);
+        ahead = own[1..].last().map(|s| s.position);
+        rest = others;
+    }
+    for &next in places.iter().chain([&i64::MAX]) {
+        let (piece, others) = rest.split_at_mut(rest.partition_point(|s| s.position < next));
+        move_piece(piece, STEP, ahead.map(|ahead| ahead + GAP).or(end));
+        ahead = piece.last().map(|s| s.position).or(ahead);
+        rest = others;
+    }
+}
+
+/// The lists for one lane's move, kept for the next one
+#[derive(Default)]
+struct Scratch {
+    stacks: Vec<JoinStack>,
+    before: Vec<JoinStack>,
+    from: Vec<usize>,
+}
+
+std::thread_local! { static SCRATCH: std::cell::RefCell<Scratch> = std::cell::RefCell::new(Scratch::default()); }
+
+/// A lane that may have two stacks nearer than GAP
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Near {
+    /// Its last line, and where that stands in the order
+    last: usize,
+    at: usize,
+    /// The front stack with which the lane was seen to stand with no way to move but the front's; None after a put on it
+    stands: Option<i64>,
+}
+
+impl OutputBelt {
+    /// The last line of the lane of `line`
+    pub(super) fn last_line(&self, mut line: usize) -> usize {
+        while let Some(next) = self.lines[line].feeds {
+            line = next;
+        }
+        line
+    }
+
+    /// The places that cut the lane that ends with line `last` into pieces; None where they are not known
+    fn places_of(&self, last: usize) -> Option<&[i64]> {
+        self.ends.splits.get(last)?.as_deref()
+    }
+
+    /// A stack came onto `line` from outside its lane: when it stands nearer than GAP to another one, the lane goes onto the list
+    #[inline(always)]
+    pub(super) fn note_put(&mut self, line: usize) {
+        if self.near_put(line) {
+            self.note_near(line);
+        } else if !self.ends.near.is_empty() {
+            let last = self.last_line(line);
+            if let Some(near) = self.near_lane(last) {
+                near.stands = None;
+            }
+        }
+    }
+
+    /// Whether `line`, that a stack came onto, has a gap below GAP in it or to the next stack of its lane. A splitter can put a stack up
+    /// to a step past the end of its output line, where it stands until that line moves
+    #[inline(always)]
+    fn near_put(&self, line: usize) -> bool {
+        let l = &self.lines[line];
+        let (Some(first), Some(last)) = (l.stacks.first(), l.stacks.last()) else { return false };
+        !l.stacks.spaced()
+            || (first.position < GAP && self.ahead_on_path(line).is_some_and(|ahead| first.position - ahead < GAP))
+            || (last.position > l.length - GAP - STEP && self.stacks_before(line).next().is_some_and(|behind| behind.position - last.position < GAP))
+    }
+
+    fn near_lane(&mut self, last: usize) -> Option<&mut Near> {
+        self.ends.near.iter_mut().find(|near| near.last == last)
+    }
+
+    /// Where in the order the next lane of the list stands, from `from` on
+    #[inline]
+    pub(super) fn next_near(&self, from: usize) -> usize {
+        self.ends.near.iter().map(|near| near.at).filter(|&at| at >= from).min().unwrap_or(self.order.len())
+    }
+
+    /// The lane of `line` may have a near gap from now on
+    #[cold]
+    #[inline(never)]
+    pub(super) fn note_near(&mut self, line: usize) {
+        let last = self.last_line(line);
+        if let Some(near) = self.near_lane(last) {
+            near.stands = None;
+        } else if self.places_of(last).is_some() {
+            let at = self.order.iter().position(|&l| l == last).expect("a line of the order");
+            self.ends.near.push(Near { last, at, stands: None });
+        }
+    }
+
+    /// Before the first tick every lane is looked at once: a belt can be given with stacks on it
+    #[inline]
+    pub(super) fn look_at_all_lanes_once(&mut self) {
+        if !self.ends.looked {
+            self.ends.looked = true;
+            for l in 0..self.lines.len() {
+                if !self.lines[l].stacks.is_empty() {
+                    self.note_near(l);
+                }
+            }
+        }
+    }
+
+    /// The list holds every lane with a near gap
+    #[cfg(debug_assertions)]
+    pub(super) fn assert_near_lanes(&self) {
+        for &l in self.order.iter().filter(|&&l| self.lines[l].feeds.is_none()) {
+            let Some(places) = self.places_of(l) else { continue };
+            assert!(self.ends.near.iter().any(|near| near.last == l) || self.near_on_path(l, places) == NearGap::None, "lane {l} has a near gap and is not on the list");
+        }
+    }
+
+    /// The near gaps of the lane that ends with line `last`
+    fn near_on_path(&self, last: usize, places: &[i64]) -> NearGap {
+        let (mut line, mut before, mut offset, mut near) = (last, None, 0, NearGap::None);
+        loop {
+            let l = &self.lines[line];
+            // a lane with a second line in-line before it moves line by line
+            if l.ups.len() > 1 {
+                return NearGap::None;
+            }
+            if let (Some(first), Some(end)) = (l.stacks.first(), l.stacks.last()) {
+                let mut look = |ahead: Option<i64>, position: i64| {
+                    match ahead {
+                        // the lane's first stack: one past a loader's end goes back to the end when that shuts, so the next one can come near without a put
+                        None if position < 0 => near = NearGap::BetweenPieces,
+                        Some(ahead) if position - ahead < GAP => {
+                            if !places.iter().any(|&place| ahead < place && place <= position) {
+                                return true;
+                            }
+                            near = NearGap::BetweenPieces;
+                        }
+                        _ => {}
+                    }
+                    false
+                };
+                if look(before, first.position + offset) {
+                    return NearGap::InPiece;
+                }
+                if !l.stacks.spaced() {
+                    let mut ahead = first.position + offset;
+                    for stack in l.stacks.iter().skip(1) {
+                        let position = stack.position + offset;
+                        if look(Some(ahead), position) {
+                            return NearGap::InPiece;
+                        }
+                        ahead = position;
+                    }
+                }
+                before = Some(end.position + offset);
+            }
+            offset += l.length;
+            let Some(&up) = l.ups.first() else { return near };
+            line = up;
+        }
+    }
+
+    /// Whether a lane has to be walked tick by tick: a near gap that this or a later tick can widen. Where the front stands at a stop
+    /// and no gap is above GAP, nothing on the lane moves
+    pub(super) fn walks_by_tick(&self) -> bool {
+        self.ends.near.iter().any(|near| {
+            let l = near.last;
+            self.near_on_path(l, self.places_of(l).expect("a lane of the list")) != NearGap::None && !(self.lines[l].end != End::Loader && self.packed_from_front(l))
+        })
+    }
+
+    fn packed_from_front(&self, last: usize) -> bool {
+        let (mut line, mut limit, mut offset) = (last, 0, 0);
+        loop {
+            let l = &self.lines[line];
+            for stack in l.stacks.iter() {
+                if stack.position + offset > limit {
+                    return false;
+                }
+                limit = stack.position + offset + GAP;
+            }
+            offset += l.length;
+            let Some(&up) = l.ups.first() else { return true };
+            line = up;
+        }
+    }
+
+    /// Moves the lane that ends with line `last`, of the list, where a piece of it has a near gap; else false, and it moves line by line.
+    /// A lane without a near gap leaves the list: no movement makes one, only a put (`note_put`) or another end.
+    #[inline(never)]
+    pub(super) fn move_close_path(&mut self, last: usize) -> bool {
+        let front = self.lines[last].stacks.first().filter(|front| front.position == 0).map(|front| front.id);
+        match self.near_lane(last) {
+            None => return false,
+            Some(near) if front.is_some() && front == near.stands => return false,
+            _ => {}
+        }
+        let splits = std::sync::Arc::clone(&self.ends.splits);
+        let places = splits[last].as_deref().expect("a lane of the list");
+        if !self.unlike_line_by_line(last, places) {
+            return false;
+        }
+        match self.near_on_path(last, places) {
+            NearGap::InPiece => {}
+            NearGap::BetweenPieces => return false,
+            NearGap::None => {
+                self.ends.near.retain(|near| near.last != last);
+                return false;
+            }
+        }
+        // a full lane whose front cannot leave stands either way
+        let line = &self.lines[last];
+        if line.side.is_none() && line.end != End::Loader && self.packed_from_front(last) {
+            self.note_stands(last, front);
+            return false;
+        }
+        SCRATCH.with_borrow_mut(|scratch| self.move_path(last, places, scratch))
+    }
+
+    fn note_stands(&mut self, last: usize, front: Option<i64>) {
+        if let Some(near) = self.near_lane(last) {
+            near.stands = front;
+        }
+    }
+
+    /// Whether this tick can move the lane otherwise than line by line, found in one pass and without a try of the side load.
+    /// Behind a front that goes a whole step both give a stack what the one ahead goes, less what the near gap between them lacks, unless
+    /// near gaps before a wide one have used up the step for the near gaps behind it. A front at a side load goes or stays: without a
+    /// wide gap nothing behind it moves when it stays, and the rest goes a whole step when it goes.
+    fn unlike_line_by_line(&mut self, last: usize, places: &[i64]) -> bool {
+        let line = &self.lines[last];
+        let Some(front) = line.stacks.first() else { return true };
+        let free = front.position >= STEP || (line.end == End::Loader && front.position >= 0);
+        let waits = !free && front.position == 0 && line.side.is_some();
+        if !(free || waits) {
+            return true;
+        }
+        let (mut lacks, mut behind_wide, mut wide) = (0, false, false);
+        let (mut at, mut offset, mut before) = (last, 0, front.position - GAP);
+        loop {
+            let l = &self.lines[at];
+            for stack in l.stacks.iter() {
+                let position = stack.position + offset;
+                let gap = position - before;
+                before = position;
+                if gap > GAP {
+                    wide = true;
+                    behind_wide = lacks > 0;
+                } else if gap < GAP {
+                    lacks += GAP - gap;
+                    if behind_wide && lacks > STEP {
+                        return true;
+                    }
+                }
+                // it would come to the end in the same tick, as the front did
+                if waits && stack.id != front.id && position < STEP {
+                    return true;
+                }
+            }
+            offset += l.length;
+            if l.ups.len() > 1 {
+                return true;
+            }
+            let Some(&up) = l.ups.first() else { break };
+            at = up;
+        }
+        if wide && (waits || !places.is_empty()) {
+            return true;
+        }
+        if lacks == 0 {
+            self.ends.near.retain(|near| near.last != last);
+        }
+        if waits {
+            self.note_stands(last, Some(front.id));
+        }
+        #[cfg(debug_assertions)]
+        self.assert_like_line_by_line(last, places, usize::from(waits));
+        false
+    }
+
+    #[cfg(debug_assertions)]
+    fn assert_like_line_by_line(&self, last: usize, places: &[i64], gone: usize) {
+        let mut stacks: Vec<_> = self.lines[last].stacks.iter().chain(self.stacks_before(last)).collect();
+        let before: Vec<i64> = stacks.iter().map(|s| s.position).collect();
+        let line_by_line = line_by_line(&before[gone..], None);
+        step_lane(&mut stacks, if gone > 0 { Front::Leaves } else { Front::Free }, places);
+        assert!(stacks[gone..].iter().map(|s| s.position).eq(line_by_line.iter().copied()), "{before:?}, places {places:?}: {stacks:?} is not {line_by_line:?}");
+        assert!(gone == 0 || line_by_line_stands(&before), "{before:?} does not stand");
+    }
+
+    fn move_path(&mut self, last: usize, places: &[i64], Scratch { stacks, before, from }: &mut Scratch) -> bool {
+        stacks.clear();
+        from.clear();
+        let receiver = self.lines[last].side.map(|(receiver, _)| receiver);
+        let (mut line, mut offset) = (last, 0);
+        loop {
+            // a lane that leads back onto itself moves line by line
+            if receiver == Some(line) {
+                return false;
+            }
+            for s in self.lines[line].stacks.iter() {
+                stacks.push(JoinStack { position: s.position + offset, ..s });
+                from.push(line);
+            }
+            offset += self.lines[line].length;
+            let Some(&up) = self.lines[line].ups.first() else { break };
+            line = up;
+        }
+        let head = stacks[0];
+        if head.position < 0 {
+            return false;
+        }
+        before.clone_from(stacks);
+        let end = self.lines[last].end;
+        let front = if end == End::Loader {
+            Front::Free
+        } else if receiver.is_some() && head.position < STEP && self.land(last, head) {
+            Front::Leaves
+        } else if stacks.iter().enumerate().all(|(i, s)| s.position <= if i == 0 { 0 } else { stacks[i - 1].position + GAP }) {
+            // every stack stands; the movement line by line also notes the holds
+            return false;
+        } else {
+            Front::Stops
+        };
+        step_lane(stacks, front, places);
+        let mut gone = usize::from(front == Front::Leaves);
+        while end == End::Loader && gone < stacks.len() && stacks[gone].position < LOADER_TAKE_POSITION {
+            self.forget(stacks[gone].id);
+            gone += 1;
+        }
+        self.resting &= gone == 0 && stacks == before;
+        let (mut line, mut start, mut i) = (last, 0, gone);
+        loop {
+            let up = self.lines[line].ups.first().copied();
+            let end = if up.is_some() { start + self.lines[line].length } else { i64::MAX };
+            let first = i;
+            while i < stacks.len() && stacks[i].position < end {
+                let s = stacks[i];
+                if s.position > before[i].position - STEP {
+                    if from[i] == line { self.note_hold(line, s.id) } else { self.note_slow(s.id) }
+                }
+                i += 1;
+            }
+            self.lines[line].stacks.write_over(stacks[first..i].iter().map(|s| JoinStack { position: s.position - start, ..*s }));
+            start = end;
+            let Some(up) = up else { break };
+            line = up;
+        }
+        true
+    }
+
+    /// Whether a drop waits for a stack that stands within GAP of the end of its way on, line `last`: at a dead end and a splitter always;
+    /// at a side load only while the receiving lane is empty, on a lane that widens near gaps. Recorded beside a receiving lane that had
+    /// never held a stack; what one does that has run empty again is not recorded.
+    pub(super) fn waits_near_end(&self, last: usize) -> bool {
+        let Some((receiver, _)) = self.lines[last].side else { return true };
+        if self.places_of(last).is_none() {
+            return true;
+        }
+        let mut at = self.last_line(receiver);
+        loop {
+            if !self.lines[at].stacks.is_empty() || self.put.iter().any(|p| p.0 == at) {
+                return false;
+            }
+            let Some(&up) = self.lines[at].ups.first() else { return true };
+            at = up;
+        }
+    }
+}
+
+/// Where a lane has a gap below GAP
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum NearGap {
+    None,
+    /// Only between two pieces, or one can come without a put
+    BetweenPieces,
+    InPiece,
+}
+
+/// Every stack goes a step, or up to GAP behind the one ahead, never back
+#[cfg(debug_assertions)]
+fn line_by_line(places: &[i64], mut limit: Option<i64>) -> Vec<i64> {
+    places.iter().map(|&place| {
+        let to = limit.map_or(place - STEP, |limit| place.min((place - STEP).max(limit)));
+        limit = Some(to + GAP);
+        to
+    }).collect()
+}
+
+#[cfg(debug_assertions)]
+fn line_by_line_stands(places: &[i64]) -> bool {
+    line_by_line(places, Some(0)) == places
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn after(places: &[i64], front: Front, cuts: &[i64]) -> Vec<i64> {
+        let mut stacks: Vec<_> = places.iter().enumerate().map(|(i, &position)| JoinStack { id: i as i64, position }).collect();
+        step_lane(&mut stacks, front, cuts);
+        stacks[usize::from(front == Front::Leaves)..].iter().map(|s| s.position).collect()
+    }
+
+    /// The rule of clock-generator/tests/game/mechanics/belt-drop-timing/lane.ts (`movedAtEnd`), which its tests hold against the recordings
+    #[test]
+    fn near_stacks_widen_behind_a_front_that_leaves_or_stops() {
+        assert_eq!(after(&[21, 53], Front::Leaves, &[]), [42]);
+        assert_eq!(after(&[21, 53], Front::Stops, &[]), [0, 53]);
+        assert_eq!(after(&[0, 53, 200], Front::Stops, &[]), [0, 64, 168]);
+        // no gap is above GAP, so nothing moves
+        assert_eq!(after(&[0, 53, 100], Front::Stops, &[]), [0, 53, 100]);
+        assert_eq!(after(&[100, 140, 300], Front::Free, &[]), [68, 132, 268]);
+    }
+
+    /// Recorded on turbo belts that the game held as one line: more than one gap above GAP closes for the near one before them
+    #[test]
+    fn every_wide_gap_further_back_can_pay_for_a_near_one() {
+        assert_eq!(after(&[0, 64, 113, 178, 564], Front::Stops, &[]), [0, 64, 128, 192, 532]);
+        assert_eq!(after(&[0, 64, 128, 192, 230, 305, 682, 754], Front::Stops, &[]), [0, 64, 128, 192, 256, 320, 650, 722]);
+        assert_eq!(after(&[0, 64, 128, 192, 201, 287, 522], Front::Stops, &[]), [0, 64, 128, 192, 233, 297, 490]);
+    }
+
+    /// No more than the gaps further back close
+    #[test]
+    fn a_near_gap_widens_by_what_closes() {
+        assert_eq!(after(&[0, 66, 107], Front::Stops, &[]), [0, 64, 107]);
+        assert_eq!(after(&[0, 40, 120], Front::Stops, &[]), [0, 56, 120]);
+    }
+
+    #[test]
+    fn near_stacks_widen_only_within_a_piece() {
+        assert_eq!(after(&[0, 53, 200], Front::Stops, &[40]), [0, 53, 168]);
+        assert_eq!(after(&[200, 240, 400], Front::Stops, &[220]), [168, 232, 368]);
+    }
+
+    /// No stack before the first place: the next piece goes as the front one
+    #[test]
+    fn a_lane_whose_first_piece_is_empty_moves() {
+        for front in [Front::Free, Front::Stops] {
+            assert_eq!(after(&[], front, &[128]), [0; 0]);
+            assert_eq!(after(&[200, 240], front, &[128]), [168, 232]);
+        }
+    }
+}

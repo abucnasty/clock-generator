@@ -44,7 +44,10 @@ pub use stacks::LineStacks;
 
 #[path = "output_belt_splitter.rs"]
 mod splitter;
-pub(crate) use splitter::{cut_before, EntranceEnd, NO_CUT};
+pub(crate) use splitter::{cut_before, cuts_before, EntranceEnd, NO_CUT};
+
+#[path = "close_stacks.rs"]
+mod close_stacks;
 
 /// A line of the model (join-model.ts `Line`), its links as indices into the lines
 #[derive(Debug, Clone)]
@@ -114,6 +117,12 @@ pub struct Ends {
     pub item: Option<usize>,
     /// Original line index to path and half-open interval, for records and keys.
     pub(crate) sections: Vec<(usize, i64, i64)>,
+    /// By the index of a lane's last line, the places from its end that cut the lane into pieces (close_stacks.rs). None, or no entry: not known
+    pub(crate) splits: std::sync::Arc<[Option<Vec<i64>>]>,
+    /// The lanes that may have two stacks nearer than GAP; every other lane with known places has none
+    pub(crate) near: Vec<close_stacks::Near>,
+    /// Whether `near` stands: false until the first tick
+    pub(crate) looked: bool,
 }
 
 /// join-model.ts `land`'s rule: where a side loader's stack, `head` along its line, lands on the receiving lane among the
@@ -200,10 +209,12 @@ impl OutputBelt {
         for (line, end) in std::mem::take(&mut self.ends.pending) {
             let l = &mut self.lines[line];
             l.end = if end == End::Loader && l.end == End::Shut { End::Opening } else { end };
+            self.note_near(line);
         }
         self.ends.pending = std::mem::take(&mut self.ends.cuts);
         self.begin_movement(1);
-        for (k, (line, position)) in self.put.drain(..).enumerate() {
+        for k in 0..self.put.len() {
+            let (line, position) = self.put[k];
             assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
             let id = self.next_id;
             self.next_id += 1;
@@ -213,14 +224,22 @@ impl OutputBelt {
                 }
             }
             insert(&mut self.lines[line], JoinStack { id, position });
+            self.note_put(line);
         }
+        self.put.clear();
         if let Some(e) = self.hands.evidence.as_mut() {
             e.put_owner.clear();
         }
+        #[cfg(debug_assertions)]
+        self.assert_near_lanes();
 
         self.resting = true;
-        for k in 0..self.order.len() {
-            self.move_event_line(self.order[k]);
+        if self.ends.near.is_empty() {
+            for k in 0..self.order.len() {
+                self.move_event_line(self.order[k]);
+            }
+        } else {
+            self.move_beside_near_lanes();
         }
         self.closing.clear();
         self.trace_new_holds();
@@ -248,6 +267,29 @@ impl OutputBelt {
         }
     }
 
+    /// The movement of a tick with lanes on the list of those that may have near stacks
+    #[inline(never)]
+    fn move_beside_near_lanes(&mut self) {
+        // a lane's lines stand one after the other in the order, its last line first
+        let (mut k, mut near) = (0, self.next_near(0));
+        while k < self.order.len() {
+            if k == near {
+                if self.move_close_path(self.order[k]) {
+                    k += 1;
+                    while self.order.get(k).is_some_and(|&l| self.lines[l].feeds.is_some()) {
+                        k += 1;
+                    }
+                    near = self.next_near(k);
+                    continue;
+                }
+                near = self.next_near(k + 1);
+            }
+            self.move_event_line(self.order[k]);
+            k += 1;
+        }
+    }
+
+    #[inline(always)]
     fn move_event_line(&mut self, l: usize) {
         let line = &self.lines[l];
         let Some(head) = line.stacks.first() else { return };
@@ -394,6 +436,7 @@ impl OutputBelt {
             line = self.lines[line].ups[0];
         }
         insert(&mut self.lines[line], JoinStack { id: stack.id, position: spot });
+        self.note_put(line);
         self.note_merge(line, stack.id);
         true
     }
@@ -472,9 +515,12 @@ impl OutputBelt {
             let (floor, holds) = self.start_of_way(line);
             if landing < floor || (holds && landing - STEP < floor) {
                 if positions.iter().any(|&position| position < floor + GAP) {
-                    return None;
+                    if landing < floor || self.waits_near_end(self.last_line(line)) {
+                        return None;
+                    }
+                } else {
+                    landing = landing.max(floor);
                 }
-                landing = landing.max(floor);
             }
         }
         let mut l = line;

@@ -19,7 +19,7 @@ interface TouchedLane {
 
 /**
  * Where drops and side loads cut a lane in the recordings of belt-drop-timing, and where the join model cuts it before a
- * splitter (`cutBefore`). Nearly all of those lanes have no splitter: they run into a sink, a loader or another belt. The model
+ * splitter (`cutsBefore`). Nearly all of those lanes have no splitter: they run into a sink, a loader or another belt. The model
  * gets the same lane with a splitter's input line after its last belt. That takes for granted that the place depends on the
  * pieces near the drop and the side load, not on what the lane runs into.
  */

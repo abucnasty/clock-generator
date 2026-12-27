@@ -110,6 +110,14 @@ impl LineStacks {
         true
     }
 
+    /// Other stacks in the place of all of these, in their order
+    pub(super) fn write_over(&mut self, stacks: impl Iterator<Item = JoinStack>) {
+        self.entries.clear();
+        self.entries.extend(stacks);
+        self.travel = 0;
+        self.crowded = self.entries.windows(2).any(|w| w[1].position - w[0].position < GAP);
+    }
+
     pub(super) fn into_vec(mut self) -> Vec<JoinStack> {
         if self.travel != 0 {
             for stack in &mut self.entries {
