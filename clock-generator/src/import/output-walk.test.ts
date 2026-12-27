@@ -8,6 +8,7 @@ import path from "path";
 import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { OutputLines, OutputLinesGraph } from "../config/output-lines";
+import { OUTPUT_LINE_ADVISORY_COPY, outputLineFallbackFact } from "../config/output-line-advisories";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
@@ -40,6 +41,9 @@ function build(blueprint: Blueprint, inputs: ImportInputs = IRON): ImportBuild {
 /** The section of a build, read as the import gives it (no field before the walk) */
 const section = (b: ImportBuild): OutputLines | null => (b as unknown as { output_lines?: OutputLines | null }).output_lines ?? null;
 const fallbacksOf = (b: ImportBuild) => section(b)?.fallbacks ?? [];
+/** The titles of the advisories that the fallbacks of a build give */
+const advisoryTitles = (b: ImportBuild) => [...new Set(fallbacksOf(b).map((f) => outputLineFallbackFact(f).kind))]
+    .map((kind) => kind === null ? null : OUTPUT_LINE_ADVISORY_COPY[kind].title);
 
 /** A copy of a blueprint with its entities changed */
 function edited(blueprint: Blueprint, label: string, change: (entities: Entity[]) => Entity[]): Blueprint {
@@ -78,6 +82,17 @@ describe("the walk of the output lines (supported fixtures)", () => {
         const b = build(straight);
         expect(section(b)).toBeNull();
         expect(b.notes.some((n) => n.code === "drop:side-loaded")).toBe(false);
+    });
+
+    it("puts a drop in line onto a straight belt from upstream at the recorded spot, 77 from the end of the tile's lane", () => {
+        const b = build(edited(fixture("a"), "an in-line drop onto the main belt", (es) => added(es, [
+            { name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12 }, ironChest(-1.5, 0.5),
+        ])));
+        expect(fallbacksOf(b)).toEqual([]);
+        expect((section(b) as OutputLinesGraph).drops).toEqual([
+            { inserter: 1, copy: 1, entity: 8, line: "6/1", spot: 128 },
+            { inserter: 2, copy: 1, entity: 10, line: "1/2", spot: 77 },
+        ]);
     });
 
     it("triggers on a lone exit whose passing lane a target drop reaches (fixture d)", () => {
@@ -157,11 +172,21 @@ describe("component fallbacks", () => {
         expectFallback(build(two), "splitter-several", [1], "Only one splitter on a line is modelled there; this line has 2 splitters.");
     });
 
-    it("falls back for a drop with no rule: in line onto a straight belt", () => {
-        const b = build(edited(fixture("a"), "an in-line drop onto the main belt", (es) => added(es, [
-            { name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12 }, ironChest(-1.5, 0.5),
+    it("falls back for a drop onto a splitter, with the cause of a splitter or loader drop", () => {
+        const b = build(prioritised("a drop onto the splitter", (es) => added(es, [
+            { name: "stack-inserter", position: { x: 3.5, y: 2.5 }, direction: 8 }, ironChest(3.5, 3.5),
         ])));
-        expectFallback(b, "drop-no-rule", [1, 2], "An inserter of this line drops in line onto a straight belt from upstream, and such a drop has no measured spot.");
+        expectFallback(b, "drop-no-rule", [1, 2, 3, 4], "An inserter of this line drops onto a splitter; that is not modelled.");
+        expect(fallbacksOf(b).map((f) => f.cause)).toEqual(Array(4).fill("splitter-or-loader-drop"));
+        expect(advisoryTitles(b)).toEqual(["These drops land on a splitter or a loader"]);
+    });
+
+    it("falls back for a drop onto a loader: the import reads no lane there, so the drop is another feed of the line", () => {
+        const b = build(edited(fixture("a"), "a drop onto the loader", (es) => added(es, [
+            { name: "stack-inserter", position: { x: 3.5, y: 1.5 }, direction: 8 }, ironChest(3.5, 2.5),
+        ])));
+        expectFallback(b, "other-feed", [1], "An inserter that the site leaves out drops onto this line; that is not modelled.");
+        expect(advisoryTitles(b)).toEqual(["Another source feeds these output belts"]);
     });
 
     it("falls back for a loader end that does not void, and for a filtered loader", () => {

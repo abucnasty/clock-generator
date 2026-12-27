@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BETWEEN_FIELDS } from "./between-fields";
+import { CurveDropTileSchema, DropTileSchema, type CurveDropTile, type DropTile } from "./drop-tile";
 import { withoutOutletWords } from "./infinite-end";
 import { strictObject } from "./zod-issues";
 
@@ -68,18 +69,8 @@ const SideBeltSchema = strictObject({
         + "and the tiles between its ends for an underground pair. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2."),
     left_curves: CurvesSchema().optional().describe("The left curves of the side belt after its drop tile."),
     right_curves: CurvesSchema().optional().describe("The right curves of the side belt after its drop tile."),
+    drop_tile: CurveDropTileSchema.optional().describe("The belt curve that the output inserter drops onto. Leave it out where the drop tile is a straight belt."),
 });
-
-const DropTileSchema = strictObject({
-    underground: z.enum(["entrance", "exit"]).describe("The underground belt entity the output inserter drops onto: entrance or exit."),
-    inserter: z.enum(["beside", "upstream", "downstream"]).describe("Where the output inserter stands: beside the entity, or in line with the belt, "
-        + "upstream or downstream of it."),
-    tunnel_tiles: z.number().int().nonnegative().optional().describe("The tiles between the underground entrance and its exit, 0 where they stand next to each other. "
-        + "With 2 tiles or more, a hand that drops from beside or from upstream onto an empty lane puts its first four stacks down after 0, 1, 3 and 5 ticks. "
-        + "With fewer tiles, or without this value, the ticks are 0, 1, 2 and 4."),
-});
-/** The underground end that an output inserter drops onto, where the inserter stands, and the length of an entrance's tunnel */
-export type DropTile = z.infer<typeof DropTileSchema>;
 
 const PointSchema = strictObject({
     tiles: z.number().int().positive().optional().describe("The steps from the previous point to this point. "
@@ -102,9 +93,8 @@ const PointSchema = strictObject({
         + "side-straight (a straight belt), side-entrance (an underground entrance) or side-exit (an underground exit)."),
     drop: z.number().int().positive().describe("The copy, from 1, with the output inserter that drops onto this point. "
         + "Where a copy has k output inserters, number (c - 1) k + j is the j-th of them in the config of copy c.").optional(),
-    drop_tile: DropTileSchema.optional().describe("With `drop`: the underground entrance or exit that the output inserter drops onto, where the drop tile is not a straight belt. "
-        + "An inserter in line with the belt puts its stacks down past the middle of the tile, and an underground entrance or exit carries them on its own half only, "
-        + "so the drop lands elsewhere on the tile than on a straight belt."),
+    drop_tile: DropTileSchema.optional().describe("With `drop`: the tile that the output inserter drops onto, where it is not a straight belt beside the inserter. "
+        + "It is an underground entrance or exit, a belt curve, or a straight belt in line with the inserter."),
     splitter_input: LaneSchema("The splitter's input that this stretch ends in").optional(),
     splitter_output: LaneSchema("The splitter's output that this stretch starts at").optional(),
     lane_end: withoutOutletWords(strictObject({
@@ -196,6 +186,9 @@ function runLength(tiles: number, left: number, right: number): Lanes {
     };
 }
 const plus = (a: Lanes, b: Lanes): Lanes => ({ left: a.left + b.left, right: a.right + b.right });
+/** The length of each lane of a drop tile: a curve's lanes where it is a curve, else a straight tile's */
+const dropTileLanes = (tile: DropTile | undefined): Lanes => tile !== undefined && "curve" in tile
+    ? runLength(1, tile.curve === "left" ? 1 : 0, tile.curve === "right" ? 1 : 0) : runLength(1, 0, 0);
 
 export interface StretchPlace {
     /** "side load of copy 3", "drop of copy 5", "side load of stretch 1", "the splitter's left output" */
@@ -243,27 +236,30 @@ export interface SideLoadGeometry {
 }
 
 export interface OutputBeltGeometry {
-    /** The side belt of `side_belt`: the end of its drop tile and of its last tile, on each lane, from the start of its drop tile */
-    side_belt?: { lane: BeltLane; drop_tile_end: number; line_end: Lanes };
+    /**
+     * The side belt of `side_belt`: the end of its drop tile on the lane of the drop, and of its last tile on each lane, from the start of
+     * its drop tile; the curve that is its drop tile
+     */
+    side_belt?: { lane: BeltLane; drop_tile_end: number; line_end: Lanes; drop_tile?: CurveDropTile };
     /** The side belt of each output inserter that side-loads, by its number: that of its entry in `side_belts`, else `side_belt` */
-    side_belts: { number: number; lane: BeltLane; drop_tile_end: number; line_end: Lanes }[];
+    side_belts: { number: number; lane: BeltLane; drop_tile_end: number; line_end: Lanes; drop_tile?: CurveDropTile }[];
     /** The groups of stretches, each with the stretch that holds its infinite end; one group of all stretches where none is stated */
     groups: { group: number; stretches: number[]; infinite_end_stretch?: number }[];
     stretches: StretchGeometry[];
     lines: LaneLine[];
     side_loads: SideLoadGeometry[];
-    /** Each drop onto a stretch, with the line that ends at the end of the drop's tile, and the underground end it is on, if it is */
+    /** Each drop onto a stretch, with the line that ends at the end of the drop's tile, and its tile where that is not a straight belt beside it */
     drops: { copy: number; stretch: number; lane: BeltLane; tile: number; end_at: Lanes; line?: string; drop_tile?: DropTile }[];
     splitter?: { input_priority: BeltLane; output_priority: BeltLane; inputs: { side: BeltLane; stretch: number }[]; outputs: { side: BeltLane; stretch: number }[] };
     /** The infinite end, with the line of each lane that ends at it */
     infinite_ends: { stretch: number; tile: number; end_at: Lanes; lines?: Record<BeltLane, string> }[];
 }
 
-/** The length of a stretch's first tile, which its first point is on */
-function firstTile(point: Point): number {
-    if (point.splitter_output !== undefined) return 0; // the splitter's output line is the splitter's
-    if (point.side_load !== undefined && point.layout === "side-exit") return LONE_EXIT_LANE;
-    return STRAIGHT_TILE;
+/** The length of each lane of a stretch's first tile, which its first point is on */
+function firstTile(point: Point): Lanes {
+    if (point.splitter_output !== undefined) return { left: 0, right: 0 }; // the splitter's output line is the splitter's
+    if (point.side_load !== undefined && point.layout === "side-exit") return { left: LONE_EXIT_LANE, right: LONE_EXIT_LANE };
+    return point.drop !== undefined ? dropTileLanes(point.drop_tile) : runLength(1, 0, 0);
 }
 
 /**
@@ -286,7 +282,7 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
         const places: StretchPlace[] = [];
         const first = stretch.points[0];
         let tile = 0;
-        let end_at: Lanes = { left: firstTile(first), right: firstTile(first) };
+        let end_at: Lanes = firstTile(first);
         let end: StretchGeometry["end"] = { kind: "none", tile: 0, line_end: end_at };
         stretch.points.forEach((point, at) => {
             const last = at === stretch.points.length - 1 && at > 0;
@@ -300,7 +296,9 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
                     return;
                 }
                 tile += tiles;
-                end_at = plus(end_at, plus(runLength(tiles - 1, point.left_curves ?? 0, point.right_curves ?? 0), runLength(1, 0, 0)));
+                // the point's own tile: a drop's tile can be a curve, every other point's is straight
+                const own = point.drop !== undefined ? dropTileLanes(point.drop_tile) : runLength(1, 0, 0);
+                end_at = plus(end_at, plus(runLength(tiles - 1, point.left_curves ?? 0, point.right_curves ?? 0), own));
             }
             const path = ["stretches", index, "points", at];
             if (Array.isArray(point.side_load)) {
@@ -399,8 +397,9 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
     };
 
     // the side belts: a drop tile, then the tiles to the tile each side-loads onto
-    const sideBeltEndOf = (shape: SideBeltShape): Lanes => plus(runLength(1, 0, 0), runLength(shape.tiles - 1, shape.left_curves ?? 0, shape.right_curves ?? 0));
-    const side_belt_end = belt.side_belt === undefined ? undefined : sideBeltEndOf(belt.side_belt);
+    const sideBeltEndOf = (shape: SideBeltShape): Lanes => plus(dropTileLanes(shape.drop_tile), runLength(shape.tiles - 1, shape.left_curves ?? 0, shape.right_curves ?? 0));
+    const sideBeltOfShape = (shape: SideBeltShape) => ({ lane: shape.lane, drop_tile_end: dropTileLanes(shape.drop_tile)[shape.lane],
+        line_end: sideBeltEndOf(shape), ...(shape.drop_tile !== undefined && { drop_tile: shape.drop_tile }) });
     const side_belts: OutputBeltGeometry["side_belts"] = [];
     {
         const copies = side_loads.flatMap(load => "side_belt_of_copy" in load.sender ? [load.sender.side_belt_of_copy] : []);
@@ -409,7 +408,7 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
             if (shape === undefined) continue;
             const length = sideBeltEndOf(shape);
             if (!side_belts.some(each => each.number === copy)) {
-                side_belts.push({ number: copy, lane: shape.lane, drop_tile_end: STRAIGHT_TILE, line_end: length });
+                side_belts.push({ number: copy, ...sideBeltOfShape(shape) });
             }
             const receiving = receivingLine({ side_belt_of_copy: copy })!;
             for (const lane of BELT_LANES) {
@@ -457,8 +456,7 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
         }
     }
 
-    const side_belt = belt.side_belt === undefined || side_belt_end === undefined ? undefined
-        : { lane: belt.side_belt.lane, drop_tile_end: STRAIGHT_TILE, line_end: side_belt_end };
+    const side_belt = belt.side_belt === undefined ? undefined : sideBeltOfShape(belt.side_belt);
     // the lines each join, drop and infinite end is at, by the names above
     const lastLineOf = (n: number, lane: BeltLane) => {
         const places = stretches[n - 1].places;
@@ -534,9 +532,9 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
                 shape.push({ ...BETWEEN_FIELDS, path, message: "State the `layout` of the tile that takes the side load: side-straight, side-entrance or side-exit." });
             }
             if (point.drop === undefined && point.drop_tile !== undefined) {
-                shape.push({ ...BETWEEN_FIELDS, path, message: "`drop_tile` is the underground entrance or exit a copy's output inserter drops onto: state it with `drop` only." });
+                shape.push({ ...BETWEEN_FIELDS, path, message: "`drop_tile` is the tile that a copy's output inserter drops onto. State it with `drop` or on a side belt only." });
             }
-            if (point.drop_tile?.underground === "exit" && point.drop_tile.tunnel_tiles !== undefined) {
+            if (point.drop_tile !== undefined && "underground" in point.drop_tile && point.drop_tile.underground === "exit" && point.drop_tile.tunnel_tiles !== undefined) {
                 shape.push({ ...BETWEEN_FIELDS, path, message: "`tunnel_tiles` is the number of tiles between an underground entrance and its exit: state it with an `underground` of \"entrance\" only." });
             }
             if (point.side_load === undefined && point.layout !== undefined) {

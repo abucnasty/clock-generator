@@ -412,6 +412,6 @@ fn a_second_stack_at_the_edge_does_not_go_back_on_a_lane_with_known_places() {
 
 #[test]
 fn an_exit_with_the_length_of_a_tunnel_is_refused() {
-    let tile = DropTile { underground: "exit".into(), inserter: "beside".into(), tunnel_tiles: Some(2) };
-    assert_eq!(drop_spot_on(&tile), Err("output_belt: a drop tile's tunnel_tiles on an underground exit".into()));
+    let tile = DropTile::Underground(UndergroundDropTile { underground: "exit".into(), inserter: "beside".into(), tunnel_tiles: Some(2) });
+    assert_eq!(drop_spot_on(&tile, 1), Err("output_belt: a drop tile's tunnel_tiles on an underground exit".into()));
 }

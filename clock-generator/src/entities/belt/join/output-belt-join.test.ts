@@ -174,13 +174,13 @@ describe("an output belt of several lines, with a side belt of its own for some 
 // side belt's drop tile: the first stack 32 past the entrance's own half
 describe("a drop onto an underground end", () => {
     it("lands past the tile's middle, on the far side from an inserter in line with the belt, and on the end's own half", () => {
-        expect(dropSpotOn({ underground: "entrance", inserter: "downstream" })).toBe(179);
-        expect(dropSpotOn({ underground: "exit", inserter: "upstream" })).toBe(77);
-        expect(dropSpotOn({ underground: "entrance", inserter: "upstream" })).toBe(128);
+        expect(dropSpotOn({ underground: "entrance", inserter: "downstream" }, "right")).toBe(179);
+        expect(dropSpotOn({ underground: "exit", inserter: "upstream" }, "right")).toBe(77);
+        expect(dropSpotOn({ underground: "entrance", inserter: "upstream" }, "right")).toBe(128);
         // recorded: stacks land at 95 from an exit's downstream edge, a step of 32 past 127, from beside it and from downstream of it
-        expect(dropSpotOn({ underground: "exit", inserter: "downstream" })).toBe(127);
-        expect(dropSpotOn({ underground: "exit", inserter: "beside" })).toBe(127);
-        expect(dropSpotOn({ underground: "entrance", inserter: "beside" })).toBe(128);
+        expect(dropSpotOn({ underground: "exit", inserter: "downstream" }, "right")).toBe(127);
+        expect(dropSpotOn({ underground: "exit", inserter: "beside" }, "right")).toBe(127);
+        expect(dropSpotOn({ underground: "entrance", inserter: "beside" }, "right")).toBe(128);
     });
 
     it("puts the drop's spot on the line of its tile, and a drop onto a straight belt on the tile's middle", () => {

@@ -29,6 +29,32 @@ export function strictObject<Shape extends z.core.$ZodLooseShape>(shape: Shape):
 }
 
 
+const one_form_class = z.core.$constructor<z.ZodUnion>("ConfigOneForm", (inst, def) => {
+    z.ZodUnion.init(inst, def);
+    const { keys, message } = (def as unknown as { one_form: { keys: readonly string[]; message: string } }).one_form;
+    const options = def.options as readonly z.ZodType[];
+    inst._zod.parse = (payload, context) => {
+        const input = payload.value;
+        // what is not an object gets the words of the first form
+        if (typeof input !== "object" || input === null || Array.isArray(input)) return options[0]._zod.run(payload, context);
+        const stated = keys.flatMap((key, index) => key in input ? [index] : []);
+        if (stated.length === 1) return options[stated[0]]._zod.run(payload, context);
+        payload.issues.push({ code: "custom", message, input, inst });
+        return payload;
+    };
+});
+
+
+/**
+ * A union of strict objects that each have a key of their own, `keys[i]` of `options[i]`: an object is read as the form whose key it
+ * states, so it gets that form's words as a lone object would, where `z.union` says "Invalid input". With none or several of the keys it
+ * gets `message`. In JSON Schema it is the union of the forms.
+ */
+export function oneFormByKey<Options extends readonly [z.ZodType, ...z.ZodType[]]>(keys: { [K in keyof Options]: string }, options: Options, message: string): z.ZodUnion<Options> {
+    return new one_form_class({ type: "union", options, one_form: { keys, message } } as unknown as z.core.$ZodUnionDef) as unknown as z.ZodUnion<Options>;
+}
+
+
 /** Two values of one kind, as `z.tuple`: a list of another length is said as such, and a list of one as a second value that is missing */
 export function pairOf<Value extends z.ZodType>(value: Value) {
     return z.preprocess((input, context) => {
