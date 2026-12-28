@@ -16,7 +16,7 @@ The signals a minute of a clock left out the drills that feed a machine or a bel
 - config-GRENADE_240_FILLS_BELT_EXACTLY: 160.714 -> 225 a minute
 - config-PRODUCTION_SCIENCE_120_TWO_BELTS: 182.143 -> 246.429 a minute
 - config-STONE_BRICK_120_DRILL_DIRECT_INSERT: 25 -> 75 a minute
-- variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP: for the same reason
+- variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP: 182.143 -> 246.429 a minute
 
 ## fix: count wakeups in the order in which inserters switch on (#1585)
 

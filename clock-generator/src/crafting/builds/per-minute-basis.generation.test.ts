@@ -48,7 +48,7 @@ describe("Copper Cable Fast", () => {
         expect(check.wake_ups?.ticks).toBe(ticks);
         expect(counters.ticks).toBe(ticks);
         expect(counters.inserters.reduce((sum, it) => sum + it.switch_ons_per_minute * ticks / 3600, 0)).toBe(openings);
-        expect(signalsPerMinuteOf(counters, copper.result.blueprint, undefined, ticks, copper.result)).toBe(30);
+        expect(signalsPerMinuteOf(counters, copper.result.blueprint, ticks, copper.result)).toBe(30);
     });
 });
 
