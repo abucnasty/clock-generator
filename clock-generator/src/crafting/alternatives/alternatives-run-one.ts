@@ -27,7 +27,7 @@ import { withConfirmationCut } from '../trial/confirmation-cut';
 import { clockOnlyRunOf, rebuildWindowBlueprints } from '../plan/unclocked-run';
 import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from '../plan/unclocked-run-types';
 import { clockedByConfig } from '../plan/unclocked-run-helpers';
-import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from '../run-log/maker-log';
+import { type MakerReason, CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from '../run-log/maker-log';
 import { notMadeEvent } from '../run-log/maker-log-events';
 import { loopStockBoundOf } from '../candidates/loop-stock-bound';
 import {
@@ -169,6 +169,9 @@ function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass"
     if (stagedCaptureOn() && currentRegionScope() === undefined) captureStaged(capture);
 }
 
+/** Is told of a clock that is not made: the entry of a result, and the reason with its code in the maker log */
+export type OnNotMade = (clock: NotMadeClock, reason: MakerReason) => void;
+
 export function runAlternativeOf(
     definition: AlternativeDefinition,
     config: Config,
@@ -177,7 +180,7 @@ export function runAlternativeOf(
     /** Signatures of clocks another run assesses: a run that makes one of them again is merged away, so it skips assessing it */
     assessed?: ReadonlySet<string>,
     verification_cache?: Map<string, VerificationAssessment>,
-    onNotMade?: (clock: NotMadeClock) => void,
+    onNotMade?: OnNotMade,
     /**
      * List a clock that fails its first check by the mean of its long run (see `withSettledOutput`). That costs a
      * long run for each, and the rates only rank the selection where no clock holds, so it is done where the primary
@@ -198,7 +201,7 @@ export function runAlternativeOfWithModel(
     /** Signatures of clocks another run assesses: a run that makes one of them again is merged away, so it skips assessing it */
     assessed?: ReadonlySet<string>,
     verification_cache?: Map<string, VerificationAssessment>,
-    onNotMade?: (clock: NotMadeClock) => void,
+    onNotMade?: OnNotMade,
     /**
      * List a clock that fails its first check by the mean of its long run (see `withSettledOutput`). That costs a
      * long run for each, and the rates only rank the selection where no clock holds, so it is done where the primary
@@ -222,7 +225,7 @@ export function runAlternativeOfWithModel(
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);
-        onNotMade?.({ id: definition.id, label: definition.label, reason });
+        onNotMade?.({ id: definition.id, label: definition.label, reason }, reasonOfError(error));
         if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, reasonOfError(error)));
         return null;
     }
@@ -232,7 +235,7 @@ export function runAlternativeOfWithModel(
         // a refused clock is not listed: it goes into the clocks not made (an empty one is shown only where nothing holds)
         const { error, entry } = refused;
         logger.log(`Clock "${definition.label}" could not be generated: ${error.message}`);
-        onNotMade?.({ id: definition.id, label: definition.label, reason: error.message, ...entry });
+        onNotMade?.({ id: definition.id, label: definition.label, reason: error.message, ...entry }, error.reason);
         if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, error.reason));
         return null;
     }

@@ -10,7 +10,8 @@ usage:
                                                                        --list leaves the shard's own job list, as the blast writes it
                                                                        under that BLAST_ONLY
   shard.py merge  <out> <shard folder>...                             joins the folders of finished shards into <out>: the job files, and
-                                                                       one _jobs.json of the whole list; refuses an <out> that exists, a shard
+                                                                       one _jobs.json of the whole list, with the jobs that BLAST_SKIP
+                                                                       left out of it as `skip`; refuses an <out> that exists, a shard
                                                                        that is missing or twice, shards of other splits, and a job twice,
                                                                        missing or not in its shard
 
@@ -179,10 +180,12 @@ def cmd_merge(args):
         twice = sorted({k for k in dealt if dealt.count(k) > 1})
         die(f'the shards hold {len(dealt)} jobs ({len(set(dealt))} distinct) of the {len(first["all"])} of the list: none may be missed or run twice'
             f" (missed: {', '.join(missed) or 'none'}; twice: {', '.join(twice) or 'none'})")
-    entries, results = [], []
+    entries, results, skipped = [], [], set()
     for index in range(1, count + 1):
         folder, info = shards[index]
-        listed = {e['key']: e for e in load_json(os.path.join(folder, '_jobs.json'), f'the job list of {folder}')['jobs']}
+        listing = load_json(os.path.join(folder, '_jobs.json'), f'the job list of {folder}')
+        skipped.update(listing.get('skip') or [])
+        listed = {e['key']: e for e in listing['jobs']}
         if sorted(listed) != sorted(info['jobs']):
             die(f"{folder}: its job list ({len(listed)} jobs) is not the shard's {len(info['jobs'])} jobs")
         files = sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(folder, '*.json')) if not os.path.basename(f).startswith('_'))
@@ -201,7 +204,7 @@ def cmd_merge(args):
         results.append((folder, seconds))
     os.makedirs(out)
     entries.sort(key=lambda e: e['key'])
-    body = {'format': load_json(os.path.join(shards[1][0], '_jobs.json'), 'a job list').get('format'), 'only': None, 'count': len(entries),
+    body = {'format': load_json(os.path.join(shards[1][0], '_jobs.json'), 'a job list').get('format'), 'skip': sorted(skipped), 'only': None, 'count': len(entries),
             'jobs_sha256': first['jobs_sha256'], 'jobs': entries}
     with open(os.path.join(out, '_jobs.json'), 'w') as f:
         json.dump(body, f, indent=1)

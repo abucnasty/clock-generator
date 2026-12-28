@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { itemRef } from "../../data/item-ref";
+import type { PlannerNode } from "../../data-types/planner-facts";
+import type { ModelInserter } from "./build-model";
+import { merged, openKits, wrap } from "./clock-parts";
+
+describe("merged", () => {
+    it("joins ranges that overlap or touch, in any order", () => {
+        expect(merged([[20, 25], [0, 3], [4, 6], [22, 23], [8, 9]])).toEqual([[0, 6], [8, 9], [20, 25]]);
+        expect(merged([])).toEqual([]);
+    });
+});
+
+describe("wrap", () => {
+    it("keeps a window inside the window cycle", () => {
+        expect(wrap(10, 5, 60)).toEqual([[10, 14]]);
+        expect(wrap(55, 5, 60)).toEqual([[55, 59]]);
+    });
+
+    it("cuts a window at the end of the window cycle", () => {
+        expect(wrap(58, 5, 60)).toEqual([[58, 59], [0, 2]]);
+        expect(wrap(-2, 5, 60)).toEqual([[58, 59], [0, 2]]);
+    });
+
+    it("opens the whole window cycle for a window that is as long", () => {
+        expect(wrap(7, 60, 60)).toEqual([[0, 59]]);
+    });
+});
+
+describe("openKits", () => {
+    const PLATE = "iron-plate|normal", GEAR = "iron-gear-wheel|normal";
+    const inserter = (id: string, from: string, to: string, key: string, hand: number) =>
+        ({ id, items: [{ key, hand, from, to }] }) as unknown as ModelInserter;
+    /** A machine that makes a gear of two plates, and takes no more plates from `ingredients_blocked_at` gears on */
+    const buildWith = (plates: number, gears: number, ingredients_blocked_at: number) => {
+        const machine = {
+            key: "machine:1", kind: "machine",
+            production: { inputs: [{ item: itemRef("iron-plate"), per_craft: 2 }] },
+            yield: { results: [{ item: itemRef("iron-gear-wheel"), main: true, expected_per_craft: 1 }] },
+            output_block: { per_result: [{ item: itemRef("iron-gear-wheel"), ingredients_blocked_at }] },
+        } as unknown as PlannerNode;
+        return {
+            model: {
+                nodes: new Map([[machine.key, machine]]),
+                inserters: [inserter("inserter:1", "chest:1", "machine:1", PLATE, plates), inserter("inserter:2", "machine:1", "chest:2", GEAR, gears)],
+            },
+            hands: new Map([["inserter:1", 1], ["inserter:2", 1]]),
+        };
+    };
+
+    it("finds a rest that blocks the machine and fills no hand", () => {
+        // three gears a hand leave 3, 2, 1 and 0 over after hands of four
+        expect(openKits(buildWith(6, 4, 2))).toEqual([{ machine: "machine:1", item: PLATE, feeders: ["inserter:1"] }]);
+    });
+
+    it("finds none where each hand of the ingredient fills a hand of the product", () => {
+        expect(openKits(buildWith(8, 4, 2))).toEqual([]);
+    });
+
+    it("finds none where the machine blocks only after a whole hand", () => {
+        expect(openKits(buildWith(6, 4, 4))).toEqual([]);
+    });
+});

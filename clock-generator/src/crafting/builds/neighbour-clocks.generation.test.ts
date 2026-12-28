@@ -49,6 +49,8 @@ async function stepOn(sample: keyof typeof config_paths, set: (config: Config) =
     const { alternatives, selected_index } = withMakerLog(event => { events.push(event); }, () => generateClockAlternatives(config, { logger: quiet }));
     const ticks = events.find(it => it.event === "ticks")!.rows as { maker: string }[];
     return { selected: alternatives[selected_index], shortenings: shortenings.mock.calls.length,
+        steps: shortenings.mock.calls.flatMap(([, { fewer_wake_ups_than }], i) => fewer_wake_ups_than === undefined ? []
+            : [{ fewer_wake_ups_than, shortened: shortenings.mock.results[i].value !== null }]),
         tried: events.filter(it => it.event === "neighbour").map(({ source, outcome, reason }) => ({ source, outcome, reason })),
         ran: ticks.some(it => it.maker === "neighbour-clocks") };
 }
@@ -80,7 +82,10 @@ it("logs a clock whose windows no strategy can name as dropped, and leaves the s
 
 // where it is that clock, only the neighbours are tried: the ore voider above
 it("tries the end of the search itself where it is another clock than the shortened one", async () => {
-    expect((await stepOn("ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END")).tried.map(it => it.source)).toEqual(["chest:2", "belt:1", null]);
+    const { tried, steps } = await stepOn("ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END");
+    expect(tried.map(it => it.source)).toEqual(["chest:2", "belt:1", null]);
+    // none of the three can get below the 60 wakeups of the selected clock, so no shortened clock of them is confirmed
+    expect(steps).toEqual(Array(3).fill({ fewer_wake_ups_than: 60_000, shortened: false }));
 }, 120_000);
 
 it("simulates nothing where the selected clock has no wakeups, and where no source has another setting", async () => {

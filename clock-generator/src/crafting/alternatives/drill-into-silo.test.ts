@@ -82,11 +82,6 @@ describe('two cargoes that share the weight of one silo', () => {
         // stops after 129 minutes, when the chest is full of cable
         { name: 'copper plates for a machine whose cable fills a chest', config: build(40, { chests: [plates, steel(12, 'copper-cable')], machines: [furnace(1), furnace(2), cable],
             more: [PLATES_THROUGH[0], stack(chest(1), machine(3), always), stack(machine(3), chest(4), any)] }) },
-        // these two stop after 111 minutes: with no filter behind the empty car, the simulator gives the plates to no inserter at the silo
-        ...[{ who: 'that has no filter', filters: any }, { who: 'whose filter names them', filters: always }].map(({ who, filters }) => ({
-            name: `copper plates that an inserter ${who} cannot take to the infinity chest`, config: build(40, { chests: [plates, { id: 3, type: 'car' },
-                { id: 4, type: 'infinity-chest', item_filter: [{ item_name: itemRef('copper-plate'), request_count: 0 }] }],
-                more: [stack(chest(2), chest(3), always), stack(chest(3), chest(1), { ...any, stack_size: 8 }), stack(chest(1), chest(4), filters)] }) })),
         // stops after 56 minutes, when the wagon is full of cable: the inserter behind it takes only ore
         { name: 'copper plates for a machine whose cable no way takes on to the target', config: build(40, { chests: [plates, { id: 4, type: 'cargo-wagon' }], machines: [furnace(1), furnace(2), cable],
             more: [stack(chest(2), chest(1), always), stack(chest(1), machine(3), always), stack(machine(3), chest(4), any),
@@ -129,6 +124,10 @@ describe('two cargoes that share the weight of one silo', () => {
         { name: 'they go into another silo, which the target does not need', more: { chests: [plates, { id: 7, type: 'rocket-silo' }],
             drills: [drill(1, 'iron-ore'), drill(2, 'iron-ore', 80000, 7)], more: [stack(chest(2), chest(7))] } },
         { name: 'an infinity chest removes the plates', more: { chests: [plates, endless], more: [PLATES_THROUGH[0], stack(chest(1), chest(5), always)] } },
+        ...[{ who: 'without filters', filters: any }, { who: 'whose filter names them', filters: always }].map(({ who, filters }) => ({
+            name: `an inserter ${who} takes the plates, which come through a car, to an infinity chest that removes them`, more: { chests: [plates, { id: 3, type: 'car' },
+                { id: 4, type: 'infinity-chest', item_filter: [{ item_name: itemRef('copper-plate'), request_count: 0 }] }],
+                more: [stack(chest(2), chest(3), always), stack(chest(3), chest(1), { ...any, stack_size: 8 }), stack(chest(1), chest(4), filters)] } })),
         { name: 'the plates go into a machine whose cable an infinity chest removes', more: { chests: [plates, endless], machines: [furnace(1), furnace(2), cable],
             more: [PLATES_THROUGH[0], stack(chest(1), machine(3), always), stack(machine(3), chest(5), any)] } },
         { name: 'the silo cannot lift the second cargo', more: { chests: [supply(2, 'rocket-silo')], more: [PLATES_IN] } },

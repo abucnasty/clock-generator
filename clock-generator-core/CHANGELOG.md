@@ -108,6 +108,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- build: an inserter without filters from a car, tank, wagon or silo also brings what is put into it, not only what it holds at the start; a rocket silo's ingredient that comes this way is refused
 - contracts: refuse `go_on_at` with `orbit_judging`, whose whole repeat can put several ends at one tick
 - contracts: `go_on_at` may also ask a run after its recorded periods, up to the last tick of the repeat; such a run no longer gives an error
 - planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
@@ -115,6 +116,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs
 - build: accept an infinity chest filter of count 0, which removes the item
 - build: judge a pickup lane that states no lane end as a dead end, and give each open lane the lane end of its role
+- planning: a build whose inserters pass an item around a ring of chests is planned and no longer overflows the stack; an inserter that only brings items back has no share
+- planning: the refusal of an inserter onto a belt that only passes items around a ring says so
 - planning: count a target that goes through a chest onto an export belt once, not again as an export of the belt
 - simulation: mining drills that feed a chest or a belt act after the inserters and the machines, as those that feed a machine do
 - simulation: of several mining drills at one full chest the one that has waited longest drops first, and at the start the last one in the config

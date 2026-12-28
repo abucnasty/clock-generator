@@ -10,7 +10,8 @@ import {
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { chestAcceptsItem, recipeForItemTransfers } from "./output-transfer";
+import { chestAcceptsItem } from "./chest-acceptance";
+import { recipeForItemTransfers } from "./output-transfer";
 import { filtersExclude } from "./inserter-filters";
 import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
@@ -409,8 +410,10 @@ function bringsIngredients(config: BeltPickupSinkConfig, inserter: ScopedInserte
     const silo = RocketSiloChest.fromConfig({ type, id, recipe_quality });
     // a blacklist names what an inserter leaves out
     if (inserter.filter_mode !== "blacklist") try {
-        // the engine refuses an ingredient that a whitelist or a chest's filter names, also where nothing gives it
-        const alone = { ...config, inserters: [inserter], machines: [], drills: undefined } as unknown as Parameters<typeof itemsPutInto>[0];
+        // the engine refuses an ingredient that a whitelist or a chest's filter names, also where nothing gives it, and also
+        // through the cars, tanks and wagons on the way to this inserter
+        const others = config.inserters.filter(({ sink }) => sink.type !== "chest" || sink.id !== id);
+        const alone = { ...config, inserters: [...others, inserter], machines: [], drills: undefined } as unknown as Parameters<typeof itemsPutInto>[0];
         if (itemsPutInto(alone, id, { machineOutputs: () => [], beltItems: () => [] }).some(item => silo.toInput(item))) return true;
     } catch {
         // a chest of the editor without an item yet names none

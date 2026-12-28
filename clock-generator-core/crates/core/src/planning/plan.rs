@@ -95,6 +95,8 @@ pub struct PlanBuild {
     pub inserters: Vec<PlanInserter>,
     /// Chests that are finite (`Chest.isFinite`: every chest but an infinity chest)
     pub finite_chests: Vec<String>,
+    /// The items that each infinity chest gives
+    pub infinity_gives: Vec<(String, Vec<ItemRef>)>,
     /// Each slot chest (car, tank, cargo wagon) with its slots' measure (`containerMeasureOf`)
     pub slot_chests: Vec<SlotMeasure>,
     /// Each belt's lanes: item and stated dead end
@@ -416,6 +418,11 @@ pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(
 const CONTAINER_OUTPUT_PATH_REFUSAL: &str = "a container output path the plan refuses (CONTAINER_OUTPUT_PATH_REFUSAL)";
 
 impl PlanBuild {
+    /// isConstantSupplyOf (demand.ts): whether a container is an infinity chest that gives the item
+    fn is_constant_supply_of(&self, container: &str, item: &ItemRef) -> bool {
+        self.infinity_gives.iter().any(|(key, gives)| key == container && gives.contains(item))
+    }
+
     fn is_machine(&self, key: &str) -> bool {
         self.machines.iter().any(|m| m.key == key)
     }
@@ -735,7 +742,7 @@ impl View<'_> {
             if !items.is_empty() {
                 let stack = self.hand_of(&entity, &items[0].0)?;
                 listing.add(Transfer { entity: entity.clone(), items: items.clone(), total, needed: None, stack })?;
-                self.fillers_of(&entity, &total, &items, listing, asked)?;
+                self.fillers_of(&entity, &total, &items, listing, asked, &[])?;
             }
         }
         // the drills that place into the machine, after its inserters: an even share of the item among them, in
@@ -750,13 +757,13 @@ impl View<'_> {
         Ok(())
     }
 
-    /// fillersOf: a machine is asked for the items, in the hands of the first; a container's and a belt's fillers listed
-    fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
-        let from = self.edges_of(entity).next().expect("an edge").from.clone();
-        match from {
-            From::Machine(m) => ask(&mut asked.machines, &m, total.mul(&parse(self.hand_of(entity, &items[0].0)?)?)?),
-            From::Container(c) => self.container_fillers_of(&c, entity, items, listing, asked),
-            From::Lane(b) => self.belt_fillers_of(&b, entity, items, listing, asked),
+    /// fillersOf: a machine is asked for the items, in the hands of the first; a container's and a belt's fillers listed.
+    /// `path`: the containers and belts passed on the way from the machine
+    fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
+        match self.source_of(entity) {
+            From::Machine(m) => ask(&mut asked.machines, m, total.mul(&parse(self.hand_of(entity, &items[0].0)?)?)?),
+            From::Container(c) => self.container_fillers_of(c, entity, items, listing, asked, path),
+            From::Lane(b) => self.belt_fillers_of(b, entity, items, listing, asked, path),
         }
     }
 
@@ -770,16 +777,20 @@ impl View<'_> {
     /// containerFillersOf: an even share among every inserter that drops into the container, idle ones too. Where machines
     /// place results into it, an even share of each item among the machines and the inserters that supply the item; the
     /// machines of the target are asked for nothing more.
-    fn container_fillers_of(&self, container: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+    fn container_fillers_of(&self, container: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
+        let path = &[path, &[container]].concat();
         let fillers = self.fillers(container);
         let idle = self.idle_fillers.iter().find(|(k, _)| k == container).map_or(0, |(_, n)| *n);
         let placers = self.placers(container);
+        let closers: Vec<Vec<&String>> = taken.iter().map(|(item, _)| self.ring_closers(fillers.iter().filter(|f| self.carries(f, item)), item, path)).collect();
+        let closers_of = |item: &ItemRef| &closers[taken.iter().position(|(i, _)| i == item).expect("an item taken")];
         let sharing = |item: &ItemRef| -> Res<Fraction> {
-            parse(if placers.is_empty() {
+            let all = if placers.is_empty() {
                 fillers.len() + idle
             } else {
                 placers.iter().filter(|(_, placed)| *placed == item).count() + fillers.iter().filter(|f| self.carries(f, item)).count()
-            } as f64)
+            };
+            parse((all - closers_of(item).len()) as f64)
         };
         for (machine, item) in placers.iter().filter(|(m, _)| !self.targets.contains(m)) {
             let Some((_, hands)) = taken.iter().find(|(i, _)| i == *item) else { continue };
@@ -791,7 +802,7 @@ impl View<'_> {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
-                if !self.carries(filler, item) || self.is_listed_output(filler, item) {
+                if !self.carries(filler, item) || closers_of(item).contains(&filler) || self.is_listed_output(filler, item) {
                     continue;
                 }
                 let hands = hands.div(&sharing(item)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
@@ -801,14 +812,15 @@ impl View<'_> {
             if !items.is_empty() {
                 let stack = self.hand_of(filler, &items[0].0)?;
                 listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
-                self.fillers_of(filler, &total, &items, listing, asked)?;
+                self.fillers_of(filler, &total, &items, listing, asked, path)?;
             }
         }
         Ok(())
     }
 
     /// beltFillersOf: item by item, an even share among the inserters that can feed the pickup
-    fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+    fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
+        let path = &[path, &[self.step_of(downstream)]].concat();
         for edge in self.into(belt).filter(|edge| edge.via == Via::Placement && self.build.is_drill(&edge.entity)) {
             let Some((item, hands)) = taken.iter().find(|(item, _)| *item == edge.item) else { continue };
             let hands = hands.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(DRILL_ITEMS_PER_SWING)?)?;
@@ -816,24 +828,25 @@ impl View<'_> {
                 total: hands, needed: None, stack: DRILL_ITEMS_PER_SWING })?;
         }
         let direct = self.fillers(belt);
-        let through_splitters = self.build.inserters.iter().find(|a| a.key == downstream)
-            .map_or(&[][..], |a| a.splitter_feeds.as_slice());
+        let through_splitters = self.splitter_feeds_of(downstream);
         let mut fillers = direct.clone();
         for (filler, _) in through_splitters {
             if !fillers.contains(filler) {
                 fillers.push(filler.clone());
             }
         }
-        let feeds = |filler: &String, item: &ItemRef| self.carries(filler, item)
+        let reaches = |filler: &String, item: &ItemRef| self.carries(filler, item)
             && (direct.contains(filler) || through_splitters.iter().any(|(from, carried)| from == filler && carried == item));
+        let closers: Vec<Vec<&String>> = taken.iter().map(|(item, _)| self.ring_closers(fillers.iter().filter(|f| reaches(f, item)), item, path)).collect();
         for filler in &fillers {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
-            for (item, hands) in taken {
-                if !feeds(filler, item) || self.is_listed_output(filler, item) {
+            for ((item, hands), closers) in taken.iter().zip(&closers) {
+                let feeds = |filler: &String| reaches(filler, item) && !closers.contains(&filler);
+                if !feeds(filler) || self.is_listed_output(filler, item) {
                     continue;
                 }
-                let sharing = fillers.iter().filter(|f| feeds(f, item)).count() as f64;
+                let sharing = fillers.iter().filter(|f| feeds(f)).count() as f64;
                 let hands = hands.div(&parse(sharing)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;
@@ -841,7 +854,7 @@ impl View<'_> {
             if !items.is_empty() {
                 let stack = self.hand_of(filler, &items[0].0)?;
                 listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
-                self.fillers_of(filler, &total, &items, listing, asked)?;
+                self.fillers_of(filler, &total, &items, listing, asked, path)?;
             }
         }
         Ok(())
@@ -856,14 +869,17 @@ impl View<'_> {
             From::Container(_) | From::Lane(_) => true,
         };
         let fillers: Vec<String> = self.fillers(belt).into_iter().filter(|f| included(f)).collect();
+        let path = &[belt];
+        let closers: Vec<Vec<&String>> = taken.iter().map(|(item, _)| self.ring_closers(fillers.iter().filter(|f| self.carries(f, item)), item, path)).collect();
         for filler in &fillers {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
-            for (item, hands) in taken {
-                if !self.carries(filler, item) || self.is_listed_output(filler, item) {
+            for ((item, hands), closers) in taken.iter().zip(&closers) {
+                let feeds = |filler: &String| self.carries(filler, item) && !closers.contains(&filler);
+                if !feeds(filler) || self.is_listed_output(filler, item) {
                     continue;
                 }
-                let sharing = fillers.iter().filter(|f| self.carries(f, item)).count() as f64;
+                let sharing = fillers.iter().filter(|f| feeds(f)).count() as f64;
                 let hands = hands.div(&parse(sharing)?)?.mul(&parse(1.0)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;
@@ -871,7 +887,7 @@ impl View<'_> {
             if !items.is_empty() {
                 let stack = self.hand_of(filler, &items[0].0)?;
                 listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
-                self.fillers_of(filler, &total, &items, listing, asked)?;
+                self.fillers_of(filler, &total, &items, listing, asked, path)?;
             }
         }
         Ok(())
@@ -1407,7 +1423,7 @@ pub fn plan_of(
     // assertBeltFillersPlanned
     for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
         if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
-            return Err(belt_filler_refusal(a));
+            return Err(belt_filler_refusal(&view, a));
         }
     }
     let computed_lcm = lcm_of(&transfers, s.exact)?;
@@ -1801,7 +1817,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     let total_duration_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?;
     for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
         if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
-            return Err(belt_filler_refusal(a));
+            return Err(belt_filler_refusal(&view, a));
         }
     }
     let computed_lcm = lcm_of(&transfers, None)?;
@@ -2210,18 +2226,18 @@ fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) ->
 }
 
 /// assertBeltFillersPlanned (unclocked-run-helpers.ts): its refusal, in the same words
-fn belt_filler_refusal(a: &PlanInserter) -> String {
+fn belt_filler_refusal(view: &View, a: &PlanInserter) -> String {
     // itemLabel (item-ref.ts): the id, after its quality above normal
     let label = |item: &ItemRef| match item.quality.as_str() {
         "normal" => item.name.clone(),
         quality => format!("{}{} {}", quality[..1].to_uppercase(), &quality[1..], item.name),
     };
     let items = a.items.iter().map(label).collect::<Vec<_>>().join(", ");
-    format!(
-        "Inserter {} puts {items} onto belt {}, but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.",
-        a.key.trim_start_matches("inserter:"),
-        a.sink.trim_start_matches("belt:"),
-    )
+    let (inserter, belt) = (a.key.trim_start_matches("inserter:"), a.sink.trim_start_matches("belt:"));
+    if view.is_in_ring(&a.key) {
+        return format!("Inserter {inserter} passes {items} around a ring, and the clock generator cannot clock it there. Remove an inserter of that ring or let one drop into another place.");
+    }
+    format!("Inserter {inserter} puts {items} onto belt {belt}, but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.")
 }
 
 /// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes, or that only
@@ -2527,3 +2543,8 @@ mod slow_results_tests;
 #[cfg(test)]
 #[path = "recycler_hands_tests.rs"]
 mod recycler_hands_tests;
+#[path = "rings.rs"]
+mod rings;
+#[cfg(test)]
+#[path = "ring_tests.rs"]
+mod ring_tests;

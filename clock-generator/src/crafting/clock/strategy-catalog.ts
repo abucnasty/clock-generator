@@ -272,6 +272,16 @@ const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {
             + "Like exhaustive service in a polling system, it tries to empty the container. Its enable window has a fixed length. "
             + "The length is chosen to empty the container in almost every period. Source: Wikipedia, \"Polling system\".",
     },
+    backward_scheduling: {
+        name: "Backward Scheduling",
+        tuning_method: "calculated",
+        selection: "best_of_versions",
+        line: "Named after backward scheduling in production planning: from the output back to the input.",
+        definition: "Begins with the inserters that take the output. From each of their swings it calculates when the inserters before them must bring a hand. "
+            + "Each inserter moves whole hands in a period.",
+        practice: "Backward scheduling plans the tasks from the date when they must be ready, to find the date when they must start. "
+            + "Here the output comes first, and each hand before it gets its start from that. Source: Wikipedia, \"Scheduling (production processes)\".",
+    },
 };
 
 const COORDINATED_SOURCES_ROW: StrategyCatalogRow = {

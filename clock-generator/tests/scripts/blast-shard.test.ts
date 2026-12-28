@@ -149,6 +149,26 @@ describe('shard.py merge and the record check on the joined shards', () => {
         const list = JSON.parse(fs.readFileSync(path.join(out, '_jobs.json'), 'utf8'));
         expect(list.jobs.map((j: { key: string }) => j.key)).toEqual(Object.keys(SECONDS).map(key).sort());
         expect(list.count).toBe(10);
+        expect(list.skip).toEqual([]);
+    });
+
+    it('keeps the jobs that BLAST_SKIP left out, so that the record of a skipped job is not deleted', () => {
+        const record = fresh('record');
+        const all = fresh('whole');
+        expect(merge(all, runShards(3)).status).toBe(0);
+        expect(py(record_py, 'write', '--dir', record, all).status).toBe(0);
+        fs.writeFileSync(path.join(record, 'config-SKIPPED.json'), fs.readFileSync(path.join(record, 'config-BIG.json'), 'utf8').replaceAll('BIG', 'SKIPPED'));
+        const dirs = runShards(3);
+        for (const dir of dirs) {
+            const list = path.join(dir, '_jobs.json');
+            fs.writeFileSync(list, JSON.stringify({ ...JSON.parse(fs.readFileSync(list, 'utf8')), skip: ['SKIPPED'] }));
+        }
+        const whole = fresh('whole');
+        expect(merge(whole, dirs).status).toBe(0);
+        const done = py(record_py, 'write', '--dir', record, whole);
+        expect(done.status).toBe(1);
+        expect(done.stderr).toContain('1 records of the other jobs would be deleted');
+        expect(fs.existsSync(path.join(record, 'config-SKIPPED.json'))).toBe(true);
     });
 
     it('passes the record check with zero differences on the record written from the same jobs, and fails a changed record with the table', () => {

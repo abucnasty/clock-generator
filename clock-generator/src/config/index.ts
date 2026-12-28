@@ -4,7 +4,7 @@ export type { FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, Feasibilit
 export * from "./copies-validator";
 export * from "./repeated-unit-conversion";
 export * from "./inserter-coverage-validator";
-export { chestAcceptsItem } from "./output-transfer";
+export { chestAcceptsItem } from "./chest-acceptance";
 export * from "./format";
 export * from "./schema";
 export { InserterConfigSchema, ItemRefSchema, MiningDrillConfigSchema, RecipeRefSchema, TargetProductionRateConfigSchema } from "./schema-entities";

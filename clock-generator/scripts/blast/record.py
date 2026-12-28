@@ -7,7 +7,9 @@ usage:
   record.py write [--dir record/] <jobs>            writes <dir>/<job>.json for every job of <jobs>; removes the record
                                                     files of jobs <jobs> does not have (a folder of job files made by
                                                     blast.sh run with BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid);
-                                                    refuses to remove any when <jobs> is a run of a part of the jobs
+                                                    refuses to remove any when <jobs> is a shard or a run under
+                                                    BLAST_ONLY or BLAST_SKIP (joined shards too). A run of fewer groups is not refused:
+                                                    it removes the records of the groups it leaves out
   record.py check [--dir record/] [--map renames.txt] [--summary file] [--allow-unchecked] <jobs>
                                                     regenerates the records from <jobs> and compares them with <dir> field by
                                                     field; prints a table of job, field, before (the committed record) and
@@ -140,11 +142,11 @@ def load_jobs(path):
 
 
 def is_part(path):
-    """whether the job list of a jobs folder says that the run did not make every job: a shard, a run under BLAST_ONLY, or one that
-    left jobs out (`left_out`, which only runs from before 2026-12-28 have)"""
+    """whether the job list of a jobs folder says that the run did not make every job: a shard, a run under BLAST_ONLY or BLAST_SKIP,
+    or a list with jobs in `left_out`. A run of fewer groups (BLAST_GROUPS) is not told apart"""
     with open(os.path.join(path, '_jobs.json')) as f:
         listing = json.load(f)
-    return bool(listing.get('only') or listing.get('left_out'))
+    return bool(listing.get('only') or listing.get('skip') or listing.get('left_out'))
 
 
 def load_makers(path):

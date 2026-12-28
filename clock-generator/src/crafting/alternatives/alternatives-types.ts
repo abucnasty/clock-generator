@@ -299,6 +299,15 @@ export interface AlternativeDefinition {
     offers_output_count?: true;
     /** The effective LCM the smaller Time-Study clock was planned at. */
     repeat_lcm?: number;
+    /** The place of its clock among those of a strategy that makes several, from 1: the clock's id says it from the second on */
+    clock_number?: number;
+    /** The strategy's own calculation accepted its clock. The simulator can still refuse it, and another verdict than stable is noted (`proven_not_stable`) */
+    is_proven?: true;
+    /**
+     * One definition for each clock of a strategy that makes several, the best first. They are run in its place (`runClocks`), so its
+     * own `run` is not used. Throws where the strategy makes no clock.
+     */
+    clocks?: () => AlternativeDefinition[];
     /** An existing listing being rechecked with tighter windows. */
     tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "strategy"> & Partial<Pick<TightenSelectedInput, "description">>;
     /** An edit outside the ordinary tightening proposals must also keep its circuit cost when windows merge. */
