@@ -440,6 +440,7 @@ local function extract_inserter_data(entity)
 
     -- The hand the game uses: this count respects both the inserter's own stack size override and the research limit
     local stack_size = entity.inserter_target_pickup_count
+    local override = entity.inserter_stack_size_override
 
     -- Get filters, only while they are switched on: an inserter whose filters are set but switched off moves whatever
     -- it is given, as one without filters does. Its mode says whether they name the items to move (a whitelist) or the
@@ -489,6 +490,7 @@ local function extract_inserter_data(entity)
         quality = entity.quality.name,
         position = entity.position,
         stack_size = stack_size,
+        unused_stack_size_override = override > stack_size and override or nil,
         filters = filters,
         filter_mode = filter_mode,
         filter_warnings = filter_warnings,

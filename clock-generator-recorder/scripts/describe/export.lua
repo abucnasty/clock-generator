@@ -339,7 +339,7 @@ function export.to_table(result, options)
     end
     
     -- Capture diagnostics stay outside the simulator config and refer to exported inserter IDs.
-    local pickup_warnings, filter_warnings = {}, {}
+    local pickup_warnings, filter_warnings, stack_size_warnings = {}, {}, {}
     local function warn_filters(kind, id, warnings)
         for _, warning in ipairs(warnings or {}) do
             table.insert(filter_warnings, { entity_type = kind, entity_id = id, slot = warning.slot,
@@ -375,12 +375,17 @@ function export.to_table(result, options)
 
         table.insert(output.inserters, inserter_export)
         warn_filters("inserter", exported.id, inserter.filter_warnings)
+        if inserter.unused_stack_size_override then
+            table.insert(stack_size_warnings, { inserter_id = exported.id,
+                override = inserter.unused_stack_size_override, stack_size = inserter.stack_size })
+        end
         if exported.source.type == "belt" and (not exported.source.pickup_length or inserter.source.supply_problem) then
             table.insert(pickup_warnings, { inserter_id = exported.id,
                 reason = inserter.source.supply_problem or inserter.source.pickup_problem or "unsupported" })
         end
     end
     if #pickup_warnings > 0 then output.pickup_warnings = pickup_warnings end
+    if #stack_size_warnings > 0 then output.stack_size_warnings = stack_size_warnings end
     
     -- Format chests for clock-generator
     for i, chest in ipairs(result.chests) do
