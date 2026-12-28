@@ -21,21 +21,24 @@ export const SWITCH_AT = 60, SWITCH_TICKS = 90;
 
 const PLACES: [SwitchCell["site"], SwitchCell["a"]][] = [["chest", "fill"], ["chest", "take"], ["machine", "fill"], ["machine", "take"], ["wagon", "fill"]];
 
-/** Every step A before B, but for the one named */
-const orderWith = (turned?: Step) => Object.fromEntries(STEPS.map(step => [step, step === turned ? "BA" : "AB"])) as SwitchCell["order"];
+/** Every step A before B, but for those named */
+const orderWith = (turned: readonly Step[] = []) => Object.fromEntries(STEPS.map(step => [step, turned.includes(step) ? "BA" : "AB"])) as SwitchCell["order"];
 
-/** A cell with every step A before B, and for each step one cell in which this step alone is the other way round */
-const group = (site: SwitchCell["site"], a: SwitchCell["a"], deciders: 1 | 2, turned: readonly Step[]): SwitchCell[] =>
-    [undefined, ...turned].map(step => ({name: `${site}-${a}-${deciders}-${step ?? "base"}`, site, a, deciders, apart: 0, order: orderWith(step)}));
-
-const ONE_DECIDER: readonly Step[] = ["build", "wire", "set"];
+/**
+ * The cells of one pair: every step A before B ("base"), each step alone the other way round, and every step but the wiring.
+ * With two deciders also their building and the wiring together: the recorder wires a clock decider by decider
+ */
+function group(site: SwitchCell["site"], a: SwitchCell["a"], deciders: 1 | 2): SwitchCell[] {
+    const steps = STEPS.filter(step => deciders === 2 || step !== "deciders" && step !== "input");
+    const turns: [string, readonly Step[]][] = [["base", []], ...steps.map((step): [string, Step[]] => [step, [step]]),
+        ["all-but-wire", steps.filter(step => step !== "wire")]];
+    if (deciders === 2) turns.push(["deciders-and-wire", ["deciders", "wire"]]);
+    return turns.map(([name, turned]) => ({name: `${site}-${a}-${deciders}-${name}`, site, a, deciders, apart: 0, order: orderWith(turned)}));
+}
 
 export const SWITCH_CELLS: SwitchCell[] = [
-    ...PLACES.filter(([site]) => site !== "wagon").flatMap(([site, a]) => group(site, a, 1, ONE_DECIDER)),
-    ...group("chest", "fill", 2, STEPS),
-    ...group("chest", "take", 2, STEPS),
-    ...group("machine", "fill", 2, STEPS),
-    ...group("wagon", "fill", 2, ["deciders"]),
+    ...PLACES.flatMap(([site, a]) => group(site, a, 1)),
+    ...PLACES.flatMap(([site, a]) => group(site, a, 2)),
     // the controls: B a tick before A, and a tick after
     ...PLACES.flatMap(([site, a]) => ([-1, 1] as const).map((apart): SwitchCell =>
         ({name: `${site}-${a}-${apart < 0 ? "b-earlier" : "b-later"}`, site, a, deciders: 2, apart, order: orderWith()}))),
