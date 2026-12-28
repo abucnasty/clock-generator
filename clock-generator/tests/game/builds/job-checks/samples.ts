@@ -19,7 +19,8 @@ import { recordSimulationTimeline } from '../../../../src/crafting/run-log/recor
 import { EntityId } from '../../../../src/entities';
 import { GROUP_GAP_TILES } from '../../../../src/crafting/installation';
 import { entityRouteProblemsOf, reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
-import { judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lanes/shared-lane-verdict';
+import { judgeSharedLanes } from '../../../../src/crafting/shared-lanes/shared-lane-verdict';
+import { sharedLaneRunsOf } from '../../../../src/crafting/shared-lanes/shared-lane-layout';
 import type { SharedLaneLoss } from '../../../../src/crafting/shared-lanes/shared-lane-verdict-types';
 import { isNotChecked } from '../../../../src/crafting/assessment';
 import { runOnSharedLanes } from '../../../../src/crafting/shared-lanes/shared-lane-model';

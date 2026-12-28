@@ -4,7 +4,7 @@ import type { Config } from "../../config/schema";
 import { gearRow, gearRowEuclideanWindows } from "../../../tests/configs/gear-row";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { flowsAcrossCopySpacing, modelLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lane-lanes";
-import { sharedLaneLayoutOf } from "./shared-lane-model";
+import { sharedLaneLayoutOf } from "./shared-lane-layout";
 import { checkedLanesOf } from "./checked-lanes";
 import { sharedLanesOf } from "./checked-lanes-types";
 import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";

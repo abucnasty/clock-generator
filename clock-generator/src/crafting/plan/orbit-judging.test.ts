@@ -7,7 +7,7 @@ import { withTickPurpose } from "../run-log/tick-ledger";
 import { runAsBuiltCheck } from "../trial/trial-as-built";
 import { automationRow } from "../../test-data/automation-row";
 import { copiesLossSeamInput, copiesSpanSeamInput, ladderSeamInput } from "../shared-lanes/shared-lane-model";
-import { sharedLaneRunsOf } from "../shared-lanes/shared-lane-verdict";
+import { sharedLaneRunsOf } from "../shared-lanes/shared-lane-layout";
 
 afterEach(() => vi.unstubAllEnvs());
 
