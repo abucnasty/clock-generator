@@ -692,11 +692,14 @@ jobs:
         run: bash scripts/blast/blast.sh run .. "$RUNNER_TEMP/blast-jobs" --no-store --no-build --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       # the job files (and the shard's list of jobs): the Rec summary joins them, and each holds the seconds its job took
+      # A shard that runs again replaces the files of its earlier attempt, which may be incomplete. With both under one name the
+      # download takes the artifact with the highest ID, and that is not always the newest
       - name: Job files
         if: always() && steps.due.outputs.due != 'false'
         uses: actions/upload-artifact@v7
         with:
           name: record-jobs-${{ matrix.shard }}
+          overwrite: true
           path: |
             ${{ runner.temp }}/blast-jobs/*.json
           if-no-files-found: ignore
