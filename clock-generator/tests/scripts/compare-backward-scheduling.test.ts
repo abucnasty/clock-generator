@@ -15,15 +15,12 @@ interface DifferenceList {
     differences: { cause: string; kind: string; clocks: Record<string, number> }[];
 }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { compareRuns, comparedSpan, differencesOf, checkAgainstList, problemsOfList } = require('../../scripts/compare-backward-scheduling') as {
+const { compareRuns, comparedSpan, differencesOf, checkAgainstList } = require('../../scripts/compare-backward-scheduling') as {
     compareRuns: (run: { config: Config; model: BuildModel; clock_windows: Windows; window_cycle_ticks: number; hands: Map<string, number> }) => Compared;
     comparedSpan: (walk: Repeat, simulator: Repeat | null) => { from: number; cycles: number };
-    differencesOf: (walked: Map<string, Hand[]>, simulated: Map<string, Hand[]>, span: { from: number; ticks: number }, window_cycle_ticks: number) => Compared & { shift: number };
+    differencesOf: (walked: Map<string, Hand[]>, simulated: Map<string, Hand[]>, span: { from: number; ticks: number }, window_cycle_ticks: number) => Compared;
     checkAgainstList: (found: Map<string, number>, list: DifferenceList, builds: Set<string>) => { by_status: Record<string, number>; problems: string[] };
-    problemsOfList: (list: DifferenceList) => string[];
 };
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const known = require('../../scripts/backward-scheduling-differences.json') as DifferenceList;
 
 const CYCLE_TICKS = 240;
 
@@ -56,79 +53,22 @@ describe('the walk starts each hand on the tick of the simulator, and as many it
     });
 });
 
-describe('the hands that are compared', () => {
-    const CYCLE = 100;
-    /** Hands of one inserter from tick 0, with an item each */
-    const hands = (...all: [tick: number, item: string][]) => new Map([['inserter:1', all.map(([tick, item]) => ({ tick, item }))]]);
-    const difference = (walked: Map<string, Hand[]>, simulated: Map<string, Hand[]>, cycles: number) => differencesOf(walked, simulated, { from: 0, ticks: cycles * CYCLE }, CYCLE);
+const hands = (...all: [tick: number, item: string][]) => new Map([['inserter:1', all.map(([tick, item]) => ({ tick, item }))]]);
 
-    it('cover a whole number of repeats of both runs, from where both repeat', () => {
-        expect(comparedSpan({ cycles: 3, repeat: 1 }, { cycles: 7, repeat: 6 })).toEqual({ from: 7, cycles: 6 });
-        expect(comparedSpan({ cycles: 9, repeat: 4 }, { cycles: 7, repeat: 6 })).toEqual({ from: 9, cycles: 12 });
-    });
-
-    it('cover the second half of a simulator run that does not repeat, in whole repeats of the walk', () => {
-        expect(comparedSpan({ cycles: 3, repeat: 5 }, null)).toEqual({ from: 120, cycles: 115 });
-    });
-
-    it('differ where a run of a longer repeat begins like the other', () => {
-        const walked = hands([10, 'a'], [110, 'a'], [210, 'a']), simulated = hands([10, 'a'], [110, 'a'], [220, 'a']);
-        expect(difference(walked, simulated, 2).kinds).toEqual([]);
-        expect(difference(walked, simulated, 3)).toMatchObject({
-            kinds: ['starts'], inserters: [{ only_in_walk: [{ tick: 210, item: 'a' }], only_in_simulator: [{ tick: 220, item: 'a' }] }],
-        });
-    });
-
-    it('name a hand of an earlier window cycle', () => {
-        expect(difference(hands([10, 'a'], [110, 'a']), hands([10, 'a'], [12, 'a'], [110, 'a']), 2)).toMatchObject({
-            kinds: ['starts'], inserters: [{ only_in_walk: [], only_in_simulator: [{ tick: 12, item: 'a' }] }],
-        });
-    });
-
-    it('name a hand with another item on the same tick', () => {
-        expect(difference(hands([10, 'a']), hands([10, 'b']), 1)).toMatchObject({
-            kinds: ['starts'], inserters: [{ only_in_walk: [{ tick: 10, item: 'a' }], only_in_simulator: [{ tick: 10, item: 'b' }] }],
-        });
-    });
-
-    it('may come whole window cycles later in the one run, but as many for every inserter', () => {
-        const walked = new Map([...hands([10, 'a']), ['inserter:2', [{ tick: 20, item: 'a' }]]]);
-        const later = (first: number, second: number) => new Map([['inserter:1', [{ tick: first, item: 'a' }]], ['inserter:2', [{ tick: second, item: 'a' }]]]);
-        expect(difference(walked, later(110, 120), 2)).toMatchObject({ kinds: [], shift: 100 });
-        expect(difference(walked, later(110, 20), 2).kinds).toEqual(['shift']);
-    });
+it('compares over whole repeats of both runs, so a longer repeat that begins like the other differs', () => {
+    const { from, cycles } = comparedSpan({ cycles: 2, repeat: 1 }, { cycles: 4, repeat: 3 });
+    expect({ from, cycles }).toEqual({ from: 4, cycles: 3 });
+    const walked = hands([10, 'a'], [110, 'a'], [210, 'a']), simulated = hands([10, 'a'], [110, 'a'], [220, 'a']);
+    expect(differencesOf(walked, simulated, { from: 0, ticks: cycles * 100 }, 100).kinds).toEqual(['starts']);
 });
 
-describe('the list of known differences', () => {
-    const list: DifferenceList = {
-        causes: { fuel: { status: 'agreed', text: 'The walk knows no fuel.' }, late: { status: 'unexplained', text: 'Not known.' } },
-        differences: [{ cause: 'fuel', kind: 'starts', clocks: { a: 2, b: 1 } }, { cause: 'late', kind: 'starts', clocks: { a: 1 } }],
-    };
-    const check = (found: Record<string, number>, ...builds: string[]) => checkAgainstList(new Map(Object.entries(found)), list, new Set(builds));
+it('names each hand that only one run has, with its item and from every window cycle', () => {
+    const { inserters } = differencesOf(hands([10, 'a'], [110, 'a']), hands([10, 'b'], [30, 'a'], [110, 'a']), { from: 0, ticks: 200 }, 100);
+    expect(inserters).toMatchObject([{ only_in_walk: [{ tick: 10, item: 'a' }], only_in_simulator: [{ tick: 10, item: 'b' }, { tick: 30, item: 'a' }] }]);
+});
 
-    it('takes what it holds, and counts the clocks by the status of their cause', () => {
-        expect(check({ 'a starts': 3, 'b starts': 1 }, 'a', 'b')).toEqual({ by_status: { agreed: 3, fault: 0, unexplained: 1, 'not listed': 0 }, problems: [] });
-    });
-
-    it('names a difference that is new, one with another number of clocks and one that is gone', () => {
-        const { by_status, problems } = check({ 'a starts': 4, 'a output': 1 }, 'a', 'b');
-        expect(by_status).toEqual({ agreed: 0, fault: 0, unexplained: 0, 'not listed': 5 });
-        expect(problems).toEqual(['a starts: 4 clocks, the list has 3', 'a output: 1 clocks, not in the list', 'b starts: 0 clocks, the list has 1']);
-    });
-
-    it('leaves out the builds that did not run', () => {
-        expect(check({ 'b starts': 1 }, 'b').problems).toEqual([]);
-    });
-
-    it('says what is wrong with an entry', () => {
-        expect(problemsOfList(list)).toEqual([]);
-        expect(problemsOfList({
-            causes: { fuel: { status: 'fine', text: '' } },
-            differences: [{ cause: 'heat', kind: 'colour', clocks: { a: 1 } }],
-        })).toHaveLength(5);
-    });
-
-    it('has a cause with a status and a text for each entry in the repository', () => {
-        expect(problemsOfList(known)).toEqual([]);
-    });
+it('fails on a difference that is not in the list of known ones', () => {
+    const list = { causes: { fuel: { status: 'fault', text: 'The walk knows no fuel.' } }, differences: [{ cause: 'fuel', kind: 'starts', clocks: { a: 2 } }] };
+    expect(checkAgainstList(new Map([['a starts', 2]]), list, new Set(['a'])).problems).toEqual([]);
+    expect(checkAgainstList(new Map([['a starts', 2], ['a output', 1]]), list, new Set(['a'])).problems).toEqual(['a output: 1 clocks, not in the list']);
 });

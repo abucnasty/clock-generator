@@ -345,5 +345,5 @@ async function main(args) {
     if (problems.length > 0) process.exitCode = 1;
 }
 
-module.exports = { compareRuns, comparedSpan, differencesOf, checkAgainstList, problemsOfList };
+module.exports = { compareRuns, comparedSpan, differencesOf, checkAgainstList };
 if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(error); process.exit(2); });

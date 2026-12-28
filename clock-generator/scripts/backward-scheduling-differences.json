@@ -51,6 +51,10 @@
   "nutrients_stop": {
    "status": "unexplained",
    "text": "After a stop of the nutrients one of the two biochambers does not start again in the simulator. The walk recovers from every stop that was tried. Not known."
+  },
+  "state_with_a_drill": {
+   "status": "unexplained",
+   "text": "No difference was found, but over a part of the run only. Each of the builds has a drill, and what their machines and inserters hold does come back in the simulator. Which part of the state does not is not known."
   }
  },
  "differences": [
@@ -196,6 +200,16 @@
    "kind": "verdict",
    "clocks": {
     "config-IRON_BACTERIA_380_CULTIVATION": 3
+   }
+  },
+  {
+   "cause": "state_with_a_drill",
+   "kind": "sampled",
+   "clocks": {
+    "config-IRON_PLATE_80_CAR_CHEST": 4,
+    "config-STEEL_PLATE_26_WAGON_CHEST": 4,
+    "config-STONE_BRICK_120_DRILL_DIRECT_INSERT": 4,
+    "variants-STEEL_HUB_26_CONTAINER_OUTPUT": 4
    }
   }
  ]
