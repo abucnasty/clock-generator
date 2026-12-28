@@ -9,6 +9,7 @@ import utilityRegionSelection from '@/test/region-layer-tighten-result.json';
 import militarySample from 'clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import ironSample from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
+import longHandedSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-long-handed.json?raw';
 import steelChestSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
 import ironLines from 'clock-generator/test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json?raw';
 import madeScaffold from 'clock-generator/test-data/import/parts/chemical-blade.scaffold?raw';
@@ -16,7 +17,7 @@ import allResearchJson from 'clock-generator/test-data/import/parts/all-research
 import chestChainScaffold from 'clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
-    type Config, type FactorioData, type ImportInputs } from 'clock-generator/browser';
+    type Config, type FactorioData, type ImportInputs, type NotMadeClock } from 'clock-generator/browser';
 import { proofClocksOf, REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
@@ -1641,6 +1642,27 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
             expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: too_slow, stack: expect.any(String) });
         });
 
+        it('names entities as the page does in what Generate refuses and in the reason of a clock not made, for the page and for a caller of the engine', async () => {
+            const build = destroying('bulk-inserter', 0.5);
+            const refused = ConfigSchema.parse({ ...build, inserters: [...build.inserters, { ...build.inserters[1], id: 8, stack_size: 2 }] });
+            const says = 'Machine 1: the inserters that take its results out of cargo wagon 14 have different hands or swing times';
+            expect.soft(await send({ type: 'plan', runId: 68, config: refused, streamLogs: false })).toMatchObject({ type: 'error', message: says });
+            const made = sampleConfig(longHandedSample);
+            await primaryOf(made);
+            const { context } = posted.find(message => message.type === 'planned')!;
+            const reason = expect.stringMatching(/^Takt output allowance, .* First excess drop at tick 32 on inserter 3\.$/);
+            expect.soft(await send({ type: 'task', runId: 1, config: made, streamLogs: false, taskId: 'swings-1', context }))
+                .toMatchObject({ type: 'task-completed', notMade: [{ id: 'swings-1', reason }] });
+            await send({ type: 'core-end' });
+            await withCoreBackend(() => import('clock-generator/browser'), engine => {
+                const logger = { log() {}, warn() {}, error() {}, debug() {} }, told: NotMadeClock[] = [];
+                expect.soft(() => engine.generateClockAlternatives(refused, { logger })).toThrow(new Error(says));
+                const { not_made } = engine.generateClockAlternatives(made, { logger, onNotMade: clock => told.push(clock) });
+                expect.soft(not_made).toContainEqual(expect.objectContaining({ id: 'swings-1', reason }));
+                expect.soft(told).toEqual(not_made);
+            });
+        });
+
         it.each([
             ['infinity chest', { type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
             ['buffer chest', { type: 'buffer-chest', storage_size: 10, item_filter: fixtureItem("electronic-circuit") }],
@@ -2508,18 +2530,22 @@ if (part === 'main') describe("the format key at the site's doors", () => {
         const enable_control = { mode: 'CONDITIONAL' as const, rule_set: { operator: 'AND' as const, rules: [
             { left: { type: 'CONSTANT' as const, value: 1 }, operator: '>' as const, right: { type: 'CONSTANT' as const, value: 0 } }] } };
         const form = automationForm();
-        form.inserters[0].overrides = { enable_control };
+        form.inserters[1].overrides = { enable_control };
         const saved = await openSaved(readSavedBuild(serializeConfig(form)));
         expect(saved).toMatchObject({ problem: null });
         const reopened = formDataToConfig(saved.form as ConfigFormData);
-        expect(reopened.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        expect(reopened.inserters[1].overrides?.enable_control).toEqual(enable_control);
         const file = await openFile(readConfigFile(JSON.stringify({ format: 2, ...reopened })));
-        expect(file.inserters[0].overrides?.enable_control).toEqual(enable_control);
+        expect(file.inserters[1].overrides?.enable_control).toEqual(enable_control);
         const config = formDataToConfig(configToFormData(file));
-        expect(config.inserters[0].overrides?.enable_control).toEqual(enable_control);
-        const refusal = (inserter: string) => expect.stringContaining(`${inserter}: an explicit CONDITIONAL rule_set is unsupported`);
-        expect(await validate(96, config)).toMatchObject({ type: 'validation-failed', message: refusal('Inserter 1') });
-        expect(await send({ type: 'plan', runId: 97, config, streamLogs: false })).toMatchObject({ type: 'error', message: refusal('inserter:1') });
+        expect(config.inserters[1].overrides?.enable_control).toEqual(enable_control);
+        // an inserter without an id is named by its place
+        const unnumbered = { ...config, inserters: config.inserters.map(inserter => ({ ...inserter, id: undefined })) };
+        const message = 'Choose another mode for inserter 2: it uses a Conditional rule. The clock generator cannot clock that yet.';
+        for (const build of [config, unnumbered]) {
+            expect.soft(await validate(96, build)).toMatchObject({ type: 'validation-failed', message });
+            expect.soft(await send({ type: 'plan', runId: 97, config: build, streamLogs: false })).toMatchObject({ type: 'error', message });
+        }
     });
 });
 

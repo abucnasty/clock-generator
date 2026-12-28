@@ -20,7 +20,8 @@ export function isMissingFeature(message: string): boolean {
 
 /**
  * Whether a refusal of the simulator is in words for the user: results too slow for whole hands (`results_too_slow` in
- * the core's plan.rs), or placed into a chest that cannot take them (build/mod.rs)
+ * the core's plan.rs), results placed into a chest that cannot take them (build/mod.rs), or an inserter with a Conditional
+ * rule (contracts/config.rs)
  */
 function saysCannotClockYet(message: string): boolean {
     return message.endsWith("The clock generator cannot clock that yet.");

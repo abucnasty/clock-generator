@@ -68,7 +68,8 @@ function insightView(insight: ClockInsight): ClockInsight {
     };
 }
 
-const notMadeView = (clock: NotMadeClock): NotMadeClock => ({ ...clock, label: screenText(clock.label), reason: screenText(clock.reason) });
+const notMadeView = (chests: Config['chests']) => (clock: NotMadeClock): NotMadeClock =>
+    ({ ...clock, label: screenText(clock.label), reason: screenText(clock_generator.withEntityNames(clock.reason, chests)) });
 
 async function handleInitialize(factorio_data: string, assets: CoreAssets | undefined): Promise<void> {
     try {
@@ -170,7 +171,7 @@ async function runStreaming(
         }
         postResponse(Object.assign(response, ticket));
     } catch (error) {
-        postResponse({ type: 'error', runId: request.runId, ...ticket, ...failureOf(error, 'Generate failed') });
+        postResponse({ type: 'error', runId: request.runId, ...ticket, ...failureOf(clock_generator.errorWithEntityNames(error, request.config.chests), 'Generate failed') });
     }
 }
 
@@ -583,7 +584,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
                     ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
                     assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
             }, pass);
-            return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView),
+            return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView(config.chests)),
                 ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
         });
     }, 'primary');
@@ -623,7 +624,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                 run: toRunView(smaller_time_study.run, config, request.keepProofReplay, capture?.sources),
                 ...(smaller_time_study.composition_parts !== undefined && { compositionParts: smaller_time_study.composition_parts }),
             };
-            return { type: 'task-completed', runId, taskId, run: toRunView(run, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView), ...(reportCuts && { cuts }),
+            return { type: 'task-completed', runId, taskId, run: toRunView(run, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView(config.chests)), ...(reportCuts && { cuts }),
                 ...(composition_parts !== undefined && { compositionParts: composition_parts }), ...(sources_end && { sourcesEnd: sources_end }),
                 ...(smaller_time_study_view !== undefined && { smallerTimeStudy: smaller_time_study_view }),
                 ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
@@ -639,7 +640,7 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
             { ...options, onNotMade: clock => not_made.push(clock) }, assessedSignatures);
         clock_generator.publishFindRun(run);
         return { type: 'task-completed', runId, taskId: clock_generator.TAKT_WITNESS_MAKER,
-            run: toRunView(run, clock_generator.withoutOutsideSupply(config)), notMade: not_made.map(notMadeView) };
+            run: toRunView(run, clock_generator.withoutOutsideSupply(config)), notMade: not_made.map(notMadeView(config.chests)) };
     }, clock_generator.TAKT_WITNESS_MAKER);
 }
 

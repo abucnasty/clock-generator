@@ -16,3 +16,9 @@ export function withEntityNames(text: string, chests: Config["chests"]): string 
         return `${start}${other}${name}${lane === undefined ? "" : `, lane ${lane}`}`;
     });
 }
+
+/** `error` itself, its text with each entity named as the page names it: for where a refusal leaves Check or Generate, as code inside reads the text */
+export function errorWithEntityNames(error: unknown, chests: Config["chests"]): unknown {
+    if (error instanceof Error) error.message = withEntityNames(error.message, chests);
+    return error;
+}
