@@ -74,15 +74,15 @@ describe("a recycler that destroys electronic circuits", () => {
         expect(stableRates(shared)).toContain(1);
     }, 60_000);
 
-    it("is planned beside a machine that fills an export belt, at the rate of its lane", () => {
-        const config = recycling(2, [stock(1, ["electronic-circuit", "iron-plate"]), stock(2, [], true)], {
-            machines: [maker(2, "iron-gear-wheel", "assembling-machine-3", 4)],
-            belts: [{ id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: itemRef("iron-gear-wheel"), stack_size: 4, consumption_per_second: 4 }, { ingredient: null, stack_size: 4 }] }],
-            inserters: [arm(4, chest(1), machine(2), "iron-plate"), arm(5, machine(2), belt(2), "iron-gear-wheel")],
+    it("is planned beside a furnace that burns coal and fills an export belt, at the rate of its lane", () => {
+        const config = recycling(2, [stock(1, ["electronic-circuit", "iron-ore", "coal"]), stock(2, [], true)], {
+            machines: [maker(2, "iron-plate", "stone-furnace", 1, "coal")],
+            belts: [{ id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: itemRef("iron-plate"), stack_size: 4, consumption_per_second: 0.25 }, { ingredient: null, stack_size: 4 }] }],
+            inserters: [arm(4, chest(1), machine(2), "iron-ore"), arm(5, machine(2), belt(2), "iron-plate"), arm(6, chest(1), machine(2), "coal")],
         });
         const { transfer_plan, cycle_ticks } = validateConfig(config);
-        const [gears] = transfer_plan.entities.find(it => it.entity_id === "inserter:5")!.item_transfers;
-        expect(gears.numerator / gears.denominator * 16 / (cycle_ticks / 60)).toBeCloseTo(4, 9);
+        const [plates] = transfer_plan.entities.find(it => it.entity_id === "inserter:5")!.item_transfers;
+        expect(plates.numerator / plates.denominator * 16 / (cycle_ticks / 60)).toBeCloseTo(0.25, 9);
         expect(stableRates(config)).toContain(1);
     }, 60_000);
 });
