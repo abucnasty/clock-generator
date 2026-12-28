@@ -203,7 +203,7 @@ describe("a shared result hand that a check of the build refuses", () => {
         ["another machine as the result target, whose results are not planned for a destroyed target", () => intoMachine(BULK), "no inserter takes it out: it fills up"],
         ["a blacklist", () => build({ shared: { ...BULK, filters: [itemRef("coal")], filter_mode: "blacklist" } }), "Inserter 7: `filter_mode` \"blacklist\" is refused"],
         ["a chest that is not in the build, which leaves the feasibility pass without a graph",
-            () => build({ inserters: [inserter(8, chest(99), chest(15), carries("coal"))] }), "Entity with ID chest:99 does not exist"],
+            () => build({ inserters: [inserter(8, chest(99), chest(15), carries("coal"))] }), "99 does not exist"],
         ["a target that the build also puts into its supply, which leaves no machine to destroy it",
             () => build({ inserters: [inserter(8, chest(14), chest(11), carries(CIRCUIT))], shared: BULK }), "No machine takes electronic-circuit in from outside the build"],
     ])("%s", (_, configOf, text) => {

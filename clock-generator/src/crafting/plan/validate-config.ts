@@ -15,6 +15,7 @@ import { ClockWindowCycleLimitError, SIMULATION_BUDGET_TICKS } from "./clock-win
 import { assertBuildChecks } from "./unclocked-run-build";
 import { isFluidSetpoint } from "../../config/setpoint-check";
 import { hasShorterWindowCycle } from "../generate/shorter-window-cycle";
+import { withEntityNames } from "../names/entity-keys-in-text";
 import { splitterRouteNoteOf } from "../../config/splitter-feeds";
 import type { FluidBalance, FluidTopology } from "../../config/fluid-topology";
 
@@ -50,6 +51,16 @@ export interface ConfigValidation {
  * count is unstable, and offers other counts as potential clocks.
  */
 export function validateConfig(config: Config, options: { logger?: Logger; fractional_swings?: true } = {}): ConfigValidation {
+    try {
+        return checkedPlanOf(config, options);
+    } catch (error) {
+        // the plan, the simulator and the build checks name an entity by its key: the error stays the same, its text is for the user
+        if (error instanceof Error) error.message = withEntityNames(error.message, config.chests);
+        throw error;
+    }
+}
+
+function checkedPlanOf(config: Config, options: { logger?: Logger; fractional_swings?: true }): ConfigValidation {
     const logger = options.logger ?? { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };
     assertBuildChecks(config);
     const splitter_route_note = splitterRouteNoteOf(config);

@@ -106,6 +106,27 @@ describe("what the controls of a generation refuse", () => {
         expect(generateClockAlternatives(config, { logger: quiet }).alternatives.map(it => it.verdict)).toContain("stable");
     }, 60_000);
 
+    const recycled = (recipe: string, brought: string, takers: object[], machines: object[] = []) => ConfigSchema.parse({ ...alone({ item: itemRef(brought), items_per_second: 1, counts: "destroyed" },
+        { ...maker(1, recipe, "recycler", 1), result_target: chest(14) }, takers, brought, [{ id: 14, type: "car" }]), machines: [{ ...maker(1, recipe, "recycler", 1), result_target: chest(14) }, ...machines] });
+    const hands = (it: object, stack_size: number) => ({ ...it, prototype: "bulk-inserter", stack_size });
+    it.each<[string, () => Config, string]>([
+        ["the machine whose takers have two hands", () => alone({ item: itemRef("iron-gear-wheel"), items_per_second: 1 }, maker(1, "iron-gear-wheel", "assembling-machine-3", 1),
+            [arm(2, machine(1), chest(2), "iron-gear-wheel"), hands(arm(3, machine(1), chest(2), "iron-gear-wheel"), 2)], "iron-plate"), "from machine 1 must"],
+        ["the machine of a taker with another hand", () => { const build = alone({ item: itemRef("iron-gear-wheel"), items_per_second: 1 }, maker(1, "iron-gear-wheel", "assembling-machine-3", 1), [arm(2, machine(1), chest(2), "iron-gear-wheel"),
+            arm(4, chest(3), machine(2), "iron-plate"), hands(arm(3, machine(2), chest(2), "iron-gear-wheel"), 2)], "iron-plate");
+            return ConfigSchema.parse({ ...build, machines: [...build.machines, maker(2, "iron-gear-wheel", "assembling-machine-3", 1)] }); }, "for machine 2"],
+        ["the machines that cannot share the output", () => { const build = gears(997 / 601, [1, 1], [3, 3]);
+            return ConfigSchema.parse({ ...build, overrides: { terminal_swing_count: 4 }, machines: build.machines.filter(it => it.id !== 2), inserters: build.inserters.filter(it => it.id !== 2 && it.id !== 5) }); }, "ticks. Machine 1: "],
+        ["the car whose takers have two hands", () => recycled("electronic-circuit-recycling", "electronic-circuit", [arm(3, chest(14), chest(2), "iron-plate"), hands(arm(5, chest(14), chest(2), "iron-plate"), 2), arm(4, chest(14), chest(2), "copper-cable")]), "car 14"],
+        ["the car that feeds another machine", () => recycled("electronic-circuit-recycling", "electronic-circuit", [arm(3, chest(14), machine(5), "iron-plate"), arm(4, chest(14), chest(2), "copper-cable"), arm(6, machine(5), chest(2), "iron-gear-wheel")],
+            [maker(5, "iron-gear-wheel", "assembling-machine-3", 1)]), "car 14"],
+        ["the car whose takers bring some back", () => recycled("iron-ore-recycling", "iron-ore", [arm(3, chest(14), machine(1), "iron-ore"), arm(4, chest(14), chest(2), "iron-ore")]), "car 14"],
+    ])("Check names %s as the page does", (_which, made, says) => {
+        const { message } = errorOf(() => validateConfig(made()))!;
+        expect(message).toContain(says);
+        expect(message).not.toMatch(/\b[a-z]+:\d/);
+    });
+
     it.each<[string, () => Config, string]>([
         ["at its plan: a destroyed target at a rate that is a fraction", () => alone({ item: itemRef("electronic-circuit"), items_per_second: { numerator: 1, denominator: 2 }, counts: "destroyed" },
             { ...maker(1, "electronic-circuit-recycling", "recycler", 1), result_target: chest(14) }, [arm(3, chest(14), chest(2), "iron-plate"), arm(4, chest(14), chest(2), "copper-cable")], "electronic-circuit", [{ id: 14, type: "car" }]),
