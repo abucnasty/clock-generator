@@ -11,6 +11,7 @@ import { configurationActions, configured } from '@/test/configured';
 import { names, show } from '@/test/fixtures';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import { inferInserterItems } from '@/utils/inferInserterItems';
 import { withBurnerFuels } from '@/worker/burnerFuels';
 import type { EngineAnswers, EngineQuery, RecipeLookup } from '@/worker/types';
 import { serializeConfig } from '../build/savedBuild';
@@ -151,6 +152,16 @@ it('names legendary coal that alone reaches an automatic furnace, in the list, t
     expect.soft(routeOf(page, 'Legendary coal')).toContain('Legendary coalFrom Chest 1Inserter 1');
     expect.soft(unassigned(page) ?? '').not.toContain('coal');
     expect.soft(drawn(1)).toContain('takes iron ore and legendary coal from');
+});
+
+it('moves the legendary coal that a car holds, not the uncommon coal that only the filter of its empty slot names', () => {
+    const start = furnaceWith({ belt: 'copper-plate', inserters: [{ id: 3, source: { type: 'chest', id: 3 }, sink: { type: 'machine', id: 1 } }],
+        chests: [{ id: 3, type: 'car', slot_filters: [{ slot: 1, item: itemRef('coal', 'uncommon') }], contents: [{ slot: 2, item: itemRef('coal', 'legendary'), count: 50 }] }] });
+    const build = ConfigSchema.parse({ ...start, chests: [furnaceBuild(['iron-ore']).chests![0], ...start.chests.slice(1)] });
+    const form = configToFormData(build);
+    const moved = inferInserterItems(form.inserters[2], form.machines, form.belts, form.chests, getRecipeInfo, form.inserters, crafting_machines);
+    expect(moved).toEqual([machineFuelOf(build.machines[0], build)]);
+    expect(moved).toEqual([itemRef('coal', 'legendary')]);
 });
 
 it('takes a fuel of a higher quality from the picker', async () => {

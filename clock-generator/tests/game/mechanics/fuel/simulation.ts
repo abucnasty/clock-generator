@@ -30,7 +30,7 @@ const SUPPLY: Record<string, [string, number, number][]> = {
     "biter-egg": [],
 };
 /** The fuel the scenario gives the machine: its quality is the slot's, or in a feed from a chest the first stack's */
-const fuelOf = (spec: FuelCase): ItemRef => fixtureItem(spec.fuel, spec.mode === "feed" ? spec.chest?.[0].quality as ItemQuality | undefined : undefined);
+const fuelOf = (spec: FuelCase): ItemRef => fixtureItem(spec.fuel, (spec.mode === "feed" ? spec.chest?.[0].quality : spec.fuel_quality) as ItemQuality | undefined);
 const recipeOf = (spec: FuelCase): string => spec.recipe ?? RECIPE_OF[spec.entity];
 /** The recipe's product, which has the recipe's name but for the nutrients */
 const productOf = (spec: FuelCase): string => recipeOf(spec) === "nutrients-from-yumako-mash" ? "nutrients" : recipeOf(spec);
@@ -116,7 +116,7 @@ export function simulateMachine(info: ScenarioInfo, spec: FuelCase, ticks: numbe
     const supply = SUPPLY[recipeOf(spec)];
     const arm_starts = hand === undefined ? Infinity : ARM_STARTS[spec.inserter ?? "inserter"];
     const first: PartStep[] = [];
-    if ((spec.count ?? 0) > 0) first.push({ set: { machine: MACHINE, item: fixtureItem(spec.fuel), quantity: spec.count! } });
+    if ((spec.count ?? 0) > 0) first.push({ set: { machine: MACHINE, item: fuelOf(spec), quantity: spec.count! } });
     if (spec.remaining_mj !== undefined && spec.remaining_mj > 0) first.push({ energy: { machine: MACHINE, remaining: spec.remaining_mj } });
     let taken = 0;
     let in_gap = false;
