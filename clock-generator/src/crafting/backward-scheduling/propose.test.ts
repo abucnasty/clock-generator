@@ -107,7 +107,6 @@ describe("the clocks of a build", () => {
         for (const [id, ranges] of Object.entries(once.windows)) {
             expect(three_times.windows[id], id).toEqual([0, 1, 2].flatMap(cycle => ranges.map(([first, last]) => [first + cycle * ticks, last + cycle * ticks])));
         }
-        expect(clocksOf(from_belt, () => false)[0]).toEqual(once);
     });
 });
 
@@ -247,6 +246,18 @@ describe("the limit", () => {
 describe("a build is refused", () => {
     it("where no period gives whole hands", () => {
         expect(refusalOf(withOwnWindow(from_chest, 7))).toMatchObject({ code: "no_whole_hand_period", inserter: "inserter:1", walks: 0 });
+    });
+
+    it("before any walk, where no planning run can be made on the period or on a repeat of it", () => {
+        const [{ window_cycle_ticks: period_ticks }] = clocksOf(from_belt), asked: number[] = [];
+        const { work, ...rest } = proposeClocks(from_belt, ticks => {
+            asked.push(ticks);
+            return false;
+        });
+        expect(rest).toEqual({ refusal: { code: "no_planning_run", period_ticks } });
+        expect(work).toEqual({ walks: 0, ticks: 0 });
+        // a clock with spare starts can cover up to eight periods
+        expect(asked).toEqual([1, 2, 3, 4, 5, 6, 8].map(it => it * period_ticks));
     });
 
     it("where no clock is proven", () => {

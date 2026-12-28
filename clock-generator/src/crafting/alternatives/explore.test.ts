@@ -4,6 +4,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runAlternative, runClockAlternativeTask } from "./alternatives-plan";
 import type { AlternativeDefinition, ClockAlternative } from "./alternatives-types";
+import { backwardSchedulingClocks } from "../candidates/backward-scheduling";
 import { clockIdentity } from "../clock/clock-identity";
 import { exploredClocksOf, isExplored, STRATEGY_STATUS } from "./explore";
 import { quiet } from "../generate-blueprint-test-helpers";
@@ -114,6 +115,16 @@ describe("Backward Scheduling", () => {
             sentence: "Backward Scheduling made no clock: in the calculation, no clock kept the output at the setpoint from every start and after every stop.",
         }] });
     }, 120_000);
+
+    it("gives a reason of its own where no planning run can be made on the period of its clocks", async () => {
+        const cables = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
+        // more than the machine makes, so that no planning run can be made
+        const config = { ...cables, setpoint: { ...cables.setpoint, items_per_second: { numerator: 97, denominator: 13 } } };
+        expect(() => backwardSchedulingClocks(config, options)).toThrow(expect.objectContaining({
+            message: "Backward Scheduling made no clock: no planning run of this build can be made on the period of its clocks.",
+            reason: { code: "no_planning_run", period_ticks: 6240 },
+        }));
+    });
 });
 
 // A strategy marked explored here only. Time-Study Windows is offered on this sample, and makes a clock the other alternatives do not.
