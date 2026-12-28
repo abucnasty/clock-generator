@@ -3,7 +3,8 @@ import { itemRef, ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 import { filterRowsOf } from "./belt-buffer";
 import { filtersExclude } from "./inserter-filters";
 import { chestAsModelled } from "./modelled-chest";
-import { chestAcceptsItem, recipeForItemTransfers } from "./output-transfer";
+import { chestAcceptsItem } from "./chest-acceptance";
+import { recipeForItemTransfers } from "./output-transfer";
 import type { Config } from "./schema";
 
 /**

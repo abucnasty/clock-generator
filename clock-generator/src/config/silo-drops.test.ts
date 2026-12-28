@@ -169,6 +169,8 @@ describe("a mining drill that drops straight into a rocket silo", () => {
 
     it.each([
         { name: "a chest that another inserter fills", chests: [{ id: 21, type: "car" }, { id: 22, type: "infinity-chest", item_filter: [{ item_name: itemRef("rocket-fuel"), request_count: 9 }] }], feeds: [[end("chest", 22), end("chest", 21)]] },
+        { name: "a car that gets it from another car", chests: [{ id: 21, type: "car" }, { id: 22, type: "car" }, { id: 23, type: "infinity-chest", item_filter: [{ item_name: itemRef("rocket-fuel"), request_count: 9 }] }],
+            feeds: [[end("chest", 22), end("chest", 21)], [end("chest", 23), end("chest", 22)]] },
         { name: "a chest that holds it at the start", chests: [{ id: 21, type: "car", contents: [{ slot: 1, item: itemRef("rocket-fuel"), count: 1 }] }], feeds: [] },
         { name: "a machine", source: end("machine", 3), chests: [], feeds: [] },
         { name: "a lane of a belt", source: end("belt", 2), chests: [], feeds: [] },
