@@ -29,6 +29,9 @@ const NOT_COMPARED: Record<string, string> = {
     "fuels-and-circuits circuit-biochamber": "a crafting machine has no switch",
     "fuels-and-circuits circuit-spawner": "a crafting machine has no switch",
     "spoiling spawner-slot-disabled": "a crafting machine has no switch",
+    "fuel-quality coal-normal-then-legendary": "a machine has one fuel, and the chest holds two qualities of it",
+    "fuel-quality coal-legendary-then-normal": "a machine has one fuel, and the chest holds two qualities of it",
+    "fuel-quality nutrients-two-of-each": "a machine has one fuel, and the chest holds two qualities of it",
 };
 
 /**
@@ -113,6 +116,10 @@ const DIFFERENCES: Record<string, string[]> = {
     "fuels-and-circuits biochamber-legendary": [START, onTheRest(722)],
     "fuels-and-circuits biochamber-uncommon": [START, onTheRest(722)],
     "fuels-and-circuits spawner-legendary": [START],
+
+    // an empty machine that waits for its first fuel
+    ...Object.fromEntries(["coal-normal", "coal-legendary", "nutrients-normal", "nutrients-legendary"]
+        .map(name => [`fuel-quality ${name}`, [status(0, "no_fuel", "item_ingredient_shortage")]])),
 };
 
 /** [the column, the game's value, the simulator's, how far apart rounding puts them] */
@@ -169,7 +176,7 @@ const every_case = DETAIL_RUNS.flatMap(run => run.scenarios.map(spec => `${run.n
 test("every name in the lists is a case, and a case that is not compared has no differences", () => {
     for (const list of [NOT_COMPARED, COMPARED_TO, DIFFERENCES]) expect(Object.keys(list).filter(name => !every_case.includes(name))).toEqual([]);
     expect(Object.keys(NOT_COMPARED).filter(name => name in DIFFERENCES)).toEqual([]);
-    expect([every_case.length, Object.keys(NOT_COMPARED).length]).toEqual([106, 16]);
+    expect([every_case.length, Object.keys(NOT_COMPARED).length]).toEqual([113, 19]);
 });
 
 describe.each(DETAIL_RUNS)("$name: the simulator does in every tick what the game did, but for the differences named here", run => {

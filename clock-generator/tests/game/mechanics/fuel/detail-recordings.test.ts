@@ -15,6 +15,7 @@ const hand4 = loadRecording("modules-feed-hand-4");
 const spoiling = loadRecording("spoiling");
 const exact = loadRecording("exact");
 const fuels = loadRecording("fuels-and-circuits");
+const qualities = loadRecording("fuel-quality");
 
 const names = (recording: FuelRecording) => recording.info.scenarios.map(scenario => scenario.name);
 const caseOf = (run: string, name: string) => DETAIL_RUNS.find(it => it.name === run)!.scenarios.find(it => it.name === name)!;
@@ -287,6 +288,28 @@ describe("another fuel or quality than the one that burns", () => {
             expect(statusName(fuels, rows[722])).toBe("no_fuel");
         }
         expect(detailRowsOf(fuels, "spawner-legendary")[180].remaining).toBeCloseTo(6e6 - 1000 / 9, 3);
+    });
+});
+
+describe("an inserter that brings fuel of a higher quality", () => {
+    test.each(["coal", "nutrients"])("%s: the machine is fed and works as on the normal fuel in every tick", fuel => {
+        const normal = detailRowsOf(qualities, `${fuel}-normal`), legendary = detailRowsOf(qualities, `${fuel}-legendary`);
+        expect([9, 44].map(t => [legendary[t].hand_item, legendary[t].burning_quality])).toEqual([[`${fuel}:legendary`, ""], ["", "legendary"]]);
+        expect(lastOf(legendary).finished).toBeGreaterThan(0);
+        const same = ({ hand, slot_count, heat, remaining, progress, finished, status, inserter_status }: DetailRow) => ({ hand, slot_count, heat, remaining, progress, finished, status, inserter_status });
+        expect(legendary.map(same)).toEqual(normal.map(same));
+    });
+
+    // the hand takes from the last filled slot of the chest, and the first quality in the machine's slot keeps the other out
+    test.each([["coal-normal-then-legendary", "coal:legendary"], ["coal-legendary-then-normal", "coal"]])("%s: only the last coal of the chest is brought", (name, brought) => {
+        expect(new Set(detailRowsOf(qualities, name).flatMap(row => [row.hand_item, row.slot_item]).filter(item => item !== ""))).toEqual(new Set([brought]));
+    });
+
+    test("the other quality follows in the tick after the slot is empty, and the biochamber does not stop", () => {
+        const rows = detailRowsOf(qualities, "nutrients-two-of-each");
+        expect([rows[282].slot_item, rows[283].slot_item, rows[284].hand_item, rows[319].slot_item]).toEqual(["nutrients:legendary", "", "nutrients", "nutrients"]);
+        expect([rows[522].burning_quality, rows[523].burning_quality]).toEqual(["legendary", "normal"]);
+        expect(rows.slice(283, 524).map(row => statusName(qualities, row)).filter(status => status !== "working")).toEqual([]);
     });
 });
 

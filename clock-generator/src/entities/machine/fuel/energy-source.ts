@@ -17,23 +17,24 @@ export interface BurnerEnergySource {
     /** Share of the fuel's energy the burner turns into work: 1 on every burner. */
     readonly effectivity: number;
     /**
-     * Fuels the machine accepts, in the game data's order. A machine that names no fuel burns the first the build supplies
+     * Fuels the machine accepts, in the game data's order, each at normal quality: it burns every quality of them, at the
+     * same energy (docs/burner-fuel.md). A machine that names no fuel burns the first the build supplies
      * to it (config/supplied-fuel.ts), and the first of all where the build supplies none.
      */
     readonly fuels: readonly Fuel[];
 }
 
-/** The fuel to burn: the requested one if the source accepts it, else the source's default. */
+/** The fuel to burn: the requested one, in its quality, if the source accepts it by its name; with none requested, the source's default. */
 function selectFuel(source: BurnerEnergySource, item_name?: ItemName): Fuel {
     if (item_name === undefined) {
         return source.fuels[0];
     }
-    const fuel = source.fuels.find(f => sameItem(f.item_name, item_name));
+    const fuel = source.fuels.find(f => f.item_name.name === item_name.name);
     if (!fuel) {
         const accepted = source.fuels.map(f => itemLabel(f.item_name)).join(", ");
         throw new Error(`Unsupported fuel ${itemLabel(item_name)}; accepted fuels: ${accepted}`);
     }
-    return fuel;
+    return sameItem(fuel.item_name, item_name) ? fuel : { ...fuel, item_name };
 }
 
 export const BurnerEnergySource = {

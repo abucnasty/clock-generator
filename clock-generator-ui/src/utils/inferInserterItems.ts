@@ -1,4 +1,4 @@
-import { isItemRef, itemRef, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
+import { isItemRef, ITEM_QUALITIES, itemRef, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
 import {
     beltBufferItemOf,
     containerItems,
@@ -159,16 +159,16 @@ function filtersTake(inserter: InserterFormData, item: ItemRef): boolean {
 
 /**
  * The fuel a burner machine takes, as the engine's `machineFuelOf` picks it: the one it names, else the first of its
- * burner's fuels that an inserter brings to it, else the first of them
+ * burner's fuels that an inserter brings to it, a higher quality only where none brings a lower one, else the first of them
  */
 function machineFuelOf(machine: MachineFormData, crafting_machines: CraftingMachineData, inserters: readonly InserterFormData[],
     itemsFrom: (source: EntityRef) => ItemRef[]): ItemRef | undefined {
     if (machine.fuel) return machine.fuel;
-    const fuels = fuelsOf(machine, crafting_machines).map(name => itemRef(name));
-    if (fuels.length < 2) return fuels[0];
+    const names = fuelsOf(machine, crafting_machines);
+    if (names.length === 0) return undefined;
     const brought = new ItemSet(inserters.filter(inserter => inserter.sink.type === 'machine' && inserter.sink.id === machine.id)
         .flatMap(inserter => itemsFrom(inserter.source).filter(item => filtersTake(inserter, item))));
-    return fuels.find(fuel => brought.has(fuel)) ?? fuels[0];
+    return ITEM_QUALITIES.flatMap(quality => names.map(name => itemRef(name, quality))).find(fuel => brought.has(fuel)) ?? itemRef(names[0]);
 }
 
 function getSinkNeeds(

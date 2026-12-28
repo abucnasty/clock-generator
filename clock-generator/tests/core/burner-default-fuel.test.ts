@@ -1,11 +1,12 @@
 import path from "path";
 import { readFileSync } from "node:fs";
-import { itemRef } from "../../src/data/item-ref";
+import { type ItemRef, itemRef } from "../../src/data/item-ref";
 import { expect, test } from "vitest";
 import { loadCore, openCoreJob } from "../../src/node";
 import { CollectingLogger } from "../../src/common/logger";
 import { InserterCoverageError } from "../../src/config/errors";
 import { type Config, ConfigSchema } from "../../src/config/schema";
+import { machineFuelOf } from "../../src/config/supplied-fuel";
 import { requestOf, runBackendCounts } from "../../src/crafting/plan/run-backend";
 import { corpusFieldValues, decodeCorpus } from "../../src/crafting/plan/run-corpus";
 import { type BuildRun, type RunOptions } from "../../src/crafting/plan/unclocked-run-types";
@@ -115,6 +116,32 @@ test("the chest-fed burner's direct answers agree for inferred and explicit coal
     const [inferred, explicit] = chest_cases.map(({ config }) => coreAnswer(config));
     expect([inferred.ok, explicit.ok]).toEqual([true, true]);
     expect(inferred).toEqual(explicit);
+});
+
+/** The chest-fed furnace with coal of the quality in its chest */
+const coalOf = (quality: ItemRef["quality"], more: ItemRef[] = []): Config => {
+    const config = ConfigSchema.parse(JSON.parse(JSON.stringify(chestFed(["iron-ore", "coal"])).replace('"name":"coal","quality":"normal"', `"name":"coal","quality":"${quality}"`)));
+    const [chest] = config.chests!;
+    if (chest.type === "infinity-chest") chest.item_filter = [...chest.item_filter, ...more.map(item_name => ({ item_name, request_count: 50 }))];
+    return config;
+};
+
+test("a burner that only legendary coal reaches runs as one on normal coal", () => {
+    const answer = coreAnswer(coalOf("legendary"));
+    expect(answer.ok).toBe(true);
+    expect(answer).toEqual(coreAnswer(chestFed(["iron-ore", "coal"])));
+    const run = fieldsOf(runBuild(coalOf("legendary"), options()));
+    expect(runBackendCounts()?.answered.seam).toBe(1);
+    expect(run).toEqual(reference.inferred);
+});
+
+test("the core picks the fuel that TypeScript picks where fuels of several qualities reach the burner", () => {
+    for (const config of [coalOf("legendary"), coalOf("normal", [itemRef("wood", "legendary")]), coalOf("legendary", [itemRef("solid-fuel", "uncommon")])]) {
+        const fuel = machineFuelOf(config.machines[0], config);
+        const named = { ...config, machines: [{ ...config.machines[0], fuel }] };
+        expect(coreAnswer(config)).toMatchObject({ ok: true });
+        expect(coreAnswer(config)).toEqual(coreAnswer(named));
+    }
 });
 
 test.each(chest_cases)("a chest-fed burner with $name coal matches the TypeScript run on the core", ({ config, name }) => {

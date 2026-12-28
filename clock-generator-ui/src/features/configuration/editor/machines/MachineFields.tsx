@@ -15,7 +15,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import {
-    burnsFuel, craftingMachineOf, craftingSpeedHint, FUEL_NO_QUALITY, fuelsOf, isUnknownRecipe, MACHINE_QUALITY_HELP, machineChoicePatch, machineSpeedText, prototypeSourceText,
+    burnsFuel, craftingMachineOf, craftingSpeedHint, fuelsOf, isUnknownRecipe, MACHINE_QUALITY_HELP, machineChoicePatch, machineSpeedText, prototypeSourceText,
     recipeNotMadeText, recipePatch,
 } from '@/utils/machinePrototype';
 
@@ -124,15 +124,15 @@ function MachineQualityField({ machine, onPatch, input_aria_label, sx }: {
 }
 
 /**
- * What a burner machine burns, among its burner's fuels. Without one, the engine burns the first of them that the build
- * brings to the machine.
+ * What a burner machine burns, among its burner's fuels, in any quality. Without one, the engine burns the first of them
+ * that the build brings to the machine.
  */
 function MachineFuelField({ machine, onPatch, input_aria_label, sx }: {
     machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: ComponentProps<typeof ItemPickerField>['sx'];
 }) {
     const data = useCraftingMachines();
     return <ItemPickerField label={SELECT_NAMES.machineFuel} input_aria_label={input_aria_label} value={machine.fuel ?? null} options={fuelsOf(machine, data)}
-        placeholder="Automatic" no_quality={FUEL_NO_QUALITY} onChange={fuel => onPatch({ fuel: fuel ?? undefined })} sx={sx} />;
+        placeholder="Automatic" onChange={fuel => onPatch({ fuel: fuel ?? undefined })} sx={sx} />;
 }
 
 /** A machine's settings: in a List row (names that say whose) and in the dialog (one wrapping line) */

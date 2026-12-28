@@ -3,7 +3,7 @@
 How a stone furnace, a steel furnace, a burner mining drill and a captive biter spawner use fuel, recorded tick by tick
 in the game next to a biochamber, the control. The simulator fuels each of them from its energy source (docs/burner-fuel.md).
 
-`fuel.game.test.ts` runs the five game runs of [cases.ts](cases.ts) and the seven of [detail-cases.ts](detail-cases.ts)
+`fuel.game.test.ts` runs the five game runs of [cases.ts](cases.ts) and the eight of [detail-cases.ts](detail-cases.ts)
 ([below](#modules-spoiling-exact-fuel-other-fuels-and-circuits)); each builds its machines side by side on a spot beside
 the recorder's idle assembler, and [probe.lua](probe.lua) logs every tick, for each machine, its burner's energy buffer
 (`burner.heat`; the entity's `energy` is the same number), what is left of the burning item
@@ -47,7 +47,7 @@ The runs of [detail-cases.ts](detail-cases.ts), recorded in Factorio 2.1.24 (bui
 the energies and bars as full doubles and adds the buffer size, the effect on energy usage, the stacks in the slot and the
 hand with their spoiled shares, and what every inventory holds. `detail-recordings.test.ts` asserts what they show.
 `detail-simulation.test.ts` holds the simulator to them in every tick. It names each difference with its case and ticks, and
-the 16 cases for which the simulator has no counterpart.
+the 19 cases for which the simulator has no counterpart.
 
 | Run | Ticks | What it records |
 | --- | --- | --- |
@@ -57,6 +57,7 @@ the 16 cases for which the simulator has no counterpart.
 | `spoiling` | 1,300 | nutrients and bioflux partly spoiled, spoiled in the slot, in the hand and while they burn, and fresh ones put on old |
 | `exact` | 900 | fuel for exactly a number of crafts, and the first ticks of a restart |
 | `fuels-and-circuits` | 1,200 | another fuel or quality in the slot or the hand than the one that burns; every burner switched off and on by a circuit; the prototypes of the burners and their fuels |
+| `fuel-quality` | 1,200 | an inserter from a chest of legendary coal into a stone furnace and of legendary nutrients into a biochamber, beside the same on normal fuel; chests that hold both qualities |
 
 What they show:
 
@@ -71,7 +72,9 @@ What they show:
 - **Exact fuel.** The game spends the last of the buffer however little it is. A biochamber on one nutrient ends its second craft of 120 ticks with
   the 6.7e-9 J that rounding leaves; a furnace or drill has nothing left and its last craft waits a few 1e-15 short.
 - **Other fuels and qualities.** The burning item is used up before the slot's fuel is lit. An inserter neither picks up nor
-  drops a fuel while another one, or another quality of it, lies in the slot. Quality does not change the energy.
+  drops a fuel while another one, or another quality of it, lies in the slot. Quality does not change the energy. An inserter
+  brings legendary fuel as it brings normal fuel, and the machine works the same in every tick. From a chest of both
+  qualities it takes the last filled slot first.
 - **Circuits.** A machine switched off by a circuit does what one switched off by a script does, two ticks after the signal of
   a constant combinator is changed. The spawner takes no wire (`get_max_circuit_wire_distance` is 0); the probe connects one
   by script.

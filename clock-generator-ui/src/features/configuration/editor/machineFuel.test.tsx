@@ -145,6 +145,27 @@ it('names the coal of an automatic furnace in the list, the routes, the dialog a
     expect((JSON.parse(saved) as Config).machines[0]).not.toHaveProperty('fuel');
 });
 
+it('names legendary coal that alone reaches an automatic furnace, in the list, the routes and the diagram', async () => {
+    const page = await openPage(furnaceBuild(['iron-ore', itemRef('coal', 'legendary')]));
+    expect.soft(listed(page)).toContain('Fuel: Legendary coal, ');
+    expect.soft(routeOf(page, 'Legendary coal')).toContain('Legendary coalFrom Chest 1Inserter 1');
+    expect.soft(unassigned(page) ?? '').not.toContain('coal');
+    expect.soft(drawn(1)).toContain('takes iron ore and legendary coal from');
+});
+
+it('takes a fuel of a higher quality from the picker', async () => {
+    const page = await openPage(furnaceBuild(['iron-ore', 'coal', itemRef('coal', 'legendary')]));
+    await page.user.click(page.row.getAllByRole('tab')[0]);
+    await page.user.click(page.row.getByRole('button', { name: 'Fuel, Machine 1' }));
+    await page.user.click(screen.getByRole('button', { name: 'Coal' }));
+    await page.user.click(screen.getByRole('radio', { name: 'Legendary' }));
+    await page.user.click(screen.getByRole('button', { name: 'Apply' }));
+    await closed();
+    expect((JSON.parse(page.saved()) as Config).machines[0].fuel).toEqual(itemRef('coal', 'legendary'));
+    expect(listed(page)).toContain('Fuel: Legendary coal, ');
+    expect(drawn(1)).toContain('takes iron ore and legendary coal from');
+});
+
 it('follows in the dialog the fuel of the list, and the machine of the draft until Cancel', async () => {
     const page = await openPage(furnaceBuild(['iron-ore', 'coal']));
     const start = page.saved();

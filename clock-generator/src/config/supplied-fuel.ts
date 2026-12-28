@@ -1,6 +1,6 @@
 import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
-import { itemRef } from "../data/item-ref";
+import { ITEM_QUALITIES, itemRef } from "../data/item-ref";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { Chest } from "../entities/chest/chest";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
@@ -82,8 +82,9 @@ export function fuelReachesMachine(config: SupplyConfig, machine: number, item: 
 
 /**
  * The fuel a burner machine of the config burns: the one it names; else the first of its burner's fuels, in the game
- * data's order, that the build supplies to it (`fuelReachesMachine`); else its burner's first (wood for a stone furnace),
- * which nothing brings it, so the coverage check reports it as missing. The data's order decides between two supplied
+ * data's order, that the build supplies to it (`fuelReachesMachine`), a higher quality only where no lower one of any
+ * fuel is supplied; else its burner's first (wood for a stone furnace), which nothing brings it, so the coverage check
+ * reports it as missing. The data's order decides between two supplied
  * fuels: it is the order the default was taken from before (a build supplied with its burner's first fuel keeps it), and
  * it does not change with the order the config lists its inserters, chests or lanes in. Undefined for a machine whose
  * fuel is not modelled; a named fuel its burner does not burn is refused, with the fuels it does.
@@ -91,8 +92,13 @@ export function fuelReachesMachine(config: SupplyConfig, machine: number, item: 
 export function machineFuelOf(machine: Pick<MachineConfiguration, "id" | "prototype" | "fuel">, config: SupplyConfig): ItemRef | undefined {
     const source = burnerOf(machine);
     if (source === undefined) return undefined;
-    if (machine.fuel !== undefined || source.fuels.length < 2) return BurnerEnergySource.selectFuel(source, machine.fuel).item_name;
-    return (source.fuels.find(fuel => fuelReachesMachine(config, machine.id, fuel.item_name)) ?? BurnerEnergySource.selectFuel(source)).item_name;
+    if (machine.fuel === undefined) {
+        for (const quality of ITEM_QUALITIES) for (const { item_name: { name } } of source.fuels) {
+            const fuel = itemRef(name, quality);
+            if (fuelReachesMachine(config, machine.id, fuel)) return fuel;
+        }
+    }
+    return BurnerEnergySource.selectFuel(source, machine.fuel).item_name;
 }
 
 /**

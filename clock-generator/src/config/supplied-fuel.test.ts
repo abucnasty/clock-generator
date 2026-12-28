@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem } from '../data/item-ref';
+import { type ItemRef, itemRef as fixtureItem } from '../data/item-ref';
 import { describe, expect, it } from "vitest";
 import { validateInserterCoverage } from "./inserter-coverage-validator";
 import { type Config, ConfigSchema } from "./schema";
@@ -8,13 +8,14 @@ import { machineFuelOf, withBurnedFuels } from "./supplied-fuel";
  * A stone furnace making iron plates from an infinity chest of `stock`, through an inserter of `filters`, its plates
  * taken to a second infinity chest (the config of tests/core/burner-default-fuel.test.ts)
  */
-function furnaceBuild(stock: readonly string[], options: { fuel?: string; filters?: string[] } = {}): Config {
+function furnaceBuild(stock: readonly (string | ItemRef)[], options: { fuel?: string | ItemRef; filters?: string[] } = {}): Config {
+    const itemOf = (item: string | ItemRef) => typeof item === "string" ? fixtureItem(item) : item;
     return ConfigSchema.parse({
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(options.fuel && { fuel: fixtureItem(options.fuel) }) }],
+        machines: [{ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(options.fuel && { fuel: itemOf(options.fuel) }) }],
         belts: [],
         chests: [
-            { type: "infinity-chest", id: 1, item_filter: stock.map(name => ({ item_name: fixtureItem(name), request_count: 50 })) },
+            { type: "infinity-chest", id: 1, item_filter: stock.map(item => ({ item_name: itemOf(item), request_count: 50 })) },
             { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
         ],
         inserters: [
@@ -55,6 +56,28 @@ describe("the fuel a burner machine burns", () => {
 
     it("leaves out what the inserter's filters leave out", () => {
         expect(fuelOf(furnaceBuild(["iron-ore", "wood", "coal"], { filters: ["iron-ore", "coal"] }))).toEqual({ name: "coal", quality: "normal" });
+    });
+
+    const legendary_coal = fixtureItem("coal", "legendary");
+
+    it("is a fuel of a higher quality where no normal one reaches it", () => {
+        const config = furnaceBuild(["iron-ore", legendary_coal]);
+        expect(fuelOf(config)).toEqual(legendary_coal);
+        expect(validateInserterCoverage(config)).toEqual([]);
+        expect(withBurnedFuels(config).machines[0].fuel).toEqual(legendary_coal);
+        expect(fuelOf(furnaceBuild(["iron-ore", legendary_coal, fixtureItem("solid-fuel", "uncommon")]))).toEqual(fixtureItem("solid-fuel", "uncommon"));
+    });
+
+    it("stays the normal fuel where fuels of a higher quality reach it too", () => {
+        expect(fuelOf(furnaceBuild(["iron-ore", legendary_coal, fixtureItem("wood", "legendary"), "coal"]))).toEqual(fixtureItem("coal"));
+    });
+
+    it("is the quality that the machine names", () => {
+        const config = furnaceBuild(["iron-ore", "coal", legendary_coal], { fuel: legendary_coal });
+        expect(fuelOf(config)).toEqual(legendary_coal);
+        expect(validateInserterCoverage(config)).toEqual([]);
+        expect(validateInserterCoverage(furnaceBuild(["iron-ore", "coal"], { fuel: legendary_coal })))
+            .toMatchObject([{ kind: "missing_input_inserter", machine_id: 1, item_name: legendary_coal, is_fuel: true }]);
     });
 
     it("comes from a belt lane, or from a car by its contents or what the build puts into it", () => {
@@ -136,7 +159,7 @@ describe("the fuel a burner machine burns", () => {
         expect(fuelOf(config)).toEqual({ name: "coal", quality: "normal" });
     });
 
-    it("does not count uncommon nutrients as normal fuel", () => {
+    it("is the uncommon nutrients that a machine makes for a biochamber, as it is the normal ones", () => {
         const configFor = (qualified: boolean) => ConfigSchema.parse({
             setpoint: { item: { name: "bioflux", quality: "normal" }, items_per_second: 0.1, copies: 1 },
             belts: [],
@@ -157,9 +180,11 @@ describe("the fuel a burner machine burns", () => {
             ],
         });
         expect(validateInserterCoverage(configFor(false))).toEqual([]);
-        expect(validateInserterCoverage(configFor(true))).toMatchObject([
-            { kind: "missing_input_inserter", machine_id: 2, item_name: { name: "nutrients", quality: "normal" }, is_fuel: true },
-        ]);
+        expect(validateInserterCoverage(configFor(true))).toEqual([]);
+        for (const quality of ["normal", "uncommon"] as const) {
+            const config = configFor(quality !== "normal");
+            expect(machineFuelOf(config.machines[1], config)).toEqual(fixtureItem("nutrients", quality));
+        }
     });
 
     it("is written into the config only where it is not the burner's first", () => {
