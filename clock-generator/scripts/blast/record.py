@@ -65,7 +65,7 @@ clock-record-2 (its alternatives hold `text_sha256`, the hash of a clock's text,
 (its `clock_sha256` hashes the encoded blueprint string) and in clock-record-4 (its results digests hold the words of the texts; the rule
 reads no hash). The job files of a
 blast still hold `text_sha256`, so that `blast.sh compare` can count the clocks whose text alone changed; the record leaves it out, and
-the results digests leave out the words a player reads (blast.digest.ts), so a change of wording moves no record file.
+the results digests leave out the words a user reads (blast.digest.ts), so a change of wording moves no record file.
 """
 import glob, hashlib, json, os, re, sys
 

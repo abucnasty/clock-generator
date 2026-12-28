@@ -64,7 +64,7 @@ The slots that carry a rule:
   with `ci: Rec summary` or with a zero-change blast of its own.
   - `ci: Rec summary` says that this check passed and that the pull request changes no file of
     [the record](#the-record-of-the-blast-jobs). It proves that every recorded build still gives the same clocks and results.
-  - It does not prove anything about a build that is not in the record, about the texts that a player reads, or about
+  - It does not prove anything about a build that is not in the record, about the texts that a user reads, or about
     the time that Generate takes. A blast of your own, compared with `blast.sh compare`, also counts the clocks whose
     text alone changed. The check generates nothing on a pull request that changes documentation only, and does not run on
     one into a branch other than `master` or `prod`.

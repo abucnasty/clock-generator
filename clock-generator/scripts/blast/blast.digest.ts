@@ -4,7 +4,7 @@
 // and, for the job, why_not_stable, the selected index and the alternatives' ids. Each component is hashed on its own, so that
 // a difference names what moved; results_sha256 is the sha256 of the component lines without `texts`.
 //
-// A change of wording alone leaves results_sha256 as it is: the texts that a player reads (TEXTS, the label and the description
+// A change of wording alone leaves results_sha256 as it is: the texts that a user reads (TEXTS, the label and the description
 // of a clock, and the words in the table of an insight) are not in it. The component `texts` hashes them, so that compare.py
 // names a change of them.
 //
@@ -38,7 +38,7 @@ export class Lazy {
 }
 
 /**
- * The members that hold words for a player: what they say follows from numbers, ids or items that are in the result too (the
+ * The members that hold words for a user: what they say follows from numbers, ids or items that are in the result too (the
  * loss that breaks a clock is in `trial_counts`, a machine's label in its `entity_id`). A text under any other name stays in
  * the digest, such as the reason of a state change with its quantities: nothing else says it.
  */
@@ -92,7 +92,7 @@ function walk(value: unknown, sink: Sha, facts_only: boolean, depth = 0): void {
     }
 }
 
-/** The sha256 of a value in the canonical walk, and how many bytes the walk wrote; `facts_only` leaves out the words a player reads */
+/** The sha256 of a value in the canonical walk, and how many bytes the walk wrote; `facts_only` leaves out the words a user reads */
 export function shaOf(value: unknown, facts_only = false): { sha: string; bytes: number } {
     const sink = new Sha();
     walk(value, sink, facts_only);

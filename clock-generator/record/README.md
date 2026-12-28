@@ -9,7 +9,7 @@ It holds what `blast.sh` computes for the job and nothing else: no seconds, no p
 
 ## Fields (format `clock-record-5`)
 
-A field's name and meaning do not change; a new field, a field less or a changed meaning is a new format number (`clock-record-6`) and rewrites every file. `clock-record-1` named the period `period`; `clock-record-2` names it `window_cycle_ticks`; `clock-record-3` leaves out `text_sha256`, the hash of the exported blueprint with its text; in `clock-record-4` the `clock_sha256` hashes the blueprint as JSON, where the formats before hashed the encoded blueprint string, whose bytes depend on the compression library; in `clock-record-5` the results digests leave out the words a player reads, which the formats before held. A `clock_sha256` of an older format names no clock of this one: compare such clocks by `windows_sha256`. The results digests of an older format match none of this one. `record.py worse` still reads a base record in each older format.
+A field's name and meaning do not change; a new field, a field less or a changed meaning is a new format number (`clock-record-6`) and rewrites every file. `clock-record-1` named the period `period`; `clock-record-2` names it `window_cycle_ticks`; `clock-record-3` leaves out `text_sha256`, the hash of the exported blueprint with its text; in `clock-record-4` the `clock_sha256` hashes the blueprint as JSON, where the formats before hashed the encoded blueprint string, whose bytes depend on the compression library; in `clock-record-5` the results digests leave out the words a user reads, which the formats before held. A `clock_sha256` of an older format names no clock of this one: compare such clocks by `windows_sha256`. The results digests of an older format match none of this one. `record.py worse` still reads a base record in each older format.
 
 | Field | Meaning |
 | --- | --- |
@@ -40,7 +40,7 @@ A clock in `alternatives`:
 
 ## What is a text
 
-The results digests (`results_sha256`, `job_results_sha256`) leave out the words that a player reads. A change of them moves no record file:
+The results digests (`results_sha256`, `job_results_sha256`) leave out the words that a user reads. A change of them moves no record file:
 
 - the label and the description of a clock;
 - of an insight its title, its sentences, and the words in its table. Its id, its scope, its inserters and the figures of its table stay;

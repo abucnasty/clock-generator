@@ -3,7 +3,7 @@
 alternatives' exported clocks changed. The clock hash is of the clock's identity (no text); alternatives whose text alone
 changed (text_sha256, where both sides have it) are counted apart. The results digest (results_sha256, with the sha of
 each component beside it) covers what the clock hash leaves out (insights, verdict, assessment, the histories, the clock-only
-run, the fuel view, why_not_stable), without the words a player reads: a job whose digest differs is listed with the
+run, the fuel view, why_not_stable), without the words a user reads: a job whose digest differs is listed with the
 alternative and component that moved, whether or not its clock did. The component `texts` is those words. It is not in the
 digest, so a job where only it moved is listed and counted apart. Fluid verdict changes name the judge and both verdicts. A side
 without the digest (a run from before it) is named.
