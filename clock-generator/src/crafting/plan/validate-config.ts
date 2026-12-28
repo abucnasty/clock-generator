@@ -10,7 +10,7 @@ import type { ReadableEntityRegistry } from "../../entities";
 import { outputSwingsPerCycleOf, skippedOutputShareError } from "./allocation";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "./unclocked-run-helpers";
 import { withTickPurpose } from "../run-log/tick-ledger";
-import { assertCanClock, coreFluidCheck, corePrepare } from "./core-check";
+import { assertCanClock, controlsRefusedError, coreFluidCheck, corePrepare } from "./core-check";
 import { assertBuildChecks } from "./unclocked-run-build";
 import { isFluidSetpoint } from "../../config/setpoint-check";
 import { splitterRouteNoteOf } from "../../config/splitter-feeds";
@@ -58,10 +58,11 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         assertLaneCapacity(config);
         return { ...plan, ...notes };
     }
-    const { entity_registry, crafts } = preparedBuildOf(config);
-
     const fractional = options.fractional_swings === true;
+    const { entity_registry, crafts, controls_refused } = preparedBuildOf(config, fractional);
+
     const forced = config.overrides?.terminal_swing_count !== undefined;
+    let fewer_swings = false;
     const { output_cycle_plan, output_inserters, all_output_inserters } = withTickPurpose("config_check", () => {
         let candidate = config;
         let first_refusal: Error | undefined;
@@ -73,12 +74,15 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
                 if (skipped === null) throw error;
                 first_refusal ??= skipped;
                 if (skipped.terminal_swing_count <= 1) throw first_refusal;
+                fewer_swings = true;
                 candidate = { ...config, overrides: { ...config.overrides, terminal_swing_count: skipped.terminal_swing_count - 1 } };
             }
         }
     }, { claim: true });
     // the planner has accepted the target: now no belt lane may be asked for more than it carries
     assertLaneCapacity(config);
+    // the controls were made for the plan of the first count of output swings
+    if (controls_refused !== undefined && !fewer_swings) throw controlsRefusedError(controls_refused);
     const { recipe_lcm, serializable_transfer_plan } = transferPlanOf(config, output_cycle_plan, entity_registry);
     const cycle_ticks = output_cycle_plan.total_duration.ticks;
     // the hands one output machine gives up a cycle, over all the inserters that take from it; for a target that counts an
@@ -100,14 +104,16 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
 
 /**
  * A destroyed target is planned arithmetically, and the simulator only says whether it refuses the build that a
- * generation clocks, in words for the user. Every other build uses the simulator's prepare.
+ * generation clocks, in words for the user. Every other build uses the simulator's prepare, and the controls of a planning
+ * run on it where a generation clocks the whole build: it leaves the outside supply out.
  */
-function preparedBuildOf(config: Config): { entity_registry: ReadableEntityRegistry; crafts: PreparedCrafts } {
+function preparedBuildOf(config: Config, fractional: boolean): { entity_registry: ReadableEntityRegistry; crafts: PreparedCrafts; controls_refused?: string } {
     const entity_registry = createEntityRegistryFromConfig(config);
     if (config.setpoint.counts === "destroyed") {
         withTickPurpose("config_check", () => assertCanClock(withoutOutsideSupply(config)), { claim: true });
         return { entity_registry, crafts: new Map() };
     }
-    const { crafts } = withTickPurpose("config_check", () => corePrepare(config, false), { claim: true });
-    return { entity_registry, crafts: new Map(crafts) };
+    const controls = withoutOutsideSupply(config) === config ? { controls: true, ...(fractional && { fractional_swings: true }) } as const : {};
+    const { crafts, controls_refused } = withTickPurpose("config_check", () => corePrepare(config, false, controls), { claim: true });
+    return { entity_registry, crafts: new Map(crafts), controls_refused };
 }

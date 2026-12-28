@@ -6,6 +6,7 @@ import { backendOwner, currentRunBackend, SimulatorExecutionError, type RunBacke
 import { feedTheLoops } from "./core-result";
 import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
+import { byProductWaitError } from "./by-product-wait";
 import { filledSiloError } from "./filled-silo";
 
 /**
@@ -28,7 +29,12 @@ function saysCannotClockYet(message: string): boolean {
 export interface CorePrepared {
     crafts: [string, number][];
     ticks: number;
+    /** Why a planning run refuses its controls, in the core's words; only where it was asked and they are refused */
+    controls_refused?: string;
 }
+
+/** What a prepare-only request asks besides the prepare (`PrepareOptions` in the core) */
+interface PrepareAsks { every_lane_dead_end?: true; plan?: true; controls?: true; fractional_swings?: true }
 
 /** What the prepare-only requests of one installed backend came to */
 export interface PrepareOnlyCounts {
@@ -50,20 +56,25 @@ export function prepareOnlyCounts(): PrepareOnlyCounts | undefined {
     return counts === undefined ? undefined : JSON.parse(JSON.stringify(counts)) as PrepareOnlyCounts;
 }
 
-/** The request of the prepare of `config` alone, as the core takes it; with every lane a dead end where asked */
-export function prepareOnlyRequestOf(config: Config, every_lane_dead_end: boolean, plan = false): { text: string; live: string[] } {
+/** The request of the prepare of `config` alone, as the core takes it */
+export function prepareOnlyRequestOf(config: Config, asks: PrepareAsks): { text: string; live: string[] } {
     const config_made = encodeCorpus(configForSimulator(config));
-    const options_made = encodeCorpus(every_lane_dead_end ? { every_lane_dead_end: true } : plan ? { plan: true } : {});
+    const options_made = encodeCorpus(asks);
     return {
         text: JSON.stringify({ kind: "prepare_only", config: config_made.text, options: options_made.text }),
         live: [...config_made.live, ...options_made.live],
     };
 }
 
-/** Prepare the build and read each machine's craft count in registry order. */
-export function corePrepare(config: Config, every_lane_dead_end: boolean): CorePrepared {
-    const answer = preparedAnswer(config, every_lane_dead_end, false);
-    return { crafts: answer.crafts, ticks: answer.ticks };
+/** Prepare the build and read each machine's craft count in registry order; with `controls`, make a planning run's controls on it too. */
+export function corePrepare(config: Config, every_lane_dead_end: boolean, controls: Pick<PrepareAsks, "controls" | "fractional_swings"> = {}): CorePrepared {
+    return preparedAnswer(config, every_lane_dead_end ? { every_lane_dead_end } : controls);
+}
+
+/** The core's refusal of a planning run's controls in words for the user, with the core's words as the cause */
+export function controlsRefusedError(refused: string): Error {
+    const [, kind, number] = /\b(inserter|drill):(\d+)/.exec(refused) ?? [];
+    return new Error(`The plan has no enable windows for ${kind === undefined ? "one of the inserters" : `${kind} ${number}`}. The clock generator cannot clock that yet.`, { cause: new Error(refused) });
 }
 
 /**
@@ -72,7 +83,7 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean): CoreP
  * Every other refusal is left to the generation.
  */
 export function assertCanClock(config: Config): void {
-    const { answer, counts } = askPrepare(config, false, true);
+    const { answer, counts } = askPrepare(config, { plan: true });
     let refused = answer.refused;
     if (answer.ok === true) {
         if (answer.plan === null || typeof answer.plan !== "object") throw malformed();
@@ -84,7 +95,7 @@ export function assertCanClock(config: Config): void {
 
 /** Check uses the same fluid cycle and transfer arithmetic as a generation. */
 export function coreFluidCheck(config: Config): ConfigValidation {
-    const { plan } = preparedAnswer(config, false, true);
+    const { plan } = preparedAnswer(config, { plan: true });
     if (plan === null || typeof plan !== "object") throw malformed();
     if ("refused" in plan && typeof plan.refused === "string") {
         throw FluidModelError.fromRefusal(plan.refused) ?? filledSiloError(plan.refused) ?? new Error(plan.refused);
@@ -94,13 +105,13 @@ export function coreFluidCheck(config: Config): ConfigValidation {
     return { ...plan, counts: "made" } as ConfigValidation;
 }
 
-interface PrepareAnswer { ok: unknown; refused?: unknown; kind?: unknown; ticks?: unknown; crafts?: unknown; plan?: unknown }
+interface PrepareAnswer { ok: unknown; refused?: unknown; kind?: unknown; ticks?: unknown; crafts?: unknown; plan?: unknown; controls_refused?: unknown }
 
 /** Sends one prepare-only request. Throws where the simulator itself failed; a refusal of the build is in the answer. */
-function askPrepare(config: Config, every_lane_dead_end: boolean, plan: boolean): { answer: PrepareAnswer; counts: PrepareOnlyCounts } {
+function askPrepare(config: Config, asks: PrepareAsks): { answer: PrepareAnswer; counts: PrepareOnlyCounts } {
     const to = currentRunBackend();
     if (to === undefined) throw new SimulatorExecutionError("The simulator is not initialized for Check.");
-    const request = prepareOnlyRequestOf(config, every_lane_dead_end, plan);
+    const request = prepareOnlyRequestOf(config, asks);
     if (request.live.length > 0) throw new SimulatorExecutionError(`Cannot send live values to the simulator: ${request.live.join(", ")}`);
     let counts = counted.get(backendOwner(to));
     if (counts === undefined) counted.set(backendOwner(to), counts = { asked: 0, answered: 0, core_ms: 0 });
@@ -124,13 +135,14 @@ function askPrepare(config: Config, every_lane_dead_end: boolean, plan: boolean)
     return { answer, counts };
 }
 
-function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: boolean): CorePrepared & { plan?: unknown } {
-    const { answer, counts } = askPrepare(config, every_lane_dead_end, plan);
-    if (typeof answer.refused === "string") throw FluidModelError.fromRefusal(answer.refused) ?? filledSiloError(answer.refused) ?? new Error(answer.refused);
+function preparedAnswer(config: Config, asks: PrepareAsks): CorePrepared & { plan?: unknown } {
+    const { answer, counts } = askPrepare(config, asks);
+    if (typeof answer.refused === "string") throw FluidModelError.fromRefusal(answer.refused) ?? filledSiloError(answer.refused) ?? byProductWaitError(answer.refused) ?? new Error(answer.refused);
     if (!countOf(answer.ticks) || !Array.isArray(answer.crafts) || !answer.crafts.every(craftOf)) throw malformed();
     feedTheLoops({ prepare: answer.ticks });
     counts.answered++;
-    return { crafts: answer.crafts, ticks: answer.ticks, ...("plan" in answer && { plan: answer.plan }) };
+    return { crafts: answer.crafts, ticks: answer.ticks, ...("plan" in answer && { plan: answer.plan }),
+        ...(typeof answer.controls_refused === "string" && { controls_refused: answer.controls_refused }) };
 }
 
 const malformed = () => new SimulatorExecutionError("The simulator returned a malformed prepare_only answer.");

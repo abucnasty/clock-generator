@@ -10,6 +10,7 @@ use crate::world::{
 use crate::contracts::options::RunOptions;
 use crate::contracts::request::Members;
 use crate::world::inserter::use_control;
+use super::by_product_wait;
 use super::filled_silo::{self, SiloWatch};
 use super::run::RunInput;
 use super::outcome::BackpressureFill;
@@ -122,10 +123,18 @@ fn backpressure_prepare(config: &Config, data: &config::FactorioGameData, radius
 /// each machine's crafts, by machine id in the World's order (the registry's)
 pub fn prepare_only(config: &Config, data: &config::FactorioGameData, radius: &RadiusTable, every_lane_dead_end: bool) -> Res<(u64, Vec<(String, i64)>)> {
     let build = if every_lane_dead_end { config::build_of_with_every_lane_dead_end(config, data)? } else { config::build_of(config, data)? };
-    let (mut world, labels) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
-    prepare_controls(&mut world)?;
-    let ticks = prepare_ticks(&mut world, &labels, |_| {})?;
-    Ok((ticks, labels.machines.iter().cloned().zip(world.machines.iter().map(|m| m.crafts_done())).collect()))
+    let (ticks, world, labels) = prepared_alone(&build, data, radius)?;
+    Ok((ticks, crafts_by_id(&world, &labels)))
+}
+
+pub(super) fn prepared_alone(build: &config::Build, data: &config::FactorioGameData, radius: &RadiusTable) -> Res<(u64, World, Labels)> {
+    let (mut world, labels) = config::world_of_in(build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
+    let ticks = prepare(&mut world, &labels)?;
+    Ok((ticks, world, labels))
+}
+
+pub(super) fn crafts_by_id(world: &World, labels: &Labels) -> Vec<(String, i64)> {
+    labels.machines.iter().cloned().zip(world.machines.iter().map(|m| m.crafts_done())).collect()
 }
 
 /// The planned build's preparation of a run's config, to be kept for every run of the same world
@@ -497,7 +506,8 @@ pub fn prepare_ticks(world: &mut World, labels: &Labels, mut after_tick: impl Fn
         crate::step(world)?;
         after_tick(world);
         if world.tick > PREPARE_TICK_LIMIT {
-            return Err("Simulation exceeded 1,000,000 ticks without reaching ready state".into());
+            return Err(by_product_wait::refusal(world, labels)
+                .unwrap_or_else(|| "Simulation exceeded 1,000,000 ticks without reaching ready state".into()));
         }
         if world.machines.iter().any(|m| m.output_item.is_some() && !m.output_is_full()) {
             if let Some(found) = watch.stuck(world)? {

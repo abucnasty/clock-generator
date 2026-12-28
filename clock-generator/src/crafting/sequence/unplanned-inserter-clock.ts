@@ -300,7 +300,7 @@ function fuelClockFor(
     }
 
     const items_in_slot_at_a_window = Math.min(handSizeFor(inserter, slot.fuel.item_name), slot.automated_insertion_limit);
-    const lasts_ticks = measured_interval_ticks ?? fuelBurnIntervalTicks(inserter, machine, crafting_share);
+    const lasts_ticks = measured_interval_ticks ?? fuelBurnIntervalTicks(inserter, machine, entity_registry, crafting_share);
     // the fuel also has to last while the hand that a window starts is on its way
     const burn_interval_ticks = lasts_ticks - fuelDeliveryTicks(inserter, entity_registry, slot.fuel.item_name);
     const swing_ticks = inserter.animation.total.ticks + 1;
@@ -328,8 +328,19 @@ export function fuelDeliveryTicks(inserter: Inserter, entity_registry: ReadableE
         + inserter.animation.rotation.ticks + inserter.animation.drop.ticks + FUEL_DELIVERY_SPARE_TICKS;
 }
 
-/** Ticks the fuel a slot is sure to hold at a window lasts a machine that crafts `crafting_share` of the time */
-function fuelBurnIntervalTicks(inserter: Inserter, machine: Machine, crafting_share: number = 1): number {
+/** A hand leaves a machine full, and a machine that stops with less than a hand fills it in several windows */
+function windowsForAHand(inserter: Inserter, entity_registry: ReadableEntityRegistry, item_name: ItemRef): number {
+    const source = entity_registry.getEntityById(inserter.source.entity_id);
+    const block = source !== null && Entity.isMachine(source) ? source.outputs.find(it => sameItem(it.item_name, item_name))?.output_block : undefined;
+    const held = Math.min(block?.ingredients_blocked_at ?? Infinity, block?.max_stack_size ?? Infinity);
+    return Math.max(1, Math.ceil(handSizeFor(inserter, item_name) / held));
+}
+
+/**
+ * Ticks the fuel a slot is sure to hold at a window lasts a machine that crafts `crafting_share` of the time, over the
+ * windows that fill a hand, but no less than an arm can do where the fuel itself lasts that long
+ */
+function fuelBurnIntervalTicks(inserter: Inserter, machine: Machine, entity_registry: ReadableEntityRegistry, crafting_share: number = 1): number {
     const consumption = machine.fuel_consumption;
     const slot = machine.fuel_slot;
     if (!consumption || !slot) {
@@ -337,7 +348,9 @@ function fuelBurnIntervalTicks(inserter: Inserter, machine: Machine, crafting_sh
     }
     const items_in_slot_at_a_window = Math.min(handSizeFor(inserter, slot.fuel.item_name), slot.automated_insertion_limit);
     const burning_share = Math.min(1, Math.max(crafting_share, 0) * CRAFTING_SHARE_MARGIN) || 1;
-    return Math.floor(items_in_slot_at_a_window / (consumption.rate_per_tick * burning_share));
+    const lasts_ticks = items_in_slot_at_a_window / (consumption.rate_per_tick * burning_share);
+    const shortest_ticks = fuelDeliveryTicks(inserter, entity_registry, slot.fuel.item_name) + inserter.animation.total.ticks + 1;
+    return Math.max(Math.floor(lasts_ticks / windowsForAHand(inserter, entity_registry, slot.fuel.item_name)), Math.min(Math.floor(lasts_ticks), shortest_ticks));
 }
 
 /** Longest the one clock for the window cycle and the fuel clocks is made to count: 10 minutes */
@@ -486,16 +499,17 @@ export function unplannedInserterClocks(
         const machine = entity_registry.getEntityByIdOrThrow(inserter.sink.entity_id);
         return Entity.isMachine(machine) ? [{ inserter, machine, crafting_share: crafting_shares.get(machine.entity_id.id) ?? 1 }] : [];
     });
-    // a hand smaller than the slot's limit is what the slot is sure to hold, which the measured interval is not for
+    // the measured interval is for a slot filled to its limit in one window
     const measuredInterval = (inserter: Inserter, machine: Machine): number | undefined => {
         const slot = machine.fuel_slot;
         const measured = measured_fuel_intervals.get(machine.entity_id.id);
         return slot && measured !== undefined && handSizeFor(inserter, slot.fuel.item_name) >= slot.automated_insertion_limit
+            && windowsForAHand(inserter, entity_registry, slot.fuel.item_name) === 1
             ? measured
             : undefined;
     };
     const shared_clock_ticks = sharedFuelClockTicks(window_cycle_ticks, fuel_inserters.map(({ inserter, machine, crafting_share }) => ({
-        burn_interval_ticks: (measuredInterval(inserter, machine) ?? fuelBurnIntervalTicks(inserter, machine, crafting_share))
+        burn_interval_ticks: (measuredInterval(inserter, machine) ?? fuelBurnIntervalTicks(inserter, machine, entity_registry, crafting_share))
             - fuelDeliveryTicks(inserter, entity_registry, machine.fuel_slot!.fuel.item_name),
         swing_ticks: inserter.animation.total.ticks + 1,
     })));

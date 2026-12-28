@@ -202,10 +202,12 @@ impl RunOptions {
 pub struct PrepareOptions {
     /// The config with every lane without a consumption a dead end (`withEveryLaneEnd(config, "dead_end")`)
     pub every_lane_dead_end: Option<bool>,
-    /// Read with `plan` only: the plan's swings a cycle are the fraction the machines make
+    /// Read with `plan` or `controls` only: the plan's swings a cycle are the fraction the machines make
     pub fractional_swings: Option<bool>,
     /// The core's own plan on the prepare's crafts, as `validateConfig` returns it (`plan_facts`)
     pub plan: Option<bool>,
+    /// Adds the refusal of a planning run's controls, where they are refused (`run::prepare_with_controls`)
+    pub controls: Option<bool>,
 }
 
 impl PrepareOptions {
