@@ -53,6 +53,7 @@ import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { fillerViewOf, ringClosersOf, sourceOf, stepOf, type FillerView } from "./balance-rings";
+import { exportDemandOf } from "./export-demand";
 import { isConstantSupplyOf, nodeKeyOf } from "./feasibility/demand";
 import { fractionOf } from "../../entities/traits/ratio";
 import { plannerGraphOf } from "../graph/build-graph";
@@ -675,19 +676,18 @@ function fuelRoundedUp(with_fuel: BalancedTransfer, without_fuel: BalancedTransf
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * The rows of the export belts: what consumers outside the build take off them, from the fillers other than the target's
- * own. An inserter that brings a listed output out of a container still counts among those that share the item, and moves no more
+ * The rows of the export belts, from the fillers other than the target's own. An inserter that brings a made target out of
+ * a container still counts among those that share the item, and moves no more. With `fixed`, the others share what the
+ * listed takers that drop onto the belt leave
  */
-function exportFillersOf(view: BalanceView, cycle_ticks: Fraction | undefined, listing: Listing, direct: Asked): void {
+function exportFillersOf(view: BalanceView, cycle_ticks: Fraction | undefined, listing: Listing, direct: Asked, fixed = false): void {
     if (cycle_ticks === undefined) return;
     const belts = [...new Set([...view.node.values()].flatMap(node => node.kind === "lane" ? [node.entity] : []))];
     for (const belt of belts) {
-        const consumed: BalancedItem[] = [...view.node.values()]
-            .flatMap(node => node.kind === "lane" && node.entity === belt && node.lane.listed && node.lane.item !== null && (node.lane.export_per_second ?? 0) > 0
-                ? [{ item: node.lane.item, hands: fraction(node.lane.export_per_second!).multiply(cycle_ticks).divide(60) }] : []);
-        if (consumed.length > 0) {
-            beltFillersOf(view, belt, () => 1, consumed, listing, direct, [belt], filler => !view.targets.has(nodeKeyOf(view.edges_of.get(filler)![0].from)));
-        }
+        const set = !fixed ? [] : entitiesOf(view.into.get(belt) ?? []).filter(it => isListedOutput(view, it)).flatMap(it =>
+            listing.by_entity.get(it)!.items.map(({ item, hands }) => ({ item, items: hands.multiply(handOf(view, it, item)) })));
+        beltFillersOf(view, belt, () => 1, exportDemandOf(view.node, belt, cycle_ticks, set), listing, direct, [belt],
+            filler => !view.targets.has(nodeKeyOf(view.edges_of.get(filler)![0].from)) && !(fixed && isListedOutput(view, filler)));
     }
 }
 
@@ -780,7 +780,7 @@ function balanceDestroyed(view: BalanceView, seed: DestroyedSeed): Balance {
     // beside the destroyed item, export belts as for a made one. The machines that destroy it are asked for nothing more
     const direct = new Asked();
     const export_view = { ...view, listed_output: seed.machines.flatMap(it => it.results) };
-    exportFillersOf(export_view, seed.cycle_ticks, listing, direct);
+    exportFillersOf(export_view, seed.cycle_ticks, listing, direct, true);
     if (direct.asked_machines.length > 0) {
         askedLoadersOf(export_view, listing, direct).forEach((items, machine) => { if (!view.targets.has(machine)) made.set(machine, items); });
     }

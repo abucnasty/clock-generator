@@ -894,10 +894,10 @@ impl View<'_> {
     /// beltFillersOf with the hand downstream 1 and the export step's filter (balanceMade): the belt's fillers whose
     /// first edge does not leave an output machine; item by item, an even share among those that drop the item, of which
     /// an inserter that brings the target out of a container is one, though the seed alone says what it moves
-    fn export_fillers_of(&self, belt: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, output_machines: &[&str]) -> Res<()> {
+    fn export_fillers_of(&self, belt: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, output_machines: &[&str], set: &[&str]) -> Res<()> {
         let included = |filler: &str| match &self.edges_of(filler).next().expect("an edge").from {
             From::Machine(m) => !output_machines.contains(&m.as_str()),
-            From::Container(_) | From::Lane(_) => true,
+            From::Container(_) | From::Lane(_) => !set.contains(&filler),
         };
         let fillers: Vec<String> = self.fillers(belt).into_iter().filter(|f| included(f)).collect();
         let path = &[belt];
@@ -1222,15 +1222,31 @@ fn finish_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ti
     let output_machines: Vec<String> = direct.machines.iter().map(|(machine, _)| machine.clone()).chain(view.targets.iter().map(|m| m.to_string())).collect();
     let output_machines: Vec<&str> = output_machines.iter().map(String::as_str).collect();
     for (belt, lanes) in &view.build.belt_lane_exports {
+        // the takers of a destroyed item's results that drop onto the belt: what they bring is set, the others share the rest
+        let set: Vec<&str> = view.listed_output.iter().flat_map(|(_, takers)| takers).map(String::as_str)
+            .filter(|key| view.build.inserters.iter().any(|a| a.key == *key && a.sink == *belt)).collect();
+        let mut left: Vec<(ItemRef, Fraction)> = Vec::new();
+        for t in listing.0.iter().filter(|t| set.contains(&t.entity.as_str())) {
+            for (item, hands) in &t.items {
+                left.push((item.clone(), hands.mul(&parse(view.hand_of(&t.entity, item)?)?)?));
+            }
+        }
         let mut consumed: Vec<(ItemRef, Fraction)> = Vec::new();
         for (lane_item, consumption) in lanes {
             if let (Some(lane_item), Some(c)) = (lane_item, consumption.filter(|&c| c > 0.0)) {
-                consumed.push((lane_item.clone(), parse(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?));
+                let mut hands = parse(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?;
+                for (_, part) in left.iter_mut().filter(|(item, _)| item == lane_item) {
+                    let taken = if part.sub(&hands)?.numerator() > 0.0 { hands } else { *part };
+                    (*part, hands) = (part.sub(&taken)?, hands.sub(&taken)?);
+                }
+                if hands.numerator() > 0.0 {
+                    consumed.push((lane_item.clone(), hands));
+                }
             }
         }
         if !consumed.is_empty() {
             let export_view = View { listed_output, targets: view.targets.clone(), ..View::of(view.build, &[]) };
-            export_view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines)?;
+            export_view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines, &set)?;
         }
     }
     if direct.asked_machines().next().is_none() {
